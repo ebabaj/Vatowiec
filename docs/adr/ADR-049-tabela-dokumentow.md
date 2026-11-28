@@ -55,6 +55,10 @@ a Vatowiec nie wpisuje ich do wysyłanych:
    kwot. Błąd poprawia korekta wystawcy.
 2. **Klasyfikacje są słownikami edytowanymi przez użytkownika** (rodzaje
    dokumentów, stawki i kategorie VAT, role stron, rodzaje opisów i powiązań).
+   - Słowniki nie mają wersji. Zmiana wpisu działa od razu, także na
+     dokumenty jeszcze niewysłane, i jest to zamierzone.
+   - Program jest dla użytkownika, który wie, co robi (decyzja właściciela
+     z 2026-11-28).
 3. **Wartości ze wzoru FA(3) nie mają w bazie zamkniętych list (CHECK).** Wzór
    może się zmienić, np. może dojść nowy rodzaj korekty. Nazwy pól FA(3)
    przechowujemy w słownikach, a nie w kodzie, tam gdzie to możliwe
