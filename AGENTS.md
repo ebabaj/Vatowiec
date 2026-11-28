@@ -178,6 +178,38 @@ lokalnie: `Vatowiec.Operations tls reset-mode-b` (administrator Windows).
 - Migracja dodająca kody do wspólnego słownika walut zeruje punkty kontrolne
   `ops.ExchangeRateSync`, żeby usługa dociągnęła historię nowych kodów (BGN i ANG, 2026-11-22).
 
+**Projekt bazy dokumentów (decyzja właściciela 2026-11-27)** — na tym etapie
+projektujemy bazę dokumentów, a nie mechanizm księgowy (ewidencja VAT/KPiR, okresy,
+zatwierdzanie — osobny etap). Kolejność: `doc.Documents` (nagłówek,
+[ADR-049](docs/adr/ADR-049-tabela-dokumentow.md)) → `doc.DocumentLines` (pozycje) →
+`doc.DocumentVatSummaries` (stopka VAT) → `doc.DocumentParties` (strony) → pozostałe
+tabele zależne. Każdą tabelę omawiamy osobno, kolumna po kolumnie; propozycje jako ADR
+po polsku ze statusem PROPOZYCJA; migracja dopiero po akceptacji. Źródłem dokumentów
+jest głównie KSeF w obu kierunkach (sprzedaż i zakup); Vatowiec nie wystawia faktur.
+Dokument zapisujemy dokładnie tak, jak go wystawiono — także z błędami wystawcy (np.
+100 + 22 = 123): bez CHECK i bez blokad zgodności kwot; błąd poprawia korekta wystawcy.
+Tabele dokumentów mają mieścić pełną treść faktury według wzoru FA(3): z samych tabel
+SQL musi dać się zbudować plik XML i wysłać go do KSeF. Projekt tabel nie zależy od
+źródła dokumentu; pobieranie, wysyłka i ewentualne przechowywanie plików XML to osobne
+kroki, później. Rodzaje dokumentów i inne klasyfikacje to słowniki edytowalne przez
+użytkownika. Nagłówek nie ma kolumny stanu.
+Projekt tabel prowadzi właściciel w arkuszu `docs/Vatowiec_ADR-049_tabele.xlsx`; ADR-049
+go opisuje. Słowniki dokumentów `ref.*` (stawki i kategorie VAT, przypisania do pól FA(3),
+kategorie księgowe, rodzaje opisów) są w bazie każdej firmy, edytowalne, z FK z dokumentów
+(decyzja 2026-11-28; ADR-048 dotyczy tylko danych publicznych wspólnych dla firm).
+Strony dokumentu: tylko dokument, rola, kontrahent (+ udział dodatkowego nabywcy); dane
+strony z historii kartoteki kontrahentów na dzień dokumentu. Własna firma jest
+kontrahentem o Id 0 w `core.Contractors` (profil firmy nie trzyma jej danych).
+Historia danych kontrahenta: [ADR-050](docs/adr/ADR-050-historia-danych-kontrahenta.md)
+(propozycja) — data „obowiązuje od” podawana przez użytkownika, wybór po dacie dokumentu;
+historię mają tylko nazwa (`core.ContractorNames`) i adresy (kolumna `ValidFrom`
+w istniejącej `core.ContractorAddresses`, bez kopii adresów). NIP/VAT UE/IdWew/EORI są
+tożsamością podmiotu — bez historii (nowy NIP = nowy kontrahent).
+Plik dokumentu (decyzja 2026-11-28, po raporcie Codexa `docs/adr/ADR-049-raport-analizy.md`):
+oryginalny XML wysłany do / pobrany z KSeF zapisujemy bez zmian z SHA-256 w
+`doc.DocumentFiles` (KSEF-006); dokumenty spoza KSeF mogą mieć PDF/XML/HTML/skan.
+Plik rozstrzyga o treści, tabele są kopią roboczą (listy, księgowanie, budowa XML do wysyłki).
+
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
 agent nie wykonuje Commit ani Push.
