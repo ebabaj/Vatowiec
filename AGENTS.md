@@ -225,6 +225,11 @@ roboczą (listy, księgowanie, budowa XML do wysyłki). Wydruki, skany i załąc
 kontrahent 0 i EORI; historia nazwy/adresów to osobny krok. Kartoteka (domena, API,
 Desktop) przyjmuje Id 0 dla firmy; nowy rekord rozpoznaje `IsNew`, nie `Id == 0`.
 W testach liczących kontrahentów pomijaj rekord 0.
+API dokumentów (ADR-049 pkt 7.1, 2026-11-29): prawa `ViewDocuments`/`EditDocuments`,
+`audit.DocumentChanges`, zapis całego dokumentu z wersją nagłówka i zastąpieniem tabel
+zależnych, idempotencja przez `core.ContractorCreateOperations` (OperationKind `Document`
+i `Dict:<słownik>`), ogólne API słowników według `DocumentDictionaries.All` (bez usuwania).
+Przed pushem uruchamiaj `dotnet format --verify-no-changes` jak CI.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

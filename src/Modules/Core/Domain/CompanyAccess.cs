@@ -14,7 +14,10 @@ public enum CompanyPermission
     ManageCurrencies = 128,
     // 256 — dawne ImportExchangeRates, wycofane w ADR-048 (kursy pobiera usługa Operations). Bit zarezerwowany.
     ManageContractorPesel = 512,
-    ManageCompanyBackups = 1024
+    ManageCompanyBackups = 1024,
+    // ADR-049: dokumenty i ich słowniki.
+    ViewDocuments = 2048,
+    EditDocuments = 4096
 }
 
 public sealed class CompanyAccess : ITrackedEntity

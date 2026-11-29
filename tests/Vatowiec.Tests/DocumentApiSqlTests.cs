@@ -1,0 +1,171 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Identity;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-049: API dokumentów i słowników na zmigrowanych bazach developerskich, w całości
+// w transakcji wycofywanej na końcu (jak ContractorFinanceSqlTests).
+[Collection("LocalSql")]
+[Trait("Category", "SqlIntegration")]
+public sealed class DocumentApiSqlTests
+{
+    private static readonly Guid A = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
+    private static readonly Guid B = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000002");
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    [PreservedVatSqlFact]
+    public async Task DocumentsAndDictionaries_PermissionsNumberingVersionsIdempotenceAuditAndReferences_AllRolledBack()
+    {
+        await using var central = await PreservedSystemTransaction.Open();
+        await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
+        await using var second = await PreservedSystemTransaction.Open("Vatowiec_Company_B_Dev");
+        var factory = new Contexts(first, second);
+        using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development"); builder.ConfigureLogging(log => log.ClearProviders());
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<SystemDbContext>(); services.AddScoped(_ => central.Context());
+                services.RemoveAll<ICompanyDatabaseContextFactory>(); services.AddSingleton<ICompanyDatabaseContextFactory>(factory);
+                services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddScoped(_ => ProductionRegistryTests.Settings("Mock"));
+            });
+        });
+        using var scope = app.Services.CreateScope(); var system = scope.ServiceProvider.GetRequiredService<SystemDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var password = "Fixture!a1-" + Guid.NewGuid().ToString("N");
+        var owner = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-documents-owner-" + Guid.NewGuid().ToString("N") };
+        var reader = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-documents-reader-" + Guid.NewGuid().ToString("N") };
+        Assert.True((await users.CreateAsync(owner, password)).Succeeded); Assert.True((await users.CreateAsync(reader, password)).Succeeded);
+        system.CompanyAccesses.Add(new(owner.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments));
+        system.CompanyAccesses.Add(new(reader.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.ViewContractors));
+        await system.SaveChangesAsync();
+        Assert.Throws<ArgumentException>(() => CompanyPermissionCatalog.Validate(CompanyPermission.ViewProfile | CompanyPermission.EditDocuments));
+
+        using var db = factory.Create("", A);
+        var seller = new Contractor("fixture-doc-" + Guid.NewGuid().ToString("N")[..20], "Fikcyjny dostawca dokumentów", "PL");
+        db.Contractors.Add(seller); await db.SaveChangesAsync();
+        var account = new ContractorBankAccount(seller.Id, "PL61109010140000071219812874"); db.ContractorBankAccounts.Add(account); await db.SaveChangesAsync();
+        Assert.True(await db.Contractors.AnyAsync(x => x.Id == Contractor.OwnCompanyId));
+
+        using var admin = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+        using var read = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+        var root = $"/api/v1/companies/{A}";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync(root + "/document-lookups")).StatusCode);
+        await GusConfigurationSqlTests.Login(admin, owner.UserName!, password); await GusConfigurationSqlTests.Login(read, reader.UserName!, password);
+        Assert.Equal(HttpStatusCode.Forbidden, (await read.GetAsync($"/api/v1/companies/{B}/document-lookups")).StatusCode);
+
+        // Słowniki: definicje, lista, seria numeracji i przypisanie jej do rodzaju FZ.
+        var lookups = (await read.GetFromJsonAsync<DocumentLookups>(root + "/document-lookups", Web))!;
+        Assert.True(lookups.Kinds.Length >= 29); Assert.Contains(lookups.PaymentMethods, x => x.Code == "MOBILE" && x.FaPaymentForm == 7);
+        var definitions = (await read.GetFromJsonAsync<DocumentDictionaryDefinition[]>(root + "/document-dictionaries", Web))!;
+        Assert.Equal(14, definitions.Length);
+        Assert.Equal(HttpStatusCode.NotFound, (await read.GetAsync(root + "/document-dictionaries/Nieznany")).StatusCode);
+        var series = new DocumentDictionaryWriteRequest(new()
+        {
+            ["Code"] = "FIXRZ",
+            ["Name"] = "Rejestr zakupów",
+            ["Pattern"] = "RZ/{RRRR}/{NR:3}",
+            ["ResetPeriod"] = "Year",
+            ["DateSource"] = "ReceivedDate",
+            ["IsActive"] = "true"
+        }, OperationId: Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Forbidden, (await read.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries",
+            series with { Values = new(series.Values) { ["ResetPeriod"] = "Weekly" } })).StatusCode);
+        using var seriesCreated = await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series);
+        Assert.Equal(HttpStatusCode.Created, seriesCreated.StatusCode);
+        var seriesRow = (await seriesCreated.Content.ReadFromJsonAsync<DocumentDictionaryRow>(Web))!;
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series)).StatusCode); // ponowienie
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series with { OperationId = Guid.NewGuid() })).StatusCode);
+        var kinds = (await read.GetFromJsonAsync<DocumentDictionaryRow[]>(root + "/document-dictionaries/DocumentKinds?text=FZ", Web))!;
+        var fz = kinds.Single(x => x.Values["Symbol"] == "FZ");
+        var fzValues = new Dictionary<string, string?>(fz.Values) { ["NumberingSeriesId"] = seriesRow.Id.ToString() };
+        using var kindSaved = await admin.PutAsJsonAsync(root + $"/document-dictionaries/DocumentKinds/{fz.Id}", new DocumentDictionaryWriteRequest(fzValues, fz.RowVersion));
+        Assert.Equal(HttpStatusCode.OK, kindSaved.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(root + $"/document-dictionaries/DocumentKinds/{fz.Id}", new DocumentDictionaryWriteRequest(fzValues, fz.RowVersion))).StatusCode);
+
+        // Dokument zakupu z pozycjami, stopką, stronami (firma = kontrahent 0), opisem pozycji, kursem, płatnością i rachunkiem.
+        var roles = lookups.PartyRoles.ToDictionary(x => x.Code, x => x.Id);
+        var kr = lookups.VatCategories.Single(x => x.Code == "KR").Id; var rate23 = lookups.VatRates.Single(x => x.Code == "23").Id;
+        var data = new DocumentData(
+            new DocumentHeaderData(fz.Id, CurrencyCode: "PLN", AuthorContractorId: seller.Id, IssueDate: new(2026, 11, 10), Number: "fv 7/ 2026",
+                ReceivedDate: new(2026, 11, 15), TotalAmount: 123m, Description: "Energia elektryczna — listopad"),
+            Lines: [new(1, Name: "Energia", NetAmount: 60m, VatAmount: 13.8m, VatCategoryId: kr, VatRateId: rate23), new(2, Name: "Opłata stała", NetAmount: 40m, VatAmount: 9.2m)],
+            VatSummaries: [new(kr, rate23, 100m, 22m)],
+            Parties: [new(roles["Seller"], seller.Id), new(roles["Buyer"], Contractor.OwnCompanyId)],
+            Descriptions: [new(lookups.DescriptionKinds.Single(x => x.Code == "DESC").Id, LineIndex: 1, Key: "Licznik", Value: "A-17")],
+            BankAccounts: [new(account.Id)],
+            Payments: [new("DUE", new(2026, 11, 30), 123m), new("METHOD", PaymentMethodCode: "TRANSFER")],
+            Settlements: [new("TO_PAY", 123m)],
+            ExchangeRates: [new(lookups.ExchangeRateKinds.Single(x => x.Code == "LINE").Id, 1m, LineIndex: 0, RateDate: new(2026, 11, 9), RateTable: "218/A/NBP/2026")]);
+        var create = new DocumentWriteRequest(data, OperationId: Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Forbidden, (await read.PostAsJsonAsync(root + "/documents", create, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/documents",
+            create with { Data = data with { Descriptions = [new(1, LineIndex: 5)] } }, Web)).StatusCode);
+        using var created = await admin.PostAsJsonAsync(root + "/documents", create, Web);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var document = (await created.Content.ReadFromJsonAsync<DocumentResponse>(Web))!;
+        Assert.Equal("RZ/2026/001", document.Data.Header.InternalNumber);
+        Assert.Equal("FV7/2026", document.NumberNormalized);
+        Assert.Equal(1, Assert.Single(document.Data.Descriptions!).LineIndex);
+        Assert.Equal(0, Assert.Single(document.Data.ExchangeRates!).LineIndex);
+        var replay = (await (await admin.PostAsJsonAsync(root + "/documents", create, Web)).Content.ReadFromJsonAsync<DocumentResponse>(Web))!;
+        Assert.Equal(document.Id, replay.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(root + "/documents", create with { Data = data with { Header = data.Header with { Number = "inny" } } }, Web)).StatusCode);
+
+        // Lista z kontrahentem (sprzedawca dla zakupu) i filtrem.
+        var list = (await (await read.PostAsJsonAsync(root + "/documents/search", new DocumentSearchRequest("Energia elektryczna", Direction: "Purchase"), Web))
+            .Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!;
+        var item = Assert.Single(list, x => x.Id == document.Id);
+        Assert.Equal(seller.Name, item.CounterpartyName); Assert.Equal("FZ", item.KindSymbol);
+
+        // Edycja: stara wersja odrzucona, poprawna zastępuje tabele zależne i zmienia wersję.
+        var edited = data with { Lines = [data.Lines![0]], Descriptions = [], Header = data.Header with { InternalNumber = document.Data.Header.InternalNumber, Notes = "sprawdzone" } };
+        using var updated = await admin.PutAsJsonAsync(root + $"/documents/{document.Id}", new DocumentWriteRequest(edited, document.RowVersion), Web);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var afterEdit = (await updated.Content.ReadFromJsonAsync<DocumentResponse>(Web))!;
+        Assert.Single(afterEdit.Data.Lines!); Assert.Empty(afterEdit.Data.Descriptions!); Assert.NotEqual(document.RowVersion, afterEdit.RowVersion);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(root + $"/documents/{document.Id}", new DocumentWriteRequest(edited, document.RowVersion), Web)).StatusCode);
+
+        // Korekta wskazuje dokument pierwotny; pierwotnego nie da się usunąć, dopóki istnieje korekta.
+        var cor = lookups.RelationKinds.Single(x => x.Code == "COR").Id;
+        var correction = new DocumentWriteRequest(new(new(lookups.Kinds.Single(x => x.Symbol == "FKZ").Id, Number: "KOR 1/2026"),
+            Relations: [new(cor, document.Id, CorrectionReason: "Błędna stawka", CorrectionEffect: 2)]), OperationId: Guid.NewGuid());
+        var correctionDoc = (await (await admin.PostAsJsonAsync(root + "/documents", correction, Web)).Content.ReadFromJsonAsync<DocumentResponse>(Web))!;
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync(root + $"/documents/{document.Id}?rowVersion={Uri.EscapeDataString(afterEdit.RowVersion)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(root + $"/documents/{correctionDoc.Id}?rowVersion={Uri.EscapeDataString(correctionDoc.RowVersion)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(root + $"/documents/{document.Id}?rowVersion={Uri.EscapeDataString(afterEdit.RowVersion)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await read.GetAsync(root + $"/documents/{document.Id}")).StatusCode);
+
+        // Historia zmian zostaje po usunięciu dokumentu.
+        var history = await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == "Document" && x.RecordId == document.Id)
+            .OrderBy(x => x.OccurredAtUtc).Select(x => x.Operation).ToArrayAsync();
+        Assert.Equal(new[] { "Create", "Update", "Delete" }, history);
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "NumberingSeries" && x.RecordId == seriesRow.Id));
+
+        // Odwołanie do nieistniejącego rodzaju dokumentu → 400.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/documents",
+            new DocumentWriteRequest(new(new(999_999)), OperationId: Guid.NewGuid()), Web)).StatusCode);
+    }
+
+    private sealed class Contexts(PreservedSystemTransaction a, PreservedSystemTransaction b) : ICompanyDatabaseContextFactory
+    {
+        public CompanyDbContext Create(string connectionString, Guid companyId) =>
+            new(new DbContextOptionsBuilder<CompanyDbContext>((companyId == A ? a : b).CompanyOptions).Options, new CompanyContext(companyId));
+    }
+}

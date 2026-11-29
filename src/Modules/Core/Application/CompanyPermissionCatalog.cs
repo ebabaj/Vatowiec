@@ -10,6 +10,7 @@ public static class CompanyPermissionCatalog
         CompanyPermission.EditContractors or CompanyPermission.AcceptWarnings or CompanyPermission.VerifyRegistries or
             CompanyPermission.ManageContractorPesel => CompanyPermission.ViewProfile | CompanyPermission.ViewContractors,
         CompanyPermission.ManageCurrencies => CompanyPermission.ViewProfile | CompanyPermission.ViewExchangeRates,
+        CompanyPermission.EditDocuments => CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments,
         CompanyPermission.ViewProfile => CompanyPermission.None,
         _ => CompanyPermission.ViewProfile
     };
@@ -32,6 +33,8 @@ public static class CompanyPermissionCatalog
         CompanyPermission.ManageCurrencies => ("Zarządzanie walutami", "Zmiana aktywności walut firmy; wymaga odczytu kursów."),
         CompanyPermission.ManageContractorPesel => ("Odczyt i edycja PESEL", "Dane chronione; zapis wymaga także edycji kontrahentów."),
         CompanyPermission.ManageCompanyBackups => ("Harmonogram kopii firmy", "Częstotliwość i tryb kopii zapasowych tej firmy; zlecić kopię może każdy użytkownik firmy, o ile pozwala na to instalacja."),
+        CompanyPermission.ViewDocuments => ("Odczyt dokumentów", "Przeglądanie dokumentów, kartoteki towarów i słowników dokumentów."),
+        CompanyPermission.EditDocuments => ("Edycja dokumentów", "Zapis i usuwanie dokumentów oraz edycja słowników i towarów; wymaga odczytu dokumentów."),
         _ => (permission.ToString(), "Uprawnienie firmy z aktualnej wersji serwera.")
     };
 }

@@ -37,6 +37,8 @@ public static class CompanyEndpoints
         group.MapDataPort();
         group.MapCurrencies();
         group.MapCompanyBackups();
+        group.MapDocuments();
+        group.MapDocumentDictionaries();
     }
 
 

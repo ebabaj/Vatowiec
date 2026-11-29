@@ -370,3 +370,39 @@ public sealed class ProductGroup : ITrackedEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 }
+
+// Niezmienna historia zmian dokumentów, słowników dokumentów i towarów (ADR-049).
+// Bez FK do dokumentu: historia zostaje także po usunięciu dokumentu.
+public sealed class DocumentChange
+{
+    private DocumentChange() { }
+
+    public DocumentChange(string recordType, int recordId, Guid actorId, Guid actorIssuerId, string actorName,
+        DateTimeOffset occurredAtUtc, string correlationId, string? beforeJson, string? afterJson)
+    {
+        if (beforeJson is null && afterJson is null) throw new ArgumentException("Brak stanu przed i po zmianie.");
+        Id = Guid.NewGuid();
+        RecordType = EntityText.Required(recordType, 32, nameof(recordType));
+        RecordId = recordId;
+        ActorId = EntityText.Id(actorId, nameof(actorId));
+        ActorIssuerId = EntityText.Id(actorIssuerId, nameof(actorIssuerId));
+        ActorName = EntityText.Required(actorName, 256, nameof(actorName));
+        OccurredAtUtc = occurredAtUtc;
+        CorrelationId = EntityText.Required(correlationId, 128, nameof(correlationId));
+        BeforeJson = beforeJson;
+        AfterJson = afterJson;
+        Operation = beforeJson is null ? "Create" : afterJson is null ? "Delete" : "Update";
+    }
+
+    public Guid Id { get; private set; }
+    public string RecordType { get; private set; } = "";
+    public int RecordId { get; private set; }
+    public Guid ActorId { get; private set; }
+    public Guid ActorIssuerId { get; private set; }
+    public string ActorName { get; private set; } = "";
+    public DateTimeOffset OccurredAtUtc { get; private set; }
+    public string CorrelationId { get; private set; } = "";
+    public string Operation { get; private set; } = "";
+    public string? BeforeJson { get; private set; }
+    public string? AfterJson { get; private set; }
+}

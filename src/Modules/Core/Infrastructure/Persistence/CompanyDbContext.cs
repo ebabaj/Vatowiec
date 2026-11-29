@@ -54,6 +54,7 @@ public sealed class CompanyDbContext(
     public DbSet<AccountingCategory> AccountingCategories => Set<AccountingCategory>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
+    public DbSet<DocumentChange> DocumentChanges => Set<DocumentChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -127,6 +128,8 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new AccountingCategoryConfiguration());
         modelBuilder.ApplyConfiguration(new ProductConfiguration());
         modelBuilder.ApplyConfiguration(new ProductGroupConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentChangeConfiguration());
+        Filter<DocumentChange>(modelBuilder);
         // Jak w pozostałych tabelach: odczyt tylko w zgodnym kontekście firmy.
         Filter<Document>(modelBuilder); Filter<DocumentKind>(modelBuilder); Filter<NumberingSeries>(modelBuilder);
         Filter<NumberingCounter>(modelBuilder); Filter<DocumentLine>(modelBuilder); Filter<DocumentVatSummary>(modelBuilder);
@@ -168,6 +171,8 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Historia weryfikacji zewnętrznych jest niezmienna.");
         if (ChangeTracker.Entries<ContractorChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia kontrahenta jest niezmienna.");
+        if (ChangeTracker.Entries<DocumentChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Historia dokumentów jest niezmienna.");
         if (ChangeTracker.Entries<ContractorCreateOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)

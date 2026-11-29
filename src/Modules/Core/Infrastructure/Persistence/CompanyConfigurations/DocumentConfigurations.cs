@@ -471,3 +471,23 @@ internal sealed class ProductGroupConfiguration : IEntityTypeConfiguration<Produ
         b.HasOne<GtuCode>().WithMany().HasForeignKey(x => x.GtuCodeId).OnDelete(DeleteBehavior.NoAction);
     }
 }
+
+internal sealed class DocumentChangeConfiguration : IEntityTypeConfiguration<DocumentChange>
+{
+    public void Configure(EntityTypeBuilder<DocumentChange> b)
+    {
+        b.ToTable("DocumentChanges", "audit", t =>
+        {
+            t.HasCheckConstraint("CK_DocumentChanges_Json", "([AfterJson] IS NULL OR ISJSON([AfterJson]) = 1) AND ([BeforeJson] IS NULL OR ISJSON([BeforeJson]) = 1)");
+            t.HasCheckConstraint("CK_DocumentChanges_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+            t.HasCheckConstraint("CK_DocumentChanges_Operation", "[Operation] IN ('Create','Update','Delete')");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.RecordType).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.ActorName).HasMaxLength(256);
+        b.Property(x => x.OccurredAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.CorrelationId).HasMaxLength(128);
+        b.Property(x => x.Operation).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.HasIndex(x => new { x.RecordType, x.RecordId, x.OccurredAtUtc });
+    }
+}

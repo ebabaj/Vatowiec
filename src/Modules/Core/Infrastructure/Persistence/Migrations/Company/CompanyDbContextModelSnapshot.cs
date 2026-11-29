@@ -1826,6 +1826,63 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("DocumentBankAccounts", "doc");
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.DocumentChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("AfterJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("RecordId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecordType")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordType", "RecordId", "OccurredAtUtc");
+
+                    b.ToTable("DocumentChanges", "audit", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentChanges_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_DocumentChanges_Json", "([AfterJson] IS NULL OR ISJSON([AfterJson]) = 1) AND ([BeforeJson] IS NULL OR ISJSON([BeforeJson]) = 1)");
+
+                            t.HasCheckConstraint("CK_DocumentChanges_Operation", "[Operation] IN ('Create','Update','Delete')");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.DocumentDescription", b =>
                 {
                     b.Property<int>("Id")

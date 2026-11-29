@@ -1231,3 +1231,52 @@ uzupełnić w obecnej kartotece:
 
 **Bazy developerskie:** migracja zastosowana w `Vatowiec_Company_A_Dev`,
 `Vatowiec_Company_B_Dev` i `Vatowiec_Tenjin`.
+
+### 7.1. API (2026-11-29)
+
+**Uprawnienia firmy:**
+
+- „Odczyt dokumentów” (`ViewDocuments`, bit 2048);
+- „Edycja dokumentów” (`EditDocuments`, bit 4096). Wymaga odczytu dokumentów.
+
+Migracja bazy systemowej `DocumentPermissions`:
+
+- poszerza CHECK uprawnień;
+- dostęp z kompletem dotychczasowych praw dostaje oba nowe prawa;
+- pozostałym prawa nadaje administrator.
+
+**Historia zmian:** tabela `audit.DocumentChanges` (migracja bazy firmy
+`DocumentAudit`).
+
+- Zapisuje tworzenie, zmianę i usunięcie dokumentu oraz każdą zmianę
+  słownika i kartoteki towarów.
+- Jest niezmienna (trigger) i nie ma FK do dokumentu, więc zostaje po jego
+  usunięciu.
+
+**Endpointy** (wszystkie pod `/api/v1/companies/{id}`):
+
+- `GET /document-lookups` — słowniki do formularza dokumentu.
+- `POST /documents/search` — lista z filtrem.
+  - Pokazuje kontrahenta: nabywcę przy sprzedaży, sprzedawcę przy zakupie.
+- `GET /documents/{id}` — cały dokument.
+- `POST /documents`, `PUT /documents/{id}` — zapis całego dokumentu w jednej
+  transakcji.
+  - Nagłówek ma kontrolę wersji.
+  - Tabele zależne są zastępowane w całości.
+  - Opisy i kursy wskazują pozycję i wiersz płatności przez indeks w tym
+    samym żądaniu.
+  - Tworzenie jest idempotentne (klucz operacji).
+  - Numer ewidencyjny nadaje się z serii rodzaju, gdy pole jest puste.
+- `DELETE /documents/{id}?rowVersion=` — usunięcie z historią.
+  - Odmowa, gdy na dokument wskazuje inny dokument, np. korekta.
+- `GET /document-dictionaries` — definicje kolumn 14 słowników i kartoteki
+  towarów.
+- `GET /document-dictionaries/{name}` oraz `POST` i `PUT` — edycja słowników.
+  - Bez usuwania wpisów; wpis wyłącza się kolumną „aktywny”.
+
+**Walidacja:**
+
+- Sprawdzamy tylko długości i precyzję zgodne z typami SQL, wartości
+  wewnętrzne Vatowca i istnienie powiązań (FK).
+- Nie sprawdzamy zgodności kwot (zasada 1) ani wymagalności pól FA(3)
+  (zasada 7).
