@@ -85,7 +85,7 @@ public sealed class CompanyRestoreSqlTests
     private static async Task<string[]> Codes(string database, Guid companyId)
     {
         await using var company = Company(database, companyId);
-        return await company.Contractors.OrderBy(x => x.Code).Select(x => x.Code).ToArrayAsync();
+        return await company.Contractors.Where(x => x.Id != Contractor.OwnCompanyId).OrderBy(x => x.Code).Select(x => x.Code).ToArrayAsync();
     }
 
     private static async Task<long> Backup(Scenario s, Guid companyId)
@@ -152,7 +152,7 @@ public sealed class CompanyRestoreSqlTests
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CompanyConnections:LocalWindows"] = Local }).Build();
             await using var resolved = await new CompanyDatabaseResolver(db, configuration, NullLogger<CompanyDatabaseResolver>.Instance)
                 .Resolve(s.Admin.Id, company, CompanyPermission.ViewProfile, isDevelopment: true);
-            Assert.Equal(["PRZED"], await resolved.Context.Contractors.Select(x => x.Code).ToArrayAsync());
+            Assert.Equal(["PRZED"], await resolved.Context.Contractors.Where(x => x.Id != Contractor.OwnCompanyId).Select(x => x.Code).ToArrayAsync());
         }
 
         // Usunięcie z archiwum usuwa też bazę …_przed_…; przywrócenie z archiwum pod tym samym CompanyId.

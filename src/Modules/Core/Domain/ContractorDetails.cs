@@ -13,7 +13,7 @@ public sealed class ContractorAddress
     private ContractorAddress() { }
     public ContractorAddress(int contractorId, int addressTypeId)
     {
-        if (contractorId <= 0 || addressTypeId <= 0) throw new ArgumentException("Brak kontrahenta lub rodzaju adresu.");
+        if (contractorId < 0 || addressTypeId <= 0) throw new ArgumentException("Brak kontrahenta lub rodzaju adresu.");
         ContractorId = contractorId;
         AddressTypeId = addressTypeId;
     }
@@ -39,7 +39,7 @@ public sealed class ContractorBankAccount
     private ContractorBankAccount() { }
     public ContractorBankAccount(int contractorId, string accountNumber, string? currencyCode = null)
     {
-        if (contractorId <= 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
+        if (contractorId < 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
         ContractorId = contractorId;
         AccountNumber = EntityText.Required(accountNumber, 100, nameof(accountNumber));
         CurrencyCode = EntityText.Optional(currencyCode, 3, nameof(currencyCode))?.ToUpperInvariant();
@@ -69,7 +69,7 @@ public sealed class ContractorContact
     private ContractorContact() { }
     public ContractorContact(int contractorId, string name)
     {
-        if (contractorId <= 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
+        if (contractorId < 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
         ContractorId = contractorId;
         Name = EntityText.Required(name, 256, nameof(name));
     }

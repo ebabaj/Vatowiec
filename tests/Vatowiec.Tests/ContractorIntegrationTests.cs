@@ -73,11 +73,11 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal("Update", audit.Operation);
         Assert.Equal(before.Name, JsonDocument.Parse(audit.BeforeJson!).RootElement.GetProperty("Name").GetString());
         Assert.False(JsonDocument.Parse(audit.AfterJson).RootElement.GetProperty("IsActive").GetBoolean());
-        Assert.Equal(1, await company.Contractors.CountAsync());
+        Assert.Equal(1, await company.Contractors.CountAsync(x => x.Id != 0));
         using var delete = await op.DeleteAsync($"{ContractorsPath()}/{contractorId}");
         Assert.Equal(HttpStatusCode.MethodNotAllowed, delete.StatusCode);
         await using var b = Company(true, companyB);
-        Assert.Equal("Kontrahent B", (await b.Contractors.SingleAsync()).Name);
+        Assert.Equal("Kontrahent B", (await b.Contractors.SingleAsync(x => x.Id != 0)).Name);
     }
 
     [SqlServerFact]
@@ -188,7 +188,7 @@ public sealed partial class AuthenticationIntegrationTests
         foreach (var response in responses) response.Dispose();
         await using var company = Company(false, companyA);
         var audit = Assert.Single(await company.ContractorChanges.ToListAsync());
-        var saved = await company.Contractors.SingleAsync();
+        var saved = await company.Contractors.SingleAsync(x => x.Id != 0);
         Assert.Equal(saved.Name, JsonDocument.Parse(audit.AfterJson).RootElement.GetProperty("Name").GetString());
     }
 

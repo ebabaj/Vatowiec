@@ -112,7 +112,7 @@ public sealed partial class AuthenticationIntegrationTests
             var configuration = new DataPortConfiguration();
             configuration.SetKey(scope.ServiceProvider.GetRequiredService<IDataPortKeyProtector>().Protect(companyB, keyB));
             company.DataPortConfigurations.Add(configuration);
-            var row = await company.Contractors.SingleAsync(); row.SetIdentifiers("3245174504", null, null); await company.SaveChangesAsync();
+            var row = await company.Contractors.SingleAsync(x => x.Id != 0); row.SetIdentifiers("3245174504", null, null); await company.SaveChangesAsync();
         }
         var a = (await Read(client, contractorId))!;
         var b = (await client.GetFromJsonAsync<ContractorResponse>($"{ContractorsPath(companyB)}/{contractorIdB}"))!;
@@ -150,7 +150,7 @@ public sealed partial class AuthenticationIntegrationTests
         await using var a = Company(false, companyA); await using var b = Company(true, companyB);
         Assert.Equal(operatorId, (await a.ExternalVerifications.SingleAsync()).ActorId);
         var copied = new DataPortConfiguration(); copied.SetKey((await a.DataPortConfigurations.SingleAsync()).ProtectedApiKey);
-        b.DataPortConfigurations.Add(copied); var rb = await b.Contractors.SingleAsync(); rb.SetIdentifiers("3245174504", null, null); await b.SaveChangesAsync();
+        b.DataPortConfigurations.Add(copied); var rb = await b.Contractors.SingleAsync(x => x.Id != 0); rb.SetIdentifiers("3245174504", null, null); await b.SaveChangesAsync();
         using (var scope = application!.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<Vatowiec.Core.Infrastructure.Persistence.SystemDbContext>().CompanyAccesses
                 .Where(x => x.UserId == operatorId && x.CompanyId == companyB).ExecuteUpdateAsync(x => x.SetProperty(p => p.Permissions, (CompanyPermission)31));
@@ -199,7 +199,7 @@ public sealed partial class AuthenticationIntegrationTests
         await model.AcceptIdentifierWarning(); Assert.False(model.IsEditing, model.Message);
         await using (var db = Company(false, companyA))
         {
-            Assert.Equal("Fikcyjna nazwa DataPort", (await db.Contractors.SingleAsync()).Name);
+            Assert.Equal("Fikcyjna nazwa DataPort", (await db.Contractors.SingleAsync(x => x.Id != 0)).Name);
             Assert.Equal("Testowa", (await db.ContractorAddresses.SingleAsync()).Street);
             Assert.Equal(2, await db.ContractorChanges.CountAsync());
             Assert.All(await db.ContractorChanges.ToListAsync(), x => Assert.Equal(operatorId, x.ActorId));

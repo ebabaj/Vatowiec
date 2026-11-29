@@ -12,6 +12,8 @@ public sealed class PaymentMethod : ITrackedEntity
     public string Code { get; private set; } = "";
     public string Name { get; private set; } = "";
     public bool IsActive { get; private set; }
+    // ADR-049: kod formy płatności FA(3) (1–7); pusty oznacza „inną formę płatności”.
+    public byte? FaPaymentForm { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -21,7 +23,7 @@ public sealed class ContractorTradeTerms : ITrackedEntity
 {
     private ContractorTradeTerms() { }
     public ContractorTradeTerms(int contractorId, string direction)
-    { if (contractorId <= 0 || !TradeDirection.IsValid(direction)) throw new ArgumentException("Nieprawidłowy kontrahent lub kierunek."); ContractorId = contractorId; Direction = direction; }
+    { if (contractorId < 0 || !TradeDirection.IsValid(direction)) throw new ArgumentException("Nieprawidłowy kontrahent lub kierunek."); ContractorId = contractorId; Direction = direction; }
     public int Id { get; private set; }
     public int ContractorId { get; private set; }
     public string Direction { get; private set; } = "";
@@ -45,7 +47,7 @@ public sealed class ContractorCreditLimit : ITrackedEntity
 {
     private ContractorCreditLimit() { }
     public ContractorCreditLimit(int contractorId, string direction)
-    { if (contractorId <= 0 || !TradeDirection.IsValid(direction)) throw new ArgumentException("Nieprawidłowy kontrahent lub kierunek."); ContractorId = contractorId; Direction = direction; }
+    { if (contractorId < 0 || !TradeDirection.IsValid(direction)) throw new ArgumentException("Nieprawidłowy kontrahent lub kierunek."); ContractorId = contractorId; Direction = direction; }
     public int Id { get; private set; }
     public int ContractorId { get; private set; }
     public string Direction { get; private set; } = "";

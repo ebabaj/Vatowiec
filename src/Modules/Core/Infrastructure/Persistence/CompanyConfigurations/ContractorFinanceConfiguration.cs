@@ -15,11 +15,11 @@ internal sealed class PaymentMethodConfiguration : IEntityTypeConfiguration<Paym
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn(); b.Property(x => x.Code).HasColumnType("varchar(32)");
         b.HasAlternateKey(x => x.Code); b.Property(x => x.Name).HasMaxLength(100); b.Property(x => x.RowVersion).IsRowVersion();
-        b.HasData(new { Id = 1, Code = "TRANSFER", Name = "Przelew", IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
-            new { Id = 2, Code = "CASH", Name = "Gotówka", IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
-            new { Id = 3, Code = "CARD", Name = "Karta", IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
-            new { Id = 4, Code = "OFFSET", Name = "Kompensata", IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
-            new { Id = 5, Code = "OTHER", Name = "Inny", IsActive = true, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch });
+        b.HasData(new { Id = 1, Code = "TRANSFER", Name = "Przelew", IsActive = true, FaPaymentForm = (byte?)6, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
+            new { Id = 2, Code = "CASH", Name = "Gotówka", IsActive = true, FaPaymentForm = (byte?)1, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
+            new { Id = 3, Code = "CARD", Name = "Karta", IsActive = true, FaPaymentForm = (byte?)2, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
+            new { Id = 4, Code = "OFFSET", Name = "Kompensata", IsActive = true, FaPaymentForm = (byte?)null, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch },
+            new { Id = 5, Code = "OTHER", Name = "Inny", IsActive = true, FaPaymentForm = (byte?)null, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch });
     }
 }
 internal sealed class TradeTermsConfiguration : IEntityTypeConfiguration<ContractorTradeTerms>

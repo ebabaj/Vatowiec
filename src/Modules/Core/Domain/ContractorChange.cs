@@ -9,7 +9,7 @@ public sealed class ContractorChange : ITrackedEntity
         string recordType = "Contractor", int? recordId = null, string? warningJson = null, int snapshotVersion = 2)
     {
         Id = Guid.NewGuid();
-        if (contractorId is <= 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
+        if (contractorId is < 0) throw new ArgumentException("Brak kontrahenta.", nameof(contractorId));
         ContractorId = contractorId;
         RecordType = recordType;
         RecordId = recordId ?? contractorId ?? throw new ArgumentException("Brak identyfikatora rekordu.");

@@ -219,6 +219,12 @@ faktury i będzie zapisany w całości w osobnych tabelach integracji KSeF (KSEF
 projektowanych przy tamtym kroku — nie w tabelach dokumentów. Tabele dokumentów są kopią
 roboczą (listy, księgowanie, budowa XML do wysyłki). Wydruki, skany i załączniki (w tym
 `Zalacznik` FA(3)) — w kolejnych krokach; nie wybiegaj z nimi przy projektowaniu tabel.
+**ADR-049 przyjęty i wdrożony w zakresie bazy (2026-11-29)** — migracja
+`DocumentTablesAdr049` (tabele `doc`/`ref`/`core.Products`, słowniki startowe, kontrahent 0,
+`EoriNumber`, `FaPaymentForm`); bez API i ekranów dokumentów. Z ADR-050 wdrożony tylko
+kontrahent 0 i EORI; historia nazwy/adresów to osobny krok. Kartoteka (domena, API,
+Desktop) przyjmuje Id 0 dla firmy; nowy rekord rozpoznaje `IsNew`, nie `Id == 0`.
+W testach liczących kontrahentów pomijaj rekord 0.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

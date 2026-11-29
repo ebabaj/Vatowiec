@@ -1,8 +1,7 @@
 # ADR-049: tabele dokumentów (model danych faktury)
 
-Data: 2026-11-28. **Status: PROPOZYCJA — do oceny właściciela.**
-Nic z tego ADR nie jest jeszcze wdrożone. Migracja powstanie dopiero po
-akceptacji.
+Data: 2026-11-28. **Status: PRZYJĘTY i wdrożony w zakresie bazy danych
+2026-11-29** (pkt 7). API, ekrany, import i budowa pliku XML to kolejne kroki.
 
 Źródła:
 
@@ -1178,21 +1177,57 @@ Mogą później trafić do tej samej tabeli jako nowe rodzaje kursów.
   - PAY bez kwoty, a kwoty należą do etapu rozrachunków;
   - przyczyna korekty w kolumnie `CorrectionReason`.
 
-## 6. Następny krok
+## 6. Następne kroki
 
-Pozycje (3.3), stopka VAT (3.5) i strony (3.6) są kompletne. Kolejność
-dalszych kroków:
+1. Historia nazwy i adresów kontrahenta — reszta
+   [ADR-050](ADR-050-historia-danych-kontrahenta.md).
+2. API dokumentów i słowników: walidacja, zapis w jednej transakcji
+   z nagłówkiem, audyt i idempotencja.
+3. Ekrany Avalonia: listy i formularze dokumentów oraz słowników.
+4. Integracja z KSeF: osobne tabele plików XML, budowa i wysyłka FA(3),
+   import.
+5. Załączniki, wydruki i skany.
+6. Uzupełnienie arkusza właściciela, jeśli właściciel chce go dalej prowadzić.
 
-1. historia danych kontrahenta w kartotece —
-   [ADR-050](ADR-050-historia-danych-kontrahenta.md);
-2. płatność i rozliczenie (3.9), zamówienie i załącznik (3.9a) oraz kursy
-   walut dokumentu (3.10) — gotowe.
+## 7. Wdrożenie (2026-11-29)
 
-Wszystkie części faktury FA(3) mają już swoje miejsce (pkt 3.11), poza
-pominiętym załącznikiem. Po akceptacji ADR-049 i ADR-050:
+Decyzja właściciela: wdrażamy tylko bazę. Z ADR-050 wdrażamy tylko
+kontrahenta 0 i numer EORI.
 
-1. aktualizacja SPECYFIKACJA.md (model danych §8, stany dokumentu §5.2,
-   KSeF §6.6 i §13, wpisy ADR w §15);
-2. uzupełnienie arkusza właściciela o zmiany z tego ADR, jeśli właściciel
-   chce go dalej prowadzić;
-3. migracja bazy firmy i kod.
+**Migracja** `20261129190740_DocumentTablesAdr049` w bazie firmy. Jest
+addytywna i jawna, jak każda migracja bazy firmy.
+
+- Wszystkie tabele z pkt 3 oprócz usuniętego pkt 3.12.
+- Indeksy, złożone FK i CHECK z pkt 4. Wszystkie FK są bez kaskad.
+- `NumberNormalized` to kolumna wyliczana `PERSISTED`.
+- Dane startowe słowników:
+  - 29 rodzajów dokumentów;
+  - 18 ról;
+  - 4 rodzaje powiązań;
+  - 27 rodzajów opisów z polem FA(3);
+  - 5 rodzajów kursów;
+  - 10 stawek;
+  - 15 kategorii VAT;
+  - 18 przypisań do pól FA(3);
+  - GTU i procedury z opisami ze schematu.
+- **`ref.PaymentMethods`:**
+  - nowa kolumna `FaPaymentForm`;
+  - kody 6, 1, 2 dla TRANSFER, CASH i CARD;
+  - formy BON, CHECK, CREDIT i MOBILE są dopisywane tylko wtedy, gdy ich kodu
+    jeszcze nie ma.
+- **`core.Contractors`:**
+  - kolumna `EoriNumber`;
+  - CHECK `CK_Contractors_OwnCompanyActive` (rekord 0 jest zawsze aktywny);
+  - rekord Twojej firmy z `Id = 0`. Nazwa, NIP i REGON pochodzą z profilu
+    firmy, jeśli baza go ma. W nowej bazie nazwę zastępczą „Moja firma”
+    zamienia provisioning (usługa Operations) na nazwę firmy.
+  - Kod rekordu to `FIRMA`, a gdy jest zajęty — `FIRMA-0`.
+
+**Zmiany w kodzie poza modelem bazy**, potrzebne, żeby rekord 0 dało się
+uzupełnić w obecnej kartotece:
+
+- kartoteka (domena, API i klient Avalonia) przyjmuje kontrahenta o Id 0;
+- API nie pozwala wyłączyć kontrahenta 0.
+
+**Bazy developerskie:** migracja zastosowana w `Vatowiec_Company_A_Dev`,
+`Vatowiec_Company_B_Dev` i `Vatowiec_Tenjin`.

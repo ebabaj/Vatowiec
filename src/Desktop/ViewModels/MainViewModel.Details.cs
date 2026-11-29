@@ -50,8 +50,8 @@ public sealed partial class MainViewModel
     public int DetailNameMaxLength => tab == 2 ? 256 : 100;
     public string DetailKind => tab switch { 1 => "addresses", 2 => "contacts", _ => "bank-accounts" };
     public string DetailTitle => tab switch { 1 => "Adresy", 2 => "Kontakty", _ => "Rachunki bankowe" };
-    public bool HasSavedContractor => editor?.Id > 0;
-    public string CurrentContractor => editor is null ? "" : $"{editor.Code} — {editor.Name} · {(editor.Id == 0 ? "nowa pozycja" : "Id " + editor.Id)}";
+    public bool HasSavedContractor => editor is { IsNew: false };
+    public string CurrentContractor => editor is null ? "" : $"{editor.Code} — {editor.Name} · {(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id)}";
     public DetailResponse[] DetailRows { get; private set; } = [];
     public DetailResponse? SelectedDetail { get; set; }
     public DetailEditor? DetailEditor => detailEditor;
@@ -96,7 +96,7 @@ public sealed partial class MainViewModel
     public Task PreviousDetails() => Run(() => LoadDetailPage(Math.Max(0, detailOffset - 50)));
     private async Task LoadDetailPage(int offset)
     {
-        if (api is null || profile is null || editor?.Id is not > 0) return;
+        if (api is null || profile is null || editor is not { IsNew: false }) return;
         var rows = await api.Details(profile.CompanyId, editor.Id, DetailKind, offset, 51);
         foreach (var row in rows) CheckDetail(row);
         DetailRows = rows.Take(50).Select(x => x.Kind == "addresses"
@@ -151,7 +151,7 @@ public sealed partial class MainViewModel
     public Task PreviousChildren() => Run(() => LoadChildPage(Math.Max(0, childOffset - 50)));
     private async Task LoadChildPage(int offset)
     {
-        if (api is null || profile is null || editor?.Id is not > 0) return;
+        if (api is null || profile is null || editor is not { IsNew: false }) return;
         var rows = await api.Children(profile.CompanyId, editor.Id, offset);
         foreach (var row in rows) CheckContractorCompany(row);
         ChildContractors = rows.Take(50).ToArray();

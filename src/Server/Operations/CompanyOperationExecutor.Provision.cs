@@ -95,12 +95,13 @@ public sealed partial class CompanyOperationExecutor
     {
         await using var company = CompanyContext(operation);
         var profile = await company.CompanyProfiles.IgnoreQueryFilters().SingleOrDefaultAsync(ct);
-        if (profile is null)
-        {
-            company.CompanyProfiles.Add(new CompanyProfile(operation.CompanyId, operation.CompanyName));
-            await company.SaveChangesAsync(ct);
-        }
+        if (profile is null) company.CompanyProfiles.Add(new CompanyProfile(operation.CompanyId, operation.CompanyName));
         else if (profile.CompanyId != operation.CompanyId) throw new OperationFailure("company_identity_mismatch", reconcile: true);
+        // ADR-049/050: migracja zakłada rekord firmy (kontrahent 0) z nazwą zastępczą,
+        // bo w nowej bazie nie ma jeszcze profilu. Ustawiamy nazwę firmy z operacji.
+        var own = await company.Contractors.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.Id == Contractor.OwnCompanyId, ct);
+        if (own?.Name == Contractor.OwnCompanyPlaceholderName) own.Rename(operation.CompanyName);
+        if (company.ChangeTracker.HasChanges()) await company.SaveChangesAsync(ct);
     }
 
     // Ready: katalog, rejestracja bazy, pełne prawa twórcy i audyt w jednej transakcji System.

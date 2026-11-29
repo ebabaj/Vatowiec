@@ -28,8 +28,36 @@ public sealed class CompanyDbContext(
 
     public DbSet<DataPortConfiguration> DataPortConfigurations => Set<DataPortConfiguration>();
 
+    // ADR-049: dokumenty, słowniki dokumentów i kartoteka towarów.
+    public DbSet<Document> Documents => Set<Document>();
+    public DbSet<DocumentKind> DocumentKinds => Set<DocumentKind>();
+    public DbSet<NumberingSeries> NumberingSeries => Set<NumberingSeries>();
+    public DbSet<NumberingCounter> NumberingCounters => Set<NumberingCounter>();
+    public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
+    public DbSet<DocumentVatSummary> DocumentVatSummaries => Set<DocumentVatSummary>();
+    public DbSet<DocumentParty> DocumentParties => Set<DocumentParty>();
+    public DbSet<DocumentPartyRole> DocumentPartyRoles => Set<DocumentPartyRole>();
+    public DbSet<DocumentRelation> DocumentRelations => Set<DocumentRelation>();
+    public DbSet<DocumentRelationKind> DocumentRelationKinds => Set<DocumentRelationKind>();
+    public DbSet<DocumentDescription> DocumentDescriptions => Set<DocumentDescription>();
+    public DbSet<DocumentDescriptionKind> DocumentDescriptionKinds => Set<DocumentDescriptionKind>();
+    public DbSet<DocumentBankAccount> DocumentBankAccounts => Set<DocumentBankAccount>();
+    public DbSet<DocumentPayment> DocumentPayments => Set<DocumentPayment>();
+    public DbSet<DocumentSettlement> DocumentSettlements => Set<DocumentSettlement>();
+    public DbSet<DocumentExchangeRate> DocumentExchangeRates => Set<DocumentExchangeRate>();
+    public DbSet<ExchangeRateKind> ExchangeRateKinds => Set<ExchangeRateKind>();
+    public DbSet<VatRate> VatRates => Set<VatRate>();
+    public DbSet<VatCategory> VatCategories => Set<VatCategory>();
+    public DbSet<VatFaMapping> VatFaMappings => Set<VatFaMapping>();
+    public DbSet<GtuCode> GtuCodes => Set<GtuCode>();
+    public DbSet<ProcedureCode> ProcedureCodes => Set<ProcedureCode>();
+    public DbSet<AccountingCategory> AccountingCategories => Set<AccountingCategory>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        ApplyDocumentModel(modelBuilder);
         modelBuilder.ApplyConfiguration(new CurrencyConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentMethodConfiguration());
         modelBuilder.ApplyConfiguration(new TradeTermsConfiguration());
@@ -71,6 +99,48 @@ public sealed class CompanyDbContext(
         modelBuilder.Entity<ContractorCreateOperation>().HasQueryFilter(x =>
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
     }
+
+    private void ApplyDocumentModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfiguration(new DocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentKindConfiguration());
+        modelBuilder.ApplyConfiguration(new NumberingSeriesConfiguration());
+        modelBuilder.ApplyConfiguration(new NumberingCounterConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentLineConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentVatSummaryConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentPartyConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentPartyRoleConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentRelationConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentRelationKindConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentDescriptionConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentDescriptionKindConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentBankAccountConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentSettlementConfiguration());
+        modelBuilder.ApplyConfiguration(new DocumentExchangeRateConfiguration());
+        modelBuilder.ApplyConfiguration(new ExchangeRateKindConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRateConfiguration());
+        modelBuilder.ApplyConfiguration(new VatCategoryConfiguration());
+        modelBuilder.ApplyConfiguration(new VatFaMappingConfiguration());
+        modelBuilder.ApplyConfiguration(new GtuCodeConfiguration());
+        modelBuilder.ApplyConfiguration(new ProcedureCodeConfiguration());
+        modelBuilder.ApplyConfiguration(new AccountingCategoryConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductGroupConfiguration());
+        // Jak w pozostałych tabelach: odczyt tylko w zgodnym kontekście firmy.
+        Filter<Document>(modelBuilder); Filter<DocumentKind>(modelBuilder); Filter<NumberingSeries>(modelBuilder);
+        Filter<NumberingCounter>(modelBuilder); Filter<DocumentLine>(modelBuilder); Filter<DocumentVatSummary>(modelBuilder);
+        Filter<DocumentParty>(modelBuilder); Filter<DocumentPartyRole>(modelBuilder); Filter<DocumentRelation>(modelBuilder);
+        Filter<DocumentRelationKind>(modelBuilder); Filter<DocumentDescription>(modelBuilder); Filter<DocumentDescriptionKind>(modelBuilder);
+        Filter<DocumentBankAccount>(modelBuilder); Filter<DocumentPayment>(modelBuilder); Filter<DocumentSettlement>(modelBuilder);
+        Filter<DocumentExchangeRate>(modelBuilder); Filter<ExchangeRateKind>(modelBuilder); Filter<VatRate>(modelBuilder);
+        Filter<VatCategory>(modelBuilder); Filter<VatFaMapping>(modelBuilder); Filter<GtuCode>(modelBuilder);
+        Filter<ProcedureCode>(modelBuilder); Filter<AccountingCategory>(modelBuilder); Filter<Product>(modelBuilder);
+        Filter<ProductGroup>(modelBuilder);
+    }
+
+    private void Filter<T>(ModelBuilder modelBuilder) where T : class =>
+        modelBuilder.Entity<T>().HasQueryFilter(x => CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

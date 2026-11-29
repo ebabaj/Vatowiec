@@ -2,6 +2,11 @@ namespace Vatowiec.Core.Domain;
 
 public sealed class Contractor : ITrackedEntity
 {
+    // ADR-049/050: Twoja firma jest kontrahentem o Id 0. Rekord zakłada migracja; nazwę
+    // zastępczą provisioning zamienia na nazwę firmy. Rekordu 0 nie można wyłączyć.
+    public const int OwnCompanyId = 0;
+    public const string OwnCompanyPlaceholderName = "Moja firma";
+
     private Contractor() { }
 
     public Contractor(string code, string name, string countryCode, string? taxId = null,
@@ -33,6 +38,8 @@ public sealed class Contractor : ITrackedEntity
     public string? Krs { get; private set; }
     public string? Bdo { get; private set; }
     public string? Pesel { get; private set; }
+    // ADR-050: numer EORI (pole NrEORI w FA(3)), bez historii.
+    public string? EoriNumber { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -63,6 +70,8 @@ public sealed class Contractor : ITrackedEntity
         var p = EntityText.Optional(pesel, 100, nameof(pesel));
         Regon = r; Krs = k; Bdo = b; Pesel = p;
     }
+
+    public void SetEoriNumber(string? eoriNumber) => EoriNumber = EntityText.Optional(eoriNumber, 256, nameof(eoriNumber));
 
     public void Update(string code, string name, string countryCode, bool isActive)
     {

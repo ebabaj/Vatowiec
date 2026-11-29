@@ -17,6 +17,8 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
             table.HasCheckConstraint("CK_Contractors_CountryCode",
                 "LEN([CountryCode]) = 2 AND [CountryCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z]%'");
             table.HasCheckConstraint("CK_Contractors_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
+            // ADR-049/050: Twoja firma (Id 0) jest zawsze aktywna.
+            table.HasCheckConstraint("CK_Contractors_OwnCompanyActive", "[Id] <> 0 OR [IsActive] = 1");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).UseIdentityColumn();
@@ -30,6 +32,7 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
         builder.Property(x => x.Krs).HasMaxLength(100);
         builder.Property(x => x.Bdo).HasMaxLength(100);
         builder.Property(x => x.Pesel).HasMaxLength(100);
+        builder.Property(x => x.EoriNumber).HasMaxLength(256);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
         builder.HasIndex(x => x.Code).IsUnique();

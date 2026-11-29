@@ -1,7 +1,14 @@
 # ADR-050: historia danych kontrahenta w kartotece
 
 Data: 2026-11-28. **Status: PROPOZYCJA — do oceny właściciela.**
-Nic z tego ADR nie jest jeszcze wdrożone.
+
+Wdrożone 2026-11-29 razem z ADR-049 (decyzja właściciela):
+
+- rekord Twojej firmy z `Id = 0`, zawsze aktywny;
+- numer EORI (`EoriNumber`).
+
+Szczegóły są w ADR-049, pkt 7. Historia nazwy (`core.ContractorNames`)
+i adresów (`ValidFrom`) nie jest jeszcze wdrożona.
 
 Powiązane:
 

@@ -11,7 +11,7 @@ public sealed class ExternalVerification
         Guid actorId, Guid actorIssuerId, string actorName, string requestHash)
     {
         Id = Guid.NewGuid(); OperationId = EntityText.Id(operationId, nameof(operationId));
-        if (contractorId <= 0) throw new ArgumentException("Brak kontrahenta.");
+        if (contractorId < 0) throw new ArgumentException("Brak kontrahenta.");
         ContractorId = contractorId; BankAccountId = bankAccountId;
         Source = source; Operation = operation; Environment = environment;
         TaxId = taxId; VatEuId = vatEuId; AccountNumber = accountNumber; StateDate = stateDate;

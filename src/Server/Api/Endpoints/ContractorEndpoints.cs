@@ -135,7 +135,9 @@ public static class ContractorEndpoints
         byte[] version = [];
         if (contractorId.HasValue)
         {
-            if (contractorId <= 0 || contractorId != value.Id) errors["Id"] = ["Identyfikator formularza nie pasuje do adresu."];
+            // Id 0 to Twoja firma (ADR-049/050) — można ją edytować, ale nie wyłączyć.
+            if (contractorId < 0 || contractorId != value.Id) errors["Id"] = ["Identyfikator formularza nie pasuje do adresu."];
+            if (contractorId == Contractor.OwnCompanyId && !value.IsActive) errors["IsActive"] = ["Twojej firmy (kontrahent 0) nie można wyłączyć."];
             if (value.OperationId.HasValue) errors["OperationId"] = ["Klucz tworzenia nie dotyczy edycji."];
             try { version = Convert.FromBase64String(value.RowVersion ?? ""); }
             catch (FormatException) { }

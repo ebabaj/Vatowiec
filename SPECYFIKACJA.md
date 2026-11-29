@@ -611,6 +611,10 @@ Nie zakładamy, że:
 - **Korekta:** nowy dokument / nowa wersja wpisów z powiązaniem z oryginałem i przyczyną. Nie kasujemy w ciszy historii zaksięgowanej.
 - **Okres zamknięty:** zmiana wymaga świadomej procedury otwarcia/korekty i audytu uprawnień, nie zwykłego `UPDATE`.
 
+**Stan na 2026-11-29 (ADR-049):** tabela dokumentów nie ma kolumny stanu. Dokument
+zapisujemy tak, jak go wystawiono, bez blokad zgodności kwot. Cykl roboczy, zatwierdzanie
+i okresy należą do etapu księgowania i zostaną zaprojektowane osobno.
+
 Dla KSeF odrębnie modelujemy **status techniczny faktury** (przygotowana, wysłana, przyjęta, odrzucona, numer KSeF, UPO) i **status księgowy**. Nie wolno mieszać tych dwóch procesów.
 
 ### 5.3. Wymogi matematyczne
@@ -725,6 +729,10 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | KSEF-005 | Pobieranie faktur zakupu, deduplikacja i wprowadzanie do ewidencji | P1 |
 | KSEF-006 | Archiwum surowego XML, znaczniki integralności i powiązania dokumentów | P1 |
 | KSEF-007 | Obsługa scenariuszy offline/awaryjnych, o ile wynikają z przepisów i aktualnego API | P1 |
+
+**Model danych (ADR-049, 2026-11-29):** z tabel dokumentów da się zbudować plik FA(3)
+do wysyłki. Oryginalny XML wysłany i pobrany z KSeF jest dowodem treści faktury i będzie
+zapisany w osobnych tabelach integracji KSeF (KSEF-006), projektowanych przy tamtym kroku.
 
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 
@@ -855,10 +863,10 @@ Nie oznacza to przenoszenia firmowych adresów lub kontaktów do bazy systemowej
 | `security.GusConfiguration` — wdrożone w System | singleton szyfrowanego produkcyjnego klucza GUS całej instalacji, rowversion, bez CompanyId; ADR-028 |
 | `security.RegistryConfigurations` — wdrożone w System | GUS/MF/VIES, tryb i oba zestawy oficjalnych URL, MF WL2, rowversion, domyślnie Test; ADR-029 |
 | `audit.RegistryConfigurationChanges` — wdrożone w System | niezmienne zmiany ustawień i bezsekretowe metadane operacji klucza GUS, trwały aktor, czas, przed/po; ADR-029 |
-| `Document` | `Id`, typ, numer/seria, kontrahent, daty, waluta, status, wersja, `SourceSystem`, `ExternalId`, `RowVersion`; kontekst bazy firmy |
-| `DocumentLine` | dokument, rodzaj towar/usługa, ilość, cena, podatki, kategorie, kwoty |
-| `DocumentCorrection` | dokument oryginalny / korygujący, powód i rodzaj korekty |
-| `DocumentAttachment` | typ MIME, hash SHA-256, ścieżka/obiekt, uprawnienia, metadane |
+| `doc.Documents` — wdrożone (ADR-049) | nagłówek wspólny dla wszystkich rodzajów: rodzaj ze słownika (jedyne wymagane pole biznesowe), autor dokumentu (`AuthorContractorId`), numer i numer ewidencyjny Vatowca, daty P_1/P_6/okres, waluta, kwota P_15, numer i data KSeF, data otrzymania, krótki opis, uwagi, `RowVersion`; bez kolumny stanu i źródła |
+| `doc.DocumentLines` — wdrożone (ADR-049) | pozycje FA(3) `FaWiersz`, kategoria i stawka VAT, kategoria księgowa, kody towaru, GTU, procedura; bez rodzaju towar/usługa (rozróżniają to kategorie VAT) |
+| Pozostałe tabele dokumentu — wdrożone (ADR-049) | stopka VAT, strony (rola + kontrahent z kartoteki, firma = kontrahent 0), powiązania (korekta, zaliczka, zapłata, zamówienie — dane korekty w powiązaniu), opisy, rachunki, płatności, rozliczenie, kursy, serie i liczniki numeracji, kartoteka towarów; słowniki `ref.*` edytowalne, w bazie firmy |
+| Pliki i załączniki | XML wysłany do i pobrany z KSeF — w przyszłych tabelach integracji KSeF; wydruki, skany i załączniki — kolejne kroki (§8.2) |
 | `VatEntry` | dokument/pozycja, rejestr, okres, stawka/kody, VAT należny/naliczony, wersja reguł |
 | `IncomeEntry` | dokument/pozycja, okres, kategoria, kolumna KPiR lub stawka ryczałtu, wartość |
 | `TaxRuleVersion` | rodzaj, okres obowiązywania, wersja, źródło prawne, konfiguracja, hash |
@@ -1213,6 +1221,8 @@ Każde zadanie ma mieć: opis domenowy, kryteria akceptacji, testy, uwagi o bezp
 | [ADR-044](docs/adr/ADR-044-provisioning-i-backup-firmy.md) | Tworzenie firmy oraz backup/odtworzenie jednej firmy (M0) | **Przyjęty 2026-11-22, wdrażany krokami:** osobny Worker z tożsamością DDL/BACKUP, operacje `ops` w System z etapami, lease i audytem, odtworzenie do nowej bazy i kontrolowane przełączenie |
 | [ADR-047](docs/adr/ADR-047-certyfikat-serwera-w-sieci-prywatnej.md) | Certyfikat serwera API i zaufanie klientów w sieci prywatnej | **Przyjęty i wdrożony 2026-11-22** ([instrukcja](docs/server-certificate.md)): tryb A — certyfikat własny/firmowe CA ze standardową walidacją; tryb B — CA instalacji w usłudze Operations, kod lub plik połączenia, kotwica przypięta per adres API, bez systemowego magazynu zaufania i bez „akceptuj mimo to” |
 | [ADR-048](docs/adr/ADR-048-publiczne-dane-referencyjne-w-bazie-systemowej.md) | Publiczne dane referencyjne w bazie systemowej (kursy NBP) | **Przyjęty i wdrożony 2026-11-22** ([instrukcja](docs/currencies-and-nbp.md)): kursy NBP wspólne dla instalacji w `Vatowiec_System`, codzienne pobieranie A/B/C przez usługę Operations od 13:00 z nadrabianiem zaległości, konflikty rozstrzyga administrator instalacji; w bazie firmy tylko aktywność walut; dokument zapisuje kopię kursu |
+| [ADR-049](docs/adr/ADR-049-tabela-dokumentow.md) | Tabele dokumentów (model danych faktury FA(3)) | **Przyjęty i wdrożony w zakresie bazy 2026-11-29**: schematy `doc`, `ref`, `core` w bazie firmy — nagłówek, pozycje, stopka VAT, strony, powiązania, opisy, płatność, rozliczenie, kursy, serie numeracji, kartoteka towarów i edytowalne słowniki z danymi startowymi; minimalna wymagalność pól, bez kolumny stanu; plik XML z KSeF w przyszłych tabelach integracji; API i ekrany — kolejne kroki |
+| [ADR-050](docs/adr/ADR-050-historia-danych-kontrahenta.md) | Historia danych kontrahenta | Propozycja; wdrożone 2026-11-29 tylko: Twoja firma jako kontrahent o Id 0 i numer EORI. Historia nazwy i adresów — osobny krok |
 | ADR-006 | Podpisywanie XML i przechowywanie certyfikatów | Przed implementacją wysyłek MF; nie przechowywać sekretów w zwykłej bazie |
 | ADR-007 | API pluginów: manifest, sandbox, granice dostępu | Przed pierwszą wykonywalną wtyczką |
 | ADR-008 | Pełny wykaz typów VAT i deklaracji na 1.0 | Przed M3; uzgodnić precyzyjne scenariusze |

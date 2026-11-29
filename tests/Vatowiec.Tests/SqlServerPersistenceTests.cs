@@ -36,10 +36,10 @@ public sealed class SqlServerPersistenceTests
         await b.Seed(idB);
         await using var first = a.Company(idA);
         await using var second = b.Company(idB);
-        Assert.EndsWith("_CurrenciesBgnAng", (await first.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.EndsWith("_DocumentTablesAdr049", (await first.Database.GetAppliedMigrationsAsync()).Last());
         Assert.Empty(await first.Database.GetPendingMigrationsAsync());
-        Assert.Equal("KLIENT", (await first.Contractors.SingleAsync()).Code);
-        Assert.Equal("KLIENT", (await second.Contractors.SingleAsync()).Code);
+        Assert.Equal("KLIENT", (await first.Contractors.SingleAsync(x => x.Id != 0)).Code);
+        Assert.Equal("KLIENT", (await second.Contractors.SingleAsync(x => x.Id != 0)).Code);
         Assert.Equal(idA, (await first.CompanyProfiles.SingleAsync()).CompanyId);
         Assert.Equal(idB, (await second.CompanyProfiles.SingleAsync()).CompanyId);
     }
@@ -106,7 +106,7 @@ public sealed class SqlServerPersistenceTests
         await session.Seed(id);
         await using var context = session.Company(null);
         Assert.Empty(await context.CompanyProfiles.ToListAsync());
-        Assert.Empty(await context.Contractors.ToListAsync());
+        Assert.Empty(await context.Contractors.Where(x => x.Id != 0).ToListAsync());
         context.Contractors.Add(new Contractor("NEW", "Test", "PL"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
     }
@@ -118,11 +118,11 @@ public sealed class SqlServerPersistenceTests
         var id = Guid.NewGuid();
         await session.Seed(id);
         await using var context = session.Company(Guid.NewGuid());
-        Assert.Empty(await context.Contractors.ToListAsync());
+        Assert.Empty(await context.Contractors.Where(x => x.Id != 0).ToListAsync());
         context.Contractors.Add(new Contractor("NEW", "Test", "PL"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         context.ChangeTracker.Clear();
-        var foreign = await context.Contractors.IgnoreQueryFilters().SingleAsync();
+        var foreign = await context.Contractors.IgnoreQueryFilters().SingleAsync(x => x.Id != 0);
         foreign.Rename("Niedozwolona zmiana");
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         context.Contractors.Remove(foreign);
@@ -142,7 +142,7 @@ public sealed class SqlServerPersistenceTests
             await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
         }
         await using var verify = session.Company(id);
-        Assert.Single(await verify.Contractors.ToListAsync());
+        Assert.Single(await verify.Contractors.Where(x => x.Id != 0).ToListAsync());
     }
 
     [SqlServerFact]
@@ -189,8 +189,8 @@ public sealed class SqlServerPersistenceTests
         staleProfile.Rename("Nieaktualna nazwa");
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync());
         stale.ChangeTracker.Clear();
-        var contractor = await first.Contractors.SingleAsync();
-        var staleContractor = await stale.Contractors.SingleAsync();
+        var contractor = await first.Contractors.SingleAsync(x => x.Id != 0);
+        var staleContractor = await stale.Contractors.SingleAsync(x => x.Id != 0);
         contractor.Rename("Nowa nazwa");
         await first.SaveChangesAsync();
         staleContractor.Rename("Nieaktualna nazwa");
@@ -205,14 +205,14 @@ public sealed class SqlServerPersistenceTests
         {
             await session.Seed(id);
             await using var context = session.Company(id);
-            var contractor = await context.Contractors.SingleAsync();
+            var contractor = await context.Contractors.SingleAsync(x => x.Id != 0);
             Assert.Equal(8, contractor.RowVersion.Length); // rowversion SQL Server ma zawsze 8 bajtów.
             Assert.NotEqual(default, contractor.CreatedAtUtc);
             Assert.Equal(contractor.CreatedAtUtc, contractor.UpdatedAtUtc);
         }
         await using var check = await Session.CompanyA();
         await using var verify = check.Company(id);
-        Assert.Empty(await verify.Contractors.ToListAsync());
+        Assert.Empty(await verify.Contractors.Where(x => x.Id != 0).ToListAsync());
         Assert.Empty(await verify.CompanyProfiles.ToListAsync());
     }
 
