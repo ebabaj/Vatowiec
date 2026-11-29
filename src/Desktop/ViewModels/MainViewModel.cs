@@ -326,6 +326,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetDataPortSettings();
         ResetCurrencyState();
         ClearBackupState();
+        ResetDocumentArea();
     }
     private void ResetSession()
     {

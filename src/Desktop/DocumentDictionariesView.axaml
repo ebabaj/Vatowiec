@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             x:Class="Vatowiec.Desktop.DocumentDictionariesView" x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel">
+    <TextBlock Text="Słowniki dokumentów i towary" FontSize="22" FontWeight="SemiBold"/>
+    <StackPanel Grid.Row="1" Spacing="6">
+      <TextBlock Text="Słowniki edytuje użytkownik. Wpisów nie usuwamy — nieużywany wpis wyłącz polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane." TextWrapping="Wrap" Opacity="0.75"/>
+      <WrapPanel>
+        <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Definition, Mode=TwoWay}" Width="300" Margin="0,0,8,0" AutomationProperties.AutomationId="DictionaryChoice">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:DocumentDictionaryDefinition"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Filtr: kod lub nazwa" Width="220" Margin="0,0,8,0" MaxLength="256"/>
+        <Button Content="Szukaj" Click="SearchClick"/>
+        <Button Content="Nowy wpis" Click="NewClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="NewDictionaryEntry"/>
+        <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}"/>
+        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDictionaries"/>
+      </WrapPanel>
+    </StackPanel>
+    <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="16">
+      <HeaderedContentControl Classes="tableSection" Header="{Binding Status}">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" AutomationProperties.AutomationId="DictionaryRows"/>
+      </HeaderedContentControl>
+      <ScrollViewer Grid.Column="1" IsVisible="{Binding IsEditing}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding EditorTitle}" FontSize="18" FontWeight="SemiBold"/>
+          <ItemsControl ItemsSource="{Binding Fields}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DictionaryField">
+                <StackPanel Spacing="2" Margin="0,0,0,8">
+                  <TextBlock Text="{Binding Label}" Opacity="0.75" FontSize="12"/>
+                  <TextBox Text="{Binding Text, Mode=TwoWay}" IsVisible="{Binding IsText}" MaxLength="512"/>
+                  <CheckBox IsChecked="{Binding Flag, Mode=TwoWay}" IsVisible="{Binding IsFlag}"/>
+                  <ComboBox ItemsSource="{Binding References}" SelectedItem="{Binding Reference, Mode=TwoWay}" IsVisible="{Binding IsReference}" HorizontalAlignment="Stretch"/>
+                  <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option, Mode=TwoWay}" IsVisible="{Binding IsOption}" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <WrapPanel>
+            <Button Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="SaveDictionaryEntry"/>
+            <Button Content="Anuluj" Click="CancelClick"/>
+          </WrapPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

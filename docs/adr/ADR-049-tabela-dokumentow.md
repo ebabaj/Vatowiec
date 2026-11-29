@@ -1280,3 +1280,39 @@ Migracja bazy systemowej `DocumentPermissions`:
   wewnętrzne Vatowca i istnienie powiązań (FK).
 - Nie sprawdzamy zgodności kwot (zasada 1) ani wymagalności pól FA(3)
   (zasada 7).
+
+### 7.2. Ekrany Avalonia (2026-11-29)
+
+- **Menu:**
+  - DOKUMENTY → Dokumenty;
+  - SŁOWNIKI → Słowniki dokumentów;
+  - KARTOTEKI → Towary i usługi.
+
+  Wszystkie pozycje wymagają prawa „Odczyt dokumentów”. Zapis, usuwanie
+  i edycja słowników wymagają prawa „Edycja dokumentów”.
+- **Lista dokumentów:**
+  - filtr tekstowy, kierunek i rodzaj;
+  - kolumny: rodzaj, numer, numer ewidencyjny, daty, kontrahent, kwota,
+    krótki opis;
+  - stronicowanie po 50.
+- **Formularz dokumentu:**
+  - nagłówek ze wszystkimi polami z pkt 3.1;
+  - zakładki: pozycje (pola dodatkowe w rozwijanej sekcji), stopka VAT,
+    strony, płatności z rachunkami i rozliczeniem, opisy, powiązania, kursy.
+  - Kwoty wpisuje się z przecinkiem albo kropką.
+  - Opisy i kursy wskazują pozycję lub wiersz płatności z listy. Usunięcie
+    pozycji przesuwa te wskazania.
+  - Kontrahentów do list wyboru wyszukuje się z formularza (wymaga prawa
+    odczytu kontrahentów).
+  - Rachunki pobiera się z kartoteki wybranego kontrahenta.
+  - Usunięcie dokumentu wymaga zaznaczenia „Potwierdzam usunięcie”.
+  - Niezapisane zmiany chroni to samo pytanie o porzucenie co w kartotece.
+- **Słowniki i towary:** jeden ekran dla 14 słowników.
+  - Pola formularza powstają z definicji kolumn API. Powiązania z innymi
+    słownikami są listami wyboru.
+  - Kody wewnętrzne (np. `Goods`, `Year`) mają polskie etykiety.
+  - Wpisów nie usuwa się — wyłącza się je polem „Aktywny”.
+- **Testy:**
+  - modele widoku na atrapie API;
+  - natywne okno ze zrzutami (`VATOWIEC_REAL_UI=1`, katalog
+    `%LOCALAPPDATA%\Vatowiec\Verification\ADR-049`).

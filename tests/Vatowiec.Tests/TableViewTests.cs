@@ -183,6 +183,30 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         };
     }
     public Task Logout() => Task.CompletedTask;
+    // ADR-049: dokumenty i słowniki dokumentów (DocumentDesktopTests).
+    public List<DocumentWriteRequest> SavedDocuments = [];
+    public List<DocumentDictionaryWriteRequest> SavedDictionaryRows = [];
+    public DocumentListItem[] DocumentList = [new(7, 1, "FS", "Sale", "FV 1/2026", "S/1", new(2026, 11, 2), null, "PLN", 123m, null, "Usługa", 1, "Dane fikcyjne", "AAAAAAAAAAE=")];
+    public Task<DocumentLookups> DocumentLookups(Guid companyId) => Task.FromResult(new DocumentLookups(
+        [new(1, "FS", "Faktura sprzedaży", "Sale", "VAT", null, null, true)],
+        [new(1, "Seller", "Sprzedawca", true), new(2, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)],
+        [new(1, "DESC", "Dodatkowy opis", true)], [new(4, "LINE", "Kurs dla pozycji", true)], [new(1, "23", 23m, "23%", true)],
+        [new(1, "KR", "Transakcja krajowa", true)], [], [], [], [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
+    public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Task.FromResult(DocumentList);
+    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(new DocumentResponse(documentId, companyId,
+        new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026"), Lines: [new(1, Name: "Usługa", NetAmount: 100m)]), "FV1/2026",
+        DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE="));
+    public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value)
+    {
+        SavedDocuments.Add(value);
+        return Task.FromResult(new DocumentResponse(documentId ?? 8, companyId, value.Data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAI="));
+    }
+    public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => Task.CompletedTask;
+    public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Task.FromResult(Vatowiec.SharedContracts.DocumentDictionaries.All);
+    public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
+        Task.FromResult<DocumentDictionaryRow[]>(name == "VatRates" ? [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")] : []);
+    public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value)
+    { SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI=")); }
     public Task<CurrencyResponse[]> Currencies(Guid companyId) => Task.FromResult(CurrencyData.Select(c => c with { CompanyId = companyId }).ToArray());
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) =>
         Task.FromResult(CurrencyActivity?.Invoke(value) ?? throw new InvalidOperationException("Unexpected currency activity write"));

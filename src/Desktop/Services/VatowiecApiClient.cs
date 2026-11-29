@@ -85,6 +85,15 @@ public interface IVatowiecApiClient : IDisposable
     Task<SharedContracts.ServerTls.ServerTlsResponse> SaveServerCertificate(SharedContracts.ServerTls.ServerTlsRequest value) => throw new NotSupportedException();
     Task<SharedContracts.ServerTls.ServerTlsResponse> RequestCaReplacement(SharedContracts.ServerTls.ServerTlsCaReplacementRequest value) => throw new NotSupportedException();
     Task<SharedContracts.ServerTls.ConnectionFileContent> ServerConnectionFile() => throw new NotSupportedException();
+    // ADR-049: dokumenty, słowniki dokumentów i kartoteka towarów.
+    Task<DocumentLookups> DocumentLookups(Guid companyId) => throw new NotSupportedException();
+    Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
+    Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) => throw new NotSupportedException();
+    Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
+    Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
+    Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
+    Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => throw new NotSupportedException();
@@ -217,6 +226,25 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<SharedContracts.ServerTls.ConnectionFileContent> ServerConnectionFile() =>
         Get<SharedContracts.ServerTls.ConnectionFileContent>("api/v1/installation/server-certificate/connection-file");
     // ADR-048: Ustawienia instalacji → Kursy NBP.
+    public Task<DocumentLookups> DocumentLookups(Guid companyId) => Get<DocumentLookups>($"api/v1/companies/{companyId}/document-lookups");
+    public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentListItem[]>($"api/v1/companies/{companyId}/documents/search", value);
+    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
+    public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) =>
+        Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
+    public async Task DeleteDocument(Guid companyId, int documentId, string rowVersion)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/documents/{documentId}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
+    public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Get<DocumentDictionaryDefinition[]>($"api/v1/companies/{companyId}/document-dictionaries");
+    public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
+        Get<DocumentDictionaryRow[]>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}?offset={offset}&limit={limit}" +
+            (string.IsNullOrWhiteSpace(text) ? "" : "&text=" + Uri.EscapeDataString(text.Trim())));
+    public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) =>
+        Write<DocumentDictionaryRow>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
     public Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => Get<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates");
     public Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => Post<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/run", new { });
     public Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => Write<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/history-start", value, true);
@@ -380,6 +408,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.Conflict when userAdministration => "Inny administrator zmienił użytkownika lub jego prawa. Odśwież szczegóły i porównaj aktualny stan.",
             HttpStatusCode.ServiceUnavailable when userAdministration => "Zarządzanie użytkownikami jest chwilowo niedostępne. Nie potwierdzono operacji; odśwież stan przed ponowieniem.",
             _ when error?.Code?.StartsWith("currency_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia, daty i aktualną wersję danych walutowych.",
+            _ when error?.Code?.StartsWith("document_", StringComparison.Ordinal) == true || error?.Code?.StartsWith("dictionary_", StringComparison.Ordinal) == true =>
+                error.Message ?? "Sprawdź dokument lub słownik i jego bieżącą wersję.",
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/document", StringComparison.Ordinal) == true =>
+                "Brak uprawnienia do dokumentów w tej firmie (odczyt albo edycja dokumentów).",
             _ when error?.Code?.StartsWith("finance_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia finansowe i bieżącą wersję.",
             HttpStatusCode.Conflict when error?.Code == "configuration_stale" => error.Message ?? "Ustawienia zmieniły się. Odśwież stan i ponownie sprawdź wartości.",
             HttpStatusCode.BadRequest when error?.Code is "dataport_key_invalid" or "confirmation_required" => error.Message ?? "Sprawdź konfigurację DataPort.",
@@ -412,9 +444,33 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             _ => "API nie może wykonać operacji. Spróbuj ponownie."
         };
         if (response.StatusCode == HttpStatusCode.BadRequest && error?.Code == "validation_failed" && error.Errors is not null)
-            message = string.Join(Environment.NewLine, error.Errors.Values.SelectMany(x => x));
+            message = uri?.AbsolutePath.Contains("/document", StringComparison.Ordinal) == true
+                ? string.Join(Environment.NewLine, error.Errors.SelectMany(x => x.Value.Select(v => DocumentFieldLabel(x.Key) + ": " + v)))
+                : string.Join(Environment.NewLine, error.Errors.Values.SelectMany(x => x));
         throw new ApiException((int)response.StatusCode, message)
         { Code = error?.Code, Current = error?.Current, DetailCurrent = error?.DetailCurrent, WarningHash = error?.WarningHash, BankValidation = error?.BankValidation, Errors = error?.Errors, FinanceCurrent = error?.FinanceCurrent };
+    }
+
+    // „Lines[2].Quantity” → „Pozycje, wiersz 3: Quantity” — wskazanie wiersza bez zmiany kontraktu API.
+    internal static string DocumentFieldLabel(string key)
+    {
+        var sections = new Dictionary<string, string>
+        {
+            ["Header"] = "Nagłówek",
+            ["Lines"] = "Pozycje",
+            ["VatSummaries"] = "Stopka VAT",
+            ["Parties"] = "Strony",
+            ["Relations"] = "Powiązania",
+            ["Descriptions"] = "Opisy",
+            ["BankAccounts"] = "Rachunki",
+            ["Payments"] = "Płatności",
+            ["Settlements"] = "Rozliczenie",
+            ["ExchangeRates"] = "Kursy"
+        };
+        var match = System.Text.RegularExpressions.Regex.Match(key, @"^(?<s>[A-Za-z]+)(\[(?<i>\d+)\])?(\.(?<f>.+))?$");
+        if (!match.Success || !sections.TryGetValue(match.Groups["s"].Value, out var section)) return key;
+        var row = match.Groups["i"].Success ? $", wiersz {int.Parse(match.Groups["i"].Value, System.Globalization.CultureInfo.InvariantCulture) + 1}" : "";
+        return section + row + (match.Groups["f"].Success ? " — " + match.Groups["f"].Value : "");
     }
 
     private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, ContractorResponse? Current,

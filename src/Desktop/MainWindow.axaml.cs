@@ -214,6 +214,9 @@ public partial class MainWindow : Window
     private void RefreshCompaniesClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshCompanies());
     private void ContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadContractors());
     private void NavigateContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.NavigateContractors());
+    private void DocumentsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocuments());
+    private void DocumentDictionariesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries());
+    private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void ContractorColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Contractors"));
     private void CurrencyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Currencies"));
     private void RateColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("CurrencyRates"));

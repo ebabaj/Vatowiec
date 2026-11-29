@@ -152,6 +152,6 @@ public sealed partial class MainViewModel
     {
         DiscardPendingTableLayouts();
         editor = null; contractorReadOnly = false; ResetDetails(); ResetCurrencyState(); ResetDataPortSettings();
-        ResetGusSettings(); ResetUsersSettings(); ResetPasswordPolicy(); ownPasswordForm = false;
+        ResetGusSettings(); ResetUsersSettings(); ResetPasswordPolicy(); ownPasswordForm = false; ResetDocumentArea();
     }
 }

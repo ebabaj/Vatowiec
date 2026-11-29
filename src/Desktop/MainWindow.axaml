@@ -23,10 +23,15 @@
       </Menu.Styles>
       <MenuItem Header="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors"/>
+        <MenuItem Header="Towary i usługi" Click="ProductsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuProducts"/>
+      </MenuItem>
+      <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
+        <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
         <MenuItem Header="Kursy walut" Click="CurrenciesClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuRates"/>
+        <MenuItem Header="Słowniki dokumentów" Click="DocumentDictionariesClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocumentDictionaries"/>
       </MenuItem>
       <MenuItem Header="_FIRMA" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings"/>
@@ -281,6 +286,8 @@
       <desktop:UserAdministrationView IsVisible="{Binding IsUsersSettings}"/>
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
+      <desktop:DocumentsView IsVisible="{Binding IsDocumentsScreen}"/>
+      <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>

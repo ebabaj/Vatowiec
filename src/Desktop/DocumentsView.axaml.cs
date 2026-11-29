@@ -1,0 +1,60 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Vatowiec.Desktop.ViewModels;
+
+namespace Vatowiec.Desktop;
+
+// ADR-049: DOKUMENTY → lista i formularz dokumentu.
+public partial class DocumentsView : UserControl
+{
+    public DocumentsView() => InitializeComponent();
+    private MainViewModel Model => (MainViewModel)DataContext!;
+    private DocumentsViewModel? Screen => Model.Documents;
+    private DocumentEditor? Editor => Screen?.Editor;
+    private void Run(Func<Task> action) => UiActions.Run(action, error => Model.ReportUnexpectedError(error));
+    private static T? Row<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
+
+    private void SearchClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Search() ?? Task.CompletedTask);
+    private void NextClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Next() ?? Task.CompletedTask);
+    private void PreviousClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Previous() ?? Task.CompletedTask);
+    private void NewClick(object? s, RoutedEventArgs e) => Screen?.New();
+    private void OpenClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
+    private void RowDoubleTapped(object? s, TappedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
+    private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
+    private void SaveClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Save() ?? Task.CompletedTask);
+    private void ReloadClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Reload() ?? Task.CompletedTask);
+    private void DeleteClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Delete() ?? Task.CompletedTask);
+    private void CloseEditorClick(object? s, RoutedEventArgs e) => Model.CloseDocumentEditor();
+    private void SearchContractorsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.SearchContractors() ?? Task.CompletedTask);
+    private void LoadAccountsClick(object? s, RoutedEventArgs e) => Run(() => Row<BankAccountRow>(s) is { } row && Screen is { } screen ? screen.LoadAccounts(row) : Task.CompletedTask);
+
+    private void AddLineClick(object? s, RoutedEventArgs e) => Editor?.AddLine();
+    private void RemoveLineClick(object? s, RoutedEventArgs e) { if (Row<LineRow>(s) is { } row) Editor?.RemoveLine(row); }
+    private void AddPaymentClick(object? s, RoutedEventArgs e) => Editor?.AddPayment();
+    private void RemovePaymentClick(object? s, RoutedEventArgs e) { if (Row<PaymentRow>(s) is { } row) Editor?.RemovePayment(row); }
+    private void AddVatClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.VatSummaries.Add(new VatSummaryRow(x.Choices)); }
+    private void AddPartyClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Parties.Add(new PartyRow(x.Choices)); }
+    private void AddAccountClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.BankAccounts.Add(new BankAccountRow(x.Choices)); }
+    private void AddSettlementClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Settlements.Add(new SettlementRow(x.Choices)); }
+    private void AddDescriptionClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Descriptions.Add(new DescriptionRow(x.Choices)); }
+    private void AddRelationClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Relations.Add(new RelationRow(x.Choices)); }
+    private void AddRateClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.ExchangeRates.Add(new RateRow(x.Choices)); }
+
+    // Wiersze bez zależności indeksowych usuwamy z właściwej kolekcji edytora.
+    private void RemoveRowClick(object? s, RoutedEventArgs e)
+    {
+        if (Editor is not { } x || (s as Control)?.DataContext is not EditorRow row) return;
+        _ = row switch
+        {
+            VatSummaryRow v => x.VatSummaries.Remove(v),
+            PartyRow p => x.Parties.Remove(p),
+            BankAccountRow b => x.BankAccounts.Remove(b),
+            SettlementRow st => x.Settlements.Remove(st),
+            DescriptionRow d => x.Descriptions.Remove(d),
+            RelationRow r => x.Relations.Remove(r),
+            RateRow k => x.ExchangeRates.Remove(k),
+            _ => false
+        };
+    }
+}

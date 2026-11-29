@@ -1,0 +1,519 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-049: formularz dokumentu. Edytor trzyma wartości jako tekst/daty i zamienia je na
+// DocumentData dopiero przy zapisie. Wymagany jest tylko rodzaj dokumentu; reszta może być
+// pusta. Program nie liczy ani nie sprawdza zgodności kwot — dokument wpisujemy jak wystawiono.
+
+public sealed record Choice(int? Id, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record TextChoice(string? Code, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public abstract class EditorRow : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+    protected void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+    protected void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public static class DocumentText
+{
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    public static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    public static string Format(decimal? value) => value?.ToString(CultureInfo.InvariantCulture).Replace('.', ',') ?? "";
+    public static decimal? Decimal(string? value, string label)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Replace(" ", "").Replace(" ", "").Replace(",", ".");
+        if (decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var result)) return result;
+        throw new ArgumentException($"{label}: wpisz liczbę, np. 1234,56.");
+    }
+    public static int? Int(string? value, string label)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)) return result;
+        throw new ArgumentException($"{label}: wpisz liczbę całkowitą.");
+    }
+    public static DateOnly? Date(DateTime? value) => value is { } d ? DateOnly.FromDateTime(d) : null;
+    public static DateTime? Date(DateOnly? value) => value?.ToDateTime(TimeOnly.MinValue);
+    public static string Date(DateOnly? value, string empty) => value?.ToString("dd.MM.yyyy", Polish) ?? empty;
+    public static string Amount(decimal? value) => value?.ToString("#,##0.00", Polish) ?? "";
+}
+
+// Listy wyboru wspólne dla całego formularza; wiersze odwołują się do nich przez Choices.
+public sealed class DocumentChoices
+{
+    public static readonly Choice None = new(null, "(brak)");
+    public DocumentChoices(DocumentLookups lookups)
+    {
+        Lookups = lookups;
+        static Choice[] List(IEnumerable<(int Id, string Label)> rows) => [None, .. rows.Select(x => new Choice(x.Id, x.Label))];
+        static string Label(DocumentLookupItem x) => x.Name is { Length: > 0 } n ? $"{x.Code} — {n}" : x.Code;
+        Kinds = lookups.Kinds.Select(x => new Choice(x.Id, x.Name is { Length: > 0 } n ? $"{x.Symbol} — {n}" : x.Symbol)).ToArray();
+        VatCategories = List(lookups.VatCategories.Select(x => (x.Id, Label(x))));
+        VatRates = List(lookups.VatRates.Select(x => (x.Id, x.Name is { Length: > 0 } n ? n : x.Code)));
+        GtuCodes = List(lookups.GtuCodes.Select(x => (x.Id, x.Code)));
+        ProcedureCodes = List(lookups.ProcedureCodes.Select(x => (x.Id, x.Code)));
+        AccountingCategories = List(lookups.AccountingCategories.Select(x => (x.Id, Label(x))));
+        PartyRoles = lookups.PartyRoles.Select(x => new Choice(x.Id, x.Name ?? x.Code)).ToArray();
+        RelationKinds = lookups.RelationKinds.Select(x => new Choice(x.Id, Label(x))).ToArray();
+        DescriptionKinds = lookups.DescriptionKinds.Select(x => new Choice(x.Id, Label(x))).ToArray();
+        RateKinds = lookups.ExchangeRateKinds.Select(x => new Choice(x.Id, x.Name ?? x.Code)).ToArray();
+        PaymentMethods = [new TextChoice(null, "(brak)"), .. lookups.PaymentMethods.Select(x => new TextChoice(x.Code, x.Name))];
+        Currencies = [new TextChoice(null, "(brak)"), .. lookups.Currencies.Select(x => new TextChoice(x, x))];
+    }
+    public DocumentLookups Lookups { get; }
+    public Choice[] Kinds { get; }
+    public Choice[] VatCategories { get; }
+    public Choice[] VatRates { get; }
+    public Choice[] GtuCodes { get; }
+    public Choice[] ProcedureCodes { get; }
+    public Choice[] AccountingCategories { get; }
+    public Choice[] PartyRoles { get; }
+    public Choice[] RelationKinds { get; }
+    public Choice[] DescriptionKinds { get; }
+    public Choice[] RateKinds { get; }
+    public TextChoice[] PaymentMethods { get; }
+    public TextChoice[] Currencies { get; }
+    public TextChoice[] PaymentKinds { get; } =
+        [new("DUE", "Termin płatności"), new("METHOD", "Forma płatności"), new("PAID", "Zapłata przed fakturą"), new("ADVANCE", "Zapłata — faktura zaliczkowa")];
+    public TextChoice[] SettlementKinds { get; } =
+    [
+        new("CHARGE", "Obciążenie"), new("DEDUCTION", "Odliczenie"), new("CHARGE_SUM", "Suma obciążeń"),
+        new("DEDUCTION_SUM", "Suma odliczeń"), new("TO_PAY", "Do zapłaty"), new("TO_SETTLE", "Do rozliczenia")
+    ];
+    public ObservableCollection<Choice> Contractors { get; } = [];
+    public ObservableCollection<Choice> LineChoices { get; } = [None];
+    public ObservableCollection<Choice> PaymentChoices { get; } = [None];
+    public Choice Find(IEnumerable<Choice> list, int? id) => id is null ? None : list.FirstOrDefault(x => x.Id == id) ?? new Choice(id, $"Nr {id} (nieaktywny lub spoza listy)");
+    public TextChoice Find(IEnumerable<TextChoice> list, string? code) => list.FirstOrDefault(x => x.Code == code) ?? new TextChoice(code, code ?? "(brak)");
+    public Choice Contractor(int id)
+    {
+        var found = Contractors.FirstOrDefault(x => x.Id == id);
+        if (found != null) return found;
+        found = new Choice(id, id == 0 ? "Twoja firma (kontrahent 0)" : $"Kontrahent nr {id}");
+        Contractors.Add(found); return found;
+    }
+}
+
+public sealed class LineRow(DocumentChoices choices) : EditorRow
+{
+    private string lineNumber = "", name = "", unit = "", quantity = "", priceNet = "", priceGross = "", net = "", vat = "", gross = "";
+    private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "", product = "";
+    private Choice category = DocumentChoices.None, rate = DocumentChoices.None, accounting = DocumentChoices.None, gtu = DocumentChoices.None, procedure = DocumentChoices.None;
+    private DateTime? saleDate; private bool annex15, before;
+    public DocumentChoices Choices { get; } = choices;
+    public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
+    public string Name { get => name; set => Set(ref name, value); }
+    public string Unit { get => unit; set => Set(ref unit, value); }
+    public string Quantity { get => quantity; set => Set(ref quantity, value); }
+    public string UnitPriceNet { get => priceNet; set => Set(ref priceNet, value); }
+    public string UnitPriceGross { get => priceGross; set => Set(ref priceGross, value); }
+    public string NetAmount { get => net; set => Set(ref net, value); }
+    public string VatAmount { get => vat; set => Set(ref vat, value); }
+    public string GrossAmount { get => gross; set => Set(ref gross, value); }
+    public Choice VatCategory { get => category; set => Set(ref category, value ?? DocumentChoices.None); }
+    public Choice VatRate { get => rate; set => Set(ref rate, value ?? DocumentChoices.None); }
+    public Choice AccountingCategory { get => accounting; set => Set(ref accounting, value ?? DocumentChoices.None); }
+    public Choice GtuCode { get => gtu; set => Set(ref gtu, value ?? DocumentChoices.None); }
+    public Choice ProcedureCode { get => procedure; set => Set(ref procedure, value ?? DocumentChoices.None); }
+    public string ProductId { get => product; set => Set(ref product, value); }
+    public string LineUid { get => uid; set => Set(ref uid, value); }
+    public DateTime? LineSaleDate { get => saleDate; set => Set(ref saleDate, value); }
+    public string ProductIndex { get => index; set => Set(ref index, value); }
+    public string Gtin { get => gtin; set => Set(ref gtin, value); }
+    public string Pkwiu { get => pkwiu; set => Set(ref pkwiu, value); }
+    public string Cn { get => cn; set => Set(ref cn, value); }
+    public string Pkob { get => pkob; set => Set(ref pkob, value); }
+    public string Discount { get => discount; set => Set(ref discount, value); }
+    public string OssVatRate { get => oss; set => Set(ref oss, value); }
+    public bool Annex15 { get => annex15; set => Set(ref annex15, value); }
+    public string ExciseAmount { get => excise; set => Set(ref excise, value); }
+    public bool IsBeforeCorrection { get => before; set => Set(ref before, value); }
+
+    public static LineRow From(DocumentChoices c, DocumentLineData x) => new(c)
+    {
+        LineNumber = x.LineNumber?.ToString(CultureInfo.InvariantCulture) ?? "",
+        Name = x.Name ?? "",
+        Unit = x.Unit ?? "",
+        Quantity = DocumentText.Format(x.Quantity),
+        UnitPriceNet = DocumentText.Format(x.UnitPriceNet),
+        UnitPriceGross = DocumentText.Format(x.UnitPriceGross),
+        NetAmount = DocumentText.Format(x.NetAmount),
+        VatAmount = DocumentText.Format(x.VatAmount),
+        GrossAmount = DocumentText.Format(x.GrossAmount),
+        VatCategory = c.Find(c.VatCategories, x.VatCategoryId),
+        VatRate = c.Find(c.VatRates, x.VatRateId),
+        AccountingCategory = c.Find(c.AccountingCategories, x.AccountingCategoryId),
+        GtuCode = c.Find(c.GtuCodes, x.GtuCodeId),
+        ProcedureCode = c.Find(c.ProcedureCodes, x.ProcedureCodeId),
+        ProductId = x.ProductId?.ToString(CultureInfo.InvariantCulture) ?? "",
+        LineUid = x.LineUid ?? "",
+        LineSaleDate = DocumentText.Date(x.LineSaleDate),
+        ProductIndex = x.ProductIndex ?? "",
+        Gtin = x.Gtin ?? "",
+        Pkwiu = x.Pkwiu ?? "",
+        Cn = x.Cn ?? "",
+        Pkob = x.Pkob ?? "",
+        Discount = DocumentText.Format(x.Discount),
+        OssVatRate = DocumentText.Format(x.OssVatRate),
+        Annex15 = x.Annex15,
+        ExciseAmount = DocumentText.Format(x.ExciseAmount),
+        IsBeforeCorrection = x.IsBeforeCorrection
+    };
+
+    public DocumentLineData Data(int row)
+    {
+        var p = $"Pozycja {row + 1}, ";
+        return new(DocumentText.Int(LineNumber, p + "numer"), DocumentText.Int(ProductId, p + "towar"), DocumentText.Text(Name), DocumentText.Text(Unit),
+            DocumentText.Decimal(Quantity, p + "ilość"), DocumentText.Decimal(UnitPriceNet, p + "cena netto"), DocumentText.Decimal(UnitPriceGross, p + "cena brutto"),
+            VatCategory.Id, VatRate.Id, AccountingCategory.Id, DocumentText.Decimal(NetAmount, p + "wartość netto"), DocumentText.Decimal(VatAmount, p + "kwota VAT"),
+            DocumentText.Decimal(GrossAmount, p + "wartość brutto"), DocumentText.Text(LineUid), DocumentText.Date(LineSaleDate), DocumentText.Text(ProductIndex),
+            DocumentText.Text(Gtin), DocumentText.Text(Pkwiu), DocumentText.Text(Cn), DocumentText.Text(Pkob), DocumentText.Decimal(Discount, p + "rabat"),
+            DocumentText.Decimal(OssVatRate, p + "stawka OSS"), Annex15, DocumentText.Decimal(ExciseAmount, p + "akcyza"), GtuCode.Id, ProcedureCode.Id, IsBeforeCorrection);
+    }
+}
+
+public sealed class VatSummaryRow(DocumentChoices choices) : EditorRow
+{
+    private Choice category = DocumentChoices.None, rate = DocumentChoices.None; private string net = "", vat = "", vatPln = "";
+    public DocumentChoices Choices { get; } = choices;
+    public Choice VatCategory { get => category; set => Set(ref category, value ?? DocumentChoices.None); }
+    public Choice VatRate { get => rate; set => Set(ref rate, value ?? DocumentChoices.None); }
+    public string NetAmount { get => net; set => Set(ref net, value); }
+    public string VatAmount { get => vat; set => Set(ref vat, value); }
+    public string VatAmountPLN { get => vatPln; set => Set(ref vatPln, value); }
+    public static VatSummaryRow From(DocumentChoices c, DocumentVatSummaryData x) => new(c)
+    {
+        VatCategory = c.Find(c.VatCategories, x.VatCategoryId),
+        VatRate = c.Find(c.VatRates, x.VatRateId),
+        NetAmount = DocumentText.Format(x.NetAmount),
+        VatAmount = DocumentText.Format(x.VatAmount),
+        VatAmountPLN = DocumentText.Format(x.VatAmountPLN)
+    };
+    public DocumentVatSummaryData Data(int row)
+    {
+        var p = $"Stopka VAT, wiersz {row + 1}: ";
+        return new(VatCategory.Id ?? throw new ArgumentException(p + "wybierz kategorię VAT."), VatRate.Id,
+            DocumentText.Decimal(NetAmount, p + "netto"), DocumentText.Decimal(VatAmount, p + "VAT"), DocumentText.Decimal(VatAmountPLN, p + "VAT w zł"));
+    }
+}
+
+public sealed class PartyRow(DocumentChoices choices) : EditorRow
+{
+    private Choice? role, contractor; private string share = "";
+    public DocumentChoices Choices { get; } = choices;
+    public Choice? Role { get => role; set => Set(ref role, value); }
+    public Choice? Contractor { get => contractor; set => Set(ref contractor, value); }
+    public string Share { get => share; set => Set(ref share, value); }
+    public static PartyRow From(DocumentChoices c, DocumentPartyData x) => new(c)
+    { Role = c.Find(c.PartyRoles, x.PartyRoleId), Contractor = c.Contractor(x.ContractorId), Share = DocumentText.Format(x.Share) };
+    public DocumentPartyData Data(int row)
+    {
+        var p = $"Strony, wiersz {row + 1}: ";
+        return new(Role?.Id ?? throw new ArgumentException(p + "wybierz rolę."), Contractor?.Id ?? throw new ArgumentException(p + "wybierz kontrahenta."),
+            DocumentText.Decimal(Share, p + "udział"));
+    }
+}
+
+public sealed class RelationRow(DocumentChoices choices) : EditorRow
+{
+    private Choice? kind; private string related = "", number = "", ksef = "", reason = "", effect = "", period = "", fixedNumber = "", before = "";
+    private DateTime? issueDate;
+    public DocumentChoices Choices { get; } = choices;
+    public Choice? Kind { get => kind; set => Set(ref kind, value); }
+    public string RelatedDocumentId { get => related; set => Set(ref related, value); }
+    public string RelatedNumber { get => number; set => Set(ref number, value); }
+    public DateTime? RelatedIssueDate { get => issueDate; set => Set(ref issueDate, value); }
+    public string RelatedKsefNumber { get => ksef; set => Set(ref ksef, value); }
+    public string CorrectionReason { get => reason; set => Set(ref reason, value); }
+    public string CorrectionEffect { get => effect; set => Set(ref effect, value); }
+    public string CorrectedPeriod { get => period; set => Set(ref period, value); }
+    public string CorrectedNumberFixed { get => fixedNumber; set => Set(ref fixedNumber, value); }
+    public string TotalAmountBeforeCorrection { get => before; set => Set(ref before, value); }
+    public static RelationRow From(DocumentChoices c, DocumentRelationData x) => new(c)
+    {
+        Kind = c.Find(c.RelationKinds, x.RelationKindId),
+        RelatedDocumentId = x.RelatedDocumentId?.ToString(CultureInfo.InvariantCulture) ?? "",
+        RelatedNumber = x.RelatedNumber ?? "",
+        RelatedIssueDate = DocumentText.Date(x.RelatedIssueDate),
+        RelatedKsefNumber = x.RelatedKsefNumber ?? "",
+        CorrectionReason = x.CorrectionReason ?? "",
+        CorrectionEffect = x.CorrectionEffect?.ToString(CultureInfo.InvariantCulture) ?? "",
+        CorrectedPeriod = x.CorrectedPeriod ?? "",
+        CorrectedNumberFixed = x.CorrectedNumberFixed ?? "",
+        TotalAmountBeforeCorrection = DocumentText.Format(x.TotalAmountBeforeCorrection)
+    };
+    public DocumentRelationData Data(int row)
+    {
+        var p = $"Powiązania, wiersz {row + 1}: ";
+        var effectValue = DocumentText.Int(CorrectionEffect, p + "typ skutku korekty");
+        if (effectValue is < 0 or > 255) throw new ArgumentException(p + "typ skutku korekty: liczba 0–255.");
+        return new(Kind?.Id ?? throw new ArgumentException(p + "wybierz rodzaj powiązania."), DocumentText.Int(RelatedDocumentId, p + "dokument powiązany"),
+            DocumentText.Text(RelatedNumber), DocumentText.Date(RelatedIssueDate), DocumentText.Text(RelatedKsefNumber), DocumentText.Text(CorrectionReason),
+            (byte?)effectValue, DocumentText.Text(CorrectedPeriod), DocumentText.Text(CorrectedNumberFixed),
+            DocumentText.Decimal(TotalAmountBeforeCorrection, p + "kwota przed korektą"));
+    }
+}
+
+public sealed class DescriptionRow(DocumentChoices choices) : EditorRow
+{
+    private Choice? kind; private Choice line = DocumentChoices.None; private string key = "", value = ""; private DateTime? date;
+    public DocumentChoices Choices { get; } = choices;
+    public Choice? Kind { get => kind; set => Set(ref kind, value); }
+    public Choice Line { get => line; set => Set(ref line, value ?? DocumentChoices.None); }
+    public string Key { get => key; set => Set(ref key, value); }
+    public string Value { get => value; set => Set(ref this.value, value); }
+    public DateTime? ReferenceDate { get => date; set => Set(ref date, value); }
+    public static DescriptionRow From(DocumentChoices c, DocumentDescriptionData x) => new(c)
+    {
+        Kind = c.Find(c.DescriptionKinds, x.DescriptionKindId),
+        Line = c.Find(c.LineChoices, x.LineIndex),
+        Key = x.Key ?? "",
+        Value = x.Value ?? "",
+        ReferenceDate = DocumentText.Date(x.ReferenceDate)
+    };
+    public DocumentDescriptionData Data(int row) => new(Kind?.Id ?? throw new ArgumentException($"Opisy, wiersz {row + 1}: wybierz rodzaj opisu."),
+        Line.Id, DocumentText.Text(Key), string.IsNullOrEmpty(Value) ? null : Value, DocumentText.Date(ReferenceDate));
+}
+
+public sealed class BankAccountRow(DocumentChoices choices) : EditorRow
+{
+    private Choice? contractor, account; private bool factor; private Choice[] accounts = [];
+    public DocumentChoices Choices { get; } = choices;
+    public Choice? Contractor { get => contractor; set => Set(ref contractor, value); }
+    public Choice[] Accounts { get => accounts; set => Set(ref accounts, value); }
+    public Choice? Account { get => account; set => Set(ref account, value); }
+    public bool IsFactorAccount { get => factor; set => Set(ref factor, value); }
+    public static BankAccountRow From(DocumentChoices c, DocumentBankAccountData x)
+    {
+        var current = new Choice(x.ContractorBankAccountId, $"Rachunek nr {x.ContractorBankAccountId}");
+        return new(c) { Accounts = [current], Account = current, IsFactorAccount = x.IsFactorAccount };
+    }
+    public DocumentBankAccountData Data(int row) =>
+        new(Account?.Id ?? throw new ArgumentException($"Rachunki, wiersz {row + 1}: wybierz rachunek kontrahenta."), IsFactorAccount);
+}
+
+public sealed class PaymentRow(DocumentChoices choices) : EditorRow
+{
+    private TextChoice? kind; private TextChoice? method; private DateTime? date; private string amount = "", count = "", unit = "", @event = "";
+    public DocumentChoices Choices { get; } = choices;
+    public TextChoice? Kind { get => kind; set => Set(ref kind, value); }
+    public DateTime? Date { get => date; set => Set(ref date, value); }
+    public string Amount { get => amount; set => Set(ref amount, value); }
+    public TextChoice Method { get => method ?? Choices.PaymentMethods[0]; set => Set(ref method, value ?? Choices.PaymentMethods[0]); }
+    public string TermCount { get => count; set => Set(ref count, value); }
+    public string TermUnit { get => unit; set => Set(ref unit, value); }
+    public string TermEvent { get => @event; set => Set(ref @event, value); }
+    public static PaymentRow From(DocumentChoices c, DocumentPaymentData x) => new(c)
+    {
+        Kind = c.Find(c.PaymentKinds, x.PaymentKind),
+        Date = DocumentText.Date(x.Date),
+        Amount = DocumentText.Format(x.Amount),
+        Method = c.Find(c.PaymentMethods, x.PaymentMethodCode),
+        TermCount = x.TermCount?.ToString(CultureInfo.InvariantCulture) ?? "",
+        TermUnit = x.TermUnit ?? "",
+        TermEvent = x.TermEvent ?? ""
+    };
+    public DocumentPaymentData Data(int row)
+    {
+        var p = $"Płatności, wiersz {row + 1}: ";
+        return new(Kind?.Code ?? throw new ArgumentException(p + "wybierz rodzaj wiersza."), DocumentText.Date(Date), DocumentText.Decimal(Amount, p + "kwota"),
+            Method.Code, DocumentText.Int(TermCount, p + "liczba"), DocumentText.Text(TermUnit), DocumentText.Text(TermEvent));
+    }
+}
+
+public sealed class SettlementRow(DocumentChoices choices) : EditorRow
+{
+    private TextChoice? kind; private string amount = "", reason = "";
+    public DocumentChoices Choices { get; } = choices;
+    public TextChoice? Kind { get => kind; set => Set(ref kind, value); }
+    public string Amount { get => amount; set => Set(ref amount, value); }
+    public string Reason { get => reason; set => Set(ref reason, value); }
+    public static SettlementRow From(DocumentChoices c, DocumentSettlementData x) => new(c)
+    { Kind = c.Find(c.SettlementKinds, x.SettlementKind), Amount = DocumentText.Format(x.Amount), Reason = x.Reason ?? "" };
+    public DocumentSettlementData Data(int row)
+    {
+        var p = $"Rozliczenie, wiersz {row + 1}: ";
+        return new(Kind?.Code ?? throw new ArgumentException(p + "wybierz rodzaj."), DocumentText.Decimal(Amount, p + "kwota"), DocumentText.Text(Reason));
+    }
+}
+
+public sealed class RateRow(DocumentChoices choices) : EditorRow
+{
+    private Choice? kind; private Choice line = DocumentChoices.None, payment = DocumentChoices.None; private string rate = "", table = ""; private DateTime? date;
+    public DocumentChoices Choices { get; } = choices;
+    public Choice? Kind { get => kind; set => Set(ref kind, value); }
+    public string Rate { get => rate; set => Set(ref rate, value); }
+    public Choice Line { get => line; set => Set(ref line, value ?? DocumentChoices.None); }
+    public Choice Payment { get => payment; set => Set(ref payment, value ?? DocumentChoices.None); }
+    public DateTime? RateDate { get => date; set => Set(ref date, value); }
+    public string RateTable { get => table; set => Set(ref table, value); }
+    public static RateRow From(DocumentChoices c, DocumentExchangeRateData x) => new(c)
+    {
+        Kind = c.Find(c.RateKinds, x.ExchangeRateKindId),
+        Rate = DocumentText.Format(x.Rate),
+        Line = c.Find(c.LineChoices, x.LineIndex),
+        Payment = c.Find(c.PaymentChoices, x.PaymentIndex),
+        RateDate = DocumentText.Date(x.RateDate),
+        RateTable = x.RateTable ?? ""
+    };
+    public DocumentExchangeRateData Data(int row)
+    {
+        var p = $"Kursy, wiersz {row + 1}: ";
+        return new(Kind?.Id ?? throw new ArgumentException(p + "wybierz rodzaj kursu."), DocumentText.Decimal(Rate, p + "kurs"), Line.Id, Payment.Id,
+            DocumentText.Date(RateDate), DocumentText.Text(RateTable));
+    }
+}
+
+public sealed class DocumentEditor : EditorRow
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private Choice? kind; private TextChoice currency; private Choice author = DocumentChoices.None;
+    private string ksef = "", place = "", number = "", total = "", ksefAt = "", notes = "", description = "", internalNumber = "";
+    private DateTime? issueDate, saleDate, periodFrom, periodTo, receivedDate;
+    private readonly string original;
+
+    public DocumentEditor(DocumentChoices choices, DocumentResponse? response, int? defaultKindId = null)
+    {
+        Choices = choices; Response = response;
+        currency = choices.Currencies[0];
+        var data = response?.Data ?? new DocumentData(new DocumentHeaderData(defaultKindId ?? 0));
+        var h = data.Header;
+        foreach (var line in data.Lines ?? []) Lines.Add(LineRow.From(choices, line));
+        RefreshLineChoices();
+        foreach (var payment in data.Payments ?? []) Payments.Add(PaymentRow.From(choices, payment));
+        RefreshPaymentChoices();
+        Kind = h.DocumentKindId > 0 ? choices.Find(choices.Kinds, h.DocumentKindId) : choices.Kinds.FirstOrDefault();
+        KsefNumber = h.KsefNumber ?? ""; Currency = choices.Find(choices.Currencies, h.CurrencyCode);
+        Author = h.AuthorContractorId is { } a ? choices.Contractor(a) : DocumentChoices.None;
+        IssueDate = DocumentText.Date(h.IssueDate); IssuePlace = h.IssuePlace ?? ""; Number = h.Number ?? ""; SaleDate = DocumentText.Date(h.SaleDate);
+        PeriodFrom = DocumentText.Date(h.PeriodFrom); PeriodTo = DocumentText.Date(h.PeriodTo); TotalAmount = DocumentText.Format(h.TotalAmount);
+        KsefAssignedAt = h.KsefAssignedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "";
+        ReceivedDate = DocumentText.Date(h.ReceivedDate); Notes = h.Notes ?? ""; Description = h.Description ?? ""; InternalNumber = h.InternalNumber ?? "";
+        foreach (var x in data.VatSummaries ?? []) VatSummaries.Add(VatSummaryRow.From(choices, x));
+        foreach (var x in data.Parties ?? []) Parties.Add(PartyRow.From(choices, x));
+        foreach (var x in data.Relations ?? []) Relations.Add(RelationRow.From(choices, x));
+        foreach (var x in data.Descriptions ?? []) Descriptions.Add(DescriptionRow.From(choices, x));
+        foreach (var x in data.BankAccounts ?? []) BankAccounts.Add(BankAccountRow.From(choices, x));
+        foreach (var x in data.Settlements ?? []) Settlements.Add(SettlementRow.From(choices, x));
+        foreach (var x in data.ExchangeRates ?? []) ExchangeRates.Add(RateRow.From(choices, x));
+        original = Snapshot();
+    }
+
+    public DocumentChoices Choices { get; }
+    public DocumentResponse? Response { get; }
+    public bool IsNew => Response is null;
+    public string Title => IsNew ? "Nowy dokument" : $"Dokument nr {Response!.Id}" + (Response.Data.Header.Number is { } n ? $" — {n}" : "");
+    public string Technical => Response is null ? "Numer ewidencyjny nada program przy zapisie, jeśli rodzaj ma serię numeracji, a pole jest puste."
+        : $"Utworzono {Response.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}, zmieniono {Response.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}" +
+          (Response.NumberNormalized is { } n ? $". Numer do wyszukiwania duplikatów: {n}" : "");
+    public Guid OperationId { get; } = Guid.NewGuid();
+
+    public Choice? Kind { get => kind; set => Set(ref kind, value); }
+    public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
+    public TextChoice Currency { get => currency; set => Set(ref currency, value ?? Choices.Currencies[0]); }
+    public Choice Author { get => author; set => Set(ref author, value ?? DocumentChoices.None); }
+    public DateTime? IssueDate { get => issueDate; set => Set(ref issueDate, value); }
+    public string IssuePlace { get => place; set => Set(ref place, value); }
+    public string Number { get => number; set => Set(ref number, value); }
+    public DateTime? SaleDate { get => saleDate; set => Set(ref saleDate, value); }
+    public DateTime? PeriodFrom { get => periodFrom; set => Set(ref periodFrom, value); }
+    public DateTime? PeriodTo { get => periodTo; set => Set(ref periodTo, value); }
+    public string TotalAmount { get => total; set => Set(ref total, value); }
+    public string KsefAssignedAt { get => ksefAt; set => Set(ref ksefAt, value); }
+    public DateTime? ReceivedDate { get => receivedDate; set => Set(ref receivedDate, value); }
+    public string Notes { get => notes; set => Set(ref notes, value); }
+    public string Description { get => description; set => Set(ref description, value); }
+    public string InternalNumber { get => internalNumber; set => Set(ref internalNumber, value); }
+
+    public ObservableCollection<LineRow> Lines { get; } = [];
+    public ObservableCollection<VatSummaryRow> VatSummaries { get; } = [];
+    public ObservableCollection<PartyRow> Parties { get; } = [];
+    public ObservableCollection<RelationRow> Relations { get; } = [];
+    public ObservableCollection<DescriptionRow> Descriptions { get; } = [];
+    public ObservableCollection<BankAccountRow> BankAccounts { get; } = [];
+    public ObservableCollection<PaymentRow> Payments { get; } = [];
+    public ObservableCollection<SettlementRow> Settlements { get; } = [];
+    public ObservableCollection<RateRow> ExchangeRates { get; } = [];
+    public Choice[] AuthorChoices => [DocumentChoices.None, .. Choices.Contractors];
+
+    public bool IsDirty
+    {
+        get { try { return Snapshot() != original; } catch (ArgumentException) { return true; } }
+    }
+
+    private string Snapshot() => JsonSerializer.Serialize(Data(), Json);
+
+    public DocumentData Data()
+    {
+        var at = KsefAssignedAt.Trim();
+        DateTimeOffset? assigned = null;
+        if (at.Length > 0)
+            assigned = DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed) ? parsed
+                : throw new ArgumentException("Data nadania numeru KSeF: format rrrr-mm-dd gg:mm:ss.");
+        return new DocumentData(
+            new DocumentHeaderData(Kind?.Id ?? throw new ArgumentException("Wybierz rodzaj dokumentu."), DocumentText.Text(KsefNumber), Currency.Code,
+                Author.Id, DocumentText.Date(IssueDate), DocumentText.Text(IssuePlace), DocumentText.Text(Number), DocumentText.Date(SaleDate),
+                DocumentText.Date(PeriodFrom), DocumentText.Date(PeriodTo), DocumentText.Decimal(TotalAmount, "Kwota należności ogółem"), assigned,
+                DocumentText.Date(ReceivedDate), DocumentText.Text(Notes), DocumentText.Text(Description), DocumentText.Text(InternalNumber)),
+            Lines.Select((x, i) => x.Data(i)).ToArray(), VatSummaries.Select((x, i) => x.Data(i)).ToArray(), Parties.Select((x, i) => x.Data(i)).ToArray(),
+            Relations.Select((x, i) => x.Data(i)).ToArray(), Descriptions.Select((x, i) => x.Data(i)).ToArray(),
+            BankAccounts.Select((x, i) => x.Data(i)).ToArray(), Payments.Select((x, i) => x.Data(i)).ToArray(),
+            Settlements.Select((x, i) => x.Data(i)).ToArray(), ExchangeRates.Select((x, i) => x.Data(i)).ToArray());
+    }
+
+    public void AddLine() { Lines.Add(new LineRow(Choices) { LineNumber = (Lines.Count + 1).ToString(CultureInfo.InvariantCulture) }); RefreshLineChoices(); }
+    public void RemoveLine(LineRow row)
+    {
+        var index = Lines.IndexOf(row);
+        if (index < 0) return;
+        Lines.RemoveAt(index);
+        // Opisy i kursy wskazują pozycję przez indeks: wskazanie usuniętej znika, dalsze się przesuwają.
+        foreach (var d in Descriptions) d.Line = Shift(d.Line, index);
+        foreach (var r in ExchangeRates) r.Line = Shift(r.Line, index);
+        RefreshLineChoices();
+        foreach (var d in Descriptions) d.Line = Choices.Find(Choices.LineChoices, d.Line.Id);
+        foreach (var r in ExchangeRates) r.Line = Choices.Find(Choices.LineChoices, r.Line.Id);
+    }
+    public void AddPayment() { Payments.Add(new PaymentRow(Choices) { Kind = Choices.PaymentKinds[0] }); RefreshPaymentChoices(); }
+    public void RemovePayment(PaymentRow row)
+    {
+        var index = Payments.IndexOf(row);
+        if (index < 0) return;
+        Payments.RemoveAt(index);
+        foreach (var r in ExchangeRates) r.Payment = Shift(r.Payment, index);
+        RefreshPaymentChoices();
+        foreach (var r in ExchangeRates) r.Payment = Choices.Find(Choices.PaymentChoices, r.Payment.Id);
+    }
+
+    private static Choice Shift(Choice choice, int removed) => choice.Id is not { } i ? choice : i == removed ? DocumentChoices.None : i > removed ? new Choice(i - 1, "") : choice;
+
+    private void RefreshLineChoices()
+    {
+        Choices.LineChoices.Clear(); Choices.LineChoices.Add(DocumentChoices.None);
+        for (var i = 0; i < Lines.Count; i++) Choices.LineChoices.Add(new Choice(i, $"Pozycja {i + 1}" + (Lines[i].Name is { Length: > 0 } n ? $" — {n}" : "")));
+    }
+    private void RefreshPaymentChoices()
+    {
+        Choices.PaymentChoices.Clear(); Choices.PaymentChoices.Add(DocumentChoices.None);
+        for (var i = 0; i < Payments.Count; i++) Choices.PaymentChoices.Add(new Choice(i, $"Płatność {i + 1}"));
+    }
+    public void ContractorsChanged() => Notify(nameof(AuthorChoices));
+}

@@ -1,0 +1,60 @@
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-049: nawigacja do ekranów DOKUMENTY i słowników dokumentów; logika ekranów
+// w DocumentsViewModel i DocumentDictionariesViewModel (ADR-046).
+public sealed partial class MainViewModel
+{
+    private DocumentsViewModel? documents;
+    private DocumentDictionariesViewModel? documentDictionaries;
+
+    public bool CanViewDocuments => IsWorkspace && selectedCompany?.Permissions.Contains("ViewDocuments", StringComparer.Ordinal) == true;
+    public bool CanEditDocuments => IsWorkspace && selectedCompany?.Permissions.Contains("EditDocuments", StringComparer.Ordinal) == true;
+    public DocumentsViewModel? Documents => documents;
+    public DocumentDictionariesViewModel? DocumentDictionaries => documentDictionaries;
+    public bool IsDocumentsScreen => IsWorkspace && documents != null;
+    public bool IsDocumentDictionariesScreen => IsWorkspace && documentDictionaries != null;
+    private bool IsDocumentArea => documents != null || documentDictionaries != null;
+
+    public Task OpenDocuments()
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report);
+        ChangedAll();
+        return documents.Load();
+    }
+
+    public Task OpenDocumentDictionaries(string? name = null)
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentDictionaries(name); }); return Task.CompletedTask; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report);
+        ChangedAll();
+        return documentDictionaries.Load(name);
+    }
+
+    public void CloseDocumentEditor()
+    {
+        if (busy || documents is null) return;
+        if (documents.IsDirty) RequestDiscard(documents.Close); else documents.Close();
+    }
+
+    public void CancelDictionaryEntry()
+    {
+        if (busy || documentDictionaries is null) return;
+        if (documentDictionaries.IsDirty) RequestDiscard(documentDictionaries.Cancel); else documentDictionaries.Cancel();
+    }
+
+    public void CloseDocumentArea()
+    {
+        if (busy) return;
+        void Close() { ResetDocumentArea(); ChangedAll(); _ = NavigateContractors(); }
+        if (documents?.IsDirty == true || documentDictionaries?.IsDirty == true) RequestDiscard(Close); else Close();
+    }
+
+    private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true;
+    private void ResetDocumentArea() { documents = null; documentDictionaries = null; }
+    private void Report(string text) => message = text;
+}

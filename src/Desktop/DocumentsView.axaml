@@ -1,0 +1,304 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.DocumentsView" x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="StackPanel.field"><Setter Property="Width" Value="190"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="Spacing" Value="2"/></Style>
+    <Style Selector="StackPanel.wide"><Setter Property="Width" Value="390"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="Spacing" Value="2"/></Style>
+    <Style Selector="StackPanel.field > TextBlock, StackPanel.wide > TextBlock"><Setter Property="Opacity" Value="0.75"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector="ComboBox, CalendarDatePicker"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="Border.row"><Setter Property="BorderBrush" Value="#40808080"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="0,6"/></Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*" RowSpacing="10" DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
+    <TextBlock Text="Dokumenty" FontSize="22" FontWeight="SemiBold"/>
+
+    <!-- Lista dokumentów -->
+    <Grid Grid.Row="1" IsVisible="{Binding IsBrowsing}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+      <WrapPanel>
+        <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Numer, numer ewidencyjny, KSeF lub opis" Width="300" MaxLength="256" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentSearch"/>
+        <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="150" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentDirection"/>
+        <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="260" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentKindFilter"/>
+        <Button Content="Szukaj" Click="SearchClick" AutomationProperties.AutomationId="SearchDocuments"/>
+        <Button Content="Nowy dokument" Click="NewClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="NewDocument"/>
+        <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}" AutomationProperties.AutomationId="OpenDocument"/>
+        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDocuments"/>
+      </WrapPanel>
+      <HeaderedContentControl Grid.Row="1" Classes="tableSection" Header="Dokumenty">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="70,150,140,95,95,220,150,*" Margin="12,0,0,4">
+            <TextBlock Text="Rodzaj" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="Numer" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="2" Text="Nr ewidencyjny" FontWeight="SemiBold"/><TextBlock Grid.Column="3" Text="Wystawiono" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="4" Text="Otrzymano" FontWeight="SemiBold"/><TextBlock Grid.Column="5" Text="Kontrahent" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="6" Text="Kwota ogółem" FontWeight="SemiBold"/><TextBlock Grid.Column="7" Text="Opis" FontWeight="SemiBold"/>
+          </Grid>
+          <ListBox Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" AutomationProperties.AutomationId="DocumentRows">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentRow">
+                <Grid ColumnDefinitions="70,150,140,95,95,220,150,*">
+                  <TextBlock Text="{Binding Kind}"/><TextBlock Grid.Column="1" Text="{Binding Number}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="2" Text="{Binding InternalNumber}" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="3" Text="{Binding IssueDate}"/>
+                  <TextBlock Grid.Column="4" Text="{Binding ReceivedDate}"/><TextBlock Grid.Column="5" Text="{Binding Counterparty}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="6" Text="{Binding Total}"/><TextBlock Grid.Column="7" Text="{Binding Description}" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </HeaderedContentControl>
+      <WrapPanel Grid.Row="2">
+        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <Button Content="Poprzednie" Click="PreviousClick" IsEnabled="{Binding HasPrevious}"/>
+        <Button Content="Następne" Click="NextClick" IsEnabled="{Binding HasNext}"/>
+      </WrapPanel>
+    </Grid>
+
+    <!-- Formularz dokumentu -->
+    <Grid Grid.Row="1" IsVisible="{Binding IsEditing}" RowDefinitions="*,Auto" RowSpacing="8">
+      <ScrollViewer>
+        <StackPanel Spacing="10" DataContext="{Binding Editor}" x:DataType="vm:DocumentEditor">
+          <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Technical}" Opacity="0.7" TextWrapping="Wrap"/>
+          <TextBlock Text="Wymagany jest tylko rodzaj dokumentu. Pozostałe pola wpisz tak, jak są na dokumencie — program nie sprawdza zgodności kwot." Opacity="0.7" TextWrapping="Wrap"/>
+          <WrapPanel>
+            <StackPanel Classes="wide"><TextBlock Text="Rodzaj dokumentu *"/><ComboBox ItemsSource="{Binding Choices.Kinds}" SelectedItem="{Binding Kind, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentKind"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Numer dokumentu (P_2)"/><TextBox Text="{Binding Number, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentNumber"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Numer ewidencyjny"/><TextBox Text="{Binding InternalNumber, Mode=TwoWay}" MaxLength="100"/></StackPanel>
+            <StackPanel Classes="wide"><TextBlock Text="Autor dokumentu (kto wystawił)"/><ComboBox ItemsSource="{Binding AuthorChoices}" SelectedItem="{Binding Author, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Data wystawienia (P_1)"/><CalendarDatePicker SelectedDate="{Binding IssueDate, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Miejsce wystawienia"/><TextBox Text="{Binding IssuePlace, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Data dostawy / usługi (P_6)"/><CalendarDatePicker SelectedDate="{Binding SaleDate, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Okres od"/><CalendarDatePicker SelectedDate="{Binding PeriodFrom, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Okres do"/><CalendarDatePicker SelectedDate="{Binding PeriodTo, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Data otrzymania"/><CalendarDatePicker SelectedDate="{Binding ReceivedDate, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Waluta"/><ComboBox ItemsSource="{Binding Choices.Currencies}" SelectedItem="{Binding Currency, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Kwota należności ogółem (P_15)"/><TextBox Text="{Binding TotalAmount, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentTotal"/></StackPanel>
+            <StackPanel Classes="wide"><TextBlock Text="Numer KSeF"/><TextBox Text="{Binding KsefNumber, Mode=TwoWay}" MaxLength="36"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Nadanie numeru KSeF"/><TextBox Text="{Binding KsefAssignedAt, Mode=TwoWay}" PlaceholderText="rrrr-mm-dd gg:mm:ss"/></StackPanel>
+            <StackPanel Classes="wide"><TextBlock Text="Krótki opis (widoczny na liście)"/><TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentDescription"/></StackPanel>
+          </WrapPanel>
+          <StackPanel Spacing="2"><TextBlock Text="Uwagi (notatka firmy, nie trafia na fakturę)" Opacity="0.75" FontSize="12"/><TextBox Text="{Binding Notes, Mode=TwoWay}" MaxLength="2000" AcceptsReturn="True" Height="60" TextWrapping="Wrap"/></StackPanel>
+
+          <TabControl>
+            <TabItem Header="Pozycje">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj pozycję" Click="AddLineClick" AutomationProperties.AutomationId="AddDocumentLine"/>
+                <ItemsControl ItemsSource="{Binding Lines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LineRow">
+                      <Border Classes="row">
+                        <StackPanel>
+                          <WrapPanel>
+                            <StackPanel Classes="field" Width="70"><TextBlock Text="Nr"/><TextBox Text="{Binding LineNumber, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="wide"><TextBlock Text="Nazwa (P_7)"/><TextBox Text="{Binding Name, Mode=TwoWay}" MaxLength="512"/></StackPanel>
+                            <StackPanel Classes="field" Width="90"><TextBlock Text="Jednostka"/><TextBox Text="{Binding Unit, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                            <StackPanel Classes="field" Width="110"><TextBlock Text="Ilość"/><TextBox Text="{Binding Quantity, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="120"><TextBlock Text="Cena netto"/><TextBox Text="{Binding UnitPriceNet, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="120"><TextBlock Text="Cena brutto"/><TextBox Text="{Binding UnitPriceGross, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="120"><TextBlock Text="Netto"/><TextBox Text="{Binding NetAmount, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="110"><TextBlock Text="VAT"/><TextBox Text="{Binding VatAmount, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="120"><TextBlock Text="Brutto"/><TextBox Text="{Binding GrossAmount, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
+                            <StackPanel Classes="field" Width="150"><TextBlock Text="Stawka VAT"/><ComboBox ItemsSource="{Binding Choices.VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}"/></StackPanel>
+                            <Button Content="Usuń" Click="RemoveLineClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                          </WrapPanel>
+                          <Expander Header="Pozostałe pola pozycji (kody, GTU, procedura, korekta)">
+                            <WrapPanel>
+                              <StackPanel Classes="field"><TextBlock Text="Kategoria księgowa"/><ComboBox ItemsSource="{Binding Choices.AccountingCategories}" SelectedItem="{Binding AccountingCategory, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field" Width="120"><TextBlock Text="GTU"/><ComboBox ItemsSource="{Binding Choices.GtuCodes}" SelectedItem="{Binding GtuCode, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field" Width="160"><TextBlock Text="Procedura"/><ComboBox ItemsSource="{Binding Choices.ProcedureCodes}" SelectedItem="{Binding ProcedureCode, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field" Width="110"><TextBlock Text="Towar (Id)"/><TextBox Text="{Binding ProductId, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field"><TextBlock Text="UU_ID"/><TextBox Text="{Binding LineUid, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                              <StackPanel Classes="field"><TextBlock Text="Data dostawy pozycji (P_6A)"/><CalendarDatePicker SelectedDate="{Binding LineSaleDate, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field"><TextBlock Text="Indeks"/><TextBox Text="{Binding ProductIndex, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                              <StackPanel Classes="field" Width="150"><TextBlock Text="GTIN"/><TextBox Text="{Binding Gtin, Mode=TwoWay}" MaxLength="20"/></StackPanel>
+                              <StackPanel Classes="field" Width="130"><TextBlock Text="PKWiU"/><TextBox Text="{Binding Pkwiu, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                              <StackPanel Classes="field" Width="130"><TextBlock Text="CN"/><TextBox Text="{Binding Cn, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                              <StackPanel Classes="field" Width="130"><TextBlock Text="PKOB"/><TextBox Text="{Binding Pkob, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                              <StackPanel Classes="field" Width="120"><TextBlock Text="Rabat (P_10)"/><TextBox Text="{Binding Discount, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field" Width="120"><TextBlock Text="Stawka OSS %"/><TextBox Text="{Binding OssVatRate, Mode=TwoWay}"/></StackPanel>
+                              <StackPanel Classes="field" Width="120"><TextBlock Text="Akcyza"/><TextBox Text="{Binding ExciseAmount, Mode=TwoWay}"/></StackPanel>
+                              <CheckBox Content="Załącznik nr 15" IsChecked="{Binding Annex15, Mode=TwoWay}" Margin="0,0,12,0"/>
+                              <CheckBox Content="Stan przed korektą" IsChecked="{Binding IsBeforeCorrection, Mode=TwoWay}"/>
+                            </WrapPanel>
+                          </Expander>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Stopka VAT">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj wiersz stopki" Click="AddVatClick" AutomationProperties.AutomationId="AddVatSummary"/>
+                <ItemsControl ItemsSource="{Binding VatSummaries}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VatSummaryRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Kategoria VAT *"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Stawka"/><ComboBox ItemsSource="{Binding Choices.VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Netto (przy marży — wartość sprzedaży)"/><TextBox Text="{Binding NetAmount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="VAT"/><TextBox Text="{Binding VatAmount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="VAT w zł"/><TextBox Text="{Binding VatAmountPLN, Mode=TwoWay}"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Strony">
+              <StackPanel Spacing="4">
+                <WrapPanel>
+                  <Button Content="Dodaj stronę" Click="AddPartyClick" AutomationProperties.AutomationId="AddDocumentParty"/>
+                </WrapPanel>
+                <TextBlock Text="Twoja firma to kontrahent 0. Dane strony pochodzą z kartoteki kontrahentów." Opacity="0.7"/>
+                <ItemsControl ItemsSource="{Binding Parties}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PartyRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Rola *"/><ComboBox ItemsSource="{Binding Choices.PartyRoles}" SelectedItem="{Binding Role, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Kontrahent *"/><ComboBox ItemsSource="{Binding Choices.Contractors}" SelectedItem="{Binding Contractor, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field" Width="130"><TextBlock Text="Udział %"/><TextBox Text="{Binding Share, Mode=TwoWay}"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Płatności">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj wiersz płatności" Click="AddPaymentClick"/>
+                <ItemsControl ItemsSource="{Binding Payments}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PaymentRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Rodzaj *"/><ComboBox ItemsSource="{Binding Choices.PaymentKinds}" SelectedItem="{Binding Kind, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Data"/><CalendarDatePicker SelectedDate="{Binding Date, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Kwota"/><TextBox Text="{Binding Amount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Forma płatności"/><ComboBox ItemsSource="{Binding Choices.PaymentMethods}" SelectedItem="{Binding Method, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field" Width="90"><TextBlock Text="Termin: liczba"/><TextBox Text="{Binding TermCount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field" Width="120"><TextBlock Text="jednostka"/><TextBox Text="{Binding TermUnit, Mode=TwoWay}" MaxLength="50"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="od zdarzenia"/><TextBox Text="{Binding TermEvent, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <Button Content="Usuń" Click="RemovePaymentClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Rachunki na fakturze" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                <Button Content="Dodaj rachunek" Click="AddAccountClick"/>
+                <ItemsControl ItemsSource="{Binding BankAccounts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BankAccountRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Kontrahent (właściciel rachunku)"/><ComboBox ItemsSource="{Binding Choices.Contractors}" SelectedItem="{Binding Contractor, Mode=TwoWay}"/></StackPanel>
+                        <Button Content="Pobierz rachunki" Click="LoadAccountsClick" VerticalAlignment="Bottom" Margin="0,0,10,8"/>
+                        <StackPanel Classes="wide"><TextBlock Text="Rachunek *"/><ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account, Mode=TwoWay}"/></StackPanel>
+                        <CheckBox Content="Rachunek faktora" IsChecked="{Binding IsFactorAccount, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,10,8"/>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Rozliczenie" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                <Button Content="Dodaj wiersz rozliczenia" Click="AddSettlementClick"/>
+                <ItemsControl ItemsSource="{Binding Settlements}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SettlementRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Rodzaj *"/><ComboBox ItemsSource="{Binding Choices.SettlementKinds}" SelectedItem="{Binding Kind, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Kwota"/><TextBox Text="{Binding Amount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Powód"/><TextBox Text="{Binding Reason, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Opisy">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj opis" Click="AddDescriptionClick"/>
+                <ItemsControl ItemsSource="{Binding Descriptions}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DescriptionRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Rodzaj opisu *"/><ComboBox ItemsSource="{Binding Choices.DescriptionKinds}" SelectedItem="{Binding Kind, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Dotyczy pozycji"/><ComboBox ItemsSource="{Binding Choices.LineChoices}" SelectedItem="{Binding Line, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Klucz"/><TextBox Text="{Binding Key, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Data"/><CalendarDatePicker SelectedDate="{Binding ReferenceDate, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="wide" Width="600"><TextBlock Text="Wartość"/><TextBox Text="{Binding Value, Mode=TwoWay}" MaxLength="3500" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Powiązania">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj powiązanie" Click="AddRelationClick"/>
+                <TextBlock Text="Dokument późniejszy wskazuje wcześniejszy (np. korekta → faktura korygowana). Puste dane dokumentu powiązanego program bierze z dokumentu w bazie." Opacity="0.7" TextWrapping="Wrap"/>
+                <ItemsControl ItemsSource="{Binding Relations}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RelationRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Rodzaj *"/><ComboBox ItemsSource="{Binding Choices.RelationKinds}" SelectedItem="{Binding Kind, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field" Width="130"><TextBlock Text="Dokument w bazie (Id)"/><TextBox Text="{Binding RelatedDocumentId, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Numer"/><TextBox Text="{Binding RelatedNumber, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Data wystawienia"/><CalendarDatePicker SelectedDate="{Binding RelatedIssueDate, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Numer KSeF (pusty = poza KSeF)"/><TextBox Text="{Binding RelatedKsefNumber, Mode=TwoWay}" MaxLength="36"/></StackPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Przyczyna korekty"/><TextBox Text="{Binding CorrectionReason, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <StackPanel Classes="field" Width="130"><TextBlock Text="Typ skutku (1–3)"/><TextBox Text="{Binding CorrectionEffect, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Okres opustu"/><TextBox Text="{Binding CorrectedPeriod, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Poprawny numer"/><TextBox Text="{Binding CorrectedNumberFixed, Mode=TwoWay}" MaxLength="256"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Kwota przed korektą"/><TextBox Text="{Binding TotalAmountBeforeCorrection, Mode=TwoWay}"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Kursy">
+              <StackPanel Spacing="4">
+                <Button Content="Dodaj kurs" Click="AddRateClick"/>
+                <ItemsControl ItemsSource="{Binding ExchangeRates}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RateRow">
+                      <Border Classes="row"><WrapPanel>
+                        <StackPanel Classes="wide"><TextBlock Text="Rodzaj kursu *"/><ComboBox ItemsSource="{Binding Choices.RateKinds}" SelectedItem="{Binding Kind, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field" Width="130"><TextBlock Text="Kurs"/><TextBox Text="{Binding Rate, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Pozycja"/><ComboBox ItemsSource="{Binding Choices.LineChoices}" SelectedItem="{Binding Line, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Wiersz płatności"/><ComboBox ItemsSource="{Binding Choices.PaymentChoices}" SelectedItem="{Binding Payment, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Data kursu"/><CalendarDatePicker SelectedDate="{Binding RateDate, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Tabela NBP"/><TextBox Text="{Binding RateTable, Mode=TwoWay}" MaxLength="32"/></StackPanel>
+                        <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                      </WrapPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
+          </TabControl>
+        </StackPanel>
+      </ScrollViewer>
+      <WrapPanel Grid.Row="1">
+        <Button Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" AutomationProperties.AutomationId="SaveDocument"/>
+        <Button Content="Odśwież z bazy" Click="ReloadClick" IsEnabled="{Binding !Editor.IsNew}"/>
+        <Button Content="Zamknij" Click="CloseEditorClick" AutomationProperties.AutomationId="CloseDocument"/>
+        <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="16,0,8,0" IsVisible="{Binding CanSearchContractors}"/>
+        <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding CanSearchContractors}"/>
+        <CheckBox Content="Potwierdzam usunięcie" IsChecked="{Binding ConfirmDelete, Mode=TwoWay}" IsVisible="{Binding CanEdit}" IsEnabled="{Binding !Editor.IsNew}" Margin="24,0,8,0"/>
+        <Button Content="Usuń dokument" Click="DeleteClick" IsEnabled="{Binding CanDelete}" AutomationProperties.AutomationId="DeleteDocument"/>
+      </WrapPanel>
+    </Grid>
+  </Grid>
+</UserControl>

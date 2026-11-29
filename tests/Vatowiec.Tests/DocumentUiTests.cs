@@ -1,0 +1,70 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Vatowiec.Desktop;
+using Vatowiec.Desktop.ViewModels;
+using static Vatowiec.Tests.InstallationSecurityUiTests;
+
+namespace Vatowiec.Tests;
+
+// ADR-049: natywne okno — ekrany dokumentów i słowników renderują się z kontrolkami
+// formularza; zrzuty w %LOCALAPPDATA%\Vatowiec\Verification\ADR-049.
+[Collection("LocalSql")]
+public sealed class DocumentUiTests
+{
+    [RealSecurityUiFact]
+    public async Task Network_DocumentListEditorTabsAndDictionaryEditorRender()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                AppBuilder.Configure<SecurityTestApp>().UsePlatformDetect().AfterSetup(_ => Dispatcher.UIThread.Post(async () =>
+                {
+                    var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+                    var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+                    using var model = new MainViewModel(_ => api) { UserName = "fixture" };
+                    var window = new MainWindow(model) { Width = 1400, Height = 900 }; lifetime.MainWindow = window;
+                    var output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Verification", "ADR-049");
+                    Directory.CreateDirectory(output);
+                    try
+                    {
+                        window.Show(); await Task.Delay(150);
+                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
+                        await model.OpenDocuments(); await Task.Delay(200);
+                        Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.Name is null && x.ItemCount == 1 && x.IsVisible && x.DataContext is DocumentsViewModel);
+                        Save(window, Path.Combine(output, "documents-list.png"));
+                        model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
+                        Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);
+                        Assert.True(window.GetVisualDescendants().OfType<TextBox>().Count(x => x.IsEffectivelyVisible && x.DataContext is LineRow) >= 2);
+                        Save(window, Path.Combine(output, "document-editor.png"));
+                        model.CloseDocumentEditor(); Assert.NotNull(model.Documents!.Editor); // niezapisane pozycje: program pyta o porzucenie
+                        model.Documents.Close(); await Task.Delay(100);
+                        await model.OpenDocumentDictionaries("Products"); await Task.Delay(200);
+                        model.DocumentDictionaries!.New(); await Task.Delay(150);
+                        Assert.Contains(window.GetVisualDescendants().OfType<ComboBox>(), x => x.IsEffectivelyVisible && x.DataContext is DictionaryField { IsReference: true });
+                        Save(window, Path.Combine(output, "dictionary-products.png"));
+                        completion.TrySetResult();
+                    }
+                    catch (Exception ex) { Save(window, Path.Combine(output, "failure.png")); completion.TrySetException(ex); }
+                    finally { window.Close(); lifetime.Shutdown(); }
+                })).StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+            }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        })
+        { IsBackground = true, Name = "Network document screens" };
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(90)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+    }
+
+    private static void Save(Window window, string path)
+    {
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
+        bitmap.Render(window); bitmap.Save(path, PngBitmapEncoderOptions.Default);
+    }
+}

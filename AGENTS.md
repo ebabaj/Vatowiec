@@ -230,6 +230,10 @@ API dokumentów (ADR-049 pkt 7.1, 2026-11-29): prawa `ViewDocuments`/`EditDocume
 zależnych, idempotencja przez `core.ContractorCreateOperations` (OperationKind `Document`
 i `Dict:<słownik>`), ogólne API słowników według `DocumentDictionaries.All` (bez usuwania).
 Przed pushem uruchamiaj `dotnet format --verify-no-changes` jak CI.
+Ekrany dokumentów (ADR-049 pkt 7.2): `DocumentsView`/`DocumentsViewModel`/`DocumentEditor`
+i `DocumentDictionariesView`/`DocumentDictionariesViewModel` (pola z definicji kolumn API);
+nawigacja w `MainViewModel.Documents.cs`, flaga `IsDocumentArea` w warunkach przeglądania.
+Bez pakietu DataGrid — wiersze tabel zależnych to formularze w `ItemsControl`.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

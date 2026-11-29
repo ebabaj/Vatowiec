@@ -1,0 +1,161 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+public sealed record DocumentRow(DocumentListItem Item)
+{
+    public string Kind => Item.KindSymbol;
+    public string Number => Item.Number ?? "";
+    public string InternalNumber => Item.InternalNumber ?? "";
+    public string IssueDate => DocumentText.Date(Item.IssueDate, "");
+    public string ReceivedDate => DocumentText.Date(Item.ReceivedDate, "");
+    public string Counterparty => Item.CounterpartyName ?? "";
+    public string Total => Item.TotalAmount is { } t ? DocumentText.Amount(t) + " " + (Item.CurrencyCode ?? "") : "";
+    public string Description => Item.Description ?? "";
+    public string Ksef => Item.KsefNumber ?? "";
+}
+
+// ADR-049: ekran DOKUMENTY — lista z filtrem i formularz całego dokumentu. Operacje
+// wykonuje MainViewModel.Run (zajętość, błędy, komunikat); ten model trzyma stan ekranu.
+public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
+    Func<Func<Task>, Task> run, Action<string> report) : INotifyPropertyChanged
+{
+    public const int PageSize = 50;
+    private DocumentChoices? choices;
+    private DocumentRow[] rows = [];
+    private DocumentRow? selected;
+    private DocumentEditor? editor;
+    private string searchText = "", contractorSearch = "";
+    private TextChoice direction = Directions[0];
+    private static readonly Choice AllKinds = new(null, "Wszystkie rodzaje");
+    private Choice kindFilter = AllKinds;
+    private bool confirmDelete;
+    private int offset;
+    private bool hasNext;
+
+    public static readonly TextChoice[] Directions = [new(null, "Wszystkie"), new("Sale", "Sprzedaż"), new("Purchase", "Zakup"), new("Internal", "Wewnętrzne")];
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public bool CanEdit { get; } = canEdit;
+    public bool CanSearchContractors { get; } = canSearchContractors;
+    public DocumentChoices? Choices => choices;
+    public Choice[] KindFilters => choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
+    public DocumentRow[] Rows => rows;
+    public DocumentRow? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); } }
+    public DocumentEditor? Editor => editor;
+    public bool IsEditing => editor != null;
+    public bool IsBrowsing => editor == null;
+    public bool CanOpen => selected != null;
+    public bool CanSave => CanEdit && editor != null;
+    public bool CanDelete => CanEdit && editor is { IsNew: false } && confirmDelete;
+    public bool ConfirmDelete { get => confirmDelete; set { confirmDelete = value; Changed(); Changed(nameof(CanDelete)); } }
+    public string SearchText { get => searchText; set { searchText = value; Changed(); } }
+    public TextChoice Direction { get => direction; set { direction = value ?? Directions[0]; Changed(); } }
+    public Choice KindFilter { get => kindFilter; set { kindFilter = value ?? AllKinds; Changed(); } }
+    public string ContractorSearch { get => contractorSearch; set { contractorSearch = value; Changed(); } }
+    public bool HasNext => hasNext;
+    public bool HasPrevious => offset > 0;
+    public string Status => rows.Length == 0 ? "Brak dokumentów spełniających filtry." : $"Dokumenty {offset + 1}–{offset + rows.Length}";
+    public bool IsDirty => editor?.IsDirty == true;
+
+    public Task Load() => run(async () =>
+    {
+        choices = new DocumentChoices(await api.DocumentLookups(companyId));
+        await LoadContractors(null);
+        await ReadPage(0);
+        ChangedAll();
+    });
+
+    public Task Search() => run(() => ReadPage(0));
+    public Task Next() => hasNext ? run(() => ReadPage(offset + PageSize)) : Task.CompletedTask;
+    public Task Previous() => offset > 0 ? run(() => ReadPage(Math.Max(0, offset - PageSize))) : Task.CompletedTask;
+
+    private async Task ReadPage(int start)
+    {
+        var found = await api.SearchDocuments(companyId, new DocumentSearchRequest(DocumentText.Text(searchText), kindFilter.Id, direction.Code,
+            Offset: start, Limit: PageSize + 1));
+        rows = found.Take(PageSize).Select(x => new DocumentRow(x)).ToArray();
+        hasNext = found.Length > PageSize; offset = start; selected = null;
+        ChangedAll();
+    }
+
+    private async Task LoadContractors(string? text)
+    {
+        if (choices is null || !CanSearchContractors) return;
+        var found = await api.SearchContractors(companyId, new ContractorSearchRequest(DocumentText.Text(text), Limit: 200), CancellationToken.None);
+        foreach (var c in found.OrderBy(x => x.Id != 0).ThenBy(x => x.Name))
+            if (choices.Contractors.All(x => x.Id != c.Id)) choices.Contractors.Add(new Choice(c.Id, c.Id == 0 ? $"{c.Name} (Twoja firma)" : $"{c.Name} · {c.Code}"));
+            else
+            {
+                var i = choices.Contractors.ToList().FindIndex(x => x.Id == c.Id);
+                var label = c.Id == 0 ? $"{c.Name} (Twoja firma)" : $"{c.Name} · {c.Code}";
+                if (choices.Contractors[i].Label != label) choices.Contractors[i] = new Choice(c.Id, label);
+            }
+        editor?.ContractorsChanged();
+    }
+
+    public Task SearchContractors() => run(async () =>
+    {
+        await LoadContractors(contractorSearch);
+        report(CanSearchContractors ? $"Lista kontrahentów do wyboru: {choices?.Contractors.Count ?? 0} pozycji." :
+            "Wyszukiwanie kontrahentów wymaga prawa odczytu kontrahentów.");
+    });
+
+    public Task LoadAccounts(BankAccountRow row) => run(async () =>
+    {
+        if (row.Contractor?.Id is not { } contractor) { report("Najpierw wybierz kontrahenta rachunku."); return; }
+        var accounts = await api.Details(companyId, contractor, "bank-accounts", 0, 100);
+        row.Accounts = accounts.Select(x => new Choice(x.Id, $"{x.Data.AccountNumber} · {x.Data.BankName ?? x.Data.Name ?? "rachunek"}")).ToArray();
+        row.Account = row.Accounts.FirstOrDefault();
+        report(row.Accounts.Length == 0 ? "Ten kontrahent nie ma rachunków w kartotece." : $"Rachunki kontrahenta: {row.Accounts.Length}.");
+    });
+
+    public void New()
+    {
+        if (choices is null || !CanEdit) return;
+        var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
+        editor = new DocumentEditor(choices, null, kind);
+        ChangedAll();
+    }
+
+    public Task Open() => selected is { } row ? OpenId(row.Item.Id) : Task.CompletedTask;
+
+    public Task OpenId(int id) => run(async () =>
+    {
+        if (choices is null) return;
+        editor = new DocumentEditor(choices, await api.Document(companyId, id));
+        confirmDelete = false;
+        ChangedAll();
+    });
+
+    public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
+
+    public Task Save() => run(async () =>
+    {
+        if (editor is null || !CanEdit) return;
+        var data = editor.Data();
+        var saved = editor.IsNew
+            ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))
+            : await api.SaveDocument(companyId, editor.Response!.Id, new DocumentWriteRequest(data, editor.Response.RowVersion));
+        editor = new DocumentEditor(choices!, saved);
+        report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
+        await ReadPage(offset);
+        ChangedAll();
+    });
+
+    public Task Delete() => run(async () =>
+    {
+        if (editor is not { IsNew: false } e || !CanDelete) return;
+        await api.DeleteDocument(companyId, e.Response!.Id, e.Response.RowVersion);
+        editor = null; confirmDelete = false;
+        report("Usunięto dokument. Historia zmian została zachowana.");
+        await ReadPage(offset);
+    });
+
+    public void Close() { editor = null; confirmDelete = false; ChangedAll(); }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void ChangedAll() => Changed(string.Empty);
+}
