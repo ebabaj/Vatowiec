@@ -126,14 +126,16 @@
       <ul>
         <li class="pk">Id</li>
         <li>KsefNumber<small>unikalny</small></li>
-        <li class="fk" data-fk="DocumentKinds">DocumentKindId<small>rodzaj</small></li>
+        <li class="fk" data-fk="DocumentKinds">DocumentKindId<small>rodzaj, jedyne wymagane</small></li>
         <li class="fk" data-fk="Currencies">CurrencyCode<small>KodWaluty</small></li>
-        <li class="fk" data-fk="Contractors">IssuerId<small>wystawca, wymagany</small></li>
+        <li class="fk" data-fk="Contractors">AuthorContractorId<small>autor dokumentu</small></li>
         <li>IssueDate, IssuePlace<small>P_1, P_1M</small></li>
         <li>Number<small>P_2</small></li>
         <li>SaleDate, PeriodFrom, PeriodTo<small>P_6, OkresFa</small></li>
         <li>TotalAmount<small>P_15</small></li>
         <li>KsefAssignedAt, ReceivedDate</li>
+        <li>Description<small>krótki opis na liście</small></li>
+        <li>InternalNumber<small>numer ewidencyjny</small></li>
         <li>Notes, NumberNormalized</li>
       </ul>
     </div>
@@ -266,7 +268,26 @@
         <li>Direction<small>sprzedaż, zakup, wewn.</small></li>
         <li>InvoiceKind<small>RodzajFaktury</small></li>
         <li class="fk" data-fk="DocumentKinds">CorrectionKindId<small>rodzaj korekty</small></li>
+        <li class="fk" data-fk="NumberingSeries">NumberingSeriesId<small>seria numeru ewidencyjnego</small></li>
         <li>IsActive</li>
+      </ul>
+    </div>
+    <div class="t g-dict" id="NumberingSeries">
+      <div class="h"><b>doc.NumberingSeries<span class="tag new">nowa</span></b><i>serie numeracji</i></div>
+      <ul>
+        <li class="pk">Id</li>
+        <li>Code, Name</li>
+        <li>Pattern<small>np. RZ/{RRRR}/{NR:5}</small></li>
+        <li>ResetPeriod, DateSource</li>
+        <li>IsActive</li>
+      </ul>
+    </div>
+    <div class="t g-dict" id="NumberingCounters">
+      <div class="h"><b>doc.NumberingCounters<span class="tag new">nowa</span></b><i>liczniki serii</i></div>
+      <ul>
+        <li class="pk">Id</li>
+        <li class="fk" data-fk="NumberingSeries">NumberingSeriesId</li>
+        <li>PeriodKey, LastNumber</li>
       </ul>
     </div>
     <div class="t g-dict" id="PartyRoles">

@@ -73,10 +73,31 @@ a Vatowiec nie wpisuje ich do wysyłanych:
 6. **Nagłówek ma tylko pola wybrane przez właściciela.** Pozostałe informacje
    z faktury trafiają do tabel zależnych, głównie do dodatkowych opisów
    (pkt 3.8).
+7. **Wymagalność pól jest ograniczona do minimum** (decyzja właściciela
+   z 2026-11-29).
+   - Nagłówek jest wspólny dla wielu rodzajów dokumentów. Pola wymagane przez
+     fakturę nie są wymagane w bazie.
+   - Vatowiec jest narzędziem dla użytkownika, który wie, co robi. Nie
+     prowadzi go za rękę i nie wymusza wypełnienia pól.
+   - Braki pól wymaganych przez FA(3) wychodzą dopiero przy budowie pliku
+     do wysyłki, w walidacji ze schematem.
+   - Schematy księgowania i podpowiedzi to sprawa kolejnej wersji.
+   - Zasada dotyczy wszystkich tabel. Wymagane są tylko:
+     - klucz i powiązanie z dokumentem albo z tabelą nadrzędną;
+     - pole, które mówi, czym jest wiersz: rodzaj, rola, kategoria, kod
+       albo symbol słownika, nazwa towaru, kontrahent w roli, rachunek;
+     - kolumny techniczne oraz znaczniki `bit` z wartością domyślną 0;
+     - w pliku dokumentu: zawartość, suma kontrolna i rozmiar, bo plik jest
+       treścią wiersza.
+   - Wszystkie pozostałe kolumny, także kwoty, nazwy w słownikach i wartości
+     opisów, mogą być puste.
 
 ## 3. Tabele
 
 ### 3.1. doc.Documents — nagłówek
+
+Wymagane są tylko identyfikator, rodzaj dokumentu i kolumny techniczne
+(zasada 7). Wszystkie pozostałe pola mogą być puste.
 
 1. **Identyfikator** (`Id`, `int IDENTITY`) — klucz główny.
 2. **Numer KSeF** (`KsefNumber`, `varchar(36)`, może być pusty) — unikalny,
@@ -84,27 +105,44 @@ a Vatowiec nie wpisuje ich do wysyłanych:
 3. **Rodzaj dokumentu** (`DocumentKindId`, `int`, wymagany) — ze słownika
    `doc.DocumentKinds`. Rodzaj wyznacza też kierunek dokumentu i pole
    `RodzajFaktury` w FA(3).
-4. **Waluta** (`CurrencyCode`, `char(3)`, wymagana) — pole `KodWaluty`.
+   Jedyne wymagane pole biznesowe, bo mówi, czym jest dokument.
+4. **Waluta** (`CurrencyCode`, `char(3)`, może być pusta) — pole `KodWaluty`.
    Powiązanie z `ref.Currencies`.
-5. **Wystawca** (`IssuerId`, `int`, wymagany; w arkuszu: `Issuer`)
-   - Powiązanie z kartoteką kontrahentów.
-   - Wystawca faktury nie musi być sprzedawcą ani nabywcą, np. podmiot
-     wystawiający fakturę w imieniu sprzedawcy.
-   - Zasada (decyzja z 2026-11-28):
-     - kolumna jest zawsze wypełniona. Gdy wystawcą jest sprzedawca, wskazuje
-       sprzedawcę, a przy dowodzie wewnętrznym — Twoją firmę (0);
-     - rola „wystawca faktury” (InvoiceIssuer) w tabeli stron występuje
-       tylko wtedy, gdy wystawcą jest ktoś inny niż sprzedawca. W pliku XML
-       jest to `Podmiot3` z rolą 5.
-6. **Data wystawienia** (`IssueDate`, `date`, wymagana) — pole `P_1`.
+5. **Autor dokumentu** (`AuthorContractorId`, `int`, może być pusty;
+   w arkuszu: `Issuer`) — powiązanie z kartoteką kontrahentów.
+   - Wskazuje kontrahenta, który faktycznie wytworzył i wystawił dokument
+     (decyzja właściciela z 2026-11-29). Nie zależy od tego, kto jest
+     wystawcą w rozumieniu ustawy ani czy w pliku jest `Podmiot3`.
+   - Nazwa „autor”, a nie „wystawca”, bo „wystawca” ma w ustawie i w FA(3)
+     własne znaczenie. W audycie jest też już `ActorIssuerId`.
+   - Przykłady:
+     - zwykła faktura — sprzedawca;
+     - samofakturowanie (`P_17 = 1`) — nabywca;
+     - faktura wystawiona w imieniu sprzedawcy przez inny podmiot, np.
+       biuro — ten podmiot;
+     - dowód wewnętrzny, polecenie księgowania, własne zamówienie — Twoja
+       firma (0);
+     - wyciąg bankowy — bank.
+   - Kolumna nie trafia do pliku XML. Służy do list i do wyszukiwania
+     duplikatów, bo numer dokumentu pochodzi z numeracji autora.
+   - Jest niezależna od tabeli stron:
+     - rola „wystawca faktury” (InvoiceIssuer, `Podmiot3` z rolą 5) jest
+       w tabeli stron tylko wtedy, gdy na fakturze są dane podmiotu
+       wystawiającego ją w imieniu podatnika;
+     - według schematu ta rola nie dotyczy samofakturowania. Gdy fakturę
+       wystawia nabywca, wynika to tylko ze znacznika `P_17` (opis SELFBILL,
+       pkt 3.8).
+6. **Data wystawienia** (`IssueDate`, `date`, może być pusta) — pole `P_1`.
 7. **Miejsce wystawienia** (`IssuePlace`, `nvarchar(256)`, może być puste)
    — pole `P_1M`.
-8. **Numer dokumentu** (`Number`, `nvarchar(256)`, wymagany) — pole `P_2`.
+8. **Numer dokumentu** (`Number`, `nvarchar(256)`, może być pusty) — pole
+   `P_2`.
 9. **Data dostawy lub wykonania usługi** (`SaleDate`, `date`, może być
    pusta) — pole `P_6`. Przy fakturze zaliczkowej to data otrzymania zapłaty.
 10. **Okres od–do** (`PeriodFrom`, `PeriodTo`, `date`, mogą być puste) — pola
     `OkresFa/P_6_Od` i `OkresFa/P_6_Do`.
-11. **Kwota należności ogółem** (`TotalAmount`, `decimal(18,2)`, wymagana)
+11. **Kwota należności ogółem** (`TotalAmount`, `decimal(18,2)`, może być
+    pusta)
     - Pole `P_15`, zapisane tak, jak na dokumencie (decyzja z 2026-11-28).
     - Przy korekcie jest to zmiana kwoty względem faktury korygowanej.
 12. **Data nadania numeru KSeF** (`KsefAssignedAt`, `datetimeoffset(7)`,
@@ -113,17 +151,31 @@ a Vatowiec nie wpisuje ich do wysyłanych:
 14. **Uwagi** (`Notes`, `nvarchar(2000)`, mogą być puste) — notatka firmy,
     nie trafia na fakturę.
 15. **Numer do wyszukiwania duplikatów** (`NumberNormalized`,
-    `nvarchar(256)`, wymagany) — numer wielkimi literami i bez spacji,
-    wyliczany przez serwer.
-16. **Daty utworzenia i zmiany** (`CreatedAtUtc`, `UpdatedAtUtc`,
+    `nvarchar(256)`, pusty, gdy nie ma numeru) — numer wielkimi literami
+    i bez spacji. Kolumna wyliczana przez SQL Server (`PERSISTED`), więc
+    zawsze zgadza się z numerem.
+16. **Krótki opis** (`Description`, `nvarchar(256)`, może być pusty)
+    — np. „Energia elektryczna — listopad”.
+    - Widoczny na liście dokumentów bez otwierania pozycji.
+    - Nie trafia na fakturę. Uwagi (kolumna 14) zostają osobną, dłuższą
+      notatką firmy (decyzja właściciela z 2026-11-29, za sugestią Codexa).
+17. **Numer ewidencyjny** (`InternalNumber`, `nvarchar(100)`, może być
+    pusty) — numer nadany przez Vatowca, niezależny od numeru autora
+    (kolumna 8).
+    - Decyzja właściciela z 2026-11-29: numer jest potrzebny przy
+      niektórych rodzajach dokumentów i ma być konfigurowalny.
+    - Czy rodzaj dokumentu ma numer ewidencyjny i jak on wygląda, ustala
+      seria numeracji przypisana do rodzaju (pkt 3.2 i 3.2a).
+    - Użytkownik może numer poprawić ręcznie.
+18. **Daty utworzenia i zmiany** (`CreatedAtUtc`, `UpdatedAtUtc`,
     `datetimeoffset(7)`, wymagane).
-17. **Znacznik wersji** (`RowVersion`, `rowversion`).
+19. **Znacznik wersji** (`RowVersion`, `rowversion`).
 
 Usunięte z nagłówka w porównaniu z poprzednią wersją:
 
 - kierunek — przeniesiony do słownika rodzajów;
 - źródło — decyzja z 2026-11-28;
-- kontrahent — zastąpiony przez wystawcę i tabelę stron;
+- kontrahent — zastąpiony przez autora dokumentu i tabelę stron;
 - adnotacje, znaczniki i dane korekty — przeniesione do tabel zależnych
   (pkt 3.6–3.9).
 
@@ -131,17 +183,24 @@ Usunięte z nagłówka w porównaniu z poprzednią wersją:
 
 1. `Id`, `int IDENTITY`.
 2. **Symbol** (`Symbol`, `nvarchar(16)`, wymagany, unikalny).
-3. **Nazwa** (`Name`, `nvarchar(100)`, wymagana).
+3. **Nazwa** (`Name`, `nvarchar(100)`, może być pusta).
 4. **Kierunek** (`Direction`, `varchar(16)`, wymagany) — `Sale`, `Purchase`
-   albo `Internal`. To wartość wewnętrzna Vatowca, więc ma CHECK.
+   albo `Internal`. To wartość wewnętrzna Vatowca, więc ma CHECK. Zostaje
+   wymagany, bo razem z symbolem mówi, czym jest rodzaj.
 5. **Rodzaj faktury FA(3)** (`InvoiceKind`, `varchar(16)`, może być pusty)
    — wartość pola `RodzajFaktury`, bez zamkniętej listy w bazie.
 6. **Rodzaj korekty** (`CorrectionKindId`, `int`, może być pusty)
    - Wskazuje w tym samym słowniku rodzaj używany do korygowania tego
      rodzaju, np. FS wskazuje FKS.
    - Kierunek: dokument pierwotny wskazuje korektę (decyzja z 2026-11-28).
-7. **Aktywny** (`IsActive`, `bit`, wymagany).
-8. Kolumny techniczne: `CreatedAtUtc`, `UpdatedAtUtc`, `RowVersion`.
+7. **Seria numeracji** (`NumberingSeriesId`, `int`, może być pusta) — ze
+   słownika `doc.NumberingSeries` (pkt 3.2a).
+   - Pusta oznacza, że dokumenty tego rodzaju nie dostają numeru
+     ewidencyjnego.
+   - Kilka rodzajów może mieć wspólną serię, np. FZ i FKZ w jednym
+     rejestrze zakupów.
+8. **Aktywny** (`IsActive`, `bit`, wymagany).
+9. Kolumny techniczne: `CreatedAtUtc`, `UpdatedAtUtc`, `RowVersion`.
 
 Dane startowe pochodzą z arkusza. Zgodnie z decyzją kolumna 6 jest
 wypełniona przy dokumencie pierwotnym, a nie przy korekcie:
@@ -178,11 +237,62 @@ wypełniona przy dokumencie pierwotnym, a nie przy korekcie:
     - ZS — zamówienie sprzedaży, kierunek „sprzedaż”;
     - ZZ — zamówienie zakupu, kierunek „zakup”.
 
+### 3.2a. doc.NumberingSeries — serie numeracji ewidencyjnej (nowa)
+
+Propozycja do decyzji właściciela z 2026-11-29 o konfigurowalnym numerze
+ewidencyjnym.
+
+1. `Id`, `int IDENTITY`.
+2. **Symbol** (`Code`, `nvarchar(16)`, wymagany, unikalny).
+3. **Nazwa** (`Name`, `nvarchar(100)`, może być pusta), np. „Rejestr
+   zakupów”.
+4. **Wzór numeru** (`Pattern`, `nvarchar(100)`, może być pusty), np.
+   `RZ/{RRRR}/{NR:5}` daje `RZ/2026/00042`.
+   - Znaczniki we wzorze:
+     - `{NR}` — kolejny numer;
+     - `{NR:n}` — kolejny numer uzupełniony zerami do n cyfr;
+     - `{RRRR}` i `{RR}` — rok;
+     - `{MM}` — miesiąc;
+     - `{SYMBOL}` — symbol rodzaju dokumentu.
+   - Pusty wzór oznacza sam kolejny numer.
+5. **Zerowanie numeracji** (`ResetPeriod`, `varchar(16)`, może być pusty)
+   — `None`, `Year` albo `Month`. Pusty oznacza `None`.
+6. **Data dokumentu dla numeracji** (`DateSource`, `varchar(16)`, może być
+   pusta) — `IssueDate`, `ReceivedDate` albo `SaleDate`.
+   - Wyznacza rok i miesiąc we wzorze oraz okres zerowania.
+   - Pusta oznacza datę wystawienia.
+   - Rejestr zakupów zwykle numeruje się po dacie otrzymania.
+7. **Aktywna** (`IsActive`, `bit`, wymagany).
+8. Kolumny techniczne: `CreatedAtUtc`, `UpdatedAtUtc`, `RowVersion`.
+
+Kolumny 5 i 6 przyjmują wartości wewnętrzne Vatowca, więc mają CHECK.
+
+**doc.NumberingCounters — liczniki serii (techniczna)**
+
+1. `Id`.
+2. **Seria** (`NumberingSeriesId`, wymagana).
+3. **Okres** (`PeriodKey`, `int`, wymagany): 0 bez zerowania, `2026` przy
+   zerowaniu rocznym, `202611` przy miesięcznym.
+4. **Ostatni numer** (`LastNumber`, `int`, wymagany).
+5. `RowVersion`.
+
+Licznik jest unikalny dla pary seria i okres. Nadanie numeru zwiększa
+licznik w tej samej transakcji co zapis dokumentu, więc dwa stanowiska nie
+dostaną tego samego numeru (DOC-005).
+
+Na później, przy implementacji, bez wpływu na tabele:
+
+- kiedy program nadaje numer (przy zapisie czy na polecenie);
+- co się dzieje z numerem po zmianie daty albo rodzaju dokumentu;
+- czy usunięcie dokumentu zostawia lukę w numeracji;
+- przenumerowanie serii na polecenie użytkownika.
+
 ### 3.3. doc.DocumentLines — pozycje
 
 1. `Id`, `int IDENTITY`.
 2. **Dokument** (`DocumentId`, `int`, wymagany).
-3. **Numer pozycji** (`LineNumber`, `int`, wymagany) — pole `NrWierszaFa`.
+3. **Numer pozycji** (`LineNumber`, `int`, może być pusty) — pole
+   `NrWierszaFa`. Kolejność pozycji: numer, potem `Id`.
 4. **Towar z kartoteki** (`ProductId`, `int`, może być pusty) — powiązanie
    z `core.Products`.
 5. **Nazwa** (`Name`, `nvarchar(512)`) — pole `P_7`.
@@ -231,8 +341,8 @@ Pozostałe pola `FaWiersz` (decyzja z 2026-11-28: kolumny w pozycji):
     - Wiersze „przed” i „po” są według schematu osobnymi pozycjami z odrębną
       numeracją.
 
-Kolumny 4–24 oraz 26–28 mogą być puste. Kolumny 25 i 29 są wymagane,
-domyślnie 0.
+Kolumny 3–24 oraz 26–28 mogą być puste. Kolumny 25 i 29 to znaczniki
+z wartością domyślną 0.
 
 Pozycje dokumentu zamówienia (pkt 3.9a) też są w tej tabeli. Przy budowie
 części `Zamowienie` faktury zaliczkowej:
@@ -274,7 +384,8 @@ Użytkownik może je skrócić.
 2. Symbol (`Code`, `nvarchar(64)`, może być pusty).
 3. Nazwa (`Name`, `nvarchar(512)`, wymagana).
 4. Grupa (`ProductGroupId`, może być pusta).
-5. Towar albo usługa (`ProductType`, `varchar(16)`, wymagany).
+5. Towar albo usługa (`ProductType`, `varchar(16)`, może być pusty; CHECK
+   na wartości, gdy jest wypełniony).
 6. Jednostka (`Unit`, `nvarchar(256)`).
 7. Domyślna stawka VAT (`VatRateId`).
 8. Kategoria księgowa (`AccountingCategoryId`).
@@ -287,7 +398,7 @@ Użytkownik może je skrócić.
 
 1. `Id`.
 2. Symbol (`Code`, `nvarchar(16)`, wymagany).
-3. Nazwa (`Name`, `nvarchar(100)`, wymagana).
+3. Nazwa (`Name`, `nvarchar(100)`, może być pusta).
 4. Grupa nadrzędna (`ParentId`).
 5. Stawka VAT (`VatRateId`).
 6. Kategoria VAT (`VatCategoryId`).
@@ -299,8 +410,8 @@ Użytkownik może je skrócić.
 
 1. `Id`.
 2. Kod (`Code`, `nvarchar(16)`, wymagany).
-3. Opis (`Name`, `nvarchar(100)`, wymagany).
-4. Konto (`Account`, `nvarchar(16)`, wymagane).
+3. Opis (`Name`, `nvarchar(100)`, może być pusty).
+4. Konto (`Account`, `nvarchar(16)`, może być puste).
 5. Aktywna (`IsActive`).
 
 ### 3.5. Stopka VAT i słowniki VAT
@@ -310,7 +421,7 @@ Użytkownik może je skrócić.
 1. Dokument (`DocumentId`, wymagany).
 2. Kategoria VAT (`VatCategoryId`, wymagana).
 3. Stawka VAT (`VatRateId`, może być pusta).
-4. Wartość netto (`NetAmount`, `decimal(18,2)`, wymagana).
+4. Wartość netto (`NetAmount`, `decimal(18,2)`, może być pusta).
 5. Kwota VAT (`VatAmount`, `decimal(18,2)`, może być pusta).
 6. Kwota VAT w złotych (`VatAmountPLN`, `decimal(18,2)`, może być pusta).
 
@@ -443,7 +554,8 @@ Dane startowe z arkusza:
   - Recipient → 2;
   - OriginalEntity → 3;
   - AdditionalBuyer → 4;
-  - InvoiceIssuer → 5;
+  - InvoiceIssuer → 5 (podmiot wystawiający fakturę w imieniu podatnika;
+    według schematu nie dotyczy samofakturowania);
   - Payer → 6;
   - JstIssuer → 7;
   - JstRecipient → 8;
@@ -513,7 +625,8 @@ Przy korekcie pobranej z KSeF rozstrzyga plik (pkt 1).
    dotyczy opis. Pole `NrWiersza`.
 4. Rodzaj opisu (`DescriptionKindId`, wymagany).
 5. Klucz (`Key`, `nvarchar(256)`, może być pusty) — pole `Klucz`.
-6. **Wartość** (`Value`, `nvarchar(3500)`, wymagana) — pole `Wartosc` albo
+6. **Wartość** (`Value`, `nvarchar(3500)`, może być pusta, np. przy
+   znacznikach takich jak SPLITPAY) — pole `Wartosc` albo
    wartość innego pola. Rozmiar mieści tekst stopki, który ma do 3500 znaków
    (decyzja z 2026-11-28).
 7. Data (`ReferenceDate`, `date`, może być pusta), np. data umowy albo
@@ -657,7 +770,7 @@ pliku do wysyłki:
    - `TO_PAY` — kwota do zapłaty (`DoZaplaty`);
    - `TO_SETTLE` — kwota nadpłacona do rozliczenia albo zwrotu
      (`DoRozliczenia`).
-4. **Kwota** (`Amount`, `decimal(18,2)`, wymagana) — jak na dokumencie, bez
+4. **Kwota** (`Amount`, `decimal(18,2)`, może być pusta) — jak na dokumencie, bez
    przeliczania.
 5. **Powód** (`Reason`, `nvarchar(256)`) — przy obciążeniu i odliczeniu
    (`Powod`).
@@ -690,7 +803,8 @@ przechowuje kopię kursu, bez powiązania z kursami w bazie systemowej
 2. **Dokument** (`DocumentId`, wymagany).
 3. **Rodzaj kursu** (`ExchangeRateKindId`, wymagany) — ze słownika
    `ref.ExchangeRateKinds`.
-4. **Kurs** (`Rate`, `decimal(22,6)`, wymagany) — typ `TIlosci` z FA(3).
+4. **Kurs** (`Rate`, `decimal(22,6)`, może być pusty) — typ `TIlosci`
+   z FA(3).
 5. **Pozycja** (`DocumentLineId`, może być pusta) — przy kursie dla pozycji.
 6. **Wiersz płatności** (`DocumentPaymentId`, może być pusty) — przy kursie
    zapłaty przed fakturą zaliczkową.
@@ -792,15 +906,21 @@ Zasady:
   pilnuje `RowVersion` nagłówka.
 - **CHECK** tylko dla wartości wewnętrznych Vatowca:
   `DocumentKinds.Direction`, `Products.ProductType`,
-  `DocumentPayments.PaymentKind` i `DocumentSettlements.SettlementKind`. Bez CHECK na wartości
-  FA(3), na zgodność kwot ani na wykluczanie się pól.
+  `DocumentPayments.PaymentKind`, `DocumentSettlements.SettlementKind`,
+  `DocumentFiles.FileKind`, `NumberingSeries.ResetPeriod`
+  i `NumberingSeries.DateSource`. Bez CHECK na wartości FA(3), na zgodność
+  kwot ani na wykluczanie się pól. CHECK na kolumnie, która może być pusta,
+  sprawdza tylko wartość wpisaną.
 - Kody tekstowe w kolacji `Latin1_General_100_BIN2`.
 - **Indeksy:**
   - unikalny filtrowany na `Documents.KsefNumber`;
   - unikalne: `DocumentKinds.Symbol`, `VatRates.Code`, `VatCategories.Code`,
-    `GtuCodes.Code`, `ProcedureCodes.Code`;
+    `GtuCodes.Code`, `ProcedureCodes.Code`, `NumberingSeries.Code`,
+    `NumberingCounters (NumberingSeriesId, PeriodKey)`;
   - na listy: `Documents (DocumentKindId, IssueDate DESC, Id)`;
-  - na duplikaty: `Documents (IssuerId, NumberNormalized)`.
+  - na duplikaty: `Documents (AuthorContractorId, NumberNormalized)`;
+  - na wyszukiwanie po numerze ewidencyjnym: `Documents (InternalNumber)`,
+    nieunikalny, bo użytkownik może numer poprawić ręcznie.
 - **Usuwanie wpisów słownika:** wpis użyty w dokumentach blokuje FK. Taki
   wpis można tylko wyłączyć (`IsActive`).
 - **Przynależność do tego samego dokumentu** (uwaga Codexa): opis i kurs
@@ -828,6 +948,13 @@ Zasady:
   FA(3) jest tylko w słowniku, bez zamkniętej listy.
 - **Stan dokumentu i źródło:** bez kolumny stanu i bez kolumny źródła.
 - **Kwoty:** jak na dokumencie, a `P_15` jest w nagłówku.
+- **Wymagalność** (2026-11-29): we wszystkich tabelach wymagane są tylko
+  klucze, pole mówiące, czym jest wiersz, i kolumny techniczne (zasada 7).
+  W nagłówku jest to rodzaj dokumentu. Braki pól FA(3) wychodzą przy
+  budowie pliku do wysyłki.
+- **Krótki opis i numer ewidencyjny** (2026-11-29): dwie nowe kolumny
+  nagłówka. Numer ewidencyjny jest konfigurowalny przez serię numeracji
+  przypisaną do rodzaju dokumentu (pkt 3.2a, propozycja).
 - **Sumy netto i VAT:** nie ma ich w nagłówku, są tylko w stopce VAT (P11).
 - **Podział na tabele:** według arkusza właściciela (P12).
 - **Powiązanie korekty w słowniku:** dokument pierwotny wskazuje rodzaj
@@ -871,8 +998,9 @@ Zasady:
   - oryginalny XML wysłany i pobrany z KSeF, a dla dokumentów spoza KSeF
     wydruk albo skan;
   - plik rozstrzyga, a tabele są kopią roboczą.
-- **Wystawca:** `IssuerId` zawsze wypełniony. Rola InvoiceIssuer występuje
-  tylko przy wystawcy innym niż sprzedawca.
+- **Autor dokumentu** (2026-11-29): `AuthorContractorId` wskazuje kontrahenta, który faktycznie wystawił dokument, np. nabywcę
+  przy samofakturowaniu. Jest niezależny od roli InvoiceIssuer w tabeli
+  stron, która odpowiada tylko `Podmiot3` z rolą 5.
 - **Dane korekty:** zostają w powiązaniach.
 
 ## 6. Następny krok

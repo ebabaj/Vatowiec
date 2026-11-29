@@ -193,6 +193,14 @@ SQL musi dać się zbudować plik XML i wysłać go do KSeF. Projekt tabel nie z
 źródła dokumentu; pobieranie, wysyłka i ewentualne przechowywanie plików XML to osobne
 kroki, później. Rodzaje dokumentów i inne klasyfikacje to słowniki edytowalne przez
 użytkownika. Nagłówek nie ma kolumny stanu.
+Wymagalność pól ograniczamy do absolutnego minimum (decyzja 2026-11-29): Vatowiec jest
+narzędziem dla użytkownika, który wie, co robi, i nie prowadzi go za rękę. We wszystkich
+tabelach NOT NULL mają tylko klucze, pole mówiące, czym jest wiersz, i kolumny techniczne;
+w nagłówku jest to tylko rodzaj dokumentu. Braki pól FA(3) wychodzą przy budowie pliku do
+wysyłki. Nagłówek ma też krótki opis i numer ewidencyjny Vatowca, konfigurowany seriami
+numeracji przypisanymi do rodzajów dokumentów (ADR-049 pkt 3.2a). Kolumna `AuthorContractorId` (autor dokumentu) wskazuje
+kontrahenta, który faktycznie wystawił dokument (np. nabywcę przy samofakturowaniu),
+niezależnie od roli `Podmiot3`/5.
 Projekt tabel prowadzi właściciel w arkuszu `docs/Vatowiec_ADR-049_tabele.xlsx`; ADR-049
 go opisuje. Słowniki dokumentów `ref.*` (stawki i kategorie VAT, przypisania do pól FA(3),
 kategorie księgowe, rodzaje opisów) są w bazie każdej firmy, edytowalne, z FK z dokumentów
