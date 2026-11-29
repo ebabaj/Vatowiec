@@ -166,17 +166,18 @@
         <li class="pk">Id</li>
         <li class="fk" data-fk="Documents">DocumentId</li>
         <li class="fk" data-fk="ContractorBankAccounts">ContractorBankAccountId</li>
+        <li>IsFactorAccount<small>RachunekBankowyFaktora</small></li>
       </ul>
     </div>
     <div class="t g-doc" id="Relations">
       <div class="h"><b>doc.DocumentRelations<span class="tag new">nowa</span></b><i>powiązania</i></div>
       <ul>
         <li class="pk">Id</li>
-        <li class="fk" data-fk="Documents">DocumentId</li>
-        <li class="fk" data-fk="Documents">RelatedDocumentId<small>może być pusty</small></li>
+        <li class="fk" data-fk="Documents">DocumentId<small>dokument późniejszy</small></li>
+        <li class="fk" data-fk="Documents">RelatedDocumentId<small>wcześniejszy, może być pusty</small></li>
         <li class="fk" data-fk="RelationKinds">RelationKindId<small>COR, ADV, PAY, ORD</small></li>
-        <li>RelatedNumber, …IssueDate, …KsefNumber</li>
-        <li>Description, CorrectionEffect<small>dane korekty</small></li>
+        <li>RelatedNumber, …IssueDate, …KsefNumber<small>puste = z dokumentu w bazie</small></li>
+        <li>CorrectionReason, CorrectionEffect<small>dane korekty</small></li>
         <li>CorrectedPeriod, CorrectedNumberFixed</li>
         <li>TotalAmountBeforeCorrection<small>P_15ZK</small></li>
       </ul>
@@ -300,11 +301,11 @@
     </div>
     <div class="t g-dict" id="DescriptionKinds">
       <div class="h"><b>ref.DocumentDescriptionKinds<span class="tag new">nowa</span></b><i>rodzaje opisów</i></div>
-      <ul><li class="pk">Id</li><li>Code, Name<small>DESC, WZ, ORDER, NST, SKONTO…</small></li></ul>
+      <ul><li class="pk">Id</li><li>Code, Name<small>DESC, WZ, ORDER, NST, SKONTO…</small></li><li>FaField<small>pole FA(3), puste = DodatkowyOpis</small></li></ul>
     </div>
     <div class="t g-dict" id="ExchangeRateKinds">
       <div class="h"><b>ref.ExchangeRateKinds<span class="tag new">nowa</span></b><i>rodzaje kursów</i></div>
-      <ul><li class="pk">Id</li><li>Code, Name<small>ADVANCE, LINE…</small></li></ul>
+      <ul><li class="pk">Id</li><li>Code, Name<small>ADVANCE, LINE, DOCUMENT…</small></li></ul>
     </div>
     <div class="t g-dict" id="Currencies">
       <div class="h"><b>ref.Currencies<span class="tag old">istnieje</span></b><i>waluty</i></div>
@@ -326,6 +327,7 @@
         <li>Code, Name, ProductType, Unit</li>
         <li class="fk" data-fk="ProductGroups">ProductGroupId</li>
         <li class="fk" data-fk="VatRates">VatRateId<small>domyślna</small></li>
+        <li class="fk" data-fk="VatCategories">VatCategoryId<small>domyślna</small></li>
         <li class="fk" data-fk="AccountingCategories">AccountingCategoryId</li>
         <li class="fk" data-fk="GtuCodes">GtuCodeId<small>domyślne</small></li>
         <li>Gtin, Pkwiu, Cn, Pkob</li>
@@ -360,7 +362,7 @@
     </div>
     <div class="t g-dict" id="VatCategories">
       <div class="h"><b>ref.VatCategories<span class="tag new">nowa</span></b><i>kategorie VAT</i></div>
-      <ul><li class="pk">Id</li><li>Code, Name<small>KR, WDT, EX, RC, OSS, TAXI…</small></li></ul>
+      <ul><li class="pk">Id</li><li>Code, Name<small>KR, WDT, EX, RC, OSS, TAXI…</small></li><li>RequiresVatEu<small>wymaga VAT UE</small></li></ul>
     </div>
     <div class="t g-dict" id="GtuCodes">
       <div class="h"><b>ref.GtuCodes<span class="tag new">nowa</span></b><i>oznaczenia GTU</i></div>

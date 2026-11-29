@@ -233,7 +233,8 @@ wypełniona przy dokumencie pierwotnym, a nie przy korekcie:
   - SAD — dokument celny;
   - FRR — faktura VAT RR, korekta: FKRR;
   - FKRR — korekta faktury VAT RR;
-  - propozycja, dopisana do arkusza z powodu decyzji z pkt 3.9a:
+  - dopisane z powodu decyzji z pkt 3.9a (zamówienie w zakresie
+    minimalnym, 2026-11-29):
     - ZS — zamówienie sprzedaży, kierunek „sprzedaż”;
     - ZZ — zamówienie zakupu, kierunek „zakup”.
 
@@ -360,6 +361,22 @@ i kopiowane do pozycji przy zapisie. GTU może też pochodzić z grupy towarów.
 
 Kurs waluty dla wiersza trafi do tabeli kursów dokumentu (pkt 3.10).
 
+Ustalenia z omówienia pozycji (2026-11-29):
+
+- **Kilka kategorii VAT na jednej fakturze jest możliwe.** FA(3) ma osobne
+  pola sum dla każdej kategorii. Dlatego kategoria jest w pozycji
+  i w każdym wierszu stopki VAT.
+- **Większość dokumentów będzie miała tylko stopkę VAT, bez pozycji.** Model
+  to dopuszcza. Fakturę do wysyłki bez pozycji zatrzyma dopiero walidacja
+  przy budowie pliku.
+- **Kategoria księgowa dokumentu bez pozycji** — odłożona do projektu
+  ewidencji (etap księgowania). Na razie jest tylko w pozycji i w kartotece.
+- **Rodzaju „towar albo usługa” w pozycji nie dodajemy.** Tam, gdzie
+  przepisy rozróżniają towar i usługę, robią to kategorie VAT, np. WDT
+  i usługi z art. 100. Specyfikację (§8) trzeba w tym miejscu poprawić.
+- **Pozycji korekty nie łączymy kolumną z pozycją korygowaną.** Służy do tego
+  `UU_ID` (`LineUid`) albo numer pozycji.
+
 **ref.GtuCodes i ref.ProcedureCodes — słowniki oznaczeń**
 
 Oba słowniki mają kolumny `Id`, `Code` (`varchar(32)`, unikalny), `Name`
@@ -388,7 +405,13 @@ Użytkownik może je skrócić.
    na wartości, gdy jest wypełniony).
 6. Jednostka (`Unit`, `nvarchar(256)`).
 7. Domyślna stawka VAT (`VatRateId`).
-8. Kategoria księgowa (`AccountingCategoryId`).
+8. **Domyślna kategoria VAT** (`VatCategoryId`, może być pusta) — dodana
+   2026-11-29.
+   - Niektóre towary i usługi same wyznaczają kategorię, np. usługi
+     turystyki i towary używane w procedurze marży.
+   - Inne kategorie (WDT, eksport, usługi z art. 100) zależą od transakcji.
+     Wtedy użytkownik zmienia podpowiedź w pozycji.
+9. Kategoria księgowa (`AccountingCategoryId`).
 9. Aktywny (`IsActive`).
 10. Kody domyślne dla pozycji: `Gtin` (`nvarchar(20)`), `Pkwiu`, `Cn`,
     `Pkob` (`nvarchar(50)`) — decyzja z 2026-11-28.
@@ -418,15 +441,33 @@ Użytkownik może je skrócić.
 
 **doc.DocumentVatSummaries — stopka VAT**
 
-1. Dokument (`DocumentId`, wymagany).
-2. Kategoria VAT (`VatCategoryId`, wymagana).
-3. Stawka VAT (`VatRateId`, może być pusta).
-4. Wartość netto (`NetAmount`, `decimal(18,2)`, może być pusta).
-5. Kwota VAT (`VatAmount`, `decimal(18,2)`, może być pusta).
-6. Kwota VAT w złotych (`VatAmountPLN`, `decimal(18,2)`, może być pusta).
+1. `Id`, `int IDENTITY`.
+2. Dokument (`DocumentId`, wymagany).
+3. Kategoria VAT (`VatCategoryId`, wymagana).
+4. Stawka VAT (`VatRateId`, może być pusta).
+5. Wartość netto (`NetAmount`, `decimal(18,2)`, może być pusta).
+6. Kwota VAT (`VatAmount`, `decimal(18,2)`, może być pusta).
+7. Kwota VAT w złotych (`VatAmountPLN`, `decimal(18,2)`, może być pusta).
 
-Do której pary pól `P_13_x`/`P_14_x`/`P_14_xW` trafia wiersz, wynika
-z `ref.VatFaMappings`.
+Zasady (omówienie stopki z 2026-11-29):
+
+- Do której pary pól `P_13_x`/`P_14_x`/`P_14_xW` trafia wiersz, wynika
+  z `ref.VatFaMappings`.
+- **Marża:** pole `P_13_11` to według schematu „suma wartości sprzedaży”,
+  czyli kwota z VAT w środku. W wierszu marży kolumna „wartość netto”
+  przechowuje więc całą wartość sprzedaży, a kwota VAT jest pusta.
+- **Kilka wierszy dla tego samego pola FA(3)** baza dopuszcza. Przy budowie
+  pliku XML ich kwoty się sumują.
+- **Stawka przy imporcie z KSeF:** pole `P_13_1` obejmuje 23% i 22%, a `P_13_2`
+  obejmuje 8% i 7%. Stawki nie da się więc odczytać z samej stopki. Program
+  ustali ją z kodów `P_12` w pozycjach albo z proporcji kwot. To sprawa
+  importu, na później.
+- **Nie przechowujemy:**
+  - brutto na stawkę, bo FA(3) go nie ma, a kwota ogółem jest
+    w nagłówku;
+  - netto w złotych, bo to dane ewidencji.
+- **Kurs przeliczenia VAT na złote** dla całego dokumentu jest w tabeli
+  kursów, z rodzajem DOCUMENT (pkt 3.10).
 
 **ref.VatRates — stawki**
 
@@ -435,12 +476,28 @@ z `ref.VatFaMappings`.
 - Dane startowe: 23, 22, 8, 7, 5, 4 (ryczałt dla taksówek), 0, ZW
   (zwolniony), NP (nie podlega) i OO (odwrotne obciążenie). Stawkę 3% z arkusza
   usunąłem (decyzja z 2026-11-28).
+  - Wyliczenie stawek w schemacie (`TStawkaPodatku`) nadal ma wartość `3`.
+    To prawdopodobnie dawny ryczałt dla taksówek, zostawiony dla korekt
+    starych faktur.
+  - Gdy będzie potrzebna, użytkownik dopisze ją do słownika.
 - Nazwy stawek procentowych w postaci „23%”. W arkuszu komórki mają format
   procentowy.
 
 **ref.VatCategories — charakter transakcji, oddzielony od stawki**
 
-- Kolumny: `Id`, `Code` (unikalny), `Name`, `IsActive`.
+- Kolumny: `Id`, `Code` (unikalny), `Name`, `IsActive` oraz:
+  - **Wymaga VAT UE** (`RequiresVatEu`, `bit`, domyślnie 0) — decyzja
+    właściciela z 2026-11-29.
+    - Transakcja tej kategorii posługuje się numerami VAT UE.
+    - W pliku XML sprzedawca dostaje prefiks (`PrefiksPodatnika`). Jest to
+      kod kraju z numeru VAT UE Twojej firmy (`VatEuId` kontrahenta 0).
+    - Nabywca jest wskazany numerem VAT UE (`KodUE` i `NrVatUE`
+      z `VatEuId` nabywcy), a nie NIP.
+    - Schemat wymaga prefiksu sprzedawcy tylko w przypadkach z art. 97
+      ust. 10 pkt 2 i 3 oraz art. 136 ust. 1 pkt 3. Dlatego decyduje o tym
+      kategoria, a nie sam fakt, że firma ma numer VAT UE.
+    - Startowo zaznaczone przy WDT i EU_SERV. Transakcja trójstronna
+      (opis TRIANGULAR, pkt 3.8) działa tak samo.
 - Dane startowe:
   - KR — transakcja krajowa;
   - WDT — wewnątrzwspólnotowa dostawa towarów;
@@ -473,10 +530,15 @@ z `ref.VatFaMappings`.
    `P_12`, np. `23`, `0 KR`, `0 WDT`, `0 EX`, `zw`, `oo`, `np I`, `np II`.
    Dodane zgodnie z decyzją z 2026-11-28.
 9. **Pole adnotacji** (`AnnotationField`, `varchar(32)`, może być puste)
-   - Propozycja: adnotacje wynikające z kategorii VAT (decyzja z 2026-11-28).
-   - Przykłady: kategoria RC ustawia `P_18` (odwrotne obciążenie), MARGIN_TOUR
-     ustawia `P_PMarzy_2`, stawka ZW ustawia `P_19` (zwolnienie).
+   - Przyjęte przez właściciela 2026-11-29. Adnotacje wynikające z kategorii
+     VAT (decyzja z 2026-11-28).
+   - Przykłady:
+     - kategoria RC ustawia `P_18` (odwrotne obciążenie);
+     - MARGIN_TOUR ustawia `P_PMarzy_2`;
+     - stawka ZW ustawia `P_19` (zwolnienie).
    - Dzięki tej kolumnie nazwy pól adnotacji są w słowniku, a nie w kodzie.
+
+Przypisanie jest unikalne dla kategorii, stawki i wersji wzoru.
 
 Dane startowe z arkusza uzupełnione o kolumny 8 i 9:
 
@@ -502,23 +564,32 @@ Dane startowe z arkusza uzupełnione o kolumny 8 i 9:
 - MARGIN_ART → `P_13_11`, adnotacja `P_PMarzy_3_2`;
 - MARGIN_ANTIQ → `P_13_11`, adnotacja `P_PMarzy_3_3`.
 
-Do sprawdzenia przez właściciela:
+Sprawdzone w schemacie (2026-11-29):
 
-- Adnotację `P_18` przy EU_SERV przypisałem na podstawie opisu w schemacie:
-  nabywca jest obowiązany rozliczyć podatek.
-- Schemat nie ma kodu `P_12` dla procedury marży.
-- Kategorie WNT, IM i IM_SERV nie mają przypisania. To zakupy dokumentowane
-  fakturą zagraniczną albo dokumentem celnym, a nie fakturą FA(3).
+- **`P_18` przy EU_SERV** zgadza się z opisem pola. Nabywca jest obowiązany
+  rozliczyć podatek od wartości dodanej „lub podatek o podobnym
+  charakterze”.
+  - Ten sam opis obejmuje część sprzedaży OUTSIDE, np. usługi dla firmy
+    spoza UE, ale nie dostawę towarów za granicą.
+  - Przypisanie jest jedno na kategorię. W takim przypadku użytkownik
+    dopisuje do słownika osobną kategorię, np. OUTSIDE_RC z adnotacją
+    `P_18`.
+- **Procedura marży nie ma kodu `P_12`.** Wyliczenie `TStawkaPodatku` takiego
+  kodu nie zawiera.
+- **Kategorie WNT, IM i IM_SERV nie mają przypisania.** To zakupy
+  dokumentowane fakturą zagraniczną albo dokumentem celnym, a nie fakturą
+  FA(3).
 
 ### 3.6. doc.DocumentParties — strony
 
 Decyzja właściciela z 2026-11-28: tabela stron ma tylko te kolumny.
 
-1. Dokument (`DocumentId`, wymagany).
-2. Rola (`PartyRoleId`, wymagana) — ze słownika `doc.DocumentPartyRoles`.
-3. Kontrahent (`ContractorId`, wymagany) — powiązanie z kartoteką
+1. `Id`, `int IDENTITY`.
+2. Dokument (`DocumentId`, wymagany).
+3. Rola (`PartyRoleId`, wymagana) — ze słownika `doc.DocumentPartyRoles`.
+4. Kontrahent (`ContractorId`, wymagany) — powiązanie z kartoteką
    kontrahentów.
-4. **Udział** (`Share`, `decimal(9,6)`, może być pusty) — pole `Udzial`,
+5. **Udział** (`Share`, `decimal(9,6)`, może być pusty) — pole `Udzial`,
    czyli procentowy udział dodatkowego nabywcy, od 0 do 100.
 
 Zasady:
@@ -535,6 +606,30 @@ Zasady:
   rolami.
 - **Danych kontaktowych z faktury** (e-mail, telefon) w dokumentach nie
   przechowujemy.
+
+Jak program buduje strony w pliku XML (omówienie z 2026-11-29, bez zmian
+w tabeli):
+
+- **Identyfikator strony** wynika z kartoteki, w tej kolejności:
+  - identyfikator wewnętrzny KSeF (`IDWew`) — tylko w `Podmiot3`;
+  - NIP;
+  - numer VAT UE — podzielony na `KodUE` i `NrVatUE`;
+  - inny identyfikator z krajem (`KodKraju`, `NrID`);
+  - „brak identyfikatora” (`BrakID`), gdy kontrahent nie ma żadnego.
+
+  Wyjątek: przy kategorii VAT z zaznaczonym „wymaga VAT UE” (pkt 3.5)
+  nabywca jest wskazany numerem VAT UE, a sprzedawca dostaje prefiks.
+- **Rola dopisana przez użytkownika** (bez numeru roli FA(3)) daje w pliku
+  `RolaInna = 1`, a `OpisRoli` to nazwa roli ze słownika.
+- **Pierwotny sprzedawca i nabywca w korekcie** (`Podmiot1K`, `Podmiot2K`)
+  — dane z historii kartoteki na dzień faktury korygowanej (ADR-050).
+- **Kilka podmiotów trzecich** trafia do pliku w kolejności `Id`.
+- **Przykład z 2026-11-29** (faktura z odbiorcą i faktorem) pasuje do
+  modelu:
+  - oddział odbiorcy (`Podmiot3`, rola 2, `IDWew`) to osobny kontrahent,
+    podrzędny wobec nabywcy, z identyfikatorem wewnętrznym KSeF;
+  - faktor (`Podmiot3`, rola 1) ma dwa adresy w kartotece: rejestrowy
+    i korespondencyjny.
 
 **doc.DocumentPartyRoles — słownik ról**
 
@@ -574,18 +669,37 @@ Podmiot pośredniczący nie jest rolą, tylko znacznikiem w opisach (pkt 3.8).
 
 ### 3.7. doc.DocumentRelations — powiązania dokumentów
 
+**Kierunek** (decyzja właściciela z 2026-11-29): dokument późniejszy wskazuje
+wcześniejszy.
+
+- korekta → faktura korygowana;
+- faktura końcowa → faktura zaliczkowa;
+- faktura zaliczkowa → zamówienie;
+- dokument zapłaty → faktura.
+
+`DocumentId` to dokument późniejszy, a `RelatedDocumentId` — wcześniejszy.
+
 1. `Id`.
-2. **Dokument** (`DocumentId`, wymagany).
-3. **Dokument powiązany** (`RelatedDocumentId`, może być pusty)
+2. **Dokument** (`DocumentId`, wymagany) — dokument późniejszy.
+3. **Dokument powiązany** (`RelatedDocumentId`, może być pusty) — dokument
+   wcześniejszy.
    - Pusty, gdy dokumentu powiązanego nie ma w bazie (decyzja z 2026-11-28).
 4. **Rodzaj powiązania** (`RelationKindId`, wymagany).
 5. **Dane dokumentu powiązanego, jak na fakturze:**
    - numer (`RelatedNumber`, `nvarchar(256)`);
    - data wystawienia (`RelatedIssueDate`, `date`);
-   - numer KSeF (`RelatedKsefNumber`, `varchar(36)`);
-   - znacznik „wystawiony poza KSeF” (`RelatedOutsideKsef`, `bit`).
+   - numer KSeF (`RelatedKsefNumber`, `varchar(36)`).
+
+   Zasady (decyzje z 2026-11-29):
+   - **pole puste** — program bierze wartość z dokumentu powiązanego
+     w bazie;
+   - **pole wypełnione** — obowiązuje, bo jest „jak na fakturze”, np. gdy
+     wystawca korekty pomylił numer;
+   - **dokument powiązany bez numeru KSeF** był wystawiony poza KSeF.
+     W pliku XML daje to znacznik `NrKSeFN` albo `NrKSeFZN`. Osobnej
+     kolumny na ten znacznik nie ma.
 6. **Dane korekty** — w powiązaniu, decyzja z 2026-11-28:
-   - przyczyna korekty (`Description`, `nvarchar(256)`) — pole
+   - przyczyna korekty (`CorrectionReason`, `nvarchar(256)`) — pole
      `PrzyczynaKorekty`;
    - typ skutku (`CorrectionEffect`, `tinyint`) — pole `TypKorekty`;
    - okres opustu lub obniżki (`CorrectedPeriod`, `nvarchar(256)`) — pole
@@ -614,6 +728,10 @@ Przy korekcie pobranej z KSeF rozstrzyga plik (pkt 1).
   `FakturaZaliczkowa`. Faktura zaliczkowa jest osobnym dokumentem z własną
   walutą.
 - PAY — powiązanie z dokumentem zapłaty, np. wyciągiem bankowym.
+  - Bez kwoty: samo wskazanie, że dokument zapłaty dotyczy faktury.
+  - Kwoty zapłat i ich rozliczenie z fakturami, także częściowe, należą do
+    etapu rozrachunków (decyzja z 2026-11-29; `Payment`,
+    `PaymentAllocation` w specyfikacji).
 - ORD — powiązanie faktury zaliczkowej z dokumentem zamówienia lub umowy
   (pkt 3.9a). Z tego powiązania powstaje część `Zamowienie`.
 
@@ -637,42 +755,76 @@ Kolumnę „numer wpisu” do grupowania wierszy rozważyliśmy i odrzuciliśmy
 
 **ref.DocumentDescriptionKinds — rodzaje opisów**
 
-Z arkusza:
+Kolumny:
 
-- DESC — dodatkowy opis (`DodatkowyOpis`);
-- WZ — numer WZ;
-- ORDER — numer zamówienia;
-- CONTRACT — numer umowy;
-- BATCH — numer partii towaru;
-- INCOTERMS — warunki dostawy;
-- FOOTER — informacja w stopce;
-- EXRATE — kurs umowny;
-- CURRENCY — waluta umowna;
-- TRANSPORT — informacje o transporcie;
-- NST — nowe środki transportu: klucze takie jak marka, model, VIN, przebieg,
-  data dopuszczenia, przy wskazanej pozycji.
+1. `Id`.
+2. `Code` (wymagany, unikalny).
+3. `Name`.
+4. **Pole FA(3)** (`FaField`, `varchar(64)`, może być puste) — ścieżka
+   elementu w części `Fa` albo w `Stopka`. Decyzja właściciela z 2026-11-29.
+   - Dzięki tej kolumnie przypisanie rodzaju do pola FA(3) jest w słowniku,
+     a nie w kodzie (zasada 3).
+   - Pusta kolumna oznacza zwykły `DodatkowyOpis`, z kluczem z opisu albo
+     z nazwą rodzaju. Dotyczy to też rodzajów dopisanych przez
+     użytkownika, np. „Numer projektu”.
+5. `IsActive`.
+6. Kolumny techniczne.
+
+Dane startowe z arkusza, z polem FA(3):
+
+- DESC — dodatkowy opis — `DodatkowyOpis`;
+- WZ — numer WZ — `WZ`;
+- ORDER — numer zamówienia — `WarunkiTransakcji/Zamowienia`. Wartość to
+  numer, a data opisu to data zamówienia;
+- CONTRACT — numer umowy — `WarunkiTransakcji/Umowy`. Wartość to numer,
+  a data opisu to data umowy;
+- BATCH — numer partii towaru — `WarunkiTransakcji/NrPartiiTowaru`;
+- INCOTERMS — warunki dostawy — `WarunkiTransakcji/WarunkiDostawy`;
+- FOOTER — informacja w stopce — `Stopka/Informacje`;
+- EXRATE — kurs umowny — `WarunkiTransakcji/KursUmowny`;
+- CURRENCY — waluta umowna — `WarunkiTransakcji/WalutaUmowna`;
+- TRANSPORT — informacje o transporcie — `WarunkiTransakcji/Transport`;
+- NST — nowe środki transportu — `Adnotacje/NoweSrodkiTransportu`:
+  - klucze takie jak marka, model, VIN, przebieg, data dopuszczenia;
+  - przy wskazanej pozycji.
 
 Dopisane zgodnie z decyzjami z 2026-11-28. Kody są propozycją:
 
-- CASH — metoda kasowa (`P_16`);
-- SELFBILL — samofakturowanie (`P_17`);
-- SPLITPAY — mechanizm podzielonej płatności (`P_18A`);
-- TRIANGULAR — procedura uproszczona, drugi podatnik (`P_23`);
-- NST_42_5 — obowiązek z art. 42 ust. 5 (`P_42_5`);
-- EXEMPT_ACT, EXEMPT_DIR, EXEMPT_OTHER — podstawa zwolnienia: przepis ustawy
-  (`P_19A`), dyrektywy (`P_19B`) albo inna (`P_19C`);
-- FP — znacznik `FP` (art. 109 ust. 3d);
-- TP — powiązania między nabywcą a dostawcą (`TP`);
-- EXCISE_REFUND — zwrot akcyzy (`ZwrotAkcyzy`);
-- INTERMEDIARY — podmiot pośredniczący (`PodmiotPosredniczacy`);
-- REGISTRY — numery w rejestrach ze stopki: pełna nazwa, KRS, REGON, BDO;
-- SKONTO — skonto. Klucz „Warunki” (`WarunkiSkonta`) albo „Wysokość”
-  (`WysokoscSkonta`);
-- PAYLINK — link do płatności bezgotówkowej (`LinkDoPlatnosci`);
-- IPKSEF — identyfikator płatności KSeF (`IPKSeF`, 13 znaków).
+- CASH — metoda kasowa — `Adnotacje/P_16`;
+- SELFBILL — samofakturowanie — `Adnotacje/P_17`;
+- SPLITPAY — mechanizm podzielonej płatności — `Adnotacje/P_18A`;
+- TRIANGULAR — procedura uproszczona, drugi podatnik — `Adnotacje/P_23`;
+- NST_42_5 — obowiązek z art. 42 ust. 5 —
+  `Adnotacje/NoweSrodkiTransportu/P_42_5`;
+- podstawa zwolnienia — część `Adnotacje/Zwolnienie`:
+  - EXEMPT_ACT — przepis ustawy — `P_19A`;
+  - EXEMPT_DIR — przepis dyrektywy — `P_19B`;
+  - EXEMPT_OTHER — inna podstawa — `P_19C`;
+- FP — faktura do paragonu (art. 109 ust. 3d) — `FP`.
+  - Nazwa zgodnie z decyzją z 2026-11-29.
+  - Znaczenie przepisu trzeba potwierdzić w ustawie.
+- TP — powiązania między nabywcą a dostawcą — `TP`;
+- EXCISE_REFUND — zwrot akcyzy — `ZwrotAkcyzy`;
+- INTERMEDIARY — podmiot pośredniczący —
+  `WarunkiTransakcji/PodmiotPosredniczacy`;
+- REGISTRY — numery w rejestrach ze stopki — `Stopka/Rejestry`:
+  - klucze: pełna nazwa, KRS, REGON, BDO;
+  - pusta wartość oznacza, że program bierze numer z kartoteki sprzedawcy
+    (decyzja z 2026-11-29);
+  - wpisana wartość obowiązuje;
+- SKONTO — skonto — `Platnosc/Skonto`. Klucz „Warunki” (`WarunkiSkonta`)
+  albo „Wysokość” (`WysokoscSkonta`);
+- PAYLINK — link do płatności bezgotówkowej — `Platnosc/LinkDoPlatnosci`;
+- IPKSEF — identyfikator płatności KSeF (13 znaków) — `Platnosc/IPKSeF`.
 
 Znacznik `P_22` (dostawa nowych środków transportu) wynika z obecności opisów
 NST.
+
+Przykłady z 2026-11-29 mieszczą się w tej tabeli:
+
+- „NumerZlecenia” i „NumerZleceniaKlienta” przy pozycjach oraz klauzula
+  faktoringowa to opisy DESC;
+- długa stopka to opis FOOTER.
 
 ### 3.9. Płatność i rozliczenie
 
@@ -689,6 +841,15 @@ Decyzje z 2026-11-28:
 2. **Dokument** (`DocumentId`, wymagany).
 3. **Rachunek z kartoteki** (`ContractorBankAccountId`, wymagany) —
    powiązanie z `core.ContractorBankAccounts`.
+4. **Rachunek faktora** (`IsFactorAccount`, `bit`, domyślnie 0) — decyzja
+   właściciela z 2026-11-29.
+   - 1 oznacza element `RachunekBankowyFaktora`, a 0 zwykły
+     `RachunekBankowy`.
+   - Program podpowiada 1, gdy właściciel rachunku ma na dokumencie rolę
+     faktora. Użytkownik może to zmienić.
+   - Powód: w przykładowej fakturze z 2026-11-29 wystawca wpisał rachunek
+     faktora w zwykłe pole `RachunekBankowy`. To, w którym polu stoi
+     rachunek, jest decyzją wystawcy i nie wynika z właściciela rachunku.
 
 Zasady:
 
@@ -697,11 +858,13 @@ Zasady:
   - `SWIFT` z kodu BIC;
   - `NazwaBanku` z nazwy banku;
   - `OpisRachunku` z nazwy rachunku.
-- **Rachunek faktora** (`RachunekBankowyFaktora`) to rachunek kontrahenta,
-  który jest w tym dokumencie stroną z rolą „faktor”. Nie wymaga osobnej
-  kolumny.
 - Znacznika „rachunek własny banku” (`RachunekWlasnyBanku`) nie
   przechowujemy.
+- **Rachunki z faktur zakupu** (na później, przy imporcie):
+  - powiązanie wymaga, żeby rachunek był w kartotece kontrahenta;
+  - program dopisze rachunek sprzedawcy do jego kartoteki, jeśli go tam
+    nie ma.
+- Kolejność kilku rachunków w pliku XML: według `Id`.
 
 **doc.DocumentPayments — terminy i zapłaty**
 
@@ -755,8 +918,12 @@ pliku do wysyłki:
   - CASH → 1;
   - CARD → 2;
   - OFFSET (kompensata) i OTHER — bez kodu.
-- Proponuję dopisać do słownika startowego formy BON, CHECK, CREDIT
-  i MOBILE z kodami 3, 4, 5 i 7.
+- Do słownika startowego dochodzą formy BON, CHECK, CREDIT i MOBILE
+  z kodami 3, 4, 5 i 7 (decyzja z 2026-11-29). Użytkownik może zbędne
+  wyłączyć.
+- Na fakturze pobranej opis innej formy płatności może być dowolnym
+  tekstem, np. „kompensata wg umowy X”. Rozstrzyga wtedy plik. Na fakturze
+  wysyłanej opisem jest nazwa formy ze słownika.
 
 **doc.DocumentSettlements — rozliczenie**
 
@@ -789,8 +956,15 @@ pliku do wysyłki:
   - `ZamowienieWiersz` z pozycji zamówienia.
 - **Skutek:** późniejsza zmiana zamówienia zmienia to, co pokazuje faktura
   zaliczkowa. Ta sama zasada obowiązuje przy stronach z kartoteki.
-- **Załącznik** (`Zalacznik`) na razie pomijamy (decyzja z 2026-11-28).
-  - Zaprojektujemy go, gdy będzie potrzebny.
+- **Zakres minimalny** (decyzja właściciela z 2026-11-29):
+  - zamówienie ma tylko to, czego potrzeba do części `Zamowienie` faktury
+    zaliczkowej: nagłówek z kwotą ogółem, pozycje i powiązanie ORD;
+  - nie ma obsługi realizacji, stanów, rezerwacji ani rozliczania
+    zamówienia;
+  - rodzaje ZS i ZZ zostają w danych startowych słownika rodzajów, żeby
+    zamówienie dało się odróżnić od faktury.
+- **Załącznik** (`Zalacznik`) — do opracowania w kolejnych krokach (decyzja
+  z 2026-11-28, potwierdzona 2026-11-29).
   - Załącznik z pobranej faktury jest zachowany w jej pliku XML (pkt 3.12).
 
 ### 3.10. doc.DocumentExchangeRates — kursy walut dokumentu
@@ -819,13 +993,22 @@ Kolumny: `Id`, `Code`, `Name`, `IsActive`. Dane startowe:
 - BEFORE_CORRECTION — kurs przed korektą (`KursWalutyZK`);
 - ADVANCE_PAYMENT — kurs zapłaty przed fakturą zaliczkową (`KursWalutyZW`),
   z wierszem płatności;
-- LINE — kurs dla pozycji (`KursWaluty`), z pozycją.
+- LINE — kurs dla pozycji (`KursWaluty`), z pozycją;
+- DOCUMENT — kurs dla całego dokumentu, bez powiązania z pozycją (decyzja
+  właściciela z 2026-11-29):
+  - służy do przeliczenia VAT na złote (`P_14_xW`), gdy dokument ma tylko
+    stopkę VAT;
+  - FA(3) nie ma takiego pola, więc wartość nie trafia do pliku XML.
+
+Kurs pozycji zostaje w tej tabeli, a nie w kolumnach pozycji (decyzja
+z 2026-11-29). FA(3) ma przy pozycji tylko wartość kursu. Data kursu i numer
+tabeli NBP to dane Vatowca, potrzebne do ewidencji.
 
 Kurs umowny i waluta umowna z warunków transakcji są w opisach (EXRATE,
 CURRENCY), zgodnie z arkuszem.
 
-Kursy do ewidencji VAT i podatku dochodowego to sprawa księgowania. Mogą
-później trafić do tej samej tabeli jako nowe rodzaje kursów.
+Inne kursy do ewidencji VAT i podatku dochodowego to sprawa księgowania.
+Mogą później trafić do tej samej tabeli jako nowe rodzaje kursów.
 
 ### 3.12. doc.DocumentFiles — plik dokumentu (nowa)
 
@@ -916,13 +1099,18 @@ Zasady:
   - unikalny filtrowany na `Documents.KsefNumber`;
   - unikalne: `DocumentKinds.Symbol`, `VatRates.Code`, `VatCategories.Code`,
     `GtuCodes.Code`, `ProcedureCodes.Code`, `NumberingSeries.Code`,
-    `NumberingCounters (NumberingSeriesId, PeriodKey)`;
+    `NumberingCounters (NumberingSeriesId, PeriodKey)`,
+    `VatFaMappings (VatCategoryId, VatRateId, SchemaVersion)`;
   - na listy: `Documents (DocumentKindId, IssueDate DESC, Id)`;
   - na duplikaty: `Documents (AuthorContractorId, NumberNormalized)`;
+  - na wyszukiwanie powiązań wstecz, np. korekt danej faktury:
+    `DocumentRelations (RelatedDocumentId)`;
   - na wyszukiwanie po numerze ewidencyjnym: `Documents (InternalNumber)`,
     nieunikalny, bo użytkownik może numer poprawić ręcznie.
 - **Usuwanie wpisów słownika:** wpis użyty w dokumentach blokuje FK. Taki
   wpis można tylko wyłączyć (`IsActive`).
+- **Usuwanie dokumentu powiązanego:** FK z `DocumentRelations.RelatedDocumentId`
+  bez kaskady. Dokumentu, na który wskazuje inny dokument, nie można usunąć.
 - **Przynależność do tego samego dokumentu** (uwaga Codexa): opis i kurs
   wskazujące pozycję oraz kurs wskazujący wiersz płatności muszą należeć do
   tego samego dokumentu. Rozwiązanie:
@@ -976,24 +1164,39 @@ Zasady:
   - dwie ceny jednostkowe;
   - jednostka do 256 znaków;
   - ustawienia z kartoteki kopiowane przy zapisie;
+  - domyślna kategoria VAT w towarze i w grupie (2026-11-29);
+  - kategoria księgowa dokumentu bez pozycji odłożona do etapu księgowania
+    (2026-11-29);
   - kody towaru w pozycji i domyślne w kartotece;
   - GTU i procedura ze słowników;
   - pozostałe pola `FaWiersz` jako kolumny.
 - **Opisy:** `Value` do 3500 znaków, bez numeru wpisu. Rejestry, transport
   i znaczniki zapisujemy jako opisy.
+- **Rodzaje opisów** (2026-11-29):
+  - kolumna `FaField` z polem FA(3), a pusta oznacza `DodatkowyOpis`;
+  - REGISTRY z pustą wartością bierze numer z kartoteki sprzedawcy;
+  - FP nazwany „faktura do paragonu”.
 - **Kod `P_12`:** w `ref.VatFaMappings`.
+- **Pole adnotacji** w `ref.VatFaMappings` — przyjęte (2026-11-29).
 - **PAY:** powiązanie z dokumentem zapłaty. Zapłaty częściowe są w tabeli
   płatności.
 - **Role stron:** bez roli „inny podmiot”. Podmiot pośredniczący jest
-  znacznikiem.
+  znacznikiem. Rola dopisana przez użytkownika daje w pliku `RolaInna`.
+- **Wymaga VAT UE** (2026-11-29): kolumna `bit` w słowniku kategorii VAT.
+  Decyduje o prefiksie sprzedawcy i o wskazaniu nabywcy numerem VAT UE.
 - **Płatność:**
-  - rachunki to powiązanie z kartoteką;
+  - rachunki to powiązanie z kartoteką, ze znacznikiem „rachunek faktora”
+    (2026-11-29);
+  - słownik form płatności ma wszystkie formy z FA(3) (2026-11-29);
   - terminy, forma i zapłaty są w jednej tabeli płatności;
   - skonto, link i IPKSeF są w opisach.
 - **Rozliczenie:** osobna tabela, a sumy są zapisane tak, jak na dokumencie.
-- **Zamówienie:** osobny dokument powiązany z fakturą zaliczkową.
-- **Załącznik:** na razie pominięty.
+- **Zamówienie:** osobny dokument powiązany z fakturą zaliczkową, w zakresie
+  minimalnym, czyli tyle, ile potrzeba do faktury zaliczkowej (2026-11-29).
+- **Załącznik:** do opracowania w kolejnych krokach.
 - **Kursy:** jedna tabela kursów dokumentu ze słownikiem rodzajów kursów.
+  Kurs pozycji zostaje w tej tabeli. Doszedł rodzaj DOCUMENT, czyli kurs dla
+  całego dokumentu (2026-11-29).
 - **Plik dokumentu:**
   - oryginalny XML wysłany i pobrany z KSeF, a dla dokumentów spoza KSeF
     wydruk albo skan;
@@ -1002,6 +1205,13 @@ Zasady:
   przy samofakturowaniu. Jest niezależny od roli InvoiceIssuer w tabeli
   stron, która odpowiada tylko `Podmiot3` z rolą 5.
 - **Dane korekty:** zostają w powiązaniach.
+- **Powiązania** (2026-11-29):
+  - dokument późniejszy wskazuje wcześniejszy;
+  - puste dane dokumentu powiązanego pochodzą z dokumentu w bazie;
+  - bez znacznika „poza KSeF”, bo brak numeru KSeF oznacza dokument spoza
+    KSeF;
+  - PAY bez kwoty, a kwoty należą do etapu rozrachunków;
+  - przyczyna korekty w kolumnie `CorrectionReason`.
 
 ## 6. Następny krok
 
