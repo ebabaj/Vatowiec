@@ -213,10 +213,12 @@ Historia danych kontrahenta: [ADR-050](docs/adr/ADR-050-historia-danych-kontrahe
 historię mają tylko nazwa (`core.ContractorNames`) i adresy (kolumna `ValidFrom`
 w istniejącej `core.ContractorAddresses`, bez kopii adresów). NIP/VAT UE/IdWew/EORI są
 tożsamością podmiotu — bez historii (nowy NIP = nowy kontrahent).
-Plik dokumentu (decyzja 2026-11-28, po raporcie Codexa `docs/adr/ADR-049-raport-analizy.md`):
-oryginalny XML wysłany do / pobrany z KSeF zapisujemy bez zmian z SHA-256 w
-`doc.DocumentFiles` (KSEF-006); dokumenty spoza KSeF mogą mieć PDF/XML/HTML/skan.
-Plik rozstrzyga o treści, tabele są kopią roboczą (listy, księgowanie, budowa XML do wysyłki).
+Plik XML z KSeF (decyzja 2026-11-28, po raporcie Codexa `docs/adr/ADR-049-raport-analizy.md`,
+doprecyzowana 2026-11-29): oryginalny XML wysłany do / pobrany z KSeF jest dowodem treści
+faktury i będzie zapisany w całości w osobnych tabelach integracji KSeF (KSEF-006),
+projektowanych przy tamtym kroku — nie w tabelach dokumentów. Tabele dokumentów są kopią
+roboczą (listy, księgowanie, budowa XML do wysyłki). Wydruki, skany i załączniki (w tym
+`Zalacznik` FA(3)) — w kolejnych krokach; nie wybiegaj z nimi przy projektowaniu tabel.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

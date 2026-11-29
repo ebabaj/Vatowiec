@@ -139,17 +139,6 @@
         <li>Notes, NumberNormalized</li>
       </ul>
     </div>
-    <div class="t g-doc" id="DocumentFiles">
-      <div class="h"><b>doc.DocumentFiles<span class="tag new">nowa</span></b><i>plik dokumentu</i></div>
-      <ul>
-        <li class="pk">Id</li>
-        <li class="fk" data-fk="Documents">DocumentId</li>
-        <li>FileKind<small>KSEF_SENT, KSEF_RECEIVED, PRINTOUT</small></li>
-        <li>FileName, ContentType</li>
-        <li>Content<small>bez zmian, rozstrzyga</small></li>
-        <li>Sha256, SizeBytes, CreatedAtUtc</li>
-      </ul>
-    </div>
     <div class="t g-doc" id="Parties">
       <div class="h"><b>doc.DocumentParties<span class="tag new">nowa</span></b><i>strony</i></div>
       <ul>
@@ -385,7 +374,7 @@
   Wszystkie tabele są w bazie każdej firmy. Dane strony dokumentu (nazwa, adres) program bierze z kartoteki
   na dzień wystawienia: nazwę z <b>core.ContractorNames</b>, adres z <b>core.ContractorAddresses</b> (kolumna ValidFrom).
   Zamówienie to zwykły dokument, wskazany z faktury zaliczkowej powiązaniem ORD.
-  Oryginalny plik XML wysłany do KSeF albo z niego pobrany jest w <b>doc.DocumentFiles</b> i rozstrzyga o treści dokumentu; tabele są kopią roboczą.
+  Oryginalny plik XML wysłany do KSeF albo z niego pobrany będzie w osobnych tabelach integracji z KSeF (poza tym diagramem) i rozstrzyga o treści faktury; tabele dokumentów są kopią roboczą.
   Załącznik do faktury jest tylko w pliku XML.
   Szczegóły kolumn są w ADR-049 i ADR-050.
 </p>

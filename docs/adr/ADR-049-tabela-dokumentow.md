@@ -25,23 +25,24 @@ zbudować plik XML według wzoru FA(3) i wysłać go do KSeF. Projekt nie zależ
 od tego, skąd dokument pochodzi. Pobieranie, wysyłanie i księgowanie to
 osobne kroki.
 
-**Plik dokumentu jest dowodem jego treści** (decyzja właściciela
-z 2026-11-28, po analizie Codexa — ADR-049-raport-analizy.md):
+**Plik XML z KSeF jest dowodem treści faktury** (decyzja właściciela
+z 2026-11-28, po analizie Codexa — ADR-049-raport-analizy.md).
 
-- **Faktura wysłana do KSeF albo pobrana z KSeF** ma zapisany oryginalny
-  plik XML, bez zmian, z sumą SHA-256 (KSEF-006).
-- **Dokument spoza KSeF** może mieć plik w postaci, w jakiej go wydrukowano
-  albo otrzymano: PDF, XML, HTML, skan.
-- **Rozstrzyga plik.** Tabele są kopią roboczą do list, wyszukiwania,
-  księgowania i budowy pliku przed wysyłką. Podgląd i wydruk faktury z KSeF
-  powstają z pliku (pkt 3.12).
-- **Wynika z tego**, że późniejsze zmiany kartoteki, rachunków, zamówień
-  i słowników nie zmieniają treści dokumentu, który ma plik.
+- Pliki wysłane i pobrane z KSeF będą zapisane w całości w osobnych
+  tabelach integracji z KSeF.
+- Te tabele zaprojektujemy przy tamtym kroku. Nie są częścią tabel
+  dokumentów (decyzja z 2026-11-29).
+- Tabele dokumentów są kopią roboczą do list, wyszukiwania, księgowania
+  i budowy pliku przed wysyłką.
+- Późniejsze zmiany kartoteki i słowników nie zmieniają treści faktury
+  zapisanej w KSeF.
+
+Wydruki, skany i inne załączniki dokumentów opracujemy w kolejnych krokach.
 
 Tabele nie muszą więc mieścić wszystkich pól FA(3). Mieszczą to, czego
 Vatowiec potrzebuje do pracy i do wysyłki. Niżej są pola FA(3), których
-tabele świadomie nie przechowują. W pobranych fakturach zostają w pliku,
-a Vatowiec nie wpisuje ich do wysyłanych:
+tabele świadomie nie przechowują. W pobranych fakturach zostają w pliku
+z KSeF, a Vatowiec nie wpisuje ich do wysyłanych:
 
 - dane kontaktowe stron (e-mail, telefon);
 - numer klienta (`NrKlienta`) i `IDNabywcy`;
@@ -965,7 +966,6 @@ pliku do wysyłki:
     zamówienie dało się odróżnić od faktury.
 - **Załącznik** (`Zalacznik`) — do opracowania w kolejnych krokach (decyzja
   z 2026-11-28, potwierdzona 2026-11-29).
-  - Załącznik z pobranej faktury jest zachowany w jej pliku XML (pkt 3.12).
 
 ### 3.10. doc.DocumentExchangeRates — kursy walut dokumentu
 
@@ -1010,39 +1010,6 @@ CURRENCY), zgodnie z arkuszem.
 Inne kursy do ewidencji VAT i podatku dochodowego to sprawa księgowania.
 Mogą później trafić do tej samej tabeli jako nowe rodzaje kursów.
 
-### 3.12. doc.DocumentFiles — plik dokumentu (nowa)
-
-Decyzja z 2026-11-28: plik jest dowodem treści dokumentu i rozstrzyga
-(pkt 1).
-
-1. `Id`.
-2. **Dokument** (`DocumentId`, wymagany).
-3. **Rodzaj pliku** (`FileKind`, `varchar(16)`, wymagany). Wartości są
-   wewnętrzne Vatowca, więc mają CHECK:
-   - `KSEF_SENT` — plik XML wysłany do KSeF;
-   - `KSEF_RECEIVED` — plik XML pobrany z KSeF;
-   - `PRINTOUT` — dokument w postaci, w jakiej go wydrukowano albo
-     otrzymano (PDF, XML, HTML, skan).
-4. **Nazwa pliku** (`FileName`, `nvarchar(256)`).
-5. **Typ zawartości** (`ContentType`, `varchar(100)`), np. `application/xml`,
-   `application/pdf`, `text/html`.
-6. **Zawartość** (`Content`, `varbinary(max)`, wymagana) — bajty pliku, bez
-   żadnych zmian, także bez zmiany kodowania i białych znaków.
-7. **Suma kontrolna** (`Sha256`, `binary(32)`, wymagana) — pozwala wykazać,
-   że plik nie został zmieniony.
-8. **Rozmiar** (`SizeBytes`, `bigint`, wymagany).
-9. **Data zapisu** (`CreatedAtUtc`, `datetimeoffset(7)`, wymagana).
-
-Zasady:
-
-- **Zapisanego pliku nie można zmienić.** Pilnuje tego usługa i trigger
-  w bazie. Pliku rodzaju `KSEF_SENT` ani `KSEF_RECEIVED` nie można też
-  usunąć.
-- **Dokument z numerem KSeF** ma plik `KSEF_SENT` albo `KSEF_RECEIVED`.
-- **Dokument spoza KSeF** może mieć plik `PRINTOUT`, ale nie musi.
-- **Załączniki** (DOC-007, np. skany umów) mogą później trafić do tej samej
-  tabeli jako nowy rodzaj pliku.
-
 ### 3.11. Mapa: gdzie jest każda część faktury FA(3)
 
 - `Naglowek` (wariant wzoru, data wytworzenia, system) — nie jest
@@ -1072,8 +1039,9 @@ Zasady:
 - `Rozliczenie` — tabela rozliczenia (3.9).
 - `Zamowienie` — osobny dokument zamówienia, wskazany powiązaniem ORD
   (3.9a).
-- `Zalacznik` — tylko w pliku XML (3.9a, 3.12).
-- Cały plik XML — `doc.DocumentFiles` (3.12).
+- `Zalacznik` — pominięty, do opracowania w kolejnych krokach (3.9a).
+- Cały plik XML — w tabelach integracji z KSeF, poza tabelami dokumentów
+  (pkt 1).
 - Wszystkie kursy — tabela kursów (3.10).
 
 ## 4. Szczegóły techniczne (dla programistów)
@@ -1090,7 +1058,7 @@ Zasady:
 - **CHECK** tylko dla wartości wewnętrznych Vatowca:
   `DocumentKinds.Direction`, `Products.ProductType`,
   `DocumentPayments.PaymentKind`, `DocumentSettlements.SettlementKind`,
-  `DocumentFiles.FileKind`, `NumberingSeries.ResetPeriod`
+  `NumberingSeries.ResetPeriod`
   i `NumberingSeries.DateSource`. Bez CHECK na wartości FA(3), na zgodność
   kwot ani na wykluczanie się pól. CHECK na kolumnie, która może być pusta,
   sprawdza tylko wartość wpisaną.
@@ -1122,9 +1090,6 @@ Zasady:
   odbywa się w jednej transakcji z nagłówkiem:
   - usługa sprawdza `RowVersion` nagłówka;
   - aktualizuje `UpdatedAtUtc` nagłówka, co zmienia też jego `RowVersion`.
-- **Plik dokumentu:** `Content` jako `varbinary(max)` w bazie firmy, więc jest
-  w kopii zapasowej razem z dokumentem. Trigger blokuje `UPDATE` oraz
-  `DELETE` plików KSeF.
 - Audyt zmian dokumentu i idempotencja zapisu — na wzór kartoteki
   kontrahentów, w kroku implementacji.
 
@@ -1197,10 +1162,10 @@ Zasady:
 - **Kursy:** jedna tabela kursów dokumentu ze słownikiem rodzajów kursów.
   Kurs pozycji zostaje w tej tabeli. Doszedł rodzaj DOCUMENT, czyli kurs dla
   całego dokumentu (2026-11-29).
-- **Plik dokumentu:**
-  - oryginalny XML wysłany i pobrany z KSeF, a dla dokumentów spoza KSeF
-    wydruk albo skan;
-  - plik rozstrzyga, a tabele są kopią roboczą.
+- **Plik XML z KSeF** (2026-11-29): jest dowodem treści faktury, ale
+  należy do osobnych tabel integracji z KSeF, a nie do tabel dokumentów.
+  Tabela plików dokumentu usunięta z tego ADR. Wydruki, skany i załączniki
+  opracujemy w kolejnych krokach.
 - **Autor dokumentu** (2026-11-29): `AuthorContractorId` wskazuje kontrahenta, który faktycznie wystawił dokument, np. nabywcę
   przy samofakturowaniu. Jest niezależny od roli InvoiceIssuer w tabeli
   stron, która odpowiada tylko `Podmiot3` z rolą 5.

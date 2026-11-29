@@ -85,10 +85,11 @@ która nie jest późniejsza od tego dnia.
   O tym, czy poprawić wpis, czy dodać nowy, decyduje użytkownik.
 - **Skutek zmiany wstecznej:** wpis z datą wsteczną zmienia dane stron
   pokazywane z kartoteki dla dokumentów z tego okresu.
-  - Nie zmienia treści dokumentu, który ma plik, np. faktury wysłanej do KSeF
-    albo z niego pobranej. Rozstrzyga plik (ADR-049 pkt 1 i 3.12).
-  - Program powinien przed zapisem pokazać listę dokumentów bez pliku, których
-    dotyczy zmiana. To działanie programu, do ustalenia przy implementacji.
+  - Nie zmienia treści faktury wysłanej do KSeF albo z niego pobranej.
+    Rozstrzyga jej plik XML, zapisany w tabelach integracji z KSeF
+    (ADR-049 pkt 1).
+  - Program powinien przed zapisem pokazać listę dokumentów, których dotyczy
+    zmiana. To działanie programu, do ustalenia przy implementacji.
 - **Historia zmian:** każda zmiana trafia do `audit.ContractorChanges`
   w tej samej transakcji, jak dziś.
 
