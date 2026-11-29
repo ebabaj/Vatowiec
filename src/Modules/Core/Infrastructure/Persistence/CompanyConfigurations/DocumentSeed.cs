@@ -8,8 +8,18 @@ internal static class DocumentSeed
     private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch;
 
     private static object Kind(int id, string symbol, string name, string direction, string? invoiceKind, int? correctionKindId) =>
-        new { Id = id, Symbol = symbol, Name = name, Direction = direction, InvoiceKind = invoiceKind, CorrectionKindId = correctionKindId,
-            IsActive = true, CreatedAtUtc = At, UpdatedAtUtc = At };
+        new
+        {
+            Id = id,
+            Symbol = symbol,
+            Name = name,
+            Direction = direction,
+            InvoiceKind = invoiceKind,
+            CorrectionKindId = correctionKindId,
+            IsActive = true,
+            CreatedAtUtc = At,
+            UpdatedAtUtc = At
+        };
 
     // Identyfikatory jak w arkuszu właściciela; dokument pierwotny wskazuje rodzaj korekty.
     public static object[] Kinds() =>
@@ -165,8 +175,20 @@ internal static class DocumentSeed
     ];
 
     private static object Map(int id, int category, int? rate, string net, string? vat, string? vatPln, string? lineCode, string? annotation = null) =>
-        new { Id = id, VatCategoryId = category, VatRateId = rate, SchemaVersion = "FA(3)", NetField = net, VatField = vat,
-            VatPlnField = vatPln, LineRateCode = lineCode, AnnotationField = annotation, CreatedAtUtc = At, UpdatedAtUtc = At };
+        new
+        {
+            Id = id,
+            VatCategoryId = category,
+            VatRateId = rate,
+            SchemaVersion = "FA(3)",
+            NetField = net,
+            VatField = vat,
+            VatPlnField = vatPln,
+            LineRateCode = lineCode,
+            AnnotationField = annotation,
+            CreatedAtUtc = At,
+            UpdatedAtUtc = At
+        };
 
     // Kategorie: 1 KR, 2 WDT, 4 EX, 6 EU_SERV, 8 OUTSIDE, 9 OSS, 10 TAXI, 11 RC, 12–15 marża.
     // Stawki: 1 23, 2 22, 3 8, 4 7, 5 5, 6 4, 7 0, 8 ZW, 9 NP, 10 OO.
