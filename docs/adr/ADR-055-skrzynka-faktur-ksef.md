@@ -1,0 +1,198 @@
+# ADR-055: skrzynka faktur z KSeF — automatyczne pobieranie
+
+Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela 2026-11-30** (wraz ze zgodą
+na próbę na publicznym środowisku TEST MF); wdrażany etapami — pkt 8.
+
+Powiązane:
+
+- ADR-049 (tabele dokumentów; oryginał XML z KSeF w osobnych tabelach
+  integracji KSeF, nie w tabelach dokumentów — decyzja 2026-11-28/29);
+- ADR-053 (FakturaXL — te same zasady zastępowania treści dokumentu);
+- ADR-044/048 (usługa Operations: zadania w tle, dostęp do usług zewnętrznych).
+
+## 1. Decyzje właściciela (2026-11-30)
+
+1. **Tylko pobieranie.** Wysyłki faktur do KSeF nie robimy teraz, możliwe,
+   że wcale (Vatowiec nie wystawia faktur).
+2. **Token KSeF osobno dla każdej firmy**, wpisywany w ustawieniach firmy.
+   Certyfikat KSeF biura dla wszystkich klientów — możliwy następny krok.
+3. **Daty:** sprzedaż według daty wystawienia, koszty według daty otrzymania
+   (data nadania numeru KSeF) — jak przy FakturaXL.
+4. **Skrzynka faktur:** osobna tabela, do której usługa Operations sama
+   pobiera wszystkie faktury firmy z KSeF (sprzedaż i koszty) z oryginalnym
+   XML. Dodanie faktury do dokumentów jest osobnym, ręcznym krokiem; docelowo
+   połączonym z księgowaniem.
+5. **Częstotliwość ustawiana**, na początek co godzinę.
+6. **Pobieramy tylko faktury nowe od poprzedniego pobrania.** Nie pobieramy
+   ciągle tych samych i nie sprawdzamy, czy się zmieniły — faktura w KSeF się
+   nie zmienia (zmienia ją dopiero nowa faktura korygująca).
+7. **Dodanie do dokumentów:** jeśli dokument już jest (np. z FakturaXL),
+   treść z KSeF go zastępuje, chyba że był poprawiany ręcznie w Vatowcu.
+
+## 2. Ważność tokenów KSeF (stan na 2026-11-30)
+
+- Obowiązujące rozporządzenie: tokeny do 31 grudnia 2026. Projekt nowelizacji
+  (październik 2026) utrzymuje je dłużej; publikacji w Dzienniku Ustaw nie
+  potwierdzono. Dokumentacja API: nowe tokeny ważne domyślnie 90 dni,
+  najdłużej 365.
+- Dlatego logowanie budujemy tak, by certyfikat dało się dołożyć bez zmian
+  w pobieraniu (oba sposoby kończą się tym samym biletem dostępu).
+- Program pokazuje błąd „token wygasł / unieważniony” wprost w ustawieniach
+  i na ekranie skrzynki.
+
+## 3. Jak działa pobieranie (oficjalna dokumentacja KSeF 2.0)
+
+Źródła: dokumentacja MF `CIRFMF/ksef-docs` (pliki `uwierzytelnianie.md`,
+`pobieranie-faktur/przyrostowe-pobieranie-faktur.md`, `pobieranie-faktur/hwm.md`,
+`limity/limity-api.md`) i specyfikacja OpenAPI środowisk TEST/DEMO/PROD
+(API 2.10.1 / 2.9.0).
+
+- Adresy: TEST `https://api-test.ksef.mf.gov.pl/v2`, DEMO
+  `https://api-demo.ksef.mf.gov.pl/v2`, produkcja `https://api.ksef.mf.gov.pl/v2`.
+  Stała lista, bez adresu podawanego przez klienta.
+- Logowanie tokenem: `POST /auth/challenge` → token zaszyfrowany kluczem
+  publicznym MF (`{token}|{czas ms}`, RSA-OAEP SHA-256) → `POST /auth/ksef-token`
+  w kontekście NIP firmy → stan `GET /auth/{nr}` → `POST /auth/token/redeem`
+  (bilet dostępu na kilkanaście minut + odświeżający do 7 dni).
+- Pobieranie przyrostowe: eksport paczek `POST /invoices/exports` — mechanizm
+  zalecany przez MF. Osobno faktury, w których firma jest sprzedawcą
+  (`Subject1`) i nabywcą (`Subject2`). Filtr po dacie trwałego zapisu
+  (`PermanentStorage`) od punktu kontrolnego, z ograniczeniem do
+  `permanentStorageHwmDate` — MF gwarantuje, że poniżej tej daty dane są
+  kompletne i już się nie zmienią. Następne pobranie zaczyna od tego punktu.
+  Okno najwyżej 100 dni; paczka do 10 000 faktur — dłuższe zaległości
+  program pobiera kolejnymi oknami.
+- Paczka: zaszyfrowany AES-256 (klucz losowy programu, przekazany MF
+  zaszyfrowany jego kluczem publicznym) ZIP z plikami `{numer KSeF}.xml`
+  i `_metadata.json` (dane do listy).
+- Limity MF: eksport 20 na godzinę na firmę; MF zaleca odstęp nie krótszy
+  niż 15 minut. Pobieranie co godzinę to 2 eksporty na godzinę. Częstotliwość:
+  15 minut – 24 godziny, domyślnie 60 minut. Odpowiedź 429 — czekamy tyle,
+  ile każe `Retry-After`.
+- Data otrzymania faktury = data nadania numeru KSeF (`acquisitionDate`);
+  według niej skrzynka pokazuje koszty miesiąca.
+
+## 4. Kto co robi
+
+- **Wszystkie połączenia z KSeF wykonuje usługa Operations** (jak kursy NBP,
+  ADR-048). API nie łączy się z KSeF.
+- **Token:** API zapisuje go zaszyfrowanego kluczem publicznym usługi
+  Operations; klucz prywatny ma wyłącznie Operations (chroniony DPAPI, poza
+  repozytorium i bazą). Raz zapisanego tokenu API nie odczyta, nigdy nie
+  pokazuje go użytkownikowi ani nie zapisuje w logach. Dziś klucze tokenów
+  (DataPort, GUS, FakturaXL) są przypisane do konta API; Operations działa
+  na osobnym koncie, więc tamten sposób tu nie zadziała.
+- **„Pobierz teraz”**: API zapisuje zlecenie, Operations wykonuje je
+  w najbliższym obiegu (kilka sekund).
+- **Dodanie do dokumentów**: API odczytuje XML ze skrzynki, rozpoznaje go
+  według wzoru FA(3) (oficjalny XSD MF) i zapisuje dokument tą samą drogą co
+  formularz i import z FakturaXL (historia zmian, kontrahenci, adres z datą).
+
+## 5. Tabele w bazie firmy — propozycja
+
+Wymagalność według zasady minimum (decyzja 2026-11-29): NOT NULL tylko klucze,
+pole mówiące, czym jest wiersz, i kolumny techniczne.
+
+### 5.1. `security.KsefConfiguration` — ustawienia KSeF firmy (jeden wiersz)
+
+- `Id` int, klucz (zawsze 1).
+- `Environment` varchar(10) NOT NULL — `Production` / `Demo` / `Test`,
+  domyślnie `Production`.
+- `ProtectedToken` varbinary(max) NULL — token zaszyfrowany kluczem usługi
+  Operations; NULL = brak tokenu.
+- `TokenSavedAtUtc` datetimeoffset NULL — kiedy zapisano token.
+- `IntervalMinutes` int NOT NULL — co ile minut pobierać, 15–1440,
+  domyślnie 60.
+- `IsEnabled` bit NOT NULL — automatyczne pobieranie włączone.
+- `DownloadFrom` date NULL — od kiedy pobierać faktury przy pierwszym
+  pobraniu; domyślnie 2026-02-01 (start obowiązkowego KSeF).
+- `SalesCheckpointUtc` datetimeoffset NULL — punkt kontrolny sprzedaży
+  (`Subject1`), od którego zacznie się następne pobranie.
+- `CostsCheckpointUtc` datetimeoffset NULL — punkt kontrolny kosztów
+  (`Subject2`).
+- `NextRunAtUtc` datetimeoffset NULL — kiedy następne pobranie.
+- `RowVersion` rowversion.
+
+### 5.2. `ksef.Downloads` — pobrania (historia i zlecenia „Pobierz teraz”)
+
+- `Id` int IDENTITY, klucz.
+- `Trigger` varchar(10) NOT NULL — `Schedule` / `Manual`.
+- `Status` varchar(10) NOT NULL — `Requested` / `Running` / `Done` / `Failed`.
+- `RequestedAtUtc`, `StartedAtUtc`, `FinishedAtUtc` datetimeoffset (NULL do
+  czasu wystąpienia).
+- `SalesCount`, `CostsCount` int NULL — ile nowych faktur.
+- `ErrorCode` varchar(50) NULL, `ErrorText` nvarchar(500) NULL — przyczyna
+  błędu bez danych tajnych (np. „token wygasł”).
+- `ActorId`, `ActorName` — kto zlecił ręcznie (jak w innych tabelach).
+
+### 5.3. `ksef.Invoices` — skrzynka faktur
+
+- `Id` int IDENTITY, klucz.
+- `KsefNumber` varchar(36) NOT NULL — numer KSeF.
+- `Role` varchar(10) NOT NULL — `Seller` (firma jest sprzedawcą, sprzedaż) /
+  `Buyer` (firma jest nabywcą, koszt). Unikalne: `KsefNumber` + `Role`
+  (samofaktura na własny NIP może wystąpić w obu rolach).
+- `Content` varbinary(max) NULL — oryginalny plik XML, bajt w bajt
+  (zgodność ze skrótem MF). **Niezmienny** — wyzwalacz odrzuca zmianę.
+- `InvoiceHash` char(44) NULL — skrót SHA-256 pliku podany przez MF.
+- `InvoiceNumber` nvarchar(256) NULL — numer faktury nadany przez wystawcę.
+- `InvoiceType` varchar(10) NULL — rodzaj z KSeF: `Vat`, `Kor`, `Zal`,
+  `Roz`, `Upr`, `KorZal`, `KorRoz`, `VatRr`, …
+- `FormCode` varchar(20) NULL — wzór, np. `FA (3)`.
+- `IssueDate` date NULL — data wystawienia.
+- `AcquisitionAtUtc` datetimeoffset NULL — data nadania numeru KSeF (data
+  otrzymania).
+- `PermanentStorageAtUtc` datetimeoffset NULL — data trwałego zapisu w KSeF.
+- `SellerNip` varchar(10) NULL, `SellerName` nvarchar(512) NULL.
+- `BuyerIdType` varchar(10) NULL (`Nip` / `VatUe` / `Other` / `None`),
+  `BuyerId` nvarchar(50) NULL, `BuyerName` nvarchar(512) NULL.
+- `NetAmount`, `GrossAmount` decimal(18,2) NULL — w walucie faktury;
+  `VatAmount` decimal(18,2) NULL — w PLN (tak podaje MF).
+- `Currency` char(3) NULL.
+- `IsSelfInvoicing` bit NULL, `HasAttachment` bit NULL.
+- `DownloadId` int NOT NULL — które pobranie przyniosło fakturę (FK).
+- `DocumentId` int NULL — dokument Vatowca, do którego fakturę dodano (FK,
+  unikalny, gdy niepusty).
+
+Wiersz skrzynki nie jest nigdy usuwany przez program; usunięcie dokumentu
+zeruje `DocumentId`.
+
+## 6. Ekrany
+
+- **Ustawienia firmy → Integracje zewnętrzne → KSeF:** środowisko, token
+  (wpisanie / zmiana / usunięcie; widoczny tylko stan), co ile minut,
+  od kiedy pobierać, włącz/wyłącz, ostatnie pobranie i jego wynik.
+- **DOKUMENTY → Faktury z KSeF:** miesiąc, sprzedaż / koszty, stan „w
+  dokumentach / brak”, „Pobierz teraz”, podgląd faktury, „Dodaj do
+  dokumentów” (jedna lub zaznaczone), z podglądem zmian jak przy FakturaXL.
+- Prawa: ustawienia — `ManageCompanyIntegrations`; skrzynka — `ViewDocuments`;
+  „Pobierz teraz” i dodawanie — `EditDocuments`.
+
+## 7. Plan wdrożenia
+
+Etapami, każdy z testami, commitem i pushem: (1) tabele i migracja,
+(2) usługa Operations: klucz, klient KSeF, pobieranie, (3) API, (4) ekrany.
+
+Testy automatyczne na atrapie KSeF. Dodatkowo próba na publicznym środowisku
+**TEST** MF: logowanie własnym certyfikatem testowym na losowy NIP (MF to
+dopuszcza wyłącznie w TEST), wygenerowanie tokenu testowego i pobranie
+— bez danych podatników i bez sekretów właściciela. Pierwsze pobranie
+produkcyjne wykonuje właściciel po wpisaniu tokenu.
+
+## 8. Wdrożenie
+
+### 8.1. Tabele (2026-11-30)
+
+- Migracja firmy `KsefInbox`: `security.KsefConfiguration`, `ksef.Downloads`,
+  `ksef.Invoices` jak w pkt 5. Wyzwalacz `ksef.TR_Invoices_Immutable` odrzuca
+  usunięcie wiersza skrzynki i zmianę `KsefNumber`, `Role`, `Content`,
+  `InvoiceHash` (błędy 51055/51056). Usunięcie dokumentu zeruje `DocumentId`.
+- Migracja System `KsefServiceKeys` — dwie tabele techniczne (decyzja
+  techniczna, bez wpływu na dane firmy):
+  - `ops.ServiceKeys` — klucz publiczny usługi Operations (`Purpose`
+    = `KsefToken`, klucz, jego skrót); API szyfruje nim token;
+  - `ops.KsefSchedules` — `CompanyId`, `NextRunAtUtc`: kiedy Operations ma
+    zajrzeć do firmy. Prawdą są ustawienia w bazie firmy; to tylko indeks,
+    żeby usługa nie otwierała co kilka sekund wszystkich baz firm (jak
+    harmonogram kopii w System).
+- Testy: model obu baz, `SqlServerPersistenceTests.KsefInvoice_OriginalIsImmutable`.

@@ -1039,6 +1039,21 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.KsefSchedule", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("NextRunAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CompanyId");
+
+                    b.HasIndex("NextRunAtUtc");
+
+                    b.ToTable("KsefSchedules", "ops");
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.PasswordPolicy", b =>
                 {
                     b.Property<int>("SingletonKey")
@@ -2250,6 +2265,30 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     b.ToTable("ServerTlsState", "security", t =>
                         {
                             t.HasCheckConstraint("CK_ServerTlsState_Singleton", "[SingletonKey] = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.ServiceKey", b =>
+                {
+                    b.Property<string>("Purpose")
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("KeyId")
+                        .IsRequired()
+                        .HasColumnType("char(44)");
+
+                    b.Property<byte[]>("PublicKey")
+                        .IsRequired()
+                        .HasColumnType("varbinary(2048)");
+
+                    b.HasKey("Purpose");
+
+                    b.ToTable("ServiceKeys", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_ServiceKeys_KeyId", "LEN([KeyId]) = 44");
                         });
                 });
 

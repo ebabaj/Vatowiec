@@ -69,6 +69,11 @@ public sealed class CompanyDbContext(
     public DbSet<FakturaXlFetchDocument> FakturaXlFetchDocuments => Set<FakturaXlFetchDocument>();
     public DbSet<FakturaXlDocumentLink> FakturaXlDocumentLinks => Set<FakturaXlDocumentLink>();
 
+    // ADR-055: skrzynka faktur z KSeF.
+    public DbSet<KsefConfiguration> KsefConfigurations => Set<KsefConfiguration>();
+    public DbSet<KsefDownload> KsefDownloads => Set<KsefDownload>();
+    public DbSet<KsefInvoice> KsefInvoices => Set<KsefInvoice>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ApplyDocumentModel(modelBuilder);
@@ -166,6 +171,10 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new FakturaXlDocumentLinkConfiguration());
         Filter<FakturaXlConfiguration>(modelBuilder); Filter<FakturaXlFetch>(modelBuilder);
         Filter<FakturaXlFetchDocument>(modelBuilder); Filter<FakturaXlDocumentLink>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new KsefConfigurationMapping());
+        modelBuilder.ApplyConfiguration(new KsefDownloadConfiguration());
+        modelBuilder.ApplyConfiguration(new KsefInvoiceConfiguration());
+        Filter<KsefConfiguration>(modelBuilder); Filter<KsefDownload>(modelBuilder); Filter<KsefInvoice>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

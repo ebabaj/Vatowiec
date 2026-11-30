@@ -419,6 +419,9 @@ public static class DocumentEndpoints
             await db.VatRegisterEntries.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             // ADR-053: powiązanie z FakturaXL — kolejne pobranie miesiąca założy dokument od nowa.
             await db.FakturaXlDocumentLinks.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
+            // ADR-055: faktura zostaje w skrzynce KSeF, traci tylko powiązanie z dokumentem.
+            await db.KsefInvoices.Where(x => x.DocumentId == documentId)
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.DocumentId, (int?)null), ct);
             db.Entry(document).Property(x => x.RowVersion).OriginalValue = version;
             db.Documents.Remove(document);
             db.DocumentChanges.Add(new DocumentChange("Document", documentId, http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, null));

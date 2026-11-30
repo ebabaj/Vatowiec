@@ -43,6 +43,9 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
     public DbSet<ExchangeRateSync> ExchangeRateSyncs => Set<ExchangeRateSync>();
     public DbSet<ExchangeRateConflict> ExchangeRateConflicts => Set<ExchangeRateConflict>();
     public DbSet<ExchangeRateOperation> ExchangeRateOperations => Set<ExchangeRateOperation>();
+    // ADR-055: klucz usługi Operations i harmonogram pobierania z KSeF.
+    public DbSet<ServiceKey> ServiceKeys => Set<ServiceKey>();
+    public DbSet<KsefSchedule> KsefSchedules => Set<KsefSchedule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -177,6 +180,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.ApplyConfiguration(new ExchangeRateSyncMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateConflictMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateOperationMapping());
+        modelBuilder.ApplyConfiguration(new ServiceKeyConfiguration());
+        modelBuilder.ApplyConfiguration(new KsefScheduleConfiguration());
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

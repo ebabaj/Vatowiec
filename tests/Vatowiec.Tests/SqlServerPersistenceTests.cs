@@ -36,7 +36,7 @@ public sealed class SqlServerPersistenceTests
         await b.Seed(idB);
         await using var first = a.Company(idA);
         await using var second = b.Company(idB);
-        Assert.EndsWith("_FakturaXlIntegration", (await first.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.EndsWith("_KsefInbox", (await first.Database.GetAppliedMigrationsAsync()).Last());
         Assert.Empty(await first.Database.GetPendingMigrationsAsync());
         Assert.Equal("KLIENT", (await first.Contractors.SingleAsync(x => x.Id != 0)).Code);
         Assert.Equal("KLIENT", (await second.Contractors.SingleAsync(x => x.Id != 0)).Code);
@@ -216,6 +216,38 @@ public sealed class SqlServerPersistenceTests
         Assert.Empty(await verify.CompanyProfiles.ToListAsync());
     }
 
+    // ADR-055: oryginał faktury z KSeF jest niezmienny i nieusuwalny; powiązanie z dokumentem wolno zmieniać.
+    [SqlServerTheory]
+    [InlineData("UPDATE ksef.Invoices SET Content = 0x01")]
+    [InlineData("UPDATE ksef.Invoices SET KsefNumber = '5555555555-20990101-AAAAAAAAAAAA-00'")]
+    [InlineData("DELETE FROM ksef.Invoices")]
+    public async Task KsefInvoice_OriginalIsImmutable(string forbidden)
+    {
+        await using var a = await Session.CompanyA();
+        var id = Guid.NewGuid();
+        await a.Seed(id);
+        await using (var context = a.Company(id))
+        {
+            var download = new KsefDownload { RequestedAtUtc = DateTimeOffset.UtcNow, Status = KsefDownloadStatus.Done };
+            context.KsefDownloads.Add(download);
+            await context.SaveChangesAsync();
+            context.KsefInvoices.Add(new KsefInvoice
+            {
+                KsefNumber = "5555555555-20990101-0123456789AB-00",
+                Role = KsefRoles.Buyer,
+                Content = "<Faktura/>"u8.ToArray(),
+                InvoiceNumber = "FV 1/2099",
+                DownloadId = download.Id
+            });
+            await context.SaveChangesAsync();
+        }
+        using (var allowed = new SqlCommand("UPDATE ksef.Invoices SET DocumentId = NULL, InvoiceNumber = N'FV 1/2099 (lista)'", a.Connection, a.Transaction))
+            Assert.Equal(1, await allowed.ExecuteNonQueryAsync());
+        using var command = new SqlCommand(forbidden, a.Connection, a.Transaction);
+        var error = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        Assert.Contains(error.Number, new[] { 51055, 51056 });
+    }
+
     private sealed class Session(SqlConnection connection, SqlTransaction transaction) : IAsyncDisposable
     {
         public SqlConnection Connection { get; } = connection;
@@ -274,7 +306,8 @@ public sealed class SqlServerPersistenceTests
 
         public async ValueTask DisposeAsync()
         {
-            try { await Transaction.RollbackAsync(); }
+            // Błąd z wyzwalacza wycofuje transakcję po stronie serwera (Connection == null).
+            try { if (Transaction.Connection is not null) await Transaction.RollbackAsync(); }
             finally
             {
                 await Transaction.DisposeAsync();
