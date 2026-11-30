@@ -6,7 +6,16 @@ public sealed record VatImportRequest(string FileName, string ContentBase64, boo
 
 public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose, string? SystemName, int SaleRows, int PurchaseRows,
     int NewDocuments, int ExistingDocuments, int NewContractors, int GusCandidates, int ReplacedEntries,
-    VatImportItem[] PreviousImports, string[] Warnings);
+    VatImportItem[] PreviousImports, string[] Warnings)
+{
+    // ADR-052 (JPK_FA): SaleRows — liczba faktur, ExistingDocuments — faktury już kompletne (pomijane).
+    public int DocumentsToComplete { get; init; }
+    public int Lines { get; init; }
+    public int Addresses { get; init; }
+    public DateOnly? DateFrom { get; init; }
+    public DateOnly? DateTo { get; init; }
+    public bool IsInvoiceFile => FormCode.StartsWith("JPK_FA", StringComparison.Ordinal);
+}
 
 public sealed record VatImportGusProgress(int Pending, int Done, int NotFound, int Failed, int Skipped, bool Running, string? StopReason, int Choice = 0);
 
@@ -18,7 +27,10 @@ public sealed record VatImportChoiceRequest(string Regon);
 
 public sealed record VatImportItem(int Id, int Period, string FormCode, byte? Purpose, string? FileName, string? SystemName,
     DateTimeOffset ImportedAtUtc, string ActorName, int SaleRows, int PurchaseRows, int DocumentsCreated, int ContractorsCreated,
-    bool EnrichFromGus, int? ReplacedByImportId, VatImportGusProgress Gus);
+    bool EnrichFromGus, int? ReplacedByImportId, VatImportGusProgress Gus, int DocumentsCompleted = 0, DateOnly? DateFrom = null, DateOnly? DateTo = null)
+{
+    public bool IsInvoiceFile => FormCode.StartsWith("JPK_FA", StringComparison.Ordinal);
+}
 
 public sealed record VatRegisterEntryItem(int Id, string Register, int Period, int? ImportId, int? LineNumber,
     DateOnly? PaymentDueDate, DateOnly? PaidDate, VatRegisterAmountItem[] Amounts, string[] Markers);

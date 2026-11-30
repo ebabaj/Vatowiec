@@ -97,3 +97,40 @@ Wnioski:
    pozycji w kartotece decyduje użytkownik jawnie — przyciskiem przy
    pozycji w formularzu dokumentu („Zapisz w kartotece towarów”).
    Gospodarki magazynowej nie przewidujemy.
+
+## 6. Wdrożenie
+
+### 6.1. Baza (2026-11-30)
+
+Migracja firm `DocumentImportJpkFa`: `core.ContractorAddresses.ValidFrom`
+(data, z ADR-050 — tylko adres; historia nazwy nadal czeka), w historii
+importów `doc.VatRegisterImports` okres pliku (`DateFrom`, `DateTo`) i liczba
+dokumentów uzupełnionych (`DocumentsCompleted`). Import JPK_FA zapisuje się
+w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
+`DataOd`); ponowny import JPK_V7 zastępuje tylko importy JPK_V7.
+
+### 6.2. API (2026-11-30)
+
+- `JpkFaParser`, `JpkFaMapping`, `JpkFile.Kind` (`Core.Application/JpkFa.cs`):
+  JPK_FA tylko w wariancie 4; sumy kontrolne faktur (`P_15`) i pozycji
+  (`P_11`) blokują import; pozycje bez faktury w pliku — błąd.
+- Te same endpointy co ADR-051 (`/vat-register/imports…`); rodzaj pliku
+  rozpoznawany po kodzie formularza. Wspólne z JPK_V7: kontrola NIP firmy,
+  dopasowanie i zakładanie kontrahentów (`ContractorIndex`,
+  `CreateContractors`), kolejka GUS.
+- Faktura dopasowana po numerze (sprzedaż firmy). Nowa — pełny dokument;
+  istniejąca bez pozycji — uzupełnienie (rodzaj z JPK_FA, puste pola
+  nagłówka, pozycje, stopka zastąpiona, opisy i powiązania gdy brak, strony
+  gdy brak; historia zmian „Update”); z pozycjami — bez zmian.
+- Rozstrzygnięcia pól wieloznacznych w stopce: `P_13_4` — odwrotne
+  obciążenie, gdy pozycje mają „oo” albo VAT 0, inaczej ryczałt taksówek 4%;
+  `P_13_5` — OSS, gdy `P_14_5` ≠ 0, inaczej usługi UE (prefiks VAT UE
+  nabywcy) albo poza krajem; `P_13_6` — WDT przy nabywcy z UE, inaczej 0%
+  krajowe. Kwoty w walucie faktury, VAT w PLN z `P_14_xW`.
+- Adnotacje → opisy dokumentu (CASH, SELFBILL, SPLITPAY, TRIANGULAR,
+  EXEMPT_*, NST; pozostałe jako DESC z opisem). Korekta → powiązanie COR
+  (numer, przyczyna, okres), zaliczki → ADV; dokument wskazywany, gdy jest
+  w kartotece.
+- Faktura bez NIP nabywcy — dokument bez nabywcy, nazwa i adres w uwagach.
+- Próba na plikach właściciela (wycofana): 34 faktury, 26 kontrahentów
+  z adresami, bez ostrzeżeń o stawkach i walutach.

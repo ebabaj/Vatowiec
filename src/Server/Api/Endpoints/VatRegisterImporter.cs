@@ -63,34 +63,10 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
     public async Task<(Plan? Plan, string[] Errors)> Analyze(JpkVatFile file, byte[] bytes, CancellationToken ct)
     {
         var plan = new Plan { File = file, Hash = Convert.ToHexString(SHA256.HashData(bytes)) };
-        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct);
-        var own = await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct);
-        var companyNip = Digits(profile) ?? Digits(own);
-        if (companyNip is null) plan.Warnings.Add("Nie można sprawdzić, czy plik dotyczy tej firmy: firma nie ma wpisanego NIP.");
-        else if (Digits(file.TaxId) != companyNip)
-            return (null, ["Plik dotyczy innego podatnika (NIP w pliku nie zgadza się z NIP firmy)."]);
-        var kinds = await db.DocumentKinds.AsNoTracking().Select(x => x.Symbol).ToListAsync(ct);
-        foreach (var symbol in new[] { "FS", "FZ" }.Where(x => !kinds.Contains(x)))
-            return (null, [$"Brak rodzaju dokumentu {symbol} w słowniku rodzajów."]);
-
-        var existing = await db.Contractors.AsNoTracking().Select(x => new { x.Id, x.CountryCode, x.TaxId, x.VatEuId }).ToListAsync(ct);
-        var byTax = existing.Where(x => x.TaxId != null).GroupBy(x => (x.CountryCode, x.TaxId!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
-        var byVat = existing.Where(x => x.VatEuId != null).GroupBy(x => x.VatEuId!).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
-        var contractors = new Dictionary<ContractorKey, PlannedContractor>();
-        PlannedContractor? ContractorFor(JpkVatRow row)
-        {
-            if (JpkVatMapping.Contractor(row) is not { } k) return null;
-            var key = new ContractorKey(k.Country, k.TaxId, k.VatEuId);
-            if (contractors.TryGetValue(key, out var found)) return found;
-            int? id = key.VatEuId is { } vat
-                ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
-                : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
-            var name = string.IsNullOrWhiteSpace(row.ContractorName) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : row.ContractorName.Trim();
-            var planned = new PlannedContractor(key, name.Length > 256 ? name[..256] : name, id);
-            contractors[key] = planned;
-            plan.Contractors.Add(planned);
-            return planned;
-        }
+        if (await CheckCompany(db, file.TaxId, plan.Warnings, ct) is { } wrong) return (null, [wrong]);
+        if (await MissingKinds(db, ["FS", "FZ"], ct) is { } missing) return (null, [missing]);
+        var index = await ContractorIndex.Load(db, ct);
+        PlannedContractor? ContractorFor(JpkVatRow row) => index.For(JpkVatMapping.Contractor(row), row.ContractorName);
 
         var numbers = file.Sales.Concat(file.Purchases).Select(x => JpkVatMapping.Normalize(x.DocumentNumber)).Where(x => x.Length > 0).Distinct().ToList();
         var documents = (await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
@@ -122,8 +98,10 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
             if (row.KsefNumber is { } ksef) plannedKsef.TryAdd(ksef, document);
             plan.Rows.Add((row, document));
         }
+        plan.Contractors.AddRange(index.Planned);
+        // Zastępujemy tylko poprzednie importy rejestru VAT (JPK_V7) tego okresu, nie importy JPK_FA.
         plan.PreviousImports = await db.VatRegisterImports.AsNoTracking()
-            .Where(x => x.Period == file.Period && x.ReplacedByImportId == null).Select(x => x.Id).ToArrayAsync(ct);
+            .Where(x => x.Period == file.Period && x.ReplacedByImportId == null && x.FormCode.StartsWith("JPK_V7")).Select(x => x.Id).ToArrayAsync(ct);
         var previous = plan.PreviousImports;
         plan.ReplacedEntries = await db.VatRegisterEntries.CountAsync(x => x.ImportId != null && previous.Contains(x.ImportId.Value), ct);
         return (plan, []);
@@ -161,29 +139,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         db.VatRegisterImports.Add(import);
         await db.SaveChangesAsync(ct);
 
-        // Kontrahenci: kod z kraju i numeru, unikalny w firmie.
-        var codes = (await db.Contractors.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var contractor in plan.Contractors.Where(x => x.ExistingId is null))
-        {
-            var body = new string((contractor.Key.VatEuId ?? contractor.Key.Country + contractor.Key.TaxId).Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant();
-            if (body.Length > 56) body = body[..56];
-            var code = body; for (var n = 2; !codes.Add(code); n++) code = $"{body}-{n}";
-            contractor.Created = new Contractor(code, contractor.Name, contractor.Key.Country,
-                contractor.Key.TaxId, contractor.Key.VatEuId);
-            db.Contractors.Add(contractor.Created);
-        }
-        await db.SaveChangesAsync(ct);
-        foreach (var contractor in plan.Contractors.Where(x => x.Created is not null))
-        {
-            db.ContractorChanges.Add(new ContractorChange(contractor.Created!.Id, actor, issuer, actorName, now, correlation, null,
-                ContractorSnapshot(contractor.Created), snapshotVersion: 3));
-            db.VatRegisterImportContractors.Add(new VatRegisterImportContractor
-            {
-                ImportId = import.Id,
-                ContractorId = contractor.Created.Id,
-                GusStatus = enrich && contractor.GusCandidate ? VatRegisterGusStatus.Pending : VatRegisterGusStatus.Skipped
-            });
-        }
+        await CreateContractors(db, plan.Contractors, import.Id, enrich, actor, issuer, actorName, correlation, now, ct);
 
         // Dokumenty nowe: nagłówek, strony i — dla sprzedaży — stopka VAT z pól K.
         var kinds = await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Symbol, x => x.Id, ct);
@@ -289,7 +245,86 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
             x.SaleRows, x.PurchaseRows, x.DocumentsCreated, x.ContractorsCreated, x.EnrichFromGus, x.ReplacedByImportId,
             new VatImportGusProgress(Count(x.Id, VatRegisterGusStatus.Pending), Count(x.Id, VatRegisterGusStatus.Done), Count(x.Id, VatRegisterGusStatus.NotFound),
                 Count(x.Id, VatRegisterGusStatus.Failed), Count(x.Id, VatRegisterGusStatus.Skipped), queue.IsRunning(companyId, x.Id), queue.StopReason(companyId, x.Id),
-                Count(x.Id, VatRegisterGusStatus.Choice))))];
+                Count(x.Id, VatRegisterGusStatus.Choice)), x.DocumentsCompleted, x.DateFrom, x.DateTo))];
+    }
+
+    // ---- Wspólne dla importu JPK_V7 i JPK_FA (ADR-051, ADR-052) ----
+
+    // NIP pliku musi być NIP-em firmy (z profilu albo kontrahenta 0); bez NIP firmy — ostrzeżenie.
+    internal static async Task<string?> CheckCompany(CompanyDbContext db, string? fileNip, List<string> warnings, CancellationToken ct)
+    {
+        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct);
+        var own = await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct);
+        var companyNip = Digits(profile) ?? Digits(own);
+        if (companyNip is null) { warnings.Add("Nie można sprawdzić, czy plik dotyczy tej firmy: firma nie ma wpisanego NIP."); return null; }
+        return Digits(fileNip) != companyNip ? "Plik dotyczy innego podatnika (NIP w pliku nie zgadza się z NIP firmy)." : null;
+    }
+
+    internal static async Task<string?> MissingKinds(CompanyDbContext db, string[] symbols, CancellationToken ct)
+    {
+        var kinds = await db.DocumentKinds.AsNoTracking().Select(x => x.Symbol).ToListAsync(ct);
+        return symbols.FirstOrDefault(x => !kinds.Contains(x)) is { } missing ? $"Brak rodzaju dokumentu {missing} w słowniku rodzajów." : null;
+    }
+
+    // Kartoteka kontrahentów do dopasowania po kraju i numerze; nowi kontrahenci są planowani raz na klucz.
+    internal sealed class ContractorIndex
+    {
+        private readonly Dictionary<(string, string), int> byTax;
+        private readonly Dictionary<string, int> byVat;
+        private readonly Dictionary<ContractorKey, PlannedContractor> planned = [];
+        public List<PlannedContractor> Planned { get; } = [];
+
+        private ContractorIndex(Dictionary<(string, string), int> tax, Dictionary<string, int> vat) { byTax = tax; byVat = vat; }
+
+        public static async Task<ContractorIndex> Load(CompanyDbContext db, CancellationToken ct)
+        {
+            var existing = await db.Contractors.AsNoTracking().Select(x => new { x.Id, x.CountryCode, x.TaxId, x.VatEuId }).ToListAsync(ct);
+            return new(existing.Where(x => x.TaxId != null).GroupBy(x => (x.CountryCode, x.TaxId!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id)),
+                existing.Where(x => x.VatEuId != null).GroupBy(x => x.VatEuId!).ToDictionary(x => x.Key, x => x.Min(y => y.Id)));
+        }
+
+        public PlannedContractor? For((string Country, string? TaxId, string? VatEuId)? value, string? name)
+        {
+            if (value is not { } k) return null;
+            var key = new ContractorKey(k.Country, k.TaxId, k.VatEuId);
+            if (planned.TryGetValue(key, out var found)) return found;
+            int? id = key.VatEuId is { } vat
+                ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
+                : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
+            var label = string.IsNullOrWhiteSpace(name) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : name.Trim();
+            var result = new PlannedContractor(key, label.Length > 256 ? label[..256] : label, id);
+            planned[key] = result;
+            Planned.Add(result);
+            return result;
+        }
+    }
+
+    // Kontrahenci: kod z kraju i numeru, unikalny w firmie; historia zmian i kolejka GUS importu.
+    internal static async Task CreateContractors(CompanyDbContext db, IEnumerable<PlannedContractor> contractors, int importId, bool enrich,
+        Guid actor, Guid issuer, string actorName, string correlation, DateTimeOffset now, CancellationToken ct)
+    {
+        var codes = (await db.Contractors.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var created = contractors.Where(x => x.ExistingId is null).ToList();
+        foreach (var contractor in created)
+        {
+            var body = new string((contractor.Key.VatEuId ?? contractor.Key.Country + contractor.Key.TaxId).Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant();
+            if (body.Length > 56) body = body[..56];
+            var code = body; for (var n = 2; !codes.Add(code); n++) code = $"{body}-{n}";
+            contractor.Created = new Contractor(code, contractor.Name, contractor.Key.Country, contractor.Key.TaxId, contractor.Key.VatEuId);
+            db.Contractors.Add(contractor.Created);
+        }
+        await db.SaveChangesAsync(ct);
+        foreach (var contractor in created)
+        {
+            db.ContractorChanges.Add(new ContractorChange(contractor.Created!.Id, actor, issuer, actorName, now, correlation, null,
+                ContractorSnapshot(contractor.Created), snapshotVersion: 3));
+            db.VatRegisterImportContractors.Add(new VatRegisterImportContractor
+            {
+                ImportId = importId,
+                ContractorId = contractor.Created.Id,
+                GusStatus = enrich && contractor.GusCandidate ? VatRegisterGusStatus.Pending : VatRegisterGusStatus.Skipped
+            });
+        }
     }
 
     // Ten sam kształt co migawka kontrahenta w ContractorEndpoints (wersja 3).

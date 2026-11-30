@@ -40,6 +40,12 @@ public static class VatRegisterEndpoints
     private static IResult Rejected(IEnumerable<string> errors) =>
         Results.Json(new { code = "vat_import_invalid", message = string.Join(" ", errors.Take(5)), problems = errors.ToArray() }, statusCode: 400);
 
+    private static bool IsInvoiceFile(VatImportRequest? value)
+    {
+        try { return JpkFile.Kind(Convert.FromBase64String(value?.ContentBase64 ?? "")) == "FA"; }
+        catch (FormatException) { return false; }
+    }
+
     private static IQueryable<VatRegisterImport> Recent(CompanyDbContext db) => db.VatRegisterImports.OrderByDescending(x => x.Id).Take(100);
 
     private static async Task<IResult> List(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, VatRegisterGusQueue queue)
@@ -53,9 +59,17 @@ public static class VatRegisterEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, ImportRights);
         try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var db = access.Context; var ct = http.RequestAborted;
+        if (IsInvoiceFile(value))
+        {
+            // ADR-052: JPK_FA — faktury sprzedaży.
+            var (invoices, invoiceBytes) = JpkFaImporter.Read(value);
+            if (invoices.File is null) return Rejected(invoices.Errors);
+            var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoices.File, invoiceBytes!, ct);
+            return invoicePlan is null ? Rejected(invoiceErrors) : Results.Json(JpkFaImporter.Preview(invoicePlan, invoices.Warnings), Json);
+        }
         var (parsed, bytes) = VatRegisterImporter.Read(value);
         if (parsed.File is null) return Rejected(parsed.Errors);
-        var db = access.Context; var ct = http.RequestAborted;
         var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed.File, bytes!, ct);
         if (plan is null) return Rejected(errors);
         var previous = await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => plan.PreviousImports.Contains(x.Id)), ct);
@@ -70,8 +84,11 @@ public static class VatRegisterEndpoints
         try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
         if (value?.OperationId is not { } operation || operation == Guid.Empty)
             return Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["OperationId"] = ["Brak klucza operacji importu."] } }, statusCode: 400);
-        var (parsed, bytes) = VatRegisterImporter.Read(value);
-        if (parsed.File is null) return Rejected(parsed.Errors);
+        var invoiceFile = IsInvoiceFile(value);
+        var (parsed, bytes) = invoiceFile ? (null, null) : VatRegisterImporter.Read(value);
+        var (invoices, invoiceBytes) = invoiceFile ? JpkFaImporter.Read(value) : (null, null);
+        if (parsed is { File: null }) return Rejected(parsed.Errors);
+        if (invoices is { File: null }) return Rejected(invoices.Errors);
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
         var actorName = http.User.Identity?.Name;
@@ -93,10 +110,20 @@ public static class VatRegisterEndpoints
                 // Ta sama blokada co tworzenie kontrahentów (kody) i dokumentów.
                 await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
                 await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
-                var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed.File, bytes!, ct);
-                if (plan is null) return Rejected(errors);
-                import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
-                    http.TraceIdentifier, clock.GetUtcNow(), ct);
+                if (invoices?.File is { } invoiceData)
+                {
+                    var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct);
+                    if (invoicePlan is null) return Rejected(invoiceErrors);
+                    import = await new JpkFaImporter(db).Execute(invoicePlan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
+                        http.TraceIdentifier, clock.GetUtcNow(), ct);
+                }
+                else
+                {
+                    var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed!.File!, bytes!, ct);
+                    if (plan is null) return Rejected(errors);
+                    import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
+                        http.TraceIdentifier, clock.GetUtcNow(), ct);
+                }
                 var item = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
                 db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));
                 await db.SaveChangesAsync(ct);
