@@ -34,8 +34,9 @@ public static class VatRegisterEndpoints
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, CompanyPermission rights) => resolver.Resolve(http.UserId(), companyId, rights, env.IsDevelopment(), http.RequestAborted);
 
+    // Lista w polu „problems”: pole „errors” klient czyta jako słownik błędów walidacji.
     private static IResult Rejected(IEnumerable<string> errors) =>
-        Results.Json(new { code = "vat_import_invalid", message = string.Join(" ", errors.Take(5)), errors = errors.ToArray() }, statusCode: 400);
+        Results.Json(new { code = "vat_import_invalid", message = string.Join(" ", errors.Take(5)), problems = errors.ToArray() }, statusCode: 400);
 
     private static IQueryable<VatRegisterImport> Recent(CompanyDbContext db) => db.VatRegisterImports.OrderByDescending(x => x.Id).Take(100);
 

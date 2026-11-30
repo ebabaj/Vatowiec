@@ -55,8 +55,10 @@ public static class JpkVatParser
         var code = form?.Attribute("kodSystemowy")?.Value.Trim();
         if (code is null || !(code.StartsWith("JPK_V7M", StringComparison.Ordinal) || code.StartsWith("JPK_V7K", StringComparison.Ordinal)))
             return new(null, ["Obsługiwane są tylko pliki JPK_V7M i JPK_V7K."], []);
+        // Wariant 2 (okresy do stycznia 2026) ma te same pola ewidencji bez KSeF i K_360, a sumy
+        // kontrolne według tych samych opisów w XSD (bez K_360, którego nie ma).
         var variant = Text(header!, "WariantFormularza");
-        if (variant != "3") errors.Add($"Obsługiwany jest wariant 3 formularza; plik ma wariant {variant ?? "(brak)"}.");
+        if (variant is not ("2" or "3")) errors.Add($"Obsługiwane są warianty 2 i 3 formularza; plik ma wariant {variant ?? "(brak)"}.");
         var year = Int(Text(header!, "Rok")); var month = Int(Text(header!, "Miesiac"));
         if (year is null or < 2000 or > 9999 || month is null or < 1 or > 12) errors.Add("Nagłówek nie zawiera poprawnego roku i miesiąca.");
         var ewidencja = Child(root, "Ewidencja");

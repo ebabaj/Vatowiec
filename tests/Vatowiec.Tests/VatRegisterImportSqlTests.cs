@@ -102,7 +102,12 @@ public sealed class VatRegisterImportSqlTests
         var preview = (await previewed.Content.ReadFromJsonAsync<VatImportPreview>(Web))!;
         Assert.Equal((209910, 4, 2, 5, 0, 4, 2, 0), (preview.Period, preview.SaleRows, preview.PurchaseRows, preview.NewDocuments,
             preview.ExistingDocuments, preview.NewContractors, preview.GusCandidates, preview.ReplacedEntries));
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/preview", Request(JpkVatTests.Sample(companyNip, saleTax: "1.00")))).StatusCode);
+        using var badSum = await admin.PostAsJsonAsync(root + "/preview", Request(JpkVatTests.Sample(companyNip, saleTax: "1.00")));
+        Assert.Equal(HttpStatusCode.BadRequest, badSum.StatusCode);
+        // Komunikat musi dać się odczytać klientowi: „errors” jest u niego słownikiem walidacji.
+        using var rejection = JsonDocument.Parse(await badSum.Content.ReadAsStringAsync());
+        Assert.Contains("sumą kontrolną", rejection.RootElement.GetProperty("message").GetString());
+        Assert.False(rejection.RootElement.TryGetProperty("errors", out _));
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(root + "/preview", Request(JpkVatTests.Sample(companyNip == "1111111111" ? "2222222222" : "1111111111")))).StatusCode);
 
         // Import z uzupełnianiem z GUS; atrapa GUS czeka, aż żądanie skończy pracę na wspólnym połączeniu testu.

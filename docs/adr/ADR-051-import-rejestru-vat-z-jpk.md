@@ -195,7 +195,9 @@ Wszystkie FK bez kaskad. Dokument nie dostał pola okresu.
 
 - Odczyt pliku i reguły zamiany: `JpkVatParser` i `JpkVatMapping`
   (`Core.Application/JpkVat.cs`). Elementy czytane po nazwie lokalnej;
-  akceptowane `JPK_V7M (3)` i `JPK_V7K (3)` w wariancie 3. Sumy kontrolne
+  akceptowane `JPK_V7M` i `JPK_V7K` w wariantach 3 i 2 (wariant 2 — okresy
+  do stycznia 2026 — ma te same pola ewidencji bez KSeF i K_360; sprawdzone
+  na XSD `2021/12/27/11149`). Sumy kontrolne
   `PodatekNalezny` (bez FP) i `PodatekNaliczony` liczone według opisów
   w XSD; niezgodność blokuje import.
 - Pełnej walidacji XSD nie ma (schemat importuje kilka plików MF); jest

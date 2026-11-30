@@ -65,6 +65,10 @@ public sealed class JpkVatTests
         Assert.Contains(Parse("<JPK><Naglowek><KodFormularza kodSystemowy=\"JPK_FA (4)\">JPK_FA</KodFormularza></Naglowek></JPK>").Errors,
             x => x.Contains("JPK_V7M", StringComparison.Ordinal));
         Assert.NotEmpty(Parse("<JPK><nie-zamknięty").Errors);
+        // Wariant 2 (JPK_V7K (2), okresy do stycznia 2026) — te same pola ewidencji; wariant 1 odrzucamy.
+        var v7k2 = Sample("5260001246").Replace("JPK_V7M (3)", "JPK_V7K (2)").Replace("<WariantFormularza>3<", "<WariantFormularza>2<");
+        Assert.Empty(Parse(v7k2).Errors); Assert.Equal("JPK_V7K (2)", Parse(v7k2).File!.FormCode);
+        Assert.Contains(Parse(v7k2.Replace("<WariantFormularza>2<", "<WariantFormularza>1<")).Errors, x => x.Contains("wariant", StringComparison.Ordinal));
         // FP nie wchodzi do sumy podatku należnego (opis PodatekNalezny w XSD).
         var fp = "<SprzedazWiersz><LpSprzedazy>5</LpSprzedazy><NrKontrahenta>brak</NrKontrahenta><NazwaKontrahenta>Osoba</NazwaKontrahenta>" +
             "<DowodSprzedazy>P/1</DowodSprzedazy><DataWystawienia>2099-10-09</DataWystawienia><TypDokumentu>FP</TypDokumentu><K_19>10.00</K_19><K_20>2.30</K_20></SprzedazWiersz>";
