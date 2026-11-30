@@ -209,19 +209,7 @@ public static class DocumentEndpoints
             // Każda zmiana tabel zależnych zmienia wersję nagłówka (ADR-049 pkt 4).
             if (!create) db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             await db.SaveChangesAsync(ct);
-            if (!create)
-            {
-                var id = document.Id;
-                await db.DocumentDescriptions.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentExchangeRates.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentLines.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentPayments.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentVatSummaries.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentParties.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentRelations.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentBankAccounts.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-                await db.DocumentSettlements.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-            }
+            if (!create) await DeleteChildren(db, document.Id, ct);
             await AddChildren(db, document.Id, data, ct);
             var response = (await Load(db, companyId, document.Id, ct))!;
             var after = JsonSerializer.Serialize(response.Data, Json);
@@ -287,7 +275,21 @@ public static class DocumentEndpoints
         return DocumentNumbering.Format(series.Pattern, counter.LastNumber, date, kind.Symbol);
     }
 
-    private static async Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct)
+    // Tabele zależne zastępowane w całości (ADR-049 pkt 4); używane też przez import z FakturaXL (ADR-053).
+    internal static async Task DeleteChildren(CompanyDbContext db, int id, CancellationToken ct)
+    {
+        await db.DocumentDescriptions.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentExchangeRates.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentLines.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentPayments.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentVatSummaries.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentParties.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentRelations.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentBankAccounts.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentSettlements.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+    }
+
+    internal static async Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct)
     {
         var lines = (data.Lines ?? []).Select(x => new DocumentLine
         {

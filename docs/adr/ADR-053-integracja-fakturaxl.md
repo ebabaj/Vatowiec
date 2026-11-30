@@ -203,3 +203,35 @@ Migracja firm `FakturaXlIntegration`:
 - `doc.FakturaXlDocuments` — powiązanie dokumentu Vatowca z id dokumentu
   FakturaXL i skrótem treści (unikalne po obu stronach). Usunięcie dokumentu
   usuwa powiązanie.
+
+### 6.2. API (2026-11-30)
+
+- `Core.Application/FakturaXl.cs`: `FakturaXlXml` (odczyt odpowiedzi
+  `dokument_odczytaj`, `lista_dokumentow`, `lista_dokumentow_z_ksef`),
+  `FakturaXlMapping` (typy pobierane, rodzaj dokumentu, kontrahent,
+  klucz kontrahenta, stawki i kategorie, stopka z pozycji).
+- **Kontrahent dokumentu**: FakturaXL zapisuje kontrahenta w `<nabywca>`
+  także w kosztach (przykład faktury VAT RR w dokumentacji: rolnik w
+  `<nabywca>`), a firmę w `<sprzedawca>`. Kontrahentem jest sekcja, której
+  NIP nie jest NIP-em firmy; bez NIP firmy — `<nabywca>`.
+- `Core.Infrastructure/Integrations/FakturaXlClient.cs`: POST z XML na stały
+  adres `https://program.fakturaxl.pl/api/<metoda>.php` (jak `curl`
+  z `POSTFIELDS` w przykładach), token w treści; bramka limitów per token
+  i metodę, kod 2 — odczekanie i do 5 ponowień; komunikaty dla kodów
+  z „Zwracane kody”. Token chroniony Data Protection z DPAPI, osobny
+  pierścień kluczy (`ServerKeys/FakturaXL`, poza repozytorium).
+- Usługa w tle `FakturaXlFetchWorker`: listy przychodów (data wystawienia)
+  i kosztów (data wpływu) miesiąca, odczyt każdego dokumentu do poczekalni;
+  data wpływu z listy dopisywana do treści, gdy odczyt jej nie ma.
+- `FakturaXlImporter`: rodzaje zmian `New`, `Fill`, `Update`, `Same`,
+  `Edited` (ręczna zmiana w Vatowcu po ostatnim zapisie z FakturaXL —
+  historia zmian z korelacją spoza `fakturaxl…`), `Present`, `Skip`.
+  Zapis tą samą drogą co formularz (`DocumentEndpoints.DeleteChildren` /
+  `AddChildren`), historia zmian, powiązanie z id i skrótem treści.
+  Import widoczny w historii importów (`FormCode = FAKTURAXL`).
+- Endpointy: `GET/PUT/DELETE /integrations/fakturaxl` (token),
+  `GET/POST /fakturaxl/fetches`, `GET .../{id}/preview`, `POST .../{id}/save`,
+  `GET /fakturaxl/ksef?period=`, `POST /fakturaxl/ksef/{id}/costs`
+  (`KpirKind` 0/1).
+- Testy na atrapie (dane fikcyjne w kształcie przykładów z dokumentacji);
+  prawdziwego API nie wywołano — pierwsza próba na koncie właściciela.

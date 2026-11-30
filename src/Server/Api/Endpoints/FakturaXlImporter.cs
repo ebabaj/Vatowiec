@@ -1,0 +1,263 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+using static Vatowiec.Api.Endpoints.VatRegisterImporter;
+
+namespace Vatowiec.Api.Endpoints;
+
+// ADR-053: zapis dokumentów pobranych z FakturaXL. Dokument nowy — pełny zapis; jest w kartotece bez
+// pozycji — uzupełnienie; pobrany wcześniej i zmieniony w FakturaXL — nadpisanie, chyba że ktoś go
+// poprawił w Vatowcu (decyzja 5). Wierszy rejestru VAT nie zmieniamy.
+internal sealed class FakturaXlImporter(CompanyDbContext db)
+{
+    public const string FormCode = "FAKTURAXL";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    internal sealed record Staged(long ExternalId, bool IsCost, string Xml, string Hash);
+
+    internal sealed class Item(Staged staged, FxlDocument doc, PlannedContractor? contractor)
+    {
+        public Staged Staged { get; } = staged;
+        public FxlDocument Doc { get; } = doc;
+        public PlannedContractor? Contractor { get; } = contractor;
+        public string Action { get; set; } = "New";
+        public int? DocumentId { get; set; }
+        public FakturaXlDocumentLink? Link { get; set; }
+        public string? Problem { get; set; }
+        public bool Writes => Action is "New" or "Fill" or "Update";
+    }
+
+    internal sealed class Plan
+    {
+        public List<Item> Items { get; } = [];
+        public List<PlannedContractor> Contractors { get; } = [];
+        public List<JpkFaImporter.PlannedAddress> Addresses { get; } = [];
+        public List<string> Warnings { get; } = [];
+    }
+
+    public static string Hash(string xml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
+
+    public async Task<(Plan? Plan, string? Error)> Analyze(IReadOnlyList<Staged> staged, CancellationToken ct)
+    {
+        var plan = new Plan();
+        var companyNip = await CompanyNip(ct);
+        if (companyNip is null) plan.Warnings.Add("Firma nie ma wpisanego NIP — kontrahent to zawsze sekcja „nabywca” z FakturaXL.");
+        if (await MissingKinds(db, ["FS", "FZ", "FKS", "FKZ"], ct) is { } missing) return (null, missing);
+        var index = await ContractorIndex.Load(db, ct);
+        foreach (var s in staged)
+        {
+            FxlDocument doc;
+            try { doc = FakturaXlXml.Document(FakturaXlXml.Load(s.Xml), s.ExternalId) with { IsCost = s.IsCost }; }
+            catch (System.Xml.XmlException) { plan.Warnings.Add($"Dokument FakturaXL nr {s.ExternalId}: nieczytelna treść — pominięty."); continue; }
+            var party = FakturaXlMapping.Counterparty(doc, companyNip);
+            var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name);
+            plan.Items.Add(new Item(s, doc, contractor));
+        }
+        plan.Contractors.AddRange(index.Planned);
+
+        // Powiązania z wcześniejszych pobrań i ręczne zmiany w Vatowcu od ostatniego zapisu z FakturaXL.
+        var ids = plan.Items.Select(x => x.Staged.ExternalId).ToList();
+        var links = await db.FakturaXlDocumentLinks.Where(x => ids.Contains(x.ExternalId)).ToDictionaryAsync(x => x.ExternalId, ct);
+        var linkedDocs = links.Values.Select(x => x.DocumentId).ToList();
+        var edits = (await db.DocumentChanges.AsNoTracking()
+                .Where(x => x.RecordType == "Document" && linkedDocs.Contains(x.RecordId) && !x.CorrelationId.StartsWith("fakturaxl"))
+                .Select(x => new { x.RecordId, x.OccurredAtUtc }).ToListAsync(ct))
+            .GroupBy(x => x.RecordId).ToDictionary(x => x.Key, x => x.Max(y => y.OccurredAtUtc));
+        var numbers = plan.Items.Select(x => FakturaXlMapping.Normalize(x.Doc.Number)).Where(x => x.Length > 0).Distinct().ToList();
+        var ksefs = plan.Items.Select(x => x.Doc.KsefNumber).OfType<string>().Distinct().ToList();
+        var candidates = await db.Documents.AsNoTracking()
+            .Where(x => (x.NumberNormalized != null && numbers.Contains(x.NumberNormalized)) || (x.KsefNumber != null && ksefs.Contains(x.KsefNumber)))
+            .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) })
+            .ToListAsync(ct);
+        var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
+        foreach (var item in plan.Items)
+        {
+            if (links.TryGetValue(item.Staged.ExternalId, out var link))
+            {
+                item.Link = link; item.DocumentId = link.DocumentId;
+                item.Action = link.ContentHash == item.Staged.Hash ? "Same"
+                    : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
+                continue;
+            }
+            int? author = item.Doc.IsCost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
+            var number = FakturaXlMapping.Normalize(item.Doc.Number);
+            var found = candidates.FirstOrDefault(x => !linkedIds.Contains(x.Id) && item.Doc.KsefNumber is { } k && x.KsefNumber == k)
+                ?? (author is null ? null : candidates.FirstOrDefault(x => !linkedIds.Contains(x.Id) && x.AuthorContractorId == author && x.NumberNormalized == number));
+            if (found is not null) { item.DocumentId = found.Id; item.Action = found.Lines ? "Present" : "Fill"; }
+        }
+
+        // Adresy kontrahentów jak w ADR-052: tylko bez adresu rejestrowego, wersje z datą „obowiązuje od”.
+        var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
+        var withAddress = (await db.ContractorAddresses.AsNoTracking()
+            .Where(x => existingIds.Contains(x.ContractorId) && x.AddressTypeId == RegisteredAddressType).Select(x => x.ContractorId).ToListAsync(ct)).ToHashSet();
+        foreach (var group in plan.Items.Where(x => x.Writes && x.Contractor is { } c && (c.ExistingId is null || !withAddress.Contains(c.ExistingId.Value)))
+                     .GroupBy(x => x.Contractor!))
+        {
+            var versions = group.Select(x => (Party: Party(x.Doc, companyNip), Date: x.Doc.SaleDate ?? x.Doc.IssueDate))
+                .Select(x => (Address: new JpkFaAddress(Clip(x.Party.Street, 200), Clip(x.Party.PostalCode, 20), Clip(x.Party.City, 150)), x.Date))
+                .Where(x => x.Address.Street is not null || x.Address.City is not null)
+                .GroupBy(x => JpkFaMapping.AddressKey(x.Address)).Select(x => (x.First().Address, Date: x.Min(y => y.Date)))
+                .OrderBy(x => x.Date ?? DateOnly.MinValue).ToList();
+            for (var i = 0; i < versions.Count; i++)
+                plan.Addresses.Add(new JpkFaImporter.PlannedAddress(group.Key, versions[i].Address, versions[i].Date, i == versions.Count - 1));
+        }
+        if (plan.Items.Any(x => x.Writes && x.Contractor is null))
+            plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Writes && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
+        return (plan, null);
+    }
+
+    private static FxlParty Party(FxlDocument doc, string? companyNip) => FakturaXlMapping.Counterparty(doc, companyNip);
+
+    public static FakturaXlPreview Preview(Guid fetchId, int period, Plan plan, string? companyNip) => new(fetchId, period,
+        plan.Items.Count(x => !x.Doc.IsCost), plan.Items.Count(x => x.Doc.IsCost),
+        [.. plan.Items.OrderBy(x => x.Doc.IsCost).ThenBy(x => x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate).ThenBy(x => x.Doc.Number)
+            .Select(x => new FakturaXlPreviewRow(x.Staged.ExternalId, x.Doc.Number, x.Doc.IsCost, Party(x.Doc, companyNip).Name ?? "(brak kontrahenta)",
+                x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate, x.Doc.Gross, x.Doc.Currency, x.Problem is null ? x.Action : "Skip", x.DocumentId, x.Problem))],
+        plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
+
+    public async Task<string?> CompanyNip(CancellationToken ct)
+    {
+        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct);
+        var own = await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct);
+        return profile ?? own;
+    }
+
+    public async Task<(int Created, int Completed, int Updated)> Execute(Plan plan, int importId, Guid actor, Guid issuer, string actorName,
+        string correlation, DateTimeOffset now, CancellationToken ct)
+    {
+        var companyNip = await CompanyNip(ct);
+        await CreateContractors(db, plan.Contractors, importId, false, actor, issuer, actorName, correlation, now, ct);
+        await db.SaveChangesAsync(ct);
+        foreach (var address in plan.Addresses)
+        {
+            var row = new ContractorAddress(address.Contractor.Id!.Value, RegisteredAddressType)
+            {
+                Street = address.Address.Street,
+                PostalCode = address.Address.PostalCode,
+                City = address.Address.City,
+                CountryCode = address.Contractor.Key.Country,
+                ValidFrom = address.ValidFrom,
+                IsDefault = address.IsDefault
+            };
+            db.ContractorAddresses.Add(row);
+            await db.SaveChangesAsync(ct);
+            db.ContractorChanges.Add(new ContractorChange(row.ContractorId, actor, issuer, actorName, now, correlation, null,
+                ContractorDetailMapping.Snapshot(row), "ContractorAddress", row.Id));
+        }
+        await db.SaveChangesAsync(ct);
+
+        var lookups = await Lookups.Load(db, ct);
+        var byExternal = await db.FakturaXlDocumentLinks.AsNoTracking().ToDictionaryAsync(x => x.ExternalId, x => x.DocumentId, ct);
+        int created = 0, completed = 0, updated = 0;
+        foreach (var item in plan.Items.Where(x => x.Writes && x.Problem is null))
+        {
+            var data = Data(item, lookups, byExternal, companyNip);
+            if (DocumentValidation.Validate(data) is { Count: > 0 } errors)
+            {
+                item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));
+                continue;
+            }
+            Document document;
+            string? before = null;
+            if (item.Action == "New")
+            {
+                document = new Document();
+                db.Documents.Add(document);
+            }
+            else
+            {
+                before = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
+                document = await db.Documents.SingleAsync(x => x.Id == item.DocumentId, ct);
+                db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
+            }
+            var h = data.Header;
+            document.DocumentKindId = h.DocumentKindId; document.KsefNumber = h.KsefNumber; document.CurrencyCode = h.CurrencyCode;
+            document.AuthorContractorId = h.AuthorContractorId; document.IssueDate = h.IssueDate; document.IssuePlace = h.IssuePlace;
+            document.Number = h.Number; document.SaleDate = h.SaleDate; document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt;
+            document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
+            await db.SaveChangesAsync(ct);
+            if (item.Action != "New") await DocumentEndpoints.DeleteChildren(db, document.Id, ct);
+            await DocumentEndpoints.AddChildren(db, document.Id, data, ct);
+            var after = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
+            if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, now, correlation, before, after));
+            if (item.Link is { } link)
+            {
+                var tracked = await db.FakturaXlDocumentLinks.SingleAsync(x => x.Id == link.Id, ct);
+                tracked.ContentHash = item.Staged.Hash; tracked.ImportId = importId; tracked.IsCost = item.Doc.IsCost;
+                db.Entry(tracked).Property(x => x.UpdatedAtUtc).IsModified = true;
+            }
+            else db.FakturaXlDocumentLinks.Add(new FakturaXlDocumentLink
+            {
+                DocumentId = document.Id,
+                ExternalId = item.Staged.ExternalId,
+                IsCost = item.Doc.IsCost,
+                ContentHash = item.Staged.Hash,
+                ImportId = importId
+            });
+            await db.SaveChangesAsync(ct);
+            byExternal[item.Staged.ExternalId] = document.Id;
+            item.DocumentId = document.Id;
+            switch (item.Action) { case "New": created++; break; case "Fill": completed++; break; default: updated++; break; }
+        }
+        return (created, completed, updated);
+    }
+
+    private sealed record Lookups(Dictionary<string, int> Kinds, Dictionary<string, int> Rates, Dictionary<string, int> Categories,
+        Dictionary<string, int> Gtu, Dictionary<string, int> Relations, Dictionary<string, int> RateKinds, Dictionary<string, string> Methods,
+        HashSet<string> Currencies)
+    {
+        public static async Task<Lookups> Load(CompanyDbContext db, CancellationToken ct) => new(
+            await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Symbol, x => x.Id, ct),
+            await db.VatRates.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            await db.VatCategories.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            await db.GtuCodes.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            (await db.PaymentMethods.AsNoTracking().Select(x => new { x.Code, x.Name }).ToListAsync(ct))
+                .GroupBy(x => x.Name.Trim().ToUpperInvariant()).ToDictionary(x => x.Key, x => x.First().Code),
+            (await db.Currencies.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal));
+    }
+
+    // Dokument Vatowca z dokumentu FakturaXL (ADR-053 pkt 5).
+    private static DocumentData Data(Item item, Lookups l, Dictionary<long, int> byExternal, string? companyNip)
+    {
+        var d = item.Doc;
+        int? Rate(string? rate) => FakturaXlMapping.RateCode(rate) is { } r && l.Rates.TryGetValue(r, out var id) ? id : null;
+        int? Category(string? rate) => l.Categories.TryGetValue(FakturaXlMapping.Category(d, FakturaXlMapping.RateCode(rate)), out var id) ? id : null;
+        var party = Party(d, companyNip);
+        var currency = d.Currency is { } c && l.Currencies.Contains(c) ? c : null;
+        var notes = string.Join(Environment.NewLine, new[] { d.Notes, item.Contractor is null && party.Name is not null
+            ? $"Kontrahent: {party.Name}, {party.Street}, {party.PostalCode} {party.City}" : null }.OfType<string>());
+        var symbol = FakturaXlMapping.KindSymbol(d);
+        var header = new DocumentHeaderData(l.Kinds.TryGetValue(symbol, out var kind) ? kind : l.Kinds[d.IsCost ? "FZ" : "FS"], Clip(d.KsefNumber, 36), currency,
+            d.IsCost ? item.Contractor?.Id : Contractor.OwnCompanyId, d.IssueDate, Clip(d.IssuePlace, 256), Clip(d.Number, 256), d.SaleDate,
+            TotalAmount: d.Gross, KsefAssignedAt: d.KsefAssignedAt, ReceivedDate: d.IsCost ? d.ReceivedDate : null, Notes: Clip(notes, 2000));
+        var lines = d.Lines.Select(x => new DocumentLineData(x.Index, Name: Clip(x.Name, 512), Unit: Clip(x.Unit, 256), Quantity: x.Quantity,
+            UnitPriceNet: x.UnitNet, UnitPriceGross: x.UnitGross, VatCategoryId: Category(x.Rate), VatRateId: Rate(x.Rate), NetAmount: x.Net,
+            VatAmount: x.Gross is { } g && x.Net is { } n ? g - n : null, GrossAmount: x.Gross, ProductIndex: Clip(x.Code, 50), Pkwiu: Clip(x.Pkwiu, 50),
+            GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue($"GTU_{gtu:00}", out var gtuId) ? gtuId : null)).ToArray();
+        var summaries = FakturaXlMapping.Summary(d).Where(x => l.Categories.ContainsKey(x.Category))
+            .Select(x => new DocumentVatSummaryData(l.Categories[x.Category], x.Rate is { } r && l.Rates.TryGetValue(r, out var rate) ? rate : null, x.Net, x.Vat)).ToArray();
+        var parties = new List<DocumentPartyData>();
+        if (d.IsCost) { if (item.Contractor?.Id is { } s) parties.Add(new(SellerRole, s)); parties.Add(new(BuyerRole, Contractor.OwnCompanyId)); }
+        else { parties.Add(new(SellerRole, Contractor.OwnCompanyId)); if (item.Contractor?.Id is { } b) parties.Add(new(BuyerRole, b)); }
+        var relations = new List<DocumentRelationData>();
+        if ((d.CorrectedId is not null || d.CorrectedNumber is not null) && l.Relations.TryGetValue("COR", out var cor))
+            relations.Add(new(cor, d.CorrectedId is { } cid && byExternal.TryGetValue(cid, out var docId) ? docId : null, Clip(d.CorrectedNumber, 256),
+                CorrectionReason: Clip(d.CorrectionReason, 256)));
+        var method = d.PaymentForm is { } f && l.Methods.TryGetValue(f.Trim().ToUpperInvariant(), out var code) ? code : null;
+        var payments = new List<DocumentPaymentData>();
+        if (d.DueDate is not null) payments.Add(new(DocumentPaymentKind.Due, d.DueDate, d.Gross, method));
+        if (d.PaidAmount is > 0) payments.Add(new(DocumentPaymentKind.Paid, d.PaidDate, d.PaidAmount, method));
+        var rates = currency is not null and not "PLN" && d.Rate is > 0 and not 1 && l.RateKinds.TryGetValue("DOCUMENT", out var rateKind)
+            ? new[] { new DocumentExchangeRateData(rateKind, d.Rate, RateDate: d.RateDate, RateTable: Clip(d.RateTable, 32)) } : [];
+        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [], [], [.. payments], [], rates);
+    }
+
+    private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];
+}

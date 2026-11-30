@@ -40,6 +40,7 @@ public static class CompanyEndpoints
         group.MapDocuments();
         group.MapDocumentDictionaries();
         group.MapVatRegister();
+        group.MapFakturaXl();
     }
 
 

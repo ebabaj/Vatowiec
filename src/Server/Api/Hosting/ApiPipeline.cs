@@ -32,6 +32,10 @@ internal static class ApiPipeline
         // ADR-051: uzupełnianie adresów kontrahentów z importu JPK w tle.
         services.AddSingleton<VatRegisterGusQueue>();
         services.AddHostedService<VatRegisterGusWorker>();
+        // ADR-053: integracja z FakturaXL.
+        Core.Infrastructure.Integrations.FakturaXlRegistration.AddFakturaXl(services);
+        services.AddSingleton<FakturaXlFetchQueue>();
+        services.AddHostedService<FakturaXlFetchWorker>();
         return services;
     }
 

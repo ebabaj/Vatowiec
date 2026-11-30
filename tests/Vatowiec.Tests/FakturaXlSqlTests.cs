@@ -1,0 +1,197 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Identity;
+using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-053: pobranie miesiąca z FakturaXL (atrapa klienta, dane fikcyjne), podgląd, zapis, ponowne
+// pobranie z aktualizacją i ręczną poprawką, faktura z KSeF dodana do kosztów — w transakcji wycofywanej.
+[Collection("LocalSql")]
+[Trait("Category", "SqlIntegration")]
+public sealed class FakturaXlSqlTests
+{
+    private static readonly Guid A = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    private sealed class Protector : IFakturaXlTokenProtector
+    {
+        public string Protect(Guid company, string token) => "enc:" + token;
+        public string Unprotect(Guid company, string encrypted) => encrypted[4..];
+    }
+
+    // Atrapa API: dokumenty po id; atrapa czeka na bramkę przy pierwszej liście, żeby usługa w tle nie
+    // korzystała z połączenia testu w tym samym czasie co żądanie.
+    private sealed class FakeFxl : IFakturaXlClient
+    {
+        public readonly ManualResetEventSlim Gate = new(false);
+        public readonly Dictionary<long, (bool Cost, int Type, string Xml)> Docs = [];
+        public readonly List<string> Tokens = [];
+        public int? KpirKind;
+        public Task<FxlListPage> ListDocuments(string token, DateOnly from, DateOnly to, bool costs, int page, CancellationToken ct)
+        {
+            Gate.Wait(TimeSpan.FromSeconds(30)); Tokens.Add(token);
+            return Task.FromResult(new FxlListPage([.. Docs.Where(x => x.Value.Cost == costs && x.Key < 300)
+                .Select(x => new FxlListItem(x.Key, null, x.Value.Type, costs, null, costs ? new DateOnly(2099, 10, 8) : null, null, "PLN"))], 1));
+        }
+        public Task<string> ReadDocument(string token, long id, CancellationToken ct) => Task.FromResult(Docs[id].Xml);
+        public Task<(IReadOnlyList<FxlKsefItem> Items, int Pages)> ListKsef(string token, DateOnly from, DateOnly to, int page, CancellationToken ct) =>
+            Task.FromResult<(IReadOnlyList<FxlKsefItem>, int)>(([new FxlKsefItem(900, "5555555555-20991012-AAAA1111BBBB-01", "KSEF/1/2099", "VAT", "Dostawca z KSeF",
+                "5555555555", new(2099, 10, 12), 50m, 11.5m, 61.5m, "PLN")], 1));
+        public Task<long> AddKsefToCosts(string token, long ksefId, int? kpirKind, CancellationToken ct)
+        {
+            KpirKind = kpirKind;
+            Docs[301] = (true, 0, FakturaXlTests.Document(0, true, "KSEF/1/2099", "Dostawca z KSeF", "5555555555", 50m, ksef: "5555555555-20991012-AAAA1111BBBB-01"));
+            return Task.FromResult(301L);
+        }
+    }
+
+    private sealed class Contexts(PreservedSystemTransaction a) : ICompanyDatabaseContextFactory
+    {
+        public CompanyDbContext Create(string connectionString, Guid companyId) =>
+            new(new DbContextOptionsBuilder<CompanyDbContext>(a.CompanyOptions).Options, new CompanyContext(companyId));
+    }
+
+    [PreservedVatSqlFact]
+    public async Task FetchPreviewSave_RefetchUpdatesOrKeepsManualEdits_KsefAddToCosts_AllRolledBack()
+    {
+        await using var central = await PreservedSystemTransaction.Open();
+        await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
+        var factory = new Contexts(first);
+        var fxl = new FakeFxl();
+        using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development"); builder.ConfigureLogging(log => log.ClearProviders());
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<SystemDbContext>(); services.AddScoped(_ => central.Context());
+                services.RemoveAll<ICompanyDatabaseContextFactory>(); services.AddSingleton<ICompanyDatabaseContextFactory>(factory);
+                services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddScoped(_ => ProductionRegistryTests.Settings("Mock"));
+                services.RemoveAll<IFakturaXlClient>(); services.AddScoped<IFakturaXlClient>(_ => fxl);
+                services.RemoveAll<IFakturaXlTokenProtector>(); services.AddSingleton<IFakturaXlTokenProtector>(new Protector());
+            });
+        });
+        using var scope = app.Services.CreateScope(); var system = scope.ServiceProvider.GetRequiredService<SystemDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var password = "Fixture!a1-" + Guid.NewGuid().ToString("N");
+        var owner = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-fxl-owner-" + Guid.NewGuid().ToString("N") };
+        Assert.True((await users.CreateAsync(owner, password)).Succeeded);
+        system.CompanyAccesses.Add(new(owner.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments |
+            CompanyPermission.ViewContractors | CompanyPermission.EditContractors | CompanyPermission.ManageCompanyIntegrations));
+        await system.SaveChangesAsync();
+
+        using var db = factory.Create("", A);
+        var own = await db.Contractors.SingleAsync(x => x.Id == Contractor.OwnCompanyId);
+        if (await db.CompanyProfiles.Select(x => x.Nip).SingleOrDefaultAsync() is null && own.TaxId is null)
+        { own.SetIdentifiers(FakturaXlTests.CompanyNip, own.VatEuId, own.KsefIdWew); await db.SaveChangesAsync(); }
+        // Faktura z JPK_V7 — bez pozycji; FakturaXL ją uzupełni.
+        var fs = await db.DocumentKinds.Where(x => x.Symbol == "FS").Select(x => x.Id).SingleAsync();
+        var fromV7 = new Document { DocumentKindId = fs, AuthorContractorId = Contractor.OwnCompanyId, Number = "FV 2/10/2099" };
+        db.Documents.Add(fromV7); await db.SaveChangesAsync();
+
+        fxl.Docs[101] = (false, 0, FakturaXlTests.Document(0, false, "FV 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 100m));
+        fxl.Docs[102] = (false, 0, FakturaXlTests.Document(0, false, "FV 2/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 40m));
+        fxl.Docs[103] = (false, 1, FakturaXlTests.Document(1, false, "PRO 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 1m)); // proforma
+        fxl.Docs[104] = (false, 14, FakturaXlTests.Document(14, false, "PAR 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 2m)); // paragon
+        fxl.Docs[201] = (true, 0, FakturaXlTests.Document(0, true, "FZ 9/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, 300m, issued: "2099-09-28"));
+        fxl.Docs[202] = (true, 4, FakturaXlTests.Document(4, true, "KOR 1/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, -30m, correctedNumber: "FZ 9/2099"));
+
+        using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+        await GusConfigurationSqlTests.Login(client, owner.UserName!, password);
+        var root = $"/api/v1/companies/{A}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(root + "/fakturaxl/fetches", new FakturaXlFetchRequest(209910, false))).StatusCode); // brak tokenu
+        var status = (await client.GetFromJsonAsync<FakturaXlConfigurationResponse>(root + "/integrations/fakturaxl", Web))!;
+        using var saved = await client.PutAsJsonAsync(root + "/integrations/fakturaxl", new SaveFakturaXlTokenRequest { Token = "token-fikcyjny", RowVersion = status.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal("enc:token-fikcyjny", await db.FakturaXlConfigurations.Select(x => x.ProtectedApiToken).SingleAsync());
+
+        var queue = app.Services.GetRequiredService<FakturaXlFetchQueue>();
+        async Task<FakturaXlFetchItem> Fetch()
+        {
+            using var started = await client.PostAsJsonAsync(root + "/fakturaxl/fetches", new FakturaXlFetchRequest(209910, false));
+            Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+            var fetch = (await started.Content.ReadFromJsonAsync<FakturaXlFetchItem>(Web))!;
+            fxl.Gate.Set();
+            for (var i = 0; i < 300 && queue.IsRunning(fetch.Id); i++) await Task.Delay(100);
+            fxl.Gate.Reset();
+            var done = (await client.GetFromJsonAsync<FakturaXlFetchItem[]>(root + "/fakturaxl/fetches", Web))!.Single(x => x.Id == fetch.Id);
+            Assert.Equal((FakturaXlFetchStatus.Ready, 4, 4), (done.Status, done.Total, done.Done)); // bez proformy i paragonu
+            return done;
+        }
+        var fetch1 = await Fetch();
+        Assert.All(fxl.Tokens, x => Assert.Equal("token-fikcyjny", x));
+        var preview = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!;
+        Assert.Equal((2, 2, 3, 1, 2, 2), (preview.Sales, preview.Costs, preview.Count("New"), preview.Count("Fill"), preview.NewContractors, preview.Addresses));
+        using var save1 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null);
+        Assert.Equal(HttpStatusCode.OK, save1.StatusCode);
+        var import1 = (await save1.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
+        Assert.Equal(("FAKTURAXL", 3, 1, 2), (import1.FormCode, import1.DocumentsCreated, import1.DocumentsCompleted, import1.ContractorsCreated));
+        Assert.False(await db.FakturaXlFetchDocuments.AnyAsync(x => x.FetchId == fetch1.Id));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null)).StatusCode);
+
+        // Koszt: dostawca z <nabywca> jako wystawca i sprzedawca, firma jako nabywca; data wpływu z listy.
+        var kinds = await db.DocumentKinds.ToDictionaryAsync(x => x.Id, x => x.Symbol);
+        var supplier = await db.Contractors.SingleAsync(x => x.TaxId == FakturaXlTests.SupplierNip && x.CountryCode == "PL");
+        var cost = await db.Documents.SingleAsync(x => x.Number == "FZ 9/2099" && x.AuthorContractorId == supplier.Id);
+        Assert.Equal(("FZ", new DateOnly(2099, 10, 8), 369m), (kinds[cost.DocumentKindId], cost.ReceivedDate!.Value, cost.TotalAmount!.Value));
+        Assert.Equal(new[] { (1, supplier.Id), (2, Contractor.OwnCompanyId) },
+            (await db.DocumentParties.Where(x => x.DocumentId == cost.Id).OrderBy(x => x.PartyRoleId).ToListAsync()).Select(x => (x.PartyRoleId, x.ContractorId)));
+        var line = await db.DocumentLines.SingleAsync(x => x.DocumentId == cost.Id);
+        Assert.Equal(("Usługa testowa", 300m, 69m), (line.Name, line.NetAmount!.Value, line.VatAmount!.Value));
+        Assert.NotNull(line.GtuCodeId);
+        var summary = await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == cost.Id);
+        Assert.Equal((300m, 69m), (summary.NetAmount!.Value, summary.VatAmount!.Value));
+        Assert.Equal(new[] { "DUE", "PAID" }, (await db.DocumentPayments.Where(x => x.DocumentId == cost.Id).OrderBy(x => x.Id).ToListAsync()).Select(x => x.PaymentKind));
+        var correction = await db.Documents.SingleAsync(x => x.Number == "KOR 1/2099");
+        Assert.Equal("FKZ", kinds[correction.DocumentKindId]);
+        Assert.Equal(("FZ 9/2099", "Rabat"), await db.DocumentRelations.Where(x => x.DocumentId == correction.Id).Select(x => ValueTuple.Create(x.RelatedNumber!, x.CorrectionReason!)).SingleAsync());
+        Assert.Equal(new DateOnly(2099, 9, 28), (await db.ContractorAddresses.SingleAsync(x => x.ContractorId == supplier.Id)).ValidFrom);
+        // Faktura z JPK_V7 uzupełniona i powiązana.
+        Assert.True(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
+        Assert.True(await db.FakturaXlDocumentLinks.AnyAsync(x => x.DocumentId == fromV7.Id && x.ExternalId == 102));
+
+        // Ponowne pobranie: 101 zmieniony w FakturaXL → aktualizacja; 102 zmieniony, ale poprawiony ręcznie → zostaje.
+        var sale101 = await db.FakturaXlDocumentLinks.Where(x => x.ExternalId == 101).Select(x => x.DocumentId).SingleAsync();
+        var current = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{fromV7.Id}", Web))!;
+        using var edited = await client.PutAsJsonAsync($"{root}/documents/{fromV7.Id}",
+            new DocumentWriteRequest(current.Data with { Header = current.Data.Header with { Notes = "poprawka ręczna" } }, current.RowVersion));
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        fxl.Docs[101] = (false, 0, FakturaXlTests.Document(0, false, "FV 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 200m));
+        fxl.Docs[102] = (false, 0, FakturaXlTests.Document(0, false, "FV 2/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 41m));
+        var fetch2 = await Fetch();
+        var preview2 = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch2.Id}/preview", Web))!;
+        Assert.Equal(("Update", "Edited", "Same", "Same"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
+            preview2.Rows.Single(x => x.ExternalId == 201).Action, preview2.Rows.Single(x => x.ExternalId == 202).Action));
+        using var save2 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch2.Id}/save", null);
+        Assert.Equal(HttpStatusCode.OK, save2.StatusCode);
+        Assert.Equal(246m, (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale101)).TotalAmount);
+        Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id)).Notes);
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == sale101 && x.Operation == "Update" && x.CorrelationId.StartsWith("fakturaxl")));
+
+        // Faktura z KSeF: lista czekających i dodanie do kosztów z rodzajem KPiR.
+        var ksef = (await client.GetFromJsonAsync<FakturaXlKsefInvoice[]>($"{root}/fakturaxl/ksef?period=209910", Web))!;
+        Assert.Equal(("KSEF/1/2099", 61.5m), (Assert.Single(ksef).Number, ksef[0].Gross!.Value));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{root}/fakturaxl/ksef/900/costs", new FakturaXlAddToCostsRequest(5))).StatusCode);
+        using var added = await client.PostAsJsonAsync($"{root}/fakturaxl/ksef/900/costs", new FakturaXlAddToCostsRequest(1));
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        var addedDoc = (await added.Content.ReadFromJsonAsync<FakturaXlAddToCostsResponse>(Web))!;
+        Assert.Equal((1, 301L), (fxl.KpirKind!.Value, addedDoc.ExternalId));
+        var ksefDoc = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == addedDoc.DocumentId);
+        Assert.Equal(("KSEF/1/2099", "5555555555-20991012-AAAA1111BBBB-01", "FZ"), (ksefDoc.Number, ksefDoc.KsefNumber, kinds[ksefDoc.DocumentKindId]));
+    }
+}
