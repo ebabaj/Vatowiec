@@ -51,12 +51,20 @@ public sealed class VatImportUiTests
                         model.VatImport.Problems[0].Candidate = model.VatImport.Problems[0].Candidates[1]; await Task.Delay(150);
                         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.IsEnabled && x.DataContext is VatImportProblemRow);
                         Save(window, Path.Combine(output, "vat-import-problems.png"));
+                        // ADR-052: podgląd pliku JPK_FA na tym samym ekranie.
+                        await model.VatImport.SetFile("fa.xml", Encoding.UTF8.GetBytes("<JPK/>")); await Task.Delay(200);
+                        Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains("JPK_FA", StringComparison.Ordinal) == true);
+                        Save(window, Path.Combine(output, "jpk-fa-preview.png"));
                         await model.OpenDocuments(); await Task.Delay(150);
                         await model.Documents!.OpenId(7); await Task.Delay(200);
                         var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(x => x.IsEffectivelyVisible);
                         tabs.SelectedIndex = tabs.ItemCount - 1; await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains("K_19", StringComparison.Ordinal) == true);
                         Save(window, Path.Combine(output, "document-vat-register.png"));
+                        tabs.SelectedIndex = 0; await Task.Delay(200);
+                        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.IsEnabled && x.DataContext is LineRow
+                            && x.Content as string == "Zapisz w kartotece towarów");
+                        Save(window, Path.Combine(output, "document-line-product.png"));
                         completion.TrySetResult();
                     }
                     catch (Exception ex) { Save(window, Path.Combine(output, "failure.png")); completion.TrySetException(ex); }

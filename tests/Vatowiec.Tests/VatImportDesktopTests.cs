@@ -1,5 +1,6 @@
 using System.Text;
 using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
 
@@ -67,6 +68,59 @@ public sealed class VatImportDesktopTests
         Assert.Equal((3, 31, "222222222"), Assert.Single(api.GusChoices));
         Assert.Contains("BETA", model.Message);
         Assert.Empty(screen.Problems);
+    }
+
+    [Fact]
+    public async Task VatImport_InvoiceFilePreviewAndHistoryDescribeJpkFa()
+    {
+        // ADR-052: ten sam ekran — podgląd i historia JPK_FA mówią o fakturach, nie o rejestrze VAT.
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.VatImportList.Add(WorkspaceTestApi.ImportItem(5, false, 0) with
+        {
+            FormCode = "JPK_FA (4)",
+            SaleRows = 34,
+            PurchaseRows = 0,
+            DocumentsCompleted = 1,
+            DateFrom = new(2099, 4, 1),
+            DateTo = new(2099, 6, 30)
+        });
+        var model = await TableViewTests.Open(api);
+        await model.OpenVatImport();
+        var screen = model.VatImport!;
+        await screen.SetFile("fa.xml", Encoding.UTF8.GetBytes("<JPK/>"));
+        Assert.Contains("Faktury sprzedaży (JPK_FA): 2099-04-01 – 2099-06-30", screen.PreviewText);
+        Assert.Contains("do uzupełnienia (są w kartotece bez pozycji) 1", screen.PreviewText);
+        Assert.Contains("nie tworzy wierszy rejestru VAT", screen.PreviewText);
+        var row = Assert.Single(screen.Imports);
+        Assert.Equal("JPK_FA 2099-04-01 – 2099-06-30", row.Period);
+        Assert.Contains("faktury 34", row.Summary); Assert.Contains("uzupełnione 1", row.Summary);
+    }
+
+    [Fact]
+    public async Task DocumentLine_SavedToProductsOnlyOnExplicitRequest()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        await model.Documents!.OpenId(7);
+        var line = Assert.Single(model.Documents.Editor!.Lines);
+        Assert.Empty(api.SavedDictionaryRows); Assert.True(line.CanSaveAsProduct);
+        await model.Documents.SaveLineAsProduct(line);
+        var saved = Assert.Single(api.SavedDictionaryRows);
+        Assert.Equal(("Usługa", "true"), (saved.Values["Name"], saved.Values["IsActive"]));
+        Assert.Equal("2", line.ProductId); Assert.False(line.CanSaveAsProduct);
+        Assert.True(model.Documents.IsDirty); Assert.Contains("kartotece towarów", model.Message);
+    }
+
+    [Fact]
+    public void AddressEditor_KeepsValidFromDate()
+    {
+        var row = new DetailResponse(3, Guid.NewGuid(), 1, "addresses", new DetailValues { Street = "ul. Długa 5", ValidFrom = new DateOnly(2099, 4, 9) }, "AAAAAAAAAAE=");
+        var editor = new DetailEditor(row);
+        Assert.Equal(new DateTime(2099, 4, 9), editor.ValidFromDate);
+        editor.ValidFromDate = new DateTime(2099, 5, 1);
+        Assert.Equal(new DateOnly(2099, 5, 1), editor.Values().ValidFrom);
+        Assert.Contains("obowiązuje od 2099-04-09", row.ToString());
     }
 
     [Fact]

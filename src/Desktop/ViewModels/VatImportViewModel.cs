@@ -8,11 +8,13 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed record VatImportRow(VatImportItem Item)
 {
-    public string Period => VatRegisterText.Period(Item.Period);
+    public string Period => Item.IsInvoiceFile && Item.DateFrom is { } from && Item.DateTo is { } to
+        ? $"JPK_FA {from:yyyy-MM-dd} – {to:yyyy-MM-dd}" : VatRegisterText.Period(Item.Period);
     public string File => Item.FileName ?? "(bez nazwy)";
-    public string Summary =>
-        $"{Item.ImportedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {Item.ActorName} · sprzedaż {Item.SaleRows}, zakup {Item.PurchaseRows} · " +
-        $"nowe dokumenty {Item.DocumentsCreated}, nowi kontrahenci {Item.ContractorsCreated}" + (Item.ReplacedByImportId is { } r ? $" · zastąpiony importem nr {r}" : "");
+    public string Summary => $"{Item.ImportedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {Item.ActorName} · " + (Item.IsInvoiceFile
+        ? $"faktury {Item.SaleRows} · nowe dokumenty {Item.DocumentsCreated}, uzupełnione {Item.DocumentsCompleted}, nowi kontrahenci {Item.ContractorsCreated}"
+        : $"sprzedaż {Item.SaleRows}, zakup {Item.PurchaseRows} · nowe dokumenty {Item.DocumentsCreated}, nowi kontrahenci {Item.ContractorsCreated}")
+        + (Item.ReplacedByImportId is { } r ? $" · zastąpiony importem nr {r}" : "");
     public string Gus => !Item.EnrichFromGus ? "" : Item.Gus switch
     {
         { Running: true } g => $"GUS: trwa — uzupełniono {g.Done}, w kolejce {g.Pending}" + Rest(g),
@@ -64,7 +66,7 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool HasPreview => preview != null;
     public bool CanImport => CanImportRights && content != null && preview != null;
     public string PreviewError => previewError;
-    public string PreviewText => preview is not { } p ? "" : string.Join(Environment.NewLine, new[]
+    public string PreviewText => preview is not { } p ? "" : p.IsInvoiceFile ? InvoicePreview(p) : string.Join(Environment.NewLine, new[]
     {
         $"Okres: {VatRegisterText.Period(p.Period)} · {p.FormCode} ({VatRegisterText.Purpose(p.Purpose)})" + (p.SystemName is { } s ? $" · program: {s}" : ""),
         $"Wiersze: sprzedaż {p.SaleRows}, zakup {p.PurchaseRows}",
@@ -74,6 +76,16 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
             : $"Ten okres był już importowany ({string.Join(", ", p.PreviousImports.Select(x => $"nr {x.Id} z {x.ImportedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}"))}). " +
               $"Import zastąpi {p.ReplacedEntries.ToString(CultureInfo.InvariantCulture)} wierszy rejestru z poprzedniego importu; dokumenty i kontrahenci zostaną.",
     }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
+    // ADR-052: podgląd pliku JPK_FA — faktury sprzedaży z pozycjami, bez rejestru VAT.
+    private static string InvoicePreview(VatImportPreview p) => string.Join(Environment.NewLine, new[]
+    {
+        $"Faktury sprzedaży (JPK_FA): {p.DateFrom:yyyy-MM-dd} – {p.DateTo:yyyy-MM-dd} · {p.FormCode} ({VatRegisterText.Purpose(p.Purpose)})",
+        $"Faktury: {p.SaleRows}, pozycje: {p.Lines}",
+        $"Dokumenty: nowe {p.NewDocuments}, do uzupełnienia (są w kartotece bez pozycji) {p.DocumentsToComplete}, kompletne — bez zmian {p.ExistingDocuments}",
+        $"Nowi kontrahenci: {p.NewContractors}; adresy z faktur do dopisania (z datą „obowiązuje od”): {p.Addresses}",
+        "Ten import nie tworzy wierszy rejestru VAT — rejestr pochodzi z JPK_V7.",
+    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
+
     public VatImportRow[] Imports => imports;
     public VatImportRow? Selected
     {
@@ -139,7 +151,9 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Import() => !CanImport ? Task.CompletedTask : run(async () =>
     {
         var result = await api.ImportVatRegister(companyId, Request());
-        report($"Zaimportowano rejestr VAT za {VatRegisterText.Period(result.Period)}: nowe dokumenty {result.DocumentsCreated}, " +
+        report((result.IsInvoiceFile
+            ? $"Zaimportowano faktury z JPK_FA: nowe dokumenty {result.DocumentsCreated}, uzupełnione {result.DocumentsCompleted}, "
+            : $"Zaimportowano rejestr VAT za {VatRegisterText.Period(result.Period)}: nowe dokumenty {result.DocumentsCreated}, ") +
             $"nowi kontrahenci {result.ContractorsCreated}." + (result.EnrichFromGus ? " Adresy z GUS są uzupełniane w tle." : ""));
         fileName = null; content = null; preview = null; previewError = ""; operationId = Guid.NewGuid();
         await ReadImports();

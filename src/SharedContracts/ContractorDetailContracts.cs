@@ -35,7 +35,8 @@ public sealed record DetailResponse(int Id, Guid CompanyId, int ContractorId, st
     public string? AddressTypeName { get; init; }
     public override string ToString() => Kind switch
     {
-        "addresses" => $"{AddressTypeName ?? "Adres"} · {Data.Name ?? Data.Street} · {Data.City} · {(Data.IsDefault ? "preferowany" : "")} · {(Data.IsActive ? "aktywny" : "nieaktywny")}",
+        "addresses" => $"{AddressTypeName ?? "Adres"} · {Data.Name ?? Data.Street} · {Data.City} · {(Data.IsDefault ? "preferowany" : "")} · {(Data.IsActive ? "aktywny" : "nieaktywny")}"
+            + (Data.ValidFrom is { } from ? $" · obowiązuje od {from:yyyy-MM-dd}" : ""),
         "contacts" => $"{Data.Name} · {Data.Email} · {PhoneNumberService.FormatForDisplay(Data.Phone)} · {Data.City}",
         _ => $"{Data.Name ?? Data.BankName ?? "Rachunek"} · {Data.AccountNumber} · {Data.CurrencyCode ?? "bez waluty"} · {(Data.IsDefault ? "domyślny" : "")} · {(Data.IsActive ? "aktywny" : "nieaktywny")} · {BankValidation?.Message}",
     };

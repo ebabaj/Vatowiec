@@ -218,6 +218,9 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     {
         VatImportRequests.Add(value);
         if (value.FileName == "zly.xml") throw new ApiException(400, "Plik nie jest poprawnym XML.") { Code = "vat_import_invalid" };
+        if (value.FileName == "fa.xml")
+            return Task.FromResult(new VatImportPreview(209904, "JPK_FA (4)", 1, null, 34, 0, 30, 3, 22, 20, 0, [], [])
+            { DocumentsToComplete = 1, Lines = 90, Addresses = 23, DateFrom = new(2099, 4, 1), DateTo = new(2099, 6, 30) });
         return Task.FromResult(new VatImportPreview(209910, "JPK_V7M (3)", 1, "Fikcyjny system", 4, 2, 5, 0, 4, 2, 0, [], ["Nie można sprawdzić NIP."]));
     }
     public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value)

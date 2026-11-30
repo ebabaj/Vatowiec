@@ -100,6 +100,8 @@
                             <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
                             <StackPanel Classes="field" Width="150"><TextBlock Text="Stawka VAT"/><ComboBox ItemsSource="{Binding Choices.VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}"/></StackPanel>
                             <Button Content="Usuń" Click="RemoveLineClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                            <Button Content="Zapisz w kartotece towarów" Click="SaveLineAsProductClick" IsEnabled="{Binding CanSaveAsProduct}"
+                                    VerticalAlignment="Bottom" Margin="8,0,0,8" AutomationProperties.AutomationId="SaveLineAsProduct"/>
                           </WrapPanel>
                           <Expander Header="Pozostałe pola pozycji (kody, GTU, procedura, korekta)">
                             <WrapPanel>

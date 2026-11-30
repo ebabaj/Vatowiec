@@ -166,6 +166,24 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public void Close() { editor = null; confirmDelete = false; ChangedAll(); }
 
+    // ADR-052: jawne zapisanie pozycji w kartotece towarów i usług (nazwa, jednostka, stawka, kategoria VAT);
+    // pozycja dostaje powiązanie z nowym towarem. Dokument trzeba potem zapisać zwykłym „Zapisz”.
+    public Task SaveLineAsProduct(LineRow line) => !CanEdit || !line.CanSaveAsProduct ? Task.CompletedTask : run(async () =>
+    {
+        string? Id(Choice choice) => choice.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var values = new Dictionary<string, string?>
+        {
+            ["Name"] = line.Name.Trim(),
+            ["Unit"] = DocumentText.Text(line.Unit),
+            ["VatRateId"] = Id(line.VatRate),
+            ["VatCategoryId"] = Id(line.VatCategory),
+            ["IsActive"] = "true"
+        };
+        var saved = await api.SaveDocumentDictionaryRow(companyId, "Products", null, new DocumentDictionaryWriteRequest(values, OperationId: Guid.NewGuid()));
+        line.ProductId = saved.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        report($"Zapisano „{line.Name.Trim()}” w kartotece towarów i usług (nr {saved.Id}). Zapisz dokument, żeby zachować powiązanie pozycji.");
+    });
+
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private void ChangedAll() => Changed(string.Empty);
 }

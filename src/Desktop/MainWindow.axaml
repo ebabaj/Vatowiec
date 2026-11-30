@@ -27,7 +27,7 @@
       </MenuItem>
       <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
-        <MenuItem Header="Import rejestru VAT (JPK)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
+        <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
@@ -555,6 +555,7 @@
 <StackPanel Spacing="4"><TextBlock Text="Miejscowość"/><TextBox Text="{Binding DetailEditor.City, Mode=TwoWay}" MaxLength="150" AutomationProperties.AutomationId="DetailCity"/><TextBlock Text="{Binding DetailEditor.Errors[City]}" Foreground="#B42318"/></StackPanel>
 <StackPanel Spacing="4"><TextBlock Text="Kraj (dwie litery, opcjonalnie)"/><TextBox Text="{Binding DetailEditor.CountryCode, Mode=TwoWay}" MaxLength="2" AutomationProperties.AutomationId="DetailCountryCode"/><TextBlock Text="{Binding DetailEditor.Errors[CountryCode]}" Foreground="#B42318"/></StackPanel>
                 </StackPanel>
+                <StackPanel IsVisible="{Binding IsAddressesTab}" Spacing="4"><TextBlock Text="Obowiązuje od (adres z historycznej faktury; puste — nie wiadomo)"/><CalendarDatePicker SelectedDate="{Binding DetailEditor.ValidFromDate, Mode=TwoWay}" AutomationProperties.AutomationId="DetailValidFrom"/></StackPanel>
                 <StackPanel IsVisible="{Binding IsAddressesTab}" Spacing="4"><TextBlock Text="Województwo/region"/><TextBox Text="{Binding DetailEditor.Region, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="DetailRegion"/><TextBlock Text="{Binding DetailEditor.Errors[Region]}" Foreground="#B42318"/></StackPanel>
                 <StackPanel IsVisible="{Binding IsBankTab}" Spacing="10">
                   <TextBlock Text="Kontrola formatu i sumy kontrolnej. Nie potwierdza istnienia rachunku, właściciela, banku ani BIC." TextWrapping="Wrap" Opacity="0.75"/>

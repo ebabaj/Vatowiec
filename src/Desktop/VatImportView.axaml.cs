@@ -19,7 +19,7 @@ public partial class VatImportView : UserControl
         if (Screen is not { } screen || TopLevel.GetTopLevel(this) is not { } top) return;
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Wybierz plik JPK_V7M lub JPK_V7K",
+            Title = "Wybierz plik JPK_V7M, JPK_V7K albo JPK_FA",
             AllowMultiple = false,
             FileTypeFilter = [new FilePickerFileType("Plik JPK (XML)") { Patterns = ["*.xml"] }, FilePickerFileTypes.All]
         });

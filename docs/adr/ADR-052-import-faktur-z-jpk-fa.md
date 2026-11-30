@@ -134,3 +134,15 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
 - Faktura bez NIP nabywcy — dokument bez nabywcy, nazwa i adres w uwagach.
 - Próba na plikach właściciela (wycofana): 34 faktury, 26 kontrahentów
   z adresami, bez ostrzeżeń o stawkach i walutach.
+
+### 6.3. Ekrany (2026-11-30)
+
+- DOKUMENTY → Import z JPK (rejestr VAT, faktury): ten sam ekran co
+  ADR-051; podgląd JPK_FA pokazuje okres pliku, faktury i pozycje,
+  dokumenty nowe / do uzupełnienia / kompletne, nowych kontrahentów i adresy
+  do dopisania; historia — okres pliku i liczba uzupełnionych.
+- Kartoteka kontrahenta → Adresy: pole „Obowiązuje od”; lista adresów
+  pokazuje datę.
+- Formularz dokumentu → Pozycje: przycisk „Zapisz w kartotece towarów”
+  (nazwa, jednostka, stawka i kategoria VAT pozycji); aktywny tylko dla
+  pozycji z nazwą i bez powiązanego towaru.

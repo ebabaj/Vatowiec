@@ -4,10 +4,10 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              x:Class="Vatowiec.Desktop.VatImportView" x:DataType="vm:MainViewModel">
   <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" DataContext="{Binding VatImport}" x:DataType="vm:VatImportViewModel">
-    <TextBlock Text="Import rejestru VAT (JPK_V7M / JPK_V7K)" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock Text="Import z JPK — rejestr VAT (JPK_V7M / V7K) i faktury (JPK_FA)" FontSize="22" FontWeight="SemiBold"/>
     <StackPanel Grid.Row="1" Spacing="6">
       <TextBlock TextWrapping="Wrap" Opacity="0.75"
-                 Text="Wybierz plik JPK z innego programu. Program najpierw pokaże podgląd, a dopiero „Importuj” zapisuje dokumenty, brakujących kontrahentów i wiersze rejestru VAT. Ponowny import tego samego miesiąca zastępuje wiersze rejestru z poprzedniego importu."/>
+                 Text="Wybierz plik JPK z innego programu — program sam rozpozna JPK_V7 (rejestr VAT) albo JPK_FA (faktury sprzedaży z pozycjami). Najpierw pokaże podgląd, a dopiero „Importuj” zapisuje. Ponowny import JPK_V7 tego samego miesiąca zastępuje wiersze rejestru; JPK_FA uzupełnia faktury, które są w kartotece bez pozycji."/>
       <WrapPanel>
         <Button Content="Wybierz plik JPK…" Click="ChooseClick" IsEnabled="{Binding CanImportRights}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatImportChoose"/>
         <TextBlock Text="{Binding FileLabel}" VerticalAlignment="Center" Margin="0,0,16,0"/>

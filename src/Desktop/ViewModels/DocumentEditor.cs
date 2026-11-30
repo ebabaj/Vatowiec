@@ -120,8 +120,10 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow
     private DateTime? saleDate; private bool annex15, before;
     public DocumentChoices Choices { get; } = choices;
     public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
-    public string Name { get => name; set => Set(ref name, value); }
+    public string Name { get => name; set { Set(ref name, value); Notify(nameof(CanSaveAsProduct)); } }
     public string Unit { get => unit; set => Set(ref unit, value); }
+    // ADR-052: pozycja trafia do kartoteki towarów tylko jawnie, przyciskiem przy pozycji.
+    public bool CanSaveAsProduct => string.IsNullOrWhiteSpace(product) && !string.IsNullOrWhiteSpace(name);
     public string Quantity { get => quantity; set => Set(ref quantity, value); }
     public string UnitPriceNet { get => priceNet; set => Set(ref priceNet, value); }
     public string UnitPriceGross { get => priceGross; set => Set(ref priceGross, value); }
@@ -133,7 +135,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow
     public Choice AccountingCategory { get => accounting; set => Set(ref accounting, value ?? DocumentChoices.None); }
     public Choice GtuCode { get => gtu; set => Set(ref gtu, value ?? DocumentChoices.None); }
     public Choice ProcedureCode { get => procedure; set => Set(ref procedure, value ?? DocumentChoices.None); }
-    public string ProductId { get => product; set => Set(ref product, value); }
+    public string ProductId { get => product; set { Set(ref product, value); Notify(nameof(CanSaveAsProduct)); } }
     public string LineUid { get => uid; set => Set(ref uid, value); }
     public DateTime? LineSaleDate { get => saleDate; set => Set(ref saleDate, value); }
     public string ProductIndex { get => index; set => Set(ref index, value); }
