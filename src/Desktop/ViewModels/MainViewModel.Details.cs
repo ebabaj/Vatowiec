@@ -327,6 +327,13 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
     public string? PostalCode { get; set; }
     public string? City { get; set; }
     public string? Region { get; set; }
+    // ADR-050/052: data „obowiązuje od” adresu; ValidFromDate obsługuje kontrolkę kalendarza.
+    public DateOnly? ValidFrom { get; set; }
+    public DateTime? ValidFromDate
+    {
+        get => ValidFrom?.ToDateTime(TimeOnly.MinValue);
+        set => ValidFrom = value is { } v ? DateOnly.FromDateTime(v.Date) : null;
+    }
     public string? CountryCode { get; set; }
     public bool IsDefault { get; set; }
     public bool IsActive { get; set; } = true;

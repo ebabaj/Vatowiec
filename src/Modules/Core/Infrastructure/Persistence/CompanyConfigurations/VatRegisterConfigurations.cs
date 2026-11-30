@@ -30,6 +30,8 @@ internal sealed class VatRegisterImportConfiguration : IEntityTypeConfiguration<
         b.Property(x => x.SystemName).HasMaxLength(256);
         b.Property(x => x.FileCreatedAt).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.ActorName).HasMaxLength(256);
+        b.Property(x => x.DateFrom).HasColumnType("date");
+        b.Property(x => x.DateTo).HasColumnType("date");
         DocumentModel.Tracked(b);
         b.HasOne<VatRegisterImport>().WithMany().HasForeignKey(x => x.ReplacedByImportId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.Period, x.Id }).IsDescending(false, true);

@@ -11,6 +11,8 @@ public sealed record DetailValues
     public string? City { get; init; }
     public string? Region { get; init; }
     public string? CountryCode { get; init; }
+    // ADR-050/052: adres obowiązuje od tej daty (tylko adresy).
+    public DateOnly? ValidFrom { get; init; }
     public bool IsDefault { get; init; }
     public bool IsActive { get; init; } = true;
     public string? Position { get; init; }

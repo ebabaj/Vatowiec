@@ -32,6 +32,7 @@ internal sealed class ContractorAddressConfiguration : IEntityTypeConfiguration<
         b.Property(x => x.City).HasMaxLength(150);
         b.Property(x => x.Region).HasMaxLength(100);
         b.Property(x => x.CountryCode).HasColumnType("char(2)");
+        b.Property(x => x.ValidFrom).HasColumnType("date");
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<AddressType>().WithMany().HasForeignKey(x => x.AddressTypeId).OnDelete(DeleteBehavior.NoAction);

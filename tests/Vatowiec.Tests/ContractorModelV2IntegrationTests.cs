@@ -283,7 +283,7 @@ public sealed partial class AuthenticationIntegrationTests
                 if (!columns.ContainsKey(table)) columns[table] = [];
                 columns[table].Add((reader.GetString(1), reader.GetString(2), reader.GetInt16(3), reader.GetBoolean(4), reader.GetBoolean(5)));
             }
-        Assert.Equal(14, columns["core.ContractorAddresses"].Count);
+        Assert.Equal(15, columns["core.ContractorAddresses"].Count); // ADR-052: ValidFrom
         Assert.Equal(12, columns["core.ContractorBankAccounts"].Count);
         Assert.Equal(14, columns["core.ContractorContacts"].Count);
         Assert.Equal(("Id", "int", (short)4, false, true), columns["core.Contractors"].Single(x => x.Name == "Id"));
@@ -297,7 +297,8 @@ public sealed partial class AuthenticationIntegrationTests
             ("ApartmentNo", "nvarchar", (short)40, true, false), ("PostalCode", "nvarchar", (short)40, true, false),
             ("City", "nvarchar", (short)300, true, false), ("Region", "nvarchar", (short)200, true, false),
             ("CountryCode", "char", (short)2, true, false), ("IsDefault", "bit", (short)1, false, false),
-            ("IsActive", "bit", (short)1, false, false), ("RowVersion", "timestamp", (short)8, false, false)
+            ("IsActive", "bit", (short)1, false, false), ("RowVersion", "timestamp", (short)8, false, false),
+            ("ValidFrom", "date", (short)3, true, false)
         }, columns["core.ContractorAddresses"]);
         Assert.Equal(new[] {
             ("Id", "int", (short)4, false, true), ("ContractorId", "int", (short)4, false, false),

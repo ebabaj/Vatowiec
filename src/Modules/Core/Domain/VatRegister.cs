@@ -35,6 +35,10 @@ public sealed class VatRegisterImport : ITrackedEntity
     public int PurchaseRows { get; set; }
     public int DocumentsCreated { get; set; }
     public int ContractorsCreated { get; set; }
+    // ADR-052: import JPK_FA — okres pliku (DataOd–DataDo) i dokumenty uzupełnione pozycjami.
+    public DateOnly? DateFrom { get; set; }
+    public DateOnly? DateTo { get; set; }
+    public int DocumentsCompleted { get; set; }
     public bool EnrichFromGus { get; set; }
     public int? ReplacedByImportId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }

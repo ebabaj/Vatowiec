@@ -28,6 +28,8 @@ public sealed class ContractorAddress
     public string? City { get; set; }
     public string? Region { get; set; }
     public string? CountryCode { get; set; }
+    // ADR-050/052: data, od której adres obowiązuje (np. z daty historycznej faktury). Pusta — nie wiadomo.
+    public DateOnly? ValidFrom { get; set; }
     public bool IsDefault { get; set; }
     public bool IsActive { get; set; } = true;
     public byte[] RowVersion { get; private set; } = [];

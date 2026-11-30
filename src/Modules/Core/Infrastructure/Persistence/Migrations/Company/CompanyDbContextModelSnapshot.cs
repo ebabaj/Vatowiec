@@ -311,6 +311,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AddressTypeId");
@@ -4903,6 +4906,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateOnly?>("DateFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DateTo")
+                        .HasColumnType("date");
+
+                    b.Property<int>("DocumentsCompleted")
+                        .HasColumnType("int");
 
                     b.Property<int>("DocumentsCreated")
                         .HasColumnType("int");

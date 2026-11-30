@@ -126,8 +126,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(24, system.Database.GetMigrations().Count());
         Assert.EndsWith("_GusNameMatchThreshold", system.Database.GetMigrations().Last());
-        Assert.Equal(15, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_VatRegisterGusChoice", company.Database.GetMigrations().Last());
+        Assert.Equal(16, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DocumentImportJpkFa", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),
