@@ -249,7 +249,9 @@ kodzie formularza). Faktura w kartotece bez pozycji jest uzupełniana, z pozycja
 Adres nabywcy z faktury tylko dla kontrahenta bez adresu rejestrowego, w wersjach z datą
 `ContractorAddresses.ValidFrom` (data sprzedaży albo wystawienia). Import nie zakłada towarów;
 pozycja trafia do kartoteki towarów tylko przyciskiem „Zapisz w kartotece towarów”.
-Gospodarki magazynowej nie przewidujemy.
+Gospodarki magazynowej nie przewidujemy. JPK_FA traktujemy wyłącznie jako sprzedaż; FakturaXL
+eksportuje w JPK_FA także zakupy z zamienionymi stronami — takich plików nie importować
+(ADR-052 pkt 7.1, decyzja: bez opcji „faktury zakupu”).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

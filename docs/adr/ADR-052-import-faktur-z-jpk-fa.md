@@ -165,3 +165,54 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
   stawkę „zw”). Gdy pole jest puste, a pozycje mają stawkę np / 0 / zw,
   wiersz stopki powstaje z sumy netto tych pozycji (kategoria jak dla pola).
   Podgląd importu wymienia faktury, których to dotyczy.
+
+## 7. Próby na plikach właściciela (2026-11-30)
+
+Pliki leżą w nieśledzonym `materiały/`; tu tylko wyniki, bez danych podatnika.
+Wszystkie pochodzą z jednej firmy (osoba fizyczna, NIP zgodny z kartoteką),
+za okres 2026-04-01 – 2026-06-30, wytworzone programem FakturaXL.
+
+| Plik | Wariant | Faktury | Pozycje | Zawartość |
+|---|---|---|---|---|
+| 1 | JPK_FA(4) | 4 | 4 | faktury sprzedaży firmy |
+| 2 | JPK_FA(4) | 30 | 84 | faktury **zakupu** (pkt 7.1) |
+| 3 | JPK_FA(3) | 4 | 4 | te same faktury co plik 1 |
+| 4 | JPK_FA(3) | 30 | 84 | te same faktury co plik 2 |
+
+Sprawdzone:
+
+1. Wszystkie cztery pliki przechodzą odczyt i sumy kontrolne; stawki
+   i waluty są w słownikach (próby w transakcji wycofywanej, test
+   `OptionalLocalSamples_*` z `VATOWIEC_JPK_FA_SAMPLES`).
+2. Warianty 3 i 4 tej samej faktury różnią się tylko tym, że wariant 3
+   pomija `P_13_7` (sprzedaż zwolniona) oraz zapisem adresu (przecinki po
+   miejscowości). Stąd decyzja o stopce z pozycji (pkt 6.4): uzupełnione są
+   dokładnie dwie faktury, z kwotą równą `P_13_7` z wariantu 4.
+3. Import obu wariantów tej samej faktury nie dubluje dokumentów — drugi
+   plik zastaje faktury z pozycjami i je pomija.
+4. Rozbiór adresów sprawdzony na wszystkich adresach z plików (pkt 6.4).
+5. Właściciel zaimportował pliki 3 i 4 do bazy firmy: 34 dokumenty,
+   19 nowych kontrahentów (pozostali byli już z JPK_V7).
+
+### 7.1. Zauważony problem: FakturaXL i faktury zakupu w JPK_FA
+
+FakturaXL eksportuje rejestr **zakupów** w strukturze JPK_FA, wstawiając
+dostawcę w pola nabywcy (`P_3A`, `P_3B`, `P_5B`), a firmę w pola sprzedawcy
+(`P_3C`, `P_3D`, `P_4B`). Z danych pliku nie da się tego odróżnić od
+sprzedaży (te same pola, ten sam NIP podmiotu w `P_4B`). Taki plik
+importuje się jako faktury sprzedaży z dostawcą jako nabywcą — błędnie.
+
+Zdaniem właściciela JPK_FA dotyczy wyłącznie faktur sprzedaży (wystawionych
+przez podatnika); faktur zakupu w tej strukturze nie przekazuje się urzędowi,
+także na żądanie. Schemat to potwierdza: `P_3C`/`P_4B` opisuje sprzedawcę,
+a nagłówek — podmiot, którego dotyczy plik.
+
+Decyzja właściciela (2026-11-30): **zostawiamy bez zmian** — import
+traktuje JPK_FA jako sprzedaż; nie dodajemy opcji „faktury zakupu”. Pliku
+zakupów z FakturaXL nie należy importować. Inny program nie wytworzył
+właścicielowi JPK_FA zakupów do porównania.
+
+Skutek w bazie deweloperskiej firmy: import pliku 4 (nr 5 w historii
+importów) założył 30 dokumentów jako faktury sprzedaży; dokumenty zostały
+w bazie, kontrahenci z tego importu są poprawni (to rzeczywiści dostawcy
+z ich adresami). Usunięcie tych dokumentów — w razie potrzeby, osobno.
