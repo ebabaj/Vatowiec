@@ -233,8 +233,11 @@ CompanyId (query companyId lub X-Company-Id są zabronione). 503 oznacza niedost
 lub niezgodną bazę/profil/schemat. 429 oznacza limit prób logowania.
 Odmowa nie zwraca connection stringa ani surowego wyjątku SQL.
 
-Sesja ma 30 minut bez automatycznego przedłużania. Authentication:SessionMinutes
-można ustawić lokalnie w zakresie 1–120. Sprawdzane są zarówno bilet cookie, jak
+Sesja wygasa po 30 minutach bezczynności; każde uwierzytelnione żądanie przesuwa
+termin, najpóźniej do 12 godzin od zalogowania (ADR-054). Authentication:SessionMinutes
+(bezczynność) można ustawić lokalnie w zakresie 1–120 minut, Authentication:SessionMaxHours
+(górna granica) w zakresie 1–24 godzin. Odpowiedź podaje aktualny termin w nagłówku
+X-Vatowiec-Session-Expires. Sprawdzane są zarówno bilet cookie, jak
 i centralny rekord sesji oraz SecurityStamp. Logout unieważnia sesję także przy
 próbie ponownego użycia skopiowanego cookie. Pięć błędnych haseł blokuje konto na
 pięć minut; endpoint logowania ma dodatkowo limit 20/minutę/IP.

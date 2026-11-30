@@ -26,7 +26,7 @@ public static class AuthenticationEndpoints
 
         group.MapPost("/login", async (LoginRequest request, HttpContext context, IAntiforgery csrf,
             UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-            SystemDbContext system, TimeProvider clock, IOptionsMonitor<CookieAuthenticationOptions> options, DummyPassword dummy,
+            SystemDbContext system, TimeProvider clock, SessionLifetime lifetime, DummyPassword dummy,
             ILoggerFactory loggers, IPasswordPolicyProvider policies) =>
         {
             if (!await ValidCsrf(context, csrf)) return Results.BadRequest(new { code = "csrf_invalid" });
@@ -48,7 +48,7 @@ public static class AuthenticationEndpoints
                 return Results.Json(new { code = "invalid_credentials" }, statusCode: 401);
             }
             var now = clock.GetUtcNow();
-            var session = new UserSession(user.Id, now, options.Get(IdentityConstants.ApplicationScheme).ExpireTimeSpan);
+            var session = new UserSession(user.Id, now, lifetime.Idle);
             system.UserSessions.Add(session);
             await system.SaveChangesAsync(context.RequestAborted);
             var principal = await signIn.CreateUserPrincipalAsync(user);
@@ -58,7 +58,8 @@ public static class AuthenticationEndpoints
                 IsPersistent = false,
                 AllowRefresh = false,
                 IssuedUtc = now,
-                ExpiresUtc = session.ExpiresAtUtc
+                // Cookie do górnej granicy; termin bezczynności pilnuje sesja w bazie (ADR-054).
+                ExpiresUtc = now + lifetime.Max
             });
             logger.LogInformation("Login succeeded: user {UserId}, session {SessionId}; correlation {CorrelationId}", user.Id, session.Id, context.TraceIdentifier);
             return Results.Ok(new

@@ -137,8 +137,9 @@ cookie w pamięci, więc użytkownicy i wybory firm nie zmieniają sobie sesji.
 - Jeśli pobranie listy firm po login się nie udało, użyj **Odśwież listę**.
 - Odmowa 403 usuwa dane firmy i wraca do wyboru. Nie ma domyślnej bazy ani
   automatycznej zmiany firmy po błędzie.
-- Sesja ma absolutny termin, domyślnie 30 minut. Po jego upływie także bezczynny
-  klient czyści dane. 401 z API również przenosi do logowania. Kolejne logowanie
+- Sesja wygasa po 30 minutach bezczynności, najpóźniej 12 godzin po zalogowaniu
+  (ADR-054); praca przesuwa termin pokazany na pasku stanu. Po jego upływie także
+  bezczynny klient czyści dane. 401 z API również przenosi do logowania. Kolejne logowanie
   wymaga jawnego działania użytkownika; nie ma ponowień w tle.
 - Przy odświeżaniu kartoteki stare rekordy są czyszczone przed pobraniem nowych,
   więc błąd nie pozostawia danych wyglądających na aktualne.

@@ -189,6 +189,28 @@ public sealed partial class DesktopTests
         Assert.True(api.Disposed);
     }
 
+    // ADR-054: praca przesuwa termin sesji podany przez serwer; bez pracy sesja wygasa.
+    [Fact]
+    public async Task ServerExtendedExpiry_KeepsSessionWhileWorking()
+    {
+        var clock = new Clock();
+        var api = new FakeApi { Expires = clock.Now.AddMinutes(30) };
+        using var model = new MainViewModel(_ => api, clock) { UserName = "operator" };
+        await model.Login("temporary");
+        clock.Now += TimeSpan.FromMinutes(25);
+        api.SessionExpiresAtUtc = clock.Now.AddMinutes(30);
+        model.SelectedCompany = model.Companies[0];
+        await model.OpenCompany();
+        clock.Now += TimeSpan.FromMinutes(25); // 50 min od zalogowania, 25 od ostatniej pracy
+        model.CheckExpiry();
+        Assert.False(model.IsLogin);
+        Assert.Contains($"Sesja do: {api.SessionExpiresAtUtc.Value.ToLocalTime():HH:mm}", model.StatusBarText);
+        clock.Now += TimeSpan.FromMinutes(6);
+        model.CheckExpiry();
+        Assert.True(model.IsLogin);
+        Assert.Contains("wygasła", model.Message);
+    }
+
     [Fact]
     public async Task SlowRequest_CanSwitchCompany_AndDiscardsObsoleteResult()
     {
@@ -307,6 +329,7 @@ public sealed partial class DesktopTests
         { KeyDeletes++; keyVersion++; keyConfigured = false; return DataPortConfiguration(companyId); }
         public string[] Permissions { get; set; } = ["ViewProfile", "ViewContractors"];
         public DateTimeOffset Expires { get; set; } = DateTimeOffset.UtcNow.AddMinutes(30);
+        public DateTimeOffset? SessionExpiresAtUtc { get; set; }
         public Exception? ContractorError { get; set; }
         public bool WrongCompany { get; set; }
         public bool CompanyListError { get; set; }

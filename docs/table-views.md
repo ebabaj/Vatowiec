@@ -26,7 +26,7 @@ w obrębie okna. Wspólny pasek zachowuje nawigację strzałkami i klawisze dost
 Podsekcje ustawień firmy (DataPort, waluty/NBP) i instalacji (rejestry, GUS,
 użytkownicy, bezpieczeństwo) pozostają dostępne. Zmiana modułu, firmy i zamknięcie
 chronią niezapisane szkice. Dolny pasek pokazuje aktualny login, firmę i lokalną
-godzinę absolutnego końca sesji; znika po wylogowaniu/wygaśnięciu.
+godzinę końca sesji (przesuwa się przy pracy, ADR-054); znika po wylogowaniu/wygaśnięciu.
 
 Kontrahenci wczytują się po otwarciu firmy i po powrocie do kartoteki. Domyślny
 status to Aktywni; pozostałe wybory to Nieaktywni i Wszyscy. Nie ma osobnego

@@ -7,6 +7,8 @@ namespace Vatowiec.Desktop.Services;
 
 public interface IVatowiecApiClient : IDisposable
 {
+    // ADR-054: termin sesji z ostatniej odpowiedzi serwera (przesuwa się przy pracy).
+    DateTimeOffset? SessionExpiresAtUtc => null;
     Task<TableViewResponse> TableView(Guid companyId, string tableId) => Task.FromResult(TableCatalog.Factory(tableId, []));
     Task<TableViewResponse> SaveTableView(Guid companyId, string tableId, TableViewRequest value, bool installation) => throw new NotSupportedException();
     Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct) =>
@@ -193,7 +195,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/auth/login");
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         request.Content = JsonContent.Create(new { userName, password });
-        return await Send<SessionResponse>(request, login: true);
+        SessionExpiresAtUtc = null;
+        var session = await Send<SessionResponse>(request, login: true);
+        SessionExpiresAtUtc = session.ExpiresAtUtc;
+        return session;
     }
 
     public Task<CompanyResponse[]> Companies() => Get<CompanyResponse[]>("api/v1/companies");
@@ -440,8 +445,14 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         }
     }
 
-    private static async Task EnsureSuccess(HttpResponseMessage response, bool login, Uri? uri)
+    public DateTimeOffset? SessionExpiresAtUtc { get; private set; }
+
+    private async Task EnsureSuccess(HttpResponseMessage response, bool login, Uri? uri)
     {
+        if (response.Headers.TryGetValues("X-Vatowiec-Session-Expires", out var values) &&
+            DateTimeOffset.TryParse(values.FirstOrDefault(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var expires))
+            SessionExpiresAtUtc = expires;
         if (response.IsSuccessStatusCode) return;
         ApiError? error = null;
         try { error = await response.Content.ReadFromJsonAsync<ApiError>(); }

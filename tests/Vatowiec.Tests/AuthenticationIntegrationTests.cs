@@ -352,6 +352,30 @@ public sealed partial class AuthenticationIntegrationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await op.GetAsync("/api/v1/companies")).StatusCode);
     }
 
+    // ADR-054: praca przesuwa termin bezczynności (30 min), najdalej do 12 godzin od zalogowania.
+    [SqlServerFact]
+    public async Task SessionActivity_ExtendsIdleExpiryUpToMaximum()
+    {
+        using var op = await Login("operator.test");
+        var loggedIn = clock.GetUtcNow();
+        clock.Advance(TimeSpan.FromMinutes(20));
+        using (var response = await op.GetAsync("/api/v1/companies"))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var header = Assert.Single(response.Headers.GetValues(ApiSecurity.SessionExpiresHeader));
+            Assert.Equal(clock.GetUtcNow().AddMinutes(30), DateTimeOffset.Parse(header, System.Globalization.CultureInfo.InvariantCulture));
+        }
+        clock.Advance(TimeSpan.FromMinutes(25)); // 45 min od zalogowania
+        Assert.Equal(HttpStatusCode.OK, (await op.GetAsync("/api/v1/companies")).StatusCode);
+        while (clock.GetUtcNow() + TimeSpan.FromMinutes(25) < loggedIn + TimeSpan.FromHours(12))
+        {
+            clock.Advance(TimeSpan.FromMinutes(25));
+            Assert.Equal(HttpStatusCode.OK, (await op.GetAsync("/api/v1/companies")).StatusCode);
+        }
+        clock.Advance(TimeSpan.FromMinutes(25)); // poza górną granicą mimo pracy
+        Assert.Equal(HttpStatusCode.Unauthorized, (await op.GetAsync("/api/v1/companies")).StatusCode);
+    }
+
     [SqlServerFact]
     public async Task Logout_RevokesReplayedCookieAndKeepsOtherUserSession()
     {

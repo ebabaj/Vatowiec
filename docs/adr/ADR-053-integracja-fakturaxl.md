@@ -1,6 +1,7 @@
 # ADR-053: integracja z API programu FakturaXL
 
-Data: 2026-11-30. **Status: PROPOZYCJA — do oceny właściciela.**
+Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela i wdrożony 2026-11-30**
+(baza, API, ekrany; pkt 6).
 
 Powiązane:
 
@@ -256,3 +257,6 @@ Migracja firm `FakturaXlIntegration`:
 - Pobieranie i dodawanie do kosztów wymagają `EditDocuments`; samo otwarcie
   ekranu — `ViewDocuments`.
 - Testy modelu widoku na atrapie API (`FakturaXlDesktopTests`).
+- Pierwsza próba na koncie właściciela (2026-11-30): pobrane miesiące 2026-02,
+  2026-03 i 2026-04 bez błędów, 2026-03 zapisany. Wylogowanie w trakcie próby
+  wynikało ze sztywnego terminu sesji — zmienione w ADR-054.

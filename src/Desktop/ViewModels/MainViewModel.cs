@@ -235,6 +235,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     // Nie usuwamy sesji podczas aktywnego żądania. Run ponownie sprawdzi termin po odpowiedzi.
     public void CheckExpiry()
     {
+        // ADR-054: praca przesuwa termin sesji; przejmujemy go z ostatniej odpowiedzi serwera.
+        if (session is not null && api?.SessionExpiresAtUtc is { } serverExpiry && serverExpiry != session.ExpiresAtUtc)
+        {
+            session = session with { ExpiresAtUtc = serverExpiry };
+            Changed(nameof(SessionExpiry)); Changed(nameof(StatusBarText));
+        }
         if (!busy && session is not null && clock.GetUtcNow() >= session.ExpiresAtUtc)
         {
             ResetSession();

@@ -18,8 +18,13 @@ public static class ApiSecurity
     public const string SessionClaim = "vatowiec:session";
     public const string CsrfHeader = "X-CSRF-TOKEN";
 
+    // ADR-054: odpowiedź każdego uwierzytelnionego żądania podaje aktualny termin sesji.
+    public const string SessionExpiresHeader = "X-Vatowiec-Session-Expires";
+
     public static void AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
     {
+        var lifetime = SessionLifetime.From(configuration);
+        services.AddSingleton(lifetime);
         services.AddVatowiecIdentity();
         services.AddSingleton<CompanySchemaVerificationCache>();
         services.AddScoped<CompanyDatabaseResolver>();
@@ -35,7 +40,8 @@ public static class ApiSecurity
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.Path = "/";
             options.SlidingExpiration = false;
-            options.ExpireTimeSpan = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Authentication:SessionMinutes", 30), 1, 120));
+            // Cookie żyje najwyżej do górnej granicy sesji; bezczynność sprawdza sesja w bazie (ADR-054).
+            options.ExpireTimeSpan = lifetime.Max;
             options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
             options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
             options.Events.OnValidatePrincipal = ValidateSession;
@@ -85,17 +91,49 @@ public static class ApiSecurity
                 return;
             }
             var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
-            var valid = await services.GetRequiredService<SystemDbContext>().UserSessions.AsNoTracking().AnyAsync(
-                x => x.Id == sessionId && x.UserId == user.Id && x.RevokedAtUtc == null && x.ExpiresAtUtc > now,
-                context.HttpContext.RequestAborted);
-            if (!valid) context.RejectPrincipal();
-            else if (user.MustChangePassword || (await services.GetRequiredService<IPasswordPolicyProvider>().Read(context.HttpContext.RequestAborted))
+            var system = services.GetRequiredService<SystemDbContext>();
+            var ct = context.HttpContext.RequestAborted;
+            var session = await system.UserSessions.AsNoTracking()
+                .Where(x => x.Id == sessionId && x.UserId == user.Id && x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
+                .Select(x => new { x.CreatedAtUtc, x.ExpiresAtUtc }).SingleOrDefaultAsync(ct);
+            if (session is null) { context.RejectPrincipal(); return; }
+            // ADR-054: praca przesuwa termin bezczynności, najdalej do górnej granicy od zalogowania.
+            // Zapis najwyżej raz na minutę na sesję, bez skracania terminu.
+            var expiry = session.ExpiresAtUtc;
+            var extended = services.GetRequiredService<SessionLifetime>().Extend(session.CreatedAtUtc, now);
+            if (extended - expiry >= SessionLifetime.WriteStep &&
+                await system.UserSessions.Where(x => x.Id == sessionId && x.RevokedAtUtc == null && x.ExpiresAtUtc < extended)
+                    .ExecuteUpdateAsync(update => update.SetProperty(x => x.ExpiresAtUtc, extended), ct) == 1)
+                expiry = extended;
+            context.HttpContext.Response.Headers[SessionExpiresHeader] = expiry.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            if (user.MustChangePassword || (await services.GetRequiredService<IPasswordPolicyProvider>().Read(ct))
                 .IsExpired(user.PasswordChangedAtUtc, now)) context.HttpContext.Items["Vatowiec:MustChangePassword"] = true;
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException)
         {
             context.RejectPrincipal(); // Brak katalogu lub weryfikacji nie daje sesji ani domyślnej firmy.
         }
+    }
+}
+
+// ADR-054: sesja wygasa po bezczynności (Authentication:SessionMinutes, 1–120, domyślnie 30)
+// i najpóźniej po górnej granicy od zalogowania (Authentication:SessionMaxHours, 1–24, domyślnie 12).
+public sealed record SessionLifetime(TimeSpan Idle, TimeSpan Max)
+{
+    public static readonly TimeSpan WriteStep = TimeSpan.FromMinutes(1);
+
+    public static SessionLifetime From(IConfiguration configuration)
+    {
+        var max = TimeSpan.FromHours(Math.Clamp(configuration.GetValue("Authentication:SessionMaxHours", 12), 1, 24));
+        var idle = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Authentication:SessionMinutes", 30), 1, 120));
+        return new(idle < max ? idle : max, max);
+    }
+
+    public DateTimeOffset Extend(DateTimeOffset createdAtUtc, DateTimeOffset now)
+    {
+        var idle = now + Idle;
+        var end = createdAtUtc + Max;
+        return idle < end ? idle : end;
     }
 }
 

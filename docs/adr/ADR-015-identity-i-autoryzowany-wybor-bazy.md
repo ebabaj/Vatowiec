@@ -36,9 +36,12 @@ opis aktorów nadal należą do baz firmowych, bez FK do centralnego użytkownik
 API używa chronionego przez ASP.NET Core Data Protection ciasteczka aplikacji
 Identity: __Host-Vatowiec.Session, Secure, HttpOnly, SameSite=Strict, Path=/,
 bez Domain. Cookie zawiera identyfikator centralnej sesji, nigdy połączenie SQL.
-Nie jest utrwalane w przeglądarce jako remember-me. Sesja ma domyślnie absolutne
-30 minut, bez przesuwania terminu; konfiguracja Authentication:SessionMinutes
-jest ograniczona do 1–120 minut. TimeProvider umożliwia testowanie bez czekania.
+Nie jest utrwalane w przeglądarce jako remember-me. ~~Sesja ma domyślnie absolutne
+30 minut, bez przesuwania terminu~~ — **zmienione przez ADR-054 (2026-11-30):**
+sesja wygasa po 30 minutach bezczynności (każde żądanie przesuwa termin), najpóźniej
+12 godzin po zalogowaniu. Authentication:SessionMinutes (bezczynność) jest
+ograniczona do 1–120 minut, Authentication:SessionMaxHours do 1–24 godzin.
+TimeProvider umożliwia testowanie bez czekania.
 
 Przy każdym uwierzytelnionym żądaniu serwer sprawdza konto, SecurityStamp,
 blokadę użytkownika i ważność centralnej sesji. Brak katalogu nie daje ważnej

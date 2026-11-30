@@ -44,7 +44,8 @@ a API niezależnie kontroluje uprawnienie przy każdym żądaniu.
 Operacje interfejsu są serializowane przez stan zajętości. Użytkownik nie może
 zmienić firmy w trakcie pobierania danych. Po zakończeniu żądania ponownie
 sprawdzamy termin sesji, aby opóźniona odpowiedź nie przywróciła wygasłych danych.
-Timer interfejsu sprawdza absolutną datę sesji również podczas bezczynności.
+Timer interfejsu sprawdza datę końca sesji również podczas bezczynności (od ADR-054
+termin przesuwa się przy pracy; klient przejmuje go z odpowiedzi serwera).
 401 usuwa całą sesję i dane; 403 usuwa kontekst firmy i wraca do wyboru;
 503 i problemy sieci/certyfikatu mają polski komunikat oraz możliwość ponowienia.
 Serwer sprawdza unieważnienie sesji przy następnym żądaniu; klient nie odpytuje
