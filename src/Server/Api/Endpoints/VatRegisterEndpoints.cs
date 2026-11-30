@@ -114,15 +114,16 @@ public static class VatRegisterEndpoints
                 {
                     var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct);
                     if (invoicePlan is null) return Rejected(invoiceErrors);
+                    // ADR-055: znacznik importu w historii zmian (odróżnia import od ręcznej poprawki).
                     import = await new JpkFaImporter(db).Execute(invoicePlan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
-                        http.TraceIdentifier, clock.GetUtcNow(), ct);
+                        $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct);
                 }
                 else
                 {
                     var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed!.File!, bytes!, ct);
                     if (plan is null) return Rejected(errors);
                     import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
-                        http.TraceIdentifier, clock.GetUtcNow(), ct);
+                        $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct);
                 }
                 var item = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
                 db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));

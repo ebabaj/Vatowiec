@@ -145,6 +145,33 @@ public sealed class KsefTests
         Assert.True(KsefClient.Failure(HttpStatusCode.ServiceUnavailable, "").Retryable);
     }
 
+    [Fact]
+    public void Fa3_ReadsPartiesLinesFooterPaymentAndCorrection()
+    {
+        var fa = KsefFa.Parse(KsefApiSqlTests.Fa("1111111111", "Dostawca fikcyjny", CompanyNip, "Firma fikcyjna", "KOR 1/2099", "2099-01-06", "KOR", "5260001246-20990107-0123456789AB-03"));
+        Assert.Equal(("KOR", "KOR 1/2099", new DateOnly(2099, 1, 6), "Warszawa", "PLN", 123m), (fa.Kind, fa.Number, fa.IssueDate!.Value, fa.IssuePlace, fa.Currency, fa.Total!.Value));
+        Assert.Equal(("Dostawca fikcyjny", "1111111111", 0, "ul. Testowa 1", "00-001", "Warszawa", "PL"),
+            (fa.Seller.Name, fa.Seller.TaxId, fa.Seller.IdKind, fa.Seller.Street, fa.Seller.PostalCode, fa.Seller.City, fa.Seller.Country));
+        Assert.Equal((CompanyNip, "00-002", "Kraków"), (fa.Buyer.TaxId, fa.Buyer.PostalCode, fa.Buyer.City));
+        var line = Assert.Single(fa.Lines);
+        Assert.Equal((1, "Usługa testowa", "szt.", 2m, 50m, 100m, "23", "GTU_12"), (line.Index, line.Name, line.Unit, line.Quantity!.Value, line.UnitNet!.Value, line.Net!.Value, line.Rate, line.Gtu));
+        Assert.Equal((100m, 23m, 123m), (fa.Amounts["P_13_1"], fa.Amounts["P_14_1"], fa.Amounts["P_15"]));
+        Assert.Contains("P_18A", fa.Annotations);
+        Assert.DoesNotContain("P_16", fa.Annotations); // 2 = nie
+        Assert.Equal((new DateOnly(2099, 1, 20), "6", false, "73111111111111111111111111"), (fa.DueDate!.Value, fa.PaymentForm, fa.Paid, fa.BankAccount));
+        Assert.Equal(("FV 0/2099", "5260001246-20990107-0123456789AB-03", "Rabat"), (fa.CorrectedNumber, fa.CorrectedKsefNumber, fa.CorrectionReason));
+        Assert.Equal(("Zamówienie", "ZAM/7"), Assert.Single(fa.Descriptions));
+        Assert.Equal("Kapitał zakładowy fikcyjny", fa.Footer);
+        Assert.Equal(("FKZ", "FS", "FUZ"), (KsefFa.KindSymbol("KOR", true), KsefFa.KindSymbol("VAT", false), KsefFa.KindSymbol("UPR", true)));
+    }
+
+    [Fact]
+    public void Fa3_RejectsDtdAndOtherDocuments()
+    {
+        Assert.Throws<System.Xml.XmlException>(() => KsefFa.Parse("<!DOCTYPE x [<!ENTITY a 'b'>]><Faktura/>"u8.ToArray()));
+        Assert.Throws<System.Xml.XmlException>(() => KsefFa.Parse("<Inny/>"u8.ToArray()));
+    }
+
     internal static KsefMetadata Metadata(string number, string invoiceNumber) => new(number, invoiceNumber, "2099-01-05",
         new DateTimeOffset(2099, 1, 6, 9, 0, 0, TimeSpan.Zero), new DateTimeOffset(2099, 1, 6, 10, 0, 0, TimeSpan.Zero),
         new DateTimeOffset(2099, 1, 6, 10, 5, 0, TimeSpan.Zero), new(CompanyNip, "Sprzedawca fikcyjny"),

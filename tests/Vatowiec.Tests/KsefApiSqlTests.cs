@@ -1,0 +1,233 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Identity;
+using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-055: API skrzynki KSeF — ustawienia z tokenem zaszyfrowanym kluczem usługi, „Pobierz teraz”, lista miesiąca,
+// podgląd i dodanie do dokumentów (nowy / zastąpienie dokumentu z FakturaXL / dokument poprawiony ręcznie zostaje).
+// Faktury FA(3) fikcyjne; transakcja wycofywana na bazie developerskiej.
+[Collection("LocalSql")]
+[Trait("Category", "SqlIntegration")]
+public sealed class KsefApiSqlTests
+{
+    private static readonly Guid A = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private const string SupplierNip = "1111111111", BuyerNip = "2222222222";
+    private const string K1 = "5260001246-20990105-0123456789AB-01", K2 = "1111111111-20990106-0123456789AB-02", K3 = "5260001246-20990107-0123456789AB-03";
+
+    private sealed class Contexts(PreservedSystemTransaction a) : ICompanyDatabaseContextFactory
+    {
+        public CompanyDbContext Create(string connectionString, Guid companyId) =>
+            new(new DbContextOptionsBuilder<CompanyDbContext>(a.CompanyOptions).Options, new CompanyContext(companyId));
+    }
+
+    // Faktura FA(3) w kształcie wzoru MF (dane fikcyjne).
+    internal static byte[] Fa(string sellerNip, string sellerName, string buyerNip, string buyerName, string number, string issued,
+        string kind = "VAT", string? corrected = null) => Encoding.UTF8.GetBytes($"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+          <Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza><WariantFormularza>3</WariantFormularza>
+            <DataWytworzeniaFa>{issued}T10:00:00Z</DataWytworzeniaFa></Naglowek>
+          <Podmiot1><DaneIdentyfikacyjne><NIP>{sellerNip}</NIP><Nazwa>{sellerName}</Nazwa></DaneIdentyfikacyjne>
+            <Adres><KodKraju>PL</KodKraju><AdresL1>ul. Testowa 1</AdresL1><AdresL2>00-001 Warszawa</AdresL2></Adres></Podmiot1>
+          <Podmiot2><DaneIdentyfikacyjne><NIP>{buyerNip}</NIP><Nazwa>{buyerName}</Nazwa></DaneIdentyfikacyjne>
+            <Adres><KodKraju>PL</KodKraju><AdresL1>ul. Polna 2</AdresL1><AdresL2>00-002 Kraków</AdresL2></Adres><JST>2</JST><GV>2</GV></Podmiot2>
+          <Fa><KodWaluty>PLN</KodWaluty><P_1>{issued}</P_1><P_1M>Warszawa</P_1M><P_2>{number}</P_2><P_6>{issued}</P_6>
+            <P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>
+            <Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>1</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie>
+              <NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+            <RodzajFaktury>{kind}</RodzajFaktury>{(corrected is null ? "" : $"<PrzyczynaKorekty>Rabat</PrzyczynaKorekty><DaneFaKorygowanej><DataWystFaKorygowanej>2099-01-02</DataWystFaKorygowanej><NrFaKorygowanej>FV 0/2099</NrFaKorygowanej><NrKSeF>1</NrKSeF><NrKSeFFaKorygowanej>{corrected}</NrKSeFFaKorygowanej></DaneFaKorygowanej>")}
+            <DodatkowyOpis><Klucz>Zamówienie</Klucz><Wartosc>ZAM/7</Wartosc></DodatkowyOpis>
+            <FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Usługa testowa</P_7><P_8A>szt.</P_8A><P_8B>2</P_8B><P_9A>50.00</P_9A><P_11>100.00</P_11><P_12>23</P_12><GTU>GTU_12</GTU></FaWiersz>
+            <Platnosc><TerminPlatnosci><Termin>2099-01-20</Termin></TerminPlatnosci><FormaPlatnosci>6</FormaPlatnosci>
+              <RachunekBankowy><NrRB>73111111111111111111111111</NrRB></RachunekBankowy></Platnosc></Fa>
+          <Stopka><Informacje><StopkaFaktury>Kapitał zakładowy fikcyjny</StopkaFaktury></Informacje></Stopka>
+        </Faktura>
+        """);
+
+    [PreservedVatSqlFact]
+    public async Task Settings_Download_InboxAndAddToDocuments_AllRolledBack()
+    {
+        var keys = Path.Combine(Path.GetTempPath(), "VatowiecKsefKeyTest", Guid.NewGuid().ToString("N"));
+        await using var central = await PreservedSystemTransaction.Open();
+        await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
+        var factory = new Contexts(first);
+        using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development"); builder.ConfigureLogging(log => log.ClearProviders());
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<SystemDbContext>(); services.AddScoped(_ => central.Context());
+                services.RemoveAll<ICompanyDatabaseContextFactory>(); services.AddSingleton<ICompanyDatabaseContextFactory>(factory);
+                services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddScoped(_ => ProductionRegistryTests.Settings("Mock"));
+            });
+        });
+        try
+        {
+            using var scope = app.Services.CreateScope(); var system = scope.ServiceProvider.GetRequiredService<SystemDbContext>();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var password = "Fixture!a1-" + Guid.NewGuid().ToString("N");
+            var owner = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-ksef-owner-" + Guid.NewGuid().ToString("N") };
+            Assert.True((await users.CreateAsync(owner, password)).Succeeded);
+            system.CompanyAccesses.Add(new(owner.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments |
+                CompanyPermission.ViewContractors | CompanyPermission.EditContractors | CompanyPermission.ManageCompanyIntegrations));
+            // Klucz usługi Operations (jak po jej uruchomieniu).
+            var store = KsefTests.Store(keys);
+            await system.ServiceKeys.Where(x => x.Purpose == ServiceKey.KsefToken).ExecuteDeleteAsync();
+            system.ServiceKeys.Add(new ServiceKey { PublicKey = store.PublicKey, KeyId = KsefTokenSeal.KeyId(store.PublicKey), CreatedAtUtc = DateTimeOffset.UtcNow });
+            await system.SaveChangesAsync();
+
+            using var db = factory.Create("", A);
+            var own = await db.Contractors.SingleAsync(x => x.Id == Contractor.OwnCompanyId);
+            if (await db.CompanyProfiles.Select(x => x.Nip).SingleOrDefaultAsync() is null && own.TaxId is null)
+            { own.SetIdentifiers(KsefTests.CompanyNip, own.VatEuId, own.KsefIdWew); await db.SaveChangesAsync(); }
+            await db.KsefConfigurations.ExecuteDeleteAsync();
+
+            using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+            await GusConfigurationSqlTests.Login(client, owner.UserName!, password);
+            var root = $"/api/v1/companies/{A}";
+
+            // Ustawienia i token.
+            var status = (await client.GetFromJsonAsync<KsefSettingsResponse>(root + "/integrations/ksef", Web))!;
+            Assert.Equal((false, true, 60, KsefEnvironments.Production), (status.TokenConfigured, status.ServiceReady, status.IntervalMinutes, status.Environment));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(root + "/ksef/downloads", null)).StatusCode); // brak tokenu
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(root + "/integrations/ksef",
+                new SaveKsefSettingsRequest(KsefEnvironments.Test, "x", 5, true, null, status.RowVersion))).StatusCode); // za często
+            using var saved = await client.PutAsJsonAsync(root + "/integrations/ksef",
+                new SaveKsefSettingsRequest(KsefEnvironments.Test, " token-fikcyjny ", 60, true, new DateOnly(2026, 3, 1), status.RowVersion));
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            status = (await saved.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!;
+            Assert.True(status.TokenConfigured);
+            Assert.DoesNotContain("token-fikcyjny", await saved.Content.ReadAsStringAsync());
+            var config = await db.KsefConfigurations.AsNoTracking().SingleAsync();
+            Assert.Equal("token-fikcyjny", store.Unseal(config.ProtectedToken!));
+            Assert.NotNull((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(root + "/integrations/ksef",
+                new SaveKsefSettingsRequest(KsefEnvironments.Test, null, 60, true, null, "AAAAAAAAAAA="))).StatusCode);
+
+            // „Pobierz teraz”: jedno zlecenie naraz.
+            using var requested = await client.PostAsync(root + "/ksef/downloads", null);
+            Assert.Equal(HttpStatusCode.Created, requested.StatusCode);
+            var download = (await requested.Content.ReadFromJsonAsync<KsefDownloadItem>(Web))!;
+            Assert.Equal((KsefDownloadTriggers.Manual, KsefDownloadStatus.Requested), (download.Trigger, download.Status));
+            using var again = await client.PostAsync(root + "/ksef/downloads", null);
+            Assert.Equal((HttpStatusCode.OK, download.Id), (again.StatusCode, (await again.Content.ReadFromJsonAsync<KsefDownloadItem>(Web))!.Id));
+
+            // Skrzynka (jak po pobraniu przez usługę Operations): sprzedaż nowa, koszt z FakturaXL, sprzedaż poprawiona ręcznie.
+            var kinds = await db.DocumentKinds.ToDictionaryAsync(x => x.Symbol, x => x.Id);
+            var supplier = new Contractor("KSEFTEST-DOSTAWCA", "Dostawca fikcyjny", "PL", SupplierNip, null);
+            db.Contractors.Add(supplier); await db.SaveChangesAsync();
+            var fromFxl = new Document { DocumentKindId = kinds["FZ"], AuthorContractorId = supplier.Id, Number = "FZ 5/2099", KsefNumber = K2, Notes = "z FakturaXL" };
+            var edited = new Document { DocumentKindId = kinds["FS"], AuthorContractorId = Contractor.OwnCompanyId, Number = "FV 3/2099", KsefNumber = K3 };
+            db.Documents.AddRange(fromFxl, edited); await db.SaveChangesAsync();
+            db.DocumentChanges.Add(new DocumentChange("Document", fromFxl.Id, owner.Id, Guid.NewGuid(), "fxl", DateTimeOffset.UtcNow.AddHours(-2), "fakturaxl-test", null, "{}"));
+            await db.SaveChangesAsync();
+            var current = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{edited.Id}", Web))!;
+            using (var put = await client.PutAsJsonAsync($"{root}/documents/{edited.Id}",
+                new DocumentWriteRequest(current.Data with { Header = current.Data.Header with { Notes = "poprawka ręczna" } }, current.RowVersion)))
+                Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            var box = new KsefDownload { Status = KsefDownloadStatus.Done, RequestedAtUtc = DateTimeOffset.UtcNow };
+            db.KsefDownloads.Add(box); await db.SaveChangesAsync();
+            KsefInvoice Inbox(string number, string role, byte[] content, string invoice, DateOnly issued, DateTimeOffset acquired) => new()
+            {
+                KsefNumber = number,
+                Role = role,
+                Content = content,
+                InvoiceNumber = invoice,
+                InvoiceType = "Vat",
+                FormCode = "FA (3)",
+                IssueDate = issued,
+                AcquisitionAtUtc = acquired,
+                SellerNip = role == KsefRoles.Seller ? KsefTests.CompanyNip : SupplierNip,
+                GrossAmount = 123m,
+                Currency = "PLN",
+                DownloadId = box.Id
+            };
+            var sale = Inbox(K1, KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny", "FV 1/2099", "2099-01-05"),
+                "FV 1/2099", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero));
+            var cost = Inbox(K2, KsefRoles.Buyer, Fa(SupplierNip, "Dostawca fikcyjny", KsefTests.CompanyNip, "Firma fikcyjna", "FZ 5/2099", "2099-01-06", "KOR", K3),
+                "FZ 5/2099", new(2099, 1, 6), new(2099, 1, 31, 23, 30, 0, TimeSpan.Zero)); // 1 lutego w Polsce
+            var manual = Inbox(K3, KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny", "FV 3/2099", "2099-01-07"),
+                "FV 3/2099", new(2099, 1, 7), new(2099, 1, 7, 9, 0, 0, TimeSpan.Zero));
+            db.KsefInvoices.AddRange(sale, cost, manual); await db.SaveChangesAsync();
+
+            var sales = (await client.GetFromJsonAsync<KsefInvoiceItem[]>($"{root}/ksef/invoices?period=209901&role=Seller", Web))!;
+            Assert.Equal([K1, K3], sales.Select(x => x.KsefNumber));
+            Assert.Empty((await client.GetFromJsonAsync<KsefInvoiceItem[]>($"{root}/ksef/invoices?period=209901&role=Buyer", Web))!);
+            Assert.Equal(K2, Assert.Single((await client.GetFromJsonAsync<KsefInvoiceItem[]>($"{root}/ksef/invoices?period=209902&role=Buyer", Web))!).KsefNumber);
+            Assert.StartsWith("<?xml", Encoding.UTF8.GetString(await client.GetByteArrayAsync($"{root}/ksef/invoices/{sale.Id}/xml")));
+
+            var request = new KsefDocumentsRequest([sale.Id, cost.Id, manual.Id]);
+            using var previewResponse = await client.PostAsJsonAsync(root + "/ksef/documents/preview", request);
+            var preview = (await previewResponse.Content.ReadFromJsonAsync<KsefDocumentsPreview>(Web))!;
+            Assert.Equal(("New", "Replace", "Edited"), (preview.Rows.Single(x => x.InvoiceId == sale.Id).Action,
+                preview.Rows.Single(x => x.InvoiceId == cost.Id).Action, preview.Rows.Single(x => x.InvoiceId == manual.Id).Action));
+            Assert.Equal((1, 2), (preview.NewContractors, preview.Addresses)); // nabywca nowy; adres nabywcy i dostawcy
+
+            using var addResponse = await client.PostAsJsonAsync(root + "/ksef/documents", request);
+            Assert.Equal(HttpStatusCode.OK, addResponse.StatusCode);
+            var result = (await addResponse.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
+            Assert.Equal((1, 1), (result.Created, result.Replaced));
+
+            var symbols = kinds.ToDictionary(x => x.Value, x => x.Key);
+            var saleDoc = await db.Documents.AsNoTracking().SingleAsync(x => x.KsefNumber == K1);
+            Assert.Equal(("FS", "FV 1/2099", 123m, (DateOnly?)null), (symbols[saleDoc.DocumentKindId], saleDoc.Number, saleDoc.TotalAmount!.Value, saleDoc.ReceivedDate));
+            Assert.Equal(saleDoc.Id, (await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).DocumentId);
+            var line = await db.DocumentLines.AsNoTracking().SingleAsync(x => x.DocumentId == saleDoc.Id);
+            Assert.Equal(("Usługa testowa", 2m, 100m), (line.Name, line.Quantity!.Value, line.NetAmount!.Value));
+            Assert.Equal("23", await db.VatRates.Where(x => x.Id == line.VatRateId).Select(x => x.Code).SingleAsync());
+            Assert.NotNull(line.GtuCodeId);
+            var summary = await db.DocumentVatSummaries.AsNoTracking().SingleAsync(x => x.DocumentId == saleDoc.Id);
+            Assert.Equal((100m, 23m, "KR"), (summary.NetAmount!.Value, summary.VatAmount!.Value,
+                await db.VatCategories.Where(x => x.Id == summary.VatCategoryId).Select(x => x.Code).SingleAsync()));
+            Assert.Equal("TRANSFER", (await db.DocumentPayments.AsNoTracking().SingleAsync(x => x.DocumentId == saleDoc.Id)).PaymentMethodCode);
+            var buyer = await db.Contractors.AsNoTracking().SingleAsync(x => x.TaxId == BuyerNip && x.CountryCode == "PL");
+            Assert.Equal(new[] { (1, Contractor.OwnCompanyId), (2, buyer.Id) },
+                (await db.DocumentParties.AsNoTracking().Where(x => x.DocumentId == saleDoc.Id).OrderBy(x => x.PartyRoleId).ToListAsync()).Select(x => (x.PartyRoleId, x.ContractorId)));
+            Assert.True(await db.DocumentDescriptions.AnyAsync(x => x.DocumentId == saleDoc.Id && x.Key == "Zamówienie" && x.Value == "ZAM/7"));
+
+            // Koszt z FakturaXL zastąpiony treścią z KSeF (korekta, data otrzymania w czasie polskim).
+            var costDoc = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromFxl.Id);
+            Assert.Equal(("FKZ", new DateOnly(2099, 2, 1), (string?)null), (symbols[costDoc.DocumentKindId], costDoc.ReceivedDate!.Value, costDoc.Notes));
+            var relation = await db.DocumentRelations.AsNoTracking().SingleAsync(x => x.DocumentId == costDoc.Id);
+            Assert.Equal((K3, edited.Id, "Rabat"), (relation.RelatedKsefNumber, relation.RelatedDocumentId!.Value, relation.CorrectionReason));
+            Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == costDoc.Id && x.CorrelationId.StartsWith("ksef-") && x.BeforeJson != null));
+
+            // Dokument poprawiony ręcznie zostaje; faktura czeka w skrzynce bez powiązania.
+            Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == edited.Id)).Notes);
+            Assert.Null((await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == manual.Id)).DocumentId);
+
+            // Usunięcie dokumentu zostawia fakturę w skrzynce.
+            var saleResponse = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{saleDoc.Id}", Web))!;
+            using (var deleted = await client.DeleteAsync($"{root}/documents/{saleDoc.Id}?rowVersion={Uri.EscapeDataString(saleResponse.RowVersion!)}"))
+                Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Null((await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).DocumentId);
+
+            // Usunięcie tokenu wyłącza harmonogram.
+            status = (await client.GetFromJsonAsync<KsefSettingsResponse>(root + "/integrations/ksef", Web))!;
+            using var removed = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, root + "/integrations/ksef/token")
+            { Content = JsonContent.Create(new DeleteKsefTokenRequest(status.RowVersion, true)) });
+            Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+            Assert.False((await removed.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!.TokenConfigured);
+            Assert.Null((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
+        }
+        finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
+    }
+}

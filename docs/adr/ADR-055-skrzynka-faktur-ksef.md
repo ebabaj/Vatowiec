@@ -234,3 +234,41 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
   potem pobranie klientem Vatowca) został zablokowany przez zabezpieczenia
   środowiska agenta (uruchomienie pobranego kodu wysyłającego dane do usługi
   zewnętrznej). Do decyzji właściciela.
+
+### 8.3. API (2026-11-30)
+
+- `GET/PUT /integrations/ksef` — ustawienia (środowisko, token, co ile minut
+  15–1440, włączone, „pobieraj od”); odpowiedź podaje tylko „token zapisany”,
+  ostatnie pobranie, punkty kontrolne i gotowość usługi (klucz w
+  `ops.ServiceKeys`). Zmiana środowiska albo daty „pobieraj od” zeruje punkty
+  kontrolne (faktury już będące w skrzynce nie wejdą drugi raz). Zapis ustawia
+  termin w `ops.KsefSchedules` (włączone — od razu, wyłączone — brak).
+  `DELETE /integrations/ksef/token` — z potwierdzeniem. Prawa: ustawienia —
+  `ManageCompanyIntegrations`; CSRF i wersja wiersza.
+- `GET/POST /ksef/downloads` — historia pobrań i „Pobierz teraz” (jedno
+  zlecenie naraz; usługa Operations wykonuje je w kilka sekund).
+- `GET /ksef/invoices?period=RRRRMM&role=Seller|Buyer` — skrzynka miesiąca
+  (sprzedaż wg daty wystawienia, koszty wg daty nadania numeru KSeF w czasie
+  polskim); `GET /ksef/invoices/{id}/xml` — oryginał.
+- `POST /ksef/documents/preview` i `POST /ksef/documents` — „Dodaj do
+  dokumentów” (`KsefDocumentImporter`):
+  - odczyt FA(3) (`KsefFa`, elementy według oficjalnego XSD MF
+    `crd.gov.pl/wzor/2025/06/25/13775/schemat.xsd`, bez DTD);
+  - rodzaj dokumentu z `RodzajFaktury` (VAT/KOR/ZAL/ROZ/UPR/KOR_ZAL/KOR_ROZ →
+    FS/FKS/FZS/FRS/FUS/FKZS/FKRS i odpowiedniki zakupu);
+  - stawki pozycji i stopka VAT według słownika przypisań pól FA(3)
+    (`ref.VatFaMappings`: P_12 → kategoria i stawka; P_13_x/P_14_x/P_14_xW);
+  - strony, kontrahent (zakładany jak przy JPK/FakturaXL, adres z datą
+    „obowiązuje od”), korekta (relacja COR z numerem KSeF korygowanej),
+    termin i forma płatności (`FaPaymentForm`), dodatkowy opis, stopka,
+    adnotacje P_16/P_17/P_18A/P_23; data otrzymania kosztu = data nadania
+    numeru KSeF w czasie polskim;
+  - dokument już jest (powiązany, ten sam numer KSeF albo autor i numer) —
+    treść z KSeF go zastępuje, chyba że po ostatnim zapisie z importu był
+    poprawiany ręcznie (zmiana spoza znaczników `ksef`, `fakturaxl`,
+    `vat-import`, `jpk`) — wtedy zostaje i jest widoczny w podglądzie;
+  - zapis z historią zmian (`ksef-…`) i wpisem w historii importów
+    (`FormCode = KSEF`); powiązanie skrzynki z dokumentem.
+- Import JPK znakuje teraz swoje zmiany w historii dokumentu (`jpk-…`).
+- Testy: `KsefApiSqlTests` (pełny przebieg API na zachowywanej transakcji),
+  `KsefTests.Fa3_*`.

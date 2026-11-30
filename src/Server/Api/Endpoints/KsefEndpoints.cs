@@ -1,0 +1,271 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+using static Vatowiec.Api.Endpoints.EndpointResults;
+
+namespace Vatowiec.Api.Endpoints;
+
+// ADR-055: skrzynka faktur z KSeF. API nie łączy się z KSeF — zapisuje ustawienia i zlecenia, które
+// wykonuje usługa Operations; token szyfruje kluczem publicznym usługi i nigdy go nie odczytuje.
+public static class KsefEndpoints
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const CompanyPermission Settings = CompanyPermission.ViewProfile | CompanyPermission.ManageCompanyIntegrations;
+    private const CompanyPermission Edit = CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments;
+    public const int MaxTokenLength = 300;
+
+    public static void MapKsef(this RouteGroupBuilder companies)
+    {
+        var root = companies.MapGroup("/{companyId:guid}").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        root.MapGet("/integrations/ksef", Status);
+        root.MapPut("/integrations/ksef", SaveSettings);
+        root.MapDelete("/integrations/ksef/token", DeleteToken);
+        root.MapGet("/ksef/downloads", Downloads);
+        root.MapPost("/ksef/downloads", RequestDownload);
+        root.MapGet("/ksef/invoices", Invoices);
+        root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
+        root.MapPost("/ksef/documents/preview", PreviewDocuments);
+        root.MapPost("/ksef/documents", AddDocuments);
+    }
+
+    private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+        CompanyPermission rights) => resolver.Resolve(http.UserId(), companyId, rights, env.IsDevelopment(), http.RequestAborted);
+
+    private static async Task<IResult?> Csrf(HttpContext http, IAntiforgery csrf)
+    {
+        try { await csrf.ValidateRequestAsync(http); return null; }
+        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+    }
+
+    internal static KsefDownloadItem Item(KsefDownload x) => new(x.Id, x.Trigger, x.Status, x.RequestedAtUtc, x.StartedAtUtc, x.FinishedAtUtc,
+        x.SalesCount, x.CostsCount, x.ErrorCode, x.ErrorText, x.ActorName);
+
+    private static async Task<KsefSettingsResponse> Response(Guid companyId, CompanyDbContext db, SystemDbContext system, KsefConfiguration? row, CancellationToken ct)
+    {
+        var last = await db.KsefDownloads.AsNoTracking().OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+        var ready = await KsefTokenSeal.CurrentKey(system, ct) is not null;
+        row ??= new KsefConfiguration();
+        var stored = db.Entry(row).State != EntityState.Detached || row.RowVersion.Length > 0;
+        return new KsefSettingsResponse(companyId, row.Environment, row.ProtectedToken != null, row.TokenSavedAtUtc, row.IntervalMinutes, row.IsEnabled,
+            row.DownloadFrom, row.SalesCheckpointUtc, row.CostsCheckpointUtc, row.NextRunAtUtc, last is null ? null : Item(last), ready,
+            stored && row.RowVersion.Length > 0 ? Convert.ToBase64String(row.RowVersion) : null);
+    }
+
+    private static async Task<IResult> Status(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewProfile);
+        var row = await access.Context.KsefConfigurations.AsNoTracking().SingleOrDefaultAsync(http.RequestAborted);
+        return Results.Json(await Response(companyId, access.Context, system, row, http.RequestAborted), Json);
+    }
+
+    // Harmonogram usługi Operations (indeks w System): włączone — zajrzyj od razu; wyłączone — nie zaglądaj.
+    private static async Task Schedule(SystemDbContext system, Guid companyId, DateTimeOffset? next, CancellationToken ct)
+    {
+        var row = await system.KsefSchedules.SingleOrDefaultAsync(x => x.CompanyId == companyId, ct);
+        if (row is null) system.KsefSchedules.Add(row = new KsefSchedule { CompanyId = companyId });
+        row.NextRunAtUtc = next;
+        await system.SaveChangesAsync(ct);
+    }
+
+    private static async Task<IResult> SaveSettings(Guid companyId, SaveKsefSettingsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Settings);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (value is null || !KsefEnvironments.All.Contains(value.Environment))
+            return Error(400, "ksef_environment_invalid", "Wybierz środowisko KSeF: produkcyjne, przedprodukcyjne albo testowe.");
+        if (value.IntervalMinutes is < KsefConfiguration.MinInterval or > KsefConfiguration.MaxInterval)
+            return Error(400, "ksef_interval_invalid", $"Pobieraj co {KsefConfiguration.MinInterval}–{KsefConfiguration.MaxInterval} minut (MF zaleca nie częściej niż co 15 minut).");
+        if (value.DownloadFrom is { } from && (from.Year < 2022 || from > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(1)))
+            return Error(400, "ksef_from_invalid", "Data „pobieraj od” musi być między 2022 rokiem a dniem dzisiejszym.");
+        var token = value.Token?.Trim();
+        if (token is not null && (token.Length is 0 or > MaxTokenLength || token.Any(c => c < 33 || c > 126)))
+            return Error(400, "ksef_token_invalid", $"Wpisz token KSeF bez spacji i znaków sterujących (maksymalnie {MaxTokenLength} znaków).");
+        var db = access.Context; var ct = http.RequestAborted;
+        byte[]? sealedToken = null;
+        if (token is not null)
+        {
+            var key = await KsefTokenSeal.CurrentKey(system, ct);
+            if (key is null) return Error(503, "ksef_service_not_ready", "Usługa VATowiec Operations nie przygotowała jeszcze klucza do zabezpieczenia tokenu. Uruchom usługę i spróbuj za chwilę.");
+            try { sealedToken = KsefTokenSeal.Seal(key, token); }
+            catch (CryptographicException) { return Error(503, "key_protection_unavailable", "Nie można zabezpieczyć tokenu. Sprawdź usługę VATowiec Operations."); }
+        }
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "KsefConfiguration", ct);
+        var row = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
+        if (value.RowVersion != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
+            return Error(409, "configuration_stale", "Ustawienia KSeF zmieniły się. Odśwież stan przed ponownym zapisem.");
+        if (row == null) { row = new KsefConfiguration(); db.KsefConfigurations.Add(row); }
+        var now = clock.GetUtcNow();
+        if (row.Environment != value.Environment || row.DownloadFrom != value.DownloadFrom)
+        {
+            // Inne środowisko albo inny początek: pobieranie od nowa; faktury już będące w skrzynce nie wejdą drugi raz.
+            row.SalesCheckpointUtc = null; row.CostsCheckpointUtc = null;
+        }
+        row.Environment = value.Environment; row.IntervalMinutes = value.IntervalMinutes; row.IsEnabled = value.IsEnabled; row.DownloadFrom = value.DownloadFrom;
+        if (sealedToken is not null) { row.ProtectedToken = sealedToken; row.TokenSavedAtUtc = now; }
+        row.NextRunAtUtc = row.IsEnabled && row.ProtectedToken is not null ? now : null;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await Schedule(system, companyId, row.NextRunAtUtc, ct);
+        return Results.Json(await Response(companyId, db, system, row, ct), Json);
+    }
+
+    private static async Task<IResult> DeleteToken(Guid companyId, [Microsoft.AspNetCore.Mvc.FromBody] DeleteKsefTokenRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Settings);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (value is not { Confirm: true }) return Error(400, "confirmation_required", "Potwierdź usunięcie tokenu KSeF.");
+        var db = access.Context; var ct = http.RequestAborted;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "KsefConfiguration", ct);
+        var row = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
+        if (row is null || value.RowVersion != Convert.ToBase64String(row.RowVersion))
+            return Error(409, "configuration_stale", "Ustawienia KSeF zmieniły się. Odśwież stan przed ponownym zapisem.");
+        row.ProtectedToken = null; row.TokenSavedAtUtc = null; row.NextRunAtUtc = null;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await Schedule(system, companyId, null, ct);
+        return Results.Json(await Response(companyId, db, system, row, ct), Json);
+    }
+
+    private static async Task<IResult> Downloads(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        var rows = await access.Context.KsefDownloads.AsNoTracking().OrderByDescending(x => x.Id).Take(30).ToListAsync(http.RequestAborted);
+        return Results.Json(rows.Select(Item).ToArray(), Json);
+    }
+
+    private static async Task<IResult> RequestDownload(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+        IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Edit);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        var db = access.Context; var ct = http.RequestAborted;
+        if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null, ct))
+            return Error(400, "ksef_token_missing", "Firma nie ma tokenu KSeF. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
+        var pending = await db.KsefDownloads.AsNoTracking().Where(x => x.Status == KsefDownloadStatus.Requested || x.Status == KsefDownloadStatus.Running)
+            .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+        if (pending is not null) return Results.Json(Item(pending), Json, statusCode: 200);
+        var now = clock.GetUtcNow();
+        var download = new KsefDownload
+        {
+            Trigger = KsefDownloadTriggers.Manual,
+            Status = KsefDownloadStatus.Requested,
+            RequestedAtUtc = now,
+            ActorId = http.UserId(),
+            ActorIssuerId = issuer,
+            ActorName = actorName
+        };
+        db.KsefDownloads.Add(download);
+        await db.SaveChangesAsync(ct);
+        await Schedule(system, companyId, now, ct);
+        return Results.Json(Item(download), Json, statusCode: 201);
+    }
+
+    // Miesiąc skrzynki: sprzedaż według daty wystawienia, koszty według daty otrzymania (nadania numeru KSeF), czas polski.
+    private static async Task<IResult> Invoices(Guid companyId, int period, string role, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        if (period / 100 is < 2000 or > 9999 || period % 100 is < 1 or > 12) return Error(400, "ksef_period_invalid", "Podaj miesiąc w postaci RRRRMM.");
+        if (role is not (KsefRoles.Seller or KsefRoles.Buyer)) return Error(400, "ksef_role_invalid", "Wybierz sprzedaż albo koszty.");
+        var first = new DateOnly(period / 100, period % 100, 1);
+        var next = first.AddMonths(1);
+        var query = access.Context.KsefInvoices.AsNoTracking().Where(x => x.Role == role);
+        if (role == KsefRoles.Seller) query = query.Where(x => x.IssueDate >= first && x.IssueDate < next);
+        else
+        {
+            var from = KsefSync.Start(null, first);
+            var to = KsefSync.Start(null, next);
+            query = query.Where(x => x.AcquisitionAtUtc >= from && x.AcquisitionAtUtc < to);
+        }
+        query = role == KsefRoles.Seller ? query.OrderBy(x => x.IssueDate).ThenBy(x => x.Id) : query.OrderBy(x => x.AcquisitionAtUtc).ThenBy(x => x.Id);
+        var rows = await query
+            .Select(x => new KsefInvoiceItem(x.Id, x.KsefNumber, x.Role, x.InvoiceNumber, x.InvoiceType, x.IssueDate, x.AcquisitionAtUtc, x.SellerNip,
+                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)).ToListAsync(http.RequestAborted);
+        return Results.Json(rows.ToArray(), Json);
+    }
+
+    private static async Task<IResult> Xml(Guid companyId, int invoiceId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        var row = await access.Context.KsefInvoices.AsNoTracking().Where(x => x.Id == invoiceId).Select(x => new { x.KsefNumber, x.Content }).SingleOrDefaultAsync(http.RequestAborted);
+        if (row?.Content is null) return Error(404, "ksef_invoice_missing", "Nie znaleziono faktury w skrzynce KSeF.");
+        return Results.File(row.Content, "application/xml", row.KsefNumber + ".xml");
+    }
+
+    private static int[] Ids(KsefDocumentsRequest? value) => value?.InvoiceIds?.Distinct().Take(500).ToArray() ?? [];
+
+    private static async Task<IResult> PreviewDocuments(Guid companyId, KsefDocumentsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Edit);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        var (plan, error) = await new KsefDocumentImporter(access.Context).Analyze(Ids(value), http.RequestAborted);
+        return plan is null ? Error(400, "ksef_documents_invalid", error!) : Results.Json(KsefDocumentImporter.Preview(plan), Json);
+    }
+
+    private static async Task<IResult> AddDocuments(Guid companyId, KsefDocumentsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, Edit);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        var db = access.Context; var ct = http.RequestAborted;
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
+            await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+            var importer = new KsefDocumentImporter(db);
+            var (plan, error) = await importer.Analyze(Ids(value), ct);
+            if (plan is null) return Error(400, "ksef_documents_invalid", error!);
+            var now = clock.GetUtcNow();
+            var firstDate = plan.Items.Select(x => x.Cost ? (x.Row.AcquisitionAtUtc is { } a ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a, KsefSync.Warsaw).DateTime) : x.Row.IssueDate) : x.Row.IssueDate)
+                .OfType<DateOnly>().DefaultIfEmpty(DateOnly.FromDateTime(now.UtcDateTime)).Min();
+            var import = new VatRegisterImport
+            {
+                Period = firstDate.Year * 100 + firstDate.Month,
+                FormCode = KsefDocumentImporter.FormCode,
+                FileName = "KSeF",
+                FileHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("|", plan.Items.Select(x => x.Row.KsefNumber))))),
+                ActorId = http.UserId(),
+                ActorIssuerId = issuer,
+                ActorName = actorName,
+                SaleRows = plan.Items.Count(x => !x.Cost),
+                PurchaseRows = plan.Items.Count(x => x.Cost)
+            };
+            db.VatRegisterImports.Add(import);
+            await db.SaveChangesAsync(ct);
+            var (created, replaced) = await importer.Execute(plan, import.Id, http.UserId(), issuer, actorName, $"ksef-{http.TraceIdentifier}", now, ct);
+            import.DocumentsCreated = created; import.DocumentsCompleted = replaced;
+            import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Json(new KsefDocumentsResult(created, replaced, [.. plan.Items.Select(KsefDocumentImporter.Row)]), Json);
+        }
+        catch (Exception error) when (error is DbUpdateException or SqlException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return Error(503, "ksef_documents_failed", "Nie zapisano dokumentów z KSeF. Baza nie została zmieniona. Spróbuj ponownie.");
+        }
+    }
+}
