@@ -63,6 +63,12 @@ public sealed class CompanyDbContext(
     public DbSet<VatRegisterMarker> VatRegisterMarkers => Set<VatRegisterMarker>();
     public DbSet<VatRegisterImportContractor> VatRegisterImportContractors => Set<VatRegisterImportContractor>();
 
+    // ADR-053: integracja z FakturaXL.
+    public DbSet<FakturaXlConfiguration> FakturaXlConfigurations => Set<FakturaXlConfiguration>();
+    public DbSet<FakturaXlFetch> FakturaXlFetches => Set<FakturaXlFetch>();
+    public DbSet<FakturaXlFetchDocument> FakturaXlFetchDocuments => Set<FakturaXlFetchDocument>();
+    public DbSet<FakturaXlDocumentLink> FakturaXlDocumentLinks => Set<FakturaXlDocumentLink>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ApplyDocumentModel(modelBuilder);
@@ -154,6 +160,12 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new VatRegisterImportContractorConfiguration());
         Filter<VatRegisterImport>(modelBuilder); Filter<VatRegisterEntry>(modelBuilder); Filter<VatRegisterAmount>(modelBuilder);
         Filter<VatRegisterMarker>(modelBuilder); Filter<VatRegisterImportContractor>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new FakturaXlConfigurationMapping());
+        modelBuilder.ApplyConfiguration(new FakturaXlFetchConfiguration());
+        modelBuilder.ApplyConfiguration(new FakturaXlFetchDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new FakturaXlDocumentLinkConfiguration());
+        Filter<FakturaXlConfiguration>(modelBuilder); Filter<FakturaXlFetch>(modelBuilder);
+        Filter<FakturaXlFetchDocument>(modelBuilder); Filter<FakturaXlDocumentLink>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

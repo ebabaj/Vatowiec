@@ -45,7 +45,8 @@ public sealed class CompanyModelTests
         Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(CompanyProfile), typeof(Contractor), typeof(ContractorAddress),
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
-                typeof(ExchangeRateKind), typeof(ExternalVerification), typeof(GtuCode), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatFaMapping), typeof(VatRate),
+                typeof(ExchangeRateKind), typeof(ExternalVerification),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(GtuCode), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegisterAmount), typeof(VatRegisterEntry), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
@@ -126,8 +127,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(24, system.Database.GetMigrations().Count());
         Assert.EndsWith("_GusNameMatchThreshold", system.Database.GetMigrations().Last());
-        Assert.Equal(16, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_DocumentImportJpkFa", company.Database.GetMigrations().Last());
+        Assert.Equal(17, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_FakturaXlIntegration", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),

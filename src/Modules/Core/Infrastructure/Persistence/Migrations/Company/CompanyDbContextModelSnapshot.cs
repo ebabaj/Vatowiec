@@ -3547,6 +3547,188 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlConfiguration", b =>
+                {
+                    b.Property<int>("SingletonKey")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProtectedApiToken")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("SingletonKey");
+
+                    b.ToTable("FakturaXlConfiguration", "security", t =>
+                        {
+                            t.HasCheckConstraint("CK_FakturaXl_Singleton", "[SingletonKey] = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlDocumentLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ExternalId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("ImportId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCost")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique();
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
+
+                    b.HasIndex("ImportId");
+
+                    b.ToTable("FakturaXlDocuments", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_FakturaXlDocuments_Hash", "LEN([ContentHash]) = 64");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlFetch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("Done")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("ImportId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IncludeReceipts")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImportId");
+
+                    b.HasIndex("Period", "CreatedAtUtc");
+
+                    b.ToTable("FakturaXlFetches", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_FakturaXlFetches_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_FakturaXlFetches_Period", "[Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_FakturaXlFetches_Progress", "[Total] >= 0 AND [Done] >= 0");
+
+                            t.HasCheckConstraint("CK_FakturaXlFetches_Status", "[Status] IN ('Running','Ready','Failed','Saved')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlFetchDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ContentXml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("ExternalId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FetchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsCost")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FetchId", "ExternalId")
+                        .IsUnique();
+
+                    b.ToTable("FakturaXlFetchDocuments", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_FakturaXlFetchDocuments_Hash", "LEN([ContentHash]) = 64");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.GtuCode", b =>
                 {
                     b.Property<int>("Id")
@@ -5384,6 +5566,37 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasOne("Vatowiec.Core.Domain.Contractor", null)
                         .WithMany()
                         .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlDocumentLink", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterImport", null)
+                        .WithMany()
+                        .HasForeignKey("ImportId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlFetch", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterImport", null)
+                        .WithMany()
+                        .HasForeignKey("ImportId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FakturaXlFetchDocument", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.FakturaXlFetch", null)
+                        .WithMany()
+                        .HasForeignKey("FetchId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
