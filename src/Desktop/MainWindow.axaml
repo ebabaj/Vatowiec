@@ -280,6 +280,13 @@
             <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteGusKeyClick" AutomationProperties.AutomationId="ConfirmDeleteGusKey"/><Button Content="Anuluj" Click="CancelGusDeleteClick"/></WrapPanel>
           </StackPanel>
           <TextBlock Text="Po przeniesieniu instalacji lub utracie ochrony kryptograficznej wpisz klucz ponownie. Sama kopia bazy SQL nie wystarcza do odszyfrowania sekretu." TextWrapping="Wrap"/>
+          <TextBlock Text="Zgodność nazwy przy kilku podmiotach z GUS" FontSize="20"/>
+          <TextBlock Text="Gdy GUS zwróci kilka podmiotów dla jednego NIP, program porównuje nazwę z kartoteki z nazwą każdego z nich (odporne na przesunięcia znaków). Podmiot zgodny co najmniej w tym progu jest przyjmowany; jeśli takich jest kilka — siedziba. W pozostałych przypadkach decyduje użytkownik." TextWrapping="Wrap"/>
+          <WrapPanel>
+            <TextBox Text="{Binding GusNameMatchThreshold, Mode=TwoWay}" Width="80" MaxLength="4" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="GusNameMatchThreshold"/>
+            <TextBlock Text="%" VerticalAlignment="Center" Margin="4,0,12,0"/>
+            <Button Content="Zapisz próg" Click="SaveGusNameMatchClick" IsEnabled="{Binding CanManageGus}" AutomationProperties.AutomationId="SaveGusNameMatch"/>
+          </WrapPanel>
           </StackPanel>
           <WrapPanel><Button Content="Wróć" Click="CloseGusSettingsClick" AutomationProperties.AutomationId="CloseGusSettings"/><Button Content="Wyloguj" Click="LogoutClick"/></WrapPanel>
         </StackPanel>
@@ -636,6 +643,12 @@
           </StackPanel>
           </ScrollViewer>
           <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="10" Margin="0,0,16,8"><TextBlock Text="{Binding VerificationSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="VerificationSummary"/>
+            <StackPanel IsVisible="{Binding HasGusCandidates}" Spacing="6">
+              <TextBlock Text="GUS zwrócił kilka podmiotów dla tego NIP. Wybierz właściwy — zaznaczony jest ten, który program wskazał po zgodności nazwy z kartoteką (jeśli wskazał)." TextWrapping="Wrap" FontWeight="SemiBold"/>
+              <ListBox ItemsSource="{Binding GusCandidates}" SelectedItem="{Binding SelectedGusCandidate, Mode=TwoWay}" MaxHeight="220" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="GusCandidates">
+                <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RegistryCandidate"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
             <StackPanel IsVisible="{Binding CanImportGus}" Spacing="7"><TextBlock Text="Porównaj i wybierz pobrane dane" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding GusComparison}" TextWrapping="Wrap"/>
               <CheckBox Content="Przenieś nazwę do danych głównych" IsChecked="{Binding UseGusName, Mode=TwoWay}" AutomationProperties.AutomationId="UseGusName"/><TextBlock Text="Wybierz pola nowego adresu (wartości ze źródła pokazano wyżej):" TextWrapping="Wrap"/>
               <WrapPanel><CheckBox Content="Ulica" IsChecked="{Binding UseGusStreet, Mode=TwoWay}"/><CheckBox Content="Budynek" IsChecked="{Binding UseGusBuilding, Mode=TwoWay}"/><CheckBox Content="Lokal" IsChecked="{Binding UseGusApartment, Mode=TwoWay}"/><CheckBox Content="Kod pocztowy" IsChecked="{Binding UseGusPostalCode, Mode=TwoWay}"/><CheckBox Content="Miejscowość" IsChecked="{Binding UseGusCity, Mode=TwoWay}"/><CheckBox Content="Kraj" IsChecked="{Binding UseGusCountry, Mode=TwoWay}"/></WrapPanel>

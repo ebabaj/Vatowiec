@@ -57,17 +57,32 @@ public sealed partial class MainViewModel
         {
             if (busy) return; // Zmiana ItemsSource nie może przywrócić poprzedniego wyniku.
             selectedVerification = value;
+            selectedGusCandidate = value is null ? null : NameSimilarity.Suggested(value.Data);
             UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
             ChangedAll();
         }
     }
+
+    // ADR-051: GUS zwrócił kilka podmiotów — lista ze zgodnością nazw; wskazanie programu jest
+    // zaznaczone, ale użytkownik może wybrać inny podmiot przed przeniesieniem do szkicu.
+    private RegistryCandidate? selectedGusCandidate;
+    public RegistryCandidate[] GusCandidates => selectedVerification?.Data.Candidates ?? [];
+    public bool HasGusCandidates => GusCandidates.Length > 0;
+    public RegistryCandidate? SelectedGusCandidate
+    {
+        get => selectedGusCandidate;
+        set { if (busy) return; selectedGusCandidate = value; ChangedAll(); }
+    }
+    private RegistryData? GusSource => selectedVerification is null ? null
+        : HasGusCandidates ? selectedGusCandidate?.Data() : selectedVerification.Data;
     public string VerificationSummary => selectedVerification is not { } x ? "Wybierz zdarzenie historii." :
         $"{x.Environment} — {(x.Environment == "Production" ? x.Executed ? "rzeczywista usługa" : "docelowa rzeczywista usługa; zapytanie niewykonane" : "NIE stanowi potwierdzenia produkcyjnego")}\n" +
         $"{(x.Source == "DataPort" ? "DataPort (dane GUS), pośrednik/cache" : x.Source)}/{x.Operation} · {(x.Executed ? "wykonano zapytanie" : "nie wykonano zapytania do usługi")}\n" +
         $"NIP: {x.TaxId} · VAT UE: {x.VatEuId}\nRachunek: {x.AccountNumber}\nStan na: {x.StateDate:yyyy-MM-dd}\n" +
         $"Zapytanie UTC: {x.StartedAtUtc:u} — {x.CompletedAtUtc:u}\nWynik: {x.Outcome} · Usługa: {x.ServiceStatus}\n{x.Message}\nBłąd: {x.ErrorCode}\nReferencja urzędu: {x.OfficeReference ?? "nie zwrócono"}\n" +
         $"Nazwa: {x.Data.Name}\nAdres: {x.Data.Address} {x.Data.Street} {x.Data.BuildingNo} {x.Data.ApartmentNo} {x.Data.PostalCode} {x.Data.City}\nREGON (podgląd): {x.Data.Regon}\nData zakończenia działalności (podgląd): {x.Data.ActivityEndDate:yyyy-MM-dd}\nWersja adaptera: {x.AdapterVersion}\nReguły wejścia: {x.RuleVersion}";
-    public bool CanImportGus => CanModifyContractor && selectedVerification is { Source: "GUS" or "DataPort", ServiceStatus: "Completed", Outcome: "Information" };
+    public bool CanImportGus => CanModifyContractor && (selectedVerification is { Source: "GUS" or "DataPort", ServiceStatus: "Completed", Outcome: "Information" }
+        || (selectedVerification is { Source: "GUS" } && HasGusCandidates && selectedGusCandidate is not null));
     public bool UseGusName { get; set; }
     public bool UseGusStreet { get; set; }
     public bool UseGusBuilding { get; set; }
@@ -75,7 +90,8 @@ public sealed partial class MainViewModel
     public bool UseGusPostalCode { get; set; }
     public bool UseGusCity { get; set; }
     public bool UseGusCountry { get; set; }
-    public string GusComparison => $"Obecna nazwa: {editor?.Name}\nNazwa ze źródła: {selectedVerification?.Data.Name}\n" +
+    public string GusComparison => $"Obecna nazwa: {editor?.Name}\nNazwa ze źródła: {GusSource?.Name}\n" +
+        (GusSource is { } source && HasGusCandidates ? $"Adres wybranego podmiotu: {source.Street} {source.BuildingNo} {source.ApartmentNo} {source.PostalCode} {source.City}\n" : "") +
         "Adresy istniejące pozostaną bez zmian. Wybrane pola pobranego adresu trafią do nowego, niezapisanego szkicu adresu.";
     public Task CheckIdentifiers() => Run(async () =>
     {
@@ -138,14 +154,14 @@ public sealed partial class MainViewModel
         // Przełączenie bez uruchamiania drugiego Run w trakcie aktywnego żądania.
         tab = 4; await LoadVerificationPage(0);
         selectedVerification = VerificationRows.SingleOrDefault(x => x.Id == result.Id) ?? result;
+        selectedGusCandidate = NameSimilarity.Suggested(selectedVerification.Data);
         UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
         ChangedAll();
         message = $"{result.Environment}: {result.Message}";
     });
     public void ApplyGusSelection()
     {
-        if (busy || !CanImportGus || editor is null || selectedVerification is null) return;
-        var data = selectedVerification.Data;
+        if (busy || !CanImportGus || editor is null || GusSource is not { } data) return;
         if (UseGusName && data.Name is not null) editor.SetImportedName(data.Name);
         if (UseGusStreet || UseGusBuilding || UseGusApartment || UseGusPostalCode || UseGusCity || UseGusCountry)
         {
@@ -165,7 +181,7 @@ public sealed partial class MainViewModel
     }
     private void ResetVerifications()
     {
-        identifierPreview = null; VerificationRows = []; selectedVerification = null; verificationOffset = 0;
+        identifierPreview = null; VerificationRows = []; selectedVerification = null; selectedGusCandidate = null; verificationOffset = 0;
         HasNextVerifications = false; pendingVerificationPayload = null; pendingVerificationId = Guid.NewGuid();
         UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
         registryEnvironment = new("Test", "Test", "Test");

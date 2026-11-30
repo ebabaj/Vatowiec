@@ -76,7 +76,25 @@ public sealed partial class MainViewModel
         gusConfiguration = null; confirmGusDelete = false;
         AcceptGusStatus(await api.GusConfiguration());
     }
-    private void AcceptGusStatus(GusConfigurationResponse value) { gusConfiguration = value; confirmGusDelete = false; }
+    private void AcceptGusStatus(GusConfigurationResponse value)
+    {
+        gusConfiguration = value; confirmGusDelete = false;
+        GusNameMatchThreshold = value.NameMatchThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // ADR-051: próg zgodności nazwy przy kilku podmiotach z GUS (procent).
+    public string GusNameMatchThreshold { get; set; } = "50";
+    public Task SaveGusNameMatch()
+    {
+        if (!CanManageGus) return Task.CompletedTask;
+        return Run(async () =>
+        {
+            if (!int.TryParse(GusNameMatchThreshold?.Trim().TrimEnd('%'), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var percent) || percent is < 1 or > 100)
+                throw new ArgumentException("Próg zgodności nazwy: wpisz liczbę całkowitą od 1 do 100.");
+            AcceptGusStatus(await api!.SaveGusNameMatch(new SaveGusNameMatchRequest(percent, gusConfiguration!.RowVersion)));
+            message = $"Zapisano próg zgodności nazwy: {percent}%. Dotyczy kolejnych sprawdzeń GUS we wszystkich firmach.";
+        });
+    }
     public Task SaveGusKey(string key)
     {
         if (!CanManageGus) return Task.CompletedTask;

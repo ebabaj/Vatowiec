@@ -45,6 +45,12 @@ public sealed class VatImportUiTests
                         await model.VatImport.Import(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.IsEffectivelyVisible && x.ItemCount == 1 && x.DataContext is VatImportViewModel);
                         Save(window, Path.Combine(output, "vat-import-history.png"));
+                        // Import z kontrahentem do wyboru podmiotu i nieznanym NIP-em: lista z przyczyną i wyborem.
+                        api.VatImportList.Insert(0, WorkspaceTestApi.ImportItem(9, true, 0) with { Gus = new(0, 9, 1, 0, 0, false, null, 1) });
+                        await model.VatImport.Refresh(); model.VatImport.Selected = model.VatImport.Imports[0]; await Task.Delay(300);
+                        model.VatImport.Problems[0].Candidate = model.VatImport.Problems[0].Candidates[1]; await Task.Delay(150);
+                        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.IsEnabled && x.DataContext is VatImportProblemRow);
+                        Save(window, Path.Combine(output, "vat-import-problems.png"));
                         await model.OpenDocuments(); await Task.Delay(150);
                         await model.Documents!.OpenId(7); await Task.Delay(200);
                         var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(x => x.IsEffectivelyVisible);

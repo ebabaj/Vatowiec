@@ -33,4 +33,27 @@ public sealed partial class DesktopTests
         model.UseGusName = true; model.ApplyGusSelection();
         Assert.Equal("Fikcyjna nazwa z GUS", model.Editor.Name); Assert.Empty(api.Writes); Assert.True(model.HasUnsavedChanges);
     }
+    [Fact]
+    public async Task GusSeveralEntities_SuggestedCandidatePreselectedAndUserCanPickAnother()
+    {
+        // ADR-051: serwer zwraca kandydatów z oceną zgodności nazw i wskazaniem.
+        var several = VerificationFixture("GUS", "Gus") with
+        {
+            Outcome = "Unknown",
+            ServiceStatus = "Ambiguous",
+            ErrorCode = "gus_multiple",
+            Data = new(Candidates: [new("FIKCYJNY", "1", "P", "ul. Główna", "1", null, "00-001", "Siedziba", 100, true),
+                new("FIKCYJNY", "2", "LP", "ul. Boczna", "2", null, "00-002", "Oddział", 100, false)])
+        };
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"], VerificationResult = several };
+        using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
+        await model.VerifyRegistry("Gus");
+        Assert.True(model.HasGusCandidates); Assert.Equal("1", model.SelectedGusCandidate?.Regon); Assert.True(model.CanImportGus);
+        model.SelectedGusCandidate = model.GusCandidates[1];
+        Assert.Contains("ul. Boczna", model.GusComparison);
+        model.UseGusCity = true; model.ApplyGusSelection();
+        Assert.Equal("Oddział", model.DetailEditor!.City); Assert.Empty(api.Writes);
+        model.SelectedGusCandidate = null;
+        Assert.False(model.CanImportGus);
+    }
 }

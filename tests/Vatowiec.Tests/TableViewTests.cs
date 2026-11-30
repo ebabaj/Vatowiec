@@ -228,6 +228,12 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(item);
     }
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) { GusResumes++; return Task.FromResult(VatImportList.Single(x => x.Id == importId)); }
+    public List<(int Import, int Contractor, string Regon)> GusChoices = [];
+    public Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => Task.FromResult<VatImportProblem[]>(GusChoices.Count > 0 ? [] :
+        [new(31, "PL9876543210", "Fikcyjny Dostawca", "9876543210", "Choice", "GUS zwrócił kilka podmiotów (2). Wybierz właściwy podmiot.",
+            [new("ALFA", "111111111", "P", City: "Alfa", Score: 20), new("BETA", "222222222", "P", City: "Beta", Score: 25)]),
+         new(32, "PL1111111111", "Nieznany", "1111111111", "NotFound", "GUS nie zna tego NIP — sprawdź numer w kartotece.", [])]);
+    public Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) { GusChoices.Add((importId, contractorId, regon)); return Task.CompletedTask; }
     public Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => Task.FromResult<VatRegisterEntryItem[]>(
         [new(1, "Sale", 209910, 3, 12, null, null, [new("K_19", 1000m), new("K_20", 230m)], ["GTU_13"])]);
     public Task<CurrencyResponse[]> Currencies(Guid companyId) => Task.FromResult(CurrencyData.Select(c => c with { CompanyId = companyId }).ToArray());

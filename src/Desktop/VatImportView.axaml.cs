@@ -35,4 +35,6 @@ public partial class VatImportView : UserControl
     private void RefreshClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Refresh() ?? Task.CompletedTask);
     private void ResumeGusClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ResumeGus() ?? Task.CompletedTask);
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
+    private void ChooseCandidateClick(object? s, RoutedEventArgs e) =>
+        Run(() => s is Control { DataContext: VatImportProblemRow row } && Screen is { } screen ? screen.Choose(row) : Task.CompletedTask);
 }

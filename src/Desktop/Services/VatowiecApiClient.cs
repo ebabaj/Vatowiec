@@ -100,6 +100,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => throw new NotSupportedException();
     Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => throw new NotSupportedException();
     Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
+    Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
+    Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => throw new NotSupportedException();
@@ -256,6 +259,23 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports", value, false);
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports/{importId}/gus", new { }, false);
     public Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => Get<VatRegisterEntryItem[]>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register");
+    public Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => Get<VatImportProblem[]>($"api/v1/companies/{companyId}/vat-register/imports/{importId}/problems");
+    public async Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/companies/{companyId}/vat-register/imports/{importId}/contractors/{contractorId}/gus-choice")
+        { Content = JsonContent.Create(new VatImportChoiceRequest(regon)) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
+    public async Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Put, "api/v1/installation/integrations/gus/name-match") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<GusConfigurationResponse>(request);
+    }
     public Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => Get<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates");
     public Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => Post<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/run", new { });
     public Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => Write<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/history-start", value, true);
@@ -420,6 +440,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.ServiceUnavailable when userAdministration => "Zarządzanie użytkownikami jest chwilowo niedostępne. Nie potwierdzono operacji; odśwież stan przed ponowieniem.",
             _ when error?.Code?.StartsWith("currency_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia, daty i aktualną wersję danych walutowych.",
             _ when error?.Code?.StartsWith("vat_import_", StringComparison.Ordinal) == true => error.Message ?? "Nie zaimportowano pliku JPK.",
+            _ when error?.Code == "gus_threshold_invalid" => error.Message ?? "Próg zgodności nazwy: liczba od 1 do 100.",
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/vat-register", StringComparison.Ordinal) == true =>
                 "Import rejestru VAT wymaga praw do odczytu i edycji dokumentów oraz kontrahentów; uzupełnianie z GUS — także prawa do sprawdzania w rejestrach.",
             _ when error?.Code?.StartsWith("document_", StringComparison.Ordinal) == true || error?.Code?.StartsWith("dictionary_", StringComparison.Ordinal) == true =>

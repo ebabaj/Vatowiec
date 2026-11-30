@@ -270,6 +270,7 @@ public partial class MainWindow : Window
         await model.SaveGusKey(key);
     });
     private void RefreshGusStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { GusKeyInput.Text = ""; await model.RefreshGusStatus(); });
+    private void SaveGusNameMatchClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveGusNameMatch());
     private void RequestGusDeleteClick(object? sender, RoutedEventArgs e) { GusKeyInput.Text = ""; model.RequestGusDelete(); }
     private void DeleteGusKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteGusKey());
     private void CancelGusDeleteClick(object? sender, RoutedEventArgs e) => model.CancelGusDelete();

@@ -15,13 +15,29 @@ public sealed record VatImportRow(VatImportItem Item)
         $"nowe dokumenty {Item.DocumentsCreated}, nowi kontrahenci {Item.ContractorsCreated}" + (Item.ReplacedByImportId is { } r ? $" · zastąpiony importem nr {r}" : "");
     public string Gus => !Item.EnrichFromGus ? "" : Item.Gus switch
     {
-        { Running: true } g => $"GUS: trwa — uzupełniono {g.Done}, nie znaleziono {g.NotFound}, błędy {g.Failed}, w kolejce {g.Pending}",
-        { StopReason: { } reason } g => $"GUS: zatrzymane — {reason} (uzupełniono {g.Done}, w kolejce {g.Pending})",
-        { Pending: > 0 } g => $"GUS: wstrzymane — w kolejce {g.Pending}; uzupełniono {g.Done}, nie znaleziono {g.NotFound}, błędy {g.Failed}",
-        var g => $"GUS: zakończone — uzupełniono {g.Done}, nie znaleziono {g.NotFound}, błędy {g.Failed}"
-    };
+        { Running: true } g => $"GUS: trwa — uzupełniono {g.Done}, w kolejce {g.Pending}" + Rest(g),
+        { StopReason: { } reason } g => $"GUS: zatrzymane — {reason} (uzupełniono {g.Done}, w kolejce {g.Pending})" + Rest(g),
+        { Pending: > 0 } g => $"GUS: wstrzymane — w kolejce {g.Pending}; uzupełniono {g.Done}" + Rest(g),
+        var g => $"GUS: zakończone — uzupełniono {g.Done}" + Rest(g)
+    } + (HasProblems ? " · zaznacz import, aby zobaczyć szczegóły" : "");
+    private static string Rest(VatImportGusProgress g) =>
+        (g.Choice > 0 ? $", do wyboru podmiotu {g.Choice}" : "") + (g.NotFound > 0 ? $", nieznany NIP {g.NotFound}" : "") + (g.Failed > 0 ? $", błędy {g.Failed}" : "");
     public bool CanResumeGus => Item.EnrichFromGus && !Item.Gus.Running && (Item.Gus.Pending > 0 || Item.Gus.Failed > 0);
+    public bool HasProblems => Item.Gus.Failed + Item.Gus.NotFound + Item.Gus.Choice > 0;
     public override string ToString() => $"Nr {Item.Id} · {Period} · {File}";
+}
+
+// ADR-051: kontrahent nieuzupełniony z GUS — przyczyna słowami i, przy kilku podmiotach, wybór.
+public sealed class VatImportProblemRow(VatImportProblem problem) : EditorRow
+{
+    private RegistryCandidate? candidate;
+    public VatImportProblem Problem { get; } = problem;
+    public string Title => $"{Problem.Name} · NIP {Problem.TaxId} · kod {Problem.Code}";
+    public string Message => Problem.Message;
+    public RegistryCandidate[] Candidates => Problem.Candidates;
+    public bool HasCandidates => Candidates.Length > 0;
+    public RegistryCandidate? Candidate { get => candidate; set { Set(ref candidate, value); Notify(nameof(CanChoose)); } }
+    public bool CanChoose => candidate is not null;
 }
 
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.
@@ -59,7 +75,35 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
               $"Import zastąpi {p.ReplacedEntries.ToString(CultureInfo.InvariantCulture)} wierszy rejestru z poprzedniego importu; dokumenty i kontrahenci zostaną.",
     }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
     public VatImportRow[] Imports => imports;
-    public VatImportRow? Selected { get => selected; set { selected = value; Changed(); Changed(nameof(CanResumeGus)); } }
+    public VatImportRow? Selected
+    {
+        get => selected;
+        set
+        {
+            if (value?.Item.Id == selected?.Item.Id && value is not null) { selected = value; return; }
+            selected = value; problems = []; ChangedAll();
+            if (value?.HasProblems == true) _ = run(ReadProblems);
+        }
+    }
+    private VatImportProblemRow[] problems = [];
+    public VatImportProblemRow[] Problems => problems;
+    public bool HasProblemRows => problems.Length > 0;
+    public string ProblemsTitle => $"Kontrahenci nieuzupełnieni z GUS w imporcie nr {selected?.Item.Id}: {problems.Length}";
+
+    private async Task ReadProblems()
+    {
+        if (selected is not { } row) return;
+        problems = [.. (await api.VatImportProblems(companyId, row.Item.Id)).Select(x => new VatImportProblemRow(x))];
+        ChangedAll();
+    }
+
+    public Task Choose(VatImportProblemRow row) => !CanGus || row.Candidate?.Regon is not { } regon || selected is not { } import ? Task.CompletedTask : run(async () =>
+    {
+        await api.ChooseVatImportGus(companyId, import.Item.Id, row.Problem.ContractorId, regon);
+        report($"Uzupełniono kontrahenta danymi wybranego podmiotu z GUS: {row.Candidate.Name}.");
+        await ReadImports();
+        await ReadProblems();
+    });
     public bool CanResumeGus => CanGus && selected?.CanResumeGus == true;
     public string Status => imports.Length == 0 ? "Brak importów." : $"Importy: {imports.Length}";
 

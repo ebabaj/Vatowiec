@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
              x:Class="Vatowiec.Desktop.VatImportView" x:DataType="vm:MainViewModel">
   <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" DataContext="{Binding VatImport}" x:DataType="vm:VatImportViewModel">
     <TextBlock Text="Import rejestru VAT (JPK_V7M / JPK_V7K)" FontSize="22" FontWeight="SemiBold"/>
@@ -29,19 +30,45 @@
           <Button Content="Odśwież" Click="RefreshClick" Margin="0,0,8,0"/>
           <Button Content="Wznów uzupełnianie z GUS" Click="ResumeGusClick" IsEnabled="{Binding CanResumeGus}" AutomationProperties.AutomationId="VatImportResumeGus"/>
         </WrapPanel>
-        <ListBox Grid.Row="1" ItemsSource="{Binding Imports}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="VatImports">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:VatImportRow">
-              <StackPanel Spacing="2">
-                <TextBlock FontWeight="SemiBold">
-                  <Run Text="{Binding Period}"/><Run Text=" · "/><Run Text="{Binding File}"/>
-                </TextBlock>
-                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Opacity="0.8"/>
-                <TextBlock Text="{Binding Gus}" TextWrapping="Wrap" Opacity="0.8"/>
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16">
+          <ListBox ItemsSource="{Binding Imports}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="VatImports">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:VatImportRow">
+                <StackPanel Spacing="2">
+                  <TextBlock FontWeight="SemiBold">
+                    <Run Text="{Binding Period}"/><Run Text=" · "/><Run Text="{Binding File}"/>
+                  </TextBlock>
+                  <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Opacity="0.8"/>
+                  <TextBlock Text="{Binding Gus}" TextWrapping="Wrap" Opacity="0.8"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <ScrollViewer Grid.Column="1" IsVisible="{Binding HasProblemRows}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding ProblemsTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding Problems}" AutomationProperties.AutomationId="VatImportProblems">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:VatImportProblemRow">
+                    <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,8">
+                      <StackPanel Spacing="4">
+                        <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+                        <StackPanel IsVisible="{Binding HasCandidates}" Spacing="4">
+                          <ListBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding Candidate, Mode=TwoWay}" MaxHeight="200"
+                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="VatImportCandidates">
+                            <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RegistryCandidate"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+                          </ListBox>
+                          <Button Content="Uzupełnij danymi wybranego podmiotu" Click="ChooseCandidateClick" IsEnabled="{Binding CanChoose}" AutomationProperties.AutomationId="VatImportChooseCandidate"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
       </Grid>
     </HeaderedContentControl>
   </Grid>
