@@ -56,6 +56,13 @@ public sealed class CompanyDbContext(
     public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
     public DbSet<DocumentChange> DocumentChanges => Set<DocumentChange>();
 
+    // ADR-051: rejestr VAT i import JPK.
+    public DbSet<VatRegisterImport> VatRegisterImports => Set<VatRegisterImport>();
+    public DbSet<VatRegisterEntry> VatRegisterEntries => Set<VatRegisterEntry>();
+    public DbSet<VatRegisterAmount> VatRegisterAmounts => Set<VatRegisterAmount>();
+    public DbSet<VatRegisterMarker> VatRegisterMarkers => Set<VatRegisterMarker>();
+    public DbSet<VatRegisterImportContractor> VatRegisterImportContractors => Set<VatRegisterImportContractor>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ApplyDocumentModel(modelBuilder);
@@ -140,6 +147,13 @@ public sealed class CompanyDbContext(
         Filter<VatCategory>(modelBuilder); Filter<VatFaMapping>(modelBuilder); Filter<GtuCode>(modelBuilder);
         Filter<ProcedureCode>(modelBuilder); Filter<AccountingCategory>(modelBuilder); Filter<Product>(modelBuilder);
         Filter<ProductGroup>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new VatRegisterImportConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterAmountConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterMarkerConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterImportContractorConfiguration());
+        Filter<VatRegisterImport>(modelBuilder); Filter<VatRegisterEntry>(modelBuilder); Filter<VatRegisterAmount>(modelBuilder);
+        Filter<VatRegisterMarker>(modelBuilder); Filter<VatRegisterImportContractor>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

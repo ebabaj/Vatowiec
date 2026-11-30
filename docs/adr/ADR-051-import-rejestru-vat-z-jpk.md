@@ -1,0 +1,192 @@
+# ADR-051: import rejestru VAT z pliku JPK_V7M / JPK_V7K
+
+Data: 2026-11-30. **Status: PRZYJĘTY (2026-11-30); wdrażany etapami — pkt 6.**
+
+Powiązane:
+
+- ADR-049 (tabele dokumentów);
+- ADR-018 (kontrahenci);
+- SPECYFIKACJA §5 (dokument a rejestr VAT) i §6.5 (VAT, JPK).
+
+## 1. Po co
+
+Właściciel chce co miesiąc wczytywać do kartoteki dokumentów rejestr VAT
+z innego programu księgowego. Źródłem jest plik JPK_V7M(3) albo JPK_V7K(3),
+który ten program i tak wytwarza. Dla księgowego dane z pliku wystarczają.
+
+Import uruchamia użytkownik: wskazuje plik w programie raz w miesiącu.
+Nie jest to zadanie uruchamiane automatycznie.
+
+## 2. Co jest w pliku (na podstawie schematu XSD)
+
+Sprawdzone na oficjalnym schemacie JPK_V7M(3) (przestrzeń nazw
+`http://crd.gov.pl/wzor/2025/12/19/14090/`) i na próbnym pliku z jednego
+miesiąca, około 3 tys. wierszy. Plik próbny nie trafia do repozytorium.
+
+Wiersz sprzedaży (`SprzedazWiersz`) ma:
+
+- kraj, numer i nazwę kontrahenta;
+- numer dowodu, datę wystawienia, opcjonalnie datę sprzedaży;
+- numer KSeF albo jedno z oznaczeń `OFF`, `BFK`, `DI`;
+- oznaczenie dowodu (`RO`, `WEW`, `FP`);
+- oznaczenia `GTU_01`–`GTU_13` i procedur (`TP`, `MR_T` i inne);
+- pola kwot `K_10`–`K_36` i `K_360`, oraz sprzedaż marżową.
+
+Wiersz zakupu (`ZakupWiersz`) ma:
+
+- kraj, numer i nazwę dostawcy;
+- numer dowodu, datę wystawienia (`DataZakupu`), opcjonalnie datę wpływu;
+- numer KSeF albo `OFF`/`BFK`/`DI`;
+- oznaczenie dowodu (`MK`, `VAT_RR`, `WEW`) i `IMP`;
+- pola `K_40`–`K_47` oraz zakup marżowy.
+
+Wnioski, które wpływają na projekt:
+
+1. **Rejestr zakupów nie ma stawek.** Jest tylko netto i VAT do odliczenia,
+   osobno dla środków trwałych (`K_40`/`K_41`) i pozostałych zakupów
+   (`K_42`/`K_43`). Stopki VAT według stawek z tego nie odtworzymy.
+2. **Ten sam dokument bywa w obu rejestrach.** Import usług, WNT
+   i odwrotne obciążenie są w sprzedaży (VAT należny) i w zakupach (VAT
+   naliczony). W pliku próbnym dotyczyło to wszystkich takich dokumentów.
+3. **Okres VAT to nie data dokumentu.** Znaczna część dokumentów
+   z pliku za dany miesiąc ma datę wystawienia z innego miesiąca.
+   Dokument (ADR-049) nie ma pola okresu.
+4. **Kontrahent ma tylko kraj, numer i nazwę.** Adresu nie ma.
+5. Pole `K_19`/`K_20` to stawka „22% albo 23%”, a `K_17`/`K_18` — „7%
+   albo 8%”. Konkretną stawkę trzeba wyliczyć z proporcji VAT do netto.
+6. Część deklaracyjna (`P_10`–`P_53`) to sumy. Nie opisuje dokumentów.
+
+## 3. Propozycja
+
+### 3.1. Rejestr VAT jako osobne zapisy
+
+Zgodnie z SPECYFIKACJA (rejestr VAT jest osobnym zapisem powiązanym
+z dokumentem) proponuję nowe tabele w schemacie `doc`:
+
+- `VatRegisterEntries` — jeden wiersz rejestru: dokument, rejestr
+  (sprzedaż albo zakup), okres (rok i miesiąc), import, z którego pochodzi
+  (pusty, gdy wpisany ręcznie), oraz dwie daty z korekt art. 89a (termin
+  płatności, data zapłaty);
+- `VatRegisterAmounts` — kwoty wiersza: kod pola (`K_19`, `K_43` itd.)
+  i kwota. Tylko niezerowe pola. Kod pola zamiast kolumn, bo nowa wersja
+  schematu dodaje pola (tak było z `K_360`);
+- `VatRegisterMarkers` — oznaczenia wiersza: `GTU_13`, `TP`, `MPP`, `RO`,
+  `MK`, `IMP`, `BFK`, `OFF`, `DI` i inne, jako kody;
+- `VatRegisterImports` — historia importów: okres, nazwa i skrót pliku,
+  cel złożenia (złożenie albo korekta), program, który wytworzył plik,
+  kto i kiedy importował, liczby wierszy.
+
+Jeden dokument może mieć kilka wierszy rejestru: w sprzedaży i w zakupach,
+a także w różnych okresach.
+
+### 3.2. Dokumenty z wierszy
+
+- Wiersz z numerem dowodu i kontrahentem staje się dokumentem w kartotece:
+  numer, data wystawienia, data sprzedaży, data otrzymania (`DataWplywu`),
+  numer KSeF.
+- Sprzedaż: wystawca to Twoja firma (kontrahent 0), nabywca to kontrahent
+  z wiersza. Zakup: wystawca to dostawca, nabywca to Twoja firma.
+- Wiersz sprzedaży z samym VAT należnym od nabycia (import usług, WNT,
+  odwrotne obciążenie, import towarów) to dokument **zakupu**, ten sam,
+  co odpowiadający mu wiersz zakupu.
+- Rodzaj dokumentu wynika z oznaczeń: `RO` → raport fiskalny,
+  `WEW` → dowód wewnętrzny, `VAT_RR` → faktura VAT RR, `IMP` → dokument
+  celny; pozostałe → faktura sprzedaży albo zakupu, a przy kwotach ujemnych
+  → korekta. Rodzaj można później zmienić w formularzu.
+- Dokument, który już jest w kartotece (ten sam wystawca i ten sam numer),
+  nie jest tworzony drugi raz ani nadpisywany. Dostaje tylko wiersz
+  rejestru.
+
+### 3.3. Kontrahenci
+
+- Szukamy w kartotece po kraju i numerze: NIP dla Polski, numer VAT UE
+  dla krajów UE, numer podatkowy dla pozostałych.
+- Gdy nie ma, import zakłada kontrahenta z krajem, numerem i nazwą z pliku.
+  Tyle wystarcza zgodnie z zasadą minimalnej wymagalności.
+- Numer `brak` (sprzedaż osobom fizycznym) — dokument bez nabywcy.
+- Przy wyborze pliku jest pole „Uzupełnij adresy nowych kontrahentów
+  z GUS” (pkt 3.6).
+
+### 3.6. Adresy z GUS
+
+- Dotyczy tylko kontrahentów **założonych przez ten import**, z polskim NIP.
+  Istniejących kontrahentów import nie zmienia.
+- GUS podaje adres siedziby (rejestrowy) wszystkich podmiotów z REGON.
+  Biała lista MF też ma adres, ale tylko dla podatników VAT i przy
+  mniejszym dziennym limicie zapytań, więc źródłem jest GUS.
+- Zapytania idą po imporcie, w tle, jedno na raz i nie częściej niż co
+  2 s (obecna bramka `RegistryThrottle`, dzienny limit 10 000). Przy
+  tysiącu kontrahentów to około pół godziny. Import nie czeka na GUS.
+- Każde zapytanie trafia do istniejącej historii sprawdzeń
+  (`audit.ExternalVerifications`), a uzupełnienie adresu — do historii
+  zmian kontrahenta.
+- Wynik: adres siedziby, REGON i pełna nazwa z GUS. Gdy GUS nie zna
+  numeru albo nie odpowiada, kontrahent zostaje bez adresu, a program
+  pokazuje, ilu kontrahentów nie udało się uzupełnić.
+- Dotychczasowa zasada „GUS nigdy sam nie zapisuje danych” (AGENTS.md)
+  dostaje wyjątek: dla kontrahentów założonych przez import, na wyraźne
+  zaznaczenie pola przez użytkownika.
+- Kontrahenci zagraniczni — bez uzupełniania (ewentualnie VIES później).
+
+### 3.4. Przebieg w programie
+
+1. DOKUMENTY → Import rejestru VAT (JPK) → wybór pliku i pole
+   „Uzupełnij adresy nowych kontrahentów z GUS”.
+2. Serwer sprawdza plik: zgodność ze schematem XSD, NIP podmiotu równy NIP
+   firmy, sumy kontrolne.
+3. Podgląd: okres, liczba dokumentów nowych i już istniejących, liczba
+   nowych kontrahentów, ostrzeżenia.
+4. „Importuj” — całość w jednej transakcji, z historią zmian.
+
+Ponowny import tego samego okresu (np. po korekcie JPK) zastępuje wiersze
+rejestru z poprzedniego importu tego okresu. Dokumenty i kontrahenci
+zostają.
+
+### 3.5. Czego nie robimy teraz
+
+- Nie importujemy części deklaracyjnej.
+- Nie przechowujemy samego pliku XML, tylko jego skrót i nazwę.
+- Nie zakładamy pozycji dokumentu.
+- Nie uzupełniamy kontrahentów zagranicznych ani istniejących.
+- Nie wytwarzamy JPK z Vatowca (to osobny etap, VAT-005).
+
+## 4. Decyzje właściciela (2026-11-30)
+
+1. Rejestr VAT to oddzielna tabela (pkt 3.1), nie pola w dokumencie.
+2. Dokumenty sprzedaży dostają przy imporcie stopkę VAT wyliczoną z pól K
+   (stawka 23% albo 8% z proporcji). Zakupy stopki nie dostają, bo plik
+   nie ma stawek.
+
+3. Ponowny import tego samego okresu zastępuje wiersze rejestru
+   z poprzedniego importu (pkt 3.4). Oba pliki właściciel ma u siebie
+   i może je porównać.
+4. Cel importu: zasilić bazę prawdziwymi danymi, żeby sprawdzać i oglądać
+   program. Docelowo kierunek jest odwrotny — Vatowiec będzie wytwarzał
+   plik JPK (VAT-005). Import nie musi więc obsługiwać każdego przypadku
+   z pełną starannością docelowej funkcji.
+
+5. Import sam zakłada brakujących kontrahentów (pkt 3.3). Przy wyborze
+   pliku można zaznaczyć uzupełnianie adresu rejestrowego z GUS, z
+   poszanowaniem limitów zapytań (pkt 3.6).
+
+## 6. Wdrożenie
+
+### 6.1. Baza (2026-11-30)
+
+Migracja firmy `VatRegisterAdr051` dodaje w schemacie `doc`:
+
+- `VatRegisterImports` — okres `Period` jako `RRRRMM` (CHECK: miesiąc 1–12),
+  kod i wariant formularza, cel złożenia, nazwa pliku, SHA-256 pliku,
+  program, data wytworzenia pliku, aktor importu, liczby wierszy,
+  znacznik „uzupełnij z GUS” i `ReplacedByImportId` (import, który go
+  zastąpił);
+- `VatRegisterEntries` — dokument, rejestr (`Sale`/`Purchase`, CHECK),
+  okres, import (pusty przy wpisie ręcznym), numer wiersza z pliku,
+  termin płatności i data zapłaty z art. 89a;
+- `VatRegisterAmounts` — kod pola i kwota, unikalne w wierszu;
+- `VatRegisterMarkers` — kod oznaczenia, unikalny w wierszu;
+- `VatRegisterImportContractors` — kontrahenci założeni przez import
+  i stan uzupełniania z GUS (`Pending`, `Done`, `NotFound`, `Failed`,
+  `Skipped`).
+
+Wszystkie FK bez kaskad. Dokument nie dostał pola okresu.

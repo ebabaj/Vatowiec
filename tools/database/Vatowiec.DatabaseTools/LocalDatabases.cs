@@ -355,7 +355,8 @@ internal static class LocalDatabases
                 "doc.DocumentParties", "doc.DocumentPartyRoles", "doc.DocumentRelations", "doc.DocumentRelationKinds", "doc.DocumentDescriptions",
                 "doc.DocumentBankAccounts", "doc.DocumentPayments", "doc.DocumentSettlements", "doc.DocumentExchangeRates", "ref.DocumentDescriptionKinds",
                 "ref.ExchangeRateKinds", "ref.VatRates", "ref.VatCategories", "ref.VatFaMappings", "ref.GtuCodes", "ref.ProcedureCodes",
-                "ref.AccountingCategories", "core.Products", "core.ProductGroups", "audit.DocumentChanges"], "_DocumentAudit");
+                "ref.AccountingCategories", "core.Products", "core.ProductGroups", "audit.DocumentChanges",
+                "doc.VatRegisterImports", "doc.VatRegisterEntries", "doc.VatRegisterAmounts", "doc.VatRegisterMarkers", "doc.VatRegisterImportContractors"], "_VatRegisterAdr051");
             var profile = await company.CompanyProfiles.IgnoreQueryFilters().SingleAsync();
             if (profile.CompanyId != id)
                 throw new InvalidOperationException("Niezgodna tożsamość danych firmy.");

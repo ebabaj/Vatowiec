@@ -39,6 +39,29 @@ public sealed class DocumentModelTests
     }
 
     [Fact]
+    public void VatRegisterTables_AreSeparateFromDocumentAndKeyedByJpkCodes()
+    {
+        // ADR-051: rejestr VAT w oddzielnych tabelach, kwoty i oznaczenia kodami pól JPK.
+        using var company = Company();
+        var types = new[] { typeof(VatRegisterImport), typeof(VatRegisterEntry), typeof(VatRegisterAmount), typeof(VatRegisterMarker), typeof(VatRegisterImportContractor) };
+        foreach (var type in types)
+        {
+            var entity = company.Model.FindEntityType(type)!;
+            Assert.Equal("doc", entity.GetSchema());
+            Assert.Null(entity.FindProperty("CompanyId"));
+            Assert.All(entity.GetForeignKeys(), x => Assert.Equal(DeleteBehavior.NoAction, x.DeleteBehavior));
+        }
+        Assert.Null(company.Model.FindEntityType(typeof(Document))!.FindProperty("Period"));
+        var entry = company.Model.FindEntityType(typeof(VatRegisterEntry))!;
+        Assert.True(entry.FindProperty(nameof(VatRegisterEntry.ImportId))!.IsNullable);
+        Assert.Contains(entry.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(Document));
+        Assert.Contains(company.Model.FindEntityType(typeof(VatRegisterAmount))!.GetIndexes(),
+            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(new[] { "EntryId", "Field" }));
+        Assert.Contains(company.Model.FindEntityType(typeof(VatRegisterMarker))!.GetIndexes(),
+            x => x.IsUnique && x.Properties.Select(p => p.Name).SequenceEqual(new[] { "EntryId", "Code" }));
+    }
+
+    [Fact]
     public void LineAndPaymentReferences_StayInsideTheSameDocument()
     {
         using var company = Company();

@@ -234,6 +234,14 @@ Ekrany dokumentów (ADR-049 pkt 7.2): `DocumentsView`/`DocumentsViewModel`/`Docu
 i `DocumentDictionariesView`/`DocumentDictionariesViewModel` (pola z definicji kolumn API);
 nawigacja w `MainViewModel.Documents.cs`, flaga `IsDocumentArea` w warunkach przeglądania.
 Bez pakietu DataGrid — wiersze tabel zależnych to formularze w `ItemsControl`.
+**ADR-051 (2026-11-30) — import rejestru VAT z JPK_V7M/V7K:** rejestr VAT to oddzielne
+tabele `doc.VatRegister*` (okres `RRRRMM`, kwoty i oznaczenia jako kody pól JPK), nie pola
+dokumentu. Import ma zasilić bazę danymi do oglądania; docelowo Vatowiec wytwarza JPK.
+Ponowny import okresu zastępuje wiersze rejestru poprzedniego importu. Import zakłada
+brakujących kontrahentów (kraj, numer, nazwa); na żądanie użytkownika uzupełnia w tle
+adres z GUS tylko dla kontrahentów założonych przez import (wyjątek od zasady, że GUS sam
+nie zapisuje danych). Pliki JPK z prawdziwymi danymi leżą w nieśledzonym `materiały/`.
+Pytania do właściciela zadawaj pojedynczo.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
@@ -550,7 +558,14 @@ Po każdym zadaniu programistycznym:
    dotnet run --project src/Server/Api -c Debug --no-build --launch-profile https
    ```
 
-4. Pozostaw API działające po zakończeniu pracy agenta. Nie zamykaj terminala serwera.
+   W drugim takim terminalu uruchom też usługę Operations (bez niej nie da się
+   założyć firmy, zrobić kopii ani odtworzenia — uwaga właściciela 2026-11-30):
+
+   ```powershell
+   dotnet run --project src/Server/Operations -c Debug --no-build --launch-profile Development
+   ```
+
+4. Pozostaw API i Operations działające po zakończeniu pracy agenta. Nie zamykaj ich terminali.
 5. Zweryfikuj nasłuchiwanie HTTPS na `https://localhost:7243` i odpowiedź API.
 6. W końcowym raporcie podaj status API i PID procesu serwera nasłuchującego na 7243
    (nie tylko PID terminala PowerShell lub procesu `dotnet run`).

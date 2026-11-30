@@ -14,3 +14,6 @@ artifacts/
 !.env.example
 **/appsettings.Local.json
 **/appsettings.*.Local.json
+
+# Pliki z prawdziwymi danymi podatników (np. JPK) — tylko lokalnie
+materiały/

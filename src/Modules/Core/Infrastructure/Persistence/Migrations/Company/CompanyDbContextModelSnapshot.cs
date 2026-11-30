@@ -4789,6 +4789,268 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterAmount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryId", "Field")
+                        .IsUnique();
+
+                    b.ToTable("VatRegisterAmounts", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatRegisterAmounts_Field", "LEN(LTRIM(RTRIM([Field]))) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ImportId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("PaidDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PaymentDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Register")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("ImportId");
+
+                    b.HasIndex("Period", "Register", "LineNumber");
+
+                    b.ToTable("VatRegisterEntries", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatRegisterEntries_Period", "[Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_VatRegisterEntries_Register", "[Register] IN ('Sale','Purchase')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterImport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("ContractorsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("DocumentsCreated")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EnrichFromGus")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("FileCreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("FileHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("FormCode")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("FormVariant")
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PurchaseRows")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("Purpose")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("ReplacedByImportId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SaleRows")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SystemName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReplacedByImportId");
+
+                    b.HasIndex("Period", "Id")
+                        .IsDescending(false, true);
+
+                    b.ToTable("VatRegisterImports", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatRegisterImports_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_VatRegisterImports_FileHash", "LEN([FileHash]) = 64");
+
+                            t.HasCheckConstraint("CK_VatRegisterImports_FormCode", "LEN(LTRIM(RTRIM([FormCode]))) > 0");
+
+                            t.HasCheckConstraint("CK_VatRegisterImports_Period", "[Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_VatRegisterImports_Replaced", "[ReplacedByImportId] IS NULL OR [ReplacedByImportId] <> [Id]");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterImportContractor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("CheckedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("ContractorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GusStatus")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("ImportId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractorId");
+
+                    b.HasIndex("GusStatus")
+                        .HasFilter("[GusStatus] = 'Pending'");
+
+                    b.HasIndex("ImportId", "ContractorId")
+                        .IsUnique();
+
+                    b.ToTable("VatRegisterImportContractors", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatRegisterImportContractors_GusStatus", "[GusStatus] IN ('Pending','Done','NotFound','Failed','Skipped')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterMarker", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("VatRegisterMarkers", "doc", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatRegisterMarkers_Code", "LEN(LTRIM(RTRIM([Code]))) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.Contractor", null)
@@ -5191,6 +5453,61 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .WithMany()
                         .HasForeignKey("VatRateId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterAmount", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterEntry", null)
+                        .WithMany()
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterEntry", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterImport", null)
+                        .WithMany()
+                        .HasForeignKey("ImportId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterImport", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterImport", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacedByImportId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterImportContractor", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Contractor", null)
+                        .WithMany()
+                        .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterImport", null)
+                        .WithMany()
+                        .HasForeignKey("ImportId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.VatRegisterMarker", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.VatRegisterEntry", null)
+                        .WithMany()
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }
