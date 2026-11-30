@@ -117,6 +117,9 @@ public static class VerificationEndpoints
             }
         }
         else result = await adapters.Execute(value.Operation, nip, vat, account, date, http.RequestAborted);
+        // ADR-051: kilka podmiotów z GUS — ocena zgodności nazw i wskazanie podmiotu do wyboru.
+        if (result.Data.Candidates is { Length: > 0 })
+            result = result with { Data = NameSimilarity.Rank(result.Data, row.Name, await Hosting.VatRegisterGusApply.Threshold(system, http.RequestAborted)) };
         var entry = new ExternalVerification(value.OperationId, row.Id, value.BankAccountId, RegistryAdapters.Source(value.Operation),
             value.Operation, result.Environment, nip, vat, account, value.Operation.StartsWith("Mf", StringComparison.Ordinal) ? date : null,
             started, clock.GetUtcNow(), result.Outcome, result.ServiceStatus, result.ErrorCode, result.Message, result.Reference,

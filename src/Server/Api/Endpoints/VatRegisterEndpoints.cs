@@ -28,6 +28,8 @@ public static class VatRegisterEndpoints
         root.MapPost("/vat-register/imports/preview", Preview);
         root.MapPost("/vat-register/imports", Import);
         root.MapPost("/vat-register/imports/{importId:int}/gus", ResumeGus);
+        root.MapGet("/vat-register/imports/{importId:int}/problems", Problems);
+        root.MapPost("/vat-register/imports/{importId:int}/contractors/{contractorId:int}/gus-choice", ChooseGus);
         root.MapGet("/documents/{documentId:int}/vat-register", Entries);
     }
 
@@ -131,6 +133,67 @@ public static class VatRegisterEndpoints
         if (!queue.IsRunning(companyId, importId))
             queue.Enqueue(new VatRegisterGusJob(companyId, importId, http.UserId(), issuer, actorName));
         return Results.Json((await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == importId), ct)).Single(), Json);
+    }
+
+    // ADR-051: kontrahenci z importu nieuzupełnieni z GUS — z przyczyną słowami i, przy kilku
+    // podmiotach, listą do wyboru (z ostatniego zapisanego sprawdzenia GUS).
+    private static async Task<IResult> Problems(Guid companyId, int importId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments | CompanyPermission.ViewContractors);
+        var db = access.Context; var ct = http.RequestAborted;
+        if (!await db.VatRegisterImports.AnyAsync(x => x.Id == importId, ct)) return Error(404, "vat_import_not_found", "Nie znaleziono importu.");
+        var rows = await (from i in db.VatRegisterImportContractors
+                          join c in db.Contractors on i.ContractorId equals c.Id
+                          where i.ImportId == importId && (i.GusStatus == VatRegisterGusStatus.Failed || i.GusStatus == VatRegisterGusStatus.NotFound || i.GusStatus == VatRegisterGusStatus.Choice)
+                          orderby c.Name
+                          select new { c.Id, c.Code, c.Name, c.TaxId, i.GusStatus }).AsNoTracking().ToListAsync(ct);
+        var ids = rows.Select(x => x.Id).ToList();
+        var checks = (await db.ExternalVerifications.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.Source == "GUS")
+                .Select(x => new { x.ContractorId, x.StartedAtUtc, x.Message, x.DataJson }).ToListAsync(ct))
+            .GroupBy(x => x.ContractorId).ToDictionary(x => x.Key, x => x.OrderByDescending(y => y.StartedAtUtc).First());
+        return Results.Json(rows.Select(x =>
+        {
+            checks.TryGetValue(x.Id, out var check);
+            var candidates = x.GusStatus == VatRegisterGusStatus.Choice && check is not null
+                ? JsonSerializer.Deserialize<RegistryData>(check.DataJson, Json)?.Candidates ?? [] : [];
+            var message = x.GusStatus switch
+            {
+                VatRegisterGusStatus.Choice => $"GUS zwrócił kilka podmiotów ({candidates.Length}) i nazwa z kartoteki nie wskazała jednego. Wybierz właściwy podmiot.",
+                VatRegisterGusStatus.NotFound => "GUS nie zna tego NIP — sprawdź numer w kartotece.",
+                _ => "Nie udało się pobrać danych z GUS: " + (check?.Message ?? "brak odpowiedzi.") + " Możesz wznowić uzupełnianie."
+            };
+            return new VatImportProblem(x.Id, x.Code, x.Name, x.TaxId, x.GusStatus, message, candidates);
+        }).ToArray(), Json);
+    }
+
+    private static async Task<IResult> ChooseGus(Guid companyId, int importId, int contractorId, VatImportChoiceRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, ImportRights | CompanyPermission.VerifyRegistries);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var db = access.Context; var ct = http.RequestAborted;
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var entry = await db.VatRegisterImportContractors.SingleOrDefaultAsync(x => x.ImportId == importId && x.ContractorId == contractorId, ct);
+        if (entry is null) return Error(404, "vat_import_not_found", "Nie znaleziono kontrahenta w tym imporcie.");
+        if (entry.GusStatus != VatRegisterGusStatus.Choice) return Error(409, "vat_import_choice_stale", "Ten kontrahent nie czeka już na wybór podmiotu. Odśwież listę.");
+        // Wybór tylko spośród podmiotów z zapisanego sprawdzenia — bez ponownego zapytania i bez danych od klienta.
+        var json = await db.ExternalVerifications.AsNoTracking().Where(x => x.ContractorId == contractorId && x.Source == "GUS")
+            .OrderByDescending(x => x.StartedAtUtc).Select(x => x.DataJson).FirstOrDefaultAsync(ct);
+        var candidate = (json is null ? null : JsonSerializer.Deserialize<RegistryData>(json, Json))?.Candidates?
+            .FirstOrDefault(x => x.Regon is not null && x.Regon == value?.Regon?.Trim());
+        if (candidate is null) return Error(400, "vat_import_choice_invalid", "Wybrany podmiot nie należy do listy zwróconej przez GUS.");
+        var row = await db.Contractors.SingleAsync(x => x.Id == contractorId, ct);
+        var now = clock.GetUtcNow();
+        await VatRegisterGusApply.Apply(db, row, candidate.Data(), http.UserId(), issuer, actorName, $"vat-import-{importId}-gus-choice", now, ct);
+        entry.GusStatus = VatRegisterGusStatus.Done; entry.CheckedAtUtc = now;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Error(409, "vat_import_choice_stale", "Ktoś inny zmienił tego kontrahenta. Odśwież listę."); }
+        await transaction.CommitAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> Entries(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)

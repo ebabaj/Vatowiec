@@ -8,7 +8,13 @@ public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose
     int NewDocuments, int ExistingDocuments, int NewContractors, int GusCandidates, int ReplacedEntries,
     VatImportItem[] PreviousImports, string[] Warnings);
 
-public sealed record VatImportGusProgress(int Pending, int Done, int NotFound, int Failed, int Skipped, bool Running, string? StopReason);
+public sealed record VatImportGusProgress(int Pending, int Done, int NotFound, int Failed, int Skipped, bool Running, string? StopReason, int Choice = 0);
+
+// Kontrahent z importu, którego nie udało się uzupełnić z GUS albo który czeka na wybór podmiotu.
+public sealed record VatImportProblem(int ContractorId, string Code, string Name, string? TaxId, string Status, string Message,
+    RegistryCandidate[] Candidates);
+
+public sealed record VatImportChoiceRequest(string Regon);
 
 public sealed record VatImportItem(int Id, int Period, string FormCode, byte? Purpose, string? FileName, string? SystemName,
     DateTimeOffset ImportedAtUtc, string ActorName, int SaleRows, int PurchaseRows, int DocumentsCreated, int ContractorsCreated,

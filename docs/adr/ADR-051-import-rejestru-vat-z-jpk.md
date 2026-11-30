@@ -238,3 +238,28 @@ Wszystkie FK bez kaskad. Dokument nie dostał pola okresu.
   okresem, rejestrem, kwotami pól K i oznaczeniami.
 - Natywny test okna `VatImportUiTests` zapisuje zrzuty w
   `%LOCALAPPDATA%\Vatowiec\Verification\ADR-051`.
+
+### 6.4. Kilka podmiotów z GUS (decyzja właściciela 2026-11-30)
+
+- GUS potrafi zwrócić dla jednego NIP kilka podmiotów (siedziba, jednostki
+  lokalne, kilka działalności). Adapter zwraca je jako listę kandydatów
+  (`RegistryData.Candidates`: nazwa, REGON, rodzaj P/F/LP/LF, adres).
+- Program porównuje nazwę z kartoteki z nazwą każdego kandydata metodą
+  odporną na przesunięcia (`NameSimilarity`: odległość edycyjna po
+  sprowadzeniu do wielkich liter i pominięciu interpunkcji) i liczy
+  zgodność w procentach.
+- Wskazanie: dokładnie jeden kandydat z zgodnością co najmniej w progu;
+  przy kilku takich — jedyna siedziba (P/F) wśród nich, bo jednostki lokalne
+  mają zwykle tę samą nazwę. Inaczej decyduje użytkownik.
+- Próg to parametr instalacji, domyślnie 50%: Ustawienia instalacji → GUS
+  (`security.GusConfiguration.NameMatchThreshold`, migracja
+  `GusNameMatchThreshold`, zmiana z audytem).
+- Import: wskazany kandydat jest przyjmowany automatycznie; bez wskazania
+  kontrahent dostaje stan `Choice` (migracja `VatRegisterGusChoice`)
+  i czeka na wybór na ekranie importu. Wybór działa tylko na podmiotach
+  z zapisanego sprawdzenia GUS, bez ponownego zapytania.
+- Ekran importu pokazuje listę kontrahentów nieuzupełnionych z GUS
+  z przyczyną słowami (`GET .../imports/{id}/problems`).
+- Ręczne „Sprawdź w GUS” w karcie kontrahenta pokazuje kandydatów ze
+  zgodnością nazw i zaznaczonym wskazaniem; przeniesienie do szkicu
+  dotyczy wybranego kandydata.

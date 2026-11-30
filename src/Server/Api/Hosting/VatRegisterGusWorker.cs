@@ -7,6 +7,7 @@ using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Contractors;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Registries;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Api.Hosting;
 
@@ -107,56 +108,74 @@ public sealed class VatRegisterGusWorker(VatRegisterGusQueue queue, IServiceScop
                 }
                 throttled = 0;
                 if (!reply.Executed && reply.ServiceStatus == "NotConfigured") return reply.Message;
-                await Apply(db, job, next, contractor.Id, reply, started, ct);
+                var threshold = await VatRegisterGusApply.Threshold(scope.ServiceProvider.GetRequiredService<SystemDbContext>(), ct);
+                await Apply(db, job, next, contractor.Id, reply, started, threshold, ct);
             }
         }
         return null;
     }
 
     private async Task Apply(CompanyDbContext db, VatRegisterGusJob job, VatRegisterImportContractor next, int contractorId,
-        RegistryReply reply, DateTimeOffset started, CancellationToken ct)
+        RegistryReply reply, DateTimeOffset started, int threshold, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var correlation = $"vat-import-{job.ImportId}-gus";
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var row = await db.Contractors.SingleAsync(x => x.Id == contractorId, ct);
+        // Kilka podmiotów: porównanie nazwy z kartoteki z nazwami z GUS (ADR-051).
+        if (reply.Data.Candidates is { Length: > 0 }) reply = reply with { Data = NameSimilarity.Rank(reply.Data, row.Name, threshold) };
         db.ExternalVerifications.Add(new ExternalVerification(Guid.NewGuid(), row.Id, null, "GUS", "Gus", reply.Environment, row.TaxId, null, null,
             null, started, now, reply.Outcome, reply.ServiceStatus, reply.ErrorCode, reply.Message, reply.Reference,
             JsonSerializer.Serialize(reply.Data, Json), reply.AdapterVersion, "registry-input-v1/pl-nip-nrb/vat-import", reply.Executed,
             job.ActorId, job.IssuerId, job.ActorName, IdentifierChecks.Hash($"{job.CompanyId}|{job.ImportId}|{row.Id}|{Guid.NewGuid()}")));
-        if (reply is { Outcome: "Information", ServiceStatus: "Completed" })
+        var data = reply is { Outcome: "Information", ServiceStatus: "Completed" } ? reply.Data : NameSimilarity.Suggested(reply.Data)?.Data();
+        if (data is not null)
         {
-            var data = reply.Data;
-            var before = VatRegisterImporter.ContractorSnapshot(row);
-            if (!string.IsNullOrWhiteSpace(data.Name)) row.Rename(data.Name.Trim()[..Math.Min(data.Name.Trim().Length, 256)]);
-            if (row.Regon is null && !string.IsNullOrWhiteSpace(data.Regon)) row.SetStandardIdentifiers(data.Regon.Trim(), row.Krs, row.Bdo, row.Pesel);
-            var after = VatRegisterImporter.ContractorSnapshot(row);
-            if (before != after)
-                db.ContractorChanges.Add(new ContractorChange(row.Id, job.ActorId, job.IssuerId, job.ActorName, now, correlation, before, after, snapshotVersion: 3));
-            if (!await db.ContractorAddresses.AnyAsync(x => x.ContractorId == row.Id && x.AddressTypeId == VatRegisterImporter.RegisteredAddressType, ct)
-                && (data.City ?? data.Street ?? data.PostalCode) is not null)
-            {
-                var address = new ContractorAddress(row.Id, VatRegisterImporter.RegisteredAddressType)
-                {
-                    Street = Clip(data.Street, 200),
-                    BuildingNo = Clip(data.BuildingNo, 20),
-                    ApartmentNo = Clip(data.ApartmentNo, 20),
-                    PostalCode = Clip(data.PostalCode, 20),
-                    City = Clip(data.City, 150),
-                    CountryCode = "PL",
-                    IsDefault = true
-                };
-                db.ContractorAddresses.Add(address);
-                await db.SaveChangesAsync(ct);
-                db.ContractorChanges.Add(new ContractorChange(row.Id, job.ActorId, job.IssuerId, job.ActorName, now, correlation, null,
-                    ContractorDetailMapping.Snapshot(address), "ContractorAddress", address.Id));
-            }
+            await VatRegisterGusApply.Apply(db, row, data, job.ActorId, job.IssuerId, job.ActorName, $"vat-import-{job.ImportId}-gus", now, ct);
             next.GusStatus = VatRegisterGusStatus.Done;
         }
-        else next.GusStatus = reply.Outcome == "Negative" ? VatRegisterGusStatus.NotFound : VatRegisterGusStatus.Failed;
+        else next.GusStatus = reply.Data.Candidates is { Length: > 0 } ? VatRegisterGusStatus.Choice
+            : reply.Outcome == "Negative" ? VatRegisterGusStatus.NotFound : VatRegisterGusStatus.Failed;
         next.CheckedAtUtc = now;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+}
+
+// ADR-051: przeniesienie danych z GUS do kontrahenta założonego przez import — nazwa, REGON
+// (gdy pusty) i adres rejestrowy (gdy go nie ma), z historią zmian. Wspólne dla usługi w tle
+// i wyboru podmiotu przez użytkownika.
+public static class VatRegisterGusApply
+{
+    public static async Task<int> Threshold(SystemDbContext system, CancellationToken ct) =>
+        await system.GusConfigurations.AsNoTracking().Select(x => (int?)x.NameMatchThreshold).SingleOrDefaultAsync(ct) ?? GusConfiguration.DefaultNameMatchThreshold;
+
+    public static async Task Apply(CompanyDbContext db, Contractor row, RegistryData data, Guid actor, Guid issuer, string actorName,
+        string correlation, DateTimeOffset now, CancellationToken ct)
+    {
+        var before = VatRegisterImporter.ContractorSnapshot(row);
+        if (!string.IsNullOrWhiteSpace(data.Name)) row.Rename(Clip(data.Name, 256)!);
+        if (row.Regon is null && !string.IsNullOrWhiteSpace(data.Regon)) row.SetStandardIdentifiers(data.Regon.Trim(), row.Krs, row.Bdo, row.Pesel);
+        var after = VatRegisterImporter.ContractorSnapshot(row);
+        if (before != after)
+            db.ContractorChanges.Add(new ContractorChange(row.Id, actor, issuer, actorName, now, correlation, before, after, snapshotVersion: 3));
+        if (!await db.ContractorAddresses.AnyAsync(x => x.ContractorId == row.Id && x.AddressTypeId == VatRegisterImporter.RegisteredAddressType, ct)
+            && (data.City ?? data.Street ?? data.PostalCode) is not null)
+        {
+            var address = new ContractorAddress(row.Id, VatRegisterImporter.RegisteredAddressType)
+            {
+                Street = Clip(data.Street, 200),
+                BuildingNo = Clip(data.BuildingNo, 20),
+                ApartmentNo = Clip(data.ApartmentNo, 20),
+                PostalCode = Clip(data.PostalCode, 20),
+                City = Clip(data.City, 150),
+                CountryCode = "PL",
+                IsDefault = true
+            };
+            db.ContractorAddresses.Add(address);
+            await db.SaveChangesAsync(ct);
+            db.ContractorChanges.Add(new ContractorChange(row.Id, actor, issuer, actorName, now, correlation, null,
+                ContractorDetailMapping.Snapshot(address), "ContractorAddress", address.Id));
+        }
     }
 
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];

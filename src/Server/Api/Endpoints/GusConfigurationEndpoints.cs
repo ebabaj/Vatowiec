@@ -32,9 +32,41 @@ public static class GusConfigurationEndpoints
         group.MapDelete("", ([Microsoft.AspNetCore.Mvc.FromBody] DeleteGusKeyRequest value, HttpContext http,
             SystemDbContext system, RegistrySettings settings, IAntiforgery csrf, IGusKeyProtector protector, ILoggerFactory logs) =>
             Write(null, value.RowVersion, true, value.Confirm, http, system, settings, csrf, protector, logs));
+        group.MapPut("/name-match", SaveNameMatch);
     }
     private static GusConfigurationResponse Status(GusConfiguration? row, string mode) =>
-        new(row?.ProtectedApiKey != null, row == null ? null : Convert.ToBase64String(row.RowVersion), mode);
+        new(row?.ProtectedApiKey != null, row == null ? null : Convert.ToBase64String(row.RowVersion), mode,
+            row?.NameMatchThreshold ?? GusConfiguration.DefaultNameMatchThreshold);
+
+    // ADR-051: próg zgodności nazwy przy kilku podmiotach z GUS; zmiana z audytem jak klucz.
+    private static async Task<IResult> SaveNameMatch(SaveGusNameMatchRequest value, HttpContext http, SystemDbContext system,
+        RegistrySettings settings, IAntiforgery csrf)
+    {
+        try { await csrf.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (value.Threshold is < 1 or > 100) return Error(400, "gus_threshold_invalid", "Próg zgodności nazwy: liczba od 1 do 100 (%).");
+        string mode;
+        try { mode = settings.Mode("GUS"); }
+        catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji."); }
+        await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
+        await system.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'GusConfiguration', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
+        var row = await system.GusConfigurations.SingleOrDefaultAsync(http.RequestAborted);
+        if (value.RowVersion != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
+            return Error(409, "configuration_stale", "Konfiguracja GUS zmieniła się. Odśwież stan przed ponownym zapisem.");
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        if (issuer == Guid.Empty || !Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
+            return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano progu.");
+        var previous = row?.NameMatchThreshold ?? GusConfiguration.DefaultNameMatchThreshold;
+        if (row == null) { row = new GusConfiguration(); system.GusConfigurations.Add(row); }
+        row.SetNameMatchThreshold(value.Threshold);
+        system.RegistryConfigurationChanges.Add(new("GUS", actor, issuer, http.User.Identity.Name!, DateTimeOffset.UtcNow,
+            JsonSerializer.Serialize(new { Category = "GusNameMatch", Threshold = previous }),
+            JsonSerializer.Serialize(new { Category = "GusNameMatch", Threshold = value.Threshold })));
+        try { await system.SaveChangesAsync(http.RequestAborted); }
+        catch (DbUpdateException) { return Error(503, "configuration_audit_failed", "Nie zapisano progu i audytu. Spróbuj ponownie."); }
+        await transaction.CommitAsync(http.RequestAborted);
+        return Results.Ok(Status(row, mode));
+    }
     private static async Task<IResult> Write(string? key, string? version, bool delete, bool confirm, HttpContext http,
         SystemDbContext system, RegistrySettings settings, IAntiforgery csrf, IGusKeyProtector protector, ILoggerFactory logs)
     {

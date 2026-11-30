@@ -99,6 +99,18 @@ public sealed class GusConfigurationSqlTests
         var replaced = (await replacement.Content.ReadFromJsonAsync<GusConfigurationResponse>())!;
         Assert.NotEqual(status.RowVersion, replaced.RowVersion); status = replaced;
 
+        // ADR-051: próg zgodności nazwy — zakres 1–100, wersja, audyt; klucz zostaje.
+        Assert.Equal(50, status.NameMatchThreshold);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(Route + "/name-match", new SaveGusNameMatchRequest(0, status.RowVersion))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ordinary.PutAsJsonAsync(Route + "/name-match", new SaveGusNameMatchRequest(70, status.RowVersion))).StatusCode);
+        using var threshold = await client.PutAsJsonAsync(Route + "/name-match", new SaveGusNameMatchRequest(70, status.RowVersion));
+        Assert.Equal(HttpStatusCode.OK, threshold.StatusCode);
+        var withThreshold = (await threshold.Content.ReadFromJsonAsync<GusConfigurationResponse>())!;
+        Assert.Equal((70, true), (withThreshold.NameMatchThreshold, withThreshold.IsConfigured));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(Route + "/name-match", new SaveGusNameMatchRequest(60, status.RowVersion))).StatusCode);
+        Assert.True(await system.RegistryConfigurationChanges.AnyAsync(x => x.Source == "GUS" && x.AfterJson.Contains("GusNameMatch")));
+        status = withThreshold;
+
         // Same central provider/secret from two company-authorized requests/scopes.
         foreach (var id in new[] { A, B })
         {

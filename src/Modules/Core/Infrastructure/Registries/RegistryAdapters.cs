@@ -229,7 +229,19 @@ public sealed class RegistryAdapters(IHttpClientFactory clients, RegistrySetting
             if (body.Contains(key, StringComparison.Ordinal) || body.Contains(sid, StringComparison.Ordinal)) throw new InvalidDataException();
             var found = ParseXml(body).Descendants().Where(x => x.Name.LocalName == "dane").ToArray();
             if (found.Length == 0) return new(mode, "Negative", "Completed", null, "GUS: nie znaleziono danych dla NIP.", null, new(), adapter);
-            if (found.Length > 1) return new(mode, "Unknown", "Ambiguous", "gus_multiple", "GUS zwrócił kilka podmiotów; nie wybrano automatycznie danych do przeniesienia.", null, new(), adapter);
+            if (found.Length > 1)
+            {
+                // ADR-051: kilka podmiotów dla jednego NIP (np. siedziba i jednostki lokalne). Zwracamy
+                // listę; wybór robi porównanie nazw albo użytkownik.
+                if (found.Any(x => Value(x, "ErrorCode") is not null)) return Failure(mode, adapter, "Error", "gus_query_error", "GUS zgłosił błąd zapytania; nie jest to brak podmiotu.");
+                if (found.Any(x => Value(x, "Nip")?.Trim() != nip)) throw new InvalidDataException();
+                var candidates = found.Take(50).Select(x => new RegistryCandidate(Value(x, "Nazwa"), Value(x, "Regon"), Value(x, "Typ"), Value(x, "Ulica"),
+                    Value(x, "NrNieruchomosci"), Value(x, "NrLokalu"), Value(x, "KodPocztowy"), Value(x, "Miejscowosc"))).ToArray();
+                var several = new RegistryData(Candidates: candidates);
+                var text = JsonSerializer.Serialize(several);
+                if (text.Contains(key, StringComparison.Ordinal) || text.Contains(sid, StringComparison.Ordinal)) throw new InvalidDataException();
+                return new(mode, "Unknown", "Ambiguous", "gus_multiple", $"GUS zwrócił kilka podmiotów dla tego NIP ({found.Length}); trzeba wskazać właściwy.", null, several, adapter);
+            }
             var row = found[0];
             if (Value(row, "ErrorCode") is not null) return Failure(mode, adapter, "Error", "gus_query_error", "GUS zgłosił błąd zapytania; nie jest to brak podmiotu.");
             if (Value(row, "Nip")?.Trim() != nip) throw new InvalidDataException();

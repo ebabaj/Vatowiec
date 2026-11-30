@@ -33,12 +33,16 @@ public sealed class VatRegisterImportSqlTests
     {
         public readonly ManualResetEventSlim Gate = new(false);
         public string EnvironmentFor(string operation) { Gate.Wait(TimeSpan.FromSeconds(30)); return "Production"; }
+        // Oba NIP-y zwracają kilka podmiotów: nabywca — siedziba i jednostka lokalna o tej samej nazwie
+        // (program wskazuje siedzibę po nazwie), dostawca — dwa inne podmioty (wybiera użytkownik).
         public Task<RegistryReply> Execute(string operation, string? nip, string? vat, string? account, DateOnly date, CancellationToken cancellationToken) =>
-            Task.FromResult(nip == JpkVatTests.PlBuyerNip
-                ? new RegistryReply("Production", "Information", "Completed", null, "GUS: dane fikcyjne.", null,
-                    new RegistryData(Name: "FIKCYJNY NABYWCA SPÓŁKA Z O.O.", Regon: "123456785", Street: "ul. Fikcyjna", BuildingNo: "1", ApartmentNo: "2",
-                        PostalCode: "00-001", City: "Miasto testowe", CountryCode: "PL"), "fake-gus")
-                : new RegistryReply("Production", "Negative", "Completed", null, "GUS: nie znaleziono.", null, new RegistryData(), "fake-gus"));
+            Task.FromResult(new RegistryReply("Production", "Unknown", "Ambiguous", "gus_multiple", "GUS zwrócił kilka podmiotów.", null,
+                new RegistryData(Candidates: nip == JpkVatTests.PlBuyerNip
+                    ? [new("FIKCYJNY NABYWCA", "123456785", "P", "ul. Fikcyjna", "1", "2", "00-001", "Miasto testowe"),
+                       new("FIKCYJNY NABYWCA", "12345678500012", "LP", "ul. Oddziałowa", "5", null, "00-002", "Inne miasto"),
+                       new("ZUPEŁNIE INNA FIRMA", "987654321", "P")]
+                    : [new("ALFA SP. Z O.O.", "111111111", "P", "ul. Alfa", "1", null, "00-100", "Alfa"),
+                       new("BETA SA", "222222222", "P", "ul. Beta", "2", null, "00-200", "Beta")]), "fake-gus"));
     }
 
     private sealed class Contexts(PreservedSystemTransaction a) : ICompanyDatabaseContextFactory
@@ -124,14 +128,30 @@ public sealed class VatRegisterImportSqlTests
 
         Assert.Equal(contractorsBefore + 4, await db.Contractors.CountAsync());
         var buyer = await db.Contractors.SingleAsync(x => x.TaxId == JpkVatTests.PlBuyerNip && x.CountryCode == "PL");
-        Assert.Equal(("FIKCYJNY NABYWCA SPÓŁKA Z O.O.", "123456785", "PL" + JpkVatTests.PlBuyerNip), (buyer.Name, buyer.Regon, buyer.Code));
+        // Nabywca: nazwa z kartoteki wskazała siedzibę (jednostka lokalna ma tę samą nazwę).
+        Assert.Equal(("FIKCYJNY NABYWCA", "123456785", "PL" + JpkVatTests.PlBuyerNip), (buyer.Name, buyer.Regon, buyer.Code));
         var address = await db.ContractorAddresses.SingleAsync(x => x.ContractorId == buyer.Id);
         Assert.Equal((1, "ul. Fikcyjna", "Miasto testowe", true), (address.AddressTypeId, address.Street, address.City, address.IsDefault));
         Assert.True(await db.ExternalVerifications.AnyAsync(x => x.ContractorId == buyer.Id && x.Source == "GUS"));
         Assert.True(await db.ContractorChanges.AnyAsync(x => x.ContractorId == buyer.Id && x.RecordType == "ContractorAddress"));
+        // Dostawca: żadna nazwa nie pasuje — czeka na wybór, z czytelną przyczyną na liście problemów.
         var supplier = await db.Contractors.SingleAsync(x => x.TaxId == JpkVatTests.PlSupplierNip && x.CountryCode == "PL");
         Assert.Equal("Fikcyjny Dostawca", supplier.Name);
-        Assert.Equal(VatRegisterGusStatus.NotFound, (await db.VatRegisterImportContractors.SingleAsync(x => x.ContractorId == supplier.Id)).GusStatus);
+        Assert.Equal(VatRegisterGusStatus.Choice, (await db.VatRegisterImportContractors.SingleAsync(x => x.ContractorId == supplier.Id)).GusStatus);
+        var problems = (await read.GetFromJsonAsync<VatImportProblem[]>($"{root}/{import.Id}/problems", Web))!;
+        var problem = Assert.Single(problems);
+        Assert.Equal((supplier.Id, "Choice", 2), (problem.ContractorId, problem.Status, problem.Candidates.Length));
+        Assert.Contains("Wybierz właściwy podmiot", problem.Message);
+        Assert.All(problem.Candidates, x => Assert.True(x.Score < 50));
+        var choice = $"{root}/{import.Id}/contractors/{supplier.Id}/gus-choice";
+        Assert.Equal(HttpStatusCode.Forbidden, (await read.PostAsJsonAsync(choice, new VatImportChoiceRequest("222222222"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(choice, new VatImportChoiceRequest("999999999"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync(choice, new VatImportChoiceRequest("222222222"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(choice, new VatImportChoiceRequest("222222222"))).StatusCode);
+        supplier = await db.Contractors.AsNoTracking().SingleAsync(x => x.Id == supplier.Id);
+        Assert.Equal(("BETA SA", "222222222"), (supplier.Name, supplier.Regon));
+        Assert.Equal("ul. Beta", (await db.ContractorAddresses.SingleAsync(x => x.ContractorId == supplier.Id)).Street);
+        Assert.Empty((await read.GetFromJsonAsync<VatImportProblem[]>($"{root}/{import.Id}/problems", Web))!);
         Assert.Equal("DE123456789", (await db.Contractors.SingleAsync(x => x.Name == "Fiktive GmbH")).VatEuId);
 
         // Dokumenty: sprzedaż ze stopką, korekta FKS, faktura importu usług jako zakup z dwoma wierszami rejestru.
@@ -166,7 +186,7 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(second.Id, (await db.VatRegisterImports.SingleAsync(x => x.Id == import.Id)).ReplacedByImportId);
         Assert.False(await db.VatRegisterEntries.AnyAsync(x => x.ImportId == import.Id));
         var list = (await read.GetFromJsonAsync<VatImportItem[]>(root, Web))!;
-        Assert.Equal(second.Id, list[0].Id); Assert.Equal(1, list.Single(x => x.Id == import.Id).Gus.Done);
+        Assert.Equal(second.Id, list[0].Id); Assert.Equal((2, 0), (list.Single(x => x.Id == import.Id).Gus.Done, list.Single(x => x.Id == import.Id).Gus.Choice));
 
         // Usunięcie dokumentu usuwa jego wiersze rejestru.
         var version = Uri.EscapeDataString(Convert.ToBase64String((await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).RowVersion));
