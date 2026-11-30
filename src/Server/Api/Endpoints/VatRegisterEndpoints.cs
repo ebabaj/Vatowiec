@@ -1,0 +1,151 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+using static Vatowiec.Api.Endpoints.EndpointResults;
+
+namespace Vatowiec.Api.Endpoints;
+
+// ADR-051: import rejestru VAT z JPK_V7M/V7K i odczyt wierszy rejestru dokumentu.
+public static class VatRegisterEndpoints
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const string OperationKind = "VatImport";
+    private const CompanyPermission ImportRights = CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments |
+        CompanyPermission.ViewContractors | CompanyPermission.EditContractors;
+
+    public static void MapVatRegister(this RouteGroupBuilder companies)
+    {
+        var root = companies.MapGroup("/{companyId:guid}").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        root.MapGet("/vat-register/imports", List);
+        root.MapPost("/vat-register/imports/preview", Preview);
+        root.MapPost("/vat-register/imports", Import);
+        root.MapPost("/vat-register/imports/{importId:int}/gus", ResumeGus);
+        root.MapGet("/documents/{documentId:int}/vat-register", Entries);
+    }
+
+    private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, CompanyPermission rights) => resolver.Resolve(http.UserId(), companyId, rights, env.IsDevelopment(), http.RequestAborted);
+
+    private static IResult Rejected(IEnumerable<string> errors) =>
+        Results.Json(new { code = "vat_import_invalid", message = string.Join(" ", errors.Take(5)), errors = errors.ToArray() }, statusCode: 400);
+
+    private static IQueryable<VatRegisterImport> Recent(CompanyDbContext db) => db.VatRegisterImports.OrderByDescending(x => x.Id).Take(100);
+
+    private static async Task<IResult> List(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, VatRegisterGusQueue queue)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        return Results.Json(await VatRegisterImporter.Items(access.Context, companyId, queue, Recent(access.Context), http.RequestAborted), Json);
+    }
+
+    private static async Task<IResult> Preview(Guid companyId, VatImportRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, VatRegisterGusQueue queue)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, ImportRights);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var (parsed, bytes) = VatRegisterImporter.Read(value);
+        if (parsed.File is null) return Rejected(parsed.Errors);
+        var db = access.Context; var ct = http.RequestAborted;
+        var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed.File, bytes!, ct);
+        if (plan is null) return Rejected(errors);
+        var previous = await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => plan.PreviousImports.Contains(x.Id)), ct);
+        return Results.Json(VatRegisterImporter.Preview(plan, previous, parsed.Warnings), Json);
+    }
+
+    private static async Task<IResult> Import(Guid companyId, VatImportRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock, VatRegisterGusQueue queue)
+    {
+        var rights = ImportRights | (value?.EnrichFromGus == true ? CompanyPermission.VerifyRegistries : CompanyPermission.None);
+        await using var access = await Resolve(companyId, http, resolver, env, rights);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (value?.OperationId is not { } operation || operation == Guid.Empty)
+            return Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["OperationId"] = ["Brak klucza operacji importu."] } }, statusCode: 400);
+        var (parsed, bytes) = VatRegisterImporter.Read(value);
+        if (parsed.File is null) return Rejected(parsed.Errors);
+        var db = access.Context; var ct = http.RequestAborted;
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Import jest zablokowany.");
+        var actor = http.UserId();
+        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus }, Json));
+        var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == operation, ct);
+        if (previous is not null)
+            return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
+                : Error(409, "operation_payload_mismatch", "Ta operacja importu została już wykonana z innym plikiem.");
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+        VatRegisterImport import;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            try
+            {
+                // Ta sama blokada co tworzenie kontrahentów (kody) i dokumentów.
+                await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
+                await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+                var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed.File, bytes!, ct);
+                if (plan is null) return Rejected(errors);
+                import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
+                    http.TraceIdentifier, clock.GetUtcNow(), ct);
+                var item = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+                db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            catch (Exception error) when (error is DbUpdateException or SqlException)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                var sql = error as SqlException ?? error.InnerException as SqlException;
+                return sql?.Number is 2601 or 2627
+                    ? Error(409, "vat_import_conflict", "Import przerwany: inny zapis utworzył w tym czasie te same dane. Spróbuj ponownie.")
+                    : Error(503, "vat_import_failed", "Nie zaimportowano pliku. Baza nie została zmieniona. Spróbuj ponownie.");
+            }
+        }
+        if (value.EnrichFromGus) queue.Enqueue(new VatRegisterGusJob(companyId, import.Id, actor, issuer, actorName));
+        var result = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+        return Results.Json(result, Json, statusCode: 201);
+    }
+
+    private static async Task<IResult> ResumeGus(Guid companyId, int importId, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, VatRegisterGusQueue queue)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, ImportRights | CompanyPermission.VerifyRegistries);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var db = access.Context; var ct = http.RequestAborted;
+        if (!await db.VatRegisterImports.AnyAsync(x => x.Id == importId, ct)) return Error(404, "vat_import_not_found", "Nie znaleziono importu.");
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
+        // Wznowienie ponawia też nieudane zapytania (np. chwilowa niedostępność GUS).
+        await db.VatRegisterImportContractors.Where(x => x.ImportId == importId && x.GusStatus == VatRegisterGusStatus.Failed)
+            .ExecuteUpdateAsync(x => x.SetProperty(y => y.GusStatus, VatRegisterGusStatus.Pending), ct);
+        if (!queue.IsRunning(companyId, importId))
+            queue.Enqueue(new VatRegisterGusJob(companyId, importId, http.UserId(), issuer, actorName));
+        return Results.Json((await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == importId), ct)).Single(), Json);
+    }
+
+    private static async Task<IResult> Entries(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        var db = access.Context; var ct = http.RequestAborted;
+        if (!await db.Documents.AnyAsync(x => x.Id == documentId, ct)) return Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
+        var entries = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == documentId)
+            .OrderBy(x => x.Period).ThenBy(x => x.Register).ThenBy(x => x.Id).ToListAsync(ct);
+        var ids = entries.Select(x => x.Id).ToList();
+        var amounts = await db.VatRegisterAmounts.AsNoTracking().Where(x => ids.Contains(x.EntryId)).ToListAsync(ct);
+        var markers = await db.VatRegisterMarkers.AsNoTracking().Where(x => ids.Contains(x.EntryId)).ToListAsync(ct);
+        return Results.Json(entries.Select(x => new VatRegisterEntryItem(x.Id, x.Register, x.Period, x.ImportId, x.LineNumber, x.PaymentDueDate, x.PaidDate,
+            [.. amounts.Where(a => a.EntryId == x.Id).OrderBy(a => FieldOrder(a.Field)).ThenBy(a => a.Field, StringComparer.Ordinal).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))],
+            [.. markers.Where(m => m.EntryId == x.Id).Select(m => m.Code).Order(StringComparer.Ordinal)])).ToArray(), Json);
+    }
+
+    private static int FieldOrder(string field) => field.StartsWith("K_", StringComparison.Ordinal) && int.TryParse(field[2..], out var n) ? n : int.MaxValue;
+}

@@ -1,0 +1,313 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Api.Endpoints;
+
+// ADR-051: plan i wykonanie importu rejestru VAT z pliku JPK. Plan liczymy od nowa w transakcji
+// zapisu, żeby podgląd i zapis korzystały z tych samych reguł, a zapis z aktualnego stanu bazy.
+internal sealed class VatRegisterImporter(CompanyDbContext db)
+{
+    public const int SellerRole = 1, BuyerRole = 2, RegisteredAddressType = 1;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    internal sealed record ContractorKey(string Country, string? TaxId, string? VatEuId);
+
+    internal sealed class PlannedContractor(ContractorKey key, string name, int? existingId)
+    {
+        public ContractorKey Key { get; } = key;
+        public string Name { get; } = name;
+        public int? ExistingId { get; } = existingId;
+        public Contractor? Created { get; set; }
+        public int? Id => ExistingId ?? Created?.Id;
+        public bool GusCandidate => ExistingId is null && Key.Country == "PL" && Key.TaxId is { Length: 10 } tax && tax.All(char.IsAsciiDigit);
+    }
+
+    internal sealed class PlannedDocument(JpkVatRow first, PlannedContractor? contractor, bool purchase, int? existingId)
+    {
+        public JpkVatRow First { get; } = first;
+        public PlannedContractor? Contractor { get; } = contractor;
+        public bool Purchase { get; } = purchase;
+        public int? ExistingId { get; } = existingId;
+        public Document? Created { get; set; }
+        public int Id => ExistingId ?? Created!.Id;
+    }
+
+    internal sealed class Plan
+    {
+        public required JpkVatFile File { get; init; }
+        public required string Hash { get; init; }
+        public List<string> Warnings { get; } = [];
+        public List<PlannedContractor> Contractors { get; } = [];
+        public List<PlannedDocument> Documents { get; } = [];
+        public List<(JpkVatRow Row, PlannedDocument Document)> Rows { get; } = [];
+        public int[] PreviousImports { get; set; } = [];
+        public int ReplacedEntries { get; set; }
+    }
+
+    public static (JpkVatParseResult Parsed, byte[]? Bytes) Read(VatImportRequest? value)
+    {
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(value?.ContentBase64 ?? ""); }
+        catch (FormatException) { return (new(null, ["Nie można odczytać przesłanego pliku."], []), null); }
+        if (bytes.Length == 0) return (new(null, ["Plik jest pusty."], []), null);
+        using var stream = new MemoryStream(bytes, false);
+        return (JpkVatParser.Parse(stream), bytes);
+    }
+
+    public async Task<(Plan? Plan, string[] Errors)> Analyze(JpkVatFile file, byte[] bytes, CancellationToken ct)
+    {
+        var plan = new Plan { File = file, Hash = Convert.ToHexString(SHA256.HashData(bytes)) };
+        var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct);
+        var own = await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct);
+        var companyNip = Digits(profile) ?? Digits(own);
+        if (companyNip is null) plan.Warnings.Add("Nie można sprawdzić, czy plik dotyczy tej firmy: firma nie ma wpisanego NIP.");
+        else if (Digits(file.TaxId) != companyNip)
+            return (null, ["Plik dotyczy innego podatnika (NIP w pliku nie zgadza się z NIP firmy)."]);
+        var kinds = await db.DocumentKinds.AsNoTracking().Select(x => x.Symbol).ToListAsync(ct);
+        foreach (var symbol in new[] { "FS", "FZ" }.Where(x => !kinds.Contains(x)))
+            return (null, [$"Brak rodzaju dokumentu {symbol} w słowniku rodzajów."]);
+
+        var existing = await db.Contractors.AsNoTracking().Select(x => new { x.Id, x.CountryCode, x.TaxId, x.VatEuId }).ToListAsync(ct);
+        var byTax = existing.Where(x => x.TaxId != null).GroupBy(x => (x.CountryCode, x.TaxId!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
+        var byVat = existing.Where(x => x.VatEuId != null).GroupBy(x => x.VatEuId!).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
+        var contractors = new Dictionary<ContractorKey, PlannedContractor>();
+        PlannedContractor? ContractorFor(JpkVatRow row)
+        {
+            if (JpkVatMapping.Contractor(row) is not { } k) return null;
+            var key = new ContractorKey(k.Country, k.TaxId, k.VatEuId);
+            if (contractors.TryGetValue(key, out var found)) return found;
+            int? id = key.VatEuId is { } vat
+                ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
+                : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
+            var name = string.IsNullOrWhiteSpace(row.ContractorName) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : row.ContractorName.Trim();
+            var planned = new PlannedContractor(key, name.Length > 256 ? name[..256] : name, id);
+            contractors[key] = planned;
+            plan.Contractors.Add(planned);
+            return planned;
+        }
+
+        var numbers = file.Sales.Concat(file.Purchases).Select(x => JpkVatMapping.Normalize(x.DocumentNumber)).Where(x => x.Length > 0).Distinct().ToList();
+        var documents = (await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
+                .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized }).ToListAsync(ct))
+            .GroupBy(x => (x.AuthorContractorId, x.NumberNormalized!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
+        // Numer KSeF jest unikalny w bazie, więc dopasowujemy także po nim.
+        var ksefs = file.Sales.Concat(file.Purchases).Select(x => x.KsefNumber).OfType<string>().Distinct().ToList();
+        var byKsef = await db.Documents.AsNoTracking().Where(x => x.KsefNumber != null && ksefs.Contains(x.KsefNumber))
+            .ToDictionaryAsync(x => x.KsefNumber!, x => x.Id, StringComparer.Ordinal, ct);
+        var planned = new Dictionary<(object Author, string Number), PlannedDocument>();
+        var plannedKsef = new Dictionary<string, PlannedDocument>(StringComparer.Ordinal);
+        foreach (var row in file.Sales.Concat(file.Purchases))
+        {
+            var contractor = ContractorFor(row);
+            var purchase = JpkVatMapping.IsPurchaseDocument(row);
+            object author = purchase ? (object?)contractor ?? "none" : Contractor.OwnCompanyId;
+            var number = JpkVatMapping.Normalize(row.DocumentNumber);
+            if ((row.KsefNumber is null || !plannedKsef.TryGetValue(row.KsefNumber, out var document))
+                && (number.Length == 0 || !planned.TryGetValue((author, number), out document)))
+            {
+                int? authorId = purchase ? contractor?.ExistingId : Contractor.OwnCompanyId;
+                int? found = row.KsefNumber is { } k && byKsef.TryGetValue(k, out var byNumber) ? byNumber
+                    : number.Length > 0 && (authorId is not null || (purchase && contractor is null))
+                        && documents.TryGetValue((authorId, number), out var id) ? id : null;
+                document = new PlannedDocument(row, contractor, purchase, found);
+                plan.Documents.Add(document);
+            }
+            if (number.Length > 0) planned.TryAdd((author, number), document);
+            if (row.KsefNumber is { } ksef) plannedKsef.TryAdd(ksef, document);
+            plan.Rows.Add((row, document));
+        }
+        plan.PreviousImports = await db.VatRegisterImports.AsNoTracking()
+            .Where(x => x.Period == file.Period && x.ReplacedByImportId == null).Select(x => x.Id).ToArrayAsync(ct);
+        var previous = plan.PreviousImports;
+        plan.ReplacedEntries = await db.VatRegisterEntries.CountAsync(x => x.ImportId != null && previous.Contains(x.ImportId.Value), ct);
+        return (plan, []);
+    }
+
+    public static VatImportPreview Preview(Plan plan, VatImportItem[] previous, IReadOnlyList<string> warnings) => new(plan.File.Period,
+        plan.File.FormCode, plan.File.Purpose, plan.File.SystemName, plan.File.Sales.Count, plan.File.Purchases.Count,
+        plan.Documents.Count(x => x.ExistingId is null), plan.Documents.Count(x => x.ExistingId is not null),
+        plan.Contractors.Count(x => x.ExistingId is null), plan.Contractors.Count(x => x.GusCandidate), plan.ReplacedEntries,
+        previous, [.. warnings, .. plan.Warnings]);
+
+    public async Task<VatRegisterImport> Execute(Plan plan, string fileName, bool enrich, Guid actor, Guid issuer, string actorName,
+        string correlation, DateTimeOffset now, CancellationToken ct)
+    {
+        var file = plan.File;
+        var import = new VatRegisterImport
+        {
+            Period = file.Period,
+            FormCode = file.FormCode,
+            FormVariant = file.FormVariant,
+            Purpose = file.Purpose,
+            FileName = Path.GetFileName(fileName) is { Length: > 0 } name ? name[..Math.Min(name.Length, 260)] : null,
+            FileHash = plan.Hash,
+            SystemName = file.SystemName is { } system ? system[..Math.Min(system.Length, 256)] : null,
+            FileCreatedAt = file.CreatedAt,
+            ActorId = actor,
+            ActorIssuerId = issuer,
+            ActorName = actorName,
+            SaleRows = file.Sales.Count,
+            PurchaseRows = file.Purchases.Count,
+            DocumentsCreated = plan.Documents.Count(x => x.ExistingId is null),
+            ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null),
+            EnrichFromGus = enrich
+        };
+        db.VatRegisterImports.Add(import);
+        await db.SaveChangesAsync(ct);
+
+        // Kontrahenci: kod z kraju i numeru, unikalny w firmie.
+        var codes = (await db.Contractors.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var contractor in plan.Contractors.Where(x => x.ExistingId is null))
+        {
+            var body = new string((contractor.Key.VatEuId ?? contractor.Key.Country + contractor.Key.TaxId).Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant();
+            if (body.Length > 56) body = body[..56];
+            var code = body; for (var n = 2; !codes.Add(code); n++) code = $"{body}-{n}";
+            contractor.Created = new Contractor(code, contractor.Name, contractor.Key.Country,
+                contractor.Key.TaxId, contractor.Key.VatEuId);
+            db.Contractors.Add(contractor.Created);
+        }
+        await db.SaveChangesAsync(ct);
+        foreach (var contractor in plan.Contractors.Where(x => x.Created is not null))
+        {
+            db.ContractorChanges.Add(new ContractorChange(contractor.Created!.Id, actor, issuer, actorName, now, correlation, null,
+                ContractorSnapshot(contractor.Created), snapshotVersion: 3));
+            db.VatRegisterImportContractors.Add(new VatRegisterImportContractor
+            {
+                ImportId = import.Id,
+                ContractorId = contractor.Created.Id,
+                GusStatus = enrich && contractor.GusCandidate ? VatRegisterGusStatus.Pending : VatRegisterGusStatus.Skipped
+            });
+        }
+
+        // Dokumenty nowe: nagłówek, strony i — dla sprzedaży — stopka VAT z pól K.
+        var kinds = await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Symbol, x => x.Id, ct);
+        var categories = await db.VatCategories.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct);
+        var rates = await db.VatRates.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct);
+        var created = plan.Documents.Where(x => x.ExistingId is null).ToList();
+        foreach (var planned in created)
+        {
+            var row = planned.First;
+            var symbol = JpkVatMapping.KindSymbol(row);
+            planned.Created = new Document
+            {
+                DocumentKindId = kinds.TryGetValue(symbol, out var kind) ? kind : kinds[planned.Purchase ? "FZ" : "FS"],
+                KsefNumber = Clip(row.KsefNumber, 36),
+                AuthorContractorId = planned.Purchase ? planned.Contractor?.Id : Contractor.OwnCompanyId,
+                IssueDate = row.IssueDate,
+                Number = Clip(row.DocumentNumber, 256),
+                SaleDate = row.SaleDate,
+                ReceivedDate = row.ReceivedDate
+            };
+            db.Documents.Add(planned.Created);
+        }
+        await db.SaveChangesAsync(ct);
+        foreach (var planned in created)
+        {
+            var id = planned.Created!.Id;
+            var parties = new List<DocumentParty>();
+            if (planned.Purchase)
+            {
+                if (planned.Contractor?.Id is { } seller) parties.Add(new DocumentParty { DocumentId = id, PartyRoleId = SellerRole, ContractorId = seller });
+                parties.Add(new DocumentParty { DocumentId = id, PartyRoleId = BuyerRole, ContractorId = Contractor.OwnCompanyId });
+            }
+            else
+            {
+                parties.Add(new DocumentParty { DocumentId = id, PartyRoleId = SellerRole, ContractorId = Contractor.OwnCompanyId });
+                if (planned.Contractor?.Id is { } buyer) parties.Add(new DocumentParty { DocumentId = id, PartyRoleId = BuyerRole, ContractorId = buyer });
+            }
+            db.DocumentParties.AddRange(parties);
+            var summaries = new List<DocumentVatSummary>();
+            if (!planned.Purchase)
+                foreach (var line in plan.Rows.Where(x => x.Document == planned && x.Row.Register == VatRegisterKind.Sale).SelectMany(x => JpkVatMapping.SaleSummary(x.Row)))
+                {
+                    if (!categories.TryGetValue(line.CategoryCode, out var category)) continue;
+                    summaries.Add(new DocumentVatSummary
+                    {
+                        DocumentId = id,
+                        VatCategoryId = category,
+                        VatRateId = line.RateCode is { } r && rates.TryGetValue(r, out var rate) ? rate : null,
+                        NetAmount = line.Net,
+                        VatAmount = line.Vat
+                    });
+                }
+            db.DocumentVatSummaries.AddRange(summaries);
+            var d = planned.Created;
+            var data = new DocumentData(new DocumentHeaderData(d.DocumentKindId, d.KsefNumber, d.CurrencyCode, d.AuthorContractorId, d.IssueDate,
+                    d.IssuePlace, d.Number, d.SaleDate, d.PeriodFrom, d.PeriodTo, d.TotalAmount, d.KsefAssignedAt, d.ReceivedDate, d.Notes, d.Description, d.InternalNumber),
+                [], [.. summaries.Select(x => new DocumentVatSummaryData(x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount, x.VatAmountPLN))],
+                [.. parties.Select(x => new DocumentPartyData(x.PartyRoleId, x.ContractorId, x.Share))], [], [], [], [], [], []);
+            db.DocumentChanges.Add(new DocumentChange("Document", id, actor, issuer, actorName, now, correlation, null, JsonSerializer.Serialize(data, Json)));
+        }
+        await db.SaveChangesAsync(ct);
+
+        // Wiersze rejestru: najpierw usuwamy wiersze zastępowanych importów tego okresu.
+        var previous = plan.PreviousImports;
+        if (previous.Length > 0)
+        {
+            var old = db.VatRegisterEntries.Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value)).Select(x => x.Id);
+            await db.VatRegisterAmounts.Where(x => old.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterMarkers.Where(x => old.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntries.Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterImports.Where(x => previous.Contains(x.Id))
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.ReplacedByImportId, import.Id).SetProperty(y => y.UpdatedAtUtc, now), ct);
+        }
+        var entries = plan.Rows.Select(x => (x.Row, Entry: new VatRegisterEntry
+        {
+            DocumentId = x.Document.Id,
+            Register = x.Row.Register,
+            Period = file.Period,
+            ImportId = import.Id,
+            LineNumber = x.Row.LineNumber,
+            PaymentDueDate = x.Row.PaymentDueDate,
+            PaidDate = x.Row.PaidDate
+        })).ToList();
+        db.VatRegisterEntries.AddRange(entries.Select(x => x.Entry));
+        await db.SaveChangesAsync(ct);
+        foreach (var (row, entry) in entries)
+        {
+            db.VatRegisterAmounts.AddRange(row.Amounts.Select(x => new VatRegisterAmount { EntryId = entry.Id, Field = x.Key, Amount = x.Value }));
+            db.VatRegisterMarkers.AddRange(row.Markers.Distinct(StringComparer.Ordinal).Select(x => new VatRegisterMarker { EntryId = entry.Id, Code = Clip(x, 32)! }));
+        }
+        await db.SaveChangesAsync(ct);
+        return import;
+    }
+
+    public static async Task<VatImportItem[]> Items(CompanyDbContext db, Guid companyId, VatRegisterGusQueue queue, IQueryable<VatRegisterImport> query, CancellationToken ct)
+    {
+        var rows = await query.AsNoTracking().ToListAsync(ct);
+        var ids = rows.Select(x => x.Id).ToList();
+        var states = await db.VatRegisterImportContractors.AsNoTracking().Where(x => ids.Contains(x.ImportId))
+            .GroupBy(x => new { x.ImportId, x.GusStatus }).Select(x => new { x.Key.ImportId, x.Key.GusStatus, Count = x.Count() }).ToListAsync(ct);
+        int Count(int id, string status) => states.Where(x => x.ImportId == id && x.GusStatus == status).Sum(x => x.Count);
+        return [.. rows.Select(x => new VatImportItem(x.Id, x.Period, x.FormCode, x.Purpose, x.FileName, x.SystemName, x.CreatedAtUtc, x.ActorName,
+            x.SaleRows, x.PurchaseRows, x.DocumentsCreated, x.ContractorsCreated, x.EnrichFromGus, x.ReplacedByImportId,
+            new VatImportGusProgress(Count(x.Id, VatRegisterGusStatus.Pending), Count(x.Id, VatRegisterGusStatus.Done), Count(x.Id, VatRegisterGusStatus.NotFound),
+                Count(x.Id, VatRegisterGusStatus.Failed), Count(x.Id, VatRegisterGusStatus.Skipped), queue.IsRunning(companyId, x.Id), queue.StopReason(companyId, x.Id))))];
+    }
+
+    // Ten sam kształt co migawka kontrahenta w ContractorEndpoints (wersja 3).
+    internal static string ContractorSnapshot(Contractor row) => JsonSerializer.Serialize(new
+    {
+        row.Code,
+        row.Name,
+        row.TaxId,
+        row.VatEuId,
+        row.KsefIdWew,
+        row.Regon,
+        row.Krs,
+        row.Bdo,
+        row.Pesel,
+        row.ParentId,
+        row.CountryCode,
+        row.IsActive
+    });
+
+    private static string? Digits(string? value) => value is null ? null : new string(value.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : null;
+    private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];
+}

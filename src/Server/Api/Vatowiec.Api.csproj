@@ -8,4 +8,7 @@
     <ProjectReference Include="../../SharedContracts/Vatowiec.SharedContracts.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vatowiec.Tests" />
+  </ItemGroup>
 </Project>

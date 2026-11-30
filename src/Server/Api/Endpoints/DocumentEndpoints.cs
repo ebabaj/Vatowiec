@@ -410,6 +410,11 @@ public static class DocumentEndpoints
             await db.DocumentRelations.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             await db.DocumentBankAccounts.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             await db.DocumentSettlements.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
+            // ADR-051: wiersze rejestru VAT nie mają sensu bez dokumentu — usuwamy je razem z nim.
+            var entries = db.VatRegisterEntries.Where(x => x.DocumentId == documentId).Select(x => x.Id);
+            await db.VatRegisterAmounts.Where(x => entries.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterMarkers.Where(x => entries.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntries.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             db.Entry(document).Property(x => x.RowVersion).OriginalValue = version;
             db.Documents.Remove(document);
             db.DocumentChanges.Add(new DocumentChange("Document", documentId, http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, null));

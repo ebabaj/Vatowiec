@@ -39,6 +39,7 @@ public static class CompanyEndpoints
         group.MapCompanyBackups();
         group.MapDocuments();
         group.MapDocumentDictionaries();
+        group.MapVatRegister();
     }
 
 

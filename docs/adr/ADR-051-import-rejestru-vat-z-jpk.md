@@ -190,3 +190,36 @@ Migracja firmy `VatRegisterAdr051` dodaje w schemacie `doc`:
   `Skipped`).
 
 Wszystkie FK bez kaskad. Dokument nie dostał pola okresu.
+
+### 6.2. API (2026-11-30)
+
+- Odczyt pliku i reguły zamiany: `JpkVatParser` i `JpkVatMapping`
+  (`Core.Application/JpkVat.cs`). Elementy czytane po nazwie lokalnej;
+  akceptowane `JPK_V7M (3)` i `JPK_V7K (3)` w wariancie 3. Sumy kontrolne
+  `PodatekNalezny` (bez FP) i `PodatekNaliczony` liczone według opisów
+  w XSD; niezgodność blokuje import.
+- Pełnej walidacji XSD nie ma (schemat importuje kilka plików MF); jest
+  kontrola struktury, dat, kwot i sum.
+- `POST /vat-register/imports/preview` — podgląd bez zapisu;
+  `POST /vat-register/imports` — import w jednej transakcji (blokady
+  `ContractorHierarchy` i `DocumentCreate`, idempotencja `VatImport`);
+  `GET /vat-register/imports` — historia; `POST
+  /vat-register/imports/{id}/gus` — wznowienie uzupełniania (ponawia też
+  nieudane); `GET /documents/{id}/vat-register` — wiersze rejestru
+  dokumentu.
+- Prawa: import — odczyt i edycja dokumentów oraz kontrahentów; pole GUS
+  — dodatkowo sprawdzanie w rejestrach.
+- Dopasowanie dokumentu: numer KSeF albo wystawca i numer (bez spacji,
+  wielkie litery). Dokument istniejący nie jest zmieniany.
+- Kod nowego kontrahenta: kraj i numer (np. `PL1234563218`,
+  `DE123456789`), z przyrostkiem `-2`… przy zajętym kodzie.
+- Stopka VAT sprzedaży w PLN (kwoty JPK); waluta dokumentu pusta. K_14,
+  marża, pola zakupowe i korekty zostają tylko w rejestrze.
+- GUS: usługa w tle `VatRegisterGusWorker` z kolejką w pamięci. Działa
+  tylko przy GUS w trybie produkcyjnym (dane testowe GUS nie trafiają do
+  kartoteki). Uzupełnia nazwę, REGON (gdy pusty) i adres rejestrowy (gdy
+  go nie ma), z historią sprawdzeń i zmian kontrahenta. Po restarcie API
+  uzupełnianie wznawia się z ekranu importu.
+- Usunięcie dokumentu usuwa też jego wiersze rejestru.
+- Próba na pliku właściciela (wycofana): około 3 tys. dokumentów i tysiąc
+  kontrahentów w kilka sekund.

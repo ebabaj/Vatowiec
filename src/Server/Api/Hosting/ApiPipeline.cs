@@ -29,6 +29,9 @@ internal static class ApiPipeline
         services.AddSingleton<ServerCertificateProvider>();
         services.AddHostedService(sp => sp.GetRequiredService<ServerCertificateProvider>());
         Core.Infrastructure.Registries.RegistryRegistration.AddRegistryAdapters(services);
+        // ADR-051: uzupełnianie adresów kontrahentów z importu JPK w tle.
+        services.AddSingleton<VatRegisterGusQueue>();
+        services.AddHostedService<VatRegisterGusWorker>();
         return services;
     }
 
