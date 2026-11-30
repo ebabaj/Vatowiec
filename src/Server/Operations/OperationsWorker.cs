@@ -27,6 +27,7 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
                     nextSchedule = clock.GetUtcNow() + scheduleEvery;
                     await SyncExchangeRates(stoppingToken);
                 }
+                await SyncKsef(stoppingToken);
                 await using var scope = scopes.CreateAsyncScope();
                 processed = await scope.ServiceProvider.GetRequiredService<CompanyOperationExecutor>().RunNext(stoppingToken);
             }
@@ -61,6 +62,31 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
             or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
             logger.LogWarning("NBP exchange rate sync unavailable ({ErrorType}); retrying", error.GetType().Name);
+        }
+    }
+
+    // ADR-055: pobieranie z KSeF w każdym obiegu (tani odczyt harmonogramu w System; „Pobierz teraz” w kilka sekund).
+    // Pierwszy obieg publikuje klucz publiczny tokenów, żeby API mogło zapisać token przed pierwszym pobraniem.
+    // Osobna obsługa błędów: awaria KSeF, klucza lub brak migracji nie wstrzymuje zleceń firm.
+    private bool ksefKeyPublished;
+    private async Task SyncKsef(CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            if (!ksefKeyPublished)
+            {
+                await scope.ServiceProvider.GetRequiredService<Vatowiec.Core.Infrastructure.Integrations.KsefTokenKeyStore>().Publish(
+                    scope.ServiceProvider.GetRequiredService<Vatowiec.Core.Infrastructure.Persistence.SystemDbContext>(), clock, ct);
+                ksefKeyPublished = true;
+            }
+            await scope.ServiceProvider.GetRequiredService<KsefSyncService>().RunDue(ct);
+        }
+        catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or InvalidOperationException
+            or Microsoft.EntityFrameworkCore.DbUpdateException or System.Security.Cryptography.CryptographicException
+            or System.Security.SecurityException or IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("KSeF synchronization unavailable ({ErrorType}); retrying", error.GetType().Name);
         }
     }
 

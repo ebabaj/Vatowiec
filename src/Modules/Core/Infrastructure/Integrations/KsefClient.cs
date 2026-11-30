@@ -1,0 +1,282 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+
+namespace Vatowiec.Core.Infrastructure.Integrations;
+
+// ADR-055: klient API KSeF 2.0 — wyłącznie odczyt (logowanie tokenem i eksport paczek faktur).
+// Źródła: dokumentacja MF CIRFMF/ksef-docs (uwierzytelnianie.md, pobieranie-faktur/*, limity/limity-api.md)
+// i OpenAPI środowisk TEST/DEMO/PROD. Stałe adresy, bez adresu podawanego przez klienta.
+public sealed class KsefException(string code, string message, bool retryable = false) : Exception(message)
+{
+    public string Code { get; } = code;
+    public bool Retryable { get; } = retryable;
+}
+
+public sealed record KsefSession(string Environment, string AccessToken);
+
+public interface IKsefClient
+{
+    Task<KsefSession> Authenticate(string environment, string nip, string token, CancellationToken ct);
+    // null = brak nowych faktur powyżej punktu kontrolnego MF (początek okna późniejszy niż HWM).
+    Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct);
+}
+
+public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) : IKsefClient
+{
+    public const string HttpClientName = "ksef";
+    public static readonly TimeSpan AuthTimeout = TimeSpan.FromMinutes(2), ExportTimeout = TimeSpan.FromMinutes(15);
+
+    public static Uri BaseAddress(string environment) => environment switch
+    {
+        KsefEnvironments.Production => new("https://api.ksef.mf.gov.pl/v2/"),
+        KsefEnvironments.Demo => new("https://api-demo.ksef.mf.gov.pl/v2/"),
+        KsefEnvironments.Test => new("https://api-test.ksef.mf.gov.pl/v2/"),
+        _ => throw new KsefException("ksef_environment", "Nieznane środowisko KSeF.")
+    };
+
+    public async Task<KsefSession> Authenticate(string environment, string nip, string token, CancellationToken ct)
+    {
+        var http = Http(environment);
+        var challenge = await Send<JsonObject>(http, HttpMethod.Post, "auth/challenge", null, null, ct);
+        var certificate = await Certificate(http, "KsefTokenEncryption", ct);
+        var plain = Encoding.UTF8.GetBytes($"{token.Trim()}|{(long)challenge["timestampMs"]!}");
+        byte[] encrypted;
+        using (var rsa = certificate.GetRSAPublicKey() ?? throw new KsefException("ksef_public_key", "Nieprawidłowy klucz publiczny KSeF."))
+            encrypted = rsa.Encrypt(plain, RSAEncryptionPadding.OaepSHA256);
+        CryptographicOperations.ZeroMemory(plain);
+        var init = await Send<JsonObject>(http, HttpMethod.Post, "auth/ksef-token", new
+        {
+            challenge = (string)challenge["challenge"]!,
+            contextIdentifier = new { type = "Nip", value = nip },
+            encryptedToken = Convert.ToBase64String(encrypted)
+        }, null, ct);
+        var reference = (string)init["referenceNumber"]!;
+        var authToken = (string)init["authenticationToken"]!["token"]!;
+        var deadline = clock.GetUtcNow() + AuthTimeout;
+        while (true)
+        {
+            var state = await Send<JsonObject>(http, HttpMethod.Get, $"auth/{Uri.EscapeDataString(reference)}", null, authToken, ct);
+            var code = (int?)state["status"]?["code"] ?? 500;
+            if (code == 200) break;
+            if (code != 100) throw AuthFailure(code, state["status"]);
+            if (clock.GetUtcNow() > deadline) throw new KsefException("ksef_auth_timeout", "KSeF nie zakończył logowania w oczekiwanym czasie. Spróbujemy przy następnym pobraniu.", true);
+            await Task.Delay(TimeSpan.FromSeconds(1), clock, ct);
+        }
+        var tokens = await Send<JsonObject>(http, HttpMethod.Post, "auth/token/redeem", null, authToken, ct);
+        return new KsefSession(environment, (string)tokens["accessToken"]!["token"]!);
+    }
+
+    public async Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct)
+    {
+        var http = Http(session.Environment);
+        var certificate = await Certificate(http, "SymmetricKeyEncryption", ct);
+        var key = RandomNumberGenerator.GetBytes(32);
+        var iv = RandomNumberGenerator.GetBytes(16);
+        try
+        {
+            byte[] encryptedKey;
+            using (var rsa = certificate.GetRSAPublicKey() ?? throw new KsefException("ksef_public_key", "Nieprawidłowy klucz publiczny KSeF."))
+                encryptedKey = rsa.Encrypt(key, RSAEncryptionPadding.OaepSHA256);
+            var range = new JsonObject
+            {
+                ["dateType"] = "PermanentStorage",
+                ["from"] = Iso(from),
+                ["restrictToPermanentStorageHwmDate"] = true
+            };
+            if (to is { } end) range["to"] = Iso(end);
+            JsonObject started;
+            try
+            {
+                started = await Send<JsonObject>(http, HttpMethod.Post, "invoices/exports", new JsonObject
+                {
+                    ["encryption"] = new JsonObject
+                    {
+                        ["encryptedSymmetricKey"] = Convert.ToBase64String(encryptedKey),
+                        ["initializationVector"] = Convert.ToBase64String(iv)
+                    },
+                    ["filters"] = new JsonObject { ["subjectType"] = KsefSync.SubjectType(role), ["dateRange"] = range }
+                }, session.AccessToken, ct);
+            }
+            catch (KsefException e) when (e.Code == "ksef_21183") { return null; }
+            var reference = (string)started["referenceNumber"]!;
+            var deadline = clock.GetUtcNow() + ExportTimeout;
+            JsonObject state;
+            while (true)
+            {
+                state = await Send<JsonObject>(http, HttpMethod.Get, $"invoices/exports/{Uri.EscapeDataString(reference)}", null, session.AccessToken, ct);
+                var code = (int?)state["status"]?["code"] ?? 500;
+                if (code == 200) break;
+                if (code == 420) return null; // początek okna późniejszy niż punkt kontrolny MF — brak nowych danych
+                if (code != 100) throw new KsefException($"ksef_export_{code}", $"KSeF nie przygotował paczki faktur ({code}: {Description(state["status"])}).", code is 500 or 550);
+                if (clock.GetUtcNow() > deadline) throw new KsefException("ksef_export_timeout", "KSeF nie przygotował paczki faktur w oczekiwanym czasie. Spróbujemy przy następnym pobraniu.", true);
+                await Task.Delay(TimeSpan.FromSeconds(2), clock, ct);
+            }
+            var package = state["package"] as JsonObject ?? throw new KsefException("ksef_package", "KSeF nie podał paczki faktur.");
+            var archive = new MemoryStream();
+            foreach (var part in (package["parts"] as JsonArray ?? []).OfType<JsonObject>().OrderBy(x => (int?)x["ordinalNumber"] ?? 0))
+            {
+                var encryptedPart = await DownloadPart(part, ct);
+                var plainPart = Decrypt(encryptedPart, key, iv);
+                await archive.WriteAsync(plainPart, ct);
+            }
+            archive.Position = 0;
+            return new KsefPackageResult(ReadArchive(archive), (bool?)package["isTruncated"] ?? false,
+                Date(package["lastPermanentStorageDate"]), Date(package["permanentStorageHwmDate"]));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    // ZIP z plikami {numer KSeF}.xml i _metadata.json. Faktura bez pliku XML w paczce jest błędem paczki.
+    public static IReadOnlyList<(KsefMetadata, byte[])> ReadArchive(Stream stream)
+    {
+        if (stream.Length == 0) return [];
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in zip.Entries)
+        {
+            using var content = entry.Open();
+            using var copy = new MemoryStream();
+            content.CopyTo(copy);
+            files[entry.FullName] = copy.ToArray();
+        }
+        if (!files.TryGetValue("_metadata.json", out var metadata))
+            return files.Count == 0 ? [] : throw new KsefException("ksef_package_metadata", "Paczka z KSeF nie zawiera pliku _metadata.json.");
+        var list = JsonSerializer.Deserialize<KsefMetadataFile>(metadata, KsefSync.Json)?.Invoices ?? [];
+        return [.. list.Select(m => (m, files.TryGetValue(m.KsefNumber + ".xml", out var xml) ? xml
+            : throw new KsefException("ksef_package_file", $"Paczka z KSeF nie zawiera pliku faktury {m.KsefNumber}.")))];
+    }
+
+    public static byte[] Decrypt(byte[] data, byte[] key, byte[] iv)
+    {
+        using var aes = Aes.Create();
+        aes.Key = key;
+        return aes.DecryptCbc(data, iv, PaddingMode.PKCS7);
+    }
+
+    private async Task<byte[]> DownloadPart(JsonObject part, CancellationToken ct)
+    {
+        var url = new Uri((string)part["url"]!);
+        if (url.Scheme != Uri.UriSchemeHttps) throw new KsefException("ksef_part_url", "KSeF podał nieprawidłowy adres części paczki.");
+        using var request = new HttpRequestMessage(new HttpMethod((string?)part["method"] ?? "GET"), url);
+        // Adres części jest podpisany; nie wymaga i nie dostaje biletu dostępu (dokumentacja MF).
+        using var response = await factory.CreateClient(HttpClientName).SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) throw new KsefException("ksef_part_download", $"Nie pobrano części paczki z KSeF ({(int)response.StatusCode}).", true);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private HttpClient Http(string environment)
+    {
+        var http = factory.CreateClient(HttpClientName);
+        http.BaseAddress = BaseAddress(environment);
+        return http;
+    }
+
+    private static async Task<X509Certificate2> Certificate(HttpClient http, string usage, CancellationToken ct)
+    {
+        using var response = await http.GetAsync("security/public-key-certificates", ct);
+        if (!response.IsSuccessStatusCode) throw new KsefException("ksef_public_key", $"Nie pobrano klucza publicznego KSeF ({(int)response.StatusCode}).", true);
+        var list = await response.Content.ReadFromJsonAsync<JsonArray>(KsefSync.Json, ct) ?? [];
+        var now = DateTimeOffset.UtcNow;
+        var chosen = list.OfType<JsonObject>()
+            .Where(x => (x["usage"] as JsonArray ?? []).Any(u => (string?)u == usage))
+            .Where(x => Date(x["validFrom"]) <= now && now <= Date(x["validTo"]))
+            .OrderByDescending(x => Date(x["validFrom"]))
+            .FirstOrDefault() ?? throw new KsefException("ksef_public_key", "KSeF nie podał ważnego klucza publicznego.", true);
+        return X509CertificateLoader.LoadCertificate(Convert.FromBase64String((string)chosen["certificate"]!));
+    }
+
+    // Wywołanie z obsługą limitu (429 + Retry-After, do 3 prób) i czytelnym błędem bez sekretów.
+    private async Task<T> Send<T>(HttpClient http, HttpMethod method, string path, object? body, string? bearer, CancellationToken ct) where T : JsonNode
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(method, path);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (bearer != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            if (body != null) request.Content = JsonContent.Create(body, body.GetType(), options: KsefSync.Json);
+            using var response = await http.SendAsync(request, ct);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < 3)
+            {
+                var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(30);
+                if (wait > TimeSpan.FromMinutes(5)) throw new KsefException("ksef_rate_limited", "KSeF chwilowo ogranicza liczbę zapytań. Spróbujemy przy następnym pobraniu.", true);
+                await Task.Delay(wait, clock, ct);
+                continue;
+            }
+            var text = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode, text);
+            try { return JsonNode.Parse(text) as T ?? throw new JsonException(); }
+            catch (JsonException) { throw new KsefException("ksef_response", "KSeF zwrócił nieprawidłową odpowiedź.", true); }
+        }
+    }
+
+    // Błędy KSeF: { exception: { exceptionDetailList: [ { exceptionCode, exceptionDescription } ] } } albo status.
+    public static KsefException Failure(HttpStatusCode status, string body)
+    {
+        int? code = null; string? description = null;
+        try
+        {
+            var root = JsonNode.Parse(body);
+            var detail = root?["exception"]?["exceptionDetailList"]?[0];
+            code = (int?)detail?["exceptionCode"] ?? (int?)root?["status"]?["code"];
+            description = (string?)detail?["exceptionDescription"] ?? (string?)root?["status"]?["description"] ?? (string?)root?["title"];
+        }
+        catch (JsonException) { }
+        return status switch
+        {
+            HttpStatusCode.Unauthorized => new("ksef_unauthorized", "KSeF odrzucił logowanie (401). Sprawdź token KSeF."),
+            HttpStatusCode.Forbidden => new("ksef_forbidden", "Token KSeF nie ma uprawnienia do odczytu faktur (InvoiceRead)."),
+            HttpStatusCode.TooManyRequests => new("ksef_rate_limited", "KSeF chwilowo ogranicza liczbę zapytań. Spróbujemy przy następnym pobraniu.", true),
+            >= HttpStatusCode.InternalServerError => new("ksef_unavailable", $"KSeF jest chwilowo niedostępny ({(int)status}). Spróbujemy przy następnym pobraniu.", true),
+            _ => new(code is { } c ? $"ksef_{c}" : $"ksef_http_{(int)status}", $"KSeF odrzucił żądanie ({code?.ToString() ?? ((int)status).ToString()}: {Short(description)}).")
+        };
+    }
+
+    private static KsefException AuthFailure(int code, JsonNode? status) => code switch
+    {
+        415 => new("ksef_auth_415", "Token KSeF nie ma uprawnień w kontekście NIP firmy."),
+        425 => new("ksef_auth_425", "Logowanie do KSeF zostało unieważnione."),
+        450 => new("ksef_auth_450", $"KSeF odrzucił token: {Description(status)}. Wygeneruj nowy token i wpisz go w ustawieniach firmy."),
+        480 => new("ksef_auth_480", "KSeF zablokował uwierzytelnianie (incydent bezpieczeństwa)."),
+        550 => new("ksef_auth_550", "KSeF anulował logowanie. Spróbujemy przy następnym pobraniu.", true),
+        _ => new($"ksef_auth_{code}", $"Logowanie do KSeF nieudane ({code}: {Description(status)}).", code == 500)
+    };
+
+    private static string Description(JsonNode? status)
+    {
+        var text = (string?)status?["description"] ?? "";
+        var details = (status?["details"] as JsonArray)?.Select(x => (string?)x).Where(x => !string.IsNullOrWhiteSpace(x));
+        return Short(details?.Any() == true ? text + " — " + string.Join("; ", details) : text);
+    }
+
+    private static string Short(string? text) => string.IsNullOrWhiteSpace(text) ? "brak opisu" : text.Length <= 300 ? text : text[..300];
+    private static string Iso(DateTimeOffset value) => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffffK", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTimeOffset? Date(JsonNode? node) =>
+        DateTimeOffset.TryParse((string?)node, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+}
+
+public static class KsefRegistration
+{
+    public static IServiceCollection AddKsef(this IServiceCollection services)
+    {
+        services.AddScoped<IKsefClient, KsefClient>();
+        services.AddHttpClient(KsefClient.HttpClientName, http =>
+        {
+            http.Timeout = TimeSpan.FromSeconds(120);
+            http.MaxResponseContentBufferSize = 200_000_000;
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        return services;
+    }
+}

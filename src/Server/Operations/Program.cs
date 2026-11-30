@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Infrastructure.ExchangeRates;
+using Vatowiec.Core.Infrastructure.Integrations;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Registries;
 
@@ -50,6 +51,10 @@ public static class OperationsProgram
             LastHour: Math.Clamp(builder.Configuration.GetValue("Operations:ExchangeRates:LastHour", 16), 0, 23)));
         builder.Services.AddScoped(provider => new ExchangeRateSyncService(provider.GetRequiredService<SystemDbContext>(),
             provider.GetRequiredService<INbpClient>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ExchangeRateScheduleOptions>()));
+        // ADR-055: pobieranie faktur z KSeF do skrzynki firmy; klucz tokenów tylko w tej usłudze.
+        builder.Services.AddKsef();
+        builder.Services.AddSingleton<KsefTokenKeyStore>();
+        builder.Services.AddScoped<KsefSyncService>();
         if (OperatingSystem.IsWindows())
         {
             builder.Services.AddSingleton(Vatowiec.Core.Infrastructure.ServerTls.ServerTlsPaths.From(builder.Configuration));

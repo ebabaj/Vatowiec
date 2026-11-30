@@ -37,14 +37,28 @@ public sealed class OperationsConnections(IConfiguration configuration, IHostEnv
         return connection.ConnectionString;
     }
 
-    private SqlConnectionStringBuilder Build(CompanyOperation operation)
+    // ADR-055: baza zarejestrowanej firmy (zadania cykliczne, np. pobieranie z KSeF) — ta sama polityka połączeń.
+    public string Company(CompanyDatabaseRegistration registration)
     {
-        var raw = configuration[$"OperationsConnections:{operation.ConnectionProfileKey}"];
+        if (!CompanyDatabaseNames.IsSafeIdentifier(registration.DatabaseName))
+            throw new OperationFailure("database_name_invalid", reconcile: false);
+        var connection = Build(registration.ConnectionProfileKey, registration.ServerName);
+        connection.InitialCatalog = registration.DatabaseName;
+        try { DatabaseConnectionPolicy.ValidateCompany(connection.ConnectionString, environment.IsDevelopment()); }
+        catch (InvalidOperationException) { throw new OperationFailure("server_profile_policy", reconcile: false); }
+        return connection.ConnectionString;
+    }
+
+    private SqlConnectionStringBuilder Build(CompanyOperation operation) => Build(operation.ConnectionProfileKey, operation.ServerName);
+
+    private SqlConnectionStringBuilder Build(string profileKey, string serverName)
+    {
+        var raw = configuration[$"OperationsConnections:{profileKey}"];
         if (string.IsNullOrWhiteSpace(raw)) throw new OperationFailure("server_profile_missing", reconcile: false);
         SqlConnectionStringBuilder connection;
         try { connection = new SqlConnectionStringBuilder(raw); }
         catch (ArgumentException) { throw new OperationFailure("server_profile_invalid", reconcile: false); }
-        if (!string.Equals(connection.DataSource, operation.ServerName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(connection.DataSource, serverName, StringComparison.OrdinalIgnoreCase))
             throw new OperationFailure("server_profile_mismatch", reconcile: false);
         if (connection.Encrypt == SqlConnectionEncryptOption.Optional || connection.AttachDBFilename.Length != 0)
             throw new OperationFailure("server_profile_policy", reconcile: false);

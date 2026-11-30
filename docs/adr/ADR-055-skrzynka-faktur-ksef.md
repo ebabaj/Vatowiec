@@ -196,3 +196,41 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
     żeby usługa nie otwierała co kilka sekund wszystkich baz firm (jak
     harmonogram kopii w System).
 - Testy: model obu baz, `SqlServerPersistenceTests.KsefInvoice_OriginalIsImmutable`.
+
+### 8.2. Usługa Operations i klient KSeF (2026-11-30)
+
+- `Core.Application/Ksef.cs` — `KsefSync`: start od północy (czas polski) dnia
+  „pobieraj od”, okna najwyżej 100 dni, następny punkt kontrolny (ucięta
+  paczka → data ostatniej faktury; inaczej punkt kontrolny MF ograniczony
+  końcem okna), przeniesienie metadanych do `ksef.Invoices`, NIP kontekstu.
+- `Core.Infrastructure/Integrations/KsefClient.cs` — logowanie tokenem
+  (challenge → token|czas ms zaszyfrowany RSA-OAEP SHA-256 kluczem MF
+  `KsefTokenEncryption` → `auth/ksef-token` → stan → `auth/token/redeem`),
+  eksport `invoices/exports` (klucz AES-256 losowy na paczkę, przekazany
+  zaszyfrowany kluczem MF `SymmetricKeyEncryption`), odpytywanie stanu,
+  pobranie części (bez biletu dostępu), odszyfrowanie AES-256-CBC, złożenie
+  i rozpakowanie ZIP (`_metadata.json` + `{numer}.xml`). Limit 429 — czekanie
+  `Retry-After` (do 3 prób). Kod 420 / 21183 = brak nowych danych powyżej
+  punktu kontrolnego. Komunikaty bez tokenu.
+- `KsefTokenKeyStore` (Operations) — RSA 3072, klucz prywatny w pliku
+  chronionym Data Protection + DPAPI konta usługi
+  (`%LOCALAPPDATA%\VATowiec\ServerKeys\KsefOperations`, `Ksef:KeyDirectory`),
+  publikacja klucza publicznego w `ops.ServiceKeys`. `KsefTokenSeal` (API) —
+  szyfrowanie tokenu kluczem publicznym; zmiana klucza usługi = komunikat
+  „wpisz token ponownie”.
+- `KsefSyncService` w obiegu `OperationsWorker` (co kilka sekund odczyt
+  `ops.KsefSchedules`): połączenie z bazą firmy profilem `OperationsConnections`
+  z rejestracji firmy; zlecenie ręczne albo harmonogram; logowanie, sprzedaż
+  (`Subject1`), koszty (`Subject2`); faktury i punkt kontrolny zapisywane razem
+  po każdym oknie; pominięcie faktur już będących w skrzynce; następny termin
+  = koniec + co ile minut; awaria bazy — ponowienie po 15 minutach.
+- Testy: `KsefTests` (okna, punkt kontrolny, mapowanie, szyfrowanie tokenu,
+  klient na atrapie MF z paczką w dwóch zaszyfrowanych częściach, błędy),
+  `KsefSqlTests` (pełny przebieg usługi: pierwsze pobranie, bez ponownego
+  zapisu, termin, „Pobierz teraz” przy wyłączonym harmonogramie, błąd tokenu).
+- **Próba na środowisku TEST MF — nie wykonana.** Program próbny (poza
+  repozytorium, na oficjalnym kliencie C# MF `CIRFMF/ksef-client-csharp`:
+  certyfikaty testowe na losowe NIP, 3 faktury testowe, token InvoiceRead,
+  potem pobranie klientem Vatowca) został zablokowany przez zabezpieczenia
+  środowiska agenta (uruchomienie pobranego kodu wysyłającego dane do usługi
+  zewnętrznej). Do decyzji właściciela.
