@@ -146,3 +146,16 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
 - Formularz dokumentu → Pozycje: przycisk „Zapisz w kartotece towarów”
   (nazwa, jednostka, stawka i kategoria VAT pozycji); aktywny tylko dla
   pozycji z nazwą i bez powiązanego towaru.
+
+### 6.4. Wariant 3 i adresy z prawdziwych plików (2026-11-30)
+
+- Przyjmujemy też JPK_FA(3) (schemat `Faktury_VAT_-JPK_FA(3).xsd`,
+  przestrzeń `http://jpk.mf.gov.pl/wzor/2019/09/27/09271/`, strona KAS
+  „Struktury JPK”). Porównanie ze schematem wariantu 4: te same pola faktur
+  i pozycji, w wariancie 3 brak tylko `P_14_5` i `P_12_XII`; różnice opisów
+  to doprecyzowania (korekty, podzielona płatność), nie inne znaczenie.
+- Adresy w plikach programów mają postać „ulica nr, NN-NNN, Miejscowość,
+  województwo, powiat …, gmina …, poczta …, Polska”, czasem bez przecinków
+  po miejscowości. Miejscowość kończy się przed nazwą województwa albo
+  słowem powiat/gmina/poczta; województwo trafia do pola regionu adresu;
+  nazwa kraju na końcu jest pomijana.

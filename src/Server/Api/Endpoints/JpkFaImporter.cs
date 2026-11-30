@@ -144,6 +144,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
                 Street = address.Address.Street,
                 PostalCode = address.Address.PostalCode,
                 City = address.Address.City,
+                Region = address.Address.Region,
                 CountryCode = address.Contractor.Key.Country,
                 ValidFrom = address.ValidFrom,
                 IsDefault = address.IsDefault

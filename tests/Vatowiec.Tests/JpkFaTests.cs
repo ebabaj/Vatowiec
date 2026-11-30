@@ -75,7 +75,10 @@ public sealed class JpkFaTests
         Assert.Equal("V7", JpkFile.Kind(Encoding.UTF8.GetBytes(JpkVatTests.Sample("1"))));
 
         Assert.Contains(Parse(Sample("5260001246", invoiceTotal: "1.00")).Errors, x => x.Contains("sumą kontrolną", StringComparison.Ordinal));
-        Assert.Contains(Parse(Sample("5260001246").Replace("<tns:WariantFormularza>4<", "<tns:WariantFormularza>3<")).Errors, x => x.Contains("wariancie 4", StringComparison.Ordinal));
+        // Wariant 3 (schemat z 2019) — te same pola; wariant 2 odrzucamy.
+        var v3 = Sample("5260001246").Replace("2022/02/17/02171", "2019/09/27/09271").Replace("JPK_FA (4)", "JPK_FA (3)").Replace("<tns:WariantFormularza>4<", "<tns:WariantFormularza>3<");
+        Assert.Empty(Parse(v3).Errors); Assert.Equal(("JPK_FA (3)", 4), (Parse(v3).File!.FormCode, Parse(v3).File!.Invoices.Count));
+        Assert.Contains(Parse(v3.Replace("<tns:WariantFormularza>3<", "<tns:WariantFormularza>2<")).Errors, x => x.Contains("wariantach 3 i 4", StringComparison.Ordinal));
         Assert.Contains(Parse(Sample("5260001246").Replace("<tns:P_2B>FV/3/2099</tns:P_2B>", "<tns:P_2B>FV/9/2099</tns:P_2B>")).Errors,
             x => x.Contains("FV/9/2099", StringComparison.Ordinal));
     }
@@ -95,6 +98,15 @@ public sealed class JpkFaTests
         Assert.Equal(new JpkFaAddress("ul. Długa 5", "00-001", "Miasto Testowe"), JpkFaMapping.Address(sale.BuyerAddress));
         Assert.Equal(new JpkFaAddress("ul. Krótka 2", "00-002", "Miasto Testowe"), JpkFaMapping.Address(split.BuyerAddress));
         Assert.Equal(new JpkFaAddress("Hauptstraße 1, Berlin", null, null), JpkFaMapping.Address(eu.BuyerAddress));
+        // Postaci adresów z prawdziwych plików (dane zmienione): przecinki, województwo, powiat, gmina, poczta, kraj.
+        Assert.Equal(new JpkFaAddress("Długa 81a", "32-700", "Bochnia", "małopolskie"), JpkFaMapping.Address("Długa 81a, 32-700, Bochnia, małopolskie, Polska"));
+        Assert.Equal(new JpkFaAddress("Długa 81a", "32-700", "Bochnia", "małopolskie"), JpkFaMapping.Address("Długa 81a, 32-700, Bochnia małopolskie, Polska"));
+        Assert.Equal(new JpkFaAddress("ul. Krótka 19", "43-600", "Jaworzno", "śląskie"),
+            JpkFaMapping.Address("ul. Krótka 19, 43-600, Jaworzno śląskie powiat m. Jaworzno poczta Jawo, Polska"));
+        Assert.Equal(new JpkFaAddress("ul. Krótka 11", "31-764", "Kraków", "małopolskie"),
+            JpkFaMapping.Address("ul. Krótka 11, 31-764, Kraków, małopolskie, gmina m.Kraków, powiat Kraków, Polska"));
+        Assert.Equal(new JpkFaAddress("UL. ŁĄKOWA 60", "30-417", "KRAKÓW"), JpkFaMapping.Address("UL. ŁĄKOWA 60, 30-417, KRAKÓW, Polska"));
+        Assert.Equal(new JpkFaAddress("Góra 39", "30-444", "Kraków Libertów"), JpkFaMapping.Address("Góra 39, 30-444, Kraków Libertów, Polska"));
 
         Assert.Equal(("KR", "23", 1000m, (decimal?)230m), Single(JpkFaMapping.Summary(sale)));
         Assert.Equal(("WDT", "0", 492m, (decimal?)null), Single(JpkFaMapping.Summary(eu)));

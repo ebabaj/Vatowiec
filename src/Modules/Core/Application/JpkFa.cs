@@ -71,7 +71,9 @@ public static class JpkFaParser
         var code = header is null ? null : Child(header, "KodFormularza")?.Attribute("kodSystemowy")?.Value.Trim();
         if (code is null || !code.StartsWith("JPK_FA", StringComparison.Ordinal)) return new(null, ["To nie jest plik JPK_FA."], []);
         var variant = Text(header!, "WariantFormularza");
-        if (variant != "4") return new(null, [$"Obsługiwany jest JPK_FA w wariancie 4; plik ma wariant {variant ?? "(brak)"}."], []);
+        // Wariant 3 (schemat 2019/09/27/09271, do marca 2022) ma te same pola faktur i pozycji bez P_14_5
+        // i P_12_XII; opisy pól różnią się doprecyzowaniami (ADR-052 pkt 6.4).
+        if (variant is not ("3" or "4")) return new(null, [$"Obsługiwany jest JPK_FA w wariantach 3 i 4; plik ma wariant {variant ?? "(brak)"}."], []);
         var from = Date(Text(header!, "DataOd")); var to = Date(Text(header!, "DataDo"));
         if (from is null || to is null || to < from) return new(null, ["Nagłówek nie zawiera poprawnego okresu (DataOd, DataDo)."], []);
 
@@ -147,7 +149,7 @@ public static class JpkFaParser
     internal static string? Digits(string? text) => text is null ? null : new string(text.Where(char.IsAsciiDigit).ToArray());
 }
 
-public sealed record JpkFaAddress(string? Street, string? PostalCode, string? City);
+public sealed record JpkFaAddress(string? Street, string? PostalCode, string? City, string? Region = null);
 
 // Reguły zamiany faktury JPK_FA na dokument (ADR-052 pkt 3).
 public static class JpkFaMapping
@@ -175,15 +177,33 @@ public static class JpkFaMapping
         return (country, raw, null);
     }
 
-    // Adres jednym tekstem: kod pocztowy NN-NNN rozdziela ulicę z numerem i miejscowość.
+    private static readonly string[] Voivodeships = ["dolnośląskie", "kujawsko-pomorskie", "lubelskie", "lubuskie", "łódzkie", "małopolskie",
+        "mazowieckie", "opolskie", "podkarpackie", "podlaskie", "pomorskie", "śląskie", "świętokrzyskie", "warmińsko-mazurskie",
+        "wielkopolskie", "zachodniopomorskie"];
+    private static readonly string[] Countries = ["polska", "poland", "pl"];
+
+    // Adres jednym tekstem, np. „ul. Długa 5, 00-001, Miasto, małopolskie, powiat X, Polska” albo
+    // „ul. Długa 5 00-001 Miasto małopolskie gmina X”: kod pocztowy NN-NNN rozdziela ulicę z numerem
+    // i miejscowość; województwo trafia do regionu, powiat/gmina/poczta i nazwa kraju są pomijane.
     public static JpkFaAddress? Address(string? text)
     {
-        var value = Regex.Replace(text ?? "", @"\s+", " ").Trim();
+        var value = Regex.Replace(text ?? "", @"\s+", " ").Trim().Trim(',', ' ');
         if (value.Length == 0) return null;
-        var match = Regex.Match(value, @"^(?<street>.*?)[,\s]*(?<code>\d{2}-\d{3})\s*,?\s*(?<city>.+)$");
-        if (match.Success)
-            return new(Clip(match.Groups["street"].Value.Trim(' ', ','), 200), match.Groups["code"].Value, Clip(match.Groups["city"].Value.Trim(' ', ','), 150));
-        return new(Clip(value, 200), null, null);
+        var parts = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (parts.Count > 1 && Countries.Contains(parts[^1].ToLowerInvariant())) parts.RemoveAt(parts.Count - 1);
+        value = string.Join(", ", parts);
+        var match = Regex.Match(value, @"^(?<street>.*?)[,\s]*(?<code>\d{2}-\d{3})[,\s]*(?<rest>.*)$");
+        if (!match.Success) return new(Clip(value, 200), null, null);
+        static bool Stop(string word) => Voivodeships.Contains(word.ToLowerInvariant()) || word.ToLowerInvariant() is "powiat" or "gmina" or "poczta" or "woj." or "województwo";
+        string? city = null, region = null;
+        foreach (var segment in match.Groups["rest"].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var words = segment.Split(' ');
+            var stop = Array.FindIndex(words, Stop);
+            city ??= string.Join(' ', stop < 0 ? words : words[..stop]) is { Length: > 0 } name ? name : null;
+            region ??= words.Select(w => w.ToLowerInvariant()).FirstOrDefault(Voivodeships.Contains);
+        }
+        return new(Clip(match.Groups["street"].Value.Trim(' ', ','), 200), match.Groups["code"].Value, Clip(city, 150), region);
     }
 
     // Kod stawki pozycji w słowniku stawek (ADR-049): liczby bez zmian, zw/oo/np wielkimi literami.
