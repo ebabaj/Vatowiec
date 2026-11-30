@@ -516,4 +516,22 @@ public sealed class DocumentEditor : EditorRow
         for (var i = 0; i < Payments.Count; i++) Choices.PaymentChoices.Add(new Choice(i, $"Płatność {i + 1}"));
     }
     public void ContractorsChanged() => Notify(nameof(AuthorChoices));
+
+    // ADR-051: wiersze rejestru VAT dokumentu — tylko do odczytu, ładowane osobno.
+    private string[] vatRegister = [];
+    public string[] VatRegister => vatRegister;
+    public bool HasVatRegister => vatRegister.Length > 0;
+    public void SetVatRegister(IEnumerable<VatRegisterEntryItem> entries)
+    {
+        vatRegister = [.. entries.Select(Describe)];
+        Notify(nameof(VatRegister)); Notify(nameof(HasVatRegister));
+    }
+
+    internal static string Describe(VatRegisterEntryItem x) =>
+        $"{VatRegisterText.Register(x.Register)} · okres {VatRegisterText.Period(x.Period)}" +
+        (x.LineNumber is { } lp ? $" · wiersz {lp}" + (x.ImportId is { } i ? $" importu nr {i}" : "") : x.ImportId is { } j ? $" · import nr {j}" : " · wpis ręczny") +
+        Environment.NewLine + (x.Amounts.Length == 0 ? "bez kwot" : string.Join("   ", x.Amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"))) +
+        (x.Markers.Length == 0 ? "" : Environment.NewLine + "Oznaczenia: " + string.Join(", ", x.Markers)) +
+        (x.PaymentDueDate is { } due ? $"{Environment.NewLine}Termin płatności: {DocumentText.Date(due, "")}" : "") +
+        (x.PaidDate is { } paid ? $"{Environment.NewLine}Data zapłaty: {DocumentText.Date(paid, "")}" : "");
 }

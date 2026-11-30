@@ -216,6 +216,7 @@ public partial class MainWindow : Window
     private void NavigateContractorsClick(object? sender, RoutedEventArgs e) => Run(() => model.NavigateContractors());
     private void DocumentsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocuments());
     private void DocumentDictionariesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries());
+    private void VatImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatImport());
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void ContractorColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Contractors"));
     private void CurrencyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Currencies"));

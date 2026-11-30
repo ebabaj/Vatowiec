@@ -287,6 +287,20 @@
                 </ItemsControl>
               </StackPanel>
             </TabItem>
+
+            <TabItem Header="Rejestr VAT" AutomationProperties.AutomationId="DocumentVatRegisterTab">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Wiersze rejestru VAT tego dokumentu (z importu JPK). Tylko do odczytu." Opacity="0.75" TextWrapping="Wrap"/>
+                <TextBlock Text="Dokument nie ma wierszy rejestru VAT." IsVisible="{Binding !HasVatRegister}" Opacity="0.75"/>
+                <ItemsControl ItemsSource="{Binding VatRegister}" AutomationProperties.AutomationId="DocumentVatRegister">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Border Classes="row"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </TabItem>
           </TabControl>
         </StackPanel>
       </ScrollViewer>

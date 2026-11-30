@@ -223,3 +223,16 @@ Wszystkie FK bez kaskad. Dokument nie dostał pola okresu.
 - Usunięcie dokumentu usuwa też jego wiersze rejestru.
 - Próba na pliku właściciela (wycofana): około 3 tys. dokumentów i tysiąc
   kontrahentów w kilka sekund.
+
+### 6.3. Ekrany (2026-11-30)
+
+- DOKUMENTY → Import rejestru VAT (JPK): `VatImportView` /
+  `VatImportViewModel`. Wybór pliku od razu wysyła podgląd; „Importuj”
+  używa tego samego klucza operacji. Pole GUS jest aktywne tylko z prawem
+  sprawdzania w rejestrach. Historia importów pokazuje postęp GUS
+  i odświeża się co 5 s, dopóki serwer uzupełnia adresy; „Wznów
+  uzupełnianie z GUS” po restarcie API albo po błędach.
+- Formularz dokumentu: zakładka „Rejestr VAT” (tylko do odczytu) z
+  okresem, rejestrem, kwotami pól K i oznaczeniami.
+- Natywny test okna `VatImportUiTests` zapisuje zrzuty w
+  `%LOCALAPPDATA%\Vatowiec\Verification\ADR-051`.

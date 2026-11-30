@@ -94,6 +94,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
     Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) => throw new NotSupportedException();
+    // ADR-051: import rejestru VAT z JPK.
+    Task<VatImportItem[]> VatImports(Guid companyId) => throw new NotSupportedException();
+    Task<VatImportPreview> PreviewVatImport(Guid companyId, VatImportRequest value) => throw new NotSupportedException();
+    Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => throw new NotSupportedException();
+    Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => throw new NotSupportedException();
+    Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => throw new NotSupportedException();
@@ -245,6 +251,11 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             (string.IsNullOrWhiteSpace(text) ? "" : "&text=" + Uri.EscapeDataString(text.Trim())));
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) =>
         Write<DocumentDictionaryRow>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
+    public Task<VatImportItem[]> VatImports(Guid companyId) => Get<VatImportItem[]>($"api/v1/companies/{companyId}/vat-register/imports");
+    public Task<VatImportPreview> PreviewVatImport(Guid companyId, VatImportRequest value) => Write<VatImportPreview>($"api/v1/companies/{companyId}/vat-register/imports/preview", value, false);
+    public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports", value, false);
+    public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports/{importId}/gus", new { }, false);
+    public Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => Get<VatRegisterEntryItem[]>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register");
     public Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => Get<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates");
     public Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => Post<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/run", new { });
     public Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => Write<ExchangeRateAdministrationResponse>("api/v1/installation/exchange-rates/history-start", value, true);
@@ -408,6 +419,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.Conflict when userAdministration => "Inny administrator zmienił użytkownika lub jego prawa. Odśwież szczegóły i porównaj aktualny stan.",
             HttpStatusCode.ServiceUnavailable when userAdministration => "Zarządzanie użytkownikami jest chwilowo niedostępne. Nie potwierdzono operacji; odśwież stan przed ponowieniem.",
             _ when error?.Code?.StartsWith("currency_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia, daty i aktualną wersję danych walutowych.",
+            _ when error?.Code?.StartsWith("vat_import_", StringComparison.Ordinal) == true => error.Message ?? "Nie zaimportowano pliku JPK.",
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/vat-register", StringComparison.Ordinal) == true =>
+                "Import rejestru VAT wymaga praw do odczytu i edycji dokumentów oraz kontrahentów; uzupełnianie z GUS — także prawa do sprawdzania w rejestrach.",
             _ when error?.Code?.StartsWith("document_", StringComparison.Ordinal) == true || error?.Code?.StartsWith("dictionary_", StringComparison.Ordinal) == true =>
                 error.Message ?? "Sprawdź dokument lub słownik i jego bieżącą wersję.",
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/document", StringComparison.Ordinal) == true =>

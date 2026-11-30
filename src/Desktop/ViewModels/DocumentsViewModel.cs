@@ -128,7 +128,16 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         editor = new DocumentEditor(choices, await api.Document(companyId, id));
         confirmDelete = false;
         ChangedAll();
+        await LoadVatRegister(editor, id);
     });
+
+    // ADR-051: wiersze rejestru VAT; brak odpowiedzi nie blokuje formularza dokumentu.
+    private async Task LoadVatRegister(DocumentEditor target, int id)
+    {
+        try { target.SetVatRegister(await api.DocumentVatRegister(companyId, id)); }
+        catch (ApiException) { }
+        catch (NotSupportedException) { }
+    }
 
     public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
 
@@ -143,6 +152,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
         await ReadPage(offset);
         ChangedAll();
+        await LoadVatRegister(editor, saved.Id);
     });
 
     public Task Delete() => run(async () =>

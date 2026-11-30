@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.VatImportView" x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" DataContext="{Binding VatImport}" x:DataType="vm:VatImportViewModel">
+    <TextBlock Text="Import rejestru VAT (JPK_V7M / JPK_V7K)" FontSize="22" FontWeight="SemiBold"/>
+    <StackPanel Grid.Row="1" Spacing="6">
+      <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                 Text="Wybierz plik JPK z innego programu. Program najpierw pokaże podgląd, a dopiero „Importuj” zapisuje dokumenty, brakujących kontrahentów i wiersze rejestru VAT. Ponowny import tego samego miesiąca zastępuje wiersze rejestru z poprzedniego importu."/>
+      <WrapPanel>
+        <Button Content="Wybierz plik JPK…" Click="ChooseClick" IsEnabled="{Binding CanImportRights}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatImportChoose"/>
+        <TextBlock Text="{Binding FileLabel}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+        <CheckBox Content="Uzupełnij adresy nowych kontrahentów z GUS" IsChecked="{Binding EnrichFromGus, Mode=TwoWay}" IsEnabled="{Binding CanGus}"
+                  Margin="0,0,16,0" AutomationProperties.AutomationId="VatImportGus"/>
+        <Button Content="Importuj" Click="ImportClick" IsEnabled="{Binding CanImport}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatImportRun"/>
+        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="VatImportClose"/>
+      </WrapPanel>
+      <TextBlock Text="Import wymaga praw do edycji dokumentów i kontrahentów." IsVisible="{Binding !CanImportRights}" Opacity="0.75"/>
+    </StackPanel>
+    <StackPanel Grid.Row="2" Spacing="4">
+      <HeaderedContentControl Classes="tableSection" Header="Podgląd" IsVisible="{Binding HasPreview}">
+        <SelectableTextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" AutomationProperties.AutomationId="VatImportPreview"/>
+      </HeaderedContentControl>
+      <SelectableTextBlock Text="{Binding PreviewError}" TextWrapping="Wrap" Foreground="#B3261E"/>
+    </StackPanel>
+    <HeaderedContentControl Grid.Row="3" Classes="tableSection" Header="{Binding Status}">
+      <Grid RowDefinitions="Auto,*" RowSpacing="6">
+        <WrapPanel>
+          <Button Content="Odśwież" Click="RefreshClick" Margin="0,0,8,0"/>
+          <Button Content="Wznów uzupełnianie z GUS" Click="ResumeGusClick" IsEnabled="{Binding CanResumeGus}" AutomationProperties.AutomationId="VatImportResumeGus"/>
+        </WrapPanel>
+        <ListBox Grid.Row="1" ItemsSource="{Binding Imports}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="VatImports">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:VatImportRow">
+              <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold">
+                  <Run Text="{Binding Period}"/><Run Text=" · "/><Run Text="{Binding File}"/>
+                </TextBlock>
+                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Opacity="0.8"/>
+                <TextBlock Text="{Binding Gus}" TextWrapping="Wrap" Opacity="0.8"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </HeaderedContentControl>
+  </Grid>
+</UserControl>

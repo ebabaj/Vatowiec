@@ -27,6 +27,7 @@
       </MenuItem>
       <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
+        <MenuItem Header="Import rejestru VAT (JPK)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
@@ -288,6 +289,7 @@
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
       <desktop:DocumentsView IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
+    <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>

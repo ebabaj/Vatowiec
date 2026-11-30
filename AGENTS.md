@@ -241,7 +241,9 @@ Ponowny import okresu zastępuje wiersze rejestru poprzedniego importu. Import z
 brakujących kontrahentów (kraj, numer, nazwa); na żądanie użytkownika uzupełnia w tle
 adres z GUS tylko dla kontrahentów założonych przez import (wyjątek od zasady, że GUS sam
 nie zapisuje danych). Pliki JPK z prawdziwymi danymi leżą w nieśledzonym `materiały/`.
-Pytania do właściciela zadawaj pojedynczo.
+Pytania do właściciela zadawaj pojedynczo. Wdrożone: tabele, API (`VatRegisterEndpoints`, `VatRegisterImporter`,
+usługa `VatRegisterGusWorker` — tylko przy GUS w trybie produkcyjnym) i ekran DOKUMENTY → Import
+rejestru VAT (JPK) z zakładką „Rejestr VAT” w formularzu dokumentu.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

@@ -13,7 +13,24 @@ public sealed partial class MainViewModel
     public DocumentDictionariesViewModel? DocumentDictionaries => documentDictionaries;
     public bool IsDocumentsScreen => IsWorkspace && documents != null;
     public bool IsDocumentDictionariesScreen => IsWorkspace && documentDictionaries != null;
-    private bool IsDocumentArea => documents != null || documentDictionaries != null;
+    private bool IsDocumentArea => documents != null || documentDictionaries != null || vatImport != null;
+
+    // ADR-051: DOKUMENTY → Import rejestru VAT (JPK).
+    private VatImportViewModel? vatImport;
+    public VatImportViewModel? VatImport => vatImport;
+    public bool IsVatImportScreen => IsWorkspace && vatImport != null;
+
+    public Task OpenVatImport()
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatImport(); }); return Task.CompletedTask; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        var canImport = CanEditDocuments && CanEditContractors;
+        var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
+        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report);
+        ChangedAll();
+        return vatImport.Load();
+    }
 
     public Task OpenDocuments()
     {
@@ -55,6 +72,6 @@ public sealed partial class MainViewModel
     }
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true;
-    private void ResetDocumentArea() { documents = null; documentDictionaries = null; }
+    private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; }
     private void Report(string text) => message = text;
 }

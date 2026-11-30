@@ -207,6 +207,29 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         Task.FromResult<DocumentDictionaryRow[]>(name == "VatRates" ? [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")] : []);
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value)
     { SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI=")); }
+    // ADR-051: import rejestru VAT (VatImportDesktopTests).
+    public List<VatImportRequest> VatImportRequests = [];
+    public List<VatImportItem> VatImportList = [];
+    public int GusResumes;
+    public static VatImportItem ImportItem(int id, bool enrich, int pending) => new(id, 209910, "JPK_V7M (3)", 1, "jpk.xml", "Fikcyjny system",
+        DateTimeOffset.UtcNow, "fikcyjny", 4, 2, 5, 4, enrich, null, new(pending, 1, 0, 0, 2, false, null));
+    public Task<VatImportItem[]> VatImports(Guid companyId) => Task.FromResult(VatImportList.ToArray());
+    public Task<VatImportPreview> PreviewVatImport(Guid companyId, VatImportRequest value)
+    {
+        VatImportRequests.Add(value);
+        if (value.FileName == "zly.xml") throw new ApiException(400, "Plik nie jest poprawnym XML.") { Code = "vat_import_invalid" };
+        return Task.FromResult(new VatImportPreview(209910, "JPK_V7M (3)", 1, "Fikcyjny system", 4, 2, 5, 0, 4, 2, 0, [], ["Nie można sprawdzić NIP."]));
+    }
+    public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value)
+    {
+        VatImportRequests.Add(value);
+        var item = ImportItem(VatImportList.Count + 1, value.EnrichFromGus, value.EnrichFromGus ? 1 : 0);
+        VatImportList.Insert(0, item);
+        return Task.FromResult(item);
+    }
+    public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) { GusResumes++; return Task.FromResult(VatImportList.Single(x => x.Id == importId)); }
+    public Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => Task.FromResult<VatRegisterEntryItem[]>(
+        [new(1, "Sale", 209910, 3, 12, null, null, [new("K_19", 1000m), new("K_20", 230m)], ["GTU_13"])]);
     public Task<CurrencyResponse[]> Currencies(Guid companyId) => Task.FromResult(CurrencyData.Select(c => c with { CompanyId = companyId }).ToArray());
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) =>
         Task.FromResult(CurrencyActivity?.Invoke(value) ?? throw new InvalidOperationException("Unexpected currency activity write"));
