@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
     public DocumentDictionariesViewModel? DocumentDictionaries => documentDictionaries;
     public bool IsDocumentsScreen => IsWorkspace && documents != null;
     public bool IsDocumentDictionariesScreen => IsWorkspace && documentDictionaries != null;
-    private bool IsDocumentArea => documents != null || documentDictionaries != null || vatImport != null || fakturaXl != null;
+    private bool IsDocumentArea => documents != null || documentDictionaries != null || vatImport != null || fakturaXl != null || ksef != null;
 
     // ADR-051: DOKUMENTY → Import rejestru VAT (JPK).
     private VatImportViewModel? vatImport;
@@ -72,6 +72,6 @@ public sealed partial class MainViewModel
     }
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true;
-    private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; }
+    private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; }
     private void Report(string text) => message = text;
 }

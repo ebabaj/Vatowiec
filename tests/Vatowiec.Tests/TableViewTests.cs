@@ -231,6 +231,36 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(item);
     }
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) { GusResumes++; return Task.FromResult(VatImportList.Single(x => x.Id == importId)); }
+    // ADR-055: skrzynka KSeF (KsefScreenTests).
+    public string? KsefRole;
+    public int KsefRequests;
+    public List<int[]> KsefAdded = [];
+    private KsefDownloadItem ksefDownload = new(3, "Schedule", "Done", DateTimeOffset.UtcNow.AddMinutes(-5), null, DateTimeOffset.UtcNow.AddMinutes(-4), 1, 2, null, null, null);
+    public Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => Task.FromResult<KsefDownloadItem[]>([ksefDownload]);
+    public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId)
+    {
+        KsefRequests++;
+        ksefDownload = new(4, "Manual", "Requested", DateTimeOffset.UtcNow, null, null, null, null, null, null, "tester");
+        return Task.FromResult(ksefDownload);
+    }
+    public Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role)
+    {
+        KsefRole = role;
+        return Task.FromResult<KsefInvoiceItem[]>(
+        [
+            new(11, "5555555555-20990105-0123456789AB-01", role, "FZ 8/2099", "Vat", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "5260001246", "Firma", 100m, 23m, 123m, "PLN", 7),
+            new(12, "5555555555-20990106-0123456789AB-02", role, "FZ 9/2099", "Vat", new(2099, 1, 6), new(2099, 1, 6, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "5260001246", "Firma", 200m, 46m, 246m, "PLN", null)
+        ]);
+    }
+    public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => Task.FromResult("<Faktura>fikcyjna</Faktura>"u8.ToArray());
+    public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => Task.FromResult(new KsefDocumentsPreview(
+        [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", null, null))], 0, 0, []));
+    public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value)
+    {
+        KsefAdded.Add(value.InvoiceIds);
+        return Task.FromResult(new KsefDocumentsResult(value.InvoiceIds.Length, 0,
+            [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", 99, null))]));
+    }
     // ADR-053: FakturaXL (FakturaXlDesktopTests).
     public List<FakturaXlFetchItem> FxlFetches = [];
     public List<(long Id, int Kpir)> FxlAdded = [];

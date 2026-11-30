@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.KsefView" x:DataType="vm:MainViewModel">
+  <ScrollViewer DataContext="{Binding Ksef}" x:DataType="vm:KsefViewModel" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="10" Margin="0,0,16,8">
+      <TextBlock Text="Faktury z KSeF" FontSize="22" FontWeight="SemiBold"/>
+      <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                 Text="Skrzynkę wypełnia automatycznie usługa VATowiec Operations: co ustawioną liczbę minut pobiera z KSeF faktury nowe od poprzedniego pobrania (sprzedaż i koszty, z oryginalnym plikiem XML). Do dokumentów faktura trafia dopiero po „Dodaj do dokumentów”. Token i częstotliwość ustawia się w Ustawieniach firmy → Integracje zewnętrzne → KSeF."/>
+      <TextBlock Text="Pobieranie i dodawanie do dokumentów wymaga praw do edycji dokumentów i kontrahentów." IsVisible="{Binding !CanImport}" Opacity="0.75"/>
+      <WrapPanel>
+        <Button Content="Pobierz teraz z KSeF" Click="DownloadClick" IsEnabled="{Binding CanDownload}" Margin="0,0,12,0" AutomationProperties.AutomationId="KsefDownload"/>
+        <TextBlock Text="{Binding DownloadStatus}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="700" AutomationProperties.AutomationId="KsefDownloadStatus"/>
+      </WrapPanel>
+      <WrapPanel>
+        <TextBlock Text="Miesiąc (RRRR-MM)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox Text="{Binding Month, Mode=TwoWay}" Width="100" MaxLength="7" Margin="0,0,16,0" AutomationProperties.AutomationId="KsefMonth"/>
+        <ComboBox ItemsSource="{x:Static vm:KsefViewModel.Roles}" SelectedItem="{Binding Role, Mode=TwoWay}" Width="240" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefRole"/>
+        <Button Content="Pokaż" Click="ShowClick" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefShow"/>
+        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="KsefClose"/>
+      </WrapPanel>
+      <TextBlock Text="{Binding ListStatus}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="KsefListStatus"/>
+      <WrapPanel IsVisible="{Binding CanImport}">
+        <Button Content="Zaznacz brakujące w dokumentach" Click="SelectMissingClick" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefSelectMissing"/>
+        <Button Content="Sprawdź (podgląd)" Click="PreviewClick" IsEnabled="{Binding CanAdd}" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefPreview"/>
+        <Button Content="Dodaj do dokumentów" Click="AddClick" IsEnabled="{Binding CanAdd}" AutomationProperties.AutomationId="KsefAdd"/>
+      </WrapPanel>
+      <SelectableTextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="KsefPreviewText"/>
+      <ItemsControl ItemsSource="{Binding Rows}" AutomationProperties.AutomationId="KsefRows">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:KsefInvoiceRow">
+            <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding State}" VerticalAlignment="Center" Margin="12,0" FontWeight="SemiBold"/>
+                <Button Grid.Column="3" Content="Oryginał XML" Click="XmlClick"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <HeaderedContentControl Classes="tableSection" Header="Oryginał faktury (XML z KSeF)" IsVisible="{Binding HasXml}">
+        <StackPanel Spacing="6">
+          <Button Content="Zamknij podgląd" Click="HideXmlClick"/>
+          <TextBox Text="{Binding Xml}" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True" MaxHeight="420" FontFamily="Consolas,monospace" AutomationProperties.AutomationId="KsefXml"/>
+        </StackPanel>
+      </HeaderedContentControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,134 @@
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-055: Ustawienia firmy → KSeF (atrapa DesktopTests.FakeApi).
+public sealed partial class DesktopTests
+{
+    [Fact]
+    public async Task KsefSettings_SaveTokenOnceThenSettingsOnly_ConfirmDelete()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
+        using var model = await Open(api); await model.OpenDataPortSettings();
+        Assert.True(model.CanManageKsef);
+        Assert.Contains("Brak tokenu KSeF", model.KsefStatus);
+        Assert.Equal(("Production", "60", "2026-02-01"), (model.KsefEnvironment.Code, model.KsefInterval, model.KsefDownloadFrom));
+
+        model.KsefInterval = "abc";
+        await model.SaveKsefSettings("token-fikcyjny");
+        Assert.Empty(api.KsefSaves);
+        model.KsefInterval = "30"; model.KsefEnabled = true; model.KsefEnvironment = MainViewModel.KsefEnvironments[2];
+        await model.SaveKsefSettings("token-fikcyjny");
+        var saved = Assert.Single(api.KsefSaves);
+        Assert.Equal(("Test", "token-fikcyjny", 30, true, new DateOnly(2026, 2, 1)), (saved.Environment, saved.Token, saved.IntervalMinutes, saved.IsEnabled, saved.DownloadFrom!.Value));
+        Assert.Contains("Token zapisany", model.KsefStatus);
+        Assert.Contains("co 30 min", model.KsefStatus);
+        Assert.DoesNotContain("token-fikcyjny", model.KsefStatus + model.Message);
+
+        await model.SaveKsefSettings("");
+        Assert.Null(api.KsefSaves[^1].Token); // puste pole — token bez zmian
+        await model.DeleteKsefToken(); Assert.Equal(0, api.KsefDeletes); // bez potwierdzenia
+        model.RequestKsefDelete(); Assert.True(model.ConfirmKsefDelete);
+        await model.DeleteKsefToken();
+        Assert.Equal(1, api.KsefDeletes);
+        Assert.Contains("Brak tokenu KSeF", model.KsefStatus);
+    }
+
+    [Fact]
+    public async Task KsefSettings_ReadOnlyUserCannotSave()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile"] };
+        using var model = await Open(api); await model.OpenDataPortSettings();
+        Assert.False(model.CanManageKsef);
+        await model.SaveKsefSettings("token-fikcyjny");
+        Assert.Empty(api.KsefSaves);
+    }
+
+    private sealed partial class FakeApi
+    {
+        private KsefSettingsResponse? ksef;
+        public List<SaveKsefSettingsRequest> KsefSaves { get; } = [];
+        public int KsefDeletes { get; private set; }
+        private KsefSettingsResponse Ksef(Guid companyId) => ksef ??= new(companyId, "Production", false, null, 60, false, new DateOnly(2026, 2, 1),
+            null, null, null, null, true, null);
+        public Task<KsefSettingsResponse> KsefSettings(Guid companyId) => Task.FromResult(Ksef(companyId));
+        public Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value)
+        {
+            KsefSaves.Add(value);
+            var current = Ksef(companyId);
+            ksef = current with
+            {
+                Environment = value.Environment,
+                IntervalMinutes = value.IntervalMinutes,
+                IsEnabled = value.IsEnabled,
+                DownloadFrom = value.DownloadFrom,
+                TokenConfigured = current.TokenConfigured || value.Token != null,
+                TokenSavedAtUtc = value.Token != null ? DateTimeOffset.UtcNow : current.TokenSavedAtUtc,
+                RowVersion = Guid.NewGuid().ToString("N")
+            };
+            return Task.FromResult(ksef);
+        }
+        public Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value)
+        {
+            KsefDeletes++;
+            ksef = Ksef(companyId) with { TokenConfigured = false, TokenSavedAtUtc = null, NextRunAtUtc = null };
+            return Task.FromResult(ksef);
+        }
+    }
+}
+
+// ADR-055: ekran DOKUMENTY → Faktury z KSeF (atrapa WorkspaceTestApi).
+public sealed class KsefScreenTests
+{
+    [Fact]
+    public async Task Ksef_ListsMonthSelectsMissingPreviewsAndAdds()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenKsef();
+        var screen = Assert.IsType<KsefViewModel>(model.Ksef);
+        Assert.True(model.IsKsefScreen); Assert.False(model.IsBrowsingWorkspace);
+        Assert.Contains("nowych faktur sprzedaży 1, kosztów 2", screen.DownloadStatus);
+        Assert.Equal(2, screen.Rows.Length);
+        Assert.Equal(("Buyer", "w dokumentach", "brak w dokumentach"), (api.KsefRole, screen.Rows[0].State, screen.Rows[1].State));
+        Assert.Contains("FZ 9/2099 · Dostawca fikcyjny (NIP 5555555555)", screen.Rows[1].Text);
+        Assert.False(screen.CanAdd);
+
+        screen.SelectMissing();
+        Assert.Equal((false, true), (screen.Rows[0].Selected, screen.Rows[1].Selected));
+        await screen.Preview();
+        Assert.Contains("Nowe dokumenty: 1", screen.PreviewText);
+        Assert.Equal("nowy dokument", screen.Rows[1].State);
+        await screen.Add();
+        Assert.Equal([12], Assert.Single(api.KsefAdded));
+        Assert.Contains("Dodano do dokumentów: nowe 1, zastąpione 0", model.Message);
+
+        await screen.ShowXml(screen.Rows[1]);
+        Assert.Contains("<Faktura", screen.Xml);
+        screen.HideXml(); Assert.False(screen.HasXml);
+
+        screen.Month = "2099-13"; await screen.Show();
+        Assert.Contains("RRRR-MM", model.Message);
+        model.CloseDocumentArea();
+        Assert.Null(model.Ksef);
+    }
+
+    [Fact]
+    public async Task Ksef_DownloadNowRequestsOnceAndWithoutEditRightsIsReadOnly()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenKsef();
+        await model.Ksef!.RequestDownload();
+        Assert.Equal(1, api.KsefRequests);
+        Assert.True(model.Ksef.IsDownloading); Assert.False(model.Ksef.CanDownload);
+        await model.Ksef.RequestDownload();
+        Assert.Equal(1, api.KsefRequests);
+        model.CloseDocumentArea();
+
+        var reader = await TableViewTests.Open(new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments"] });
+        await reader.OpenKsef();
+        Assert.False(reader.Ksef!.CanImport); Assert.False(reader.Ksef.CanDownload);
+    }
+}

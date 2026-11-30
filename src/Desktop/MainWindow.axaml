@@ -28,6 +28,7 @@
       <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
         <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
+        <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
@@ -299,6 +300,7 @@
       <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
     <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
+    <desktop:KsefView IsVisible="{Binding IsKsefScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -482,6 +484,28 @@
           <StackPanel IsVisible="{Binding ConfirmFakturaXlDelete}" Spacing="8">
             <TextBlock Text="Czy usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu." TextWrapping="Wrap"/>
             <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
+          </StackPanel>
+          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Text="Token KSeF tej firmy (z Aplikacji Podatnika KSeF, z uprawnieniem do odczytu faktur). Usługa VATowiec Operations pobiera nim co ustawioną liczbę minut faktury nowe od poprzedniego pobrania do skrzynki (DOKUMENTY → Faktury z KSeF). Zapisany token jest szyfrowany kluczem usługi i nigdy nie jest wyświetlany." TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
+          <WrapPanel>
+            <TextBlock Text="Środowisko" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox ItemsSource="{x:Static vm:MainViewModel.KsefEnvironments}" SelectedItem="{Binding KsefEnvironment, Mode=TwoWay}" Width="280" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnvironment"/>
+            <TextBlock Text="Pobieraj co (minut)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox Text="{Binding KsefInterval, Mode=TwoWay}" Width="70" MaxLength="4" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefInterval"/>
+            <TextBlock Text="Pobieraj od (RRRR-MM-DD)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/>
+            <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnabled"/>
+          </WrapPanel>
+          <TextBlock Text="Nowy token KSeF (puste pole = token bez zmian)" TextWrapping="Wrap"/>
+          <TextBox x:Name="KsefTokenInput" PasswordChar="●" MaxLength="300" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefToken"/>
+          <WrapPanel>
+            <Button Content="Zapisz ustawienia KSeF" Click="SaveKsefSettingsClick" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="SaveKsefSettings"/>
+            <Button Content="Usuń token…" Click="RequestKsefDeleteClick" IsEnabled="{Binding CanDeleteKsefToken}"/>
+          </WrapPanel>
+          <StackPanel IsVisible="{Binding ConfirmKsefDelete}" Spacing="8">
+            <TextBlock Text="Czy usunąć token KSeF tej firmy? Automatyczne pobieranie zatrzyma się; faktury w skrzynce zostają." TextWrapping="Wrap"/>
+            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefTokenClick"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
           </StackPanel>
           <Button Content="Wróć do kartoteki" Click="CloseDataPortSettingsClick" AutomationProperties.AutomationId="CloseCompanySettings"/>
         </StackPanel>

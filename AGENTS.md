@@ -265,6 +265,18 @@ wyłącznie na atrapach; prawdziwe API wywołuje właściciel.
 w trakcie pracy („zabezpieczenie poszło za daleko”). Sesja wygasa po 30 minutach
 bezczynności, najpóźniej 12 godzin po zalogowaniu; unieważnianie sesji bez zmian.
 Nie przywracaj sztywnego terminu od zalogowania.
+**ADR-055 (2026-11-30) — skrzynka faktur z KSeF:** tylko pobieranie (wysyłki nie robimy, może
+wcale). Token KSeF per firma; szyfruje go API kluczem publicznym usługi Operations
+(`ops.ServiceKeys`), odczytuje wyłącznie Operations — API nigdy nie łączy się z KSeF. Operations
+pobiera co ustawioną liczbę minut (domyślnie 60, min. 15) tylko faktury nowe od poprzedniego
+pobrania: eksport paczek wg daty trwałego zapisu i punktu kontrolnego MF (HWM), osobno sprzedaż
+(Subject1) i koszty (Subject2); harmonogram w `ops.KsefSchedules`. Oryginał XML w `ksef.Invoices`
+jest niezmienny (wyzwalacz). Dodanie do dokumentów — ręcznie (DOKUMENTY → Faktury z KSeF), FA(3)
+według XSD MF i słownika `ref.VatFaMappings`; treść z KSeF zastępuje dokument (np. z FakturaXL),
+chyba że poprawiony ręcznie. Importy znakują zmiany w historii dokumentu (`ksef-`, `fakturaxl-`,
+`vat-import-`, `jpk-`) — nowe importy też muszą. Testy automatyczne na atrapie MF; środowisko TEST MF
+(certyfikat samopodpisany, losowy NIP) — właściciel zgodził się 2026-11-30, ale uruchomienie
+programu próbnego zablokowały zabezpieczenia agenta.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

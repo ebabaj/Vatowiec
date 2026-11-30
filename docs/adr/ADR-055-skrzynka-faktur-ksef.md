@@ -272,3 +272,28 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
 - Import JPK znakuje teraz swoje zmiany w historii dokumentu (`jpk-…`).
 - Testy: `KsefApiSqlTests` (pełny przebieg API na zachowywanej transakcji),
   `KsefTests.Fa3_*`.
+
+### 8.4. Ekrany (2026-11-30)
+
+- **Ustawienia firmy → Integracje zewnętrzne → KSeF:** stan (token zapisany,
+  środowisko, harmonogram, następne i ostatnie pobranie z wynikiem lub
+  błędem, ostrzeżenie, gdy usługa Operations nie przygotowała klucza),
+  środowisko, co ile minut, „pobieraj od”, „Pobieraj automatycznie”, nowy
+  token (puste pole = bez zmian), usunięcie tokenu z potwierdzeniem.
+- **DOKUMENTY → Faktury z KSeF** (`KsefView`, `KsefViewModel`): „Pobierz
+  teraz z KSeF” z odświeżaniem postępu co 3 s, miesiąc, koszty (data
+  otrzymania) / sprzedaż (data wystawienia), lista z zaznaczaniem i stanem
+  („w dokumentach” / „brak w dokumentach”), „Zaznacz brakujące”, „Sprawdź”
+  (podgląd zmian), „Dodaj do dokumentów”, podgląd oryginału XML.
+- Testy: `DesktopTests.KsefSettings_*`, `KsefScreenTests`.
+
+## 9. Do zrobienia przez właściciela
+
+1. Wygenerować w Aplikacji Podatnika KSeF token z uprawnieniem do odczytu
+   faktur (InvoiceRead) w kontekście NIP firmy i wpisać go w Ustawieniach
+   firmy → Integracje zewnętrzne → KSeF (środowisko produkcyjne).
+2. Sprawdzić pierwsze pobranie (DOKUMENTY → Faktury z KSeF) i dodanie kilku
+   faktur do dokumentów.
+3. Zdecydować o próbie na środowisku TEST MF programem próbnym (pkt 8.2) —
+   wymaga zgody w ustawieniach uprawnień agenta albo uruchomienia przez
+   właściciela.

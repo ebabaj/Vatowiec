@@ -106,6 +106,16 @@ public interface IVatowiecApiClient : IDisposable
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
     // ADR-053: integracja z FakturaXL.
+    // ADR-055: skrzynka faktur z KSeF.
+    Task<KsefSettingsResponse> KsefSettings(Guid companyId) => throw new NotSupportedException();
+    Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value) => throw new NotSupportedException();
+    Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
+    Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => throw new NotSupportedException();
+    Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => throw new NotSupportedException();
+    Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role) => throw new NotSupportedException();
+    Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => throw new NotSupportedException();
+    Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
+    Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> SaveFakturaXlToken(Guid companyId, SaveFakturaXlTokenRequest value) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> DeleteFakturaXlToken(Guid companyId, DeleteFakturaXlTokenRequest value) => throw new NotSupportedException();
@@ -284,6 +294,31 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
     }
+    public Task<KsefSettingsResponse> KsefSettings(Guid companyId) => Get<KsefSettingsResponse>($"api/v1/companies/{companyId}/integrations/ksef");
+    public Task<KsefSettingsResponse> SaveKsefSettings(Guid companyId, SaveKsefSettingsRequest value) =>
+        Write<KsefSettingsResponse>($"api/v1/companies/{companyId}/integrations/ksef", value, true);
+    public async Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/integrations/ksef/token") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<KsefSettingsResponse>(request);
+    }
+    public Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => Get<KsefDownloadItem[]>($"api/v1/companies/{companyId}/ksef/downloads");
+    public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => Write<KsefDownloadItem>($"api/v1/companies/{companyId}/ksef/downloads", new { }, false);
+    public Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role) =>
+        Get<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices?period={period}&role={Uri.EscapeDataString(role)}");
+    public async Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+        return await response.Content.ReadAsByteArrayAsync();
+    }
+    public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) =>
+        Write<KsefDocumentsPreview>($"api/v1/companies/{companyId}/ksef/documents/preview", value, false);
+    public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) =>
+        Write<KsefDocumentsResult>($"api/v1/companies/{companyId}/ksef/documents", value, false);
     public Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => Get<FakturaXlConfigurationResponse>($"api/v1/companies/{companyId}/integrations/fakturaxl");
     public Task<FakturaXlConfigurationResponse> SaveFakturaXlToken(Guid companyId, SaveFakturaXlTokenRequest value) => FakturaXlTokenWrite(companyId, value, HttpMethod.Put);
     public Task<FakturaXlConfigurationResponse> DeleteFakturaXlToken(Guid companyId, DeleteFakturaXlTokenRequest value) => FakturaXlTokenWrite(companyId, value, HttpMethod.Delete);
@@ -480,6 +515,11 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             _ when error?.Code?.StartsWith("vat_import_", StringComparison.Ordinal) == true => error.Message ?? "Nie zaimportowano pliku JPK.",
             _ when error?.Code == "gus_threshold_invalid" => error.Message ?? "Próg zgodności nazwy: liczba od 1 do 100.",
             _ when error?.Code?.StartsWith("fakturaxl_", StringComparison.Ordinal) == true => error.Message ?? "FakturaXL odrzucił operację.",
+            _ when error?.Code?.StartsWith("ksef_", StringComparison.Ordinal) == true => error.Message ?? "Nie wykonano operacji na skrzynce KSeF.",
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/integrations/ksef", StringComparison.Ordinal) == true =>
+                "Ustawienia KSeF wymagają prawa do zarządzania integracjami firmy.",
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/ksef/", StringComparison.Ordinal) == true =>
+                "Skrzynka KSeF wymaga prawa do odczytu dokumentów; pobieranie i dodawanie — także do edycji dokumentów.",
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/fakturaxl", StringComparison.Ordinal) == true =>
                 "Pobieranie z FakturaXL wymaga praw do odczytu i edycji dokumentów oraz kontrahentów.",
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/vat-register", StringComparison.Ordinal) == true =>

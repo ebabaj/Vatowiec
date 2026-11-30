@@ -29,7 +29,7 @@ public partial class MainWindow : Window
             if (!model.IsOwnPasswordChange) ClearOwnPasswords();
         };
         Activated += (_, _) => model.RefreshSavedPasswordState();
-        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; } };
+        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
@@ -316,6 +316,17 @@ public partial class MainWindow : Window
     private void DeleteFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteFakturaXlToken());
     private void CancelFakturaXlDeleteClick(object? sender, RoutedEventArgs e) => model.CancelFakturaXlDelete();
     private void FakturaXlClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenFakturaXl());
+    // ADR-055: KSeF — ustawienia firmy i skrzynka faktur.
+    private void SaveKsefSettingsClick(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        var token = KsefTokenInput.Text;
+        KsefTokenInput.Text = "";
+        await model.SaveKsefSettings(token);
+    });
+    private void RequestKsefDeleteClick(object? sender, RoutedEventArgs e) { KsefTokenInput.Text = ""; model.RequestKsefDelete(); }
+    private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteKsefToken());
+    private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CancelKsefDelete();
+    private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
     private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
     {
