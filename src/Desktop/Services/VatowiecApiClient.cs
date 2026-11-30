@@ -103,6 +103,16 @@ public interface IVatowiecApiClient : IDisposable
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
+    // ADR-053: integracja z FakturaXL.
+    Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => throw new NotSupportedException();
+    Task<FakturaXlConfigurationResponse> SaveFakturaXlToken(Guid companyId, SaveFakturaXlTokenRequest value) => throw new NotSupportedException();
+    Task<FakturaXlConfigurationResponse> DeleteFakturaXlToken(Guid companyId, DeleteFakturaXlTokenRequest value) => throw new NotSupportedException();
+    Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => throw new NotSupportedException();
+    Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value) => throw new NotSupportedException();
+    Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => throw new NotSupportedException();
+    Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) => throw new NotSupportedException();
+    Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => throw new NotSupportedException();
+    Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value) => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> ExchangeRateAdministration() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> RequestExchangeRateRun() => throw new NotSupportedException();
     Task<ExchangeRateAdministrationResponse> SaveExchangeRateHistoryStart(ExchangeRateHistoryStartRequest value) => throw new NotSupportedException();
@@ -269,6 +279,23 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
     }
+    public Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => Get<FakturaXlConfigurationResponse>($"api/v1/companies/{companyId}/integrations/fakturaxl");
+    public Task<FakturaXlConfigurationResponse> SaveFakturaXlToken(Guid companyId, SaveFakturaXlTokenRequest value) => FakturaXlTokenWrite(companyId, value, HttpMethod.Put);
+    public Task<FakturaXlConfigurationResponse> DeleteFakturaXlToken(Guid companyId, DeleteFakturaXlTokenRequest value) => FakturaXlTokenWrite(companyId, value, HttpMethod.Delete);
+    private async Task<FakturaXlConfigurationResponse> FakturaXlTokenWrite(Guid companyId, object value, HttpMethod method)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(method, $"api/v1/companies/{companyId}/integrations/fakturaxl") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<FakturaXlConfigurationResponse>(request);
+    }
+    public Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => Get<FakturaXlFetchItem[]>($"api/v1/companies/{companyId}/fakturaxl/fetches");
+    public Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value) => Write<FakturaXlFetchItem>($"api/v1/companies/{companyId}/fakturaxl/fetches", value, false);
+    public Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => Get<FakturaXlPreview>($"api/v1/companies/{companyId}/fakturaxl/fetches/{fetchId}/preview");
+    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) => Write<VatImportItem>($"api/v1/companies/{companyId}/fakturaxl/fetches/{fetchId}/save", new { }, false);
+    public Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => Get<FakturaXlKsefInvoice[]>($"api/v1/companies/{companyId}/fakturaxl/ksef?period={period}");
+    public Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value) =>
+        Write<FakturaXlAddToCostsResponse>($"api/v1/companies/{companyId}/fakturaxl/ksef/{ksefId}/costs", value, false);
     public async Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
@@ -441,6 +468,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             _ when error?.Code?.StartsWith("currency_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia, daty i aktualną wersję danych walutowych.",
             _ when error?.Code?.StartsWith("vat_import_", StringComparison.Ordinal) == true => error.Message ?? "Nie zaimportowano pliku JPK.",
             _ when error?.Code == "gus_threshold_invalid" => error.Message ?? "Próg zgodności nazwy: liczba od 1 do 100.",
+            _ when error?.Code?.StartsWith("fakturaxl_", StringComparison.Ordinal) == true => error.Message ?? "FakturaXL odrzucił operację.",
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/fakturaxl", StringComparison.Ordinal) == true =>
+                "Pobieranie z FakturaXL wymaga praw do odczytu i edycji dokumentów oraz kontrahentów.",
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/vat-register", StringComparison.Ordinal) == true =>
                 "Import rejestru VAT wymaga praw do odczytu i edycji dokumentów oraz kontrahentów; uzupełnianie z GUS — także prawa do sprawdzania w rejestrach.",
             _ when error?.Code?.StartsWith("document_", StringComparison.Ordinal) == true || error?.Code?.StartsWith("dictionary_", StringComparison.Ordinal) == true =>

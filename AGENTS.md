@@ -252,6 +252,15 @@ pozycja trafia do kartoteki towarów tylko przyciskiem „Zapisz w kartotece tow
 Gospodarki magazynowej nie przewidujemy. JPK_FA traktujemy wyłącznie jako sprzedaż; FakturaXL
 eksportuje w JPK_FA także zakupy z zamienionymi stronami — takich plików nie importować
 (ADR-052 pkt 7.1, decyzja: bez opcji „faktury zakupu”).
+**ADR-053 (2026-11-30) — integracja z API FakturaXL:** token osobny dla każdej firmy
+(Data Protection + DPAPI, pierścień `ServerKeys/FakturaXL`, nigdy w bazie jawnie ani w logach);
+token wpisuje użytkownik w programie, nie w rozmowie. Tylko pobieranie na żądanie za miesiąc
+(przychody wg daty wystawienia, koszty wg daty wpływu), paragony wszystkie albo żadne (pole
+„Pobieraj paragony”), bez dokumentów magazynowych. Ponowne pobranie nadpisuje dokumenty
+zmienione w FakturaXL, ale nie te poprawione ręcznie w Vatowcu. Jedyny zapis do FakturaXL:
+„Dodaj do kosztów” faktury z KSeF (kolumna KPiR wybierana przy fakturze). Kontrahenta
+wyznacza NIP firmy (FakturaXL trzyma go w `<nabywca>` także w kosztach). Testy automatyczne
+wyłącznie na atrapach; prawdziwe API wywołuje właściciel.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

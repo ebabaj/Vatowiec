@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.FakturaXlView" x:DataType="vm:MainViewModel">
+  <ScrollViewer DataContext="{Binding FakturaXl}" x:DataType="vm:FakturaXlViewModel" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="10" Margin="0,0,16,8">
+      <TextBlock Text="FakturaXL — pobieranie dokumentów" FontSize="22" FontWeight="SemiBold"/>
+      <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                 Text="Program pobiera z FakturaXL wszystkie przychody (według daty wystawienia) i koszty (według daty wpływu) podanego miesiąca, bez proform, zamówień, ofert, dokumentów kasowych i magazynowych. Pobieranie trwa w tle — FakturaXL pozwala odczytać około jednego dokumentu na sekundę. Potem pokazuje podgląd, a zapis robi dopiero „Zapisz w kartotece”. Token API ustawia się w Ustawieniach firmy."/>
+      <TextBlock Text="Pobieranie wymaga praw do edycji dokumentów i kontrahentów." IsVisible="{Binding !CanImport}" Opacity="0.75"/>
+      <WrapPanel>
+        <TextBlock Text="Miesiąc (RRRR-MM)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox Text="{Binding Month, Mode=TwoWay}" Width="100" MaxLength="7" Margin="0,0,16,0" AutomationProperties.AutomationId="FakturaXlMonth"/>
+        <CheckBox Content="Pobieraj paragony" IsChecked="{Binding IncludeReceipts, Mode=TwoWay}" Margin="0,0,16,0" AutomationProperties.AutomationId="FakturaXlReceipts"/>
+        <Button Content="Pobierz z FakturaXL" Click="FetchClick" IsEnabled="{Binding CanFetch}" Margin="0,0,8,0" AutomationProperties.AutomationId="FakturaXlFetch"/>
+        <Button Content="Odśwież" Click="RefreshClick" Margin="0,0,8,0"/>
+        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="FakturaXlClose"/>
+      </WrapPanel>
+      <TextBlock Text="{Binding FetchStatus}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="FakturaXlStatus"/>
+      <HeaderedContentControl Classes="tableSection" Header="Podgląd" IsVisible="{Binding HasPreview}">
+        <StackPanel Spacing="6">
+          <SelectableTextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" AutomationProperties.AutomationId="FakturaXlPreview"/>
+          <Button Content="Zapisz w kartotece dokumentów" Click="SaveClick" IsEnabled="{Binding CanSave}" AutomationProperties.AutomationId="FakturaXlSave"/>
+          <ListBox ItemsSource="{Binding Rows}" MaxHeight="320" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="FakturaXlRows">
+            <ListBox.ItemTemplate><DataTemplate x:DataType="vm:FakturaXlRow"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </HeaderedContentControl>
+      <HeaderedContentControl Classes="tableSection" Header="Faktury z KSeF czekające w FakturaXL na dodanie do kosztów">
+        <StackPanel Spacing="6">
+          <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                     Text="„Dodaj do kosztów” robi w FakturaXL to samo co ręcznie, a potem od razu pobiera powstałą fakturę kosztową do Vatowca. Faktur, które nie są kosztem, nie da się odrzucić przez API — odrzuć je w FakturaXL („Nie dodawaj”)."/>
+          <Button Content="Pokaż faktury z KSeF z tego miesiąca" Click="LoadKsefClick" IsEnabled="{Binding CanImport}" AutomationProperties.AutomationId="FakturaXlKsefLoad"/>
+          <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap"/>
+          <ItemsControl ItemsSource="{Binding Ksef}" AutomationProperties.AutomationId="FakturaXlKsef">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FakturaXlKsefRow">
+                <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+                  <WrapPanel>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxWidth="700" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox ItemsSource="{x:Static vm:FakturaXlKsefRow.KpirKinds}" SelectedItem="{Binding Kpir, Mode=TwoWay}" Width="180" Margin="0,0,8,0" IsEnabled="{Binding CanAdd}"/>
+                    <Button Content="Dodaj do kosztów" Click="AddToCostsClick" IsEnabled="{Binding CanAdd}" AutomationProperties.AutomationId="FakturaXlAddToCosts"/>
+                    <TextBlock Text="dodano" IsVisible="{Binding Added}" VerticalAlignment="Center" Margin="8,0,0,0" FontWeight="SemiBold"/>
+                  </WrapPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </HeaderedContentControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -28,6 +28,7 @@
       <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
         <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
+        <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
@@ -297,6 +298,7 @@
       <desktop:DocumentsView IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
+    <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -468,6 +470,18 @@
           <StackPanel IsVisible="{Binding ConfirmDataPortDelete}" Spacing="8">
             <TextBlock Text="Czy usunąć klucz DataPort tej firmy? Kolejne zapytania będą wymagały ponownego wpisania klucza." TextWrapping="Wrap"/>
             <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteDataPortKeyClick" AutomationProperties.AutomationId="ConfirmDeleteDataPortKey"/><Button Content="Anuluj" Click="CancelDataPortDeleteClick"/></WrapPanel>
+          </StackPanel>
+          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → FakturaXL" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Text="Token API z ustawień konta FakturaXL tej firmy. Służy do pobierania dokumentów (DOKUMENTY → FakturaXL) i dodawania faktur z KSeF do kosztów. Zapisany token nie jest nigdy wyświetlany; zapis nie odpytuje FakturaXL." TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding FakturaXlStatus}" FontSize="20" AutomationProperties.AutomationId="FakturaXlTokenStatus"/>
+          <TextBox x:Name="FakturaXlTokenInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="FakturaXlToken"/>
+          <WrapPanel>
+            <Button Content="Zapisz / zastąp token" Click="SaveFakturaXlTokenClick" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="SaveFakturaXlToken"/>
+            <Button Content="Usuń token…" Click="RequestFakturaXlDeleteClick" IsEnabled="{Binding CanDeleteFakturaXlToken}"/>
+          </WrapPanel>
+          <StackPanel IsVisible="{Binding ConfirmFakturaXlDelete}" Spacing="8">
+            <TextBlock Text="Czy usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu." TextWrapping="Wrap"/>
+            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
           </StackPanel>
           <Button Content="Wróć do kartoteki" Click="CloseDataPortSettingsClick" AutomationProperties.AutomationId="CloseCompanySettings"/>
         </StackPanel>

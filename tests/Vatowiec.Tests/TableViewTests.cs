@@ -231,6 +231,26 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(item);
     }
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) { GusResumes++; return Task.FromResult(VatImportList.Single(x => x.Id == importId)); }
+    // ADR-053: FakturaXL (FakturaXlDesktopTests).
+    public List<FakturaXlFetchItem> FxlFetches = [];
+    public List<(long Id, int Kpir)> FxlAdded = [];
+    public Guid? FxlSaved;
+    public Task<FakturaXlFetchItem[]> FakturaXlFetches(Guid companyId) => Task.FromResult(FxlFetches.ToArray());
+    public Task<FakturaXlFetchItem> StartFakturaXlFetch(Guid companyId, FakturaXlFetchRequest value)
+    {
+        var item = new FakturaXlFetchItem(Guid.NewGuid(), value.Period, value.IncludeReceipts, "Running", 0, 0, null, DateTimeOffset.UtcNow, "fikcyjny", null);
+        FxlFetches.Insert(0, item);
+        return Task.FromResult(item);
+    }
+    public Task<FakturaXlPreview> FakturaXlPreview(Guid companyId, Guid fetchId) => Task.FromResult(new FakturaXlPreview(fetchId, 209910, 2, 1,
+        [new(101, "FV 1/10/2099", false, "Fikcyjny Nabywca", new(2099, 10, 5), 123m, "PLN", "New", null, null),
+         new(102, "FV 2/10/2099", false, "Fikcyjny Nabywca", new(2099, 10, 6), 49.2m, "PLN", "Edited", 7, null),
+         new(201, "FZ 9/2099", true, "Fikcyjny Dostawca", new(2099, 10, 8), 369m, "PLN", "Fill", 8, null)], 1, 1, []));
+    public Task<VatImportItem> SaveFakturaXlFetch(Guid companyId, Guid fetchId) { FxlSaved = fetchId; return Task.FromResult(ImportItem(9, false, 0) with { FormCode = "FAKTURAXL", DocumentsCreated = 1, DocumentsCompleted = 1 }); }
+    public Task<FakturaXlKsefInvoice[]> FakturaXlKsef(Guid companyId, int period) => Task.FromResult<FakturaXlKsefInvoice[]>(
+        [new(900, "5555555555-20991012-AAAA1111BBBB-01", "KSEF/1/2099", "VAT", "Dostawca z KSeF", "5555555555", new(2099, 10, 12), 50m, 11.5m, 61.5m, "PLN")]);
+    public Task<FakturaXlAddToCostsResponse> AddFakturaXlToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value)
+    { FxlAdded.Add((ksefId, value.KpirKind)); return Task.FromResult(new FakturaXlAddToCostsResponse(301, 55, "KSEF/1/2099")); }
     public List<(int Import, int Contractor, string Regon)> GusChoices = [];
     public Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => Task.FromResult<VatImportProblem[]>(GusChoices.Count > 0 ? [] :
         [new(31, "PL9876543210", "Fikcyjny Dostawca", "9876543210", "Choice", "GUS zwrócił kilka podmiotów (2). Wybierz właściwy podmiot.",

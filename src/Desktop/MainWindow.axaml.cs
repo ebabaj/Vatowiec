@@ -29,7 +29,7 @@ public partial class MainWindow : Window
             if (!model.IsOwnPasswordChange) ClearOwnPasswords();
         };
         Activated += (_, _) => model.RefreshSavedPasswordState();
-        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) DataPortKeyInput.Text = ""; };
+        model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
@@ -305,6 +305,17 @@ public partial class MainWindow : Window
     private void RequestDataPortDeleteClick(object? sender, RoutedEventArgs e) { DataPortKeyInput.Text = ""; model.RequestDataPortDelete(); }
     private void DeleteDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteDataPortKey());
     private void CancelDataPortDeleteClick(object? sender, RoutedEventArgs e) => model.CancelDataPortDelete();
+    // ADR-053: token FakturaXL — pole czyszczone po zapisie, token nigdy nie wraca do okna.
+    private void SaveFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        var token = FakturaXlTokenInput.Text ?? "";
+        FakturaXlTokenInput.Text = "";
+        await model.SaveFakturaXlToken(token);
+    });
+    private void RequestFakturaXlDeleteClick(object? sender, RoutedEventArgs e) { FakturaXlTokenInput.Text = ""; model.RequestFakturaXlDelete(); }
+    private void DeleteFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteFakturaXlToken());
+    private void CancelFakturaXlDeleteClick(object? sender, RoutedEventArgs e) => model.CancelFakturaXlDelete();
+    private void FakturaXlClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenFakturaXl());
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
     private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
     {

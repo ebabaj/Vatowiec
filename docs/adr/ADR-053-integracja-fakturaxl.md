@@ -235,3 +235,24 @@ Migracja firm `FakturaXlIntegration`:
   (`KpirKind` 0/1).
 - Testy na atrapie (dane fikcyjne w kształcie przykładów z dokumentacji);
   prawdziwego API nie wywołano — pierwsza próba na koncie właściciela.
+
+### 6.3. Ekrany (2026-11-30)
+
+- **Ustawienia firmy → Integracje zewnętrzne → FakturaXL**: wpisanie,
+  zmiana i usunięcie tokenu (prawo `ManageCompanyIntegrations`, potwierdzenie
+  usunięcia). Program pokazuje tylko stan „zapisany / brak”, nigdy tokenu.
+- **DOKUMENTY → FakturaXL — pobieranie dokumentów** (`FakturaXlView`,
+  `FakturaXlViewModel`):
+  - miesiąc `RRRR-MM` (domyślnie poprzedni), pole „Pobieraj paragony”,
+    przycisk „Pobierz”; postęp pobierania odświeżany co 3 s;
+  - podgląd: liczba przychodów i kosztów, rodzaje zmian (nowe, do
+    uzupełnienia, zmienione w FakturaXL, bez zmian, poprawione ręcznie
+    w Vatowcu — zostają, pominięte), nowi kontrahenci, adresy, ostrzeżenia
+    i lista dokumentów; „Zapisz” zapisuje dokumenty i import;
+  - sekcja „Faktury z KSeF czekające w FakturaXL”: lista miesiąca, przy każdej
+    fakturze wybór kolumny KPiR (Pozostałe wydatki — domyślnie, Towary
+    handlowe) i przycisk „Dodaj do kosztów”; po dodaniu faktura jest od razu
+    zapisana w Vatowcu, przycisk znika.
+- Pobieranie i dodawanie do kosztów wymagają `EditDocuments`; samo otwarcie
+  ekranu — `ViewDocuments`.
+- Testy modelu widoku na atrapie API (`FakturaXlDesktopTests`).

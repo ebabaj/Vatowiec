@@ -30,6 +30,7 @@ public sealed partial class MainViewModel
         dataPortConfiguration = null;
         var value = await api.DataPortConfiguration(profile.CompanyId);
         AcceptDataPortStatus(value);
+        await ReadFakturaXlStatus();
     }
     private void AcceptDataPortStatus(DataPortConfigurationResponse value)
     {
@@ -66,5 +67,5 @@ public sealed partial class MainViewModel
         if (busy) return;
         ResetDataPortSettings(); ChangedAll(); _ = LoadContractors();
     }
-    private void ResetDataPortSettings() { dataPortSettings = false; dataPortConfiguration = null; confirmDataPortDelete = false; ResetCompanyBackups(); }
+    private void ResetDataPortSettings() { dataPortSettings = false; dataPortConfiguration = null; confirmDataPortDelete = false; fakturaXlConfiguration = null; confirmFakturaXlDelete = false; ResetCompanyBackups(); }
 }
