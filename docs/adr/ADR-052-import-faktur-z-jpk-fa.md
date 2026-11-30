@@ -159,3 +159,9 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
   po miejscowości. Miejscowość kończy się przed nazwą województwa albo
   słowem powiat/gmina/poczta; województwo trafia do pola regionu adresu;
   nazwa kraju na końcu jest pomijana.
+- **Decyzja właściciela (2026-11-30): stopka uzupełniana z pozycji.**
+  Pola `P_13_5`, `P_13_6`, `P_13_7` są w schemacie opcjonalne i programy je
+  pomijają (w próbnym JPK_FA(3) brakowało `P_13_7`, choć pozycje miały
+  stawkę „zw”). Gdy pole jest puste, a pozycje mają stawkę np / 0 / zw,
+  wiersz stopki powstaje z sumy netto tych pozycji (kategoria jak dla pola).
+  Podgląd importu wymienia faktury, których to dotyczy.

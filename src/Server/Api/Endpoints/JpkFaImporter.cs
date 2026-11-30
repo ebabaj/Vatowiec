@@ -92,6 +92,11 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
         var currencies = await db.Currencies.AsNoTracking().Select(x => x.Code).ToListAsync(ct);
         foreach (var currency in file.Invoices.Select(x => x.Currency).OfType<string>().Distinct().Where(x => !currencies.Contains(x)))
             plan.Warnings.Add($"Waluty {currency} nie ma w słowniku walut — dokumenty zostaną bez waluty.");
+        var filled = file.Invoices.Where(x => JpkFaMapping.SummaryFilledFromLines(x).Count > 0).ToList();
+        if (filled.Count > 0)
+            plan.Warnings.Add($"Stopka VAT uzupełniona z pozycji (plik nie podaje sumy dla stawek zw/0/np) w fakturach ({filled.Count}): " +
+                string.Join(", ", filled.Take(10).Select(x => $"{x.Number} ({string.Join("/", JpkFaMapping.SummaryFilledFromLines(x).Select(r => r.ToLowerInvariant()))})")) +
+                (filled.Count > 10 ? " …" : "") + ".");
         if (plan.Invoices.Any(x => x.Buyer is null))
             plan.Warnings.Add($"Faktury bez NIP nabywcy ({plan.Invoices.Count(x => x.Buyer is null)}): dokument bez nabywcy, nazwa i adres w uwagach.");
         return (plan, []);

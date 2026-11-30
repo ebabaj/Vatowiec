@@ -242,8 +242,23 @@ public static class JpkFaMapping
         else Add(eu ? "EU_SERV" : "OUTSIDE", "NP", "P_13_5", null);
         Add(eu ? "WDT" : "KR", "0", "P_13_6", null);
         Add("KR", "ZW", "P_13_7", null);
+        // Decyzja właściciela 2026-11-30: pola P_13_5–P_13_7 są w schemacie opcjonalne i bywają pomijane
+        // (np. JPK_FA(3)), choć pozycje mają stawkę np/0/zw — wtedy wiersz stopki z sumy netto pozycji.
+        foreach (var (field, rate, category) in FromLines(eu))
+            if (invoice.Amount(field) == 0 && LinesNet(invoice, rate) is var net and not 0)
+                result.Add((category, rate, net, null, null));
         return result;
     }
+
+    private static (string Field, string Rate, string Category)[] FromLines(bool eu) =>
+        [("P_13_5", "NP", eu ? "EU_SERV" : "OUTSIDE"), ("P_13_6", "0", eu ? "WDT" : "KR"), ("P_13_7", "ZW", "KR")];
+
+    private static decimal LinesNet(JpkFaInvoice invoice, string rate) =>
+        invoice.Lines.Where(x => RateCode(x.Rate) == rate).Sum(x => x.Net ?? 0m);
+
+    // Faktury, w których stopka została uzupełniona z pozycji — do ostrzeżenia w podglądzie.
+    public static IReadOnlyList<string> SummaryFilledFromLines(JpkFaInvoice invoice) =>
+        [.. FromLines(false).Where(x => invoice.Amount(x.Field) == 0 && LinesNet(invoice, x.Rate) != 0).Select(x => x.Rate)];
 
     // Adnotacje faktury jako opisy dokumentu: kod rodzaju opisu (ADR-049) i wartość.
     public static IReadOnlyList<(string Kind, string Value)> Descriptions(JpkFaInvoice invoice)

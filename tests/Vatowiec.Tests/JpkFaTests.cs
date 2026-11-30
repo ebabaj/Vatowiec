@@ -110,6 +110,14 @@ public sealed class JpkFaTests
 
         Assert.Equal(("KR", "23", 1000m, (decimal?)230m), Single(JpkFaMapping.Summary(sale)));
         Assert.Equal(("WDT", "0", 492m, (decimal?)null), Single(JpkFaMapping.Summary(eu)));
+        // Brak P_13_7 przy pozycjach „zw” (np. JPK_FA(3)) — wiersz stopki z sumy netto pozycji; z P_13_7 — tylko z pola.
+        var zwLine = new JpkFaLine(2, "Zwolnione", "szt.", 4, 3m, null, null, 12m, null, "zw");
+        var withoutField = sale with { Lines = [.. sale.Lines, zwLine] };
+        Assert.Contains(("KR", "ZW", 12m, (decimal?)null, (decimal?)null), JpkFaMapping.Summary(withoutField));
+        Assert.Equal(new[] { "ZW" }, JpkFaMapping.SummaryFilledFromLines(withoutField));
+        var withField = withoutField with { Amounts = new Dictionary<string, decimal>(sale.Amounts) { ["P_13_7"] = 12m } };
+        Assert.Single(JpkFaMapping.Summary(withField), x => x.Rate == "ZW");
+        Assert.Empty(JpkFaMapping.SummaryFilledFromLines(withField));
         Assert.Equal(("SPLITPAY", "1"), Assert.Single(JpkFaMapping.Descriptions(split)));
         Assert.Empty(JpkFaMapping.Descriptions(sale));
         Assert.Equal("ZW", JpkFaMapping.RateCode("zw"));
