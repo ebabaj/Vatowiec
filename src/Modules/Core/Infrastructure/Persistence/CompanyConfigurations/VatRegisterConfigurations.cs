@@ -88,7 +88,7 @@ internal sealed class VatRegisterImportContractorConfiguration : IEntityTypeConf
     public void Configure(EntityTypeBuilder<VatRegisterImportContractor> b)
     {
         b.ToTable("VatRegisterImportContractors", "doc", t =>
-            t.HasCheckConstraint("CK_VatRegisterImportContractors_GusStatus", "[GusStatus] IN ('Pending','Done','NotFound','Failed','Skipped')"));
+            t.HasCheckConstraint("CK_VatRegisterImportContractors_GusStatus", "[GusStatus] IN ('Pending','Done','NotFound','Failed','Skipped','Choice')"));
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.GusStatus).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.CheckedAtUtc).HasColumnType("datetimeoffset(7)");

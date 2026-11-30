@@ -11,7 +11,8 @@ public static class VatRegisterKind
 
 public static class VatRegisterGusStatus
 {
-    public const string Pending = "Pending", Done = "Done", NotFound = "NotFound", Failed = "Failed", Skipped = "Skipped";
+    // Choice: GUS zwrócił kilka podmiotów i porównanie nazw nie rozstrzygnęło — wybiera użytkownik.
+    public const string Pending = "Pending", Done = "Done", NotFound = "NotFound", Failed = "Failed", Skipped = "Skipped", Choice = "Choice";
 }
 
 // Historia importów pliku JPK. Ponowny import okresu oznacza poprzedni jako zastąpiony

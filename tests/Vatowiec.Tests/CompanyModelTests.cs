@@ -124,10 +124,10 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(23, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_DocumentPermissions", system.Database.GetMigrations().Last());
-        Assert.Equal(14, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_VatRegisterAdr051", company.Database.GetMigrations().Last());
+        Assert.Equal(24, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_GusNameMatchThreshold", system.Database.GetMigrations().Last());
+        Assert.Equal(15, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_VatRegisterGusChoice", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),

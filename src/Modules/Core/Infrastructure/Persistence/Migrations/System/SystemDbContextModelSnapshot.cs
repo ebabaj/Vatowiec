@@ -995,6 +995,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     b.Property<int>("SingletonKey")
                         .HasColumnType("int");
 
+                    b.Property<byte>("NameMatchThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)50);
+
                     b.Property<string>("ProtectedApiKey")
                         .HasMaxLength(8192)
                         .HasColumnType("nvarchar(max)");
@@ -1009,6 +1014,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
 
                     b.ToTable("GusConfiguration", "security", t =>
                         {
+                            t.HasCheckConstraint("CK_GusConfiguration_NameMatchThreshold", "[NameMatchThreshold] BETWEEN 1 AND 100");
+
                             t.HasCheckConstraint("CK_GusConfiguration_Singleton", "[SingletonKey] = 1");
                         });
                 });

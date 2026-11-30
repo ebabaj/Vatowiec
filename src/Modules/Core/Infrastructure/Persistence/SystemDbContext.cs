@@ -109,10 +109,15 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.Entity<GusConfiguration>(entity =>
         {
             entity.ToTable("GusConfiguration", "security", table =>
-                table.HasCheckConstraint("CK_GusConfiguration_Singleton", "[SingletonKey] = 1"));
+            {
+                table.HasCheckConstraint("CK_GusConfiguration_Singleton", "[SingletonKey] = 1");
+                table.HasCheckConstraint("CK_GusConfiguration_NameMatchThreshold", "[NameMatchThreshold] BETWEEN 1 AND 100");
+            });
             entity.HasKey(x => x.SingletonKey);
             entity.Property(x => x.SingletonKey).ValueGeneratedNever();
             entity.Property(x => x.ProtectedApiKey).HasMaxLength(8192);
+            // ADR-051: próg zgodności nazwy przy kilku podmiotach z GUS.
+            entity.Property(x => x.NameMatchThreshold).HasDefaultValue(GusConfiguration.DefaultNameMatchThreshold).HasSentinel((byte)0);
             entity.Property(x => x.RowVersion).IsRowVersion();
         });
         modelBuilder.Entity<TaxIdentifierScheme>(b =>

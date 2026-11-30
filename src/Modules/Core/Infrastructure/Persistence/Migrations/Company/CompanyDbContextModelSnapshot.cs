@@ -5020,7 +5020,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("VatRegisterImportContractors", "doc", t =>
                         {
-                            t.HasCheckConstraint("CK_VatRegisterImportContractors_GusStatus", "[GusStatus] IN ('Pending','Done','NotFound','Failed','Skipped')");
+                            t.HasCheckConstraint("CK_VatRegisterImportContractors_GusStatus", "[GusStatus] IN ('Pending','Done','NotFound','Failed','Skipped','Choice')");
                         });
                 });
 
