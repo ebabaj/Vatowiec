@@ -67,8 +67,18 @@ public sealed record DocumentData(
 
 public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null);
 
+// ADR-050: dane strony (i autora) na dzień wystawienia dokumentu, z historii kartoteki — tylko do odczytu.
+public sealed record DocumentPartyView(int ContractorId, string? Name, string? Address, string? CorrespondenceAddress)
+{
+    public override string ToString() => $"{Name ?? $"Kontrahent nr {ContractorId}"}" + (Address is { Length: > 0 } a ? $" · {a}" : "") +
+        (CorrespondenceAddress is { Length: > 0 } k ? $" · do korespondencji: {k}" : "");
+}
+
 public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data, string? NumberNormalized,
-    DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion);
+    DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion)
+{
+    public DocumentPartyView[] PartyViews { get; init; } = [];
+}
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,
     DateOnly? IssueDateFrom = null, DateOnly? IssueDateTo = null, int Offset = 0, int Limit = 50);

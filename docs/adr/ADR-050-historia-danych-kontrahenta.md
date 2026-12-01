@@ -1,14 +1,14 @@
 # ADR-050: historia danych kontrahenta w kartotece
 
-Data: 2026-11-28. **Status: PROPOZYCJA — do oceny właściciela.**
+Data: 2026-11-28. **Status: PRZYJĘTY, wdrożony w całości 2026-12-01.**
 
-Wdrożone 2026-11-29 razem z ADR-049 (decyzja właściciela):
+Wdrażany etapami:
 
-- rekord Twojej firmy z `Id = 0`, zawsze aktywny;
-- numer EORI (`EoriNumber`).
-
-Szczegóły są w ADR-049, pkt 7. Historia nazwy (`core.ContractorNames`)
-i adresów (`ValidFrom`) nie jest jeszcze wdrożona.
+- 2026-11-29, razem z ADR-049: rekord Twojej firmy z `Id = 0` (zawsze
+  aktywny) i numer EORI (`EoriNumber`) — ADR-049, pkt 7;
+- 2026-11-30, z ADR-052: data „obowiązuje od” adresu (`ValidFrom`);
+- 2026-12-01: historia nazwy (`core.ContractorNames`) i dane strony na dzień
+  dokumentu — pkt 8.
 
 Powiązane:
 
@@ -128,3 +128,84 @@ która nie jest późniejsza od tego dnia.
   - po nazwie — w nazwie obowiązującej dziś, a w historii tylko na żądanie.
 - Do zmiany są obecne endpointy, usługi i ekrany kartoteki (ADR-046). Zakres
   ustalimy przy implementacji.
+
+## 8. Wdrożenie (2026-12-01)
+
+Właściciel zlecił 2026-12-01 dokończenie ADR-050 („zrób wszystkie kroki”).
+Rozstrzygnięcia techniczne podjęte przy implementacji są opisane niżej.
+
+### 8.1. Baza
+
+Migracja firmy `ContractorNameHistory`:
+
+- nowa tabela `core.ContractorNames` jak w pkt 3.2 (unikalne
+  `ContractorId` + `ValidFrom`, nazwa do 512 znaków, bez kaskad);
+- każda istniejąca nazwa przechodzi do historii z datą 1900-01-01
+  („od zawsze”);
+- `core.Contractors.Name` przestaje być zwykłą kolumną. Jest kolumną
+  wyliczaną funkcją `core.ContractorNameOn(Id, NULL)`, czyli nazwą
+  obowiązującą dziś (czas polski). Spełnia to decyzję 4: bieżącej nazwy nie
+  przechowujemy drugi raz. Przy okazji nie ma ryzyka, że zapisana „nazwa
+  bieżąca” się zestarzeje, gdy nadejdzie data wpisu z przyszłości;
+- funkcja `core.ContractorNameOn(kontrahent, dzień)` zwraca wpis
+  z największą datą nie późniejszą od dnia. Gdy dzień jest wcześniejszy od
+  wszystkich wpisów, zwraca najwcześniejszy wpis. Ta sama reguła jest
+  w kodzie (`ContractorHistory.NameOn`).
+
+Migracja jest wykonana na bazach `Vatowiec_Company_A_Dev`,
+`Vatowiec_Company_B_Dev`, `Vatowiec_Tenjin`, `Vatowiec_DSS_Serwis`,
+`Vatowiec_DSS_Polska` i `Vatowiec_APO`, po kopiach COPY_ONLY.
+
+### 8.2. Kartoteka i API
+
+- Zakładka **Historia nazwy** w karcie kontrahenta: lista wpisów, „Nowa nazwa
+  od daty” i „Popraw wpis”. Wpisów się nie usuwa.
+- Pole „Pełna nazwa” w danych głównych zmienia nazwę **obowiązującą dziś** —
+  jak poprawka literówki, bez nowego wpisu. Tak samo działa uzupełnianie
+  nazwy z GUS i nadanie nazwy firmy przy jej tworzeniu.
+- Endpointy `/api/v1/companies/{id}/contractors/{kontrahent}/names`:
+  `GET` (lista), `POST /impact` (podgląd skutków), `POST` (nowy wpis,
+  z kluczem operacji), `PUT /{wpis}` (poprawka, z wersją wiersza). Prawa jak
+  w kartotece: odczyt — `ViewContractors`, zapis — także `EditContractors`.
+- **Lista dokumentów przed zapisem** (pkt 4, „do ustalenia przy
+  implementacji”): program porównuje nazwę na dzień wystawienia każdego
+  dokumentu, na którym kontrahent jest stroną albo autorem, przed zmianą
+  i po niej. Jeśli coś się zmienia, pokazuje listę (do 200 pozycji z liczbą
+  wszystkich), a zapis wymaga zaznaczenia potwierdzenia. API pilnuje tego
+  samo (kod `documents_affected`).
+- Każdy zapis wpisu trafia do `audit.ContractorChanges` (`RecordType =
+  ContractorName`) w tej samej transakcji. Zapis zmienia też wersję
+  kontrahenta, więc otwarty formularz danych głównych ze starą nazwą dostaje
+  konflikt zamiast nadpisać nową nazwę.
+- Nazwa kontrahenta może mieć 512 znaków (było 256).
+
+### 8.3. Dokumenty i importy
+
+- **Lista dokumentów** pokazuje kontrahenta pod nazwą z dnia wystawienia.
+  Dokument bez daty wystawienia — pod nazwą z dziś.
+- **Formularz dokumentu → Strony** pokazuje nazwę oraz adres rejestrowy
+  i korespondencyjny każdej strony i autora na dzień wystawienia.
+  - Adres na dzień: najpóźniejsza data „obowiązuje od” nie późniejsza od
+    dnia. Adres bez daty obowiązuje od zawsze.
+  - Przy kilku adresach z tą samą datą: aktywny, potem domyślny, potem
+    najstarszy.
+  - Gdy dzień jest wcześniejszy od wszystkich adresów, bierzemy
+    najwcześniejszy.
+- **Importy** (JPK_V7, JPK_FA, FakturaXL, KSeF) zakładają nowego kontrahenta
+  z wersjami nazwy z dat dokumentów: pierwsza nazwa „od zawsze”, każda
+  zmiana nazwy — nowy wpis od daty wystawienia dokumentu. Różnice w samych
+  spacjach nie tworzą wersji. Nazw istniejących kontrahentów import nie
+  zmienia (tak jak adresów — ADR-052).
+- Treści faktury z KSeF to nie zmienia; rozstrzyga oryginalny plik XML
+  (`ksef.Invoices`).
+
+### 8.4. Testy
+
+- Bez SQL: `ContractorNameHistoryTests` (reguły nazwy i adresu na dzień,
+  walidacja, przebieg zakładki z podglądem i potwierdzeniem),
+  `ContractorNameDocumentTests` (wersje nazwy z importu, opis strony).
+- SQL: `ContractorNameHistorySqlTests` (kolumna wyliczana, nowy wpis,
+  podgląd i potwierdzenie, poprawka, zmiana z formularza, idempotencja,
+  konflikt daty i wersji, prawa) oraz `ContractorNameDocumentSqlTests`
+  (lista i formularz dokumentu na dzień wystawienia, wersje nazwy
+  z importu).

@@ -421,6 +421,12 @@ public sealed class DocumentEditor : EditorRow
 
     public DocumentChoices Choices { get; }
     public DocumentResponse? Response { get; }
+    // ADR-050: dane stron na dzień wystawienia zapisanego dokumentu (z historii kartoteki).
+    public DocumentPartyView[] PartyViews => Response?.PartyViews ?? [];
+    public bool HasPartyViews => PartyViews.Length > 0;
+    public string PartyViewsTitle => Response?.Data.Header.IssueDate is { } d
+        ? $"Dane stron na dzień wystawienia {d:yyyy-MM-dd} (z historii kartoteki, stan zapisanego dokumentu):"
+        : "Dane stron na dziś — dokument nie ma daty wystawienia (z historii kartoteki, stan zapisanego dokumentu):";
     public bool IsNew => Response is null;
     public string Title => IsNew ? "Nowy dokument" : $"Dokument nr {Response!.Id}" + (Response.Data.Header.Number is { } n ? $" — {n}" : "");
     public string Technical => Response is null ? "Numer ewidencyjny nada program przy zapisie, jeśli rodzaj ma serię numeracji, a pole jest puste."

@@ -54,7 +54,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
             if (problem is null && row.FormCode is { } form && !form.StartsWith("FA", StringComparison.Ordinal))
                 problem = $"Wzór {form} — dodawanie do dokumentów obsługuje faktury FA.";
             var party = fa is null ? null : row.Role == KsefRoles.Buyer ? fa.Seller : fa.Buyer;
-            var contractor = party is null ? null : index.For(FakturaXlMapping.Contractor(party), party.Name);
+            var contractor = party is null ? null : index.For(FakturaXlMapping.Contractor(party), party.Name, row.IssueDate);
             plan.Items.Add(new Item(row, fa, contractor, party) { Problem = problem, Action = problem is null ? "New" : "Skip" });
         }
         plan.Contractors.AddRange(index.Planned);

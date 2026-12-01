@@ -209,10 +209,17 @@ Strony dokumentu: tylko dokument, rola, kontrahent (+ udział dodatkowego nabywc
 strony z historii kartoteki kontrahentów na dzień dokumentu. Własna firma jest
 kontrahentem o Id 0 w `core.Contractors` (profil firmy nie trzyma jej danych).
 Historia danych kontrahenta: [ADR-050](docs/adr/ADR-050-historia-danych-kontrahenta.md)
-(propozycja) — data „obowiązuje od” podawana przez użytkownika, wybór po dacie dokumentu;
+(przyjęty, wdrożony w całości 2026-12-01) — data „obowiązuje od” podawana przez użytkownika, wybór po dacie dokumentu;
 historię mają tylko nazwa (`core.ContractorNames`) i adresy (kolumna `ValidFrom`
 w istniejącej `core.ContractorAddresses`, bez kopii adresów). NIP/VAT UE/IdWew/EORI są
 tożsamością podmiotu — bez historii (nowy NIP = nowy kontrahent).
+**ADR-050 wdrożenie (2026-12-01):** `core.Contractors.Name` jest kolumną wyliczaną funkcją
+`core.ContractorNameOn(Id, NULL)` (nazwa na dziś) — nie zapisuj jej wprost ani w surowym SQL;
+nową nazwę od daty dodaje się wpisem `core.ContractorNames`, a zmiana `Contractor.Name` poprawia
+wpis obowiązujący dziś (CompanyDbContext). Wpisów historii nazwy nie usuwamy. Zapis wpisu, który
+zmienia nazwę strony na zapisanych dokumentach, wymaga pokazania ich listy i potwierdzenia.
+Nazwa i adres strony dokumentu — na dzień wystawienia (`ContractorHistory`, funkcja SQL dla list).
+Import zakłada nowego kontrahenta z wersjami nazwy z dat dokumentów; istniejących nie zmienia.
 Plik XML z KSeF (decyzja 2026-11-28, po raporcie Codexa `docs/adr/ADR-049-raport-analizy.md`,
 doprecyzowana 2026-11-29): oryginalny XML wysłany do / pobrany z KSeF jest dowodem treści
 faktury i będzie zapisany w całości w osobnych tabelach integracji KSeF (KSEF-006),
@@ -221,8 +228,8 @@ roboczą (listy, księgowanie, budowa XML do wysyłki). Wydruki, skany i załąc
 `Zalacznik` FA(3)) — w kolejnych krokach; nie wybiegaj z nimi przy projektowaniu tabel.
 **ADR-049 przyjęty i wdrożony w zakresie bazy (2026-11-29)** — migracja
 `DocumentTablesAdr049` (tabele `doc`/`ref`/`core.Products`, słowniki startowe, kontrahent 0,
-`EoriNumber`, `FaPaymentForm`); bez API i ekranów dokumentów. Z ADR-050 wdrożony tylko
-kontrahent 0 i EORI; historia nazwy/adresów to osobny krok. Kartoteka (domena, API,
+`EoriNumber`, `FaPaymentForm`); bez API i ekranów dokumentów. Z ADR-050 wdrożono wtedy tylko
+kontrahent 0 i EORI; historia nazwy i adresów — 2026-11-30 i 2026-12-01. Kartoteka (domena, API,
 Desktop) przyjmuje Id 0 dla firmy; nowy rekord rozpoznaje `IsNew`, nie `Id == 0`.
 W testach liczących kontrahentów pomijaj rekord 0.
 API dokumentów (ADR-049 pkt 7.1, 2026-11-29): prawa `ViewDocuments`/`EditDocuments`,

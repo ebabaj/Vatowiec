@@ -98,7 +98,8 @@ public static class DocumentEndpoints
                                 join c in db.Contractors on p.ContractorId equals c.Id
                                 where p.DocumentId == x.d.Id && r.Code == (x.k.Direction == "Purchase" ? "Seller" : "Buyer")
                                 orderby p.Id
-                                select new { c.Id, c.Name }).FirstOrDefault()
+                                // ADR-050: nazwa na dzień wystawienia dokumentu (bez daty — dziś).
+                                select new { c.Id, Name = CompanyDbContext.ContractorNameOn(c.Id, x.d.IssueDate) }).FirstOrDefault()
             }).ToArrayAsync(ct);
         return Results.Ok(rows.Select(x => new DocumentListItem(x.d.Id, x.d.DocumentKindId, x.Symbol, x.Direction, x.d.Number, x.d.InternalNumber,
             x.d.IssueDate, x.d.ReceivedDate, x.d.CurrencyCode, x.d.TotalAmount, x.d.KsefNumber, x.d.Description,
@@ -145,7 +146,34 @@ public static class DocumentEndpoints
             (await db.DocumentExchangeRates.AsNoTracking().Where(x => x.DocumentId == id).OrderBy(x => x.Id).ToArrayAsync(ct))
                 .Select(x => new DocumentExchangeRateData(x.ExchangeRateKindId, x.Rate, x.DocumentLineId is { } l ? lineIndex[l] : null,
                     x.DocumentPaymentId is { } p ? paymentIndex[p] : null, x.RateDate, x.RateTable)).ToArray());
-        return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion));
+        return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
+        { PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct) };
+    }
+
+    // ADR-050: nazwa i adresy (rejestrowy, korespondencyjny) stron na dzień wystawienia dokumentu;
+    // dokument bez daty wystawienia — na dziś. Dane z historii kartoteki, nie z treści faktury.
+    internal static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, int? author, DocumentPartyData[] parties, DateOnly? issueDate,
+        CancellationToken ct)
+    {
+        var ids = parties.Select(x => x.ContractorId).Prepend(author ?? -1).Where(x => x >= 0).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var day = issueDate ?? ContractorHistory.Today(DateTimeOffset.UtcNow);
+        var names = await db.ContractorNames.AsNoTracking().Where(x => ids.Contains(x.ContractorId)).ToListAsync(ct);
+        var addresses = await db.ContractorAddresses.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.AddressTypeId <= 2).ToListAsync(ct);
+        return ids.Select(id => new DocumentPartyView(id,
+            ContractorHistory.NameOn(names.Where(x => x.ContractorId == id), day)?.Name,
+            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 1, day)),
+            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 2, day)))).ToArray();
+    }
+
+    private static string? AddressText(ContractorAddress? a)
+    {
+        if (a is null) return null;
+        var number = string.Join("/", new[] { a.BuildingNo, a.ApartmentNo }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var street = string.Join(" ", new[] { a.Street, number }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var city = string.Join(" ", new[] { a.PostalCode, a.City }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var text = string.Join(", ", new[] { street, city, a.CountryCode }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return text.Length == 0 ? null : text;
     }
 
     private static IResult Conflict(DocumentResponse? current) => Results.Json(new

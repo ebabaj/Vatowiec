@@ -55,7 +55,7 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
             try { doc = FakturaXlXml.Document(FakturaXlXml.Load(s.Xml), s.ExternalId) with { IsCost = s.IsCost }; }
             catch (System.Xml.XmlException) { plan.Warnings.Add($"Dokument FakturaXL nr {s.ExternalId}: nieczytelna treść — pominięty."); continue; }
             var party = FakturaXlMapping.Counterparty(doc, companyNip);
-            var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name);
+            var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name, doc.IssueDate);
             plan.Items.Add(new Item(s, doc, contractor));
         }
         plan.Contractors.AddRange(index.Planned);

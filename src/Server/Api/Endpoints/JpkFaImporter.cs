@@ -64,7 +64,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
             .GroupBy(x => x.NumberNormalized!).ToDictionary(x => x.Key, x => x.OrderBy(y => y.Id).First());
         foreach (var invoice in file.Invoices)
         {
-            var buyer = index.For(JpkFaMapping.Buyer(invoice), invoice.BuyerName);
+            var buyer = index.For(JpkFaMapping.Buyer(invoice), invoice.BuyerName, invoice.IssueDate);
             var found = existing.GetValueOrDefault(JpkFaMapping.Normalize(invoice.Number));
             plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found?.Id, found?.Lines == true));
         }

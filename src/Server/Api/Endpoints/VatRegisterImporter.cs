@@ -25,6 +25,10 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         public int? ExistingId { get; } = existingId;
         public Contractor? Created { get; set; }
         public int? Id => ExistingId ?? Created?.Id;
+        // ADR-050: nazwy z dokumentów importu z datą dokumentu — dla nowego kontrahenta powstają
+        // z nich wersje nazwy (pierwsza „od zawsze”, każda zmiana od daty dokumentu).
+        public List<(string? Name, DateOnly? Date)> SeenNames { get; } = [];
+        public IReadOnlyList<(DateOnly ValidFrom, string Name)> NameVersions => ContractorHistory.Versions(SeenNames);
         public bool GusCandidate => ExistingId is null && Key.Country == "PL" && Key.TaxId is { Length: 10 } tax && tax.All(char.IsAsciiDigit);
     }
 
@@ -66,7 +70,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         if (await CheckCompany(db, file.TaxId, plan.Warnings, ct) is { } wrong) return (null, [wrong]);
         if (await MissingKinds(db, ["FS", "FZ"], ct) is { } missing) return (null, [missing]);
         var index = await ContractorIndex.Load(db, ct);
-        PlannedContractor? ContractorFor(JpkVatRow row) => index.For(JpkVatMapping.Contractor(row), row.ContractorName);
+        PlannedContractor? ContractorFor(JpkVatRow row) => index.For(JpkVatMapping.Contractor(row), row.ContractorName, row.IssueDate);
 
         var numbers = file.Sales.Concat(file.Purchases).Select(x => JpkVatMapping.Normalize(x.DocumentNumber)).Where(x => x.Length > 0).Distinct().ToList();
         var documents = (await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
@@ -283,18 +287,22 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
                 existing.Where(x => x.VatEuId != null).GroupBy(x => x.VatEuId!).ToDictionary(x => x.Key, x => x.Min(y => y.Id)));
         }
 
-        public PlannedContractor? For((string Country, string? TaxId, string? VatEuId)? value, string? name)
+        // date — data dokumentu, na którym kontrahent występuje pod tą nazwą (ADR-050).
+        public PlannedContractor? For((string Country, string? TaxId, string? VatEuId)? value, string? name, DateOnly? date = null)
         {
             if (value is not { } k) return null;
             var key = new ContractorKey(k.Country, k.TaxId, k.VatEuId);
-            if (planned.TryGetValue(key, out var found)) return found;
-            int? id = key.VatEuId is { } vat
-                ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
-                : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
-            var label = string.IsNullOrWhiteSpace(name) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : name.Trim();
-            var result = new PlannedContractor(key, label.Length > 256 ? label[..256] : label, id);
-            planned[key] = result;
-            Planned.Add(result);
+            if (!planned.TryGetValue(key, out var result))
+            {
+                int? id = key.VatEuId is { } vat
+                    ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
+                    : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
+                var label = string.IsNullOrWhiteSpace(name) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : name.Trim();
+                result = new PlannedContractor(key, label.Length > ContractorName.MaxLength ? label[..ContractorName.MaxLength] : label, id);
+                planned[key] = result;
+                Planned.Add(result);
+            }
+            result.SeenNames.Add((name, date));
             return result;
         }
     }
@@ -310,7 +318,9 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
             var body = new string((contractor.Key.VatEuId ?? contractor.Key.Country + contractor.Key.TaxId).Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant();
             if (body.Length > 56) body = body[..56];
             var code = body; for (var n = 2; !codes.Add(code); n++) code = $"{body}-{n}";
-            contractor.Created = new Contractor(code, contractor.Name, contractor.Key.Country, contractor.Key.TaxId, contractor.Key.VatEuId);
+            var versions = contractor.NameVersions;
+            contractor.Created = new Contractor(code, versions.Count > 0 ? versions[0].Name : contractor.Name, contractor.Key.Country,
+                contractor.Key.TaxId, contractor.Key.VatEuId);
             db.Contractors.Add(contractor.Created);
         }
         await db.SaveChangesAsync(ct);
@@ -318,6 +328,15 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         {
             db.ContractorChanges.Add(new ContractorChange(contractor.Created!.Id, actor, issuer, actorName, now, correlation, null,
                 ContractorSnapshot(contractor.Created), snapshotVersion: 3));
+            // ADR-050: kolejne nazwy z dokumentów importu — wpisy historii od daty dokumentu.
+            foreach (var (validFrom, name) in contractor.NameVersions.Skip(1))
+            {
+                var entry = new ContractorName(contractor.Created.Id, validFrom, name);
+                db.ContractorNames.Add(entry);
+                await db.SaveChangesAsync(ct);
+                db.ContractorChanges.Add(new ContractorChange(contractor.Created.Id, actor, issuer, actorName, now, correlation, null,
+                    JsonSerializer.Serialize(new { entry.Id, entry.ContractorId, entry.ValidFrom, entry.Name }), "ContractorName", entry.Id));
+            }
             db.VatRegisterImportContractors.Add(new VatRegisterImportContractor
             {
                 ImportId = importId,

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
              x:Class="Vatowiec.Desktop.DocumentsView" x:DataType="vm:MainViewModel">
   <UserControl.Styles>
     <Style Selector="StackPanel.field"><Setter Property="Width" Value="190"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="Spacing" Value="2"/></Style>
@@ -157,6 +158,10 @@
                   <Button Content="Dodaj stronę" Click="AddPartyClick" AutomationProperties.AutomationId="AddDocumentParty"/>
                 </WrapPanel>
                 <TextBlock Text="Twoja firma to kontrahent 0. Dane strony pochodzą z kartoteki kontrahentów." Opacity="0.7"/>
+                <StackPanel IsVisible="{Binding HasPartyViews}" Spacing="2" Margin="0,4,0,8">
+                  <TextBlock Text="{Binding PartyViewsTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding PartyViews}" AutomationProperties.AutomationId="DocumentPartyViews"><ItemsControl.ItemTemplate><DataTemplate x:DataType="contracts:DocumentPartyView"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
                 <ItemsControl ItemsSource="{Binding Parties}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:PartyRow">

@@ -153,7 +153,7 @@ public static class VatRegisterGusApply
         string correlation, DateTimeOffset now, CancellationToken ct)
     {
         var before = VatRegisterImporter.ContractorSnapshot(row);
-        if (!string.IsNullOrWhiteSpace(data.Name)) row.Rename(Clip(data.Name, 256)!);
+        if (!string.IsNullOrWhiteSpace(data.Name)) row.Rename(Clip(data.Name, ContractorName.MaxLength)!);
         if (row.Regon is null && !string.IsNullOrWhiteSpace(data.Regon)) row.SetStandardIdentifiers(data.Regon.Trim(), row.Krs, row.Bdo, row.Pesel);
         var after = VatRegisterImporter.ContractorSnapshot(row);
         if (before != after)
