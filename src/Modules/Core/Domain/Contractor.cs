@@ -14,6 +14,8 @@ public sealed class Contractor : ITrackedEntity
     {
         Code = EntityText.Required(code, 64, nameof(code)).ToUpperInvariant();
         Rename(name);
+        // ADR-050: pierwsza nazwa nowego kontrahenta obowiązuje „od zawsze”.
+        names.Add(new ContractorName(ContractorName.Always, Name));
         CountryCode = EntityText.Required(countryCode, 2, nameof(countryCode)).ToUpperInvariant();
         if (CountryCode.Length != 2 || CountryCode.Any(c => c is < 'A' or > 'Z'))
         {
@@ -29,7 +31,6 @@ public sealed class Contractor : ITrackedEntity
     public int Id { get; private set; }
     public int? ParentId { get; private set; }
     public string Code { get; private set; } = null!;
-    public string Name { get; private set; } = null!;
     public string CountryCode { get; private set; } = null!;
     public string? TaxId { get; private set; }
     public string? VatEuId { get; private set; }
@@ -45,7 +46,18 @@ public sealed class Contractor : ITrackedEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
-    public void Rename(string name) => Name = EntityText.Required(name, 256, nameof(name));
+    // ADR-050: nazwa obowiązująca dziś. W bazie to kolumna wyliczana z core.ContractorNames;
+    // zmiana Name zapisanego kontrahenta poprawia wpis obowiązujący dziś (CompanyDbContext),
+    // a nowy wpis z datą dodaje się osobno (ContractorName).
+    public string Name { get; private set; } = null!;
+    private readonly List<ContractorName> names = [];
+    public IReadOnlyCollection<ContractorName> Names => names;
+
+    public void Rename(string name)
+    {
+        Name = EntityText.Required(name, ContractorName.MaxLength, nameof(name));
+        foreach (var pending in names.Where(x => x.Id == 0)) pending.Rename(Name);
+    }
 
     public void SetParent(int? parentId)
     {

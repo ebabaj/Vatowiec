@@ -36,7 +36,7 @@ public sealed class SqlServerPersistenceTests
         await b.Seed(idB);
         await using var first = a.Company(idA);
         await using var second = b.Company(idB);
-        Assert.EndsWith("_KsefInbox", (await first.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.EndsWith("_ContractorNameHistory", (await first.Database.GetAppliedMigrationsAsync()).Last());
         Assert.Empty(await first.Database.GetPendingMigrationsAsync());
         Assert.Equal("KLIENT", (await first.Contractors.SingleAsync(x => x.Id != 0)).Code);
         Assert.Equal("KLIENT", (await second.Contractors.SingleAsync(x => x.Id != 0)).Code);
@@ -70,8 +70,8 @@ public sealed class SqlServerPersistenceTests
         await using var session = await Session.CompanyA();
         await session.Seed(Guid.NewGuid());
         using var command = new SqlCommand("""
-            INSERT core.Contractors (ParentId, Code, Name, CountryCode, IsActive, CreatedAtUtc, UpdatedAtUtc)
-            VALUES (2147483647, N'FOREIGN', N'Fikcyjny obcy kontrahent', N'PL', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
+            INSERT core.Contractors (ParentId, Code, CountryCode, IsActive, CreatedAtUtc, UpdatedAtUtc)
+            VALUES (2147483647, N'FOREIGN', N'PL', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
             """, session.Connection, session.Transaction);
         command.Parameters.AddWithValue("@foreignCompany", Guid.NewGuid());
         var error = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());

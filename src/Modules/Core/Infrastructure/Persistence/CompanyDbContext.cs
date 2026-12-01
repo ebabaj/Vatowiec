@@ -12,6 +12,7 @@ public sealed class CompanyDbContext(
     public Guid? CurrentCompanyId { get; } = companyContext.CompanyId;
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
     public DbSet<Contractor> Contractors => Set<Contractor>();
+    public DbSet<ContractorName> ContractorNames => Set<ContractorName>();
     public DbSet<ContractorChange> ContractorChanges => Set<ContractorChange>();
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
     public DbSet<ContractorTradeTerms> ContractorTradeTerms => Set<ContractorTradeTerms>();
@@ -74,8 +75,14 @@ public sealed class CompanyDbContext(
     public DbSet<KsefDownload> KsefDownloads => Set<KsefDownload>();
     public DbSet<KsefInvoice> KsefInvoices => Set<KsefInvoice>();
 
+    // ADR-050: nazwa kontrahenta na dzień — funkcja SQL core.ContractorNameOn (dzień pusty — dziś).
+    // Tylko w zapytaniach LINQ; w kodzie ta sama reguła to ContractorHistory.NameOn.
+    public static string? ContractorNameOn(int contractorId, DateOnly? day) =>
+        throw new NotSupportedException("ContractorNameOn działa tylko w zapytaniach do bazy firmy.");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(typeof(CompanyDbContext).GetMethod(nameof(ContractorNameOn))!).HasSchema("core").HasName("ContractorNameOn");
         ApplyDocumentModel(modelBuilder);
         modelBuilder.ApplyConfiguration(new CurrencyConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentMethodConfiguration());
@@ -92,6 +99,8 @@ public sealed class CompanyDbContext(
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
         modelBuilder.ApplyConfiguration(new CompanyProfileConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorConfiguration());
+        modelBuilder.ApplyConfiguration(new ContractorNameConfiguration());
+        Filter<ContractorName>(modelBuilder);
         modelBuilder.ApplyConfiguration(new ContractorChangeConfiguration());
         modelBuilder.ApplyConfiguration(new AddressTypeConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorAddressConfiguration());
@@ -182,6 +191,9 @@ public sealed class CompanyDbContext(
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        ChangeTracker.DetectChanges();
+        foreach (var contractor in RenamedContractors())
+            ApplyRename(contractor, ContractorNames.IgnoreQueryFilters().Where(x => x.ContractorId == contractor.Id).ToList());
         PrepareChanges();
         EnsureProfile(CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => x.CompanyId).ToArray());
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -190,9 +202,29 @@ public sealed class CompanyDbContext(
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        ChangeTracker.DetectChanges();
+        foreach (var contractor in RenamedContractors())
+            ApplyRename(contractor, await ContractorNames.IgnoreQueryFilters().Where(x => x.ContractorId == contractor.Id).ToListAsync(cancellationToken));
         PrepareChanges();
         EnsureProfile(await CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => x.CompanyId).ToArrayAsync(cancellationToken));
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // ADR-050: core.Contractors.Name jest wyliczana z historii nazw. Zmiana Name zapisanego
+    // kontrahenta (formularz, GUS, provisioning) poprawia wpis obowiązujący dziś — jak poprawka
+    // literówki. Nowy wpis z datą „obowiązuje od” dodaje się osobno, przez ContractorNames.
+    // Bez zgodnego kontekstu firmy nic nie czytamy; odmowę zgłasza PrepareChanges przed połączeniem.
+    private Contractor[] RenamedContractors() => CurrentCompanyId is null || CurrentCompanyId == Guid.Empty ? [] : ChangeTracker.Entries<Contractor>()
+        .Where(x => x.State == EntityState.Modified && x.Property(c => c.Name).IsModified &&
+            !Equals(x.Property(c => c.Name).OriginalValue, x.Property(c => c.Name).CurrentValue))
+        .Select(x => x.Entity).ToArray();
+
+    private void ApplyRename(Contractor contractor, List<ContractorName> names)
+    {
+        var current = ContractorHistory.NameOn(names, ContractorHistory.Today(DateTimeOffset.UtcNow));
+        if (current is null) ContractorNames.Add(new ContractorName(contractor.Id, ContractorName.Always, contractor.Name));
+        else current.Rename(contractor.Name);
+        ChangeTracker.DetectChanges();
     }
 
     private void PrepareChanges()
@@ -215,7 +247,7 @@ public sealed class CompanyDbContext(
         if (ChangeTracker.Entries<Contractor>().Any(x => x.State == EntityState.Deleted))
             throw new InvalidOperationException("Kontrahenta oznaczamy jako nieaktywnego, bez usuwania.");
         if (ChangeTracker.Entries().Any(x => x.State == EntityState.Deleted &&
-            x.Entity is ContractorAddress or ContractorContact or ContractorBankAccount or AddressType or PaymentMethod or Vatowiec.Core.Domain.ContractorTradeTerms or ContractorCreditLimit))
+            x.Entity is ContractorAddress or ContractorName or ContractorContact or ContractorBankAccount or AddressType or PaymentMethod or Vatowiec.Core.Domain.ContractorTradeTerms or ContractorCreditLimit))
             throw new InvalidOperationException("Nie usuwamy fizycznie danych kartotekowych.");
         if (ChangeTracker.Entries<CompanyProfile>().Any(x => x.State == EntityState.Deleted))
             throw new InvalidOperationException("Nie można usunąć tożsamości bazy firmy.");

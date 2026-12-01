@@ -168,6 +168,7 @@ public sealed partial class AuthenticationIntegrationTests : IAsyncLifetime
             await company.ContractorBankAccounts.ExecuteDeleteAsync();
             await company.ContractorContacts.ExecuteDeleteAsync();
             await company.AddressTypes.Where(x => x.Id > 2).ExecuteDeleteAsync();
+            await company.ContractorNames.ExecuteDeleteAsync();
             await company.Contractors.ExecuteUpdateAsync(x => x.SetProperty(r => r.ParentId, (int?)null));
             await company.Contractors.ExecuteDeleteAsync();
             await company.CompanyProfiles.ExecuteDeleteAsync();

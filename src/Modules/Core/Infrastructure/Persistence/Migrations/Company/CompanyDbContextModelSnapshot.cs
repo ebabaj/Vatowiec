@@ -196,8 +196,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)");
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)")
+                        .HasComputedColumnSql("[core].[ContractorNameOn]([Id], NULL)", false);
 
                     b.Property<int?>("ParentId")
                         .HasColumnType("int");
@@ -243,8 +244,6 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_Contractors_CountryCode", "LEN([CountryCode]) = 2 AND [CountryCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z]%'");
 
                             t.HasCheckConstraint("CK_Contractors_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
-
-                            t.HasCheckConstraint("CK_Contractors_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
 
                             t.HasCheckConstraint("CK_Contractors_OwnCompanyActive", "[Id] <> 0 OR [IsActive] = 1");
 
@@ -621,6 +620,52 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_CreditLimit_Currency", "LEN([CurrencyCode])=3 AND [CurrencyCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z]%'");
 
                             t.HasCheckConstraint("CK_CreditLimit_Direction", "[Direction] COLLATE Latin1_General_100_BIN2 IN ('Sale','Purchase')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.ContractorName", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContractorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractorId", "ValidFrom")
+                        .IsUnique();
+
+                    b.ToTable("ContractorNames", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractorNames_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_ContractorNames_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_ContractorNames_ValidFrom", "[ValidFrom] >= '19000101'");
                         });
                 });
 
@@ -5541,6 +5586,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.ContractorName", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Contractor", null)
+                        .WithMany("Names")
+                        .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.ContractorTradeTerms", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.Contractor", null)
@@ -5971,6 +6025,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("EntryId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>
+                {
+                    b.Navigation("Names");
                 });
 #pragma warning restore 612, 618
         }
