@@ -39,6 +39,98 @@ Wszystkie funkcje M0 są wdrożone, pełny przebieg SQL: 141/141. Do formalnego 
 pozostaje próba dwóch operatorów na dwóch stanowiskach.
 Stan i dowody: [SPECYFIKACJA.md §13](SPECYFIKACJA.md#m0--repozytorium-i-architektura).
 
+## Prace z 22.11–1.12.2026: co zrobiliśmy i czego nie sprawdziliśmy
+
+Po wdrożeniu funkcji M0 doszły: certyfikat serwera, wspólne kursy NBP,
+dokumenty, importy z JPK i FakturaXL, skrzynka faktur z KSeF oraz historia
+nazwy kontrahenta.
+Decyzje i szczegóły są w ADR; tu tylko skrót.
+
+### Co zrobiliśmy
+
+- **Certyfikat serwera w sieci prywatnej** ([ADR-047](docs/adr/ADR-047-certyfikat-serwera-w-sieci-prywatnej.md),
+  [instrukcja](docs/server-certificate.md)). Tryb A to własny certyfikat.
+  Tryb B to CA instalacji w usłudze Operations i parowanie stanowiska kodem
+  albo plikiem połączenia.
+- **Kursy NBP w bazie systemowej** ([ADR-048](docs/adr/ADR-048-publiczne-dane-referencyjne-w-bazie-systemowej.md)).
+  Usługa Operations pobiera codziennie od 13:00 tabele A, B i C i nadrabia
+  przerwy. Firma ustawia tylko, które waluty widzi. Pierwszy prawdziwy przebieg
+  ujawnił fałszywe odpowiedzi 404 serwera NBP; teraz są ponawiane.
+- **Dokumenty** ([ADR-049](docs/adr/ADR-049-tabela-dokumentow.md)). Tabele
+  faktury według FA(3), 14 edytowalnych słowników, kartoteka towarów, prawa
+  „Odczyt dokumentów” i „Edycja dokumentów”, historia zmian. Ekrany: lista
+  i formularz dokumentu, słowniki, towary.
+- **Historia danych kontrahenta** ([ADR-050](docs/adr/ADR-050-historia-danych-kontrahenta.md)).
+  Własna firma to kontrahent 0; jest numer EORI. Nazwa i adresy mają datę
+  „obowiązuje od”, a dokument pokazuje nazwę i adres strony z dnia wystawienia
+  (lista dokumentów i zakładka „Strony”). W karcie kontrahenta jest zakładka
+  „Historia nazwy”. Zmiana, która dotyczy zapisanych dokumentów, pokazuje ich
+  listę i wymaga potwierdzenia. Importy zakładają nowych kontrahentów
+  z wersjami nazwy z dat dokumentów.
+- **Import rejestru VAT z JPK_V7M/V7K** ([ADR-051](docs/adr/ADR-051-import-rejestru-vat-z-jpk.md)).
+  Warianty 2 i 3, podgląd przed zapisem, zakładanie brakujących kontrahentów.
+  Opcjonalnie adres z GUS w tle; gdy GUS zwróci kilka podmiotów, program
+  porównuje nazwy i w razie wątpliwości daje wybór.
+- **Import faktur sprzedaży z JPK_FA** ([ADR-052](docs/adr/ADR-052-import-faktur-z-jpk-fa.md)).
+  Warianty 3 i 4: pozycje, stopka VAT, adnotacje, korekty. Brakujące w pliku
+  pola stopki są uzupełniane z pozycji.
+- **Integracja z FakturaXL** ([ADR-053](docs/adr/ADR-053-integracja-fakturaxl.md)).
+  Token osobno dla każdej firmy. Pobranie miesiąca (przychody i koszty)
+  z podglądem przed zapisem. „Dodaj do kosztów” dla faktur z KSeF czekających
+  w FakturaXL.
+- **Sesja przedłużana pracą** ([ADR-054](docs/adr/ADR-054-sesja-przedluzana-praca.md)).
+  Wylogowanie po 30 minutach bezczynności, najpóźniej 12 godzin po zalogowaniu.
+- **Skrzynka faktur z KSeF** ([ADR-055](docs/adr/ADR-055-skrzynka-faktur-ksef.md)).
+  Token osobno dla każdej firmy. Usługa Operations co ustawioną liczbę minut
+  pobiera tylko nowe faktury sprzedaży i kosztów. Oryginał XML jest niezmienny.
+  Faktury do dokumentów dodaje się ręcznie (DOKUMENTY → Faktury z KSeF).
+
+Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
+**660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);
+formatowanie bez uwag. Pełny przebieg SQL (2026-12-01): **154/154,
+0 pominiętych**. Pominięcie nie jest zaliczeniem.
+
+### Czego nie sprawdziliśmy
+
+- **KSeF na prawdziwej usłudze — ani TEST MF, ani produkcja.** Pobieranie
+  i odczyt FA(3) sprawdzono tylko na atrapie MF. Programu próbnego na TEST MF
+  nie uruchomiliśmy, bo zablokowały go zabezpieczenia środowiska agenta.
+  Czeka na właściciela: token z prawem odczytu faktur, pierwsze pobranie
+  i dodanie kilku faktur do dokumentów (ADR-055 pkt 9). Logowania certyfikatem
+  i wysyłki do KSeF nie ma.
+- **FakturaXL tylko częściowo.** Na koncie właściciela pobrano miesiące
+  2026-02 do 2026-04 i zapisano 2026-03. Na prawdziwym koncie nie odnotowano
+  „Dodaj do kosztów” (jedyny zapis do FakturaXL) ani ponownego pobrania
+  miesiąca, które nadpisuje dokumenty zmienione w FakturaXL. Nie wiadomo, czy
+  da się odróżnić paragony fiskalne od niefiskalnych.
+- **JPK z jednego źródła.** Wszystkie próbne pliki JPK_FA pochodzą z FakturaXL
+  i jednej firmy; plików z innych programów nie sprawdzaliśmy. Nie ma pełnej
+  walidacji XSD, tylko kontrola struktury, dat, kwot i sum kontrolnych.
+- **JPK_FA zakupów z FakturaXL importuje się błędnie jako sprzedaż.** To
+  świadoma decyzja (ADR-052 pkt 7.1): takich plików nie importujemy. W bazie
+  developerskiej firmy zostało 30 takich dokumentów (import nr 5) do
+  ewentualnego usunięcia.
+- **GUS przy imporcie.** Działa tylko w trybie produkcyjnym GUS. Kolejka jest
+  w pamięci, więc po restarcie API uzupełnianie trzeba wznowić z ekranu
+  importu. W ADR nie ma wyników dużego importu z produkcyjnym GUS.
+- **Dokumenty bez kontroli treści — celowo.** Program nie sprawdza zgodności
+  kwot ani wymagalności pól FA(3). Nie ma jeszcze budowy pliku FA(3) z tabel,
+  więc nie sprawdziliśmy, że da się z nich zbudować poprawny XML.
+- **Historia nazwy (ADR-050) — bez próby w oknie.** Zakładkę „Historia nazwy”
+  i dane stron w formularzu dokumentu sprawdzono testami modelu widoku i API,
+  nie w uruchomionym programie. Nazwa jest teraz kolumną wyliczaną funkcją SQL;
+  przy kilku tysiącach kontrahentów sortowanie i szukanie po nazwie może
+  działać wolniej — nie mierzyliśmy tego. Importy dodają wersje nazwy tylko
+  nowym kontrahentom; nazw już zapisanych kontrahentów nie zmieniają.
+- **Ekrany.** Testy automatyczne obejmują modele widoku na atrapie API.
+  Natywne testy okna (`VATOWIEC_REAL_UI=1`) są pomijane w zwykłym przebiegu
+  i w CI.
+- **Certyfikat serwera.** Sprawdzony testami na Windows; próby na dwóch
+  fizycznych stanowiskach w sieci nie odnotowano. Certyfikat z pliku PFX dla
+  serwera Linux i planowa rotacja CA są poza pierwszym wydaniem.
+- **Z M0 nadal otwarte:** próba dwóch operatorów na dwóch stanowiskach
+  i uruchomienie na Linuksie.
+
 Standardowe warunki finansowe kontrahenta (ADR-031):
 Zakładka Finansowe: niezależne Sprzedaż/Zakup, opcjonalne warunki płatności,
 waluta i rabat oraz wielowalutowe limity. Otwarty słownik sposobów płatności,
@@ -288,8 +380,8 @@ wyboru bazy, izolację scope, politykę połączeń, filtry, kontrolę zapisu i 
 Testy wymagające SQL, natywnego okna lub LocalDB są pomijane bez jawnych zmiennych
 `VATOWIEC_*` ([lista w CONTRIBUTING.md](CONTRIBUTING.md#testy)).
 
-Przebieg z 2026-11-22: **578 zaliczonych, 0 błędów** (pominięte są testy SQL, które
-uruchamia runner). Pełny przebieg SQL:
+Przebieg z 2026-12-01: **660 zaliczonych, 0 błędów, 160 pominiętych** (pominięte są
+m.in. testy SQL, które uruchamia runner). Pełny przebieg SQL:
 
 ```powershell
 dotnet run --project tools/database/Vatowiec.DatabaseTools -c Debug --no-build -- test
@@ -298,7 +390,7 @@ dotnet run --project tools/database/Vatowiec.DatabaseTools -c Debug --no-build -
 Runner tworzy tymczasowe puste bazy `Vatowiec_System_Test` i `Vatowiec_Company_A_Test/B_Test`
 dla testów niszczących, uruchamia wszystkie testy SQL bez pominięć, sprawdza sprzątanie
 i usuwa bazy testowe. **Prawdziwe bazy developerskie (konta, firmy, dane demonstracyjne)
-nie są czyszczone.** Wynik 2026-11-22: **141/141 testów SQL, 0 pominiętych**.
+nie są czyszczone.** Wynik 2026-12-01: **154/154 testów SQL, 0 pominiętych**.
 Raport TRX: TestResults. [Instrukcja testów](docs/database-per-company.md#testy).
 Pominięcie nie jest zaliczeniem.
 
@@ -324,8 +416,9 @@ Do formalnego zamknięcia M0 pozostaje próba dwóch operatorów na dwóch stano
 Następnie M1: dokumenty, faktury i audyt księgowy. Narzędzie
 wdrożeniowe `DatabaseTools` działa poza API. Nie przeniesiono danych z usuniętej Vatowiec_Dev.
 
-Nie zaimplementowano podatków, KSeF, JPK ani wtyczek. M0 nie jest ukończone;
-nazwa pozostaje robocza.
+JPK i KSeF są na razie tylko importowane i pobierane. Nie ma księgowania
+(ewidencje, KPiR, deklaracje), wytwarzania JPK, wysyłki do KSeF ani wtyczek.
+M0 nie jest formalnie zamknięte; nazwa pozostaje robocza.
 
 ## Licencja
 
