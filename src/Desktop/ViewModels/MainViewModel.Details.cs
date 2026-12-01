@@ -33,14 +33,39 @@ public sealed partial class MainViewModel
                 typeOperation = Guid.NewGuid();
                 DetailRows = [];
                 detailOffset = 0;
+                nameHistory = tab == NameHistoryTab && HasSavedContractor && api is not null && profile is not null && editor is not null
+                    ? new ContractorNameHistoryViewModel(api, profile.CompanyId, editor.Id, CanModifyContractor, Run, Report, RefreshContractorAfterNameChange)
+                    : null;
                 ChangedAll();
                 if (tab == 5 && HasSavedContractor) _ = LoadFinance();
                 else if (tab == 4 && HasSavedContractor) _ = LoadVerifications();
                 else if (tab is >= 1 and <= 3 && HasSavedContractor) _ = LoadDetails();
+                else if (nameHistory is not null) _ = nameHistory.Load();
             }
-            if (HasFinanceChanges || detailEditor?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName)) RequestDiscard(Switch);
+            if (HasFinanceChanges || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName)) RequestDiscard(Switch);
             else Switch();
         }
+    }
+    // ADR-050: historia nazwy kontrahenta (ostatnia zakładka karty).
+    public const int NameHistoryTab = 6;
+    private ContractorNameHistoryViewModel? nameHistory;
+    public ContractorNameHistoryViewModel? NameHistory => nameHistory;
+    public bool IsNameHistoryTab => tab == NameHistoryTab;
+
+    // Po zapisie wpisu historii zmienia się nazwa „na dziś” i wersja kontrahenta. Formularz danych
+    // głównych bez zmian odświeżamy; z niezapisanymi zmianami zostawiamy — zapis pokaże konflikt.
+    private async Task RefreshContractorAfterNameChange()
+    {
+        if (api is null || profile is null || editor is not { IsNew: false } current) return;
+        if (current.IsDirty)
+        {
+            message = "Zapisano historię nazwy. Dane główne mają niezapisane zmiany — przy ich zapisie program pokaże konflikt wersji.";
+            return;
+        }
+        var row = await api.Contractor(profile.CompanyId, current.Id);
+        CheckContractorCompany(row);
+        editor = new ContractorEditor(row);
+        ObserveIdentifierEdits();
     }
     public bool IsMainTab => tab == 0;
     public bool IsAddressesTab => tab == 1;
@@ -66,7 +91,7 @@ public sealed partial class MainViewModel
     public bool CanAcceptWarnings => selectedCompany?.Permissions.Contains("AcceptWarnings", StringComparer.Ordinal) == true;
     public bool DiscardPrompt => discardAction is not null;
     public bool CanUseForm => !busy && !DiscardPrompt && !IsColumnSettingsOpen && !IsPersonalUnavailable;
-    public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || HasAdminChanges || HasFinanceChanges || CurrencyEditor?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
+    public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || HasAdminChanges || HasFinanceChanges || CurrencyEditor?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
     public bool HasNextDetails { get; private set; }
     public bool HasPreviousDetails => detailOffset > 0;
     public string DetailPage => $"Strona {detailOffset / 50 + 1} · {DetailRows.Length} pozycji";
@@ -281,6 +306,7 @@ public sealed partial class MainViewModel
         ResetFinance();
         ResetVerifications();
         tab = 0;
+        nameHistory = null;
         ClearDetailDraft();
         NewAddressTypeName = "";
         typeOperation = Guid.NewGuid();

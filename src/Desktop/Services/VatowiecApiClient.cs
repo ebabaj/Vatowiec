@@ -43,6 +43,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew) => throw new NotSupportedException();
     Task<BankAccountValidationResponse> ValidateBankAccount(Guid companyId, int contractorId, string number) => throw new NotSupportedException();
     Task<AddressTypeResponse[]> AddressTypes(Guid companyId) => Task.FromResult<AddressTypeResponse[]>([]);
+    // ADR-050: historia nazwy kontrahenta.
+    Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) => Task.FromResult<ContractorNameItem[]>([]);
+    Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) => throw new NotSupportedException();
+    Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) => throw new NotSupportedException();
     Task<AddressTypeResponse> AddAddressType(Guid companyId, AddressTypeWriteRequest value) => throw new NotSupportedException();
     Task<ContractorResponse[]> ParentCandidates(Guid companyId, string search, int excludeId, int offset = 0) => Task.FromResult<ContractorResponse[]>([]);
     Task<ContractorResponse[]> Children(Guid companyId, int parentId, int offset = 0) => Task.FromResult<ContractorResponse[]>([]);
@@ -436,6 +440,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<BankAccountValidationResponse> ValidateBankAccount(Guid companyId, int contractorId, string number) =>
         Write<BankAccountValidationResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/bank-accounts/validate", new BankAccountValidationRequest(number), false);
     public Task<AddressTypeResponse[]> AddressTypes(Guid companyId) => Get<AddressTypeResponse[]>($"api/v1/companies/{companyId}/address-types");
+    public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
+        Get<ContractorNameItem[]>($"api/v1/companies/{companyId}/contractors/{contractorId}/names");
+    public Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) =>
+        Write<ContractorNameImpactResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/names/impact", value, false);
+    public Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) =>
+        Write<ContractorNameItem>($"api/v1/companies/{companyId}/contractors/{contractorId}/names" + (nameId is { } id ? $"/{id}" : ""), value, nameId.HasValue);
     public Task<AddressTypeResponse> AddAddressType(Guid companyId, AddressTypeWriteRequest value) => Write<AddressTypeResponse>($"api/v1/companies/{companyId}/address-types", value, false);
     public Task<ContractorResponse[]> ParentCandidates(Guid companyId, string search, int excludeId, int offset = 0) =>
         Post<ContractorResponse[]>($"api/v1/companies/{companyId}/contractors/search", new ContractorSearchRequest(search, ExcludeId: excludeId, Offset: offset, Limit: 51));
@@ -529,6 +539,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/document", StringComparison.Ordinal) == true =>
                 "Brak uprawnienia do dokumentów w tej firmie (odczyt albo edycja dokumentów).",
             _ when error?.Code?.StartsWith("finance_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia finansowe i bieżącą wersję.",
+            _ when error?.Code?.StartsWith("name_", StringComparison.Ordinal) == true || error?.Code == "documents_affected" => error.Message ?? "Sprawdź wpis historii nazwy i jego bieżącą wersję.",
             HttpStatusCode.Conflict when error?.Code == "configuration_stale" => error.Message ?? "Ustawienia zmieniły się. Odśwież stan i ponownie sprawdź wartości.",
             HttpStatusCode.BadRequest when error?.Code is "dataport_key_invalid" or "confirmation_required" => error.Message ?? "Sprawdź konfigurację DataPort.",
             HttpStatusCode.BadRequest when error?.Code is "verification_unsupported" or "verification_invalid" or "verification_date" => error.Message ?? "Sprawdź dane wejściowe weryfikacji.",

@@ -32,6 +32,7 @@ public static class CompanyEndpoints
 
         group.MapContractors();
         group.MapContractorDetails();
+        group.MapContractorNames();
         group.MapContractorFinance();
         group.MapVerifications();
         group.MapDataPort();

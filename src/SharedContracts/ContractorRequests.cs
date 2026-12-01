@@ -29,8 +29,8 @@ public static class ContractorValidation
             errors["ParentId"] = ["Nieprawidłowy rekord nadrzędny."];
         if (string.IsNullOrWhiteSpace(value.Code) || value.Code.Trim().Length > 64)
             errors["Code"] = ["Kod jest wymagany i może mieć najwyżej 64 znaki."];
-        if (string.IsNullOrWhiteSpace(value.Name) || value.Name.Trim().Length > 256)
-            errors["Name"] = ["Nazwa jest wymagana i może mieć najwyżej 256 znaków."];
+        if (string.IsNullOrWhiteSpace(value.Name) || value.Name.Trim().Length > ContractorNameValidation.MaxLength)
+            errors["Name"] = [$"Nazwa jest wymagana i może mieć najwyżej {ContractorNameValidation.MaxLength} znaków."];
         var country = value.CountryCode?.Trim().ToUpperInvariant();
         if (country is null || country.Length != 2 || country.Any(c => c is < 'A' or > 'Z'))
             errors["CountryCode"] = ["Kraj podaj jako dwuliterowy kod, np. PL."];

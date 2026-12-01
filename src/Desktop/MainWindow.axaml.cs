@@ -259,6 +259,12 @@ public partial class MainWindow : Window
     private void AcceptIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.AcceptIdentifierWarning());
     private void ViesClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("Vies"));
     private void GusClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("Gus"));
+    // ADR-050: historia nazwy kontrahenta.
+    private void NameHistoryNewClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartNew();
+    private void NameHistoryEditClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartEdit();
+    private void NameHistoryCancelClick(object? sender, RoutedEventArgs e) => model.NameHistory?.Cancel();
+    private void NameHistoryRefreshClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Load); }
+    private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Save); }
     private void DataPortClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("DataPort"));
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
