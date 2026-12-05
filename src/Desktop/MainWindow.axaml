@@ -6,7 +6,7 @@
         xmlns:converters="using:Vatowiec.Desktop.Converters"
         xmlns:desktop="using:Vatowiec.Desktop"
         x:DataType="vm:MainViewModel"
-        Title="VATowiec — firmy i kontrahenci"
+        Title="{Binding WindowTitle}"
         Width="1180" Height="860"
         MinWidth="900" MinHeight="500"
         KeyDown="WindowKeyDown"
@@ -27,8 +27,10 @@
       </MenuItem>
       <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
-        <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
+      </MenuItem>
+      <MenuItem Header="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
+        <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
         <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
@@ -40,6 +42,10 @@
         <MenuItem Header="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings"/>
         <MenuItem Header="Kopie zapasowe" Click="CompanyBackupsClick" AutomationProperties.AutomationId="CompanyBackups"/>
         <MenuItem Header="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany"/>
+      </MenuItem>
+      <MenuItem Header="_POMOC" AutomationProperties.AutomationId="HelpMenu">
+        <MenuItem Header="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout"/>
+        <MenuItem Header="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses"/>
       </MenuItem>
       <MenuItem Header="K_ONTO" Classes="account" AutomationProperties.AutomationId="AccountMenu">
         <MenuItem Header="Zmień własne hasło" Click="OwnPasswordClick" IsEnabled="{Binding CanOpenOwnPasswordChange}" AutomationProperties.AutomationId="OwnPassword"/>
@@ -110,6 +116,21 @@
           <Button Content="Odśwież listę" Click="RefreshCompaniesClick" />
         </WrapPanel>
       </Grid>
+
+      <!-- ADR-056: pulpit po otwarciu firmy; zawartość i konfiguracja pulpitu — osobny etap. -->
+      <StackPanel IsVisible="{Binding IsDashboard}" Spacing="10" AutomationProperties.AutomationId="Dashboard">
+        <TextBlock Text="{Binding DashboardCompany}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="DashboardCompany"/>
+        <TextBlock Text="Wybierz pozycję z menu." Opacity="0.7"/>
+        <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
+            <WrapPanel>
+              <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}"/>
+              <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
 
       <Grid IsVisible="{Binding IsBrowsingWorkspace}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
         <StackPanel Spacing="8">

@@ -60,6 +60,7 @@ app.MapUserAdministration();
 app.MapGusConfiguration();
 app.MapRegistryConfiguration();
 app.MapCompanies();
+app.MapAbout();
 app.MapCompanyOperations();
 app.MapBackupPolicy();
 app.MapTableViews();

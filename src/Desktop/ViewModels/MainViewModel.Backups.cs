@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
         BackupModeCodes[backupModeIndex] != s.Schedule.Mode || backupHourIndex != s.Schedule.PreferredHour);
     public bool CanSaveBackupSchedule => CanEditBackupSchedule && HasBackupScheduleChanges;
     public string BackupScheduleText => backupStatus?.Schedule.IsDefault == true ? "Ustawienia domyślne instalacji (co 30 dni, przypomnienie)." : "";
-    public bool IsBackupReminderVisible => backupReminderVisible && IsBrowsingWorkspace;
+    public bool IsBackupReminderVisible => backupReminderVisible && (IsBrowsingWorkspace || IsDashboard);
     public string BackupReminderText => backupStatus?.LastSuccessAtUtc is { } last
         ? $"Zgodnie z harmonogramem tej firmy czas na kopię zapasową. Ostatnia kopia: {last.ToLocalTime():yyyy-MM-dd HH:mm}."
         : "Zgodnie z harmonogramem tej firmy czas na kopię zapasową. Ta firma nie ma jeszcze żadnej kopii.";

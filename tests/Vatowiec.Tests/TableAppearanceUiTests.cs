@@ -69,7 +69,7 @@ public sealed class TableAppearanceUiTests
                             Assert.Equal(48, header.Height);
                             Assert.Equal(Color.Parse("#182A7DB1"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
                         }
-                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
                         foreach (var width in new[] { 900, 1200 })
                         {
                             window.Width = width; await Task.Delay(120);

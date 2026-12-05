@@ -118,7 +118,7 @@ public sealed partial class DesktopTests
         Assert.False(model.CanSaveBackupSchedule);
 
         model.CloseCompanyBackups();
-        Assert.False(model.IsCompanyBackupsScreen); Assert.True(model.IsBrowsingWorkspace || !model.CanViewContractors);
+        Assert.False(model.IsCompanyBackupsScreen); Assert.True(model.IsDashboard); // ADR-056: powrót na pulpit.
     }
 
     [Fact]

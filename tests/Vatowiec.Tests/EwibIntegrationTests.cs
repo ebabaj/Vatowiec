@@ -83,7 +83,7 @@ public sealed partial class AuthenticationIntegrationTests
         ewib.Body = EwibTests.Reply("11402105", "TESTPLPW", "TESTPLPW001");
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
-        await model.OpenCompany(); await model.LoadContractors(); model.SelectedContractor = Assert.Single(model.Contractors);
+        await model.OpenCompany(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors);
         await model.EditContractor(); model.SelectedTab = 3;
         for (var i = 0; model.IsBusy && i < 100; i++) await Task.Delay(10);
         model.NewDetail();

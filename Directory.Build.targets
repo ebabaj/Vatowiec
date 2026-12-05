@@ -8,4 +8,15 @@
     <Content Include="$(MSBuildThisFileDirectory)licenses/libphonenumber-csharp/LICENSE.txt"
              Link="licenses/libphonenumber-csharp/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- ADR-056: POMOC → Licencje w kliencie pokazuje licencję VATowca i bibliotek interfejsu. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Vatowiec.Desktop'">
+    <Content Include="$(MSBuildThisFileDirectory)LICENSE"
+             Link="licenses/VATowiec/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/Avalonia/LICENSE.txt"
+             Link="licenses/Avalonia/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/MicroCom/LICENSE.txt"
+             Link="licenses/MicroCom/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/Tmds.DBus/LICENSE.txt"
+             Link="licenses/Tmds.DBus/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -90,7 +90,7 @@ public sealed partial class DesktopTests
         Assert.True(model.IsCompanySelection);
         Assert.Equal("operator", model.CurrentUser);
         model.SelectedCompany = model.Companies[0];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         Assert.Equal(A, Assert.Single(model.Contractors).CompanyId);
         await model.ChangeCompany();
@@ -98,7 +98,7 @@ public sealed partial class DesktopTests
         Assert.Empty(model.CurrentCompany);
         Assert.Null(model.SelectedCompany);
         model.SelectedCompany = model.Companies[1];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         Assert.Equal(B, Assert.Single(model.Contractors).CompanyId);
         await model.Logout();
@@ -115,10 +115,11 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = ["ViewProfile"] };
         using var model = await Open(api);
         Assert.False(model.CanViewContractors);
+        await model.NavigateContractors();
         await model.LoadContractors();
         Assert.Equal(0, api.ContractorCalls);
         Assert.Empty(model.Contractors);
-        Assert.Contains("Brak uprawnień", model.Message);
+        Assert.True(model.IsDashboard); // ADR-056: bez prawa kartoteka się nie otwiera, zostaje pulpit.
     }
 
     [Theory]
@@ -163,7 +164,7 @@ public sealed partial class DesktopTests
         Assert.True(model.IsCompanySelection);
         Assert.Contains("innej firmy", model.Message);
         api.WrongCompany = false;
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         api.WrongCompany = true;
         await model.LoadContractors();
         Assert.Empty(model.Contractors);
@@ -178,7 +179,7 @@ public sealed partial class DesktopTests
         using var model = new MainViewModel(_ => api, clock) { UserName = "operator" };
         await model.Login("temporary");
         model.SelectedCompany = model.Companies[0];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         clock.Now += TimeSpan.FromMinutes(2);
         model.CheckExpiry();
@@ -200,7 +201,7 @@ public sealed partial class DesktopTests
         clock.Now += TimeSpan.FromMinutes(25);
         api.SessionExpiresAtUtc = clock.Now.AddMinutes(30);
         model.SelectedCompany = model.Companies[0];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         clock.Now += TimeSpan.FromMinutes(25); // 50 min od zalogowania, 25 od ostatniej pracy
         model.CheckExpiry();
         Assert.False(model.IsLogin);
@@ -220,7 +221,7 @@ public sealed partial class DesktopTests
         using var model = new MainViewModel(_ => api, clock) { UserName = "operator" };
         await model.Login("temporary");
         model.SelectedCompany = model.Companies[0];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         api.Pending = pending.Task;
         var load = model.LoadContractors();
         Assert.True(model.IsContractorLoading);
@@ -265,7 +266,7 @@ public sealed partial class DesktopTests
         var model = new MainViewModel(_ => api) { UserName = "operator" };
         await model.Login("temporary");
         model.SelectedCompany = model.Companies[0];
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         return model;
     }
 

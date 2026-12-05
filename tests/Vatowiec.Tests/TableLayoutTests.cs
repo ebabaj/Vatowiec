@@ -54,7 +54,7 @@ public sealed class TableLayoutTests
         await model.SaveColumns(); Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Name");
         model.ColumnChoices.Single(c => c.Column.Id == "Name").IsSelected = true; await model.SaveColumns(); model.CloseColumnSettings();
         Assert.Equal(380, model.ContractorColumns.Single(c => c.Id == "Name").Width);
-        await model.ChangeCompany(); model.SelectedCompany = model.Companies[1]; await model.OpenCompany();
+        await model.ChangeCompany(); model.SelectedCompany = model.Companies[1]; await model.OpenCompany(); await model.NavigateContractors();
         Assert.Equal(380, model.ContractorColumns.Single(c => c.Id == "Name").Width);
         using var restarted = await TableViewTests.Open(api);
         Assert.Equal("TaxId", restarted.ContractorColumns[0].Id);

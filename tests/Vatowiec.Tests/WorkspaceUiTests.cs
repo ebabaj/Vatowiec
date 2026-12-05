@@ -49,7 +49,7 @@ public sealed class WorkspaceUiTests
                         }
                         Find<TextBox>(window, "Login").Text = "fixture"; Find<TextBox>(window, "Password").Text = "memory-only";
                         Click(window, "LoginButton"); await Until(() => model.IsCompanySelection && !model.IsBusy);
-                        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
+                        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
                         Assert.Equal(4, Find<Menu>(window, "ApplicationMenu").Items.Count);
                         Assert.Contains("fixture", Find<TextBlock>(window, "CurrentUser").Text);
                         Assert.Contains("Firma A", Find<TextBlock>(window, "CurrentCompany").Text);

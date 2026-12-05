@@ -137,7 +137,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (result.CompanyId != id) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
         profile = result;
         await ReadTableViews();
-        if (CanViewContractors) _ = LoadPage(0);
+        // ADR-056: po otwarciu firmy pulpit; kartoteki użytkownik otwiera z menu.
         _ = CheckBackupReminder(id);
     }
 
@@ -161,7 +161,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private async Task LoadPage(int offset)
     {
         CancelContractorLoading();
-        if (disposed || api == null || profile == null) return;
+        if (disposed || api == null || profile == null || !contractorsScreen) return;
         if (!CanViewContractors) { message = "Brak uprawnień do kartoteki kontrahentów."; ChangedAll(); return; }
         if (!CanBrowse) return;
         CheckExpiry();
@@ -326,6 +326,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelContractorLoading();
         ResetTableViews();
         profile = null;
+        contractorsScreen = false;
         contractors = [];
         contractorsLoaded = false;
         ClearContractorState();

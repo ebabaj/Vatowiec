@@ -10,6 +10,10 @@ zawiera własnych reguł. Nowe ustalenia z rozmów dopisuj tutaj; decyzje
 architektoniczne dodatkowo jako ADR w `docs/adr/`, a ustalenia produktowe
 w `SPECYFIKACJA.md`.
 
+**Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
+wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
+typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.
+
 ## Nadrzędne zasady środowiska developerskiego — 2026-10-25
 
 **Priorytetem jest VATowiec Network. Prace nad Personal są wstrzymane.**
@@ -284,6 +288,15 @@ chyba że poprawiony ręcznie. Importy znakują zmiany w historii dokumentu (`ks
 `vat-import-`, `jpk-`) — nowe importy też muszą. Testy automatyczne na atrapie MF; środowisko TEST MF
 (certyfikat samopodpisany, losowy NIP) — właściciel zgodził się 2026-11-30, ale uruchomienie
 programu próbnego zablokowały zabezpieczenia agenta.
+
+**Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
+[docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i
+[docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md) (osobny etap) i zlecił wdrożenie
+z opisem w ADR oraz **commitami wykonywanymi przez agenta** w ramach tego zadania (bez push).
+ADR-056 (wdrożony 2026-12-05): tytuł `VATowiec — <firma z listy>`, menu IMPORTY i POMOC,
+po otwarciu firmy **pulpit** — kartotekę kontrahentów otwiera tylko menu (`contractorsScreen`),
+zamknięcie ekranu wraca na pulpit. Numer wersji `wydanie.poprawka.wersja bazy` w
+`Directory.Build.props`: przy wydaniu zmieniającym bazę System lub firm zwiększ `VatowiecSchema`.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

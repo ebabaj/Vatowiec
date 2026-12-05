@@ -35,7 +35,7 @@ public sealed class ColumnLayoutUiTests
                     try
                     {
                         window.Show(); window.Topmost = true; window.Activate(); await Task.Delay(120);
-                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
+                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
                         foreach (var scenario in new[] { "900", "1200", "maximized" })
                         {
                             window.WindowState = WindowState.Normal; window.Width = scenario == "900" ? 900 : 1200; window.Height = 820;
@@ -55,7 +55,7 @@ public sealed class ColumnLayoutUiTests
                         window.Hide();
                         using var reopened = new MainViewModel(_ => api) { UserName = "fixture" };
                         var second = new MainWindow(reopened); second.Show(); second.Topmost = true; await Task.Delay(100);
-                        await reopened.Login("memory-only"); reopened.SelectedCompany = reopened.Companies[1]; await reopened.OpenCompany(); await Task.Delay(100);
+                        await reopened.Login("memory-only"); reopened.SelectedCompany = reopened.Companies[1]; await reopened.OpenCompany(); await reopened.NavigateContractors(); await Task.Delay(100);
                         Assert.Equal(expected, reopened.ContractorColumns.Select(c => (c.Id, c.Width)).ToArray());
                         second.Close(); window.Show(); await model.Logout(); completion.TrySetResult();
                     }

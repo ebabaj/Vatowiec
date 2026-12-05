@@ -109,7 +109,7 @@ public sealed class TableViewTests
         Assert.DoesNotContain(model.Contractors, c => c.Code == "OLD");
         old = new(); api.PendingSearch = old.Task; load = model.LoadContractors();
         await model.ChangeCompany(); Assert.Empty(model.Contractors); Assert.Empty(model.CurrentCompany);
-        api.PendingSearch = null; model.SelectedCompany = model.Companies[1]; await model.OpenCompany();
+        api.PendingSearch = null; model.SelectedCompany = model.Companies[1]; await model.OpenCompany(); await model.NavigateContractors();
         old.SetResult([new(99, WorkspaceTestApi.A, "OLD", "Old", "PL")]); await load;
         Assert.Equal(WorkspaceTestApi.B, Assert.Single(model.Contractors).CompanyId);
     }
@@ -131,7 +131,7 @@ public sealed class TableViewTests
     internal static async Task<MainViewModel> Open(WorkspaceTestApi api)
     {
         var model = new MainViewModel(_ => api) { UserName = "fixture" }; await model.Login("memory-only");
-        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); return model;
+        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); return model;
     }
 }
 

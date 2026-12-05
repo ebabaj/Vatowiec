@@ -33,7 +33,7 @@ public sealed class WorkspaceLayoutUiTests
                     {
                         window.Show(); window.Activate(); window.Topmost = true; await Task.Delay(150);
                         await model.Login("memory-only");
-                        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(150);
+                        model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(150);
                         var output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Verification", "ADR-042", "fixed-header");
                         Directory.CreateDirectory(output);
                         var measurements = new List<object>();

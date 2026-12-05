@@ -253,7 +253,7 @@ public sealed partial class AuthenticationIntegrationTests
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password);
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         model.SelectedContractor = model.Contractors.Single(x => x.Code == "GROUP");
         await model.EditContractor();
@@ -289,7 +289,7 @@ public sealed partial class AuthenticationIntegrationTests
                 .ExecuteUpdateAsync(x => x.SetProperty(a => a.Permissions, (CompanyPermission)3));
         await model.RefreshCompanies();
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyB);
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         model.SelectedContractor = Assert.Single(model.Contractors);
         await model.ShowContractor(); // ADR-042: firma tylko do odczytu — jawny podgląd zamiast edycji.

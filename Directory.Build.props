@@ -5,4 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <!-- ADR-056: numer wersji = wydanie.poprawka.wersja bazy. Wersję bazy (wspólny numer schematu
+       bazy systemowej i baz firm) zwiększamy o 1 w każdym wydaniu zmieniającym którąkolwiek bazę. -->
+  <PropertyGroup>
+    <VatowiecRelease>0</VatowiecRelease>
+    <VatowiecFix>1</VatowiecFix>
+    <VatowiecSchema>1</VatowiecSchema>
+    <Version>$(VatowiecRelease).$(VatowiecFix).$(VatowiecSchema)</Version>
+    <Product>VATowiec</Product>
+  </PropertyGroup>
 </Project>

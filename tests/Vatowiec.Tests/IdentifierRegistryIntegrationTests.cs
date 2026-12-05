@@ -181,7 +181,7 @@ public sealed partial class AuthenticationIntegrationTests
         await SetRegistryInput(); await GrantRegistryRights();
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
-        await model.OpenCompany(); await model.LoadContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
+        await model.OpenCompany(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
         var originalName = model.Editor!.Name;
         await model.VerifyRegistry("Gus"); Assert.True(model.IsVerificationsTab); Assert.Contains("Mock", model.VerificationSummary);
         Assert.Equal(originalName, model.Editor!.Name); Assert.False(model.CanImportGus); // Atrapa nie udaje danych urzędu.

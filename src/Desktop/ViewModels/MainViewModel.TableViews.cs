@@ -146,11 +146,13 @@ public sealed partial class MainViewModel
         if (!CanViewContractors) return;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = NavigateContractors(); }); return; }
         ClearNavigationDrafts();
+        contractorsScreen = true;
         await ReadTableViews(); await LoadPage(0);
     });
     private void ClearNavigationDrafts()
     {
         DiscardPendingTableLayouts();
+        contractorsScreen = false;
         editor = null; contractorReadOnly = false; ResetDetails(); ResetCurrencyState(); ResetDataPortSettings();
         ResetGusSettings(); ResetUsersSettings(); ResetPasswordPolicy(); ownPasswordForm = false; ResetDocumentArea();
     }

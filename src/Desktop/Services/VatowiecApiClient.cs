@@ -31,6 +31,8 @@ public interface IVatowiecApiClient : IDisposable
     Task ChangeOwnPassword(OwnPasswordRequest value) => throw new NotSupportedException();
     Task<CompanyResponse[]> Companies();
     Task<CompanyProfileResponse> Profile(Guid companyId);
+    Task<ServerAboutResponse> About() => throw new NotSupportedException();
+    Task<CompanyDatabaseVersionResponse> CompanyAbout(Guid companyId) => throw new NotSupportedException();
     Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50);
     Task<ContractorResponse> Contractor(Guid companyId, int id);
     Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew);
@@ -415,6 +417,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<CreditLimitResponse> SaveCreditLimit(Guid companyId, int contractorId, CreditLimitRequest value) => Write<CreditLimitResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/credit-limits" + (value.Id == 0 ? "" : "/" + value.Id), value, value.Id != 0);
     public Task<PaymentMethodResponse> SavePaymentMethod(Guid companyId, PaymentMethodRequest value, bool create) => Write<PaymentMethodResponse>($"api/v1/companies/{companyId}/payment-methods" + (create ? "" : "/" + Uri.EscapeDataString(value.Code)), value, !create);
     public Task<CompanyProfileResponse> Profile(Guid companyId) => Get<CompanyProfileResponse>($"api/v1/companies/{companyId:D}/profile");
+    public Task<ServerAboutResponse> About() => Get<ServerAboutResponse>("api/v1/about");
+    public Task<CompanyDatabaseVersionResponse> CompanyAbout(Guid companyId) => Get<CompanyDatabaseVersionResponse>($"api/v1/companies/{companyId:D}/about");
     public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50)
         => Post<ContractorResponse[]>($"api/v1/companies/{companyId:D}/contractors/search",
             new ContractorSearchRequest(search?.Trim(), country?.Trim(), active, Offset: offset, Limit: limit));

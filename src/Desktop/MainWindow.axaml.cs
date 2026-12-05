@@ -241,6 +241,8 @@ public partial class MainWindow : Window
     private void CloseColumnSettingsClick(object? sender, RoutedEventArgs e) => model.CloseColumnSettings();
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
+    private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
+    private void LicensesClick(object? sender, RoutedEventArgs e) => Run(() => HelpDialogs.Licenses(this, ViewModels.HelpInfo.Licenses()));
     private void NewContractorClick(object? sender, RoutedEventArgs e) { model.NewContractor(); ContractorCodeInput.Focus(); }
     private void EditContractorClick(object? sender, RoutedEventArgs e) => Run(async () => { await model.EditContractor(); ContractorCodeInput.Focus(); });
     private void ContractorDoubleTapped(object? sender, TappedEventArgs e) => Run(async () =>

@@ -18,7 +18,7 @@ public sealed partial class AuthenticationIntegrationTests
         { UserName = "operator.test" };
         await model.Login(password);
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         model.NewContractor();
         model.Editor!.Code = "DESKTOP-V2";
         model.Editor.Name = "Fikcyjna kartoteka Avalonia";
@@ -39,7 +39,7 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal("Fikcyjna edycja Avalonia", model.Contractors[0].Name);
         await model.ChangeCompany();
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyB);
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         model.SearchText = "DESKTOP-V2";
         await model.LoadContractors();
         Assert.Empty(model.Contractors);

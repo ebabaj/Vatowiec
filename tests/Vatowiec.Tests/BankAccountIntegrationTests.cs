@@ -153,7 +153,7 @@ public sealed partial class AuthenticationIntegrationTests
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password);
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
-        await model.OpenCompany();
+        await model.OpenCompany(); await model.NavigateContractors();
         await model.LoadContractors();
         model.SelectedContractor = Assert.Single(model.Contractors);
         await model.EditContractor();

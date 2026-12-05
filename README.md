@@ -84,6 +84,10 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   Token osobno dla każdej firmy. Usługa Operations co ustawioną liczbę minut
   pobiera tylko nowe faktury sprzedaży i kosztów. Oryginał XML jest niezmienny.
   Faktury do dokumentów dodaje się ręcznie (DOKUMENTY → Faktury z KSeF).
+- **Tytuł okna, menu IMPORTY i POMOC, pulpit, numer wersji** ([ADR-056](docs/adr/ADR-056-tytul-menu-pulpit-i-wersja.md)).
+  Tytuł „VATowiec — nazwa firmy”. Po otwarciu firmy pusty pulpit; kartoteki
+  z menu. POMOC → O programie (wersje programu, serwera i baz) i Licencje.
+  Wersja `wydanie.poprawka.wersja bazy`, pierwsza `0.1.1`.
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);
