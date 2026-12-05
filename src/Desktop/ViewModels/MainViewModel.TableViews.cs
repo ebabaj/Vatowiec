@@ -43,13 +43,24 @@ public sealed partial class MainViewModel
     public TableViewResponse KsefTable => View("KsefInvoices");
     public TableColumn[] DocumentColumns => Visible(DocumentTable);
     public TableColumn[] KsefColumns => Visible(KsefTable);
+    // ADR-057 krok 6: tabela słownika wybranego na ekranie SŁOWNIKI / Towary i usługi.
+    public string DictionaryTableId => documentDictionaries?.TableId ?? TableCatalog.DictionaryId(SharedContracts.DocumentDictionaries.All[0].Name);
+    public TableViewResponse DictionaryTable => View(DictionaryTableId);
+    public TableColumn[] DictionaryColumns => Visible(DictionaryTable);
+    private bool IsDictionaryTable(string tableId) => tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal);
     private static TableColumn[] Visible(TableViewResponse view) => TableLayouts.Visible(view);
     private async Task ReadTableViews()
     {
         if (api == null || profile == null) return;
         foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices })
+            await ReadTableView(table.Id);
+    }
+    // Widok jednej tabeli (także słownika wybranego na ekranie — ADR-057 krok 6).
+    private async Task ReadTableView(string tableId)
+    {
+        if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table) return;
+        if (selectedCompany?.Permissions.Contains(table.ReadPermission, StringComparer.Ordinal) != true) return;
         {
-            if (selectedCompany?.Permissions.Contains(table.ReadPermission, StringComparer.Ordinal) != true) continue;
             try
             {
                 var view = await api.TableView(profile.CompanyId, table.Id);

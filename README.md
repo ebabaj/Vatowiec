@@ -101,6 +101,8 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   Krok 5: DOKUMENTY i Faktury z KSeF na wspólnej tabeli — miesiąc „◀ grudzień 2026 ▶”
   (opcjonalnie zakres), podział według daty wystawienia, operacji albo otrzymania
   (zapamiętany), dokumenty bez tej daty zawsze na górze; sortowanie, autofiltr i doczytywanie.
+  Krok 6a: słowniki dokumentów i towary na wspólnej tabeli (etykiety wyborów i wskazań,
+  sortowanie i autofiltr po stronie serwera, doczytywanie).
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

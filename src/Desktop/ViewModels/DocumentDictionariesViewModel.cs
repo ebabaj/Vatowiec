@@ -8,26 +8,11 @@ namespace Vatowiec.Desktop.ViewModels;
 // Pole formularza wpisu słownika zbudowane z definicji kolumny (ADR-049 pkt 7.1).
 public sealed class DictionaryField : EditorRow
 {
-    // Kody wewnętrzne Vatowca (CHECK w bazie) z polską etykietą; zapisujemy kod.
-    private static readonly Dictionary<string, string> ChoiceLabels = new(StringComparer.Ordinal)
-    {
-        ["Sale"] = "Sprzedaż",
-        ["Purchase"] = "Zakup",
-        ["Internal"] = "Wewnętrzny",
-        ["Goods"] = "Towar",
-        ["Service"] = "Usługa",
-        ["None"] = "Bez zerowania",
-        ["Year"] = "Co rok",
-        ["Month"] = "Co miesiąc",
-        ["IssueDate"] = "Data wystawienia",
-        ["ReceivedDate"] = "Data otrzymania",
-        ["SaleDate"] = "Data dostawy / usługi"
-    };
     private string text = ""; private bool flag; private Choice? choice; private TextChoice? option;
     public DictionaryField(DocumentDictionaryColumn column, string? value, Choice[] references)
     {
         Column = column; References = references;
-        Options = [new TextChoice(null, "(brak)"), .. (column.Choices ?? []).Select(x => new TextChoice(x, ChoiceLabels.GetValueOrDefault(x, x)))];
+        Options = [new TextChoice(null, "(brak)"), .. (column.Choices ?? []).Select(x => new TextChoice(x, DocumentDictionaries.ChoiceLabel(x) ?? x))];
         switch (column.Type)
         {
             case "bool": flag = value == "true" || (value is null && column.Name == "IsActive"); break;
@@ -58,25 +43,54 @@ public sealed class DictionaryField : EditorRow
     };
 }
 
-public sealed record DictionaryRowView(DocumentDictionaryRow Row, string Summary)
+// ADR-057 krok 6: wiersz słownika we wspólnej tabeli — wartości komórek według typu kolumny; „choice” i „ref”
+// pokazują te same etykiety, po których sortuje i filtruje serwer.
+public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, DocumentDictionaryRow row,
+    IReadOnlyDictionary<string, Dictionary<int, string?>> referenceLabels) : ITableRowValues
 {
-    public override string ToString() => Summary;
+    public DocumentDictionaryRow Row { get; } = row;
+    public int Id => Row.Id;
+
+    public object? Cell(string column)
+    {
+        var definitionColumn = definition.Columns.FirstOrDefault(c => c.Name == column);
+        var value = Row.Values.GetValueOrDefault(column);
+        if (definitionColumn is null || value is null) return null;
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        return definitionColumn.Type switch
+        {
+            "bool" => value == "true",
+            "int" => int.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign, invariant, out var number) ? number : value,
+            "decimal" => decimal.TryParse(value, System.Globalization.NumberStyles.Number, invariant, out var amount) ? amount : value,
+            "choice" => DocumentDictionaries.ChoiceLabel(value),
+            "ref" => int.TryParse(value, System.Globalization.NumberStyles.None, invariant, out var id) && definitionColumn.Reference is { } reference &&
+                referenceLabels.TryGetValue(reference, out var labels) && labels.TryGetValue(id, out var label) ? label : $"Nr {value}",
+            _ => value
+        };
+    }
+
+    public override string ToString() => Row.Values.GetValueOrDefault("Name") ?? $"Wpis nr {Row.Id}";
 }
 
 // ADR-049: SŁOWNIKI → Słowniki dokumentów i KARTOTEKI → Towary i usługi. Bez usuwania
-// wpisów — wpis wyłącza się polem „Aktywny”.
+// wpisów — wpis wyłącza się polem „Aktywny”. ADR-057 krok 6: lista na wspólnej tabeli —
+// sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
-    Func<Func<Task>, Task> run, Action<string> report) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<string, Task>? tableSelected = null,
+    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null) : INotifyPropertyChanged
 {
+    public const int Chunk = MainViewModel.TableChunk;
     private DocumentDictionaryDefinition[] definitions = [];
     private DocumentDictionaryDefinition? definition;
-    private DictionaryRowView[] rows = [];
-    private DictionaryRowView? selected;
+    private DictionaryTableRow? selected;
     private DictionaryField[]? fields;
     private DocumentDictionaryRow? editing;
     private Guid operationId = Guid.NewGuid();
     private string filter = "", original = "";
+    private string? loadedKey;
+    private bool hasMore;
     private readonly Dictionary<string, Choice[]> references = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<int, string?>> referenceLabels = new(StringComparer.Ordinal);
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanEdit { get; } = canEdit;
@@ -86,14 +100,18 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         get => definition;
         set { if (value != null && value != definition) _ = run(() => Select(value)); }
     }
-    public DictionaryRowView[] Rows => rows;
-    public DictionaryRowView? Selected { get => selected; set { selected = value; Changed(); Changed(nameof(CanOpen)); } }
+    // Identyfikator tabeli bieżącego słownika (widok kolumn, sortowanie, filtry).
+    public string? TableId => definition is null ? null : TableCatalog.DictionaryId(definition.Name);
+    public System.Collections.ObjectModel.ObservableCollection<DictionaryTableRow> Rows { get; } = [];
+    public DictionaryTableRow? Selected { get => selected; set { selected = value; Changed(); Changed(nameof(CanOpen)); } }
     public DictionaryField[]? Fields => fields;
     public bool IsEditing => fields != null;
     public bool CanOpen => selected != null;
+    public bool HasMore => hasMore;
     public string Filter { get => filter; set { filter = value; Changed(); } }
     public string EditorTitle => editing is null ? "Nowy wpis" : $"Wpis nr {editing.Id}";
-    public string Status => definition is null ? "" : rows.Length == 0 ? "Brak wpisów." : $"Wpisy: {rows.Length}" + (rows.Length >= 1000 ? " (pierwsze 1000 — zawęź filtr)" : "");
+    public string Status => definition is null ? "" : Rows.Count == 0 ? "Brak wpisów." :
+        hasMore ? $"Wczytano {Rows.Count} wpisów — kolejne po przewinięciu" : $"Wpisy: {Rows.Count}";
     public bool IsDirty => fields != null && Snapshot() != original;
 
     public Task Load(string? name) => run(async () =>
@@ -104,24 +122,44 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
 
     private async Task Select(DocumentDictionaryDefinition value)
     {
-        definition = value; fields = null; editing = null; filter = "";
-        references.Clear();
+        var changedTable = definition?.Name != value.Name;
+        definition = value; fields = null; editing = null;
+        if (changedTable) filter = "";
+        references.Clear(); referenceLabels.Clear();
         foreach (var reference in value.Columns.Where(x => x.Reference != null).Select(x => x.Reference!).Distinct())
         {
             var target = definitions.First(x => x.Name == reference);
             var list = await api.DocumentDictionaryRows(companyId, reference);
             references[reference] = [DocumentChoices.None, .. list.Select(x => new Choice(x.Id, Summary(target, x)))];
+            var code = DocumentDictionaries.CodeColumn(target);
+            referenceLabels[reference] = list.ToDictionary(x => x.Id, x => DocumentDictionaries.ReferenceLabel(code is null ? null : x.Values.GetValueOrDefault(code), x.Values.GetValueOrDefault("Name")));
         }
-        await ReadRows();
+        if (tableSelected != null) await tableSelected(TableId!);
+        await ReadRows(0);
     }
 
-    public Task Search() => definition is null ? Task.CompletedTask : run(ReadRows);
+    public Task Search() => definition is null ? Task.CompletedTask : run(() => ReadRows(0));
+    public Task LoadMore() => definition is null || !hasMore ? Task.CompletedTask : run(() => ReadRows(Rows.Count));
 
-    private async Task ReadRows()
+    public DocumentDictionarySearchRequest Request(TableFilter[]? others = null, bool forValues = false)
     {
-        var list = await api.DocumentDictionaryRows(companyId, definition!.Name, filter);
-        rows = list.Select(x => new DictionaryRowView(x, Summary(definition, x))).ToArray();
-        selected = null;
+        var columnFilters = forValues ? others : filters?.Invoke(TableId!);
+        var order = sort?.Invoke(TableId!);
+        return new(DocumentText.Text(filter), Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null);
+    }
+
+    public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
+        api.DocumentDictionaryColumnValues(companyId, definition!.Name, new(Request(others, true), column, search));
+
+    private async Task ReadRows(int start)
+    {
+        var request = Request();
+        var key = definition!.Name + System.Text.Json.JsonSerializer.Serialize(request);
+        if (key != loadedKey || start != Rows.Count) start = 0;
+        var found = await api.SearchDocumentDictionary(companyId, definition.Name, request with { Offset = start, Limit = Chunk + 1 });
+        if (start == 0) { Rows.Clear(); selected = null; }
+        foreach (var row in found.Take(Chunk)) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
+        hasMore = found.Length > Chunk; loadedKey = key;
         ChangedAll();
     }
 
@@ -168,7 +206,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         fields = null; editing = null;
         // Wpis mógł być wskazywany przez inne słowniki — odświeżamy też listy wyboru.
         await Select(definition);
-        selected = rows.FirstOrDefault(x => x.Row.Id == saved.Id);
+        selected = Rows.FirstOrDefault(x => x.Row.Id == saved.Id);
         ChangedAll();
     });
 

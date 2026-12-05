@@ -235,6 +235,16 @@ public sealed record DocumentDictionaryRow(int Id, Dictionary<string, string?> V
 
 public sealed record DocumentDictionaryWriteRequest(Dictionary<string, string?> Values, string? RowVersion = null, Guid? OperationId = null);
 
+// ADR-057 krok 6: słownik na wspólnej tabeli — sortowanie, autofiltr i porcje po stronie serwera.
+public sealed record DocumentDictionarySearchRequest(string? Text = null, int Offset = 0, int Limit = 101, TableSort[]? Sort = null, TableFilter[]? Filters = null)
+{
+    public override string ToString() => "DocumentDictionarySearchRequest (filtry chronione)";
+}
+public sealed record DocumentDictionaryColumnValuesRequest(DocumentDictionarySearchRequest Table, string Column, string? Search = null)
+{
+    public override string ToString() => $"DocumentDictionaryColumnValuesRequest {Column} (filtry chronione)";
+}
+
 public static class DocumentDictionaries
 {
     private static DocumentDictionaryColumn Text(string name, string label, int max, bool required = false) => new(name, label, "text", required, max);
@@ -293,6 +303,29 @@ public static class DocumentDictionaries
     ];
 
     public static DocumentDictionaryDefinition? Find(string name) => All.FirstOrDefault(x => x.Name == name);
+
+    // Kody wewnętrzne Vatowca (CHECK w bazie) z polską etykietą; tabela pokazuje, sortuje i filtruje etykiety.
+    public static readonly IReadOnlyDictionary<string, string> ChoiceLabels = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Sale"] = "Sprzedaż",
+        ["Purchase"] = "Zakup",
+        ["Internal"] = "Wewnętrzny",
+        ["Goods"] = "Towar",
+        ["Service"] = "Usługa",
+        ["None"] = "Bez zerowania",
+        ["Year"] = "Co rok",
+        ["Month"] = "Co miesiąc",
+        ["IssueDate"] = "Data wystawienia",
+        ["ReceivedDate"] = "Data otrzymania",
+        ["SaleDate"] = "Data dostawy / usługi"
+    };
+    public static string? ChoiceLabel(string? code) => code is null ? null : ChoiceLabels.GetValueOrDefault(code, code);
+
+    // Wpis wskazywany kolumną „ref” w tabeli: symbol/kod i nazwa — ta sama postać liczona w SQL (sortowanie, autofiltr).
+    public static string? CodeColumn(DocumentDictionaryDefinition definition) =>
+        definition.Columns.FirstOrDefault(c => c.Name is "Symbol" or "Code")?.Name;
+    public static string? ReferenceLabel(string? code, string? name) =>
+        string.IsNullOrEmpty(name) ? code : string.IsNullOrEmpty(code) ? name : code + " · " + name;
 
     // Kontrola wartości według definicji kolumn; brakująca kolumna = pusta wartość.
     public static Dictionary<string, string[]> Validate(DocumentDictionaryDefinition definition, IReadOnlyDictionary<string, string?>? values)

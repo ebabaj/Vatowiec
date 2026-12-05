@@ -291,7 +291,26 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => Task.CompletedTask;
     public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Task.FromResult(Vatowiec.SharedContracts.DocumentDictionaries.All);
     public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
-        Task.FromResult<DocumentDictionaryRow[]>(name == "VatRates" ? [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")] : []);
+        Task.FromResult<DocumentDictionaryRow[]>(name switch
+        {
+            "VatRates" => [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "ProductGroups" => [new(4, new() { ["Code"] = "USL", ["Name"] = "Usługi", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "Products" => [.. Enumerable.Range(1, ProductCount).Select(i => new DocumentDictionaryRow(i, new()
+            {
+                ["Code"] = $"T{i}", ["Name"] = $"Towar {i}", ["ProductType"] = "Service", ["ProductGroupId"] = i == 1 ? "4" : null, ["IsActive"] = "true"
+            }, "AAAAAAAAAAE="))],
+            _ => []
+        });
+    public int ProductCount = 1;
+    // ADR-057 krok 6: tabela słownika (porcje, sortowanie, filtr z nagłówka).
+    public List<(string Name, DocumentDictionarySearchRequest Request)> DictionarySearches = [];
+    public async Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value)
+    {
+        DictionarySearches.Add((name, value));
+        return (await DocumentDictionaryRows(companyId, name)).Skip(value.Offset).Take(value.Limit).ToArray();
+    }
+    public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
+        Task.FromResult(new TableColumnValuesResponse(value.Column, [new("Aktywny", 1)], false));
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value)
     { SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI=")); }
     // ADR-051: import rejestru VAT (VatImportDesktopTests).

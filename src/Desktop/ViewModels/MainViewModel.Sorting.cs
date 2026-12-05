@@ -16,6 +16,7 @@ public sealed partial class MainViewModel
     public TableSort[] RateSort => SortOf("CurrencyRates");
     public TableSort[] DocumentSort => SortOf("Documents");
     public TableSort[] KsefSort => SortOf("KsefInvoices");
+    public TableSort[] DictionarySort => SortOf(DictionaryTableId);
     public TableSort[] SortOf(string tableId) => tableSorts.TryGetValue(tableId, out var sort) ? sort : [];
 
     public Task ChangeSort(string tableId, string columnId, bool add)

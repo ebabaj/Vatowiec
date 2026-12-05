@@ -29,9 +29,18 @@ public sealed partial class MainViewModel
             "Currencies" => nameof(CurrencyColumns),
             "Documents" => nameof(DocumentColumns),
             "KsefInvoices" => nameof(KsefColumns),
+            _ when IsDictionaryTable(tableId) => nameof(DictionaryColumns),
             _ => nameof(RateColumns)
         });
-        Changed(tableId switch { "Contractors" => nameof(ContractorTable), "Currencies" => nameof(CurrencyTable), "Documents" => nameof(DocumentTable), "KsefInvoices" => nameof(KsefTable), _ => nameof(RateTable) });
+        Changed(tableId switch
+        {
+            "Contractors" => nameof(ContractorTable),
+            "Currencies" => nameof(CurrencyTable),
+            "Documents" => nameof(DocumentTable),
+            "KsefInvoices" => nameof(KsefTable),
+            _ when IsDictionaryTable(tableId) => nameof(DictionaryTable),
+            _ => nameof(RateTable)
+        });
         Changed(nameof(TableLayoutComparison));
     }
     public void PreviewColumnWidth(string tableId, string columnId, double width)

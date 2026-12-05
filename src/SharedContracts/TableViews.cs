@@ -69,8 +69,26 @@ public static class TableCatalog
         new("GrossAmount", "Brutto", "Decimal", 10, true, Format: "N2", Width: 130), new("Currency", "Waluta", "Text", 11, true, Width: 80),
         new("InDocuments", "W dokumentach", "Boolean", 12, true, Format: "YesNo", Width: 120),
         new("KsefNumber", "Numer KSeF", "Text", 13, true, Width: 280)]);
+    // ADR-057 krok 6: słowniki dokumentów i towary — tabela z definicji kolumn słownika („Dictionary.<nazwa>”).
+    public const string DictionaryPrefix = "Dictionary.";
+    public static string DictionaryId(string name) => DictionaryPrefix + name;
+    private static readonly Dictionary<string, TableDefinition> DictionaryTables = DocumentDictionaries.All.ToDictionary(d => DictionaryId(d.Name), d =>
+        new TableDefinition(DictionaryId(d.Name), "ViewDocuments", [.. d.Columns.Select((c, i) => new TableColumn(c.Name, c.Label, c.Type switch
+        {
+            "int" => "Integer",
+            "decimal" => "Decimal",
+            "bool" => "Boolean",
+            _ => "Text"
+        }, i, true, Format: c.Type switch
+        {
+            "decimal" => "0.##",
+            "bool" => c.Name == "IsActive" ? "Activity" : "YesNo",
+            _ => null
+        }, Width: c.Name == "Name" ? 260 : c.Type is "ref" ? 200 : c.Type is "bool" or "int" or "decimal" ? 110 : null))]), StringComparer.Ordinal);
+
     public static TableDefinition? Find(string id) => id switch
     {
+        _ when id.StartsWith(DictionaryPrefix, StringComparison.Ordinal) => DictionaryTables.GetValueOrDefault(id),
         "Contractors" => Contractors,
         "Currencies" => Currencies,
         "CurrencyRates" => CurrencyRates,

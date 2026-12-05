@@ -32,7 +32,7 @@ public partial class MainWindow : Window
         // ADR-057 krok 4: zatwierdzona komórka kartoteki — zapis pola w tle.
         AddHandler(TableCells.CellCommittedEvent, (_, e) => { if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text)); });
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
-        WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable);
+        WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
@@ -260,6 +260,7 @@ public partial class MainWindow : Window
         "CurrencyRates" => model.LoadMoreRates(),
         "Documents" => model.Documents?.LoadMore() ?? Task.CompletedTask,
         "KsefInvoices" => model.Ksef?.LoadMore() ?? Task.CompletedTask,
+        { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     });
     private void WireTable(ConfigurableTable table)

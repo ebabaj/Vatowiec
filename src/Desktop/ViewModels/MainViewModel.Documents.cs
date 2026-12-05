@@ -48,7 +48,8 @@ public sealed partial class MainViewModel
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentDictionaries(name); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report);
+        documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
+            ReadTableView, SortOf, FiltersOf);
         ChangedAll();
         return documentDictionaries.Load(name);
     }

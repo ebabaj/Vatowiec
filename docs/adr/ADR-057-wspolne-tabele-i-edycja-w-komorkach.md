@@ -286,3 +286,28 @@ i odrzucenie nieznanego rodzaju daty); natywne: `DocumentUiTests` (nagłówek z 
 komórki, etykieta miesiąca, skrzynka KSeF z polami zaznaczenia; zrzuty `documents-list.png`,
 `ksef-list.png`) i pozostałe sześć klas natywnych. Pełny runner `DatabaseTools test`: 160/160,
 0 pominiętych. Zestaw jak w CI: 714 zaliczonych, 0 błędów, 173 pominięte (SQL, natywne okno, LocalDB).
+
+### Krok 6a (2026-12-05) — słowniki dokumentów i towary na wspólnej tabeli
+
+- Każdy słownik z `DocumentDictionaries` ma tabelę `Dictionary.<nazwa>` w `TableCatalog` (kolumny
+  z definicji słownika: tekst, liczba, kwota, tak/nie, wybór, wskazanie innego słownika); widok
+  kolumn, szerokości i kolejność zapisują się osobno dla każdego słownika.
+- Serwer: `DocumentDictionaryTableQuery` (Core.Infrastructure) buduje klucze kolumn z definicji:
+  zwykła kolumna — właściwość encji, „wybór” — polska etykieta kodu (CASE w SQL, np. „Sprzedaż”),
+  „wskazanie” — „symbol · nazwa” wpisu wskazanego (podzapytanie; kody o kolacji BIN2 sprowadzone do
+  kolacji bazy). Tabela pokazuje te same etykiety, więc sortowanie i autofiltr działają po tym, co
+  widać. Endpointy `POST /document-dictionaries/{nazwa}/search` i `/column-values` (CSRF, porcja
+  ≤ 201, złe kryteria → 400 `dictionary_invalid`). Dotychczasowy `GET` zostaje (listy wyboru).
+- Klient: ekran SŁOWNIKI / KARTOTEKI → Towary i usługi — wspólna tabela z nagłówkiem, autofiltrem
+  i doczytywaniem po 100 wierszy (zamiast „pierwszych 1000”); pole „Filtr: kod lub nazwa” działa
+  dalej. Formularz wpisu po prawej pojawia się dopiero przy „Nowy wpis”/„Otwórz” (podwójne
+  kliknięcie, Enter). Wiersz o kolumnach z definicji podaje wartości komórek sam
+  (`ITableRowValues`), bez właściwości o nazwach kolumn.
+- Edycja w komórce słowników nie wchodzi w ten krok — wpis edytuje formularz (jak dotąd).
+
+Testy: SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane): `DocumentDictionaryTableSqlTests`
+(towary: sortowanie i filtr po etykiecie grupy i rodzaju, lista wartości; każdy z 14 słowników
+i każda kolumna — sortowanie w obu kierunkach i lista wartości), `DocumentApiSqlTests` (HTTP: filtr
+etykiety kierunku, lista wartości, 400); model: `DocumentDesktopTests` (etykiety, porcje, sortowanie
+i filtr nagłówka, osobny widok innego słownika); natywne: `DocumentUiTests` (tabela towarów
+z etykietami; zrzut `dictionary-products.png`).

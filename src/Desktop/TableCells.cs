@@ -235,6 +235,7 @@ public sealed class TableCells : StackPanel
     private static bool SingleLine(TableColumn column) => column.DataType is "Decimal" or "Integer" or "Date" or "DateTime" or "Boolean";
     public static object? Cell(object value, string id)
     {
+        if (value is ITableRowValues row) return row.Cell(id);
         if (value is ContractorResponse c && id.StartsWith("Address", StringComparison.Ordinal))
             return c.RegisteredAddress?.GetType().GetProperty(id[7..])?.GetValue(c.RegisteredAddress);
         if (value is RateResponse && id == "Table") id = "TableType";
@@ -256,4 +257,11 @@ public sealed class TableCellEditEventArgs(object row, TableColumn column, strin
     public object Row { get; } = row;
     public TableColumn Column { get; } = column;
     public string? Text { get; } = text;
+}
+
+// ADR-057 krok 6: wiersz o kolumnach wyznaczanych w czasie działania (np. słownik z definicji kolumn) —
+// wartość komórki podaje sam wiersz zamiast właściwości o nazwie kolumny.
+public interface ITableRowValues
+{
+    object? Cell(string column);
 }

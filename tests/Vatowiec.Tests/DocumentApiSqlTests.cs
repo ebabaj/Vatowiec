@@ -93,6 +93,15 @@ public sealed class DocumentApiSqlTests
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series)).StatusCode); // ponowienie
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(root + "/document-dictionaries/NumberingSeries", series with { OperationId = Guid.NewGuid() })).StatusCode);
         var kinds = (await read.GetFromJsonAsync<DocumentDictionaryRow[]>(root + "/document-dictionaries/DocumentKinds?text=FZ", Web))!;
+        // ADR-057 krok 6: tabela słownika — filtr etykiety kierunku, lista wartości, odrzucenie nieznanej kolumny.
+        using (var table = await read.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds/search",
+            new DocumentDictionarySearchRequest(Filters: [new("Direction", ["Zakup"])], Sort: [new("Symbol")]), Web))
+            Assert.All((await table.Content.ReadFromJsonAsync<DocumentDictionaryRow[]>(Web))!, x => Assert.Equal("Purchase", x.Values["Direction"]));
+        using (var directions = await read.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds/column-values",
+            new DocumentDictionaryColumnValuesRequest(new(), "Direction"), Web))
+            Assert.Contains((await directions.Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!.Values, x => x.Value == "Sprzedaż");
+        Assert.Equal(HttpStatusCode.BadRequest, (await read.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds/search",
+            new DocumentDictionarySearchRequest(Sort: [new("RowVersion")]), Web)).StatusCode);
         var fz = kinds.Single(x => x.Values["Symbol"] == "FZ");
         var fzValues = new Dictionary<string, string?>(fz.Values) { ["NumberingSeriesId"] = seriesRow.Id.ToString() };
         using var kindSaved = await admin.PutAsJsonAsync(root + $"/document-dictionaries/DocumentKinds/{fz.Id}", new DocumentDictionaryWriteRequest(fzValues, fz.RowVersion));

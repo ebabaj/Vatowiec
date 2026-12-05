@@ -59,6 +59,10 @@ public sealed class DocumentUiTests
                         await model.OpenDocumentDictionaries("Products"); await Task.Delay(200);
                         model.DocumentDictionaries!.New(); await Task.Delay(150);
                         Assert.Contains(window.GetVisualDescendants().OfType<ComboBox>(), x => x.IsEffectivelyVisible && x.DataContext is DictionaryField { IsReference: true });
+                        // ADR-057 krok 6: towary na wspólnej tabeli — etykieta wskazanej grupy i rodzaju.
+                        var products = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "Dictionary.Products" && x.IsEffectivelyVisible);
+                        Assert.Contains(products.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "USL · Usługi" && x.IsEffectivelyVisible);
+                        Assert.Contains(products.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "Usługa" && x.IsEffectivelyVisible);
                         Save(window, Path.Combine(output, "dictionary-products.png"));
                         completion.TrySetResult();
                     }

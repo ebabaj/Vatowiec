@@ -20,23 +20,7 @@ public static class DocumentDictionaryEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private static readonly Dictionary<string, Type> Types = new(StringComparer.Ordinal)
-    {
-        ["DocumentKinds"] = typeof(DocumentKind),
-        ["NumberingSeries"] = typeof(NumberingSeries),
-        ["DocumentPartyRoles"] = typeof(DocumentPartyRole),
-        ["DocumentRelationKinds"] = typeof(DocumentRelationKind),
-        ["DocumentDescriptionKinds"] = typeof(DocumentDescriptionKind),
-        ["ExchangeRateKinds"] = typeof(ExchangeRateKind),
-        ["VatRates"] = typeof(VatRate),
-        ["VatCategories"] = typeof(VatCategory),
-        ["VatFaMappings"] = typeof(VatFaMapping),
-        ["GtuCodes"] = typeof(GtuCode),
-        ["ProcedureCodes"] = typeof(ProcedureCode),
-        ["AccountingCategories"] = typeof(AccountingCategory),
-        ["ProductGroups"] = typeof(ProductGroup),
-        ["Products"] = typeof(Product),
-    };
+    private static IReadOnlyDictionary<string, Type> Types => DocumentDictionaryTableQuery.Types;
 
     public static void MapDocumentDictionaries(this RouteGroupBuilder companies)
     {
@@ -48,6 +32,13 @@ public static class DocumentDictionaryEndpoints
         });
         root.MapGet("/document-dictionaries/{name}", (Guid companyId, string name, HttpContext http, CompanyDatabaseResolver resolver,
             IWebHostEnvironment env, string? text, int offset = 0, int limit = 200) => Dispatch(name, new ListCall(companyId, http, resolver, env, text, offset, limit)));
+        // ADR-057 krok 6: tabela słownika — sortowanie, autofiltr i porcje po stronie serwera (CSRF jak inne wyszukiwania).
+        root.MapPost("/document-dictionaries/{name}/search", (Guid companyId, string name, DocumentDictionarySearchRequest value, HttpContext http,
+            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
+            Dispatch(name, new SearchCall(companyId, value, null, null, http, resolver, env, csrf)));
+        root.MapPost("/document-dictionaries/{name}/column-values", (Guid companyId, string name, DocumentDictionaryColumnValuesRequest value,
+            HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf) =>
+            Dispatch(name, new SearchCall(companyId, value?.Table ?? new(), value?.Column ?? "", value?.Search, http, resolver, env, csrf)));
         root.MapPost("/document-dictionaries/{name}", (Guid companyId, string name, DocumentDictionaryWriteRequest value, HttpContext http,
             CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
             Dispatch(name, new WriteCall(companyId, null, value, http, resolver, env, csrf, system, clock)));
@@ -57,6 +48,8 @@ public static class DocumentDictionaryEndpoints
     }
 
     private sealed record ListCall(Guid CompanyId, HttpContext Http, CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, string? Text, int Offset, int Limit);
+    private sealed record SearchCall(Guid CompanyId, DocumentDictionarySearchRequest Value, string? Column, string? Search, HttpContext Http,
+        CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, IAntiforgery Csrf);
     private sealed record WriteCall(Guid CompanyId, int? Id, DocumentDictionaryWriteRequest Value, HttpContext Http, CompanyDatabaseResolver Resolver,
         IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, TimeProvider Clock);
 
@@ -64,7 +57,7 @@ public static class DocumentDictionaryEndpoints
     {
         if (DocumentDictionaries.Find(name) is not { } definition || !Types.TryGetValue(name, out var type))
             return Task.FromResult(Error(404, "dictionary_not_found", "Nie ma takiego słownika dokumentów."));
-        var method = typeof(DocumentDictionaryEndpoints).GetMethod(call is ListCall ? nameof(List) : nameof(Write), BindingFlags.NonPublic | BindingFlags.Static)!
+        var method = typeof(DocumentDictionaryEndpoints).GetMethod(call switch { ListCall => nameof(List), SearchCall => nameof(Search), _ => nameof(Write) }, BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(type);
         return (Task<IResult>)method.Invoke(null, [definition, call])!;
     }
@@ -84,6 +77,28 @@ public static class DocumentDictionaryEndpoints
             else if (hasName) query = query.Where(x => EF.Property<string>(x, "Name").Contains(text));
         }
         var rows = await query.OrderBy(x => EF.Property<int>(x, "Id")).Skip(call.Offset).Take(call.Limit).ToArrayAsync(call.Http.RequestAborted);
+        return Results.Ok(rows.Select(x => Row(definition, x)).ToArray());
+    }
+
+    // Column == null — wiersze tabeli (porcja); inaczej lista wartości kolumny bez jej własnego filtra.
+    private static async Task<IResult> Search<T>(DocumentDictionaryDefinition definition, SearchCall call) where T : class
+    {
+        await using var access = await DocumentEndpoints.Resolve(call.CompanyId, call.Http, call.Resolver, call.Env, false);
+        try { await call.Csrf.ValidateRequestAsync(call.Http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var ct = call.Http.RequestAborted;
+        var table = TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!;
+        if (call.Column is { } columnId)
+        {
+            var column = table.Columns.FirstOrDefault(c => c.Id == columnId);
+            if (column == null || !TableFilters.HasValueList(column) || call.Search?.Length > 200 ||
+                DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value with { Offset = 0, Limit = 1 }, columnId) is not { } values)
+                return Error(400, "dictionary_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
+            return Results.Ok(await TableFiltering.Values(values.Rows, columnId, values.Key(columnId), call.Search, ct));
+        }
+        if (DocumentDictionaryTableQuery.Search<T>(access.Context, definition, call.Value, null) is not { } found)
+            return Error(400, "dictionary_invalid", "Nieprawidłowe kryteria, sortowanie, filtr lub porcja słownika.");
+        var rows = await TableSorting.Apply(found.Rows, call.Value.Sort ?? [], found.Key, DocumentDictionaryTableQuery.UniqueKey<T>())
+            .Skip(call.Value.Offset).Take(call.Value.Limit).ToArrayAsync(ct);
         return Results.Ok(rows.Select(x => Row(definition, x)).ToArray());
     }
 

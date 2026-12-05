@@ -15,6 +15,7 @@ public sealed partial class MainViewModel
     public TableFilter[] RateFilters => FiltersOf("CurrencyRates");
     public TableFilter[] DocumentFilters => FiltersOf("Documents");
     public TableFilter[] KsefFilters => FiltersOf("KsefInvoices");
+    public TableFilter[] DictionaryFilters => FiltersOf(DictionaryTableId);
 
     public TableFilter[] FiltersOf(string tableId)
     {
@@ -30,6 +31,7 @@ public sealed partial class MainViewModel
         "CurrencyRates" => RateColumns,
         "Documents" => DocumentColumns,
         "KsefInvoices" => KsefColumns,
+        _ when tableId == DictionaryTableId => DictionaryColumns,
         _ => []
     };
 
@@ -41,13 +43,14 @@ public sealed partial class MainViewModel
         "Currencies" => SortCurrencies(),
         "Documents" => documents?.Search() ?? Task.CompletedTask,
         "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
+        _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     };
 
     private void NotifyTableState()
     {
-        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort),
-            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters) })
+        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort),
+            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters) })
             Changed(name);
     }
 
@@ -95,6 +98,7 @@ public sealed partial class MainViewModel
                 RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
             "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
+            _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" => LocalCurrencyValues(columnId, others, search),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")
         };

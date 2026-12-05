@@ -105,6 +105,8 @@ public interface IVatowiecApiClient : IDisposable
     Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
+    Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
+    Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) => throw new NotSupportedException();
     // ADR-051: import rejestru VAT z JPK.
     Task<VatImportItem[]> VatImports(Guid companyId) => throw new NotSupportedException();
@@ -315,6 +317,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         await EnsureSuccess(response, false, request.RequestUri);
     }
     public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Get<DocumentDictionaryDefinition[]>($"api/v1/companies/{companyId}/document-dictionaries");
+    public Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) =>
+        Post<DocumentDictionaryRow[]>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/search", value);
+    public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
+        Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/column-values", value);
     public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
         Get<DocumentDictionaryRow[]>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}?offset={offset}&limit={limit}" +
             (string.IsNullOrWhiteSpace(text) ? "" : "&text=" + Uri.EscapeDataString(text.Trim())));

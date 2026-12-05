@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DocumentDictionariesView" x:DataType="vm:MainViewModel">
   <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel">
     <TextBlock Text="Słowniki dokumentów i towary" FontSize="22" FontWeight="SemiBold"/>
@@ -18,11 +19,28 @@
         <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDictionaries"/>
       </WrapPanel>
     </StackPanel>
-    <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="16">
-      <HeaderedContentControl Classes="tableSection" Header="{Binding Status}">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" AutomationProperties.AutomationId="DictionaryRows"/>
-      </HeaderedContentControl>
-      <ScrollViewer Grid.Column="1" IsVisible="{Binding IsEditing}">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <Grid RowDefinitions="*,Auto" RowSpacing="6">
+        <desktop:ConfigurableTable Name="DictionaryTable"
+                                   TableId="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTableId}"
+                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"
+                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionarySort}"
+                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryFilters}"
+                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                   SettingsId="DictionaryColumns" SettingsLabel="Konfiguracja kolumn słownika">
+          <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
+                   AutomationProperties.AutomationId="DictionaryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DictionaryTableRow">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </desktop:ConfigurableTable>
+        <TextBlock Grid.Row="1" Text="{Binding Status}" AutomationProperties.AutomationId="DictionaryStatus"/>
+      </Grid>
+      <ScrollViewer Grid.Column="1" Width="440" IsVisible="{Binding IsEditing}">
         <StackPanel Spacing="8">
           <TextBlock Text="{Binding EditorTitle}" FontSize="18" FontWeight="SemiBold"/>
           <ItemsControl ItemsSource="{Binding Fields}">

@@ -328,7 +328,7 @@
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
       <desktop:DocumentsView Name="DocumentsScreen" IsVisible="{Binding IsDocumentsScreen}"/>
-      <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
+      <desktop:DocumentDictionariesView Name="DictionariesScreen" IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
     <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
     <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>

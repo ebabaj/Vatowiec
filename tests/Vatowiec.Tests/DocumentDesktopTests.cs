@@ -125,4 +125,37 @@ public sealed class DocumentDesktopTests
         Assert.Equal(TablePeriods.Operation, reopened.Documents!.Period.Kind.Code);
         Assert.Equal(TablePeriods.Operation, api.DocumentSearches[^1].Period!.DateKind);
     }
+
+    // ADR-057 krok 6: słownik na wspólnej tabeli — etykiety „ref” i „choice”, porcje, sortowanie i filtr nagłówka.
+    [Fact]
+    public async Task Dictionaries_TableShowsLabelsLoadsChunksAndUsesHeaderSortAndFilter()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], ProductCount = 130 };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocumentDictionaries("Products");
+        var screen = model.DocumentDictionaries!;
+        Assert.Equal("Dictionary.Products", screen.TableId);
+        Assert.Equal(screen.TableId, model.DictionaryTableId);
+        Assert.Equal(DocumentDictionaries.Find("Products")!.Columns.Select(c => c.Label), model.DictionaryColumns.Select(c => c.Label));
+        Assert.Equal((100, true), (screen.Rows.Count, screen.HasMore));
+        Assert.Equal(("Usługa", "USL · Usługi", true), (Cell(0, "ProductType"), Cell(0, "ProductGroupId"), Cell(0, "IsActive")));
+        Assert.Null(Cell(1, "ProductGroupId"));
+        await screen.LoadMore();
+        Assert.Equal((130, false), (screen.Rows.Count, screen.HasMore));
+
+        await model.ChangeSort(screen.TableId!, "Name", false); await model.ChangeSort(screen.TableId!, "Name", false); // drugie kliknięcie — malejąco
+        var (name, request) = api.DictionarySearches[^1];
+        Assert.Equal(("Products", 0, true), (name, request.Offset, Assert.Single(request.Sort!).Descending));
+        await model.ApplyFilter(screen.TableId!, "IsActive", new TableFilter("IsActive", ["true"]));
+        Assert.Equal("IsActive", Assert.Single(api.DictionarySearches[^1].Request.Filters!).Column);
+        Assert.Equal("Aktywny", Assert.Single((await model.ColumnValues(screen.TableId!, "IsActive", null)).Values).Value);
+
+        // Inny słownik — własny widok, sortowanie i filtry.
+        screen.Definition = DocumentDictionaries.Find("VatRates");
+        Assert.Equal("Dictionary.VatRates", model.DictionaryTableId);
+        Assert.Empty(model.DictionarySort); Assert.Empty(model.DictionaryFilters);
+        Assert.Equal(23m, Cell(0, "Rate"));
+
+        object? Cell(int row, string column) => Vatowiec.Desktop.TableCells.Cell(screen.Rows[row], column);
+    }
 }
