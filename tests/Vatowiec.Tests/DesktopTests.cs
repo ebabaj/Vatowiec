@@ -295,6 +295,7 @@ public sealed partial class DesktopTests
         { ArchiveCurrencyReads++; return Task.FromResult(CurrenciesWithRatesData); }
         public RateResponse[] StoredRates { get; set; } = [];
         public (string? Code, string? Table, DateOnly? From, DateOnly? To, int Offset, bool Descending) LastRateQuery { get; private set; }
+        public TableSort[]? LastRateSort { get; private set; }
         public Task<CurrencyResponse[]> Currencies(Guid companyId) => Task.FromResult<CurrencyResponse[]>(CurrencyData ?? [
             new(companyId, "PLN", "złoty", true, "AAAAAAAAAAE="),
             new(companyId, "EUR", "euro", true, "AAAAAAAAAAE=")]);
@@ -312,11 +313,11 @@ public sealed partial class DesktopTests
             CurrencyData = rows.Select(x => changed.FirstOrDefault(c => c.Code == x.Code) ?? x).ToArray();
             return Task.FromResult(new CurrencyActivityResponse(companyId, value.IsActive, changed, value.Currencies.Where(x => changed.All(c => c.Code != x.Code)).Select(x => x.Code).ToArray()));
         }
-        public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending)
+        public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51)
         {
-            LastRateQuery = (code, table, from, to, offset, descending);
+            LastRateQuery = (code, table, from, to, offset, descending); LastRateSort = sort;
             return Task.FromResult(new RatePage(companyId, StoredRates.Where(x => (code == null || x.CurrencyCode == code) &&
-                (table == null || x.TableType == table) && (from == null || x.EffectiveDate >= from) && (to == null || x.EffectiveDate <= to)).Skip(offset).Take(51).ToArray(), null, null, null));
+                (table == null || x.TableType == table) && (from == null || x.EffectiveDate >= from) && (to == null || x.EffectiveDate <= to)).Skip(offset).Take(limit).ToArray(), null, null, null));
         }
         public Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => Task.FromResult(CurrencyHistoryData);
         private bool keyConfigured;

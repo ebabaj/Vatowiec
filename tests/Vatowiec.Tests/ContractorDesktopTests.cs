@@ -121,11 +121,11 @@ public sealed partial class DesktopTests
     }
 
     [Fact]
-    public async Task Search_PagesAreBoundedAndFilterChangeRestartsFirstPage()
+    public async Task Search_LoadsChunksOnScroll_KeepsSelection_AndFilterChangeRestartsFromTop()
     {
         var api = new FakeApi
         {
-            Pending = Task.FromResult(Enumerable.Range(0, 51)
+            Pending = Task.FromResult(Enumerable.Range(0, 101)
             .Select(i => new ContractorResponse(1, A, $"T{i}", "Fikcyjny", "PL")).ToArray())
         };
         using var model = await Open(api);
@@ -133,15 +133,16 @@ public sealed partial class DesktopTests
         model.FilterCountry = "PL";
         model.FilterActivity = 2;
         await model.LoadContractors();
-        Assert.Equal(50, model.Contractors.Length);
-        Assert.True(model.HasNextPage);
-        Assert.Equal(("demo & test", null, false, 0, 51), api.LastQuery);
-        await model.NextPage();
-        Assert.Equal(50, api.LastQuery.Offset);
+        Assert.Equal(100, model.Contractors.Count);
+        Assert.True(model.HasMoreContractors);
+        Assert.Equal(("demo & test", null, false, 0, 101), api.LastQuery);
+        var selected = model.Contractors[3]; model.SelectedContractor = selected;
+        await model.LoadMoreContractors();
+        Assert.Equal(100, api.LastQuery.Offset);
+        Assert.Equal(200, model.Contractors.Count); Assert.Same(selected, model.SelectedContractor);
         model.SearchText = "nowe";
-        Assert.Equal(0, api.LastQuery.Offset); // Filter change now loads the first page automatically.
-        await model.NextPage();
-        Assert.Equal(50, api.LastQuery.Offset);
+        Assert.Equal(0, api.LastQuery.Offset); // Zmiana filtra wczytuje listę od początku.
+        Assert.Equal(100, model.Contractors.Count); Assert.Null(model.SelectedContractor);
     }
 
     [Fact]

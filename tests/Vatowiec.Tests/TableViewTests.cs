@@ -54,11 +54,81 @@ public sealed class TableViewTests
     }
 
     [Fact]
+    public void EverySortColumnTranslatesToSql_EmptyValuesLast_UniqueKeyLast()
+    {
+        using var db = new CompanyDbContext(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer().Options, new CompanyContext(Guid.NewGuid()));
+        foreach (var column in TableCatalog.Contractors.Columns)
+        {
+            var sql = TableSorting.Apply(ContractorTableQuery.Rows(db), [new(column.Id, true)], ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
+                .Skip(100).Take(101).ToQueryString();
+            Assert.Contains("ORDER BY", sql); Assert.Contains("DESC", sql); Assert.Contains("OFFSET", sql);
+            var order = sql[sql.LastIndexOf("ORDER BY", StringComparison.Ordinal)..];
+            Assert.EndsWith("[Id]", order[..order.IndexOf("OFFSET", StringComparison.Ordinal)].TrimEnd());
+            if (column.DataType == "Text") Assert.Contains("CASE", order);
+        }
+        Assert.Throws<ArgumentException>(() => ContractorTableQuery.SortKey("Removed"));
+    }
+
+    [Fact]
+    public void SortingInMemory_KeepsEmptyValuesLastInBothDirections_AndIsStable()
+    {
+        var rows = new[] { new SortRow(3, "B"), new SortRow(1, ""), new SortRow(2, "A"), new SortRow(5, null), new SortRow(4, "B") }.AsQueryable();
+        System.Linq.Expressions.Expression<Func<SortRow, string?>> code = x => x.Code;
+        System.Linq.Expressions.Expression<Func<SortRow, int>> id = x => x.Id;
+        var asc = TableSorting.Apply(rows, [new("Code")], _ => code, id).Select(x => x.Id).ToArray();
+        Assert.Equal(new[] { 2, 3, 4 }, asc[..3]); Assert.Equal(new[] { 1, 5 }, asc[3..].Order()); // puste (null i "") na końcu
+        var desc = TableSorting.Apply(rows, [new("Code", true)], _ => code, id).Select(x => x.Id).ToArray();
+        Assert.Equal(new[] { 3, 4, 2 }, desc[..3]); Assert.Equal(new[] { 1, 5 }, desc[3..].Order());
+        var local = MainViewModel.SortLocally(new[] { ("b", 1), ("", 2), ("Ą", 3), ("a", 4) }, [new("Text", true)], (x, _) => x.Item1);
+        Assert.Equal(new[] { 1, 3, 4, 2 }, local.Select(x => x.Item2));
+    }
+
+    [Fact]
+    public void SortToggleParseAndValidation_FollowHeaderClickRules()
+    {
+        var sort = TableSorts.Toggle(null, "Name", false); Assert.Equal(new[] { new TableSort("Name") }, sort);
+        sort = TableSorts.Toggle(sort, "Name", false); Assert.Equal(new[] { new TableSort("Name", true) }, sort);
+        Assert.Empty(TableSorts.Toggle(sort, "Name", false));
+        sort = TableSorts.Toggle(TableSorts.Toggle(TableSorts.Toggle(sort, "Code", true), "TaxId", true), "City", true);
+        Assert.Equal(new[] { "Name", "Code", "TaxId" }, sort.Select(s => s.Column)); // najwyżej trzy poziomy
+        Assert.Equal(new[] { new TableSort("Code") }, TableSorts.Toggle(sort, "Code", false));
+        Assert.Equal("Name:desc,Code,TaxId", TableSorts.Format(sort));
+        Assert.Equal(sort, TableSorts.Parse(TableSorts.Format(sort)));
+        Assert.Empty(TableSorts.Parse(null)!);
+        foreach (var bad in new[] { "Name:up", "Na me", "Name;drop", ":desc", "a:b:c" }) Assert.Null(TableSorts.Parse(bad));
+        Assert.False(TableSorts.Valid([new("Pesel")], TableCatalog.Contractors.Available([]).Select(c => c.Id)));
+        Assert.True(TableSorts.Valid([new("Pesel")], TableCatalog.Contractors.Available(["ManageContractorPesel"]).Select(c => c.Id)));
+        Assert.False(TableSorts.Valid([new("Name"), new("Name", true)], ["Name"]));
+        Assert.False(TableSorts.Valid([new("A"), new("B"), new("C"), new("D")], ["A", "B", "C", "D"]));
+    }
+
+    [Fact]
+    public async Task HeaderClickSort_IsSentToServer_ShiftAddsLevels_KeptForFilters_ClearedWithCompany()
+    {
+        var api = new WorkspaceTestApi(); using var model = await Open(api);
+        Assert.Null(api.LastSearch!.Sort);
+        await model.ChangeSort("Contractors", "Name", false);
+        Assert.Equal(new[] { new TableSort("Name") }, api.LastSearch!.Sort); Assert.Equal(0, api.LastSearch.Offset);
+        await model.ChangeSort("Contractors", "Name", false);
+        Assert.Equal(new[] { new TableSort("Name", true) }, api.LastSearch.Sort);
+        await model.ChangeSort("Contractors", "TaxId", true);
+        Assert.Equal(new[] { new TableSort("Name", true), new TableSort("TaxId") }, model.ContractorSort);
+        await model.ChangeSort("Contractors", "Pesel", false); // kolumna niewidoczna i bez prawa
+        Assert.Equal(2, model.ContractorSort.Length);
+        model.SearchText = "nowy filtr"; Assert.Equal(model.ContractorSort, api.LastSearch.Sort);
+        for (var i = 0; i < 3; i++) await model.ChangeSort("Contractors", "Name", false);
+        Assert.Empty(model.ContractorSort); Assert.Null(api.LastSearch.Sort);
+        await model.ChangeSort("Contractors", "Name", false);
+        await model.ChangeCompany(); model.SelectedCompany = model.Companies[1]; await model.OpenCompany(); await model.NavigateContractors();
+        Assert.Empty(model.ContractorSort); Assert.Null(api.LastSearch.Sort);
+    }
+
+    [Fact]
     public async Task Workspace_AutomaticallyLoads_ReadOnlyCannotWrite_ExplicitEditUsesOriginalVersion()
     {
         var api = new WorkspaceTestApi(); using var model = await Open(api);
         Assert.Single(model.Contractors); Assert.Equal(1, api.SearchCalls); Assert.True(api.LastSearch!.Active);
-        Assert.Equal(51, api.LastSearch.Limit); Assert.Contains("AddressCity", api.LastSearch.VisibleColumns!);
+        Assert.Equal(101, api.LastSearch.Limit); Assert.Contains("AddressCity", api.LastSearch.VisibleColumns!);
         Assert.Contains("Użytkownik: fixture", model.StatusBarText); Assert.Contains("Firma: Firma A", model.StatusBarText);
         Assert.Contains("Sesja do:", model.StatusBarText);
         Assert.False(model.CanShowSelectedContractor); Assert.False(model.CanEditSelectedContractor);
@@ -82,20 +152,16 @@ public sealed class TableViewTests
         model.CancelEditor(); model.NewContractor(); Assert.False(model.IsEditing);
     }
 
-    [Theory]
-    [InlineData(25)]
-    [InlineData(50)]
-    [InlineData(100)]
-    [InlineData(200)]
-    public async Task PageSize_IsPersistedPerTable_AndFiltersReload(int size)
+    [Fact]
+    public async Task FiltersAndColumns_ReloadFromTop_WithChunkLimit()
     {
         var api = new WorkspaceTestApi(); using var model = await Open(api);
-        await model.SetContractorPageSize(size); Assert.Equal(size, model.PageSize); Assert.Equal(size + 1, api.LastSearch!.Limit);
-        Assert.Equal("Contractors", api.LastSavedTable); Assert.Equal(size, api.SavedView!.PageSize);
-        model.SearchText = "nowy filtr"; Assert.Equal("nowy filtr", api.LastSearch.Query); Assert.Equal(0, api.LastSearch.Offset);
+        model.SearchText = "nowy filtr"; Assert.Equal("nowy filtr", api.LastSearch!.Query); Assert.Equal(0, api.LastSearch.Offset);
+        Assert.Equal(MainViewModel.TableChunk + 1, api.LastSearch.Limit);
         model.FilterActivity = 2; Assert.False(api.LastSearch.Active);
         await model.OpenColumnSettings("Contractors"); foreach (var c in model.ColumnChoices) c.IsSelected = c.Column.Id == "Regon";
         await model.SaveColumns(); Assert.Equal(new[] { "Regon" }, api.LastSearch.VisibleColumns);
+        Assert.False(model.HasMoreContractors); await model.LoadMoreContractors(); Assert.Equal(0, api.LastSearch.Offset);
     }
 
     [Fact]
@@ -293,8 +359,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) =>
         Task.FromResult(CurrencyActivity?.Invoke(value) ?? throw new InvalidOperationException("Unexpected currency activity write"));
     public Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => Task.FromResult<CurrencyHistoryResponse[]>([]);
-    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending) =>
+    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51) =>
         Task.FromResult(new RatePage(companyId,
             [new(1, companyId, "EUR", "Mock", "A", "fixture", new DateOnly(2026, 10, 23), null, 4m, null, null, DateTimeOffset.UtcNow, "AAAAAAAAAAE=")], null, null, null));
     public void Dispose() { }
 }
+
+internal sealed record SortRow(int Id, string? Code);

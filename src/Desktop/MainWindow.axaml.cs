@@ -233,6 +233,17 @@ public partial class MainWindow : Window
     {
         if (sender is ConfigurableTable table) await model.ChangeColumnVisibility(table.TableId, e.ColumnId, e.Visible);
     });
+    // ADR-057 krok 2: kliknięcie nagłówka sortuje (Shift — kolejny poziom), przewinięcie do końca doczytuje.
+    private void TableSortRequested(object? sender, ColumnSortEventArgs e) => Run(async () =>
+    {
+        if (sender is ConfigurableTable table) await model.ChangeSort(table.TableId, e.ColumnId, e.Add);
+    });
+    private void TableMoreRowsRequested(object? sender, EventArgs e) => Run(() => (sender as ConfigurableTable)?.TableId switch
+    {
+        "Contractors" => model.LoadMoreContractors(),
+        "CurrencyRates" => model.LoadMoreRates(),
+        _ => Task.CompletedTask
+    });
     private void ColumnUpClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, -1); }
     private void ColumnDownClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, 1); }
     private void RetryTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave());
@@ -301,8 +312,6 @@ public partial class MainWindow : Window
     private void RefreshCurrenciesClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshCurrencies());
     private void CancelCurrencyClick(object? sender, RoutedEventArgs e) => model.CancelCurrencyChanges();
     private void FilterRatesClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadRates());
-    private void PreviousRatesClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousRates());
-    private void NextRatesClick(object? sender, RoutedEventArgs e) => Run(() => model.NextRates());
     private void ClearRateFiltersClick(object? sender, RoutedEventArgs e) => Run(async () => { model.ClearRateFilters(); await model.LoadRates(); });
     private void CurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadCurrencyHistory());
     private void PreviousCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousCurrencyHistory());
@@ -370,8 +379,6 @@ public partial class MainWindow : Window
     private void CancelContractorClick(object? sender, RoutedEventArgs e) => model.CancelEditor();
     private void ReloadConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(false);
     private void KeepConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(true);
-    private void NextPageClick(object? sender, RoutedEventArgs e) => Run(() => model.NextPage());
-    private void PreviousPageClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousPage());
     private void SearchParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.SearchParents());
     private void NextParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextParents());
     private void PreviousParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousParents());

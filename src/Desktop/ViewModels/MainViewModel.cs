@@ -18,7 +18,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private CompanyResponse[] companies = [];
     private CompanyResponse? selectedCompany;
     private CompanyProfileResponse? profile;
-    private ContractorResponse[] contractors = [];
+    private readonly System.Collections.ObjectModel.ObservableCollection<ContractorResponse> contractors = [];
     private bool contractorsLoaded;
     private bool disposed;
     private string? personalFailure;
@@ -60,11 +60,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get => selectedCompany;
         set { selectedCompany = value; Changed(); Changed(nameof(CanSetDefaultCompany)); }
     }
-    public ContractorResponse[] Contractors => contractors;
+    public System.Collections.ObjectModel.ObservableCollection<ContractorResponse> Contractors => contractors;
     public bool CanViewContractors => IsWorkspace && selectedCompany?.CanViewContractors == true;
     public bool CannotViewContractors => IsWorkspace && !CanViewContractors;
     public string ContractorStatus => IsContractorLoading ? "Ładowanie kontrahentów…" : !contractorsLoaded ? "Nie wczytano danych. Wybierz Odśwież, aby ponowić."
-        : contractors.Length == 0 ? "Brak kontrahentów spełniających filtry." : $"Pozycje na tej stronie: {contractors.Length}";
+        : contractors.Count == 0 ? "Brak kontrahentów spełniających filtry." : ContractorCountLabel;
 
     public async Task Login(string password)
     {
@@ -159,6 +159,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         contractorLoad?.Cancel(); contractorLoad?.Dispose(); contractorLoad = null;
         IsContractorLoading = false;
     }
+    // ADR-057: jedna lista bez stron — LoadPage(0) wczytuje od początku, LoadMoreContractors
+    // dopisuje kolejną porcję przy przewijaniu (ten sam filtr i sortowanie, zaznaczenie zostaje).
+    public Task LoadMoreContractors() =>
+        hasNextPage && contractorsLoaded && !IsContractorLoading && !busy ? LoadPage(contractors.Count) : Task.CompletedTask;
     private async Task LoadPage(int offset)
     {
         CancelContractorLoading();
@@ -170,18 +174,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var generation = contractorLoadGeneration;
         var client = api; var companyId = profile.CompanyId; var identity = session?.UserId;
         contractorLoad = new(); var token = contractorLoad.Token;
-        var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity);
-        if (filter != loadedFilter) offset = 0;
-        contractors = []; selectedContractor = null; contractorsLoaded = false; IsContractorLoading = true;
+        var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, TableSorts.Format(ContractorSort) ?? "");
+        if (filter != loadedFilter || offset != contractors.Count) offset = 0;
+        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; }
+        IsContractorLoading = true;
         ChangedAll();
         try
         {
             var rows = await client.SearchContractors(companyId, new(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
-                Offset: offset, Limit: PageSize + 1, VisibleColumns: ContractorTable.VisibleColumns), token);
+                Offset: offset, Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
+                Sort: ContractorSort.Length == 0 ? null : ContractorSort), token);
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
-            contractors = rows.Take(PageSize).ToArray();
-            hasNextPage = rows.Length > PageSize; pageOffset = offset; loadedFilter = filter; contractorsLoaded = true;
+            foreach (var row in rows.Take(TableChunk)) contractors.Add(row);
+            hasNextPage = rows.Length > TableChunk; loadedFilter = filter; contractorsLoaded = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (IsExpected(ex))
@@ -326,9 +332,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         CancelContractorLoading();
         ResetTableViews();
+        ResetTableSorts();
         profile = null;
         contractorsScreen = false;
-        contractors = [];
+        contractors.Clear();
         contractorsLoaded = false;
         ClearContractorState();
         ResetDataPortSettings();

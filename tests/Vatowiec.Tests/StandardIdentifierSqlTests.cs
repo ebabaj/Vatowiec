@@ -100,6 +100,14 @@ public sealed class StandardIdentifierSqlTests
         Assert.Contains(found, x => x.Id == row.Id);
         var hidden = (await (await editor.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(Pesel))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;
         Assert.DoesNotContain(hidden, x => x.Id == row.Id);
+        // ADR-057: sortowanie po PESEL tylko z prawem; nieznana kolumna sortowania jest odrzucana.
+        using (var sortByPesel = await editor.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(VisibleColumns: ["Code"], Sort: [new("Pesel")])))
+            Assert.Equal(HttpStatusCode.BadRequest, sortByPesel.StatusCode);
+        using (var unknownSort = await admin.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(VisibleColumns: ["Code"], Sort: [new("Name]; DROP TABLE x")])))
+            Assert.Equal(HttpStatusCode.BadRequest, unknownSort.StatusCode);
+        var sortedByPesel = (await (await admin.PostAsJsonAsync(route + "/search",
+            new ContractorSearchRequest(VisibleColumns: ["Code"], Sort: [new("Pesel", true), new("Name")], Limit: 201))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;
+        Assert.Contains(sortedByPesel, x => x.Id == row.Id);
         foreach (var number in new[] { draft.Regon, draft.Krs, draft.Bdo })
         {
             var matches = (await (await editor.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(number))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;

@@ -161,8 +161,8 @@
         <TextBlock Grid.Row="2" Text="Brak uprawnień do kartoteki kontrahentów."
                    IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
         <TextBlock Grid.Row="2" Text="{Binding ContractorStatus}" IsVisible="{Binding CanViewContractors}" />
-        <Grid Grid.Row="3" IsVisible="{Binding CanViewContractors}" RowDefinitions="*,Auto" RowSpacing="8">
-          <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="ContractorColumnsClick" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
+        <Grid Grid.Row="3" IsVisible="{Binding CanViewContractors}">
+          <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Sort="{Binding ContractorSort}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="ContractorColumnsClick" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
           <ListBox ItemsSource="{Binding Contractors}" SelectedItem="{Binding SelectedContractor, Mode=TwoWay}" DoubleTapped="ContractorDoubleTapped" AutomationProperties.AutomationId="Contractors" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="contracts:ContractorResponse">
@@ -174,13 +174,6 @@
             </ListBox.Styles>
           </ListBox>
           </desktop:ConfigurableTable>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Button Content="Poprzednia" Click="PreviousPageClick" IsEnabled="{Binding HasPreviousPage}" />
-            <TextBlock Text="{Binding PageLabel}" VerticalAlignment="Center" />
-            <Button Content="Następna" Click="NextPageClick" IsEnabled="{Binding HasNextPage}" />
-            <TextBlock Text="Na stronie:" VerticalAlignment="Center"/>
-            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize, Mode=TwoWay}" AutomationProperties.AutomationId="ContractorPageSize"/>
-          </StackPanel>
         </Grid>
       </Grid>
 
@@ -202,7 +195,7 @@
               </WrapPanel>
               <TextBlock Text="{Binding CurrencySelectionCount}" AutomationProperties.AutomationId="CurrencySelectionCount"/>
             </StackPanel>
-            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding CurrencyColumns}" View="{Binding CurrencyTable}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
+            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding CurrencyColumns}" View="{Binding CurrencyTable}" Sort="{Binding CurrencySort}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
             <ListBox ItemsSource="{Binding VisibleCurrencySelections}" SelectedItem="{Binding SelectedCurrencySelection, Mode=TwoWay}" AutomationProperties.AutomationId="CurrencyList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CurrencySelection">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -245,13 +238,12 @@
             <CheckBox Content="Pokaż nieaktywne (archiwum)" IsChecked="{Binding ShowInactiveRateCurrencies, Mode=OneWay}" Click="ShowInactiveRateCurrenciesClick" AutomationProperties.AutomationId="ShowInactiveRateCurrencies"/>
             <ComboBox SelectedIndex="{Binding RateTableFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateTableFilter"><ComboBoxItem Content="Wszystkie tabele"/><ComboBoxItem Content="A — średni"/><ComboBoxItem Content="B — średni"/><ComboBoxItem Content="C — kupna/sprzedaży"/></ComboBox>
             <DatePicker SelectedDate="{Binding RateFromFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterFrom"/><DatePicker SelectedDate="{Binding RateToFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterTo"/>
-            <CheckBox Content="Najnowsze najpierw" IsChecked="{Binding RateDescending, Mode=TwoWay}"/>
             <Button Content="Filtruj" Click="FilterRatesClick" AutomationProperties.AutomationId="FilterRates"/><Button Content="Wyczyść filtry" Click="ClearRateFiltersClick"/>
           </WrapPanel>
-          <desktop:ConfigurableTable Grid.Row="1" TableId="CurrencyRates" Columns="{Binding RateColumns}" View="{Binding RateTable}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
+          <desktop:ConfigurableTable Grid.Row="1" TableId="CurrencyRates" Columns="{Binding RateColumns}" View="{Binding RateTable}" Sort="{Binding RateSort}" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
             <ListBox ItemsSource="{Binding RateRows}" AutomationProperties.AutomationId="RateList" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RateResponse"><desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
           </desktop:ConfigurableTable>
-          <WrapPanel Grid.Row="2"><Button Content="Poprzednie kursy" Click="PreviousRatesClick" IsEnabled="{Binding HasPreviousRates}"/><Button Content="Następne kursy" Click="NextRatesClick" IsEnabled="{Binding HasNextRates}"/><TextBlock Text="{Binding RatePageLabel}" VerticalAlignment="Center"/></WrapPanel>
+          <TextBlock Grid.Row="2" Text="{Binding RateCountLabel}" AutomationProperties.AutomationId="RateCount"/>
           <TextBlock Grid.Row="3" Text="{Binding StoredRateDates}" TextWrapping="Wrap" Opacity="0.75"/>
         </Grid>
         <ScrollViewer Grid.Row="4" MaxHeight="230"><StackPanel Spacing="8">

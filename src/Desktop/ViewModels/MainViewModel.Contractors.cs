@@ -9,9 +9,8 @@ public sealed partial class MainViewModel
     private ContractorEditor? editor;
     private ContractorResponse? conflictCurrent;
     private string conflictParentLabel = "Brak powiązania nadrzędnego";
-    private int pageOffset;
     private bool hasNextPage;
-    private (string, string, int) loadedFilter;
+    private (string, string, int, string) loadedFilter;
 
     private string searchText = "";
     public string SearchText { get => searchText; set { if (searchText == value) return; searchText = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
@@ -35,17 +34,14 @@ public sealed partial class MainViewModel
     public string EditorTitle => editor?.IsNew == true ? "Nowy kontrahent" : IsContractorReadOnly ? "Podgląd kontrahenta" : "Edycja kontrahenta";
     public string ServerVersionSummary => conflictCurrent is null ? "" : Summary(conflictCurrent, conflictParentLabel);
     public string LocalVersionSummary => editor is null ? "" : $"Kod: {editor.Code}\nNazwa: {editor.Name}\nTaxId: {editor.TaxId}\nVatEuId: {editor.VatEuId}\nKsefIdWew: {editor.KsefIdWew}\nREGON: {editor.Regon}\nKRS: {editor.Krs}\nBDO: {editor.Bdo}\nPESEL: dane chronione — porównaj w formularzu po wczytaniu wersji\nNadrzędny: {ParentLabel}\nKraj: {editor.CountryCode}\nStatus: {(editor.IsActive ? "Aktywny" : "Nieaktywny")}";
-    public bool HasPreviousPage => pageOffset > 0;
-    public bool HasNextPage => hasNextPage;
-    public string PageLabel => $"Strona {pageOffset / PageSize + 1} · do {PageSize} pozycji";
+    public bool HasMoreContractors => hasNextPage;
+    public string ContractorCountLabel => hasNextPage ? $"Wczytano {contractors.Count} pozycji — kolejne po przewinięciu" : $"Pozycji: {contractors.Count}";
     public ContractorResponse? SelectedContractor
     {
         get => selectedContractor;
         set { selectedContractor = value; ChangedAll(); }
     }
 
-    public Task NextPage() => LoadPage(pageOffset + PageSize);
-    public Task PreviousPage() => LoadPage(Math.Max(0, pageOffset - PageSize));
 
     public void NewContractor()
     {
@@ -102,12 +98,12 @@ public sealed partial class MainViewModel
             CheckContractorCompany(saved);
             editor = null;
             conflictCurrent = null;
-            contractors = [];
+            contractors.Clear();
             contractorsLoaded = false;
             selectedContractor = null;
             ResetDetails();
             ChangedAll();
-            await LoadPage(pageOffset);
+            await LoadPage(0);
             message = "Zapisano kontrahenta i historię zmiany.";
         }
         catch (ApiException ex) when (ex.Code == "contractor_conflict" && ex.Current is not null)
@@ -182,7 +178,6 @@ public sealed partial class MainViewModel
         editor = null;
         conflictCurrent = null;
         selectedContractor = null;
-        pageOffset = 0;
         hasNextPage = false;
         contractorReadOnly = false;
         searchText = "";

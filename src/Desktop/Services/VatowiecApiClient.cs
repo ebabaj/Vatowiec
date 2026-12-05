@@ -68,7 +68,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<CurrencyResponse[]> CurrenciesWithRates(Guid companyId) => throw new NotSupportedException();
     Task<CurrencyResponse> SaveCurrency(Guid companyId, string currencyCode, CurrencyWriteRequest value) => throw new NotSupportedException();
     Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) => throw new NotSupportedException();
-    Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending) => throw new NotSupportedException();
+    Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51) => throw new NotSupportedException();
     Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> DataPortConfiguration(Guid companyId) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> SaveDataPortKey(Guid companyId, SaveDataPortKeyRequest value) => throw new NotSupportedException();
@@ -379,9 +379,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<CurrencyResponse[]> CurrenciesWithRates(Guid companyId) => Get<CurrencyResponse[]>($"api/v1/companies/{companyId}/currencies?withRatesOnly=true");
     public Task<CurrencyResponse> SaveCurrency(Guid companyId, string currencyCode, CurrencyWriteRequest value) => Write<CurrencyResponse>($"api/v1/companies/{companyId}/currencies/{Uri.EscapeDataString(currencyCode)}", value, true);
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) => Write<CurrencyActivityResponse>($"api/v1/companies/{companyId}/currencies/activity", value, false);
-    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending)
+    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51)
     {
-        var query = $"offset={offset}&limit=51&descending={descending.ToString().ToLowerInvariant()}";
+        var query = $"offset={offset}&limit={limit}&descending={descending.ToString().ToLowerInvariant()}";
+        if (TableSorts.Format(sort) is { } order) query += "&sort=" + Uri.EscapeDataString(order);
         if (code != null) query += "&code=" + Uri.EscapeDataString(code);
         if (table != null) query += "&table=" + Uri.EscapeDataString(table);
         if (from != null) query += "&from=" + from.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);

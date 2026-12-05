@@ -15,6 +15,10 @@ public sealed class TableCells : StackPanel
     public static readonly StyledProperty<TableColumn[]?> ColumnsProperty = AvaloniaProperty.Register<TableCells, TableColumn[]?>(nameof(Columns));
     public object? Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public TableColumn[]? Columns { get => GetValue(ColumnsProperty); set => SetValue(ColumnsProperty, value); }
+    public static readonly StyledProperty<TableSort[]?> SortProperty = AvaloniaProperty.Register<TableCells, TableSort[]?>(nameof(Sort));
+    // ADR-057: znacznik sortowania w nagłówku (▲/▼, przy kilku poziomach z numerem).
+    public TableSort[]? Sort { get => GetValue(SortProperty); set => SetValue(SortProperty, value); }
+    public event Action<string, bool>? SortClicked;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
     public event Action<double?>? InsertionPointChanged;
@@ -22,12 +26,13 @@ public sealed class TableCells : StackPanel
     {
         Orientation = Avalonia.Layout.Orientation.Horizontal;
         Background = Brushes.Transparent;
-        _ = new TableHeaderGestures(this, edit => LayoutPreview?.Invoke(this, edit), edit => LayoutCommitted?.Invoke(this, edit), x => InsertionPointChanged?.Invoke(x));
+        _ = new TableHeaderGestures(this, edit => LayoutPreview?.Invoke(this, edit), edit => LayoutCommitted?.Invoke(this, edit), x => InsertionPointChanged?.Invoke(x),
+            (column, add) => SortClicked?.Invoke(column, add));
     }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ValueProperty && change.Property != ColumnsProperty) return;
+        if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty) return;
         Children.Clear();
         if (Columns == null) return;
         foreach (var column in Columns)
@@ -57,6 +62,21 @@ public sealed class TableCells : StackPanel
                 box.Bind(CheckBox.IsCheckedProperty, new Binding(nameof(CurrencySelection.IsChecked)) { Mode = BindingMode.TwoWay });
                 DockPanel.SetDock(box, Avalonia.Controls.Dock.Left);
                 panel.Children.Add(box); panel.Children.Add(label); cell.Child = panel;
+            }
+            else if (header && Array.FindIndex(Sort ?? [], s => s.Column == column.Id) is var level and >= 0)
+            {
+                var marker = new TextBlock
+                {
+                    Text = (Sort![level].Descending ? "▼" : "▲") + (Sort.Length > 1 ? (level + 1).ToString(CultureInfo.InvariantCulture) : ""),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 0),
+                    FontSize = 11
+                };
+                marker.Classes.Add("tableSortMarker");
+                Avalonia.Automation.AutomationProperties.SetName(marker, Sort[level].Descending ? "Sortowanie malejąco" : "Sortowanie rosnąco");
+                var panel = new DockPanel();
+                DockPanel.SetDock(marker, Avalonia.Controls.Dock.Right);
+                panel.Children.Add(marker); panel.Children.Add(label); cell.Child = panel;
             }
             else cell.Child = label;
             Children.Add(cell);

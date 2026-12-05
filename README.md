@@ -91,6 +91,8 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
 - **Wspólne tabele — krok 1** ([ADR-057](docs/adr/ADR-057-wspolne-tabele-i-edycja-w-komorkach.md)).
   Nowy wygląd tabel, wiersz na dwa wiersze tekstu z dymkiem tylko przy ucięciu,
   kolumny pod prawym przyciskiem na nagłówku (zamiast zębatki), suwak powiększenia 60–150%.
+  Krok 2: sortowanie kliknięciem nagłówka (Shift — kolejny poziom) po stronie serwera
+  i jedna lista doczytywana przy przewijaniu zamiast stron (kontrahenci, kursy).
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

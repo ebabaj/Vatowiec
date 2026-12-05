@@ -80,6 +80,38 @@ public static class ContractorTableQuery
         }
         return rows.Where(Expression.Lambda<Func<ContractorTableRow, bool>>(body, parameter));
     }
+    // ADR-057 krok 2: klucze sortowania kolumn katalogu (typy zgodne z danymi, nie z tekstem wyświetlanym).
+    public static LambdaExpression SortKey(string id) => id switch
+    {
+        "Code" => Key(r => r.Contractor.Code),
+        "Name" => Key(r => r.Contractor.Name),
+        "TaxId" => Key(r => r.Contractor.TaxId),
+        "CountryCode" => Key(r => r.Contractor.CountryCode),
+        "VatEuId" => Key(r => r.Contractor.VatEuId),
+        "Regon" => Key(r => r.Contractor.Regon),
+        "Krs" => Key(r => r.Contractor.Krs),
+        "Bdo" => Key(r => r.Contractor.Bdo),
+        "Pesel" => Key(r => r.Contractor.Pesel),
+        "KsefIdWew" => Key(r => r.Contractor.KsefIdWew),
+        "ParentName" => Key(r => r.ParentName),
+        "IsActive" => Key(r => r.Contractor.IsActive),
+        "AddressName" => Key(r => r.Address == null ? null : r.Address.Name),
+        "AddressCity" => Key(r => r.Address == null ? null : r.Address.City),
+        "AddressStreet" => Key(r => r.Address == null ? null : r.Address.Street),
+        "AddressBuildingNo" => Key(r => r.Address == null ? null : r.Address.BuildingNo),
+        "AddressApartmentNo" => Key(r => r.Address == null ? null : r.Address.ApartmentNo),
+        "AddressPostalCode" => Key(r => r.Address == null ? null : r.Address.PostalCode),
+        "AddressRegion" => Key(r => r.Address == null ? null : r.Address.Region),
+        "AddressCountryCode" => Key(r => r.Address == null ? null : r.Address.CountryCode),
+        "AddressIsActive" => Key(r => r.Address == null ? (bool?)null : r.Address.IsActive),
+        "AddressIsDefault" => Key(r => r.Address == null ? (bool?)null : r.Address.IsDefault),
+        "CreatedAtUtc" => Key(r => r.Contractor.CreatedAtUtc),
+        "UpdatedAtUtc" => Key(r => r.Contractor.UpdatedAtUtc),
+        _ => throw new ArgumentException("Nieznana kolumna sortowania.")
+    };
+    public static readonly LambdaExpression UniqueKey = Key(r => r.Contractor.Id);
+    private static LambdaExpression Key<TKey>(Expression<Func<ContractorTableRow, TKey>> key) => key;
+
     private sealed class ReplaceParameter(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
     { protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node); }
 }

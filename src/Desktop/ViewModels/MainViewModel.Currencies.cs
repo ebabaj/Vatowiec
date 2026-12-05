@@ -10,7 +10,6 @@ public sealed partial class MainViewModel
     private bool currencyScreen;
     private bool currencySettings;
     private CurrencyResponse? selectedCurrency;
-    private int rateOffset;
     private int currencyHistoryOffset;
     private string? loadedRateFilter;
     private CurrencyHistoryResponse? selectedCurrencyHistory;
@@ -48,8 +47,9 @@ public sealed partial class MainViewModel
             if (!ReferenceEquals(visibleSelectionSource, VisibleCurrencyRows))
             {
                 visibleSelectionSource = VisibleCurrencyRows;
-                var codes = VisibleCurrencyRows.Select(x => x.Code).ToHashSet();
-                visibleSelectionRows = all.Where(x => codes.Contains(x.Code)).ToArray();
+                // Kolejność widocznych wierszy (także po sortowaniu) wyznacza VisibleCurrencyRows.
+                var byCode = all.ToDictionary(x => x.Code, StringComparer.Ordinal);
+                visibleSelectionRows = VisibleCurrencyRows.Where(x => byCode.ContainsKey(x.Code)).Select(x => byCode[x.Code]).ToArray();
             }
             return visibleSelectionRows!;
         }
@@ -114,18 +114,21 @@ public sealed partial class MainViewModel
     private CurrencyResponse[]? filteredCurrencySource;
     private string? filteredCurrencySearch;
     private CurrencyResponse[] visibleCurrencyRows = [];
+    private TableSort[]? filteredCurrencySort;
     // Keep the collection stable during editor notifications. Replacing ItemsSource
     // would reset selection and re-enter the unsaved-changes prompt through binding.
     public CurrencyResponse[] VisibleCurrencyRows
     {
         get
         {
-            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch)
+            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch || !ReferenceEquals(filteredCurrencySort, CurrencySort))
             {
                 filteredCurrencySource = CurrencyRows;
                 filteredCurrencySearch = CurrencySearch;
-                visibleCurrencyRows = CurrencyRows.Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
-                    (x.Code + " " + x.Name).Contains(CurrencySearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToArray();
+                filteredCurrencySort = CurrencySort;
+                visibleCurrencyRows = SortLocally(CurrencyRows.Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
+                    (x.Code + " " + x.Name).Contains(CurrencySearch.Trim(), StringComparison.CurrentCultureIgnoreCase)), CurrencySort,
+                    (row, column) => column switch { "Code" => row.Code, "Name" => row.Name, "IsActive" => row.IsActive, _ => null });
             }
             return visibleCurrencyRows;
         }
@@ -210,10 +213,10 @@ public sealed partial class MainViewModel
     public DateTimeOffset? RateFromFilter { get; set; }
     public DateTimeOffset? RateToFilter { get; set; }
     public bool RateDescending { get; set; } = true;
-    public RateResponse[] RateRows { get; private set; } = [];
-    public bool HasPreviousRates => rateOffset > 0;
+    // ADR-057: jedna lista doczytywana przy przewijaniu zamiast stron.
+    public System.Collections.ObjectModel.ObservableCollection<RateResponse> RateRows { get; } = [];
     public bool HasNextRates { get; private set; }
-    public string RatePageLabel => $"Strona {rateOffset / 50 + 1} · {RateRows.Length} kursów";
+    public string RateCountLabel => HasNextRates ? $"Wczytano {RateRows.Count} kursów — kolejne po przewinięciu" : $"Kursów: {RateRows.Count}";
     // ADR-048: kursy pobiera codziennie usługa VATowiec Operations; firma widzi stan ostatniego pobrania.
     public string StoredRateDates { get; private set; } = "";
     public CurrencyHistoryResponse[] CurrencyHistoryRows { get; private set; } = [];
@@ -276,19 +279,21 @@ public sealed partial class MainViewModel
         });
     }
     public Task LoadRates() => Run(() => ReadRates(0));
-    public Task NextRates() => Run(() => ReadRates(rateOffset + 50));
-    public Task PreviousRates() => Run(() => ReadRates(Math.Max(0, rateOffset - 50)));
+    public Task LoadMoreRates() => HasNextRates && !busy ? Run(() => ReadRates(RateRows.Count)) : Task.CompletedTask;
     public void ClearRateFilters()
     { if (!busy) { RateCurrencyFilter = null; RateTableFilter = 0; RateFromFilter = RateToFilter = null; PublishRateChoices(); ChangedAll(); } }
     private static DateOnly? Date(DateTimeOffset? value) => value == null ? null : DateOnly.FromDateTime(value.Value.Date);
     private async Task ReadRates(int offset)
     {
         if (api == null || profile == null || !IsCurrencyScreen) return;
-        var filter = JsonSerializer.Serialize(new { RateCurrencyFilter?.Code, RateTableFilter, From = Date(RateFromFilter), To = Date(RateToFilter), RateDescending });
-        if (loadedRateFilter != filter) offset = 0;
-        var page = await api.Rates(profile.CompanyId, RateCurrencyFilter?.Code, RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), offset, RateDescending);
+        var filter = JsonSerializer.Serialize(new { RateCurrencyFilter?.Code, RateTableFilter, From = Date(RateFromFilter), To = Date(RateToFilter), RateDescending, Sort = TableSorts.Format(RateSort) });
+        if (loadedRateFilter != filter || offset != RateRows.Count) offset = 0;
+        var page = await api.Rates(profile.CompanyId, RateCurrencyFilter?.Code, RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1],
+            Date(RateFromFilter), Date(RateToFilter), offset, RateDescending, RateSort, TableChunk + 1);
         if (page.CompanyId != profile.CompanyId || page.Items.Any(x => x.CompanyId != profile.CompanyId)) throw new ApiException(502, "Kursy dotyczą innej firmy.");
-        RateRows = page.Items.Take(50).ToArray(); HasNextRates = page.Items.Length > 50; rateOffset = offset;
+        if (offset == 0) RateRows.Clear();
+        foreach (var row in page.Items.Take(TableChunk)) RateRows.Add(row);
+        HasNextRates = page.Items.Length > TableChunk;
         loadedRateFilter = filter;
         StoredRateDates = (page.Sync?.Summary ?? $"Ostatnie tabele NBP: A {page.LastA:dd.MM.yyyy} · B {page.LastB:dd.MM.yyyy} · C {page.LastC:dd.MM.yyyy}.") +
             "\nKursy NBP są wspólne dla wszystkich firm instalacji; pobiera je codziennie około 13:00 usługa VATowiec Operations.";
@@ -306,11 +311,11 @@ public sealed partial class MainViewModel
     {
         currencySelections = []; selectionSource = null; visibleSelectionRows = null; visibleSelectionSource = null;
         CurrencyActivityPrompt = false; CurrencyActivityConfirmation = ""; pendingActivity = null; pendingActivityPayload = null;
-        currencyScreen = currencySettings = false; CurrencyRows = []; RateRows = []; CurrencyHistoryRows = []; selectedCurrency = null; CurrencyEditor = null;
+        currencyScreen = currencySettings = false; CurrencyRows = []; RateRows.Clear(); CurrencyHistoryRows = []; selectedCurrency = null; CurrencyEditor = null;
         StoredRateDates = ""; rateCurrencyFilter = null; RateFromFilter = RateToFilter = null;
         ShowInactiveRateCurrencies = false; currenciesWithRates = []; RateCurrencyChoices = [];
         selectedCurrencyHistory = null; loadedRateFilter = null;
-        RateTableFilter = rateOffset = currencyHistoryOffset = 0; HasNextRates = HasNextCurrencyHistory = false; currencySearch = "";
+        RateTableFilter = currencyHistoryOffset = 0; HasNextRates = HasNextCurrencyHistory = false; currencySearch = "";
     }
 }
 

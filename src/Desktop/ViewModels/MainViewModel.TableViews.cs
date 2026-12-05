@@ -39,16 +39,6 @@ public sealed partial class MainViewModel
     public TableColumn[] CurrencyColumns => Visible(CurrencyTable);
     public TableColumn[] RateColumns => Visible(RateTable);
     private static TableColumn[] Visible(TableViewResponse view) => TableLayouts.Visible(view);
-    public int[] PageSizes => TableCatalog.PageSizes;
-    public int PageSize { get => ContractorTable.PageSize; set { if (!busy && value != PageSize && TableCatalog.PageSizes.Contains(value)) _ = SetContractorPageSize(value); } }
-    public Task SetContractorPageSize(int value) => Run(async () =>
-    {
-        if (!CanBrowse || api == null || profile == null || !TableCatalog.PageSizes.Contains(value)) return;
-        await RequireSavedTableLayouts();
-        var response = await api.SaveTableView(profile.CompanyId, "Contractors", new(PageSize: value, RowVersion: ContractorTable.UserVersion), false);
-        tableViews["Contractors"] = response; confirmedTableViews["Contractors"] = response;
-        pageOffset = 0; await LoadPage(0);
-    });
     private async Task ReadTableViews()
     {
         if (api == null || profile == null) return;

@@ -39,7 +39,7 @@ public static class ContractorEndpoints
 
     private static async Task<IResult> List(Guid companyId, HttpContext context, CompanyDatabaseResolver resolver,
         IWebHostEnvironment environment, string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50,
-        bool searchPesel = false, string[]? visibleColumns = null)
+        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null)
     {
         await using var db = await Resolve(companyId, context, resolver, environment);
         if (offset < 0 || offset > 1000000 || limit is < 1 or > 201 || q?.Length > 128 ||
@@ -52,11 +52,17 @@ public static class ContractorEndpoints
             if (visibleColumns.Length == 0 || visibleColumns.Length > available.Count ||
                 visibleColumns.Distinct(StringComparer.Ordinal).Count() != visibleColumns.Length || visibleColumns.Any(c => !available.Contains(c)))
                 return Error(400, "table_columns_invalid", "Nieprawidłowy zestaw dostępnych kolumn.");
+            // ADR-057: sortować można po każdej dostępnej kolumnie (PESEL tylko z prawem).
+            if (!TableSorts.Valid(sort, available))
+                return Error(400, "table_sort_invalid", "Nieprawidłowe sortowanie tabeli.");
             var table = ContractorTableQuery.Search(ContractorTableQuery.Rows(db.Context), visibleColumns, q);
             if (active.HasValue) table = table.Where(x => x.Contractor.IsActive == active.Value);
             if (parentId.HasValue) table = table.Where(x => x.Contractor.ParentId == parentId);
             if (excludeId.HasValue) table = table.Where(x => x.Contractor.Id != excludeId);
-            var result = await table.OrderBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id).Skip(offset).Take(limit).ToArrayAsync(context.RequestAborted);
+            var ordered = sort is { Length: > 0 }
+                ? TableSorting.Apply(table, sort, ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
+                : table.OrderBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
+            var result = await ordered.Skip(offset).Take(limit).ToArrayAsync(context.RequestAborted);
             return Results.Ok(result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
             {
                 ParentName = x.ParentName,
@@ -91,7 +97,7 @@ public static class ContractorEndpoints
         try { await csrf.ValidateRequestAsync(http); }
         catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
-            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns);
+            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort);
     }
     private static bool CanPesel(AuthorizedCompanyDatabase db) => (db.Permissions & CompanyPermission.ManageContractorPesel) != 0;
     private static IResult PeselDenied() => Error(403, "pesel_permission_denied", "Brak uprawnienia do odczytu i edycji PESEL w tej firmie.");

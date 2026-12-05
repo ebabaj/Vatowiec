@@ -18,6 +18,12 @@ public sealed class ColumnVisibilityEventArgs(string columnId, bool visible) : E
     public bool Visible { get; } = visible;
 }
 
+public sealed class ColumnSortEventArgs(string columnId, bool add) : EventArgs
+{
+    public string ColumnId { get; } = columnId;
+    public bool Add { get; } = add;
+}
+
 // ADR-057: wspólna tabela. Nagłówek (prawy przycisk — kolumny i ustawienia widoku,
 // przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
@@ -39,6 +45,8 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.Register<ConfigurableTable, IBrush?>(nameof(HeaderBackground));
     public static readonly StyledProperty<double> HeaderInsetProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(HeaderInset));
+    public static readonly StyledProperty<TableSort[]?> SortProperty =
+        AvaloniaProperty.Register<ConfigurableTable, TableSort[]?>(nameof(Sort));
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
             defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
@@ -80,6 +88,7 @@ public sealed class ConfigurableTable : Grid
     public IBrush? HeaderBackground { get => GetValue(HeaderBackgroundProperty); set => SetValue(HeaderBackgroundProperty, value); }
     public double HeaderInset { get => GetValue(HeaderInsetProperty); set => SetValue(HeaderInsetProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+    public TableSort[]? Sort { get => GetValue(SortProperty); set => SetValue(SortProperty, value); }
     // Części tabeli dla testów wyglądu i gestów (nagłówek, komórki nagłówka, przewijane wiersze).
     public Grid HeaderPanel => header;
     public TableCells HeaderCells => cells;
@@ -89,6 +98,9 @@ public sealed class ConfigurableTable : Grid
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
     public event EventHandler<ColumnVisibilityEventArgs>? ColumnVisibilityChanged;
+    public event EventHandler<ColumnSortEventArgs>? SortRequested;
+    // Wiersze przewinięte blisko końca — czas doczytać kolejną porcję.
+    public event EventHandler? MoreRowsRequested;
 
     public ConfigurableTable()
     {
@@ -107,6 +119,8 @@ public sealed class ConfigurableTable : Grid
         };
         cells.LayoutPreview += (_, edit) => LayoutPreview?.Invoke(this, edit);
         cells.LayoutCommitted += (_, edit) => LayoutCommitted?.Invoke(this, edit);
+        cells.SortClicked += (column, add) => SortRequested?.Invoke(this, new(column, add));
+        AddHandler(ScrollViewer.ScrollChangedEvent, RowsScrolled);
         header.ContextRequested += (_, e) =>
         {
             OpenedHeaderMenu = HeaderMenu(); OpenedHeaderMenu.Open(header); e.Handled = true;
@@ -189,6 +203,14 @@ public sealed class ConfigurableTable : Grid
         return menu;
     }
 
+    // Pionowe przewijanie należy do listy wierszy (jej własny ScrollViewer), nie do nagłówka.
+    private void RowsScrolled(object? sender, ScrollChangedEventArgs e)
+    {
+        if (e.Source is not ScrollViewer rows || rows == body || rows == heading || rows.Extent.Height <= 0) return;
+        if (e.OffsetDelta.Y == 0 && e.ExtentDelta.Y == 0 && e.ViewportDelta.Y == 0) return;
+        if (rows.Offset.Y + rows.Viewport.Height >= rows.Extent.Height - RowHeight * 5) MoreRowsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     private void ApplyZoom()
     {
         var value = TableZoomLevels.Normalize(Zoom);
@@ -205,5 +227,6 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == HeaderBackgroundProperty) header.Background = HeaderBackground;
         if (change.Property == HeaderInsetProperty) cells.Margin = new Thickness(HeaderInset, 0, 0, 0);
         if (change.Property == ZoomProperty) ApplyZoom();
+        if (change.Property == SortProperty) cells.Sort = Sort;
     }
 }

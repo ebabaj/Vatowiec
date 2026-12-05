@@ -19,13 +19,14 @@ internal sealed class TableHeaderGestures
     private readonly Action<ColumnLayoutEventArgs> preview;
     private readonly Action<ColumnLayoutEventArgs> commit;
     private readonly Action<double?> insertion;
+    private readonly Action<string, bool> click;
     private string? column;
     private double startX, originalWidth, currentWidth;
     private bool resizing, dragging;
     private string? before;
-    public TableHeaderGestures(TableCells owner, Action<ColumnLayoutEventArgs> preview, Action<ColumnLayoutEventArgs> commit, Action<double?> insertion)
+    public TableHeaderGestures(TableCells owner, Action<ColumnLayoutEventArgs> preview, Action<ColumnLayoutEventArgs> commit, Action<double?> insertion, Action<string, bool> click)
     {
-        this.owner = owner; this.preview = preview; this.commit = commit; this.insertion = insertion;
+        this.owner = owner; this.preview = preview; this.commit = commit; this.insertion = insertion; this.click = click;
         owner.PointerPressed += Pressed; owner.PointerMoved += Moved; owner.PointerReleased += Released;
         owner.PointerCaptureLost += (_, _) => Cancel();
     }
@@ -90,6 +91,8 @@ internal sealed class TableHeaderGestures
         e.Pointer.Capture(null); e.Handled = true;
         if (resize && Math.Abs(currentWidth - originalWidth) >= 0.1) commit(new(id, currentWidth));
         else if (moved) commit(new(id, beforeColumnId: target));
+        // ADR-057: kliknięcie bez przeciągania sortuje; Shift dodaje kolejny poziom sortowania.
+        else if (!resize) click(id, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
     private void Cancel()
     {

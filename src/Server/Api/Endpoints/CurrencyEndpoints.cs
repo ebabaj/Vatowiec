@@ -100,16 +100,22 @@ public static class CurrencyEndpoints
         return Results.Ok(await new CurrencySettingsService(access.Context, clock).ChangeActivity(companyId, value, await Actor(http, system)));
     }
     private static async Task<IResult> ListRates(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system,
-        string? code = null, string? table = null, DateOnly? from = null, DateOnly? to = null, int offset = 0, int limit = 51, bool descending = true)
+        string? code = null, string? table = null, DateOnly? from = null, DateOnly? to = null, int offset = 0, int limit = 51, bool descending = true,
+        string? sort = null)
     {
         // Kontrola prawa firmy przed odczytem wspólnych kursów; połączenie z bazą firmy zamykamy od razu.
         await using (await Access(companyId, http, resolver, env, CompanyPermission.ViewExchangeRates)) { }
-        if (offset is < 0 or > 1_000_000 || limit is < 1 or > 100 || code != null && !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}$") ||
+        var order = TableSorts.Parse(sort);
+        if (offset is < 0 or > 1_000_000 || limit is < 1 or > 201 || code != null && !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}$") ||
             table != null && table is not ("A" or "B" or "C") || from > to)
             return Results.BadRequest(new { code = "currency_filter", message = "Nieprawidłowe filtry kursów." });
+        if (order == null || !TableSorts.Valid(order, TableCatalog.CurrencyRates.Columns.Select(c => c.Id)))
+            return Results.BadRequest(new { code = "table_sort_invalid", message = "Nieprawidłowe sortowanie tabeli." });
         var query = system.ExchangeRates.AsNoTracking().Where(rate => (code == null || rate.CurrencyCode == code) && (table == null || rate.TableType == table) &&
             (from == null || rate.EffectiveDate >= from) && (to == null || rate.EffectiveDate <= to));
-        var ordered = descending ? query.OrderByDescending(x => x.EffectiveDate).ThenBy(x => x.CurrencyCode).ThenBy(x => x.TableType) :
+        // ADR-057: sortowanie z nagłówka tabeli; bez niego dotychczasowa kolejność po dacie publikacji.
+        var ordered = order.Length > 0 ? TableSorting.Apply(query, order, ExchangeRateTableQuery.SortKey, ExchangeRateTableQuery.UniqueKey) :
+            descending ? query.OrderByDescending(x => x.EffectiveDate).ThenBy(x => x.CurrencyCode).ThenBy(x => x.TableType) :
             query.OrderBy(x => x.EffectiveDate).ThenBy(x => x.CurrencyCode).ThenBy(x => x.TableType);
         var rows = await ordered.Skip(offset).Take(limit).ToArrayAsync(http.RequestAborted);
         var status = await ExchangeRateAdministrationService.Status(system, http.RequestAborted);
@@ -117,6 +123,7 @@ public static class CurrencyEndpoints
             x.EffectiveDate, x.TradingDate, x.Mid, x.Bid, x.Ask, x.RetrievedAtUtc, Convert.ToBase64String(x.RowVersion))).ToArray(),
             status.LastA, status.LastB, status.LastC, status));
     }
+
     private static async Task<IResult> History(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, int offset = 0)
     {
         await using var access = await Access(companyId, http, resolver, env, CompanyPermission.ViewExchangeRates);

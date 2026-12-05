@@ -116,3 +116,36 @@ zamiast zębatki: `TableAppearanceUiTests` (kolory, wysokość wiersza, wielokro
 kolumn i blokada ostatniej kolumny), `WorkspaceLayoutUiTests`, `ColumnLayoutUiTests`,
 `WorkspaceUiTests` — wszystkie siedem klas natywnych zaliczonych. Sprawdzenie, że każda
 lista rekordów jest we wspólnej tabeli, wróci w kroku 6.
+
+### Krok 2 (2026-12-05) — sortowanie nagłówkiem, doczytywanie przy przewijaniu
+
+- Kontrakt `TableSort(Column, Descending)` i `TableSorts` (SharedContracts): kliknięcie nagłówka
+  rosnąco → malejąco → bez sortowania; Shift dodaje kolejny poziom (najwyżej 3) albo zmienia
+  jego kierunek. Znacznik w nagłówku ▲/▼, przy kilku poziomach z numerem (▲1, ▼2). Kliknięcie
+  bez przeciągnięcia rozpoznaje `TableHeaderGestures` — przeciąganie nadal zmienia kolejność,
+  krawędź szerokość.
+- Serwer: `TableSorting.Apply` (Core.Infrastructure) buduje `ORDER BY` z mapy kolumn tabeli
+  (`ContractorTableQuery.SortKey`, `ExchangeRateTableQuery.SortKey`); puste wartości (NULL i
+  pusty tekst) zawsze na końcu, na końcu klucz `Id`, więc kolejne porcje są stabilne. Tekst
+  według kolacji bazy (polskiej). Kolumna spoza katalogu, bez prawa (PESEL) albo powtórzona →
+  400 `table_sort_invalid`. Kontrahenci: pole `Sort` w `ContractorSearchRequest`; kursy:
+  parametr `sort=EffectiveDate:desc,CurrencyCode` (bez sortowania — dotychczasowa kolejność po
+  dacie publikacji). Limit porcji kursów podniesiony do 201.
+- Waluty firmy (pełny słownik w pamięci) sortuje klient tą samą regułą (`SortLocally`).
+- Strony zniknęły: kontrahenci i kursy mają jedną listę (`ObservableCollection`), porcje po
+  100 wierszy (`TableChunk`); `ConfigurableTable.MoreRowsRequested` zgłasza zbliżenie do końca
+  (5 wierszy przed końcem), model dopisuje kolejną porcję bez utraty pozycji i zaznaczenia.
+  Zmiana filtra, kolumn albo sortowania wczytuje listę od początku. Status: „Wczytano N pozycji
+  — kolejne po przewinięciu”.
+- Sortowanie pamiętamy na czas pracy z firmą (zmiana firmy je czyści), nie w widoku tabeli.
+  `PageSize` w zapisanym widoku tabeli zostaje w API dla zgodności, program go nie używa;
+  zniknął wybór „Na stronie” i pole „Najnowsze najpierw” przy kursach (zastępuje je nagłówek).
+
+Testy: `TableViewTests` (reguły kliknięć, parsowanie, uprawnienia, tłumaczenie każdej kolumny na
+SQL z kluczem `Id` na końcu, puste na końcu, sortowanie w pamięci po polsku, model: sortowanie
+wysyłane do serwera, zachowane przy filtrze, czyszczone przy zmianie firmy, porcje),
+`ContractorDesktopTests` (doczytanie porcji z zachowaniem zaznaczenia, filtr od początku);
+SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane): `TableSortingSqlTests` (każda kolumna
+kontrahentów i kursów, polska kolacja, NULL na końcu, porcje = całość), `StandardIdentifierSqlTests`
+(400 dla PESEL bez prawa i nieznanej kolumny przez HTTP); natywne: `TableAppearanceUiTests`
+(kliknięcie nagłówka ▲/▼, przewinięcie do końca doczytuje drugą porcję) i pozostałe sześć klas.

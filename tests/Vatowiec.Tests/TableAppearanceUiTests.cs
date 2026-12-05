@@ -80,6 +80,27 @@ public sealed class TableAppearanceUiTests
                             await CheckTable(window, model, "CurrencyRates", "RateList", output, width);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }
+                        // ADR-057 krok 2: kliknięcie nagłówka sortuje (▲, potem ▼), przewinięcie do końca doczytuje.
+                        await model.NavigateContractors(); await Task.Delay(120);
+                        var contractorTable = TableUi.Table(window, "Contractors");
+                        var sorted = contractorTable.Columns![0].Id;
+                        await TableUi.ClickHeader(contractorTable, 0);
+                        await Until(() => model.ContractorSort.Length == 1 && !model.IsContractorLoading);
+                        Assert.Equal(new[] { new TableSort(sorted) }, api.LastSearch!.Sort);
+                        Assert.Contains(contractorTable.HeaderCells.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "▲");
+                        await TableUi.ClickHeader(contractorTable, 0);
+                        await Until(() => model.ContractorSort is [{ Descending: true }] && !model.IsContractorLoading);
+                        Assert.Contains(contractorTable.HeaderCells.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "▼");
+                        api.PendingSearch = Task.FromResult(Enumerable.Range(0, 101).Select(i =>
+                            new ContractorResponse(i + 1, WorkspaceTestApi.A, $"K{i:D3}", "Fikcyjny kontrahent " + i, "PL", RowVersion: "AAAAAAAAAAE=")).ToArray());
+                        await model.LoadContractors(); await Task.Delay(150);
+                        Assert.Equal(100, model.Contractors.Count); Assert.Equal(0, api.LastSearch.Offset);
+                        var contractorList = Find<ListBox>(window, "Contractors");
+                        var rowsScroll = contractorList.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.TemplatedParent == contractorList);
+                        rowsScroll.Offset = new Vector(0, rowsScroll.Extent.Height);
+                        await Until(() => model.Contractors.Count == 200 && !model.IsContractorLoading);
+                        Assert.Equal(100, api.LastSearch.Offset); Assert.Equal(new[] { new TableSort(sorted, true) }, api.LastSearch.Sort);
+                        SaveImage(window, Path.Combine(output, "contractors-sorted-scrolled.png"));
                         await model.OpenCurrencies(true); await Task.Delay(120);
                         var checks = window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is CurrencySelection).ToArray();
                         Assert.Equal(3, checks.Length);

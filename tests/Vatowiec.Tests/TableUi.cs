@@ -28,6 +28,16 @@ internal static class TableUi
         return table.OpenedHeaderMenu!;
     }
 
+    public static async Task ClickHeader(ConfigurableTable table, int column)
+    {
+        if (TopLevel.GetTopLevel(table) is Window window) { window.Activate(); await Task.Delay(80); }
+        var cell = (Control)table.HeaderCells.Children[column];
+        var point = cell.PointToScreen(new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2));
+        Assert.True(SetCursorPos(point.X, point.Y));
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); await Task.Delay(30); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(80);
+    }
+
     public static async Task OpenSettings(ConfigurableTable table, MainViewModel model)
     {
         var menu = await OpenHeaderMenu(table);
