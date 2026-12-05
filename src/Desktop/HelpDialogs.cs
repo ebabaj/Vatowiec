@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Vatowiec.Desktop.ViewModels;
 
@@ -41,11 +43,13 @@ internal static class HelpDialogs
         return window.ShowDialog(owner);
     }
 
-    public static Task Licenses(Window owner, LicenseEntry[] entries)
+    public static Task Licenses(Window owner, LicenseEntry[] entries) => LicensesWindow(entries).ShowDialog(owner);
+
+    internal static Window LicensesWindow(LicenseEntry[] entries)
     {
         var text = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
         text.SetValue(AutomationProperties.AutomationIdProperty, "LicenseText");
-        var list = new ListBox { ItemsSource = entries, Width = 260 };
+        var list = new ListBox { ItemsSource = entries, Width = 300, Classes = { "licenseList" }, ItemTemplate = new FuncDataTemplate<LicenseEntry>((entry, _) => LicenseItem(entry)) };
         list.SetValue(AutomationProperties.AutomationIdProperty, "Licenses");
         list.SelectionChanged += (_, _) => text.Text = (list.SelectedItem as LicenseEntry)?.Text ?? "";
         var close = new Button { Content = "Zamknij", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
@@ -56,8 +60,19 @@ internal static class HelpDialogs
         Grid.SetRow(body, 1); Grid.SetRow(close, 2);
         layout.Children.Add(intro); layout.Children.Add(body); layout.Children.Add(close);
         var window = new Window { Title = "Licencje", Width = 980, Height = 640, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = layout };
+        window.Styles.Add(new StyleInclude(new Uri("avares://Vatowiec.Desktop/")) { Source = new Uri("avares://Vatowiec.Desktop/LicenseStyles.axaml") });
         close.Click += (_, _) => window.Close();
         if (entries.Length > 0) list.SelectedIndex = 0;
-        return window.ShowDialog(owner);
+        return window;
+    }
+
+    // Ikona 20×20 po lewej stronie nazwy; nazwa ta sama co dotąd (LicenseEntry.Name).
+    private static Control LicenseItem(LicenseEntry? entry)
+    {
+        var icon = new PathIcon { Classes = { "licenseIcon" }, VerticalAlignment = VerticalAlignment.Center };
+        icon.Bind(PathIcon.DataProperty, icon.GetResourceObservable(LicenseIcons.ResourceKey(entry?.Name)));
+        var name = new TextBlock { Text = entry?.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(name, 1);
+        return new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 10, Children = { icon, name } };
     }
 }

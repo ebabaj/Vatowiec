@@ -67,6 +67,31 @@ public sealed partial class DesktopTests
     }
 
     [Fact]
+    public void LicenseIcons_EveryShippedEntryHasOwnIcon_UnknownGetsDocument()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vatowiec-licenses-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string[] libraries = ["Avalonia", "IbanNet", "libphonenumber-csharp", "MicroCom", "Tmds.DBus"];
+            Directory.CreateDirectory(Path.Combine(root, "licenses", "VATowiec"));
+            File.WriteAllText(Path.Combine(root, "licenses", "VATowiec", "LICENSE.txt"), "MIT");
+            File.WriteAllText(Path.Combine(root, "licenses", "THIRD-PARTY-NOTICES.md"), "#");
+            foreach (var library in libraries)
+            {
+                Directory.CreateDirectory(Path.Combine(root, "licenses", library));
+                File.WriteAllText(Path.Combine(root, "licenses", library, "LICENSE.txt"), library);
+            }
+
+            var keys = HelpInfo.Licenses(root).Select(x => Vatowiec.Desktop.LicenseIcons.ResourceKey(x.Name)).ToArray();
+            Assert.Equal(8, keys.Length);
+            Assert.DoesNotContain(Vatowiec.Desktop.LicenseIcons.Default, keys);
+            Assert.Equal(keys.Length, keys.Distinct().Count());
+            Assert.Equal(Vatowiec.Desktop.LicenseIcons.Default, Vatowiec.Desktop.LicenseIcons.ResourceKey("Nowa biblioteka"));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task About_WithoutServer_ShowsClientVersionAndUnavailableServer()
     {
         var lines = await HelpInfo.About(null, null, null);
