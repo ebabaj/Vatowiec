@@ -41,7 +41,7 @@ public static class ContractorEndpoints
 
     private static async Task<IResult> List(Guid companyId, HttpContext context, CompanyDatabaseResolver resolver,
         IWebHostEnvironment environment, string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50,
-        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null, TableFilter[]? filters = null)
+        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null, TableFilter[]? filters = null, bool includeOutside = false)
     {
         await using var db = await Resolve(companyId, context, resolver, environment);
         if (offset < 0 || offset > 1000000 || limit is < 1 or > 201 || q?.Length > 128 ||
@@ -49,11 +49,11 @@ public static class ContractorEndpoints
             return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
         if (visibleColumns != null)
         {
-            var (table, invalid, _) = TableRows(db, q, active, parentId, excludeId, visibleColumns, sort, filters);
+            var (table, invalid, _) = TableRows(db, q, active, parentId, excludeId, visibleColumns, sort, filters, includeOutside);
             if (invalid != null) return invalid;
             var ordered = sort is { Length: > 0 }
                 ? TableSorting.Apply(table, sort, ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
-                : table.OrderBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
+                : table.OrderBy(x => x.Contractor.Code == null).ThenBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
             var result = await ordered.Skip(offset).Take(limit).ToArrayAsync(context.RequestAborted);
             return Results.Ok(result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
             {
@@ -69,7 +69,7 @@ public static class ContractorEndpoints
         if (excludeId.HasValue) rows = rows.Where(x => x.Id != excludeId);
         var search = q?.Trim();
         var identifierSearch = StandardIdentifiers.Normalize(search) ?? search;
-        if (!string.IsNullOrEmpty(search)) rows = rows.Where(x => x.Code.Contains(search) || x.Name.Contains(search) ||
+        if (!string.IsNullOrEmpty(search)) rows = rows.Where(x => (x.Code != null && x.Code.Contains(search)) || x.Name.Contains(search) ||
             (x.TaxId != null && x.TaxId.Contains(search)) || (x.VatEuId != null && x.VatEuId.Contains(search)) ||
             (x.Regon != null && x.Regon.Contains(identifierSearch!)) || (x.Krs != null && x.Krs.Contains(identifierSearch!)) || (x.Bdo != null && x.Bdo.Contains(identifierSearch!)) ||
             (searchPesel && (db.Permissions & CompanyPermission.ManageContractorPesel) != 0 && x.Pesel != null && x.Pesel.Contains(identifierSearch!)));
@@ -86,7 +86,7 @@ public static class ContractorEndpoints
     // Wspólne wiersze tabeli kartoteki: kolumny, wyszukiwanie, status, sortowanie i autofiltr (ADR-057)
     // sprawdzone względem kolumn dostępnych dla praw użytkownika w tej firmie.
     private static (IQueryable<ContractorTableRow> Rows, IResult? Error, TableColumn[] Available) TableRows(AuthorizedCompanyDatabase db, string? q,
-        bool? active, int? parentId, int? excludeId, string[] visibleColumns, TableSort[]? sort, TableFilter[]? filters)
+        bool? active, int? parentId, int? excludeId, string[] visibleColumns, TableSort[]? sort, TableFilter[]? filters, bool includeOutside)
     {
         var columns = TableCatalog.Contractors.Available(Enum.GetValues<CompanyPermission>()
             .Where(p => p != CompanyPermission.None && (db.Permissions & p) == p).Select(p => p.ToString()));
@@ -101,6 +101,8 @@ public static class ContractorEndpoints
         if (!TableFilters.Valid(filters, columns))
             return (rows, Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny."), columns);
         rows = ContractorTableQuery.Search(rows, visibleColumns, q);
+        // ADR-058: kartoteka to kontrahenci z kodem; pozostali (np. z importu) — tylko na żądanie.
+        if (!includeOutside) rows = rows.Where(x => x.Contractor.Code != null);
         if (active.HasValue) rows = rows.Where(x => x.Contractor.IsActive == active.Value);
         if (parentId.HasValue) rows = rows.Where(x => x.Contractor.ParentId == parentId);
         if (excludeId.HasValue) rows = rows.Where(x => x.Contractor.Id != excludeId);
@@ -118,7 +120,7 @@ public static class ContractorEndpoints
         if (table?.VisibleColumns == null || value.Search?.Length > 128 || table.Query?.Length > 128)
             return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
         var (rows, invalid, columns) = TableRows(db, table.Query, table.Active, table.ParentId, table.ExcludeId, table.VisibleColumns, null,
-            table.Filters?.Where(f => f?.Column != value.Column).ToArray());
+            table.Filters?.Where(f => f?.Column != value.Column).ToArray(), table.IncludeOutside);
         if (invalid != null) return invalid;
         var column = columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column)) return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
@@ -131,7 +133,7 @@ public static class ContractorEndpoints
         try { await csrf.ValidateRequestAsync(http); }
         catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
-            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters);
+            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside);
     }
     private static bool CanPesel(AuthorizedCompanyDatabase db) => (db.Permissions & CompanyPermission.ManageContractorPesel) != 0;
     private static IResult PeselDenied() => Error(403, "pesel_permission_denied", "Brak uprawnienia do odczytu i edycji PESEL w tej firmie.");

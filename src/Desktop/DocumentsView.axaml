@@ -162,6 +162,13 @@
                         <StackPanel Classes="wide"><TextBlock Text="Kontrahent *"/><ComboBox ItemsSource="{Binding Choices.Contractors}" SelectedItem="{Binding Contractor, Mode=TwoWay}"/></StackPanel>
                         <StackPanel Classes="field" Width="130"><TextBlock Text="Udział %"/><TextBox Text="{Binding Share, Mode=TwoWay}"/></StackPanel>
                         <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                        <!-- ADR-058: nadanie kodu kontrahentowi strony — „Zapisz w kartotece”. -->
+                        <Button Content="Zapisz w kartotece…" Click="RegisterOpenClick" VerticalAlignment="Bottom" Margin="8,0,0,8"
+                                IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanSaveToRegister}" AutomationProperties.AutomationId="SaveContractorToRegister"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRegisterOpen}" VerticalAlignment="Bottom" Margin="8,0,0,8">
+                          <TextBox Text="{Binding RegisterCode, Mode=TwoWay}" Width="160" MaxLength="64" PlaceholderText="Kod w kartotece" AutomationProperties.AutomationId="ContractorRegisterCode"/>
+                          <Button Content="Zapisz" Click="RegisterSaveClick" AutomationProperties.AutomationId="SaveContractorRegisterCode"/>
+                        </StackPanel>
                       </WrapPanel></Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>

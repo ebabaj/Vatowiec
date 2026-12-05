@@ -167,7 +167,6 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Code")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -231,7 +230,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
 
                     b.HasIndex("ParentId");
 
@@ -239,7 +239,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("Contractors", "core", t =>
                         {
-                            t.HasCheckConstraint("CK_Contractors_Code", "LEN(LTRIM(RTRIM([Code]))) > 0");
+                            t.HasCheckConstraint("CK_Contractors_Code", "[Code] IS NULL OR LEN(LTRIM(RTRIM([Code]))) > 0");
 
                             t.HasCheckConstraint("CK_Contractors_CountryCode", "LEN([CountryCode]) = 2 AND [CountryCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z]%'");
 

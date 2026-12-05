@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
-            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters);
+            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors);
         ChangedAll();
         return documents.Load();
     }

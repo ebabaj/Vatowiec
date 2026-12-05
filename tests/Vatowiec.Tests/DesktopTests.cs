@@ -380,7 +380,7 @@ public sealed partial class DesktopTests
         public Exception? ProfileError { get; set; }
         public Task<CompanyProfileResponse> Profile(Guid id)
         { ProfileCalls.Add(id); if (ProfileError != null) throw ProfileError; return PendingProfile ?? Task.FromResult(new CompanyProfileResponse(WrongCompany ? B : id, $"Firma {id}", null, null)); }
-        public Task<ContractorResponse> Contractor(Guid companyId, int id) => Task.FromResult(new ContractorResponse(id, companyId, "DEMO", "Kontrahent", "PL", RowVersion: "AAAAAAAAAAE="));
+        public Task<ContractorResponse> Contractor(Guid companyId, int id) => Task.FromResult(ContractorRow?.Invoke(companyId, id) ?? new ContractorResponse(id, companyId, "DEMO", "Kontrahent", "PL", RowVersion: "AAAAAAAAAAE="));
         public Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew)
         {
             Writes.Add(value);

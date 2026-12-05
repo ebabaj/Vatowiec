@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
     public string DetailKind => tab switch { 1 => "addresses", 2 => "contacts", _ => "bank-accounts" };
     public string DetailTitle => tab switch { 1 => "Adresy", 2 => "Kontakty", _ => "Rachunki bankowe" };
     public bool HasSavedContractor => editor is { IsNew: false };
-    public string CurrentContractor => editor is null ? "" : $"{editor.Code} — {editor.Name} · {(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id)}";
+    public string CurrentContractor => editor is null ? "" : $"{(editor.Code is { Length: > 0 } code ? code + " — " : "")}{editor.Name} · {(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id)}";
     public DetailResponse[] DetailRows { get; private set; } = [];
     public DetailResponse? SelectedDetail { get; set; }
     public DetailEditor? DetailEditor => detailEditor;

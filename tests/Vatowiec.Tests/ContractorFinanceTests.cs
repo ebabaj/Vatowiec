@@ -123,7 +123,7 @@ public sealed partial class DesktopTests
         model.TradeTermsEditor!.Days = "20"; await model.SaveTradeTerms(); model.NewCreditLimit(); model.NewPaymentMethod();
         Assert.Empty(api.TermWrites); Assert.Null(model.CreditLimitEditor); Assert.Null(model.PaymentMethodEditor);
         using var other = await Open(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] });
-        other.NewContractor(); other.SelectedTab = 5; Assert.False(other.HasSavedContractor); Assert.Null(other.TradeTermsEditor); Assert.False(other.CanEditFinance);
+        other.NewContractorManually(); other.SelectedTab = 5; Assert.False(other.HasSavedContractor); Assert.Null(other.TradeTermsEditor); Assert.False(other.CanEditFinance);
     }
     private sealed partial class FakeApi
     {

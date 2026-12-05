@@ -105,6 +105,11 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   sortowanie i autofiltr po stronie serwera, doczytywanie).
   Krok 6b: użytkownicy instalacji (bez stron) i importy JPK na wspólnej tabeli — sortowanie
   i autofiltr w pamięci (listy wczytywane w całości).
+- **Kartoteka kontrahentów tylko z kodem, „Nowy” od NIP** ([ADR-058](docs/adr/ADR-058-kartoteka-kontrahentow-z-kodem.md)).
+  Kod (nazwa skrócona) jest opcjonalny i nadaje go użytkownik; w kartotece są tylko
+  kontrahenci z kodem, pozostali (np. z importu) — w bazie, przy dokumentach
+  („Pokaż także spoza kartoteki”). „Nowy”: NIP lub numer VAT UE → baza firmy, potem
+  GUS/VIES; bez NIP — ręcznie. „Zapisz w kartotece…” także przy stronie dokumentu.
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

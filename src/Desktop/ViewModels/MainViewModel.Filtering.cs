@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
         var result = tableId switch
         {
             "Contractors" => await api.ContractorColumnValues(companyId, new(new(SearchText.Trim(), Active: FilterActivity == 0 ? null : FilterActivity == 1,
-                VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others), columnId, search)),
+                VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others, IncludeOutside: ShowOutsideContractors), columnId, search)),
             "CurrencyRates" => await api.RateColumnValues(companyId, columnId, search, RateCurrencyFilter?.Code,
                 RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),

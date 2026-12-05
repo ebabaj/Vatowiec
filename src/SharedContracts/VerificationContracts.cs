@@ -5,7 +5,7 @@ public sealed record IdentifierCheck(string Field, string? Normalized, string St
 {
     public override string ToString() => $"{Field}: {Status} — {Message} [{RuleVersion}]";
 }
-public sealed record IdentifierDuplicate(string Field, int Id, string Code, string Name, string RowVersion);
+public sealed record IdentifierDuplicate(string Field, int Id, string? Code, string Name, string RowVersion);
 public sealed record IdentifierPreview(IdentifierCheck[] Checks, IdentifierDuplicate[] Duplicates, string WarningHash,
     bool NeedsWarning)
 {

@@ -19,7 +19,9 @@ public sealed class CompanyModelTests
         Assert.Throws<ArgumentException>(() => new CompanyProfile(Guid.NewGuid(), new string('X', 257)));
         Assert.Throws<ArgumentException>(() => new CompanyDatabaseRegistration(Guid.Empty, "sql", "db", "profile"));
         Assert.Throws<ArgumentException>(() => new CompanyDatabaseRegistration(Guid.NewGuid(), " ", "db", "profile"));
-        Assert.Throws<ArgumentException>(() => new Contractor("", "Test", "PL"));
+        // ADR-058: kod opcjonalny — pusty oznacza kontrahenta spoza kartoteki.
+        Assert.Null(new Contractor(" ", "Test", "PL").Code);
+        Assert.Throws<ArgumentException>(() => new Contractor(new string('K', 65), "Test", "PL"));
         Assert.Throws<ArgumentException>(() => new Contractor("A", "Test", "P1"));
         var contractor = new Contractor(" abc ", " Test ", "pl");
         Assert.Equal("ABC", contractor.Code);
@@ -127,8 +129,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(25, system.Database.GetMigrations().Count());
         Assert.EndsWith("_KsefServiceKeys", system.Database.GetMigrations().Last());
-        Assert.Equal(19, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_ContractorNameHistory", company.Database.GetMigrations().Last());
+        Assert.Equal(20, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_ContractorCodeOptional", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),

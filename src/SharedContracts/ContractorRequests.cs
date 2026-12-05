@@ -1,6 +1,6 @@
 namespace Vatowiec.SharedContracts;
 
-public sealed record ContractorWriteRequest(int Id, string Code, string Name,
+public sealed record ContractorWriteRequest(int Id, string? Code, string Name,
     string CountryCode, bool IsActive, string? RowVersion = null, Guid? OperationId = null, int? ParentId = null,
     string? TaxId = null, string? VatEuId = null, string? KsefIdWew = null, bool AcceptWarning = false, string? WarningHash = null,
     string? Regon = null, string? Krs = null, string? Bdo = null, string? Pesel = null)
@@ -10,7 +10,7 @@ public sealed record ContractorWriteRequest(int Id, string Code, string Name,
 
 public sealed record ContractorSearchRequest(string? Query = null, string? Country = null, bool? Active = null,
     int? ParentId = null, int? ExcludeId = null, int Offset = 0, int Limit = 50, string[]? VisibleColumns = null,
-    TableSort[]? Sort = null, TableFilter[]? Filters = null)
+    TableSort[]? Sort = null, TableFilter[]? Filters = null, bool IncludeOutside = false)
 {
     public override string ToString() => "ContractorSearchRequest (filtry chronione)";
 }
@@ -28,8 +28,9 @@ public static class ContractorValidation
         if (value.Id < 0) errors["Id"] = ["Nieprawidłowy identyfikator pozycji."];
         if (value.ParentId is <= 0 || (value.Id > 0 && value.ParentId == value.Id))
             errors["ParentId"] = ["Nieprawidłowy rekord nadrzędny."];
-        if (string.IsNullOrWhiteSpace(value.Code) || value.Code.Trim().Length > 64)
-            errors["Code"] = ["Kod jest wymagany i może mieć najwyżej 64 znaki."];
+        // ADR-058: kod opcjonalny — pusty oznacza kontrahenta spoza kartoteki.
+        if (value.Code?.Trim().Length > 64)
+            errors["Code"] = ["Kod może mieć najwyżej 64 znaki."];
         if (string.IsNullOrWhiteSpace(value.Name) || value.Name.Trim().Length > ContractorNameValidation.MaxLength)
             errors["Name"] = [$"Nazwa jest wymagana i może mieć najwyżej {ContractorNameValidation.MaxLength} znaków."];
         var country = value.CountryCode?.Trim().ToUpperInvariant();

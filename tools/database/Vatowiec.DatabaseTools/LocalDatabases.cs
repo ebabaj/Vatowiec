@@ -358,7 +358,7 @@ internal static class LocalDatabases
                 "ref.AccountingCategories", "core.Products", "core.ProductGroups", "audit.DocumentChanges",
                 "doc.VatRegisterImports", "doc.VatRegisterEntries", "doc.VatRegisterAmounts", "doc.VatRegisterMarkers", "doc.VatRegisterImportContractors",
                 "security.FakturaXlConfiguration", "doc.FakturaXlFetches", "doc.FakturaXlFetchDocuments", "doc.FakturaXlDocuments",
-                "security.KsefConfiguration", "ksef.Downloads", "ksef.Invoices", "core.ContractorNames"], "_ContractorNameHistory");
+                "security.KsefConfiguration", "ksef.Downloads", "ksef.Invoices", "core.ContractorNames"], "_ContractorCodeOptional");
             var profile = await company.CompanyProfiles.IgnoreQueryFilters().SingleAsync();
             if (profile.CompanyId != id)
                 throw new InvalidOperationException("Niezgodna tożsamość danych firmy.");

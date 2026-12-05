@@ -17,6 +17,9 @@ public sealed partial class MainViewModel
     public string FilterCountry { get; set; } = "";
     private int filterActivity = 1;
     public int FilterActivity { get => filterActivity; set { if (filterActivity == value || value is < 0 or > 2) return; filterActivity = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
+    // ADR-058: kartoteka to kontrahenci z kodem; na żądanie także pozostali z bazy (np. z importu dokumentów).
+    private bool showOutsideContractors;
+    public bool ShowOutsideContractors { get => showOutsideContractors; set { if (showOutsideContractors == value) return; showOutsideContractors = value; Changed(); if (CanBrowse && !busy) _ = LoadContractors(); } }
     private bool contractorReadOnly;
     public bool IsContractorReadOnly => IsEditing && contractorReadOnly;
     public bool CanModifyContractor => CanEditContractors && !contractorReadOnly;
@@ -44,12 +47,25 @@ public sealed partial class MainViewModel
     }
 
 
+    // ADR-058: „Nowy” zaczyna się od NIP (MainViewModel.NewContractor.cs); formularz ręczny — „Bez NIP”.
+    private bool CanStartNewContractor => !busy && CanEditContractors && !IsEditing && !(IsDataPortSettings || IsCurrencyScreen || IsGusSettings || IsUsersSettings || IsOwnPasswordChange || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsCompanyBackupsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen || IsDocumentArea);
     public void NewContractor()
     {
-        if (busy || !CanEditContractors || IsEditing || IsDataPortSettings || IsCurrencyScreen || IsGusSettings || IsUsersSettings || IsOwnPasswordChange || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsCompanyBackupsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen || IsDocumentArea) return;
+        if (!CanStartNewContractor) return;
         CancelContractorLoading();
+        newContractorStart = true; NewContractorNumber = ""; message = "";
+        ChangedAll();
+    }
+
+    public void NewContractorManually() { if (CanStartNewContractor) OpenNewContractorForm(null); }
+
+    private void OpenNewContractorForm(Action<ContractorEditor>? fill)
+    {
+        if (busy || !CanEditContractors || IsEditing) return;
+        newContractorStart = false;
         contractorReadOnly = false;
         editor = new ContractorEditor();
+        fill?.Invoke(editor);
         ObserveIdentifierEdits();
         conflictCurrent = null;
         message = "";
@@ -59,7 +75,8 @@ public sealed partial class MainViewModel
     public Task ShowContractor() => OpenContractor(true);
     public Task EditContractor() => OpenContractor(false);
     public Task StartContractorEdit() => CanStartContractorEdit ? OpenContractor(false) : Task.CompletedTask;
-    private Task OpenContractor(bool readOnly) => Run(async () =>
+    private Task OpenContractor(bool readOnly) => Run(() => OpenContractorCore(readOnly));
+    private async Task OpenContractorCore(bool readOnly)
     {
         if (!CanViewContractors || api is null || profile is null || selectedContractor is null)
             throw new ArgumentException("Zaznacz kontrahenta do otwarcia.");
@@ -72,7 +89,7 @@ public sealed partial class MainViewModel
         ObserveIdentifierEdits();
         conflictCurrent = null;
         await LoadFormContext();
-    });
+    }
 
     public Task SaveContractor() => SaveContractorWithWarning(false);
     public Task AcceptIdentifierWarning() => SaveContractorWithWarning(true);
@@ -105,7 +122,7 @@ public sealed partial class MainViewModel
             ResetDetails();
             ChangedAll();
             await LoadPage(0);
-            message = "Zapisano kontrahenta i historię zmiany.";
+            message = string.IsNullOrEmpty(saved.Code) ? "Zapisano kontrahenta bez kodu — jest w bazie, ale nie w kartotece. Nadaj kod, aby był w kartotece." : "Zapisano kontrahenta i historię zmiany.";
         }
         catch (ApiException ex) when (ex.Code == "contractor_conflict" && ex.Current is not null)
         {
@@ -196,7 +213,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     {
         Id = row.Id;
         ParentId = row.ParentId;
-        Code = row.Code;
+        Code = row.Code ?? "";
         Name = row.Name;
         TaxId = row.TaxId ?? "";
         VatEuId = row.VatEuId ?? "";

@@ -154,7 +154,7 @@ public sealed partial class DesktopTests
         await model.SaveCurrencySettings(); Assert.Single(api.CurrencyWrites); Assert.False(model.HasUnsavedChanges);
         model.ShowCurrencySettings(false); await model.LoadRates();
         Assert.Contains("VATowiec Operations", model.StoredRateDates);
-        model.NewContractor(); Assert.False(model.IsEditing);
+        model.NewContractorManually(); Assert.False(model.IsEditing);
         model.CloseCurrencies(); Assert.False(model.IsCurrencyScreen); Assert.Empty(model.CurrencyRows);
         Assert.DoesNotContain(typeof(MainViewModel).GetMethods(), x => x.Name.Contains("Import", StringComparison.Ordinal) && x.Name.Contains("Nbp", StringComparison.Ordinal));
     }

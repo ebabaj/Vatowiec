@@ -1,6 +1,6 @@
 # Kartoteka kontrahentów — tylko świadomie zapisani (grudzień 2026)
 
-Status: **SPISANE 2026-12-05**, czeka na wdrożenie. Rozpoczęto: 2026-12-05.
+Status: **WDROŻONE 2026-12-05** — [ADR-058](adr/ADR-058-kartoteka-kontrahentow-z-kodem.md). Rozpoczęto: 2026-12-05.
 Osobny etap wdrożenia i osobny commit — po wdrożeniu
 [poprawek interfejsu](ui-poprawki-2026-12.md) (punkty 1–4).
 

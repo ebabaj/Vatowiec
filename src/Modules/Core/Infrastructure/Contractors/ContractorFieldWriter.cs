@@ -142,7 +142,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
     // Nowa wartość po normalizacji tymi samymi regułami co formularz (identyfikatory przez IdentifierChecks).
     private static string? Normalized(ContractorWriteRequest request, IdentifierPreview checks, string field) => field switch
     {
-        "Code" => request.Code.Trim().ToUpperInvariant(),
+        "Code" => string.IsNullOrWhiteSpace(request.Code) ? null : request.Code.Trim().ToUpperInvariant(),
         "Name" => request.Name.Trim(),
         "CountryCode" => request.CountryCode.Trim().ToUpperInvariant(),
         "IsActive" => request.IsActive ? "true" : "false",
@@ -154,7 +154,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
     {
         switch (field)
         {
-            case "Code": row.Update(value!, row.Name, row.CountryCode, row.IsActive); break;
+            case "Code": row.Update(value, row.Name, row.CountryCode, row.IsActive); break;
             case "Name": row.Update(row.Code, value!, row.CountryCode, row.IsActive); break;
             case "CountryCode": row.Update(row.Code, row.Name, value!, row.IsActive); break;
             case "IsActive": row.Update(row.Code, row.Name, row.CountryCode, value == "true"); break;

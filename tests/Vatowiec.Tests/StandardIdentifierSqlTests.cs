@@ -146,7 +146,7 @@ public sealed class StandardIdentifierSqlTests
         var count = await db.Contractors.CountAsync(); failure.Next = true;
         using var failed = await editor.PostAsJsonAsync(route, invalid with { Regon = null, Code = "fixture-failed-" + Guid.NewGuid().ToString("N"), OperationId = Guid.NewGuid() });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode); Assert.Equal(count, await db.Contractors.CountAsync());
-        Assert.False(await db.Contractors.AnyAsync(x => x.Code.StartsWith("fixture-failed-")));
+        Assert.False(await db.Contractors.AnyAsync(x => x.Code!.StartsWith("fixture-failed-")));
         // Changing another field preserves the protected value; its history remains complete.
         var history = await db.ContractorChanges.Where(x => x.ContractorId == row.Id).ToArrayAsync();
         Assert.Equal(2, history.Length);

@@ -13,7 +13,8 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
         {
             table.UseSqlOutputClause(false); // Tabela ma trigger chroniący hierarchię.
             table.HasCheckConstraint("CK_Contractors_Parent", "[ParentId] IS NULL OR [ParentId] <> [Id]");
-            table.HasCheckConstraint("CK_Contractors_Code", "LEN(LTRIM(RTRIM([Code]))) > 0");
+            // ADR-058: kod opcjonalny (kartoteka = kontrahenci z kodem); wpisany nie może być pusty.
+            table.HasCheckConstraint("CK_Contractors_Code", "[Code] IS NULL OR LEN(LTRIM(RTRIM([Code]))) > 0");
             table.HasCheckConstraint("CK_Contractors_CountryCode",
                 "LEN([CountryCode]) = 2 AND [CountryCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z]%'");
             table.HasCheckConstraint("CK_Contractors_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
@@ -22,7 +23,7 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).UseIdentityColumn();
-        builder.Property(x => x.Code).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Code).HasMaxLength(64);
         // ADR-050: nazwa obowiązująca dziś, wyliczana z core.ContractorNames (bez drugiej kopii).
         // EF jej nie zapisuje ani nie odczytuje po zapisie; zmianę nazwy przenosi CompanyDbContext.
         var name = builder.Property(x => x.Name).HasMaxLength(ContractorName.MaxLength).IsRequired()
@@ -45,7 +46,7 @@ internal sealed class ContractorConfiguration : IEntityTypeConfiguration<Contrac
         builder.Property(x => x.EoriNumber).HasMaxLength(256);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
-        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => x.Code).IsUnique().HasFilter("[Code] IS NOT NULL");
         builder.HasIndex(x => new { x.IsActive, x.Code });
     }
 }

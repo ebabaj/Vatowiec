@@ -313,6 +313,15 @@ bieżąca wartość pola ≠ widziana, ostrzegają tylko problemy wywołane zmia
 edytowalnej komórki edytuje — szczegóły otwiera Enter/„Pokaż”; dokumenty/KSeF: `TablePeriod` RRRRMM
 z rodzajem daty zapamiętanym lokalnie dla API/loginu, bez wybranej daty — zawsze na górze, data
 operacji pusta → wystawienia, wpływ KSeF wg czasu polskiego; zapytania `DocumentTableQuery`/`KsefTableQuery`).
+**ADR-058 (wdrożony 2026-12-05, [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md)) —
+kartoteka kontrahentów:** w kartotece są tylko kontrahenci z niepustym kodem; kod (nazwa skrócona)
+jest opcjonalny, unikalny (filtrowany indeks) i nadaje go **wyłącznie użytkownik** — importy i
+dokumenty zakładają kontrahenta bez kodu (nie przywracaj generowania `PL`+NIP). Baza nadal zapisuje
+każdego kontrahenta z dokumentów. Lista tabeli kartoteki bez `IncludeOutside` pomija kontrahentów bez
+kodu; listy wyboru (strona dokumentu, jednostka nadrzędna) szukają we wszystkich. „Nowy” zaczyna od
+NIP/VAT UE: najpierw baza firmy (także spoza kartoteki), znaleziony — tylko porównanie z GUS/VIES;
+nieznany — zapis bez kodu i dane z rejestru do szkicu. Migracja `ContractorCodeOptional` wyczyściła
+kody kraj+NIP nadane przez import (bez wpisów audytu — świadomie).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

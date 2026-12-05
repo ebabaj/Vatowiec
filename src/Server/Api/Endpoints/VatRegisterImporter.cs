@@ -307,19 +307,16 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         }
     }
 
-    // Kontrahenci: kod z kraju i numeru, unikalny w firmie; historia zmian i kolejka GUS importu.
+    // Kontrahenci: bez kodu (ADR-058 — kod nadaje wyłącznie użytkownik, kontrahent z importu jest poza
+    // kartoteką, tylko w bazie przy dokumentach); historia zmian i kolejka GUS importu.
     internal static async Task CreateContractors(CompanyDbContext db, IEnumerable<PlannedContractor> contractors, int importId, bool enrich,
         Guid actor, Guid issuer, string actorName, string correlation, DateTimeOffset now, CancellationToken ct)
     {
-        var codes = (await db.Contractors.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var created = contractors.Where(x => x.ExistingId is null).ToList();
         foreach (var contractor in created)
         {
-            var body = new string((contractor.Key.VatEuId ?? contractor.Key.Country + contractor.Key.TaxId).Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant();
-            if (body.Length > 56) body = body[..56];
-            var code = body; for (var n = 2; !codes.Add(code); n++) code = $"{body}-{n}";
             var versions = contractor.NameVersions;
-            contractor.Created = new Contractor(code, versions.Count > 0 ? versions[0].Name : contractor.Name, contractor.Key.Country,
+            contractor.Created = new Contractor(null, versions.Count > 0 ? versions[0].Name : contractor.Name, contractor.Key.Country,
                 contractor.Key.TaxId, contractor.Key.VatEuId);
             db.Contractors.Add(contractor.Created);
         }

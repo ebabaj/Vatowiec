@@ -34,6 +34,11 @@ public partial class MainWindow : Window
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
+        // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
+        NewContractorStartPanel.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && e.NewValue is true) Avalonia.Threading.Dispatcher.UIThread.Post(() => NewContractorNumberInput.Focus());
+        };
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
@@ -289,7 +294,16 @@ public partial class MainWindow : Window
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
     private void LicensesClick(object? sender, RoutedEventArgs e) => Run(() => HelpDialogs.Licenses(this, ViewModels.HelpInfo.Licenses()));
-    private void NewContractorClick(object? sender, RoutedEventArgs e) { model.NewContractor(); ContractorCodeInput.Focus(); }
+    private void NewContractorClick(object? sender, RoutedEventArgs e) { model.NewContractor(); NewContractorNumberInput.Focus(); }
+    // ADR-058: start „Nowy” od NIP.
+    private void StartNewContractorClick(object? sender, RoutedEventArgs e) => Run(async () => { await model.StartNewContractor(); if (model.IsEditing) ContractorCodeInput.Focus(); });
+    private void NewContractorNumberKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; StartNewContractorClick(sender, e); }
+        else if (e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); }
+    }
+    private void NewContractorManuallyClick(object? sender, RoutedEventArgs e) { model.NewContractorManually(); ContractorCodeInput.Focus(); }
+    private void CancelNewContractorClick(object? sender, RoutedEventArgs e) => model.CancelNewContractor();
     private void EditContractorClick(object? sender, RoutedEventArgs e) => Run(async () => { await model.EditContractor(); ContractorCodeInput.Focus(); });
     private void ContractorDoubleTapped(object? sender, TappedEventArgs e) => Run(async () =>
     {
@@ -445,6 +459,7 @@ public partial class MainWindow : Window
         if (model.IsBusy) return;
         if (model.IsColumnSettingsOpen) { if (e.Key == Key.Escape) model.CloseColumnSettings(); e.Handled = true; return; }
         if (model.DiscardPrompt) { if (e.Key == Key.Escape) model.KeepEditing(); e.Handled = true; return; }
+        if (model.IsNewContractorStart && e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); return; }
         if (model.IsPasswordPolicyScreen)
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.ClosePasswordPolicy(); }
@@ -492,7 +507,7 @@ public partial class MainWindow : Window
         else if (model.CanBrowse && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)
         { e.Handled = true; SearchInput.Focus(); }
         else if (model.CanBrowse && model.CanEditContractors && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N)
-        { e.Handled = true; model.NewContractor(); ContractorCodeInput.Focus(); }
+        { e.Handled = true; model.NewContractor(); NewContractorNumberInput.Focus(); }
         else if (model.CanShowSelectedContractor && e.Key is Key.F2 or Key.Enter)
         { e.Handled = true; await model.ShowContractor(); }
     });

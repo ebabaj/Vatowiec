@@ -53,6 +53,15 @@ public sealed class WorkspaceUiTests
                         Assert.Equal(7, Find<Menu>(window, "ApplicationMenu").Items.Count);
                         Assert.Contains("fixture", Find<TextBlock>(window, "CurrentUser").Text);
                         Assert.Contains("Firma A", Find<TextBlock>(window, "CurrentCompany").Text);
+                        // ADR-058: „Nowy” zaczyna się od NIP — panel nad listą; Escape go zamyka.
+                        model.NewContractor(); await Until(() => model.IsNewContractorStart);
+                        Assert.True(Find<Border>(window, "NewContractorStart").IsEffectivelyVisible);
+                        await Until(() => Find<TextBox>(window, "NewContractorNumber").IsFocused);
+                        await Task.Delay(100);
+                        Directory.CreateDirectory(PersonalLocalPaths.VerificationDirectory);
+                        using (var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
+                        { bitmap.Render(window); bitmap.Save(Path.Combine(PersonalLocalPaths.VerificationDirectory, "new-contractor-start.png"), PngBitmapEncoderOptions.Default); }
+                        Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsNewContractorStart);
                         var list = Find<ListBox>(window, "Contractors"); Assert.Single(list.Items);
                         list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.F2); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         Assert.True(Find<TextBox>(window, "ContractorName").IsReadOnly);

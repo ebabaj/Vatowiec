@@ -19,7 +19,7 @@ public sealed partial class AuthenticationIntegrationTests
         await model.Login(password);
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
         await model.OpenCompany(); await model.NavigateContractors();
-        model.NewContractor();
+        model.NewContractorManually();
         model.Editor!.Code = "DESKTOP-V2";
         model.Editor.Name = "Fikcyjna kartoteka Avalonia";
         Assert.Equal(0, model.Editor.Id);

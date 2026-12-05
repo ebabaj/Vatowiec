@@ -50,7 +50,7 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal((await scope.ServiceProvider.GetRequiredService<SystemDbContext>().InstallationIdentities.SingleAsync()).Id, audit.ActorIssuerId);
         Assert.Equal("NEW", JsonDocument.Parse(audit.AfterJson).RootElement.GetProperty("Code").GetString());
         await using var other = Company(true, companyB);
-        Assert.False(await other.Contractors.AnyAsync(x => x.Code == value.Code.Trim().ToUpper()));
+        Assert.False(await other.Contractors.AnyAsync(x => x.Code == value.Code!.Trim().ToUpper()));
         Assert.Empty(await other.ContractorChanges.ToListAsync());
     }
 
@@ -120,12 +120,48 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Empty(await company.ContractorChanges.ToListAsync());
     }
 
+    // ADR-058: kod opcjonalny; kartoteka (tabela) to kontrahenci z kodem, pozostali — na żądanie i w listach wyboru.
+    [SqlServerFact]
+    public async Task ContractorWithoutCode_IsOutsideRegisterUntilUserGivesCode()
+    {
+        using var op = await Login("operator.test");
+        await Csrf(op);
+        var tag = "Fikcyjny spoza kartoteki " + Guid.NewGuid().ToString("N")[..8];
+        var created = new List<ContractorResponse>();
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var response = await op.PostAsJsonAsync(ContractorsPath(), NewContractor(" ") with { Name = tag });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            created.Add((await response.Content.ReadFromJsonAsync<ContractorResponse>())!);
+        }
+        Assert.All(created, x => Assert.Null(x.Code));
+        async Task<ContractorResponse[]> Search(bool outside, string[]? columns = null)
+        {
+            using var response = await op.PostAsJsonAsync(ContractorsPath() + "/search", new ContractorSearchRequest(tag, VisibleColumns: columns ?? ["Code", "Name"], IncludeOutside: outside));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<ContractorResponse[]>())!;
+        }
+        Assert.Empty(await Search(false));
+        Assert.Equal(2, (await Search(true)).Length);
+        using (var values = await op.PostAsJsonAsync(ContractorsPath() + "/column-values", new ContractorColumnValuesRequest(
+            new(tag, VisibleColumns: ["Code", "Name"], IncludeOutside: true), "Code")))
+            Assert.Equal(2, (await values.Content.ReadFromJsonAsync<TableColumnValuesResponse>())!.Values.Single(v => v.Value == null).Count);
+        // Listy wyboru (bez kolumn tabeli) szukają we wszystkich kontrahentach bazy.
+        using (var picker = await op.PostAsJsonAsync(ContractorsPath() + "/search", new ContractorSearchRequest(tag)))
+            Assert.Equal(2, (await picker.Content.ReadFromJsonAsync<ContractorResponse[]>())!.Length);
+        var row = (await Read(op, created[0].Id))!;
+        var code = "KOD-" + Guid.NewGuid().ToString("N")[..8];
+        using (var saved = await op.PutAsJsonAsync($"{ContractorsPath()}/{row.Id}", Edit(row, tag) with { Code = code }))
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(code.ToUpperInvariant(), Assert.Single(await Search(false)).Code);
+    }
+
     [SqlServerFact]
     public async Task ContractorValidation_DuplicateCodesAndVersionsGiveBusinessErrors()
     {
         using var op = await Login("operator.test");
         await Csrf(op);
-        foreach (var value in new[] { NewContractor(""), NewContractor() with { Name = " ", CountryCode = "P1", Code = new string('x', 65) } })
+        foreach (var value in new[] { NewContractor("") with { Name = " " }, NewContractor() with { Name = " ", CountryCode = "P1", Code = new string('x', 65) } })
         {
             using var response = await op.PostAsJsonAsync(ContractorsPath(), value);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -205,7 +241,7 @@ public sealed partial class AuthenticationIntegrationTests
             var value = NewContractor("ROLLBACK");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await op.PostAsJsonAsync(ContractorsPath(), value)).StatusCode);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await op.PutAsJsonAsync($"{ContractorsPath()}/{contractorId}", Edit(original, "Nie wolno zapisać"))).StatusCode);
-            Assert.False(await company.Contractors.AnyAsync(x => x.Code == value.Code.Trim().ToUpper()));
+            Assert.False(await company.Contractors.AnyAsync(x => x.Code == value.Code!.Trim().ToUpper()));
             var current = (await Read(op, contractorId))!;
             Assert.Equal(original.Name, current.Name);
             Assert.Equal(original.RowVersion, current.RowVersion);

@@ -224,6 +224,11 @@ public sealed class PartyRow(DocumentChoices choices) : EditorRow
     public Choice? Role { get => role; set => Set(ref role, value); }
     public Choice? Contractor { get => contractor; set => Set(ref contractor, value); }
     public string Share { get => share; set => Set(ref share, value); }
+    // ADR-058: nadanie kodu kontrahentowi strony („Zapisz w kartotece”).
+    private bool registerOpen; private string registerCode = "";
+    public bool IsRegisterOpen { get => registerOpen; set => Set(ref registerOpen, value); }
+    public string RegisterCode { get => registerCode; set => Set(ref registerCode, value); }
+    public void CloseRegister() { IsRegisterOpen = false; RegisterCode = ""; }
     public static PartyRow From(DocumentChoices c, DocumentPartyData x) => new(c)
     { Role = c.Find(c.PartyRoles, x.PartyRoleId), Contractor = c.Contractor(x.ContractorId), Share = DocumentText.Format(x.Share) };
     public DocumentPartyData Data(int row)

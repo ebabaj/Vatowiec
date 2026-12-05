@@ -145,7 +145,21 @@
             </StackPanel>
           </Border>
         </StackPanel>
-        <Grid Grid.Row="1" IsVisible="{Binding CanBrowse}" ColumnDefinitions="*,150,Auto" ColumnSpacing="10">
+        <StackPanel Grid.Row="1" Spacing="10">
+        <!-- ADR-058: „Nowy” zaczyna się od NIP albo numeru VAT UE (baza firmy, potem GUS/VIES). -->
+        <Border x:Name="NewContractorStartPanel" IsVisible="{Binding IsNewContractorStart}" BorderBrush="#1F6FEB" BorderThickness="1" CornerRadius="4" Padding="12" AutomationProperties.AutomationId="NewContractorStart">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Nowy kontrahent" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="Wpisz NIP albo numer VAT UE. Program poszuka kontrahenta w bazie firmy (także spoza kartoteki), a nieznanego pobierze z GUS (NIP) albo VIES (VAT UE). Do kartoteki trafia kontrahent z nadanym kodem."/>
+            <WrapPanel>
+              <TextBox x:Name="NewContractorNumberInput" Text="{Binding NewContractorNumber, Mode=TwoWay}" Width="260" MaxLength="40" PlaceholderText="NIP lub numer VAT UE" KeyDown="NewContractorNumberKeyDown" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorNumber"/>
+              <Button Content="Dalej" Click="StartNewContractorClick" Margin="0,0,8,0" AutomationProperties.AutomationId="StartNewContractor"/>
+              <Button Content="Bez NIP — wpisz ręcznie" Click="NewContractorManuallyClick" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorManually"/>
+              <Button Content="Anuluj" Click="CancelNewContractorClick" AutomationProperties.AutomationId="CancelNewContractor"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Grid IsVisible="{Binding CanBrowse}" ColumnDefinitions="*,150,Auto,Auto" ColumnSpacing="10">
           <StackPanel Spacing="4">
             <TextBlock Text="Szukaj w widocznych kolumnach (Ctrl+F)" />
             <TextBox x:Name="SearchInput" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" AutomationProperties.AutomationId="ContractorSearch" />
@@ -156,8 +170,11 @@
               <ComboBoxItem Content="Wszyscy" /><ComboBoxItem Content="Aktywni" /><ComboBoxItem Content="Nieaktywni" />
             </ComboBox>
           </StackPanel>
-          <Button Grid.Column="2" Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Bottom" AutomationProperties.AutomationId="SearchContractors" />
+          <CheckBox Grid.Column="2" Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Bottom"
+                    ToolTip.Tip="Kontrahenci bez kodu — zapisani w bazie przy dokumentach (np. z importu), ale nie w kartotece." AutomationProperties.AutomationId="ShowOutsideContractors" />
+          <Button Grid.Column="3" Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Bottom" AutomationProperties.AutomationId="SearchContractors" />
         </Grid>
+        </StackPanel>
         <TextBlock Grid.Row="2" Text="Brak uprawnień do kartoteki kontrahentów."
                    IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
         <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding CanViewContractors}">
@@ -554,7 +571,7 @@
         <ScrollViewer Grid.Row="1" IsVisible="{Binding IsMainTab}" HorizontalScrollBarVisibility="Disabled">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="24" Margin="0,0,16,8">
             <StackPanel Spacing="10" IsEnabled="{Binding !HasConflict}">
-<StackPanel Spacing="4"><TextBlock Text="Kod *"/><TextBox Text="{Binding Editor.Code, Mode=TwoWay}" MaxLength="64" IsReadOnly="{Binding !CanModifyContractor}" x:Name="ContractorCodeInput" AutomationProperties.AutomationId="ContractorCode"/><TextBlock Text="{Binding Editor.CodeError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
+<StackPanel Spacing="4"><TextBlock Text="Kod — nazwa skrócona (pusty: poza kartoteką)"/><TextBox Text="{Binding Editor.Code, Mode=TwoWay}" MaxLength="64" IsReadOnly="{Binding !CanModifyContractor}" x:Name="ContractorCodeInput" AutomationProperties.AutomationId="ContractorCode"/><TextBlock Text="{Binding Editor.CodeError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
 <StackPanel Spacing="4"><TextBlock Text="Pełna nazwa * (dziś obowiązująca; zmianę od daty wpisz w zakładce Historia nazwy)"/><TextBox Text="{Binding Editor.Name, Mode=TwoWay}" MaxLength="512" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorName"/><TextBlock Text="{Binding Editor.NameError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
 <StackPanel Spacing="4"><TextBlock Text="Kraj *"/><TextBox Text="{Binding Editor.CountryCode, Mode=TwoWay}" MaxLength="2" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorCountryCode"/><TextBlock Text="{Binding Editor.CountryError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
 <StackPanel Spacing="4"><TextBlock Text="TaxId — krajowy identyfikator podatkowy (opcjonalny)"/><TextBox Text="{Binding Editor.TaxId, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorTaxId"/><TextBlock Text="{Binding Editor.TaxIdError}" Foreground="#B42318"/><TextBlock Text="{Binding TaxIdAssessment}" TextWrapping="Wrap"/></StackPanel>

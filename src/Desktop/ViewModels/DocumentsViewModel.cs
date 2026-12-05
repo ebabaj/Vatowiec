@@ -12,7 +12,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // miesiąc według wybranej daty, sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
     Func<Func<Task>, Task> run, Action<string> report, string? dateKind = null, Action<string>? dateKindChosen = null,
-    Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
+    Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, bool canEditContractors = false) : INotifyPropertyChanged
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentChoices? choices;
@@ -93,15 +93,34 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (choices is null || !CanSearchContractors) return;
         var found = await api.SearchContractors(companyId, new ContractorSearchRequest(DocumentText.Text(text), Limit: 200), CancellationToken.None);
         foreach (var c in found.OrderBy(x => x.Id != 0).ThenBy(x => x.Name))
-            if (choices.Contractors.All(x => x.Id != c.Id)) choices.Contractors.Add(new Choice(c.Id, c.Id == 0 ? $"{c.Name} (Twoja firma)" : $"{c.Name} · {c.Code}"));
+            if (choices.Contractors.All(x => x.Id != c.Id)) choices.Contractors.Add(new Choice(c.Id, c.Id == 0 ? $"{c.Name} (Twoja firma)" : c.Code is { } code ? $"{c.Name} · {code}" : c.Name));
             else
             {
                 var i = choices.Contractors.ToList().FindIndex(x => x.Id == c.Id);
-                var label = c.Id == 0 ? $"{c.Name} (Twoja firma)" : $"{c.Name} · {c.Code}";
+                var label = c.Id == 0 ? $"{c.Name} (Twoja firma)" : c.Code is { } code ? $"{c.Name} · {code}" : c.Name;
                 if (choices.Contractors[i].Label != label) choices.Contractors[i] = new Choice(c.Id, label);
             }
         editor?.ContractorsChanged();
     }
+
+    // ADR-058: „Zapisz w kartotece” przy stronie dokumentu — nadanie kodu kontrahentowi spoza kartoteki
+    // (zapis jednego pola, z kontrolą wersji i historią zmian, jak edycja w komórce kartoteki).
+    public bool CanSaveToRegister => canEditContractors;
+    public Task SaveToRegister(PartyRow row) => run(async () =>
+    {
+        if (!canEditContractors) { report("Zapis w kartotece wymaga prawa edycji kontrahentów."); return; }
+        if (row.Contractor?.Id is not { } id || id == 0) { report("Wybierz kontrahenta strony (nie Twoją firmę)."); return; }
+        var code = row.RegisterCode.Trim();
+        if (code.Length == 0) { report("Wpisz kod — nazwę skróconą, pod którą kontrahent będzie w kartotece."); return; }
+        var current = await api.Contractor(companyId, id);
+        if (current.CompanyId != companyId || current.Id != id) throw new ApiException(502, "Odpowiedź dotyczy innej firmy lub kontrahenta.");
+        if (current.Code is { } existing) { row.CloseRegister(); report($"Kontrahent jest już w kartotece z kodem {existing}."); return; }
+        var saved = (await api.WriteContractorField(companyId, id, new("Code", code, null, current.RowVersion))).Contractor;
+        row.CloseRegister();
+        if (choices?.Contractors.ToList().FindIndex(x => x.Id == id) is { } i and >= 0) choices.Contractors[i] = new Choice(id, $"{saved.Name} · {saved.Code}");
+        editor?.ContractorsChanged();
+        report($"Zapisano kontrahenta w kartotece z kodem {saved.Code}.");
+    });
 
     public Task SearchContractors() => run(async () =>
     {

@@ -149,7 +149,7 @@ public sealed class TableViewTests
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
         Assert.True(model.IsContractorReadOnly); Assert.False(model.CanStartContractorEdit);
         await model.StartContractorEdit(); await model.SaveContractor(); Assert.Equal(0, api.Writes);
-        model.CancelEditor(); model.NewContractor(); Assert.False(model.IsEditing);
+        model.CancelEditor(); model.NewContractorManually(); Assert.False(model.IsEditing);
     }
 
     [Fact]
@@ -238,7 +238,8 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     }
     public Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct)
     { SearchCalls++; LastSearch = value; if (SearchError != null) throw SearchError; return PendingSearch ?? Contractors(companyId); } // Deliberately ignores cancellation: generation guards must still work.
-    public Task<ContractorResponse> Contractor(Guid id, int contractor) => Task.FromResult(new ContractorResponse(contractor, id, "FIXTURE", "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE="));
+    public string? ContractorCode = "FIXTURE";
+    public Task<ContractorResponse> Contractor(Guid id, int contractor) => Task.FromResult(new ContractorResponse(contractor, id, ContractorCode, "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE="));
     public Task<ContractorResponse> SaveContractor(Guid id, ContractorWriteRequest value, bool create) { Writes++; throw new InvalidOperationException("Unexpected write"); }
     public Task<TableViewResponse> TableView(Guid id, string table) => Task.FromResult(views.GetValueOrDefault(table) ?? TableCatalog.Factory(table, []));
     public async Task<TableViewResponse> SaveTableView(Guid id, string table, TableViewRequest value, bool global)

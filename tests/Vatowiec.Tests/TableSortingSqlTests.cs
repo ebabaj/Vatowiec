@@ -23,7 +23,7 @@ public sealed class TableSortingSqlTests
         var rows = new[] { ("Żaba", "PL"), ("Ąbecadło", "PL"), ("Zebra", "DE"), ("Ala", "CZ") }
             .Select((x, i) => new Contractor($"{prefix}{i}", x.Item1, x.Item2, taxId: i == 1 ? null : "52" + i)).ToArray();
         db.Contractors.AddRange(rows); await db.SaveChangesAsync();
-        IQueryable<ContractorTableRow> Mine() => ContractorTableQuery.Rows(db).Where(x => x.Contractor.Code.StartsWith(prefix));
+        IQueryable<ContractorTableRow> Mine() => ContractorTableQuery.Rows(db).Where(x => x.Contractor.Code!.StartsWith(prefix));
 
         foreach (var column in TableCatalog.Contractors.Columns)
             foreach (var descending in new[] { false, true })
@@ -52,9 +52,9 @@ public sealed class TableSortingSqlTests
         var rows = new[] { ("Ala", "PL", "111"), ("Ola", "PL", null), ("Ela", "DE", "222"), ("Ula", "PL", "") }
             .Select((x, i) => new Contractor($"{prefix}{i}", x.Item1, x.Item2, taxId: x.Item3)).ToArray();
         db.Contractors.AddRange(rows); await db.SaveChangesAsync();
-        IQueryable<ContractorTableRow> Mine() => ContractorTableQuery.Rows(db).Where(x => x.Contractor.Code.StartsWith(prefix));
+        IQueryable<ContractorTableRow> Mine() => ContractorTableQuery.Rows(db).Where(x => x.Contractor.Code!.StartsWith(prefix));
         async Task<string[]> Codes(params TableFilter[] filters) =>
-            await TableFiltering.Apply(Mine(), filters, ContractorTableQuery.SortKey).OrderBy(x => x.Contractor.Code).Select(x => x.Contractor.Code).ToArrayAsync();
+            await TableFiltering.Apply(Mine(), filters, ContractorTableQuery.SortKey).OrderBy(x => x.Contractor.Code).Select(x => x.Contractor.Code!).ToArrayAsync();
 
         Assert.Equal(new[] { prefix + "0", prefix + "1", prefix + "3" }, await Codes(new TableFilter("CountryCode", ["PL"])));
         Assert.Equal(new[] { prefix + "1", prefix + "3" }, await Codes(new TableFilter("TaxId", Empty: true))); // NULL i pusty tekst

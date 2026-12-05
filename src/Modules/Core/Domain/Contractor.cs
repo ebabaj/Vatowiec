@@ -9,10 +9,12 @@ public sealed class Contractor : ITrackedEntity
 
     private Contractor() { }
 
-    public Contractor(string code, string name, string countryCode, string? taxId = null,
+    // Kod (nazwa skrócona) jest opcjonalny: nadaje go wyłącznie użytkownik, a kontrahent z kodem jest
+    // w kartotece (ADR-058). Bez kodu — tylko w bazie, przy dokumentach.
+    public Contractor(string? code, string name, string countryCode, string? taxId = null,
         string? vatEuId = null, string? ksefIdWew = null, int? parentId = null)
     {
-        Code = EntityText.Required(code, 64, nameof(code)).ToUpperInvariant();
+        Code = EntityText.Optional(code, 64, nameof(code))?.ToUpperInvariant();
         Rename(name);
         // ADR-050: pierwsza nazwa nowego kontrahenta obowiązuje „od zawsze”.
         names.Add(new ContractorName(ContractorName.Always, Name));
@@ -30,7 +32,7 @@ public sealed class Contractor : ITrackedEntity
 
     public int Id { get; private set; }
     public int? ParentId { get; private set; }
-    public string Code { get; private set; } = null!;
+    public string? Code { get; private set; }
     public string CountryCode { get; private set; } = null!;
     public string? TaxId { get; private set; }
     public string? VatEuId { get; private set; }
@@ -85,7 +87,7 @@ public sealed class Contractor : ITrackedEntity
 
     public void SetEoriNumber(string? eoriNumber) => EoriNumber = EntityText.Optional(eoriNumber, 256, nameof(eoriNumber));
 
-    public void Update(string code, string name, string countryCode, bool isActive)
+    public void Update(string? code, string name, string countryCode, bool isActive)
     {
         // Waliduj całość przed zmianą stanu encji.
         var valid = new Contractor(code, name, countryCode);

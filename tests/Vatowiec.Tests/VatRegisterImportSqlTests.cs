@@ -129,7 +129,8 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(contractorsBefore + 4, await db.Contractors.CountAsync());
         var buyer = await db.Contractors.SingleAsync(x => x.TaxId == JpkVatTests.PlBuyerNip && x.CountryCode == "PL");
         // Nabywca: nazwa z kartoteki wskazała siedzibę (jednostka lokalna ma tę samą nazwę).
-        Assert.Equal(("FIKCYJNY NABYWCA", "123456785", "PL" + JpkVatTests.PlBuyerNip), (buyer.Name, buyer.Regon, buyer.Code));
+        // ADR-058: import nie nadaje kodu — kontrahent jest w bazie, poza kartoteką.
+        Assert.Equal(("FIKCYJNY NABYWCA", "123456785", (string?)null), (buyer.Name, buyer.Regon, buyer.Code));
         var address = await db.ContractorAddresses.SingleAsync(x => x.ContractorId == buyer.Id);
         Assert.Equal((1, "ul. Fikcyjna", "Miasto testowe", true), (address.AddressTypeId, address.Street, address.City, address.IsDefault));
         Assert.True(await db.ExternalVerifications.AnyAsync(x => x.ContractorId == buyer.Id && x.Source == "GUS"));

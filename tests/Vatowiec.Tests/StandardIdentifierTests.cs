@@ -92,7 +92,7 @@ public sealed partial class DesktopTests
         using var ordinary = await Open(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] });
         Assert.False(ordinary.CanManagePesel);
         using var model = await Open(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "ManageContractorPesel"] });
-        Assert.True(model.CanManagePesel); model.NewContractor();
+        Assert.True(model.CanManagePesel); model.NewContractorManually();
         model.Editor!.Regon = "000000023"; model.Editor.Krs = "0000000023"; model.Editor.Bdo = "000000023"; model.Editor.Pesel = "00000000017";
         Assert.True(model.Editor.IsDirty);
         var value = model.Editor.Request(); Assert.Equal("000000023", value.Regon); Assert.Equal("00000000017", value.Pesel);

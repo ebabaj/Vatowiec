@@ -13,7 +13,7 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"], SaveError = new HttpRequestException() };
         using var model = await Open(api);
-        model.NewContractor();
+        model.NewContractorManually();
         model.Editor!.Code = "RETRY";
         model.Editor.Name = "Fikcyjna pozycja";
         var id = model.Editor.OperationId;
@@ -32,11 +32,11 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] };
         using var model = await Open(api);
-        model.NewContractor();
+        model.NewContractorManually();
         Assert.True(model.IsEditing);
         await model.SaveContractor();
         Assert.Empty(api.Writes);
-        Assert.Contains("Kod", model.Message);
+        Assert.Contains("Nazwa", model.Message); Assert.DoesNotContain("Kod", model.Message);
         model.Editor!.Code = "FICTIONAL";
         model.Editor.Name = "Fikcyjny kontrahent";
         Assert.Empty(model.Editor.TaxId);
@@ -52,7 +52,7 @@ public sealed partial class DesktopTests
     {
         using var model = await Open(new FakeApi());
         Assert.False(model.CanEditContractors);
-        model.NewContractor();
+        model.NewContractorManually();
         Assert.False(model.IsEditing);
         await model.SaveContractor();
         Assert.False(model.IsEditing);
@@ -110,7 +110,7 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] };
         using var model = await Open(api);
-        model.NewContractor();
+        model.NewContractorManually();
         model.Editor!.Code = "TEST";
         model.Editor.Name = "Fikcyjna nazwa";
         api.SaveError = new ApiException(status, "Odmowa");

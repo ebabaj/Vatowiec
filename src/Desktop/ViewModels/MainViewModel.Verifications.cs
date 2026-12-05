@@ -138,7 +138,8 @@ public sealed partial class MainViewModel
         if (profile is null || editor is null || row.CompanyId != profile.CompanyId || row.ContractorId != editor.Id)
             throw new ApiException(502, "Odpowiedź historii dotyczy innej firmy lub kontrahenta.");
     }
-    public Task VerifyRegistry(string operation) => Run(async () =>
+    public Task VerifyRegistry(string operation) => Run(() => VerifyRegistryCore(operation));
+    private async Task VerifyRegistryCore(string operation)
     {
         if (!CanVerify || api is null || profile is null || editor is null) return;
         if (editor.IsDirty || detailEditor?.IsDirty == true) throw new ArgumentException("Najpierw zapisz lub porzuć zmiany. Rejestr sprawdza zapisaną wersję, nie szkic.");
@@ -158,10 +159,14 @@ public sealed partial class MainViewModel
         UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
         ChangedAll();
         message = $"{result.Environment}: {result.Message}";
-    });
+    }
     public void ApplyGusSelection()
     {
-        if (busy || !CanImportGus || editor is null || GusSource is not { } data) return;
+        if (!busy) ApplyGusSelectionCore();
+    }
+    private void ApplyGusSelectionCore()
+    {
+        if (!CanImportGus || editor is null || GusSource is not { } data) return;
         if (UseGusName && data.Name is not null) editor.SetImportedName(data.Name);
         if (UseGusStreet || UseGusBuilding || UseGusApartment || UseGusPostalCode || UseGusCity || UseGusCountry)
         {
