@@ -38,6 +38,25 @@ internal static class TableUi
         await Task.Delay(80);
     }
 
+    public static async Task DoubleClick(Control control)
+    {
+        if (TopLevel.GetTopLevel(control) is Window window) { window.Activate(); await Task.Delay(80); }
+        var point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));
+        Assert.True(SetCursorPos(point.X, point.Y));
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(40);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(120);
+    }
+
+    // Natywne naciśnięcie klawisza (np. Enter, Esc) — sprawdza, że lista nie przejmuje klawiszy edytora.
+    public static async Task Press(byte virtualKey)
+    {
+        keybd_event(virtualKey, 0, 0, UIntPtr.Zero); keybd_event(virtualKey, 0, 2, UIntPtr.Zero);
+        await Task.Delay(120);
+    }
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr info);
+
     public static async Task OpenSettings(ConfigurableTable table, MainViewModel model)
     {
         var menu = await OpenHeaderMenu(table);

@@ -304,10 +304,13 @@ ucięciu, suwak powiększenia zapamiętany lokalnie. Docelowo: sortowanie i auto
 serwera, doczytywanie przy przewijaniu zamiast stron, dokumenty/KSeF w podziale na miesiące,
 edycja w komórce z zapisem po każdej komórce i konfliktem na poziomie pola; z `AcceptWarnings`
 ostrzeżenie nie blokuje zapisu (znacznik w komórce, wpis w audycie). Bez odświeżania w tle,
-wklejania wierszy poza koniec i lokalnych kopii szkiców. Kroki 1–3 wdrożone 2026-12-05 (sortowanie:
+wklejania wierszy poza koniec i lokalnych kopii szkiców. Kroki 1–4 wdrożone 2026-12-05 (sortowanie:
 `TableSorting.Apply` z mapą kolumn tabeli, puste na końcu, `Id` na końcu; porcje `TableChunk`=100;
 autofiltr: `TableFiltering.Apply`/`Values` z tej samej mapy kolumn, wartości filtrów wyłącznie jako
-parametry SQL, lista wartości liczona bez filtra własnej kolumny; filtr PESEL tylko z prawem).
+parametry SQL, lista wartości liczona bez filtra własnej kolumny; filtr PESEL tylko z prawem;
+edycja komórki: `PATCH …/contractors/{id}/fields` przez `ContractorFieldWriter`, konflikt tylko gdy
+bieżąca wartość pola ≠ widziana, ostrzegają tylko problemy wywołane zmianą, podwójne kliknięcie
+edytowalnej komórki edytuje — szczegóły otwiera Enter/„Pokaż”).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

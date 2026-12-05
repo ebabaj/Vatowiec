@@ -226,6 +226,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<CompanyProfileResponse> Profile(Guid id) => Task.FromResult(new CompanyProfileResponse(id, id == A ? "Firma A" : "Firma B", null, null));
     public Task<ContractorResponse[]> Contractors(Guid id, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) =>
         Task.FromResult<ContractorResponse[]>([new(1, id, "FIXTURE", "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE=")]);
+    public List<ContractorFieldWriteRequest> FieldWrites = [];
+    public Func<ContractorFieldWriteRequest, ContractorFieldWriteResponse>? FieldWrite;
+    public Task<ContractorFieldWriteResponse> WriteContractorField(Guid companyId, int contractorId, ContractorFieldWriteRequest value)
+    { FieldWrites.Add(value); return Task.FromResult(FieldWrite!(value)); }
     public ContractorColumnValuesRequest? LastValues;
     public Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value)
     {

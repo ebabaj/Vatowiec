@@ -14,6 +14,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct) =>
         Contractors(companyId, value.Query, value.Country, value.Active, value.Offset, value.Limit).WaitAsync(ct);
     Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value) => throw new NotSupportedException();
+    Task<ContractorFieldWriteResponse> WriteContractorField(Guid companyId, int contractorId, ContractorFieldWriteRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> RateColumnValues(Guid companyId, string column, string? search, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters) => throw new NotSupportedException();
     Task<SessionResponse> Login(string userName, string password);
     Task<UserSummary[]> Users(string search, int offset, bool includeArchived = false) => throw new NotSupportedException();
@@ -149,6 +150,7 @@ public sealed class ApiException(int statusCode, string message) : Exception(mes
     public string? WarningHash { get; init; }
     public BankAccountValidationResponse? BankValidation { get; init; }
     public FinanceConflictResponse? FinanceCurrent { get; init; }
+    public ContractorFieldConflictResponse? FieldConflict { get; init; }
     public Dictionary<string, string[]>? Errors { get; init; }
 }
 
@@ -223,6 +225,14 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<TableViewResponse> TableView(Guid companyId, string tableId) => Get<TableViewResponse>($"api/v1/companies/{companyId}/table-views/{Uri.EscapeDataString(tableId)}");
     public Task<TableViewResponse> SaveTableView(Guid companyId, string tableId, TableViewRequest value, bool installation) =>
         Write<TableViewResponse>($"api/v1/companies/{companyId}/table-views/{Uri.EscapeDataString(tableId)}/" + (installation ? "installation" : "mine"), value, true);
+    // ADR-057 krok 4: zapis jednej komórki (PATCH, CSRF).
+    public async Task<ContractorFieldWriteResponse> WriteContractorField(Guid companyId, int contractorId, ContractorFieldWriteRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"api/v1/companies/{companyId}/contractors/{contractorId}/fields") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<ContractorFieldWriteResponse>(request);
+    }
     public async Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
@@ -533,6 +543,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         var message = response.StatusCode switch
         {
             _ when companyOperations && error?.Message is { Length: > 0 } => error.Message,
+            _ when error?.Code is "contractor_field_conflict" or "field_warning_denied" => error.Message ?? "Nie zapisano wartości komórki.",
             HttpStatusCode.Forbidden when companyOperations => "Tworzenie firm wymaga aktualnej roli administratora instalacji.",
             HttpStatusCode.NotFound when companyOperations => "API nie udostępnia tworzenia firm. Uruchom aktualną wersję API.",
             _ when error?.Code?.StartsWith("table_", StringComparison.Ordinal) == true => error.Message ?? "Nie potwierdzono ustawień tabeli. Odśwież widok.",
@@ -599,7 +610,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
                 ? string.Join(Environment.NewLine, error.Errors.SelectMany(x => x.Value.Select(v => DocumentFieldLabel(x.Key) + ": " + v)))
                 : string.Join(Environment.NewLine, error.Errors.Values.SelectMany(x => x));
         throw new ApiException((int)response.StatusCode, message)
-        { Code = error?.Code, Current = error?.Current, DetailCurrent = error?.DetailCurrent, WarningHash = error?.WarningHash, BankValidation = error?.BankValidation, Errors = error?.Errors, FinanceCurrent = error?.FinanceCurrent };
+        { Code = error?.Code, Current = error?.Current, DetailCurrent = error?.DetailCurrent, WarningHash = error?.WarningHash, BankValidation = error?.BankValidation, Errors = error?.Errors, FinanceCurrent = error?.FinanceCurrent, FieldConflict = error?.FieldConflict };
     }
 
     // „Lines[2].Quantity” → „Pozycje, wiersz 3: Quantity” — wskazanie wiersza bez zmiany kontraktu API.
@@ -625,7 +636,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     }
 
     private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, ContractorResponse? Current,
-        DetailResponse? DetailCurrent, string? WarningHash, string? Message, BankAccountValidationResponse? BankValidation, FinanceConflictResponse? FinanceCurrent);
+        DetailResponse? DetailCurrent, string? WarningHash, string? Message, BankAccountValidationResponse? BankValidation, FinanceConflictResponse? FinanceCurrent,
+        ContractorFieldConflictResponse? FieldConflict = null);
 
     public void Dispose() => http.Dispose();
 }

@@ -20,6 +20,7 @@ internal static class ApiPipeline
         services.AddSingleton<IIdentifierChecksum, CroatianVatChecksum>();
         services.AddScoped<TaxIdentifierValidator>();
         services.AddScoped<IdentifierChecks>();
+        services.AddScoped<ContractorFieldWriter>();
         services.AddScoped<CompanyOperationRequests>();
         services.AddScoped<CompanyBackupService>();
         services.AddScoped<Core.Infrastructure.ServerTls.ServerTlsService>();

@@ -121,6 +121,45 @@ public sealed class TableAppearanceUiTests
                         clearAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); tableMenu.Close();
                         await Until(() => !model.IsContractorLoading && model.ContractorFilters.Length == 0);
                         Assert.Null(api.LastSearch.Filters);
+                        // ADR-057 krok 4: podwójne kliknięcie komórki otwiera edytor, Enter zapisuje pole w tle,
+                        // zapis mimo ostrzeżenia zostawia trójkącik; Esc anuluje bez zapisu.
+                        api.PendingSearch = Task.FromResult(new[] { new ContractorResponse(5, WorkspaceTestApi.A, "K005", "Nazwa", "PL", RowVersion: "AAAAAAAAAAE=") });
+                        await model.LoadContractors(); await Task.Delay(150);
+                        var nameIndex = Array.FindIndex(model.ContractorColumns, c => c.Id == "Code"); Assert.True(nameIndex >= 0);
+                        TableCells RowCells() => ((ListBoxItem)Find<ListBox>(window, "Contractors").ContainerFromIndex(0)!).GetVisualDescendants().OfType<TableCells>().Single();
+                        api.FieldWrite = r => new(model.Contractors[0] with { Code = r.Value!, RowVersion = "AAAAAAAAAAI=" }, "Kod: ostrzeżenie testowe");
+                        await TableUi.DoubleClick((Control)RowCells().Children[nameIndex]);
+                        await Until(() => RowCells().Editor is TextBox { IsFocused: true });
+                        Assert.False(model.IsEditing); // edycja w komórce, nie formularz szczegółów
+                        var cellEditor = (TextBox)RowCells().Editor!;
+                        Assert.Equal("K005", cellEditor.Text);
+                        cellEditor.Text = "K005-PO";
+                        await TableUi.Press(0x0D); // Enter
+                        await Until(() => model.Contractors[0].Code == "K005-PO" && model.ContractorCellStates.ContainsKey("5|Code"));
+                        var written = api.FieldWrites[^1];
+                        Assert.Equal(("Code", "K005-PO", "K005"), (written.Field, written.Value, written.Seen));
+                        Assert.Null(RowCells().Editor);
+                        var mark = RowCells().GetVisualDescendants().OfType<TextBlock>().Single(x => x.Classes.Contains("tableCellWarning"));
+                        Assert.Equal("Kod: ostrzeżenie testowe", ToolTip.GetTip(mark));
+                        SaveImage(window, Path.Combine(output, "contractors-cell-warning.png"));
+                        var count = api.FieldWrites.Count;
+                        await TableUi.DoubleClick((Control)RowCells().Children[nameIndex]);
+                        await Until(() => RowCells().Editor is TextBox { IsFocused: true });
+                        ((TextBox)RowCells().Editor!).Text = "PORZUCONY";
+                        await TableUi.Press(0x1B); // Esc
+                        Assert.Null(RowCells().Editor); Assert.Equal(count, api.FieldWrites.Count);
+                        Assert.Equal("K005-PO", model.Contractors[0].Code);
+                        // Odrzucona wartość zostaje w komórce z czerwoną ramką i komunikatem w dymku.
+                        api.FieldWrite = _ => throw new Vatowiec.Desktop.Services.ApiException(422, "Brak prawa do zapisu mimo ostrzeżenia.");
+                        await TableUi.DoubleClick((Control)RowCells().Children[nameIndex]);
+                        await Until(() => RowCells().Editor is TextBox { IsFocused: true });
+                        ((TextBox)RowCells().Editor!).Text = "ODRZUCONY";
+                        await TableUi.Press(0x0D);
+                        await Until(() => model.ContractorCellStates.TryGetValue("5|Code", out var s) && s.Kind == "Error");
+                        var errorCell = (Border)RowCells().Children[nameIndex];
+                        Assert.Contains("tableCellError", errorCell.Classes); Assert.Equal("Brak prawa do zapisu mimo ostrzeżenia.", ToolTip.GetTip(errorCell));
+                        Assert.Contains(errorCell.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "ODRZUCONY");
+                        SaveImage(window, Path.Combine(output, "contractors-cell-error.png"));
                         await model.OpenCurrencies(true); await Task.Delay(120);
                         var checks = window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is CurrencySelection).ToArray();
                         Assert.Equal(3, checks.Length);

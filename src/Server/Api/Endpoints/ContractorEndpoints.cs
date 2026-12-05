@@ -29,6 +29,7 @@ public static class ContractorEndpoints
         group.MapGet("/{contractorId:int}", Get);
         group.MapPost("", Create);
         group.MapPut("/{contractorId:int}", Update);
+        group.MapPatch("/{contractorId:int}/fields", WriteField);
         group.MapPost("/identifiers/validate", ValidateIdentifiers);
     }
 
@@ -283,6 +284,40 @@ public static class ContractorEndpoints
         }
     }
 
+    // ADR-057 krok 4: zapis jednej komórki tabeli (logika w ContractorFieldWriter).
+    private static async Task<IResult> WriteField(Guid companyId, int contractorId, ContractorFieldWriteRequest value, HttpContext context,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system, ContractorFieldWriter writer)
+    {
+        await using var db = await Resolve(companyId, context, resolver, environment, edit: true);
+        try { await csrf.ValidateRequestAsync(context); }
+        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie."); }
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(context.RequestAborted);
+        var actorName = context.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+        var canPesel = CanPesel(db);
+        var outcome = await writer.Write(db.Context, companyId, contractorId, value, canPesel,
+            (db.Permissions & CompanyPermission.AcceptWarnings) != 0,
+            new ContractorFieldActor(context.UserId(), issuer, actorName, context.TraceIdentifier), context.RequestAborted);
+        return outcome switch
+        {
+            ContractorFieldOutcome.Saved saved => Results.Ok(new ContractorFieldWriteResponse(Response(saved.Row, companyId, canPesel), saved.Warning)),
+            ContractorFieldOutcome.Invalid invalid => Results.Json(new { code = "validation_failed", errors = invalid.Errors }, statusCode: 400),
+            ContractorFieldOutcome.NotFound => Error(404, "contractor_not_found", "Nie znaleziono kontrahenta w tej firmie."),
+            ContractorFieldOutcome.PeselDenied => PeselDenied(),
+            ContractorFieldOutcome.Conflict conflict => Results.Json(new
+            {
+                code = "contractor_field_conflict",
+                message = "Inna osoba zmieniła to pole. Porównaj wartości i wybierz, którą zachować.",
+                fieldConflict = new ContractorFieldConflictResponse(value.Field, conflict.Server, conflict.ChangedBy, conflict.ChangedAtUtc,
+                    Response(conflict.Current, companyId, canPesel))
+            }, statusCode: 409),
+            ContractorFieldOutcome.WarningDenied denied => Error(422, "field_warning_denied", denied.Message),
+            ContractorFieldOutcome.CodeExists => Error(409, "contractor_code_exists", "Ten kod kontrahenta jest już zajęty w tej firmie."),
+            _ => Error(503, "contractor_save_failed", "Nie zapisano kontrahenta ani audytu. Sprawdź połączenie i ponów zapis.")
+        };
+    }
+
     private static IResult Conflict(Contractor row, Guid companyId, bool canPesel) => Results.Json(new
     {
         code = "contractor_conflict",
@@ -294,21 +329,7 @@ public static class ContractorEndpoints
         ? Snapshot(row)
         // Preserve durable request hashes created before the additive schema change.
         : JsonSerializer.Serialize(new { row.Code, row.Name, row.TaxId, row.VatEuId, row.KsefIdWew, row.ParentId, row.CountryCode, row.IsActive });
-    private static string Snapshot(Contractor row) => JsonSerializer.Serialize(new
-    {
-        row.Code,
-        row.Name,
-        row.TaxId,
-        row.VatEuId,
-        row.KsefIdWew,
-        row.Regon,
-        row.Krs,
-        row.Bdo,
-        row.Pesel,
-        row.ParentId,
-        row.CountryCode,
-        row.IsActive
-    });
+    private static string Snapshot(Contractor row) => ContractorSnapshots.Json(row);
     internal static ContractorResponse Replay(string json, bool canPesel)
     {
         var response = JsonSerializer.Deserialize<ContractorResponse>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;

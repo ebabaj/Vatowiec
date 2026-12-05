@@ -173,6 +173,54 @@ public sealed class StandardIdentifierSqlTests
         using var oldReplay = await admin.PostAsJsonAsync(route, legacyRequest); Assert.Equal(HttpStatusCode.OK, oldReplay.StatusCode);
         Assert.Equal(legacyRow.Id, (await oldReplay.Content.ReadFromJsonAsync<ContractorResponse>())!.Id);
         Assert.Equal(1, await db.ContractorChanges.CountAsync(x => x.ContractorId == legacyRow.Id));
+
+        // ADR-057 krok 4: zapis komórki (PATCH pola) przez HTTP — prawa, PESEL, konflikt pola, ostrzeżenie.
+        using var cellCreated = await admin.PostAsJsonAsync(route, draft with { Code = "fixture-cell-" + Guid.NewGuid().ToString("N"), OperationId = Guid.NewGuid() });
+        var cellRow = (await cellCreated.Content.ReadFromJsonAsync<ContractorResponse>())!;
+        var fields = route + "/" + cellRow.Id + "/fields";
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Name", "X", cellRow.Name, cellRow.RowVersion))).StatusCode);
+        access.ChangePermissions((CompanyPermission)255); await system.SaveChangesAsync();
+        using (var peselCell = await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Pesel", null, null, cellRow.RowVersion)))
+        { Assert.Equal(HttpStatusCode.Forbidden, peselCell.StatusCode); Assert.DoesNotContain(Pesel, await peselCell.Content.ReadAsStringAsync()); }
+        Assert.Equal(HttpStatusCode.BadRequest, (await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("CreatedAtUtc", "2026-01-01", null, cellRow.RowVersion))).StatusCode);
+        using (var cell = await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Name", "Fikcyjna nazwa z komórki", cellRow.Name, cellRow.RowVersion)))
+        {
+            Assert.Equal(HttpStatusCode.OK, cell.StatusCode);
+            var text = await cell.Content.ReadAsStringAsync(); Assert.DoesNotContain(Pesel, text);
+            var body = JsonSerializer.Deserialize<ContractorFieldWriteResponse>(text, JsonSerializerOptions.Web)!;
+            Assert.Equal("Fikcyjna nazwa z komórki", body.Contractor.Name); Assert.Null(body.Warning);
+        }
+        // Stara wersja wiersza, inne pole — zapis przechodzi (konflikt tylko na poziomie pola).
+        Assert.Equal(HttpStatusCode.OK, (await admin.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Krs", "0000000099", draft.Krs, cellRow.RowVersion))).StatusCode);
+        // Stara wersja, to samo pole zmienione przez kogoś innego — 409 z wartością serwera i autorem.
+        using (var clash = await admin.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Name", "Inna nazwa", cellRow.Name, cellRow.RowVersion)))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, clash.StatusCode);
+            var conflictBody = JsonDocument.Parse(await clash.Content.ReadAsStringAsync()).RootElement.GetProperty("fieldConflict");
+            Assert.Equal("Fikcyjna nazwa z komórki", conflictBody.GetProperty("server").GetString());
+            Assert.Equal(ordinary.UserName, conflictBody.GetProperty("changedBy").GetString());
+        }
+        // Ponowienie zapisu z tą samą wartością (np. po utracie odpowiedzi) — bez nowego wpisu audytu.
+        var cellHistory = await db.ContractorChanges.CountAsync(x => x.ContractorId == cellRow.Id);
+        Assert.Equal(3, cellHistory);
+        Assert.Equal(HttpStatusCode.OK, (await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Name", "Fikcyjna nazwa z komórki", cellRow.Name, cellRow.RowVersion))).StatusCode);
+        Assert.Equal(cellHistory, await db.ContractorChanges.CountAsync(x => x.ContractorId == cellRow.Id));
+        var fresh = (await admin.GetFromJsonAsync<ContractorResponse>(route + "/" + cellRow.Id))!;
+        Assert.Equal(Pesel, fresh.Pesel); Assert.Equal("0000000099", fresh.Krs);
+        // Ostrzeżenie (zła suma REGON): bez AcceptWarnings odmowa, z prawem zapis od razu i wpis w audycie.
+        access.ChangePermissions(CompanyPermission.ViewContractors | CompanyPermission.EditContractors); await system.SaveChangesAsync();
+        using (var denied = await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Regon", "000000024", fresh.Regon, fresh.RowVersion)))
+        { Assert.Equal((HttpStatusCode)422, denied.StatusCode); Assert.Contains("field_warning_denied", await denied.Content.ReadAsStringAsync()); }
+        access.ChangePermissions((CompanyPermission)255); await system.SaveChangesAsync();
+        using (var warned = await editor.PatchAsJsonAsync(fields, new ContractorFieldWriteRequest("Regon", "000000024", fresh.Regon, fresh.RowVersion)))
+        {
+            Assert.Equal(HttpStatusCode.OK, warned.StatusCode);
+            var body = (await warned.Content.ReadFromJsonAsync<ContractorFieldWriteResponse>())!;
+            Assert.Contains("REGON", body.Warning); Assert.Equal("000000024", body.Contractor.Regon);
+        }
+        var cellAudit = await db.ContractorChanges.Where(x => x.ContractorId == cellRow.Id).OrderByDescending(x => x.OccurredAtUtc).FirstAsync();
+        Assert.Contains("\"cell\":\"Regon\"", cellAudit.WarningJson); Assert.Equal(ordinary.UserName, cellAudit.ActorName);
+        Assert.Contains(Pesel, cellAudit.AfterJson); // PESEL zachowany przy zapisie innego pola przez osobę bez prawa
     }
 
     [PreservedVatSqlFact]

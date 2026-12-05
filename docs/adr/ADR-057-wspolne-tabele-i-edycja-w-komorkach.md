@@ -188,3 +188,51 @@ kursów), `StandardIdentifierSqlTests` (filtr i lista wartości PESEL tylko z pr
 odznaczenie wartości i „Zastosuj” wysyła filtr, lejek podświetlony, „Usuń wszystkie filtry”
 z menu nagłówka) i pozostałe sześć klas. Zestaw jak w CI: 710 zaliczonych, 0 błędów,
 170 pominiętych (SQL, natywne okno, LocalDB).
+
+### Krok 4 (2026-12-05) — edycja w komórkach kartoteki kontrahentów
+
+- Kontrakt `ContractorFieldWriteRequest(Field, Value, Seen, RowVersion)` i `ContractorFields`
+  (SharedContracts). Edytowalne w komórce są pola samego kontrahenta: kod, nazwa, NIP, kraj,
+  status, VAT UE, REGON, KRS, BDO, PESEL (tylko z prawem `ManageContractorPesel`) i IDWew.
+  Adresy (historia od daty), kontrahent nadrzędny i daty zostają w formularzu.
+- API: `PATCH /contractors/{id}/fields` (prawa `ViewContractors`+`EditContractors`, CSRF).
+  Logika w usłudze `ContractorFieldWriter` (Core.Infrastructure, zgodnie z ADR-046); endpoint
+  tylko tłumaczy wynik na HTTP. Ta sama blokada `ContractorHierarchy`, walidacja, normalizacja
+  identyfikatorów (`IdentifierChecks`), audyt `audit.ContractorChanges` (SnapshotVersion 3,
+  migawka wspólna z formularzem — `ContractorSnapshots`) co zapis formularza. Zmienia się
+  wyłącznie edytowane pole; inne identyfikatory zostają w zapisanej postaci.
+- Konflikt na poziomie pola (pkt 2.3): inna wersja wiersza nie blokuje zapisu, jeśli bieżąca
+  wartość pola jest równa wartości widzianej (`Seen`). Inaczej 409 `contractor_field_conflict`
+  z wartością serwera oraz autorem i czasem ostatniej zmiany tego pola (z audytu, bez wartości).
+- Idempotencja bez trwałego klucza operacji (odstępstwo od pkt 2.3): zapis wartości równej
+  bieżącej nic nie zmienia i nie dodaje audytu, więc ponowienie po utracie odpowiedzi jest
+  bezpieczne. Klucz operacji zostaje dla tworzenia rekordów.
+- Ostrzeżenia (decyzja 12): liczy serwer, tylko te wywołane zmianą — problem edytowanego pola
+  (zła suma/format, duplikat NIP/VAT UE/IDWew) oraz nowe problemy innych pól (np. po zmianie
+  kraju). Zapisane wcześniej ostrzeżenia nie blokują edycji innego pola. Z `AcceptWarnings`
+  zapis od razu, odpowiedź zawiera treść ostrzeżenia, audyt — `WarningJson` z polem `cell`;
+  bez prawa 422 `field_warning_denied` i nic się nie zapisuje.
+- Klient: podwójne kliknięcie edytowalnej komórki otwiera edytor w komórce (status — lista
+  Aktywny/Nieaktywny); Enter, Tab, strzałka w górę/dół albo wyjście z pola zapisuje, Esc
+  anuluje. Szczegóły kontrahenta otwiera Enter na wierszu albo „Pokaż” (podwójne kliknięcie
+  komórki nieedytowalnej — jak dotąd). Stan komórki: zapis w toku (kursywa), błąd (czerwona
+  ramka, wartość użytkownika zostaje, komunikat w dymku), ostrzeżenie (trójkącik ⚠ z treścią).
+  Znaczniki trwają do ponownego wczytania listy; ostrzeżenie zostaje w historii zmian.
+  Konflikt pokazuje panel porównania nad tabelą (Pole / Przed zmianą / Moja / Serwer z autorem
+  i czasem) z wyborem „Zapisz moją” (ponowny zapis z wartością serwera jako widzianą —
+  świadoma decyzja, zwykły wpis audytu) albo „Zostaw z serwera”.
+- Przy okazji: test `DataPort_DesktopSettingsAndSelectiveImportUseNormalAtomicAudit` otwiera
+  ekran kontrahentów przez `NavigateContractors` (po ADR-056 firma otwiera się na pulpicie).
+
+Testy: `TableCellEditTests` (kontrakt pola, model: zapis z zachowaniem adresu i znacznikiem
+ostrzeżenia, ta sama wartość bez wywołania API, błąd zostawia wartość w komórce, konflikt i oba
+wybory, kolumny edytowalne wg praw); SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane):
+`ContractorFieldSqlTests` (stary błędny NIP nie blokuje zmiany nazwy, duplikat NIP z prawem i bez,
+normalizacja, audyt z `cell`, pola nieedytowalne, PESEL bez prawa, zajęty kod),
+`StandardIdentifierSqlTests` (PATCH przez HTTP: brak prawa edycji, PESEL, pole spoza listy,
+konflikt tylko na tym samym polu z autorem, ponowienie bez audytu, ostrzeżenie z prawem i bez,
+PESEL zachowany przy zmianie innego pola); natywne: `TableAppearanceUiTests` (podwójne
+kliknięcie → edytor z fokusem, Enter zapisuje, trójkącik z dymkiem, Esc bez zapisu, odrzucona
+wartość w czerwonej ramce), `WorkspaceUiTests` (podwójne kliknięcie edytuje, Enter otwiera
+szczegóły) i pozostałe pięć klas. Pełny runner `DatabaseTools test`: 158/158, 0 pominiętych.
+Zestaw jak w CI: 713 zaliczonych, 0 błędów, 171 pominiętych (SQL, natywne okno, LocalDB).

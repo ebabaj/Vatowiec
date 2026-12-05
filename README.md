@@ -95,6 +95,9 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   i jedna lista doczytywana przy przewijaniu zamiast stron (kontrahenci, kursy).
   Krok 3: autofiltr — lejek w nagłówku, lista wartości z liczbami, „(puste)”,
   zakresy dat i liczb; filtrowanie po stronie serwera.
+  Krok 4: edycja w komórkach kartoteki kontrahentów — podwójne kliknięcie, zapis pola
+  w tle, konflikt tylko na tym samym polu (okno porównania), ostrzeżenie z prawem
+  AcceptWarnings zapisuje się od razu ze znacznikiem w komórce.
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

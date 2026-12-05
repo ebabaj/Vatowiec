@@ -67,7 +67,12 @@ public sealed class WorkspaceUiTests
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
                         await Task.Delay(50);
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-                        await Until(() => model.IsContractorReadOnly && !model.IsBusy);
+                        // ADR-057 krok 4: podwójne kliknięcie edytowalnej komórki edytuje ją w miejscu;
+                        // szczegóły otwiera Enter (wyżej) albo „Pokaż”.
+                        var rowCells = row.GetVisualDescendants().OfType<TableCells>().Single();
+                        await Until(() => rowCells.Editor is TextBox); Assert.False(model.IsEditing);
+                        rowCells.Cancel(); Assert.Null(rowCells.Editor); Assert.Equal(0, api.Writes);
+                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.Enter); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         await model.StartContractorEdit(); Assert.False(Find<TextBox>(window, "ContractorName").IsReadOnly);
                         Assert.True(Find<Button>(window, "SaveContractor").IsEffectivelyEnabled);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);

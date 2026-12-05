@@ -160,13 +160,31 @@
         </Grid>
         <TextBlock Grid.Row="2" Text="Brak uprawnień do kartoteki kontrahentów."
                    IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
-        <TextBlock Grid.Row="2" Text="{Binding ContractorStatus}" IsVisible="{Binding CanViewContractors}" />
+        <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding CanViewContractors}">
+          <TextBlock Text="{Binding ContractorStatus}" />
+          <!-- ADR-057 krok 4: konflikt pola przy edycji w komórce — porównanie i świadomy wybór. -->
+          <Border IsVisible="{Binding HasContractorFieldConflict}" BorderBrush="Orange" BorderThickness="2" Padding="10" AutomationProperties.AutomationId="FieldConflict">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Inna osoba zmieniła to pole. Wybierz, którą wartość zachować." FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
+                <TextBlock Text="Pole"/><TextBlock Grid.Column="1" Text="{Binding ContractorFieldConflict.Field}" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Text="Przed zmianą"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ContractorFieldConflict.Before}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictBefore"/>
+                <TextBlock Grid.Row="2" Text="Moja"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ContractorFieldConflict.Mine}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictMine"/>
+                <TextBlock Grid.Row="3" Text="Serwer"/><TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictServer"><Run Text="{Binding ContractorFieldConflict.Server}"/><Run Text="  "/><Run Text="{Binding ContractorFieldConflict.ChangedBy}" FontStyle="Italic"/></TextBlock>
+              </Grid>
+              <WrapPanel>
+                <Button Content="Zapisz moją" Click="KeepMineFieldClick" AutomationProperties.AutomationId="KeepMineField"/>
+                <Button Content="Zostaw z serwera" Click="KeepServerFieldClick" AutomationProperties.AutomationId="KeepServerField"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
         <Grid Grid.Row="3" IsVisible="{Binding CanViewContractors}">
           <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Sort="{Binding ContractorSort}" Filters="{Binding ContractorFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="ContractorColumnsClick" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
           <ListBox ItemsSource="{Binding Contractors}" SelectedItem="{Binding SelectedContractor, Mode=TwoWay}" DoubleTapped="ContractorDoubleTapped" AutomationProperties.AutomationId="Contractors" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="contracts:ContractorResponse">
-                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellStates}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
             <ListBox.Styles>

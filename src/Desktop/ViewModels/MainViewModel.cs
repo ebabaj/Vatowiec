@@ -176,7 +176,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         contractorLoad = new(); var token = contractorLoad.Token;
         var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors"));
         if (filter != loadedFilter || offset != contractors.Count) offset = 0;
-        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; }
+        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; ResetCellEditing(); }
         IsContractorLoading = true;
         ChangedAll();
         try
@@ -333,7 +333,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelContractorLoading();
         ResetTableViews();
         ResetTableSorts();
-        ResetTableFilters();
+        ResetTableFilters(); ResetCellEditing();
         profile = null;
         contractorsScreen = false;
         contractors.Clear();

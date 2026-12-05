@@ -184,7 +184,7 @@ public sealed partial class AuthenticationIntegrationTests
         await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA); await model.OpenCompany();
         await model.OpenDataPortSettings(); Assert.True(model.CanManageCompanyIntegrations);
         var key = "fake-" + Guid.NewGuid().ToString("N"); await model.SaveDataPortKey(key); Assert.Equal("Skonfigurowano", model.DataPortStatus);
-        model.CloseDataPortSettings(); await model.LoadContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
+        model.CloseDataPortSettings(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
         var original = model.Editor!.Name;
         await model.VerifyRegistry("DataPort"); Assert.True(model.CanImportGus, model.Message); Assert.Equal(original, model.Editor.Name);
         Assert.Contains("DataPort (dane GUS)", model.VerificationSummary);
