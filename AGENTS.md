@@ -299,7 +299,7 @@ zamknięcie ekranu wraca na pulpit. Numer wersji `wydanie.poprawka.wersja bazy` 
 `Directory.Build.props`: przy wydaniu zmieniającym bazę System lub firm zwiększ `VatowiecSchema`.
 ADR-057 (wspólne tabele, wdrażany krokami 1–6): jeden wygląd wszystkich tabel (wzór wyglądu —
 KsiegaSpedycyjna, bez przenoszenia kodu), panel operacji po prawej, kolumny pod prawym przyciskiem
-nagłówka (zębatki nie przywracaj), wiersz o stałej wysokości 2 wierszy tekstu, dymek tylko przy
+nagłówka (zębatki nie przywracaj), wiersz o stałej wysokości jednej linii tekstu (ADR-061, wcześniej 2 linie), dymek tylko przy
 ucięciu, suwak powiększenia zapamiętany lokalnie. Docelowo: sortowanie i autofiltr po stronie
 serwera, doczytywanie przy przewijaniu zamiast stron, dokumenty/KSeF w podziale na miesiące,
 edycja w komórce z zapisem po każdej komórce i konfliktem na poziomie pola; z `AcceptWarnings`
@@ -319,9 +319,63 @@ jest opcjonalny, unikalny (filtrowany indeks) i nadaje go **wyłącznie użytkow
 dokumenty zakładają kontrahenta bez kodu (nie przywracaj generowania `PL`+NIP). Baza nadal zapisuje
 każdego kontrahenta z dokumentów. Lista tabeli kartoteki bez `IncludeOutside` pomija kontrahentów bez
 kodu; listy wyboru (strona dokumentu, jednostka nadrzędna) szukają we wszystkich. „Nowy” zaczyna od
-NIP/VAT UE: najpierw baza firmy (także spoza kartoteki), znaleziony — tylko porównanie z GUS/VIES;
+NIP/VAT UE: najpierw baza firmy (także spoza kartoteki), znaleziony — otwarcie w edycji i uzupełnienie szkicu z GUS/VIES bez zapisu (ADR-059);
 nieznany — zapis bez kodu i dane z rejestru do szkicu. Migracja `ContractorCodeOptional` wyczyściła
 kody kraj+NIP nadane przez import (bez wpisów audytu — świadomie).
+**ADR-059 (przyjęty i wdrożony 2026-12-05) — karta kontrahenta:** etykieta po lewej, wartość po prawej,
+sekcje; w podglądzie pola bez ramek (wartości do skopiowania); style kart w `CardStyles.axaml`
+(klasy `card*`, `operation`) — nowe karty/formularze stylizuj tymi samymi klasami. Decyzje właściciela:
+**przyciski działań karty (Edytuj/Zapisz/rejestry/Zamknij) w kolumnie operacji po prawej**, nie
+w treści formularza; **sprawdzić w rejestrach można zawsze** — w podglądzie i w edycji, bez zapisu
+(`VerificationRequest` niesie numery z formularza, audyt zapisuje faktycznie sprawdzone);
+**w edycji wynik rejestru sam uzupełnia szkic** (nazwa, REGON, nowy adres rejestrowy, gdy takiego
+nie ma), a o zapisie decyduje użytkownik; zapis nie zamyka karty; wynik sprawdzenia da się zaznaczyć
+i skopiować. Klawiatura: po zamknięciu menu/zmianie ekranu kursor wraca do treści (wiersz tabeli),
+żeby strzałki chodziły po wierszach — nie przywracaj fokusu na menu.
+**ADR-060 (przyjęty i wdrożony 2026-12-05) — pozycje karty kontrahenta:** adresy, kontakty i rachunki na
+wspólnej tabeli (`ContractorAddresses`/`ContractorContacts`/`ContractorBankAccounts`, sortowanie i filtr w pamięci)
+z edycją w komórce przez istniejący zapis pozycji z wersją i audytem — konflikt tylko gdy ktoś zmienił to samo
+pole (inne pole: ponowienie na świeżej wersji). Rodzaju adresu i numeru rachunku nie edytuje się w komórce.
+Szczegóły (Enter) w zwartym formularzu pod tabelą — pola o szerokości dopasowanej do treści (nr domu, lokal,
+kraj wąskie), etykieta nad polem; działania pozycji w kolumnie operacji po prawej.
+**ADR-061 (przyjęty i wdrożony 2026-12-05) — aktywna komórka, karta z dokumentu, okienka stron:** we wspólnych
+tabelach zaznaczony wiersz ma aktywną komórkę (ramka); ←/→ ją przesuwają, F2 i pisanie edytują ją od razu
+(F2 na komórce nieedytowalnej i Enter — jak dotąd szczegóły; zmiana Entera tylko decyzją właściciela).
+„Karta kontrahenta” / „Zapisz w kartotece…” przy stronie dokumentu otwiera kartę w miejscu dokumentu
+(dokument zostaje w pamięci, Esc = „Wróć do dokumentu”); „Zapisz w kartotece…” — edycja z kursorem w polu
+Kod, wyraźny pasek, zapis bez kodu wstrzymany; pytanie o porzucenie dotyczy tylko zmian karty. Nie wracaj
+do pola kodu wpisywanego w wierszu strony. Na dokumencie okienka „Sprzedawca” i „Nabywca” (role `Seller`/
+`Buyer`) z danymi z kartoteki na dzień wystawienia; dane niezapisanego wyboru — `POST …/documents/party-views`.
+ADR-061 (uwaga właściciela 2026-12-05): tabele gęste — wiersz w jednej linii (28 px), siatka i ramka aktywnej
+komórki na pełną wysokość, bez czarnej ramki fokusu wiersza. Podgląd karty kontrahenta (układ — ADR-062) to zwarte
+grupy tylko wypełnionych danych (etykieta mała szara, wartość pogrubiona, kilka w linii); formularz z polami
+tylko w edycji. Nie przywracaj wysokich wierszy ani podglądu z pustymi polami.
+**ADR-062 (przyjęty i wdrożony 2026-12-05) — [tożsamość kontrahenta, komórki adresu, podgląd karty](docs/adr/ADR-062-tozsamosc-kontrahenta-i-komorki-adresu.md):**
+NIP/nr podatkowy, IDWew i (tylko poza Polską) numer VAT UE to tożsamość kontrahenta. Kontrahent na dokumentach
+(strona `DocumentParties` albo autor `Documents.AuthorContractorId`) — zmiana tych numerów zablokowana wszędzie
+(tabela, karta, API: 409 `contractor_identity_locked`) z komunikatem „załóż nowego kontrahenta”; bez dokumentów —
+poprawka w tabeli i karcie jak dotąd. Zmiana IDWew = nowy podmiot podrzędny. Zapis błędnego numeru dozwolony
+(AcceptWarnings, audyt), a ⚠ zostaje na stałe (`IdentifierWarnings` w odpowiedzi API, tylko wynik Invalid).
+Numer VAT UE z prefiksem spoza reguł VAT UE (np. BY, US; GR zamiast EL) = Invalid z ⚠; krajowy numer spoza UE
+(np. białoruski) wpisuje się w pole NIP / nr podatkowy przy kraju kontrahenta — bez reguł i bez ostrzeżenia.
+Komórki adresu rejestrowego w tabeli kontrahentów są edytowalne (ten sam adres co w tabeli; brak — nowy
+preferowany adres rodzaju 1; konflikt pola; audyt `ContractorAddress`). Podgląd karty: bez zakładki „Dane główne”,
+pod nazwą zawsze Dane / Numery / Adres (tylko rejestrowy), pod nimi zakładki (domyślnie Adresy); bez wiersza
+„Rejestry” — MF z podglądu na dziś. Edycja karty bez zmian (właściciel zajmie się nią osobno).
+Zasada właściciela (2026-12-05): **wszystkie tabele mają być edytowalne w komórkach**, o ile dane pole w ogóle
+można edytować. Komórki adresów/kontaktów/rachunków karty — także w podglądzie, bez „Edytuj” (ADR-062 pkt 4.5).
+**Na jutro (właściciel: „zajmiemy się tym jutro”) — dokumenty:** edycja w komórkach tabeli dokumentów; nowy,
+niezatwierdzony dokument (dodany ręcznie) musi dać się edytować — dziś nie da się go edytować; dokument pobrany
+z KSeF może pozostać nieedytowalny. W tabeli dokumentów docelowo znaczniki stanu (zaksięgowano, wystawiono itp.)
+— nie teraz. Pozostałe tabele bez edycji w komórkach (KSeF, słowniki, towary, waluty, użytkownicy, importy JPK)
+omawiać osobno, pojedynczymi pytaniami.
+**ADR-063 (PROPOZYCJA 2026-12-05, [jeden numer podatkowy](docs/adr/ADR-063-jeden-numer-podatkowy-kontrahenta.md)):**
+właściciel wstępnie wybrał wariant B — jedno pole numeru zależne od kraju (PL NIP, UE numer VAT UE, inne nr
+podatkowy) + znacznik „zarejestrowany do VAT UE” dla polskiego kontrahenta; kolumna `VatEuId` do usunięcia po
+migracji. Numeru VAT UE polskiego kontrahenta NIE wyliczamy z NIP bez znacznika. Budowę FA(3) sprawdzono w XSD
+(NrVatUE bez prefiksu, KodUE osobno); JPK_V7 — do sprawdzenia z XSD przed wdrożeniem. Bez migracji do akceptacji.
+Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
+(audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
@@ -512,7 +566,7 @@ Wielostanowiskową aplikację księgowo-podatkową dla polskich mikrofirm: **KPi
 - ContractorBankAccounts ma CurrencyCode char(3) NULL i IsDefault bit. Najwyżej jeden domyślny rachunek na ContractorId i grupę waluty, także oddzielną grupę NULL; brak domyślnego jest dozwolony. Zmiana domyślnego atomowo odznacza poprzedni w tej samej grupie, z ochroną unikalności w bazie. AcceptWarnings=8 jest osobnym prawem firmy do potwierdzania dokładnie pokazanego ostrzeżenia rachunku (bez uzasadnienia); ADR-025 zastępuje bank-text-v1 adapterem IBankAccountValidator/IbanNet 6.2.1 (Infrastructure, wersja w centralnym props). NRB sprawdzaj na kopii PL+26 cyfr, zapisuj bez dopisywania PL; normalizuj białe znaki i wielkość liter. IBAN sprawdzaj według reguł kraju i sumy, a format spoza IBAN oznaczaj jako niezweryfikowany. Nie potwierdzaj istnienia rachunku, właściciela, banku ani BIC. WarningHash musi wiązać binaria/reguły, wynik, dane, firmę, aktora, operację i rowversion; zmiana reguł wymaga ponownego potwierdzenia niezapisanego żądania. Zachowuj atomowy audyt i idempotentny wynik skutecznego POST. Dependabot tylko IbanNet, bez automatycznego scalania; aktualizacje przy wydaniu i po testach. Dystrybucja wymaga licenses/IbanNet/LICENSE.md i THIRD-PARTY-NOTICES.md (Directory.Build.targets). Nie wymuszaj unikalności AccountNumber; numery waliduje Application/API z możliwością świadomej, audytowanej akceptacji ostrzeżenia przez uprawnionego użytkownika. Nie twórz ContractorDefaultBankAccounts ani osobnej kartoteki banków na tym etapie.
 - Walidacja jest wersjonowana przez ref.TaxIdentifierSchemes w SystemDbContext, bez danych kontrahentów. Application/API sprawdza formaty VAT UE 27 państw i XI oraz NIP mod 11 dla PL. ADR-027 dodaje wyłącznie dla VatEuId sumy FI i HR oraz format BE zaczynający się od 0/1. Pozostałe 25 prefiksów pozostaje format-only-v1 / Unknown. Zagraniczne krajowe TaxId pozostają Unknown; nie stosuj do nich automatycznie algorytmów VAT UE. Poprawny format/suma nie potwierdza nadania lub rejestracji. Zachowuj poprzednie wersje, źródła i okresy; nie usuwaj historii przy downgrade. Źródła i wzorce: docs/tax-rules/vat-eu-2026-10-23.md, ADR-021/027. Bez podatkowych CHECK. „Użytkownik ma zawsze rację”: AcceptWarnings umożliwia świadomy zapis bez uzasadnienia, z atomowym audytem, ale nie obchodzi praw, integralności, rowversion i kontraktów usług zewnętrznych.
 - Tworzenie kontrahenta ma niewidoczną dla użytkownika idempotencję operacji, niezależną od int Id: trwały wynik powiązany z kluczem żądania, chroniony przed równoległym wykonaniem i zapisany atomowo z kartoteką oraz audytem. Utrata odpowiedzi i ponowienie nie mogą utworzyć drugiego rekordu. Przebieg opisuje ADR-018; nie wymaga GUID jako klucza głównego, map starych GUID ani migracji fikcyjnych danych.
-- Zachowaj rozdzielenie ContractorChanges i wdrożonego audit.ExternalVerifications w bazie firmy. Druga historia jest niezmienna (kontekst i trigger), zawiera snapshot faktycznego wejścia, środowisko Test/Production/Mock, status/wynik, referencję, wersje i trwałego aktora bez centralnego FK. Nie zapisuj całych odpowiedzi, SID ani sekretów. Nowe sprawdzenie nie edytuje kontrahenta. Niedostępność nie jest negatywnym wynikiem. TEST/MOCK nie są urzędowym potwierdzeniem produkcyjnym; nie przepisuj ich środowiska. GUS przenosi tylko wybrane wartości do szkicu, nigdy automatycznie nie zapisuje danych.
+- Zachowaj rozdzielenie ContractorChanges i wdrożonego audit.ExternalVerifications w bazie firmy. Druga historia jest niezmienna (kontekst i trigger), zawiera snapshot faktycznego wejścia, środowisko Test/Production/Mock, status/wynik, referencję, wersje i trwałego aktora bez centralnego FK. Nie zapisuj całych odpowiedzi, SID ani sekretów. Nowe sprawdzenie nie edytuje kontrahenta. Niedostępność nie jest negatywnym wynikiem. TEST/MOCK nie są urzędowym potwierdzeniem produkcyjnym; nie przepisuj ich środowiska. Rejestr (GUS/DataPort) nigdy automatycznie nie zapisuje danych; w edycji karty wynik sam uzupełnia szkic, w podglądzie przeniesienie wybranych wartości jest ręczne (ADR-059, decyzja właściciela 2026-12-05).
 - Rejestry wymagają osobnego firmowego VerifyRegistries (16), ViewContractors i CSRF. Endpointy są ograniczone do oficjalnej allowlisty, bez przekierowań/fallbacku i dowolnego URL klienta. Production wymaga świadomego potwierdzenia w Ustawieniach instalacji przez InstallationAdministrator (ADR-029); nowe rekordy security.RegistryConfigurations domyślnie Test. Tryby i URL obu środowisk należą wyłącznie do System, z osobnymi adresami MF WL2. API waliduje także nieaktywne URL, wymaga CSRF i rowversion oraz atomowego, niezmiennego audytu; nie używaj user-secrets/klucza firmowego do normalnej konfiguracji publicznych nastaw. Nie zmieniaj trybu w trakcie operacji ani nie stosuj cache procesu. GUS używa publicznego klucza wyłącznie w Test. Produkcyjny klucz jest JEDEN dla całej instalacji: security.GusConfiguration w System, szyfrowany Data Protection + DPAPI z osobnym purpose/ringiem i Installation.Id. Nie kopiuj go do baz firm, nie używaj Registries:GUS:ApiKey, nie zmieniaj ochrony DataPort. Ustawienia instalacji wymagają centralnej roli InstallationAdministrator sprawdzanej w DB przy każdym żądaniu, CSRF/rowversion i potwierdzenia usunięcia. Zmiana klucza pozostawia trwały audyt wyłącznie metadanych obecności/rodzaju operacji; bez klucza, szyfrogramu ani skrótu. ManageCompanyIntegrations nie nadaje tego prawa, rola nie zastępuje CompanyAccess; nadanie pierwszej roli wyłącznie jawne lokalne grant-installation-admin <login>. Brak/utrata sekretu oznacza NotConfigured bez fallbacku i bez blokowania MF/VIES/DataPort. Timeout 12 s, bez ponowień, wspólna bramka GUS obejmuje całą sesję i wszystkie firmy, z 2 s przerwy po zakończeniu. Jeden aktywny proces API; wiele replik wymaga wspólnego budżetu. Automatyczne HTTP wyłącznie na atrapach; produkcyjne próby wykonuje ręcznie użytkownik. Instrukcja: docs/production-registries.md.
 - Logika domenowa nie może zależeć od Avalonia, HTTP, EF Core ani T-SQL.
 - Nie dodawaj mikrousług, event sourcingu ani nowego frameworka tylko ze względu na modę. Uzasadnij zmiany architektoniczne w ADR.

@@ -110,6 +110,12 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   kontrahenci z kodem, pozostali (np. z importu) — w bazie, przy dokumentach
   („Pokaż także spoza kartoteki”). „Nowy”: NIP lub numer VAT UE → baza firmy, potem
   GUS/VIES; bez NIP — ręcznie. „Zapisz w kartotece…” także przy stronie dokumentu.
+- **Karta kontrahenta** — czytelny układ, działania w kolumnie po prawej, sprawdzanie w rejestrach bez zapisu z automatycznym uzupełnieniem szkicu w edycji, kursor na wierszach listy ([ADR-059](docs/adr/ADR-059-czytelna-karta-kontrahenta.md)).
+  Nagłówek z nazwą i jedną linią faktów, etykiety po lewej, sekcje; w podglądzie wartości
+  jak tekst (bez ramek), ukryte przyciski edycji.
+- **Pozycje karty kontrahenta** — adresy, kontakty i rachunki w edytowalnej tabeli, szczegóły w zwartym formularzu pod tabelą ([ADR-060](docs/adr/ADR-060-tabela-pozycji-karty-kontrahenta.md)).
+- **Aktywna komórka, karta z dokumentu, okienka stron** — F2 i pisanie edytują aktywną komórkę tabeli; „Zapisz w kartotece…” otwiera kartę kontrahenta z kursorem w polu Kod i wraca do dokumentu; okienka „Sprzedawca” i „Nabywca” ([ADR-061](docs/adr/ADR-061-aktywna-komorka-i-karta-z-dokumentu.md)).
+- **Tożsamość kontrahenta i komórki adresu** — NIP/IDWew kontrahenta z dokumentami bez zmiany (komunikat: załóż nowego), stały znak ⚠ przy błędnym numerze, edycja adresu rejestrowego w tabeli, podgląd karty z podsumowaniem nad zakładkami ([ADR-062](docs/adr/ADR-062-tozsamosc-kontrahenta-i-komorki-adresu.md)); propozycja jednego numeru podatkowego ([ADR-063](docs/adr/ADR-063-jeden-numer-podatkowy-kontrahenta.md)).
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

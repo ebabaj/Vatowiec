@@ -61,7 +61,7 @@ public sealed partial class DesktopTests
     }
 
     [Fact]
-    public async Task NewContractor_KnownNip_OpensExistingAndOnlyProposesRegistryChanges()
+    public async Task NewContractor_KnownNip_OpensExistingAndFillsDraftWithoutSaving()
     {
         var known = new ContractorResponse(7, A, null, "Nazwa z importu", "PL", FictionalNip, RowVersion: "AAAAAAAAAAE=");
         var api = new FakeApi
@@ -77,12 +77,10 @@ public sealed partial class DesktopTests
 
         Assert.Empty(api.Writes);
         Assert.True(model.IsEditing); Assert.Equal(7, model.Editor!.Id);
-        // Znany kontrahent: dane z GUS tylko do porównania, przenosi użytkownik.
-        Assert.Equal("Nazwa z importu", model.Editor.Name);
-        Assert.Null(model.DetailEditor);
-        Assert.True(model.CanImportGus);
+        // ADR-059: karta w edycji — dane z GUS od razu w szkicu, zapis należy do użytkownika.
+        Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Editor.Name); Assert.True(model.HasUnsavedChanges);
         Assert.Contains("poza kartoteką", model.Message);
-        Assert.Contains("wybierz zmiany", model.Message);
+        Assert.Contains("Uzupełniono z GUS", model.Message);
     }
 
     [Fact]
@@ -116,33 +114,61 @@ public sealed partial class DesktopTests
     }
 }
 
-// ADR-058: „Zapisz w kartotece” przy stronie dokumentu — nadanie kodu jednym zapisem pola.
+// ADR-061: „Zapisz w kartotece…” przy stronie dokumentu otwiera kartę kontrahenta w miejscu dokumentu —
+// edycja z wymaganym kodem; zamknięcie karty wraca do tego samego (niezapisanego) dokumentu.
 public sealed class DocumentPartyRegisterTests
 {
     [Fact]
-    public async Task SaveToRegister_GivesCodeOnlyToContractorOutsideRegister()
+    public async Task SaveToRegister_OpensCardWithRequiredCodeAndReturnsToSameDocument()
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], ContractorCode = null };
-        api.FieldWrite = value => new(new ContractorResponse(5, WorkspaceTestApi.A, value.Value, "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAI="));
+        api.ContractorSave = value => new ContractorResponse(5, WorkspaceTestApi.A, value.Code, value.Name, "PL", RowVersion: "AAAAAAAAAAI=");
         var model = await TableViewTests.Open(api);
         await model.OpenDocuments();
         var screen = Assert.IsType<DocumentsViewModel>(model.Documents);
-        Assert.True(screen.CanSaveToRegister);
-        var row = new PartyRow(null!) { Contractor = new Choice(5, "Dane fikcyjne"), IsRegisterOpen = true };
+        screen.Selected = screen.Rows[0]; await screen.Open();
+        var document = Assert.IsType<DocumentEditor>(screen.Editor);
+        document.Description = "niezapisana zmiana";
+        document.Parties.Add(new PartyRow(document.Choices) { Role = document.Choices.PartyRoles[1], Contractor = new Choice(5, "Dane fikcyjne") });
+        await document.RefreshPartyBoxes(false);
+        Assert.Equal((5, "Dane fikcyjne", true), (document.Buyer.ContractorId, document.Buyer.Name, document.Buyer.IsOutside));
+        Assert.Contains("NIP 1234563218", document.Buyer.Identifiers);
+        Assert.Contains(api.PartyViewRequests, x => x.ContractorIds.SequenceEqual([5]));
+        Assert.False(document.Seller.HasContractor);
 
-        await screen.SaveToRegister(row);
-        Assert.Empty(api.FieldWrites); Assert.Contains("Wpisz kod", model.Message);
+        await screen.OpenContractorCard(5, true);
+        Assert.True(model.IsEditing); Assert.False(model.IsContractorReadOnly); Assert.True(model.IsCodeRequired);
+        Assert.False(model.IsDocumentsScreen); Assert.True(model.IsCardFromDocument);
+        Assert.Contains(model.WorkspaceOperations, x => x.Label == "Wróć do dokumentu (Esc)");
 
-        row.RegisterCode = " alfa ";
-        await screen.SaveToRegister(row);
-        var write = Assert.Single(api.FieldWrites);
-        Assert.Equal(("Code", "alfa", (string?)null, "AAAAAAAAAAE="), (write.Field, write.Value, write.Seen, write.RowVersion));
-        Assert.False(row.IsRegisterOpen); Assert.Equal("", row.RegisterCode);
-        Assert.Contains("Zapisano kontrahenta w kartotece", model.Message);
+        // Bez kodu zapis jest wstrzymany — kontrahent nie trafiłby do kartoteki.
+        await model.SaveContractor();
+        Assert.Equal(0, api.Writes); Assert.False(string.IsNullOrEmpty(model.Editor!.CodeError));
 
-        // Kontrahent już w kartotece — bez zapisu.
-        api.ContractorCode = "FIXTURE"; row.IsRegisterOpen = true; row.RegisterCode = "INNY";
-        await screen.SaveToRegister(row);
-        Assert.Single(api.FieldWrites); Assert.Contains("już w kartotece z kodem FIXTURE", model.Message);
+        model.Editor.Code = "ALFA";
+        await model.SaveContractor();
+        Assert.Equal(1, api.Writes); Assert.False(model.IsCodeRequired); Assert.True(model.IsEditing);
+        Assert.Contains("z kodem ALFA", model.Message);
+
+        // Niezapisany dokument nie blokuje powrotu; wracamy do tego samego dokumentu z odświeżonym okienkiem.
+        api.ContractorCode = "ALFA";
+        model.CancelEditor();
+        Assert.False(model.DiscardPrompt); Assert.False(model.IsEditing); Assert.True(model.IsDocumentsScreen);
+        Assert.Same(document, screen.Editor); Assert.Equal("niezapisana zmiana", document.Description);
+        for (var i = 0; i < 50 && document.Buyer.IsOutside; i++) await Task.Delay(10);
+        Assert.Equal("W kartotece: ALFA", document.Buyer.RegisterState);
+    }
+
+    [Fact]
+    public async Task ContractorCard_FromDocumentInPreview_DoesNotRequireCode()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = Assert.IsType<DocumentsViewModel>(model.Documents);
+        await screen.OpenContractorCard(5, false);
+        Assert.True(model.IsContractorReadOnly); Assert.False(model.IsCodeRequired); Assert.True(model.IsCardFromDocument);
+        model.CancelEditor();
+        Assert.True(model.IsDocumentsScreen); Assert.Contains("Wrócono do dokumentu", model.Message);
     }
 }

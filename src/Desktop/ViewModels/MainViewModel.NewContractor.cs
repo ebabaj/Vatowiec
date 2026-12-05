@@ -5,7 +5,7 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-058: „Nowy” zaczyna się od NIP (albo numeru VAT UE). Program szuka go wśród wszystkich kontrahentów
 // bazy firmy (także spoza kartoteki). Znaleziony — otwiera go i sprawdza w rejestrze (GUS dla NIP, VIES dla
-// numeru VAT UE), zmiany przenosi użytkownik. Nieznany — zakłada kontrahenta spoza kartoteki (bez kodu, jak
+// numeru VAT UE); dane z rejestru trafiają do szkicu (ADR-059), zapis — decyzja użytkownika. Nieznany — zakłada kontrahenta spoza kartoteki (bez kodu, jak
 // import) i od razu pobiera dane z rejestru do szkicu. Do kartoteki trafia po nadaniu kodu i zapisie.
 public sealed partial class MainViewModel
 {
@@ -54,7 +54,7 @@ public sealed partial class MainViewModel
             await OpenContractorCore(false);
             var known = (row.Code is null ? $"Kontrahent {number} jest już w bazie (poza kartoteką — nadaj kod, aby był w kartotece)." :
                 $"Kontrahent {number} jest już w kartotece ({row.Code}).") + (found.Length > 1 ? $" Ten numer ma {found.Length} kontrahentów — otwarto pierwszego." : "");
-            message = await CheckRegistry(operation, applyAll: false) is { } checkedMessage ? known + " " + checkedMessage : known;
+            message = await CheckRegistry(operation) is { } checkedMessage ? known + " " + checkedMessage : known;
             return;
         }
         var request = new ContractorWriteRequest(0, null, $"Kontrahent {number}", country, true, OperationId: Guid.NewGuid(),
@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         selectedContractor = saved;
         await OpenContractorCore(false);
         var created = $"Założono kontrahenta {number} spoza kartoteki (bez kodu).";
-        message = created + " " + (await CheckRegistry(operation, applyAll: true) ?? "Uzupełnij nazwę i adres ręcznie.") +
+        message = created + " " + (await CheckRegistry(operation) ?? "Uzupełnij nazwę i adres ręcznie.") +
             " Nadaj kod i zapisz, aby był w kartotece.";
     });
 
@@ -88,29 +88,13 @@ public sealed partial class MainViewModel
         return rows;
     }
 
-    // Sprawdzenie w rejestrze otwartego (zapisanego) kontrahenta. applyAll — rekord dopiero założony:
-    // jednoznaczne dane rejestru trafiają od razu do szkicu (nazwa, adres); inaczej wybiera użytkownik.
-    private async Task<string?> CheckRegistry(string operation, bool applyAll)
+    // Sprawdzenie w rejestrze otwartego kontrahenta. Karta jest w edycji, więc dane z rejestru od razu trafiają do szkicu
+    // (ADR-059); zapis — decyzja użytkownika.
+    private async Task<string?> CheckRegistry(string operation)
     {
         if (!CanVerify) return "Bez prawa do sprawdzania w rejestrach — uzupełnij dane ręcznie.";
         try { await VerifyRegistryCore(operation); }
         catch (ApiException ex) { return $"Nie sprawdzono w {(operation == "Gus" ? "GUS" : "VIES")}: {ex.Message}"; }
-        var source = operation == "Gus" ? "GUS" : "VIES";
-        if (selectedVerification is not { } result) return null;
-        if (!applyAll) return $"Sprawdzono w {source} — porównaj dane i wybierz zmiany do przeniesienia.";
-        if (CanImportGus && !HasGusCandidates)
-        {
-            UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = true;
-            ApplyGusSelectionCore();
-            // REGON z rejestru — tylko do pustego pola szkicu.
-            if (GusSource?.Regon is { Length: > 0 } regon && editor is { Regon: "" }) editor.Regon = regon;
-            return $"Pobrano dane z {source} do szkicu (nazwa, adres, REGON) — sprawdź i zapisz.";
-        }
-        if (operation == "Vies" && result.Data.Name is { Length: > 0 } name && result.ServiceStatus == "Completed")
-        {
-            editor?.SetImportedName(name); tab = 0;
-            return "Pobrano nazwę z VIES do szkicu — sprawdź i zapisz.";
-        }
-        return HasGusCandidates ? $"{source} zwrócił kilka podmiotów — wybierz właściwy na zakładce Weryfikacje." : $"{source}: {result.Message}";
+        return message;
     }
 }

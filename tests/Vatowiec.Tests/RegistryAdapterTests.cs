@@ -18,7 +18,7 @@ public sealed class RegistryAdapterTests
     [InlineData("TaxId", " AB-12.3 ", "DE", "AB-12.3", "Unknown")]
     [InlineData("VatEuId", " el 123 456 789 ", "GR", "EL123456789", "Unknown")]
     [InlineData("VatEuId", "xi 123-456-789", "GB", "XI123456789", "Unknown")]
-    [InlineData("VatEuId", "GR123456789", "GR", "GR123456789", "Unknown")]
+    [InlineData("VatEuId", "GR123456789", "GR", "GR123456789", "Invalid")] // ADR-062: Grecja w VAT UE — prefiks EL
     [InlineData("VatEuId", "ie 1*23456A", "IE", "IE1*23456A", "Unknown")]
     [InlineData("VatEuId", "PL3245174504", "DE", "PL3245174504", "Valid")]
     [InlineData("VatEuId", "PL3245174505", "PL", "PL3245174505", "Invalid")]

@@ -42,10 +42,13 @@ public partial class DocumentsView : UserControl
     private void RemovePaymentClick(object? s, RoutedEventArgs e) { if (Row<PaymentRow>(s) is { } row) Editor?.RemovePayment(row); }
     private void AddVatClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.VatSummaries.Add(new VatSummaryRow(x.Choices)); }
     private void AddPartyClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Parties.Add(new PartyRow(x.Choices)); }
-    // ADR-058: „Zapisz w kartotece” przy stronie dokumentu.
-    private void RegisterOpenClick(object? s, RoutedEventArgs e) { if (Row<PartyRow>(s) is { } row) row.IsRegisterOpen = !row.IsRegisterOpen; }
-    private void RegisterSaveClick(object? s, RoutedEventArgs e) =>
-        Run(() => Row<PartyRow>(s) is { } row && Screen is { } screen ? screen.SaveToRegister(row) : Task.CompletedTask);
+    // ADR-061: karta kontrahenta strony otwiera się w miejscu dokumentu; Esc wraca do dokumentu.
+    private void OpenCard(int? contractorId, bool saveToRegister) =>
+        Run(() => Screen?.OpenContractorCard(contractorId, saveToRegister) ?? Task.CompletedTask);
+    private void RowCardClick(object? s, RoutedEventArgs e) => OpenCard(Row<PartyRow>(s)?.Contractor?.Id, false);
+    private void RegisterOpenClick(object? s, RoutedEventArgs e) => OpenCard(Row<PartyRow>(s)?.Contractor?.Id, true);
+    private void PartyCardClick(object? s, RoutedEventArgs e) => OpenCard(Row<DocumentPartyBox>(s)?.ContractorId, false);
+    private void PartyRegisterClick(object? s, RoutedEventArgs e) => OpenCard(Row<DocumentPartyBox>(s)?.ContractorId, true);
     private void AddAccountClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.BankAccounts.Add(new BankAccountRow(x.Choices)); }
     private void AddSettlementClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Settlements.Add(new SettlementRow(x.Choices)); }
     private void AddDescriptionClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Descriptions.Add(new DescriptionRow(x.Choices)); }

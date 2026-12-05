@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
 
@@ -34,6 +35,18 @@ public sealed class TableCells : StackPanel
     public static readonly RoutedEvent<TableCellEditEventArgs> CellCommittedEvent =
         RoutedEvent.Register<TableCells, TableCellEditEventArgs>(nameof(CellCommitted), RoutingStrategies.Bubble);
     public event EventHandler<TableCellEditEventArgs>? CellCommitted { add => AddHandler(CellCommittedEvent, value); remove => RemoveHandler(CellCommittedEvent, value); }
+    // ADR-062: komórka kolumny edytowalnej zablokowana w danym wierszu (np. NIP kontrahenta z dokumentami) — model
+    // podaje komunikat; próba edycji (F2, pisanie, podwójne kliknięcie) zgłasza CellLocked zamiast otwierać edytor.
+    public static readonly StyledProperty<Func<object, string, string?>?> CellLockProperty =
+        AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellLock));
+    public Func<object, string, string?>? CellLock { get => GetValue(CellLockProperty); set => SetValue(CellLockProperty, value); }
+    // ADR-062: stałe ostrzeżenie zapisanej wartości (np. błędna suma kontrolna NIP) — trójkącik także po ponownym wczytaniu.
+    public static readonly StyledProperty<Func<object, string, string?>?> CellWarningProperty =
+        AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellWarning));
+    public Func<object, string, string?>? CellWarning { get => GetValue(CellWarningProperty); set => SetValue(CellWarningProperty, value); }
+    public static readonly RoutedEvent<TableCellLockedEventArgs> CellLockedEvent =
+        RoutedEvent.Register<TableCells, TableCellLockedEventArgs>(nameof(CellLocked), RoutingStrategies.Bubble);
+    public event EventHandler<TableCellLockedEventArgs>? CellLocked { add => AddHandler(CellLockedEvent, value); remove => RemoveHandler(CellLockedEvent, value); }
     public Control? Editor { get; private set; }
     private bool editing;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
@@ -49,8 +62,10 @@ public sealed class TableCells : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ConfigurableTable.CurrentColumnProperty) { MarkCurrent(); return; }
         if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty &&
-            change.Property != EditableColumnsProperty && change.Property != CellStatesProperty) return;
+            change.Property != EditableColumnsProperty && change.Property != CellStatesProperty &&
+            change.Property != CellLockProperty && change.Property != CellWarningProperty) return;
         // Stany innych wierszy nie przebudowują tego wiersza (edycja w innej komórce trwa dalej).
         if (change.Property == CellStatesProperty && !RowStatesChanged(change.GetOldValue<IReadOnlyDictionary<string, TableCellState>?>())) return;
         if (editing) return; // po zakończeniu edycji Commit/Cancel przebudowuje wiersz z bieżących danych
@@ -70,9 +85,30 @@ public sealed class TableCells : StackPanel
         return false;
     }
 
+    // ADR-061: aktywna komórka — ramka komórki bieżącej kolumny (styl działa tylko w zaznaczonym wierszu).
+    private readonly Dictionary<string, Border> cellsById = new(StringComparer.Ordinal);
+    private void MarkCurrent()
+    {
+        var current = ConfigurableTable.GetCurrentColumn(this);
+        foreach (var (id, cell) in cellsById) cell.Classes.Set("currentCell", id == current);
+    }
+
+    // Edycja komórki z klawiatury (F2 albo pisanie): tekst początkowy zastępuje wartość, kursor na końcu.
+    public bool BeginEdit(string columnId, string? initialText = null)
+    {
+        if (editing || Value == null || Columns?.FirstOrDefault(c => c.Id == columnId) is not { } column ||
+            EditableColumns?.Contains(columnId, StringComparer.Ordinal) != true || !cellsById.TryGetValue(columnId, out var cell)) return false;
+        if (CellLock?.Invoke(Value, columnId) is { } locked) { RaiseEvent(new TableCellLockedEventArgs(Value, column, locked)); return true; }
+        TableCellState? state = null;
+        CellStates?.TryGetValue(MainViewModel.CellKey(Value, columnId), out state);
+        BeginEdit(cell, column, state, initialText);
+        return true;
+    }
+
     private void Rebuild()
     {
         Children.Clear();
+        cellsById.Clear();
         if (Columns == null) return;
         foreach (var column in Columns)
         {
@@ -81,14 +117,13 @@ public sealed class TableCells : StackPanel
             TableCellState? state = null;
             if (!header) CellStates?.TryGetValue(MainViewModel.CellKey(value!, column.Id), out state);
             var text = header ? column.Label : state is { Kind: "Saving" or "Error" } ? Format(StateValue(state.Text, column), column) : Format(Cell(value!, column.Id), column);
-            // ADR-057: stała wysokość wiersza — tekst do dwóch wierszy, liczby i daty w jednym.
-            var oneLine = !header && SingleLine(column);
+            // ADR-061 (decyzja właściciela 2026-12-05): wiersz i nagłówek w jednej linii; ucięty tekst — dymek.
             var label = new TextBlock
             {
                 Text = text,
-                TextWrapping = oneLine ? TextWrapping.NoWrap : TextWrapping.Wrap,
+                TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxLines = oneLine ? 1 : 2,
+                MaxLines = 1,
                 TextAlignment = !header && column.DataType is "Decimal" or "Integer" ? TextAlignment.Right : TextAlignment.Left
             };
             label.Classes.Add("tableCell");
@@ -148,13 +183,13 @@ public sealed class TableCells : StackPanel
                 }
                 panel.Children.Add(label); cell.Child = panel;
             }
-            else if (state is { Kind: "Warning" })
+            else if ((state is { Kind: "Warning" } ? state.Message : state == null ? CellWarning?.Invoke(value!, column.Id) : null) is { } warning)
             {
-                // Zapisano mimo ostrzeżenia: trójkącik z treścią ostrzeżenia w dymku.
+                // Zapisano mimo ostrzeżenia (albo zapisana wartość ma stałe ostrzeżenie): trójkącik z treścią w dymku.
                 var panel = new DockPanel();
                 var mark = new TextBlock { Text = "⚠", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
                 mark.Classes.Add("tableCellWarning");
-                ToolTip.SetTip(mark, state.Message);
+                ToolTip.SetTip(mark, warning);
                 Avalonia.Automation.AutomationProperties.SetAutomationId(mark, "CellWarning" + column.Id);
                 DockPanel.SetDock(mark, Avalonia.Controls.Dock.Right);
                 panel.Children.Add(mark); panel.Children.Add(label); cell.Child = panel;
@@ -167,7 +202,29 @@ public sealed class TableCells : StackPanel
                 cell.Classes.Add("tableCellError");
                 ToolTip.SetTip(cell, state.Message);
             }
-            if (!header && EditableColumns?.Contains(column.Id, StringComparer.Ordinal) == true)
+            if (!header)
+            {
+                // Kliknięcie komórki ustawia aktywną kolumnę tabeli (wiersz zaznacza lista).
+                var clicked = column.Id;
+                cell.AddHandler(PointerPressedEvent, (_, _) => this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, clicked),
+                    RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+                cellsById[column.Id] = cell;
+            }
+            var lockMessage = header || EditableColumns?.Contains(column.Id, StringComparer.Ordinal) != true ? null : CellLock?.Invoke(value!, column.Id);
+            if (lockMessage != null)
+            {
+                // Zablokowana: bez edytora, z wyjaśnieniem w dymku i komunikatem przy próbie edycji.
+                cell.Classes.Add("tableCellLocked");
+                if (state is not { Kind: "Error" }) ToolTip.SetTip(cell, lockMessage);
+                var lockedColumn = column; var lockedRow = value!;
+                cell.AddHandler(PointerPressedEvent, (_, e) =>
+                {
+                    if (e.ClickCount % 2 != 0 || !e.GetCurrentPoint(cell).Properties.IsLeftButtonPressed) return;
+                    e.Handled = true; RaiseEvent(new TableCellLockedEventArgs(lockedRow, lockedColumn, lockMessage));
+                });
+                cell.DoubleTapped += (_, e) => e.Handled = true;
+            }
+            else if (!header && EditableColumns?.Contains(column.Id, StringComparer.Ordinal) == true)
             {
                 cell.Classes.Add("tableCellEditable");
                 var editable = column; var editState = state;
@@ -182,57 +239,81 @@ public sealed class TableCells : StackPanel
             }
             Children.Add(cell);
         }
+        MarkCurrent();
     }
 
     private static object? StateValue(string? text, TableColumn column) => column.DataType == "Boolean" && text is "true" or "false" ? text == "true" : text;
 
-    private void BeginEdit(Border cell, TableColumn column, TableCellState? state)
+    private void BeginEdit(Border cell, TableColumn column, TableCellState? state, string? initialText = null)
     {
         if (editing || Value == null) return;
         editing = true;
+        this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, column.Id);
         var current = state is { Kind: "Saving" or "Error" } ? state.Text : TableFilters.Canonical(Cell(Value, column.Id));
         if (column.DataType == "Boolean")
         {
             var (yes, no) = column.Format == "Activity" ? ("Aktywny", "Nieaktywny") : ("Tak", "Nie");
             var combo = new ComboBox { ItemsSource = new[] { yes, no }, SelectedIndex = current == "false" ? 1 : 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
             Avalonia.Automation.AutomationProperties.SetAutomationId(combo, "CellEditor");
-            combo.SelectionChanged += (_, _) => Commit(column, combo.SelectedIndex == 0 ? "true" : "false");
-            combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(Cancel);
-            combo.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(); } };
+            combo.SelectionChanged += (_, _) => Commit(column, combo.SelectedIndex == 0 ? "true" : "false", Move.Stay);
+            combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Cancel(true));
+            combo.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(true); } };
             cell.Child = combo; Editor = combo;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Editor == combo) { combo.Focus(); combo.IsDropDownOpen = true; } });
             return;
         }
-        var box = new TextBox { Text = current ?? "", VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var box = new TextBox { Text = initialText ?? current ?? "", VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
         box.Classes.Add("tableCellEditor");
         Avalonia.Automation.AutomationProperties.SetAutomationId(box, "CellEditor");
+        // Enter zatwierdza i zostaje w komórce, strzałki ↑/↓ — wiersz wyżej/niżej, Tab — następna kolumna, Esc — rezygnacja.
         box.KeyDown += (_, e) =>
         {
-            if (e.Key is Avalonia.Input.Key.Enter or Avalonia.Input.Key.Tab or Avalonia.Input.Key.Up or Avalonia.Input.Key.Down) { e.Handled = true; Commit(column, box.Text); }
-            else if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(); }
+            var move = e.Key switch
+            {
+                Avalonia.Input.Key.Enter => Move.Stay,
+                Avalonia.Input.Key.Up => Move.Up,
+                Avalonia.Input.Key.Down => Move.Down,
+                Avalonia.Input.Key.Tab => e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? Move.Left : Move.Right,
+                _ => (Move?)null
+            };
+            if (move is { } m) { e.Handled = true; Commit(column, box.Text, m); }
+            else if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(true); }
         };
-        box.LostFocus += (_, _) => Commit(column, box.Text);
+        box.LostFocus += (_, _) => Commit(column, box.Text, null);
         cell.Child = box; Editor = box;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Editor == box) { box.Focus(); box.SelectAll(); } });
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Editor != box) return;
+            box.Focus();
+            if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0;
+        });
     }
 
+    public enum Move { Stay, Up, Down, Left, Right }
+
     // Zatwierdzenie: model zapisuje komórkę (pomija wartość bez zmian); wiersz z chwili zatwierdzenia.
-    public void Commit(TableColumn column, string? text)
+    // Po zatwierdzeniu z klawiatury kursor wraca na wiersz (albo sąsiedni) — można iść dalej strzałkami.
+    public void Commit(TableColumn column, string? text) => Commit(column, text, null);
+    private void Commit(TableColumn column, string? text, Move? move)
     {
         if (!editing) return;
         editing = false; Editor = null;
         var row = Value;
+        var table = this.FindAncestorOfType<ConfigurableTable>();
         Rebuild();
         if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text));
+        if (move is { } m) table?.AfterCellEdit(this, m);
     }
 
-    public void Cancel()
+    public void Cancel() => Cancel(false);
+    private void Cancel(bool refocus)
     {
         if (!editing) return;
         editing = false; Editor = null;
+        var table = this.FindAncestorOfType<ConfigurableTable>();
         Rebuild();
+        if (refocus) table?.AfterCellEdit(this, Move.Stay);
     }
-    private static bool SingleLine(TableColumn column) => column.DataType is "Decimal" or "Integer" or "Date" or "DateTime" or "Boolean";
     public static object? Cell(object value, string id)
     {
         if (value is ITableRowValues row) return row.Cell(id);
@@ -257,6 +338,13 @@ public sealed class TableCellEditEventArgs(object row, TableColumn column, strin
     public object Row { get; } = row;
     public TableColumn Column { get; } = column;
     public string? Text { get; } = text;
+}
+
+public sealed class TableCellLockedEventArgs(object row, TableColumn column, string message) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellLockedEvent)
+{
+    public object Row { get; } = row;
+    public TableColumn Column { get; } = column;
+    public string Message { get; } = message;
 }
 
 // ADR-057 krok 6: wiersz o kolumnach wyznaczanych w czasie działania (np. słownik z definicji kolumn) —

@@ -185,18 +185,14 @@ public sealed partial class AuthenticationIntegrationTests
         await model.OpenDataPortSettings(); Assert.True(model.CanManageCompanyIntegrations);
         var key = "fake-" + Guid.NewGuid().ToString("N"); await model.SaveDataPortKey(key); Assert.Equal("Skonfigurowano", model.DataPortStatus);
         model.CloseDataPortSettings(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
-        var original = model.Editor!.Name;
-        await model.VerifyRegistry("DataPort"); Assert.True(model.CanImportGus, model.Message); Assert.Equal(original, model.Editor.Name);
+        // ADR-059: w edycji dane z rejestru od razu w szkicu (nazwa, nowy adres); zapis — decyzja użytkownika.
+        await model.VerifyRegistry("DataPort"); Assert.True(model.CanImportGus, model.Message);
+        Assert.Equal("Fikcyjna nazwa DataPort", model.Editor!.Name); Assert.Equal("Testowa", model.DetailEditor!.Street);
         Assert.Contains("DataPort (dane GUS)", model.VerificationSummary);
         await using (var db = Company(false, companyA)) Assert.Empty(await db.ContractorChanges.ToListAsync());
-        model.UseGusName = true; model.UseGusStreet = true; model.ApplyGusSelection();
-        Assert.Equal("Fikcyjna nazwa DataPort", model.Editor.Name); Assert.Equal("Testowa", model.DetailEditor!.Street);
-        Assert.Null(model.DetailEditor.City); Assert.Null(model.DetailEditor.CountryCode);
-        model.DetailEditor.AddressTypeId = 1;
-        await model.SaveDetail(); Assert.False(model.IsDetailEditing, model.Message);
-        model.SelectedTab = 0; await model.SaveContractor();
+        await model.SaveContractor();
         Assert.True(model.HasIdentifierWarning); // Imported data must not bypass warnings about existing identifiers.
-        await model.AcceptIdentifierWarning(); Assert.False(model.IsEditing, model.Message);
+        await model.AcceptIdentifierWarning(); Assert.True(model.IsEditing, model.Message); Assert.False(model.HasUnsavedChanges, model.Message);
         await using (var db = Company(false, companyA))
         {
             Assert.Equal("Fikcyjna nazwa DataPort", (await db.Contractors.SingleAsync(x => x.Id != 0)).Name);

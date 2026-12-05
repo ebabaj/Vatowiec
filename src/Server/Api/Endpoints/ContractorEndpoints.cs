@@ -55,14 +55,13 @@ public static class ContractorEndpoints
                 ? TableSorting.Apply(table, sort, ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
                 : table.OrderBy(x => x.Contractor.Code == null).ThenBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
             var result = await ordered.Skip(offset).Take(limit).ToArrayAsync(context.RequestAborted);
-            return Results.Ok(result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
+            return Results.Ok(await Enrich(db, context, result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
             {
                 ParentName = x.ParentName,
                 CreatedAtUtc = x.Contractor.CreatedAtUtc,
                 UpdatedAtUtc = x.Contractor.UpdatedAtUtc,
-                RegisteredAddress = x.Address == null ? null : new(x.Address.Name, x.Address.Street, x.Address.BuildingNo,
-                    x.Address.ApartmentNo, x.Address.PostalCode, x.Address.City, x.Address.Region, x.Address.CountryCode, x.Address.IsActive, x.Address.IsDefault)
-            }));
+                RegisteredAddress = x.Address == null ? null : Registered(x.Address)
+            })));
         }
         var rows = db.Context.Contractors.AsNoTracking();
         if (parentId.HasValue) rows = rows.Where(x => x.ParentId == parentId);
@@ -143,7 +142,8 @@ public static class ContractorEndpoints
     {
         await using var db = await Resolve(companyId, context, resolver, environment);
         var row = await db.Context.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, context.RequestAborted);
-        return row is null ? Error(404, "contractor_not_found", "Nie znaleziono kontrahenta w tej firmie.") : Results.Ok(Response(row, companyId, CanPesel(db)));
+        return row is null ? Error(404, "contractor_not_found", "Nie znaleziono kontrahenta w tej firmie.")
+            : Results.Ok((await Enrich(db, context, [Response(row, companyId, CanPesel(db))]))[0]);
     }
 
     private static Task<IResult> Create(Guid companyId, ContractorWriteRequest value, HttpContext context,
@@ -227,6 +227,10 @@ public static class ContractorEndpoints
                 if (existing is null) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta w tej firmie.");
                 row = existing;
                 if (!row.RowVersion.SequenceEqual(version)) return Conflict(row, companyId, CanPesel(db));
+                // ADR-062: numery tożsamości kontrahenta z dokumentami nie zmieniają się — to byłby nowy podmiot.
+                var identity = ContractorIdentityLock.Changed(row, normalized.TaxId, normalized.VatEuId, normalized.KsefIdWew);
+                if (identity.Length != 0 && await ContractorIdentityLock.HasDocuments(db.Context, row.Id, context.RequestAborted))
+                    return IdentityLocked(identity);
                 before = Snapshot(row);
                 row.Update(value.Code, value.Name, value.CountryCode, value.IsActive);
                 row.SetParent(value.ParentId);
@@ -262,7 +266,7 @@ public static class ContractorEndpoints
                     hash, row.Id, JsonSerializer.Serialize(Response(row, companyId, CanPesel(db)), new JsonSerializerOptions(JsonSerializerDefaults.Web))));
             await db.Context.SaveChangesAsync(context.RequestAborted);
             await transaction.CommitAsync(context.RequestAborted);
-            return contractorId.HasValue ? Results.Ok(Response(row, companyId, CanPesel(db)))
+            return contractorId.HasValue ? Results.Ok((await Enrich(db, context, [Response(row, companyId, CanPesel(db))]))[0])
                 : Results.Created($"/api/v1/companies/{companyId}/contractors/{row.Id}", Response(row, companyId, CanPesel(db)));
         }
         catch (DbUpdateConcurrencyException)
@@ -303,7 +307,8 @@ public static class ContractorEndpoints
             new ContractorFieldActor(context.UserId(), issuer, actorName, context.TraceIdentifier), context.RequestAborted);
         return outcome switch
         {
-            ContractorFieldOutcome.Saved saved => Results.Ok(new ContractorFieldWriteResponse(Response(saved.Row, companyId, canPesel), saved.Warning)),
+            ContractorFieldOutcome.Saved saved => Results.Ok(new ContractorFieldWriteResponse(
+                (await Enrich(db, context, [Response(saved.Row, companyId, canPesel)]))[0], saved.Warning)),
             ContractorFieldOutcome.Invalid invalid => Results.Json(new { code = "validation_failed", errors = invalid.Errors }, statusCode: 400),
             ContractorFieldOutcome.NotFound => Error(404, "contractor_not_found", "Nie znaleziono kontrahenta w tej firmie."),
             ContractorFieldOutcome.PeselDenied => PeselDenied(),
@@ -312,12 +317,51 @@ public static class ContractorEndpoints
                 code = "contractor_field_conflict",
                 message = "Inna osoba zmieniła to pole. Porównaj wartości i wybierz, którą zachować.",
                 fieldConflict = new ContractorFieldConflictResponse(value.Field, conflict.Server, conflict.ChangedBy, conflict.ChangedAtUtc,
-                    Response(conflict.Current, companyId, canPesel))
+                    (await Enrich(db, context, [Response(conflict.Current, companyId, canPesel)]))[0])
             }, statusCode: 409),
             ContractorFieldOutcome.WarningDenied denied => Error(422, "field_warning_denied", denied.Message),
+            ContractorFieldOutcome.IdentityLocked locked => IdentityLocked(locked.Fields),
             ContractorFieldOutcome.CodeExists => Error(409, "contractor_code_exists", "Ten kod kontrahenta jest już zajęty w tej firmie."),
             _ => Error(503, "contractor_save_failed", "Nie zapisano kontrahenta ani audytu. Sprawdź połączenie i ponów zapis.")
         };
+    }
+
+    // ADR-062: czy kontrahent występuje na dokumentach (blokada numerów tożsamości) i stałe ostrzeżenia
+    // zapisanych numerów (znak ⚠ w tabeli także po ponownym wczytaniu). Jedno zapytanie na porcję listy.
+    private static async Task<ContractorResponse[]> Enrich(AuthorizedCompanyDatabase db, HttpContext context, IEnumerable<ContractorResponse> rows)
+    {
+        var list = rows.ToArray();
+        if (list.Length == 0) return list;
+        var ct = context.RequestAborted;
+        var ids = list.Select(x => x.Id).ToArray();
+        var parties = await db.Context.DocumentParties.AsNoTracking().Where(x => ids.Contains(x.ContractorId))
+            .Select(x => x.ContractorId).Distinct().ToListAsync(ct);
+        var authors = await db.Context.Documents.AsNoTracking().Where(x => x.AuthorContractorId != null && ids.Contains(x.AuthorContractorId.Value))
+            .Select(x => x.AuthorContractorId!.Value).Distinct().ToListAsync(ct);
+        var withDocuments = parties.Concat(authors).ToHashSet();
+        var warnings = await context.RequestServices.GetRequiredService<IdentifierChecks>().Warnings(list, ct);
+        // Adres rejestrowy jak w tabeli (rodzaj 1: preferowany, aktywny, najniższy Id) — po zapisie komórki adresu
+        // i dla pojedynczego kontrahenta odpowiedź niesie ten sam adres co wiersz listy.
+        var missing = list.Where(x => x.RegisteredAddress == null).Select(x => x.Id).ToArray();
+        var addresses = missing.Length == 0 ? [] : (await db.Context.ContractorAddresses.AsNoTracking()
+                .Where(a => missing.Contains(a.ContractorId) && a.AddressTypeId == 1).ToListAsync(ct))
+            .GroupBy(a => a.ContractorId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.IsActive).ThenBy(a => a.Id).First());
+        return list.Select((x, i) => x with
+        {
+            HasDocuments = withDocuments.Contains(x.Id),
+            IdentifierWarnings = warnings[i],
+            RegisteredAddress = x.RegisteredAddress ?? (addresses.TryGetValue(x.Id, out var a) ? Registered(a) : null)
+        }).ToArray();
+    }
+
+    private static RegisteredAddressResponse Registered(ContractorAddress a) =>
+        new(a.Name, a.Street, a.BuildingNo, a.ApartmentNo, a.PostalCode, a.City, a.Region, a.CountryCode, a.IsActive, a.IsDefault);
+
+    private static IResult IdentityLocked(string[] fields)
+    {
+        var message = ContractorIdentity.LockedMessage(fields);
+        return Results.Json(new { code = ContractorIdentity.LockedCode, message, errors = fields.ToDictionary(x => x, _ => new[] { message }) }, statusCode: 409);
     }
 
     private static IResult Conflict(Contractor row, Guid companyId, bool canPesel) => Results.Json(new

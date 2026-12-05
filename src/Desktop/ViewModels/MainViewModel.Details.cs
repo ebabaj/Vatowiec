@@ -7,6 +7,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private int tab;
+    private bool previewTabChosen;
     private DetailEditor? detailEditor;
     private DetailResponse? detailConflict;
     private string? warningHash;
@@ -14,7 +15,6 @@ public sealed partial class MainViewModel
     private BankAccountValidationResponse? bankValidation;
     public string BankValidationMessage => bankValidation?.Message ?? "Numer nie został jeszcze sprawdzony. Użyj przycisku „Sprawdź numer” lub zapisz formularz.";
     private Action? discardAction;
-    private int detailOffset;
     private int parentOffset;
     private int childOffset;
     private Guid typeOperation = Guid.NewGuid();
@@ -24,27 +24,39 @@ public sealed partial class MainViewModel
         set
         {
             if (value == tab || busy) return;
-            void Switch()
-            {
-                tab = value;
-                ResetFinance();
-                ClearDetailDraft();
-                NewAddressTypeName = "";
-                typeOperation = Guid.NewGuid();
-                DetailRows = [];
-                detailOffset = 0;
-                nameHistory = tab == NameHistoryTab && HasSavedContractor && api is not null && profile is not null && editor is not null
-                    ? new ContractorNameHistoryViewModel(api, profile.CompanyId, editor.Id, CanModifyContractor, Run, Report, RefreshContractorAfterNameChange)
-                    : null;
-                ChangedAll();
-                if (tab == 5 && HasSavedContractor) _ = LoadFinance();
-                else if (tab == 4 && HasSavedContractor) _ = LoadVerifications();
-                else if (tab is >= 1 and <= 3 && HasSavedContractor) _ = LoadDetails();
-                else if (nameHistory is not null) _ = nameHistory.Load();
-            }
+            if (IsContractorReadOnly) previewTabChosen = true;
+            void Switch() => _ = EnterTab(value);
             if (HasFinanceChanges || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName)) RequestDiscard(Switch);
             else Switch();
         }
+    }
+    // Przejście na zakładkę karty z wczytaniem jej danych (zadanie kończy się po wczytaniu).
+    private Task EnterTab(int value)
+    {
+        tab = value;
+        ResetFinance();
+        ClearDetailDraft();
+        NewAddressTypeName = "";
+        typeOperation = Guid.NewGuid();
+        DetailRows = [];
+        SelectedDetail = null;
+        ResetDetailTable();
+        nameHistory = tab == NameHistoryTab && HasSavedContractor && api is not null && profile is not null && editor is not null
+            ? new ContractorNameHistoryViewModel(api, profile.CompanyId, editor.Id, CanModifyContractor, Run, Report, RefreshContractorAfterNameChange)
+            : null;
+        ChangedAll();
+        if (tab == 5 && HasSavedContractor) return LoadFinance();
+        if (tab == 4 && HasSavedContractor) return LoadVerifications();
+        if (tab is >= 1 and <= 3 && HasSavedContractor) return LoadDetails();
+        return nameHistory?.Load() ?? Task.CompletedTask;
+    }
+    // ADR-060: „Dodaj adres / kontakt / rachunek” — w podglądzie najpierw przechodzi w edycję (na tej samej zakładce).
+    public async Task AddDetail()
+    {
+        if (CanEditDetails) { NewDetail(); return; }
+        if (!IsDetailTab || !CanStartContractorEdit) return;
+        await StartContractorEdit(true);
+        if (CanEditDetails && IsDetailTab) NewDetail();
     }
     // ADR-050: historia nazwy kontrahenta (ostatnia zakładka karty).
     public const int NameHistoryTab = 6;
@@ -74,9 +86,26 @@ public sealed partial class MainViewModel
     public bool IsPostalDetail => tab is 1 or 2;
     public int DetailNameMaxLength => tab == 2 ? 256 : 100;
     public string DetailKind => tab switch { 1 => "addresses", 2 => "contacts", _ => "bank-accounts" };
-    public string DetailTitle => tab switch { 1 => "Adresy", 2 => "Kontakty", _ => "Rachunki bankowe" };
     public bool HasSavedContractor => editor is { IsNew: false };
     public string CurrentContractor => editor is null ? "" : $"{(editor.Code is { Length: > 0 } code ? code + " — " : "")}{editor.Name} · {(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id)}";
+    // Nagłówek karty kontrahenta: nazwa i jedna linia najważniejszych faktów (kod/kartoteka, numery, kraj, status, Id).
+    public string ContractorHeading => editor is null ? "" : editor.Name is { Length: > 0 } name ? name : "Nowy kontrahent";
+    public string ContractorFacts
+    {
+        get
+        {
+            if (editor is null) return "";
+            List<string> facts = [string.IsNullOrWhiteSpace(editor.Code) ? "Poza kartoteką (bez kodu)" : "Kod " + editor.Code.Trim().ToUpperInvariant()];
+            if (editor.TaxId.Length > 0) facts.Add((editor.CountryCode == "PL" ? "NIP " : "Nr podatkowy ") + editor.TaxId);
+            if (editor.VatEuId.Length > 0) facts.Add("VAT UE " + editor.VatEuId);
+            facts.Add("Kraj " + editor.CountryCode);
+            facts.Add(editor.IsActive ? "aktywny" : "nieaktywny");
+            facts.Add(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id);
+            return string.Join("   ·   ", facts);
+        }
+    }
+    public bool ShowSaveContractor => IsMainTab && CanModifyContractor;
+    public bool HasChildContractors => ChildContractors.Length > 0;
     public DetailResponse[] DetailRows { get; private set; } = [];
     public DetailResponse? SelectedDetail { get; set; }
     public DetailEditor? DetailEditor => detailEditor;
@@ -92,9 +121,6 @@ public sealed partial class MainViewModel
     public bool DiscardPrompt => discardAction is not null;
     public bool CanUseForm => !busy && !DiscardPrompt && !IsColumnSettingsOpen && !IsPersonalUnavailable;
     public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || HasAdminChanges || HasFinanceChanges || CurrencyEditor?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
-    public bool HasNextDetails { get; private set; }
-    public bool HasPreviousDetails => detailOffset > 0;
-    public string DetailPage => $"Strona {detailOffset / 50 + 1} · {DetailRows.Length} pozycji";
     public AddressTypeResponse[] AddressTypes { get; private set; } = [];
     public AddressTypeResponse? SelectedAddressType
     {
@@ -116,20 +142,8 @@ public sealed partial class MainViewModel
     public void RequestDiscard(Action action) { discardAction = action; ChangedAll(); }
     public void ConfirmDiscard() { var action = discardAction; discardAction = null; action?.Invoke(); ChangedAll(); }
     public void KeepEditing() { discardAction = null; ChangedAll(); }
-    public Task LoadDetails() => Run(() => LoadDetailPage(0));
-    public Task NextDetails() => Run(() => LoadDetailPage(detailOffset + 50));
-    public Task PreviousDetails() => Run(() => LoadDetailPage(Math.Max(0, detailOffset - 50)));
-    private async Task LoadDetailPage(int offset)
-    {
-        if (api is null || profile is null || editor is not { IsNew: false }) return;
-        var rows = await api.Details(profile.CompanyId, editor.Id, DetailKind, offset, 51);
-        foreach (var row in rows) CheckDetail(row);
-        DetailRows = rows.Take(50).Select(x => x.Kind == "addresses"
-            ? x with { AddressTypeName = AddressTypes.SingleOrDefault(t => t.Id == x.Data.AddressTypeId)?.Name } : x).ToArray();
-        HasNextDetails = rows.Length > 50;
-        detailOffset = offset;
-        SelectedDetail = null;
-    }
+    // ADR-060: wszystkie pozycje kontrahenta na wspólnej tabeli (MainViewModel.DetailTable.cs).
+    public Task LoadDetails() => Run(LoadDetailRows);
     private async Task LoadFormContext()
     {
         ResetDetails();
@@ -143,6 +157,10 @@ public sealed partial class MainViewModel
             ParentLabel = parent.ToString();
         }
         await LoadChildPage(0);
+        await LoadPreviewExtras();
+        // ADR-062: podgląd zaczyna od zakładki Adresy (dane główne są w podsumowaniu nad zakładkami), MF — na dziś.
+        previewTabChosen = false;
+        if (contractorReadOnly && editor is { IsNew: false }) { VerificationDate = DateTimeOffset.Now.Date; tab = PreviewFirstTab; await LoadDetailRows(); }
     }
     public Task SearchParents() => Run(() => LoadParents(0));
     public Task NextParents() => Run(() => LoadParents(parentOffset + 50));
@@ -218,7 +236,8 @@ public sealed partial class MainViewModel
         bankValidation = result;
         PrepareBankProposals(result);
     });
-    public Task SaveDetail(bool acceptWarning = false) => Run(async () =>
+    public Task SaveDetail(bool acceptWarning = false) => Run(() => SaveDetailCore(acceptWarning));
+    private async Task SaveDetailCore(bool acceptWarning)
     {
         if (api is null || profile is null || editor is null || detailEditor is null || !CanEditDetails || HasDetailConflict) return;
         detailEditor.SetErrors(detailEditor.Validate());
@@ -229,7 +248,8 @@ public sealed partial class MainViewModel
             var saved = await api.SaveDetail(profile.CompanyId, editor.Id, DetailKind, request, detailEditor.Id == 0);
             CheckDetail(saved);
             ClearDetailDraft();
-            await LoadDetailPage(detailOffset);
+            SelectedDetail = saved;
+            await LoadDetailRows();
             message = "Zapisano pozycję i audyt zmian.";
         }
         catch (ApiException ex) when (ex.Code == "bank_warning" && ex.WarningHash is not null)
@@ -244,7 +264,7 @@ public sealed partial class MainViewModel
         }
         catch (ApiException ex) when (ex.Code == "validation_failed" && ex.Errors is not null)
         { detailEditor.SetErrors(ex.Errors); message = "Popraw zaznaczone pola."; }
-    });
+    }
     public void CancelBankWarning() { warningHash = null; warningMessage = ""; ChangedAll(); }
     public void ResolveDetailConflict(bool keepLocal)
     {
@@ -299,6 +319,7 @@ public sealed partial class MainViewModel
     {
         if (detailEditor is not null) detailEditor.PropertyChanged -= DetailFieldChanged;
         detailEditor = null; detailConflict = null; warningHash = null; warningMessage = ""; bankValidation = null;
+        registryAddressDraft = false;
         ResetBankLookup();
     }
     private void ResetDetails()
@@ -312,6 +333,7 @@ public sealed partial class MainViewModel
         typeOperation = Guid.NewGuid();
         DetailRows = [];
         SelectedDetail = null;
+        ResetDetailTable();
         AddressTypes = [];
         ParentCandidates = [];
         ChildContractors = [];
@@ -320,8 +342,8 @@ public sealed partial class MainViewModel
         SelectedParentCandidate = null;
         SelectedChild = null;
         discardAction = null;
-        detailOffset = parentOffset = childOffset = 0;
-        HasNextDetails = HasNextParents = HasNextChildren = false;
+        parentOffset = childOffset = 0;
+        HasNextParents = HasNextChildren = false;
     }
 }
 

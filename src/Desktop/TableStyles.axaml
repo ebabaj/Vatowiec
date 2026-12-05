@@ -16,7 +16,7 @@
     <SolidColorBrush x:Key="TableTextBrush">#172B3A</SolidColorBrush>
     <FontFamily x:Key="TableFontFamily">Segoe UI</FontFamily>
     <x:Double x:Key="TableFontSize">14</x:Double>
-    <Thickness x:Key="TableCellPadding">8,6</Thickness>
+    <Thickness x:Key="TableCellPadding">6,0</Thickness>
   </Styles.Resources>
   <Style Selector="Border.tableGridCell">
     <Setter Property="BorderBrush" Value="{StaticResource TableColumnLineBrush}"/>
@@ -31,7 +31,7 @@
     <Setter Property="HeaderBackground" Value="{StaticResource TableHeaderBrush}"/>
   </Style>
   <Style Selector="Grid.tableHeader, Border.tableHeader">
-    <Setter Property="Height" Value="48"/>
+    <Setter Property="Height" Value="34"/>
   </Style>
   <Style Selector="Grid.tableHeader"><Setter Property="Background" Value="{StaticResource TableHeaderBrush}"/></Style>
   <Style Selector="Border.tableHeader"><Setter Property="Background" Value="{StaticResource TableHeaderBrush}"/></Style>
@@ -58,6 +58,12 @@
     <Setter Property="Foreground" Value="#1F6FD1"/>
   </Style>
   <!-- ADR-057 krok 4: stany komórki przy edycji (zapis w toku, błąd, zapis mimo ostrzeżenia). -->
+  <!-- ADR-061: aktywna komórka zaznaczonego wiersza (strzałki ←/→, F2 i pisanie edytują właśnie ją). -->
+  <Style Selector="ListBoxItem:selected Border.tableGridCell.currentCell">
+    <Setter Property="BorderBrush" Value="#1F5FBF"/>
+    <Setter Property="BorderThickness" Value="2"/>
+    <Setter Property="Background" Value="#FFFFFF"/>
+  </Style>
   <Style Selector="Border.tableGridCell.tableCellError">
     <Setter Property="BorderBrush" Value="#D13438"/>
     <Setter Property="BorderThickness" Value="2"/>
@@ -73,8 +79,9 @@
   </Style>
   <Style Selector="TextBox.tableCellEditor">
     <Setter Property="MinHeight" Value="0"/>
-    <Setter Property="Margin" Value="2"/>
-    <Setter Property="Padding" Value="6,2"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="Padding" Value="5,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
   </Style>
   <Style Selector="TextBlock.tableSortMarker">

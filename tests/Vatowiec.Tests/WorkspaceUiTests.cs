@@ -32,7 +32,7 @@ public sealed class WorkspaceUiTests
                 AppBuilder.Configure<SecurityTestApp>().UsePlatformDetect().AfterSetup(_ => Dispatcher.UIThread.Post(async () =>
                 {
                     var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-                    var api = new WorkspaceTestApi(); using var model = new MainViewModel(_ => api);
+                    var api = new WorkspaceTestApi { AdditionalPermissions = ["VerifyRegistries"] }; using var model = new MainViewModel(_ => api);
                     var window = new MainWindow(model); lifetime.MainWindow = window;
                     try
                     {
@@ -64,10 +64,26 @@ public sealed class WorkspaceUiTests
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsNewContractorStart);
                         var list = Find<ListBox>(window, "Contractors"); Assert.Single(list.Items);
                         list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.F2); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
-                        Assert.True(Find<TextBox>(window, "ContractorName").IsReadOnly);
-                        Assert.False(Find<Button>(window, "SaveContractor").IsEffectivelyEnabled);
+                        // ADR-059: podgląd karty — pola bez ramek; działania w kolumnie po prawej (bez zapisu, sprawdzenia dostępne).
+                        await Task.Delay(150);
+                        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => AutomationProperties.GetAutomationId(b) == "SaveContractor");
+                        Assert.True(Find<Button>(window, "EditContractor").IsEffectivelyVisible); Assert.True(Find<Button>(window, "VerifyGus").IsEffectivelyVisible);
+                        Assert.True(Find<Button>(window, "CancelContractor").IsEffectivelyVisible);
+                        Assert.False(Find<TextBox>(window, "ParentSearch").IsEffectivelyVisible);
+                        // ADR-062: podgląd — podsumowanie nad zakładkami, zakładka Adresy, bez „Dane główne” i formularza.
+                        Assert.True(model.IsAddressesTab); Assert.True(Find<ItemsControl>(window, "ContractorPreview").IsEffectivelyVisible);
+                        Assert.DoesNotContain(window.GetVisualDescendants().OfType<TabItem>(), t => Equals(t.Header, "Dane główne") && t.IsEffectivelyVisible);
+                        Assert.False(model.IsContractorForm); var nameBox = Find<TextBox>(window, "ContractorName");
+                        Assert.True(!nameBox.GetVisualAncestors().Contains(window) || !nameBox.IsEffectivelyVisible); // ukryty formularz bywa odłączony od okna
+                        await Task.Delay(100); Screenshot(window, "contractor-card-preview.png");
+                        await model.VerifyRegistry("Gus"); Assert.True(model.IsVerificationsTab); Assert.Equal("Dane fikcyjne", model.Editor!.Name);
+                        await Task.Delay(100); Screenshot(window, "contractor-verification.png");
                         Key(window, Avalonia.Input.Key.S, KeyModifiers.Control); Assert.Equal(0, api.Writes);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
+                        // ADR-059: po zamknięciu karty i po zamknięciu menu kursor jest na wierszu listy — strzałki nie otwierają menu.
+                        await Until(() => list.IsKeyboardFocusWithin);
+                        var menu = Find<Menu>(window, "ApplicationMenu"); menu.Open(); await Task.Delay(50); menu.Close();
+                        await Until(() => list.IsKeyboardFocusWithin && !menu.IsOpen);
                         list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.Enter); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
                         list.SelectedIndex = 0; window.Activate(); await Task.Delay(100);
@@ -81,10 +97,53 @@ public sealed class WorkspaceUiTests
                         var rowCells = row.GetVisualDescendants().OfType<TableCells>().Single();
                         await Until(() => rowCells.Editor is TextBox); Assert.False(model.IsEditing);
                         rowCells.Cancel(); Assert.Null(rowCells.Editor); Assert.Equal(0, api.Writes);
+                        // ADR-062: komórka zablokowana (np. NIP kontrahenta z dokumentami) — bez edytora, komunikat w pasku stanu.
+                        rowCells.SetCurrentValue(TableCells.CellLockProperty, (object _, string column) => column == "Name" ? "Komórka zablokowana (test)." : null);
+                        Assert.True(rowCells.BeginEdit("Name")); Assert.Null(rowCells.Editor); Assert.Equal("Komórka zablokowana (test).", model.Message);
+                        rowCells.SetCurrentValue(TableCells.CellLockProperty, model.ContractorCellLock);
                         list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.Enter); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         await model.StartContractorEdit(); Assert.False(Find<TextBox>(window, "ContractorName").IsReadOnly);
+                        Assert.True(Find<TextBox>(window, "ParentSearch").IsEffectivelyVisible);
+                        await Task.Delay(100); Screenshot(window, "contractor-card-edit.png");
                         Assert.True(Find<Button>(window, "SaveContractor").IsEffectivelyEnabled);
-                        Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
+                        // W edycji dane z GUS od razu w formularzu (nazwa, REGON, nowy adres) — bez zapisu.
+                        await model.VerifyRegistry("Gus"); Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Editor!.Name); Assert.True(model.HasRegistryAddressNote);
+                        Assert.Equal(0, api.Writes); await Task.Delay(100); Screenshot(window, "contractor-card-edit-gus.png");
+                        // ADR-060: zakładka Adresy — tabela pozycji (edytowalne komórki), kursor na wierszu; Enter otwiera
+                        // zwarty formularz pod tabelą (wąskie pola numerów), Esc zamyka pozycję.
+                        model.DiscardRegistryAddress(); model.SelectedTab = 1; await Until(() => model.DetailTableRows.Length == 2 && !model.IsBusy);
+                        var details = Find<ListBox>(window, "DetailRows");
+                        await Until(() => details.IsKeyboardFocusWithin);
+                        Assert.Contains("BuildingNo", model.DetailEditableColumns);
+                        Assert.True(Find<Button>(window, "NewDetail").IsEffectivelyVisible); Assert.True(Find<Button>(window, "EditDetail").IsEffectivelyVisible);
+                        await Task.Delay(100); Screenshot(window, "contractor-addresses.png");
+                        // ADR-061: aktywna komórka zaznaczonego wiersza — →/← ją przesuwają, F2 i pisanie edytują właśnie ją.
+                        details.SelectedIndex = 0; var detailRow = (Control)details.ContainerFromIndex(0)!;
+                        var detailTable = details.FindAncestorOfType<ConfigurableTable>()!; var detailCells = detailRow.GetVisualDescendants().OfType<TableCells>().Single();
+                        detailTable.CurrentColumn = "PostalCode";
+                        detailRow.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Right });
+                        Assert.Equal("City", detailTable.CurrentColumn);
+                        await Task.Delay(50); Screenshot(window, "table-current-cell.png");
+                        detailRow.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.F2 });
+                        await Until(() => detailCells.Editor is TextBox { Text: "Testowo" }); detailCells.Cancel();
+                        detailRow.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "W" });
+                        await Until(() => detailCells.Editor is TextBox { Text: "W" }); detailCells.Cancel(); Assert.False(model.IsDetailEditing);
+                        // Prawdziwe podwójne kliknięcie myszą komórki „Nr domu” w tabeli adresów (edycja karty) — edytor w komórce.
+                        window.Activate(); await Task.Delay(100);
+                        var buildingCell = detailCells.Children.OfType<Border>().ElementAt(Array.FindIndex(model.DetailColumns, c => c.Id == "BuildingNo"));
+                        var buildingPoint = buildingCell.PointToScreen(new Point(10, 10)); SetCursorPos(buildingPoint.X, buildingPoint.Y);
+                        mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(50);
+                        mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+                        await Until(() => detailCells.Editor is TextBox { Text: "12A" }); detailCells.Cancel(); Assert.False(model.IsDetailEditing);
+                        details.SelectedIndex = 0; details.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); await Until(() => model.IsDetailEditing && !model.IsBusy);
+                        var building = Find<TextBox>(window, "DetailBuildingNo"); Assert.Equal("12A", building.Text);
+                        Assert.True(building.Bounds.Width < 100);
+                        await Until(() => Find<TextBox>(window, "DetailStreet").IsKeyboardFocusWithin);
+                        await Task.Delay(100); Screenshot(window, "contractor-address-form.png");
+                        Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsDetailEditing);
+                        await Until(() => details.IsKeyboardFocusWithin);
+                        model.SelectedTab = 0;
+                        model.CancelEditor(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard(); await Until(() => !model.IsEditing);
                         await TableUi.OpenSettings(TableUi.Table(window, "Contractors"), model);
                         await Until(() => window.GetVisualDescendants().OfType<CheckBox>().Count(x => x.DataContext is ColumnChoice) == model.ColumnChoices.Length);
                         Assert.False(Find<Menu>(window, "ApplicationMenu").IsEffectivelyEnabled);
@@ -116,6 +175,12 @@ public sealed class WorkspaceUiTests
     }
     private static void Key(Window window, Key key, KeyModifiers modifiers = KeyModifiers.None) => window.RaiseEvent(new KeyEventArgs
     { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+    private static void Screenshot(Window window, string file)
+    {
+        Directory.CreateDirectory(PersonalLocalPaths.VerificationDirectory);
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
+        bitmap.Render(window); bitmap.Save(Path.Combine(PersonalLocalPaths.VerificationDirectory, file), PngBitmapEncoderOptions.Default);
+    }
     private static T Find<T>(Window window, string id) where T : Control => window.GetVisualDescendants().OfType<T>()
         .Concat(window.GetLogicalDescendants().OfType<T>()).Distinct().Single(c => AutomationProperties.GetAutomationId(c) == id);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);

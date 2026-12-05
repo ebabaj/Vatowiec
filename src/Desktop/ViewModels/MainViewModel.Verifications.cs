@@ -25,7 +25,10 @@ public sealed partial class MainViewModel
             "Pesel" => editor.Pesel,
             _ => ""
         }));
-    private string Assessment(string field) => AssessmentCurrent ? identifierPreview?.Checks.FirstOrDefault(x => x.Field == field)?.Message ?? "Nie sprawdzono." : "Nie sprawdzono aktualnej wartości. Uruchom kontrolę.";
+    // Wynik kontroli pokazujemy tylko po jej uruchomieniu; bez kontroli pole jest puste (czytelna karta).
+    private string Assessment(string field) => identifierPreview is null ? "" : AssessmentCurrent
+        ? identifierPreview.Checks.FirstOrDefault(x => x.Field == field)?.Message ?? ""
+        : "Zmieniono po kontroli — sprawdź ponownie.";
     private void ObserveIdentifierEdits()
     {
         identifierPreview = null;
@@ -44,7 +47,7 @@ public sealed partial class MainViewModel
         ? "ŚRODOWISKO PRODUKCYJNE. " : "ŚRODOWISKO TESTOWE / MOCK — bez potwierdzenia produkcyjnego. ") + registryEnvironment.Label;
     public bool IsVerificationsTab => tab == 4;
     public bool IsDetailTab => tab is >= 1 and <= 3;
-    public bool CanVerify => !IsContractorReadOnly && HasSavedContractor && selectedCompany?.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal) == true;
+    public bool CanVerify => HasSavedContractor && selectedCompany?.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal) == true;
     public DateTimeOffset? VerificationDate { get; set; } = DateTimeOffset.Now.Date;
     public VerificationResponse[] VerificationRows { get; private set; } = [];
     public bool HasPreviousVerifications => verificationOffset > 0;
@@ -58,7 +61,7 @@ public sealed partial class MainViewModel
             if (busy) return; // Zmiana ItemsSource nie może przywrócić poprzedniego wyniku.
             selectedVerification = value;
             selectedGusCandidate = value is null ? null : NameSimilarity.Suggested(value.Data);
-            UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
+            ClearRegistryChoices();
             ChangedAll();
         }
     }
@@ -75,6 +78,28 @@ public sealed partial class MainViewModel
     }
     private RegistryData? GusSource => selectedVerification is null ? null
         : HasGusCandidates ? selectedGusCandidate?.Data() : selectedVerification.Data;
+    // ADR-059: wynik sprawdzenia jako pary etykieta—wartość (puste pominięte); wartości da się zaznaczyć i skopiować.
+    public bool HasSelectedVerification => selectedVerification is not null;
+    public LabeledValue[] VerificationFields => selectedVerification is not { } x ? [] : new LabeledValue[]
+    {
+        new("Źródło", $"{(x.Source == "DataPort" ? "DataPort (dane GUS, pośrednik)" : x.Source)} · {x.Operation}"),
+        new("Środowisko", x.Environment == "Production" ? x.Executed ? "produkcja — rzeczywista usługa" : "produkcja — zapytania nie wykonano" : $"{x.Environment} — nie stanowi potwierdzenia produkcyjnego"),
+        new("Wynik", $"{x.Outcome} · {x.ServiceStatus}"),
+        new("Komunikat", x.Message),
+        new("Błąd", x.ErrorCode ?? ""),
+        new("NIP", x.TaxId ?? ""),
+        new("VAT UE", x.VatEuId ?? ""),
+        new("Rachunek", x.AccountNumber ?? ""),
+        new("Stan na", x.StateDate?.ToString("yyyy-MM-dd") ?? ""),
+        new("Nazwa", x.Data.Name ?? ""),
+        new("Adres", string.Join(" ", new[] { x.Data.Address, x.Data.Street, x.Data.BuildingNo, x.Data.ApartmentNo, x.Data.PostalCode, x.Data.City }.Where(v => !string.IsNullOrWhiteSpace(v)))),
+        new("REGON", x.Data.Regon ?? ""),
+        new("Status VAT", x.Data.VatStatus ?? ""),
+        new("Zakończenie działalności", x.Data.ActivityEndDate?.ToString("yyyy-MM-dd") ?? ""),
+        new("Referencja urzędu", x.OfficeReference ?? ""),
+        new("Zapytanie", $"{x.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}"),
+        new("Wersje", $"{x.AdapterVersion} · {x.RuleVersion}")
+    }.Where(v => !string.IsNullOrWhiteSpace(v.Value)).ToArray();
     public string VerificationSummary => selectedVerification is not { } x ? "Wybierz zdarzenie historii." :
         $"{x.Environment} — {(x.Environment == "Production" ? x.Executed ? "rzeczywista usługa" : "docelowa rzeczywista usługa; zapytanie niewykonane" : "NIE stanowi potwierdzenia produkcyjnego")}\n" +
         $"{(x.Source == "DataPort" ? "DataPort (dane GUS), pośrednik/cache" : x.Source)}/{x.Operation} · {(x.Executed ? "wykonano zapytanie" : "nie wykonano zapytania do usługi")}\n" +
@@ -84,6 +109,7 @@ public sealed partial class MainViewModel
     public bool CanImportGus => CanModifyContractor && (selectedVerification is { Source: "GUS" or "DataPort", ServiceStatus: "Completed", Outcome: "Information" }
         || (selectedVerification is { Source: "GUS" } && HasGusCandidates && selectedGusCandidate is not null));
     public bool UseGusName { get; set; }
+    public bool UseGusRegon { get; set; }
     public bool UseGusStreet { get; set; }
     public bool UseGusBuilding { get; set; }
     public bool UseGusApartment { get; set; }
@@ -139,27 +165,85 @@ public sealed partial class MainViewModel
             throw new ApiException(502, "Odpowiedź historii dotyczy innej firmy lub kontrahenta.");
     }
     public Task VerifyRegistry(string operation) => Run(() => VerifyRegistryCore(operation));
+    // ADR-059: sprawdzić można zawsze — w podglądzie i w edycji, także niezapisane numery z formularza (serwer zapisuje
+    // w historii faktycznie sprawdzone numery). W edycji dane z rejestru od razu trafiają do szkicu; zapis — decyzja użytkownika.
     private async Task VerifyRegistryCore(string operation)
     {
         if (!CanVerify || api is null || profile is null || editor is null) return;
-        if (editor.IsDirty || detailEditor?.IsDirty == true) throw new ArgumentException("Najpierw zapisz lub porzuć zmiany. Rejestr sprawdza zapisaną wersję, nie szkic.");
         var bank = operation == "MfAccount" ? SelectedDetail : null;
         if (operation == "MfAccount" && bank?.Kind != "bank-accounts") throw new ArgumentException("Zaznacz zapisany rachunek do sprawdzenia.");
+        if (operation == "MfAccount" && detailEditor?.IsDirty == true) throw new ArgumentException("Najpierw zapisz lub porzuć zmiany rachunku — wykaz MF sprawdza zapisany rachunek.");
         if (operation.StartsWith("Mf", StringComparison.Ordinal) && VerificationDate is null) throw new ArgumentException("Wybierz datę stanu rejestru.");
+        var draft = CanModifyContractor;
         var value = new VerificationRequest(Guid.Empty, operation, editor.RowVersion!, bank?.Id, bank?.RowVersion,
-            operation.StartsWith("Mf", StringComparison.Ordinal) ? DateOnly.FromDateTime(VerificationDate!.Value.Date) : null);
+            operation.StartsWith("Mf", StringComparison.Ordinal) ? DateOnly.FromDateTime(VerificationDate!.Value.Date) : null,
+            TaxId: draft ? editor.TaxId : null, VatEuId: draft ? editor.VatEuId : null, CountryCode: draft ? editor.CountryCode : null);
         var payload = JsonSerializer.Serialize(value);
         if (pendingVerificationPayload != payload) { pendingVerificationId = Guid.NewGuid(); pendingVerificationPayload = payload; }
         var result = await api.Verify(profile.CompanyId, editor.Id, value with { OperationId = pendingVerificationId });
         CheckVerification(result); pendingVerificationPayload = null;
-        // Przełączenie bez uruchamiania drugiego Run w trakcie aktywnego żądania.
-        tab = 4; await LoadVerificationPage(0);
+        await LoadVerificationPage(0);
         selectedVerification = VerificationRows.SingleOrDefault(x => x.Id == result.Id) ?? result;
         selectedGusCandidate = NameSimilarity.Suggested(selectedVerification.Data);
-        UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
+        ClearRegistryChoices();
+        var source = result.Source == "DataPort" ? "DataPort (GUS)" : result.Source;
+        if (draft && result.ServiceStatus == "Completed" && !HasGusCandidates)
+        {
+            // Edycja: wszystko, co zwrócił rejestr, od razu do szkicu; użytkownik widzi zmiany w formularzu i decyduje o zapisie.
+            var filled = await FillFromRegistry(result.Data);
+            message = filled.Count == 0 ? $"{source}: {result.Message} Dane z rejestru zgodne z kartą."
+                : $"Uzupełniono z {source}: {string.Join(", ", filled)}. Niczego nie zapisano — sprawdź i zapisz (Ctrl+S).";
+            if (tab is not (0 or 1)) tab = 0;
+        }
+        else
+        {
+            // Podgląd, błąd usługi albo kilka podmiotów do wyboru — wynik na zakładce Weryfikacje.
+            tab = 4;
+            message = HasGusCandidates ? $"{source} zwrócił kilka podmiotów — wybierz właściwy i przenieś dane do szkicu." : $"{source}: {result.Message}";
+        }
         ChangedAll();
-        message = $"{result.Environment}: {result.Message}";
     }
+    // Adres z rejestru czeka jako szkic nowego adresu; zapisuje się razem z danymi głównymi (Zapisz).
+    private bool registryAddressDraft;
+    public string RegistryAddressNote => registryAddressDraft && detailEditor is { Kind: "addresses" } a
+        ? string.Join(" ", new[] { a.Street, a.BuildingNo, a.ApartmentNo is { Length: > 0 } ap ? "/ " + ap : null, a.PostalCode, a.City, a.CountryCode }.Where(x => !string.IsNullOrWhiteSpace(x)))
+        : "";
+    public bool HasRegistryAddressNote => RegistryAddressNote.Length > 0;
+    public void DiscardRegistryAddress()
+    {
+        if (busy || !registryAddressDraft) return;
+        registryAddressDraft = false; ClearDetailDraft(); message = "Odrzucono adres z rejestru."; ChangedAll();
+    }
+    private async Task<List<string>> FillFromRegistry(RegistryData data)
+    {
+        List<string> filled = [];
+        if (editor is null) return filled;
+        static bool Has(string? x) => !string.IsNullOrWhiteSpace(x) && x.Trim() is not ("---" or "-");
+        static string Same(string? x) => string.Join(" ", (x ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        if (Has(data.Name) && Same(data.Name) != Same(editor.Name)) { editor.SetImportedName(data.Name!.Trim()); filled.Add("nazwa"); }
+        if (Has(data.Regon) && Same(data.Regon) != Same(editor.Regon)) { editor.Regon = data.Regon!.Trim(); filled.Add("REGON"); }
+        if (!(Has(data.Street) || Has(data.City) || Has(data.PostalCode)) || detailEditor?.IsDirty == true && !registryAddressDraft) return filled;
+        // Adres: nowy szkic tylko, gdy kontrahent nie ma już takiego aktywnego adresu (istniejące adresy bez zmian — ADR-050).
+        var existing = api is null || profile is null || editor.IsNew ? [] : await api.Details(profile.CompanyId, editor.Id, "addresses", 0, 100);
+        string Key(string? street, string? building, string? apartment, string? postal, string? city) => Same($"{street}|{building}|{apartment}|{postal}|{city}");
+        var key = Key(data.Street, data.BuildingNo, data.ApartmentNo, data.PostalCode, data.City);
+        if (existing.Any(x => x.Data.IsActive && Key(x.Data.Street, x.Data.BuildingNo, x.Data.ApartmentNo, x.Data.PostalCode, x.Data.City) == key)) return filled;
+        ClearDetailDraft();
+        SetDetailEditor(new DetailEditor("addresses")
+        {
+            AddressTypeId = AddressTypes.FirstOrDefault(x => x.Name.StartsWith("Adres rejestrowy", StringComparison.OrdinalIgnoreCase))?.Id ?? 1,
+            Street = data.Street,
+            BuildingNo = data.BuildingNo,
+            ApartmentNo = data.ApartmentNo,
+            PostalCode = data.PostalCode,
+            City = data.City,
+            CountryCode = data.CountryCode,
+            IsDefault = !existing.Any(x => x.Data.IsActive && x.Data.IsDefault && x.Data.AddressTypeId == 1)
+        });
+        registryAddressDraft = true; filled.Add("adres (nowy adres zapisze się razem z danymi)");
+        return filled;
+    }
+    private void ClearRegistryChoices() => UseGusName = UseGusRegon = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
     public void ApplyGusSelection()
     {
         if (!busy) ApplyGusSelectionCore();
@@ -168,9 +252,11 @@ public sealed partial class MainViewModel
     {
         if (!CanImportGus || editor is null || GusSource is not { } data) return;
         if (UseGusName && data.Name is not null) editor.SetImportedName(data.Name);
+        if (UseGusRegon && !string.IsNullOrWhiteSpace(data.Regon)) editor.Regon = data.Regon.Trim();
         if (UseGusStreet || UseGusBuilding || UseGusApartment || UseGusPostalCode || UseGusCity || UseGusCountry)
         {
-            tab = 1; detailEditor = new DetailEditor("addresses")
+            ClearDetailDraft();
+            SetDetailEditor(new DetailEditor("addresses")
             {
                 Street = UseGusStreet ? data.Street : null,
                 BuildingNo = UseGusBuilding ? data.BuildingNo : null,
@@ -178,17 +264,18 @@ public sealed partial class MainViewModel
                 PostalCode = UseGusPostalCode ? data.PostalCode : null,
                 City = UseGusCity ? data.City : null,
                 CountryCode = UseGusCountry ? data.CountryCode : null
-            };
+            });
+            registryAddressDraft = true;
         }
-        else tab = 0;
-        message = "Przeniesiono wybrane wartości do szkicu. Niczego jeszcze nie zapisano. Sprawdź i użyj zwykłego zapisu.";
+        tab = 0;
+        message = "Przeniesiono wybrane wartości do szkicu (dane główne; adres zapisze się razem z nimi). Niczego jeszcze nie zapisano — sprawdź i zapisz (Ctrl+S).";
         ChangedAll();
     }
     private void ResetVerifications()
     {
         identifierPreview = null; VerificationRows = []; selectedVerification = null; selectedGusCandidate = null; verificationOffset = 0;
         HasNextVerifications = false; pendingVerificationPayload = null; pendingVerificationId = Guid.NewGuid();
-        UseGusName = UseGusStreet = UseGusBuilding = UseGusApartment = UseGusPostalCode = UseGusCity = UseGusCountry = false;
+        ClearRegistryChoices(); registryAddressDraft = false;
         registryEnvironment = new("Test", "Test", "Test");
     }
 }

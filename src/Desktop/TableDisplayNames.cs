@@ -12,6 +12,9 @@ public static class TableDisplayNames
         "KsefInvoices" => "Faktury z KSeF",
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",
+        "ContractorAddresses" => "Adresy kontrahenta",
+        "ContractorContacts" => "Kontakty kontrahenta",
+        "ContractorBankAccounts" => "Rachunki kontrahenta",
         null => "",
         _ => "Tabela"
     };

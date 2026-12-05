@@ -30,10 +30,28 @@ public sealed partial class MainViewModel
         }
     }
 
+    // ADR-062: numer tożsamości kontrahenta z dokumentami — komórka zablokowana z wyjaśnieniem, co zrobić.
+    public Func<object, string, string?> ContractorCellLock { get; } = static (row, column) =>
+        row is ContractorResponse { HasDocuments: true } c && ContractorIdentity.IsIdentityField(column, c.CountryCode)
+            ? ContractorIdentity.LockedMessage([column]) : null;
+
+    // ADR-062: stałe ostrzeżenie zapisanego numeru (np. błędna suma kontrolna NIP) — z odpowiedzi API.
+    public Func<object, string, string?> ContractorCellWarning { get; } = static (row, column) =>
+        row is ContractorResponse { IdentifierWarnings: { } warnings } && warnings.TryGetValue(column, out var text)
+            ? text : null;
+
+    // Próba edycji zablokowanej komórki — komunikat w pasku stanu.
+    public void ReportLockedCell(string text) { message = text; Changed(nameof(Message)); }
+
     public ContractorFieldConflictView? ContractorFieldConflict { get; private set; }
     public bool HasContractorFieldConflict => ContractorFieldConflict != null;
 
-    public static string CellKey(object row, string column) => row is ContractorResponse c ? $"{c.Id}|{column}" : "";
+    public static string CellKey(object row, string column) => row switch
+    {
+        ContractorResponse c => $"{c.Id}|{column}",
+        DetailTableRow d => $"{d.Detail.Kind}:{d.Detail.Id}|{column}",
+        _ => ""
+    };
 
     public async Task WriteContractorCell(ContractorResponse row, string column, string? text)
     {
@@ -99,8 +117,14 @@ public sealed partial class MainViewModel
         for (var i = 0; i < contractors.Count; i++) if (contractors[i].Id == fresh.Id) { index = i; break; }
         if (index < 0) return null;
         var old = contractors[index];
-        // Adres i nazwa nadrzędnego pochodzą z listy (zapis komórki ich nie zmienia).
-        var merged = fresh with { RegisteredAddress = old.RegisteredAddress, ParentName = old.ParentName };
+        // Nazwa nadrzędnego i daty pochodzą z listy; adres rejestrowy — z odpowiedzi (ADR-062: komórki adresu).
+        var merged = fresh with
+        {
+            RegisteredAddress = fresh.RegisteredAddress ?? old.RegisteredAddress,
+            ParentName = old.ParentName,
+            CreatedAtUtc = fresh.CreatedAtUtc ?? old.CreatedAtUtc,
+            UpdatedAtUtc = fresh.UpdatedAtUtc ?? old.UpdatedAtUtc
+        };
         var selected = selectedContractor?.Id == fresh.Id;
         contractors[index] = merged;
         if (selected) selectedContractor = merged;

@@ -341,14 +341,18 @@ public sealed partial class DesktopTests
         public int ContractorCalls { get; private set; }
         public Task<ContractorResponse[]>? Pending { get; set; }
         public Exception? SaveError { get; set; }
+        // Błędy kolejnych zapisów pozycji (np. konflikt, a po nim sukces) — ADR-060.
+        public Queue<Exception> DetailSaveErrors { get; } = new();
         public List<ContractorWriteRequest> Writes { get; } = [];
         public List<DetailWriteRequest> DetailWrites { get; } = [];
         public DetailResponse[] DetailData { get; set; } = [];
         public VerificationResponse[] VerificationData { get; set; } = [];
         public VerificationResponse? VerificationResult { get; set; }
         public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(VerificationData);
+        public List<VerificationRequest> VerifyRequests { get; } = [];
         public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value)
         {
+            VerifyRequests.Add(value);
             var result = VerificationResult ?? throw new InvalidOperationException();
             VerificationData = [result, .. VerificationData]; return Task.FromResult(result);
         }
@@ -357,6 +361,7 @@ public sealed partial class DesktopTests
         public Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew)
         {
             DetailWrites.Add(value);
+            if (DetailSaveErrors.TryDequeue(out var queued)) throw queued;
             if (SaveError is not null) throw SaveError;
             return Task.FromResult(new DetailResponse(value.Id == 0 ? 1 : value.Id, companyId, contractorId, kind, value.Data, "AAAAAAAAAAE="));
         }

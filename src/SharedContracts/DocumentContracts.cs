@@ -70,9 +70,18 @@ public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion 
 // ADR-050: dane strony (i autora) na dzień wystawienia dokumentu, z historii kartoteki — tylko do odczytu.
 public sealed record DocumentPartyView(int ContractorId, string? Name, string? Address, string? CorrespondenceAddress)
 {
+    // ADR-061: okienka „Sprzedawca” / „Nabywca” na dokumencie — kod (pusty = poza kartoteką) i numery podmiotu.
+    public string? Code { get; init; }
+    public string? CountryCode { get; init; }
+    public string? TaxId { get; init; }
+    public string? VatEuId { get; init; }
+
     public override string ToString() => $"{Name ?? $"Kontrahent nr {ContractorId}"}" + (Address is { Length: > 0 } a ? $" · {a}" : "") +
         (CorrespondenceAddress is { Length: > 0 } k ? $" · do korespondencji: {k}" : "");
 }
+
+// ADR-061: dane stron dla niezapisanego jeszcze wyboru w formularzu dokumentu (te same reguły co PartyViews).
+public sealed record DocumentPartyViewsRequest(int[] ContractorIds, DateOnly? IssueDate = null);
 
 public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data, string? NumberNormalized,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion)

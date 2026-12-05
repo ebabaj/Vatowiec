@@ -188,6 +188,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
             foreach (var row in rows.Take(TableChunk)) contractors.Add(row);
+            if (offset == 0 && reselectContractorId is { } reselect) { selectedContractor = contractors.FirstOrDefault(x => x.Id == reselect); reselectContractorId = null; }
             hasNextPage = rows.Length > TableChunk; loadedFilter = filter; contractorsLoaded = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

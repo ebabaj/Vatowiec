@@ -118,6 +118,18 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(VerificationsPath(company: companyB), request)).StatusCode);
     }
     [SqlServerFact]
+    public async Task Registries_CheckUnsavedNumbersFromFormAndRecordWhatWasChecked()
+    {
+        // ADR-059: sprawdzenie numeru z formularza bez zapisu kontrahenta; historia zapisuje faktycznie sprawdzony numer.
+        await SetRegistryInput(); await GrantRegistryRights(); using var client = await DetailOperator(); var row = (await Read(client, contractorId))!;
+        using var response = await client.PostAsJsonAsync(VerificationsPath(), new VerificationRequest(Guid.NewGuid(), "Vies", row.RowVersion, VatEuId: " pl-200 "));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("PL200", (await response.Content.ReadFromJsonAsync<VerificationResponse>())!.VatEuId);
+        Assert.Equal("PL100", (await Read(client, contractorId))!.VatEuId);
+        using var noNumber = await client.PostAsJsonAsync(VerificationsPath(), new VerificationRequest(Guid.NewGuid(), "MfTaxpayer", row.RowVersion, TaxId: ""));
+        Assert.Equal(HttpStatusCode.BadRequest, noNumber.StatusCode); // pusty numer w formularzu nie oznacza numeru zapisanego
+    }
+    [SqlServerFact]
     public async Task VerificationHistory_SnapshotIsImmutableIndependentOfEditsAndAccountCurrentState()
     {
         await SetRegistryInput(); await GrantRegistryRights(); using var client = await DetailOperator();
@@ -187,6 +199,6 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal(originalName, model.Editor!.Name); Assert.False(model.CanImportGus); // Atrapa nie udaje danych urzędu.
         model.SelectedTab = 0; model.Editor.TaxId = "DEMO?WARNING"; await model.CheckIdentifiers();
         Assert.True(model.HasIdentifierWarning); await model.SaveContractor(); Assert.True(model.IsEditing);
-        await model.AcceptIdentifierWarning(); Assert.False(model.IsEditing);
+        await model.AcceptIdentifierWarning(); Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
     }
 }

@@ -10,7 +10,34 @@
     <Style Selector="StackPanel.field > TextBlock, StackPanel.wide > TextBlock"><Setter Property="Opacity" Value="0.75"/><Setter Property="FontSize" Value="12"/></Style>
     <Style Selector="ComboBox, CalendarDatePicker"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
     <Style Selector="Border.row"><Setter Property="BorderBrush" Value="#40808080"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="0,6"/></Style>
+    <!-- ADR-061: okienka stron dokumentu -->
+    <Style Selector="Border.partyBox"><Setter Property="BorderBrush" Value="#C9D6E6"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,12,4"/><Setter Property="Width" Value="430"/><Setter Property="Background" Value="#F8FAFD"/></Style>
+    <Style Selector="TextBlock.partyTitle"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#304966"/></Style>
+    <Style Selector="TextBlock.partyState"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#2E7D32"/></Style>
+    <Style Selector="TextBlock.partyState.outside"><Setter Property="Foreground" Value="#C77700"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   </UserControl.Styles>
+  <UserControl.Resources>
+    <DataTemplate x:Key="PartyBoxTemplate" x:DataType="vm:DocumentPartyBox">
+      <Border Classes="partyBox">
+        <StackPanel Spacing="2">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="partyTitle" Text="{Binding Title}"/>
+            <TextBlock Grid.Column="1" Classes="partyState" Classes.outside="{Binding IsOutside}" Text="{Binding RegisterState}"/>
+          </Grid>
+          <SelectableTextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding Identifiers}" IsVisible="{Binding Identifiers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <SelectableTextBlock Text="{Binding Address}" TextWrapping="Wrap" IsVisible="{Binding Address, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <SelectableTextBlock Text="{Binding Correspondence}" TextWrapping="Wrap" Opacity="0.75" IsVisible="{Binding HasCorrespondence}"/>
+          <WrapPanel Margin="0,4,0,0" IsVisible="{Binding HasContractor}">
+            <Button Content="Karta kontrahenta" Click="PartyCardClick" Margin="0,0,8,0"
+                    IsEnabled="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanOpenContractorCard}"/>
+            <Button Content="Zapisz w kartotece…" Click="PartyRegisterClick" IsVisible="{Binding IsOutside}"
+                    IsEnabled="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanSaveToRegister}"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
   <Grid RowDefinitions="Auto,*" RowSpacing="10" DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
     <TextBlock Text="Dokumenty" FontSize="22" FontWeight="SemiBold"/>
 
@@ -52,6 +79,11 @@
           <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/>
           <TextBlock Text="{Binding Technical}" Opacity="0.7" TextWrapping="Wrap"/>
           <TextBlock Text="Wymagany jest tylko rodzaj dokumentu. Pozostałe pola wpisz tak, jak są na dokumencie — program nie sprawdza zgodności kwot." Opacity="0.7" TextWrapping="Wrap"/>
+          <!-- ADR-061: podstawowe dane sprzedawcy i nabywcy (strony wybiera się na zakładce Strony). -->
+          <WrapPanel>
+            <ContentControl Content="{Binding Seller}" ContentTemplate="{StaticResource PartyBoxTemplate}" AutomationProperties.AutomationId="DocumentSellerBox"/>
+            <ContentControl Content="{Binding Buyer}" ContentTemplate="{StaticResource PartyBoxTemplate}" AutomationProperties.AutomationId="DocumentBuyerBox"/>
+          </WrapPanel>
           <WrapPanel>
             <StackPanel Classes="wide"><TextBlock Text="Rodzaj dokumentu *"/><ComboBox ItemsSource="{Binding Choices.Kinds}" SelectedItem="{Binding Kind, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentKind"/></StackPanel>
             <StackPanel Classes="field"><TextBlock Text="Numer dokumentu (P_2)"/><TextBox Text="{Binding Number, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentNumber"/></StackPanel>
@@ -162,13 +194,11 @@
                         <StackPanel Classes="wide"><TextBlock Text="Kontrahent *"/><ComboBox ItemsSource="{Binding Choices.Contractors}" SelectedItem="{Binding Contractor, Mode=TwoWay}"/></StackPanel>
                         <StackPanel Classes="field" Width="130"><TextBlock Text="Udział %"/><TextBox Text="{Binding Share, Mode=TwoWay}"/></StackPanel>
                         <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
-                        <!-- ADR-058: nadanie kodu kontrahentowi strony — „Zapisz w kartotece”. -->
+                        <!-- ADR-061: karta kontrahenta w miejscu dokumentu; „Zapisz w kartotece…” — edycja z kursorem w polu Kod. -->
+                        <Button Content="Karta kontrahenta" Click="RowCardClick" VerticalAlignment="Bottom" Margin="8,0,0,8"
+                                IsEnabled="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanOpenContractorCard}"/>
                         <Button Content="Zapisz w kartotece…" Click="RegisterOpenClick" VerticalAlignment="Bottom" Margin="8,0,0,8"
                                 IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanSaveToRegister}" AutomationProperties.AutomationId="SaveContractorToRegister"/>
-                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRegisterOpen}" VerticalAlignment="Bottom" Margin="8,0,0,8">
-                          <TextBox Text="{Binding RegisterCode, Mode=TwoWay}" Width="160" MaxLength="64" PlaceholderText="Kod w kartotece" AutomationProperties.AutomationId="ContractorRegisterCode"/>
-                          <Button Content="Zapisz" Click="RegisterSaveClick" AutomationProperties.AutomationId="SaveContractorRegisterCode"/>
-                        </StackPanel>
                       </WrapPanel></Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>

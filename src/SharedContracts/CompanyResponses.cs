@@ -22,6 +22,10 @@ public sealed record ContractorResponse(int Id, Guid CompanyId, string? Code, st
     public string? ParentName { get; init; }
     public DateTimeOffset? CreatedAtUtc { get; init; }
     public DateTimeOffset? UpdatedAtUtc { get; init; }
+    // ADR-062: kontrahent występuje na dokumentach (numery tożsamości zablokowane) i stałe ostrzeżenia numerów
+    // (pole → komunikat, np. błędna suma kontrolna NIP) — znak ⚠ w tabeli także po ponownym wczytaniu.
+    public bool HasDocuments { get; init; }
+    public Dictionary<string, string>? IdentifierWarnings { get; init; }
     [JsonIgnore]
     public string ActivityLabel => IsActive ? "Aktywny" : "Nieaktywny";
 }

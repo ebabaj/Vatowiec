@@ -89,6 +89,9 @@ ADR-057 (lista kartoteki). Nie zmienia ADR-050 (historia nazwy i adresów).
   `EditContractors`) rozwija pole kodu i „Zapisz”. Program czyta kontrahenta; jeśli ma już
   kod, tylko o tym informuje. Inaczej zapisuje kod jednym zapisem pola
   (`PATCH …/contractors/{id}/fields`, z wersją wiersza i konfliktem pola jak w ADR-057).
+  **Zmienione przez ADR-061 (2026-12-05):** zamiast pola kodu w wierszu strony „Zapisz w kartotece…”
+  otwiera kartę kontrahenta w miejscu dokumentu, w edycji, z kursorem w polu Kod i wymaganym kodem;
+  Esc wraca do tego samego dokumentu.
 
 ## 5. Testy
 

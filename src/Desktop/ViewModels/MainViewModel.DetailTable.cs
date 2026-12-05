@@ -1,0 +1,213 @@
+using System.Globalization;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-060: wiersz tabeli pozycji karty kontrahenta (adres, kontakt, rachunek). Kolumny = pola DetailValues,
+// a dodatkowo nazwa rodzaju adresu i wynik kontroli numeru rachunku.
+public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName) : ITableRowValues
+{
+    public DetailResponse Detail { get; } = detail;
+    public object? Cell(string column) => column switch
+    {
+        "AddressType" => addressTypeName ?? $"Rodzaj {Detail.Data.AddressTypeId}",
+        "Validation" => Detail.BankValidation?.Message,
+        "Phone" => PhoneNumberService.FormatForDisplay(Detail.Data.Phone),
+        _ => typeof(DetailValues).GetProperty(column)?.GetValue(Detail.Data)
+    };
+    public override string ToString() => Detail.ToString();
+}
+
+// ADR-060: pozycje karty na wspólnej tabeli — sortowanie i autofiltr w pamięci (pozycji jednego kontrahenta
+// jest niewiele), edycja w komórce przez zwykły zapis pozycji z kontrolą wersji i audytem. Konflikt dotyczy
+// pola: gdy ktoś w międzyczasie zmienił inne pole tej pozycji, zapis ponawia się na świeżej wersji; gdy to samo
+// pole — wartość zostaje w komórce z komunikatem i niczego nie nadpisujemy.
+public sealed partial class MainViewModel
+{
+    private const int DetailRowsLimit = 2000;
+    private DetailTableRow[] detailTableRows = [];
+    private IReadOnlyDictionary<string, TableCellState> detailCellStates = new Dictionary<string, TableCellState>();
+    private string[] detailEditableColumns = [];
+
+    public string DetailTableId => TableCatalog.ContractorDetails(DetailKind).Id;
+    public TableViewResponse DetailTable => View(DetailTableId);
+    public TableColumn[] DetailColumns => Visible(DetailTable);
+    public TableSort[] DetailSort => SortOf(DetailTableId);
+    public TableFilter[] DetailFilters => FiltersOf(DetailTableId);
+    public DetailTableRow[] DetailTableRows => detailTableRows;
+    public IReadOnlyDictionary<string, TableCellState> DetailCellStates => detailCellStates;
+    public DetailTableRow? SelectedDetailRow
+    {
+        get => SelectedDetail is { } selected ? detailTableRows.FirstOrDefault(r => r.Detail.Id == selected.Id) : null;
+        set { SelectedDetail = value?.Detail; Changed(); Changed(nameof(WorkspaceOperations)); }
+    }
+    public bool HasDetailRows => detailTableRows.Length > 0;
+    public string DetailRowsStatus => !HasSavedContractor ? "" : DetailRows.Length == 0 ? "Brak pozycji." :
+        detailTableRows.Length == DetailRows.Length ? $"{DetailRows.Length} poz." : $"{detailTableRows.Length} z {DetailRows.Length} poz. (filtr)";
+
+    // Kolumny edytowalne w komórce: z prawem edycji kartoteki — także w podglądzie karty (ADR-062, decyzja właściciela
+    // 2026-12-05: komórki pozycji edytuje się bez „Edytuj”, jak tabelę kontrahentów). Rodzaju adresu (lista wyboru),
+    // numeru rachunku (kontrola i ostrzeżenia) i wyniku kontroli nie zmienia się w komórce — w formularzu pozycji.
+    public string[] DetailEditableColumns
+    {
+        get
+        {
+            string[] next = !CanEditContractors || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
+                .Select(c => c.Id).Where(id => id is not ("AddressType" or "AccountNumber" or "Validation")).ToArray();
+            if (!next.SequenceEqual(detailEditableColumns, StringComparer.Ordinal)) detailEditableColumns = next;
+            return detailEditableColumns;
+        }
+    }
+
+    // Etykieta pola „Nazwa” zależy od rodzaju pozycji; błędy formularza w jednej linii pod polami.
+    public string DetailNameLabel => tab switch { 1 => "Nazwa (np. oddział)", 2 => "Nazwa / osoba *", _ => "Nazwa rachunku" };
+    public string DetailDefaultLabel => tab == 3 ? "Domyślny w tej walucie" : "Preferowany tego rodzaju";
+    public string DetailErrors => detailEditor is null ? "" : string.Join(" ", detailEditor.Errors.Values.Where(x => x.Length > 0));
+
+    private async Task LoadDetailRows()
+    {
+        if (api is null || profile is null || editor is not { IsNew: false }) return;
+        var kind = DetailKind; var contractorId = editor.Id;
+        if (!tableViews.ContainsKey(DetailTableId)) await ReadTableView(DetailTableId);
+        var rows = new List<DetailResponse>();
+        while (rows.Count < DetailRowsLimit)
+        {
+            var chunk = await api.Details(profile.CompanyId, contractorId, kind, rows.Count, 100);
+            foreach (var row in chunk) CheckDetail(row);
+            var added = chunk.Where(x => rows.All(r => r.Id != x.Id)).ToArray();
+            rows.AddRange(added);
+            if (chunk.Length < 100 || added.Length == 0) break;
+        }
+        if (editor?.Id != contractorId || DetailKind != kind) return;
+        var selected = SelectedDetail?.Id;
+        DetailRows = rows.Select(x => x.Kind == "addresses"
+            ? x with { AddressTypeName = AddressTypes.SingleOrDefault(t => t.Id == x.Data.AddressTypeId)?.Name } : x).ToArray();
+        SelectedDetail = DetailRows.FirstOrDefault(x => x.Id == selected);
+        ArrangeDetailRows();
+    }
+
+    private void ArrangeDetailRows()
+    {
+        var table = TableCatalog.ContractorDetails(DetailKind);
+        detailTableRows = LocalTable.Apply(DetailRows.Select(x => new DetailTableRow(x, x.AddressTypeName)), table, DetailSort, DetailFilters,
+            (row, column) => row.Cell(column));
+        Changed(nameof(DetailTableRows)); Changed(nameof(SelectedDetailRow)); Changed(nameof(HasDetailRows)); Changed(nameof(DetailRowsStatus));
+    }
+
+    private Task ArrangeDetails()
+    {
+        ArrangeDetailRows();
+        return Task.CompletedTask;
+    }
+
+    private TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
+        LocalTable.Values(DetailRows.Select(x => new DetailTableRow(x, x.AddressTypeName)), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
+            (row, id) => row.Cell(id));
+
+    public async Task WriteDetailCell(DetailTableRow row, string column, string? text)
+    {
+        if (api is null || profile is null || editor is null || !DetailEditableColumns.Contains(column, StringComparer.Ordinal) || row.Detail.Kind != DetailKind) return;
+        var client = api; var companyId = profile.CompanyId; var contractorId = editor.Id;
+        var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        var seen = TableFilters.Canonical(row.Cell(column));
+        var key = CellKey(row, column);
+        if (value == seen)
+        {
+            if (detailCellStates.ContainsKey(key)) SetDetailCellState(key, null);
+            return;
+        }
+        SetDetailCellState(key, new("Saving", value, "Zapisywanie…"));
+        string? failure;
+        try
+        {
+            failure = await SaveDetailField(client, companyId, contractorId, row.Detail, column, value, seen);
+        }
+        catch (Exception error) when (IsExpected(error))
+        {
+            if (error is ApiException { StatusCode: 401 }) { ResetSession(); return; }
+            failure = (error as ApiException)?.Message ?? "Nie połączono z API. Wartość nie została zapisana.";
+        }
+        if (profile?.CompanyId != companyId || editor?.Id != contractorId) return;
+        SetDetailCellState(key, failure is null ? null : new("Error", value, failure));
+        if (failure is null)
+        {
+            await LoadDetailRows();
+            // Otwarty w formularzu, niezmieniony szkic tej pozycji pokazuje zapisane dane.
+            if (detailEditor is { IsDirty: false } open && open.Id == row.Detail.Id && DetailRows.FirstOrDefault(x => x.Id == open.Id) is { } fresh)
+                SetDetailEditor(new DetailEditor(fresh));
+            if (IsContractorReadOnly && DetailKind == "addresses") await LoadPreviewExtras(); // adres rejestrowy w podsumowaniu
+            message = "Zapisano pole i audyt zmian.";
+        }
+        ChangedAll();
+    }
+
+    // Zapis jednego pola przez zwykły zapis pozycji. Zwraca komunikat błędu albo null po zapisie.
+    private async Task<string?> SaveDetailField(IVatowiecApiClient client, Guid companyId, int contractorId, DetailResponse row,
+        string column, string? value, string? seen)
+    {
+        var current = row;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var draft = new DetailEditor(current);
+            if (SetDetailField(draft, column, value) is { } invalid) return invalid;
+            var errors = draft.Validate();
+            if (errors.Count > 0) return string.Join(" ", errors.Values.SelectMany(x => x));
+            try
+            {
+                var saved = await client.SaveDetail(companyId, contractorId, row.Kind, draft.Request(), false);
+                if (saved.CompanyId != companyId || saved.ContractorId != contractorId || saved.Id != row.Id)
+                    return "API zwróciło dane innej pozycji. Odmowa zapisu.";
+                return null;
+            }
+            catch (ApiException ex) when (ex.Code == "detail_conflict" && ex.DetailCurrent is { } server && server.Id == row.Id)
+            {
+                var serverValue = TableFilters.Canonical(new DetailTableRow(server, null).Cell(column));
+                if (serverValue != seen)
+                    return $"Ktoś zmienił to pole w międzyczasie (teraz: {serverValue ?? "puste"}). Niczego nie nadpisano — odśwież listę i zdecyduj.";
+                current = server; // zmieniono inne pole pozycji — zapisujemy to pole na świeżej wersji
+            }
+            catch (ApiException ex) when (ex.Code == "validation_failed" && ex.Errors is not null)
+            { return string.Join(" ", ex.Errors.Values.SelectMany(x => x)); }
+            catch (ApiException ex) when (ex.Code == "bank_warning")
+            { return "Zapis wymaga potwierdzenia ostrzeżenia rachunku — otwórz pozycję (Enter) i zapisz w formularzu."; }
+        }
+        return "Pozycja zmienia się w tej chwili. Odśwież listę i spróbuj ponownie.";
+    }
+
+    private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd-MM-yyyy"];
+
+    // Ustawia pole szkicu z tekstu komórki; zwraca komunikat, gdy wartości nie da się odczytać.
+    private static string? SetDetailField(DetailEditor draft, string column, string? value)
+    {
+        switch (column)
+        {
+            case "IsDefault": draft.IsDefault = value == "true"; return null;
+            case "IsActive": draft.IsActive = value != "false"; return null;
+            case "ValidFrom":
+                if (value is null) { draft.ValidFrom = null; return null; }
+                if (!DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                    return "Data: wpisz dd.mm.rrrr albo zostaw puste pole.";
+                draft.ValidFrom = date; return null;
+            default:
+                var property = typeof(DetailEditor).GetProperty(column);
+                if (property is null || property.PropertyType != typeof(string)) return "Tego pola nie zmienia się w komórce.";
+                property.SetValue(draft, value);
+                return null;
+        }
+    }
+
+    private void SetDetailCellState(string key, TableCellState? state)
+    {
+        var next = new Dictionary<string, TableCellState>(detailCellStates);
+        if (state == null) next.Remove(key); else next[key] = state;
+        detailCellStates = next;
+        Changed(nameof(DetailCellStates));
+    }
+
+    private void ResetDetailTable()
+    {
+        detailTableRows = [];
+        detailCellStates = new Dictionary<string, TableCellState>();
+    }
+}

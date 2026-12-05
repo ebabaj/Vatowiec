@@ -28,6 +28,7 @@ public static class DocumentEndpoints
         root.MapPost("/documents/search", Search);
         root.MapPost("/documents/column-values", ColumnValues);
         root.MapGet("/documents/{documentId:int}", Get);
+        root.MapPost("/documents/party-views", PartyViewsFor);
         root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, CompanyDatabaseResolver resolver,
             IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
             Write(companyId, null, value, http, resolver, env, csrf, system, clock));
@@ -145,17 +146,33 @@ public static class DocumentEndpoints
     // ADR-050: nazwa i adresy (rejestrowy, korespondencyjny) stron na dzień wystawienia dokumentu;
     // dokument bez daty wystawienia — na dziś. Dane z historii kartoteki, nie z treści faktury.
     internal static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, int? author, DocumentPartyData[] parties, DateOnly? issueDate,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        await PartyViews(db, parties.Select(x => x.ContractorId).Prepend(author ?? -1), issueDate, ct);
+
+    private static async Task<DocumentPartyView[]> PartyViews(CompanyDbContext db, IEnumerable<int> contractorIds, DateOnly? issueDate, CancellationToken ct)
     {
-        var ids = parties.Select(x => x.ContractorId).Prepend(author ?? -1).Where(x => x >= 0).Distinct().ToArray();
+        var ids = contractorIds.Where(x => x >= 0).Distinct().ToArray();
         if (ids.Length == 0) return [];
         var day = issueDate ?? ContractorHistory.Today(DateTimeOffset.UtcNow);
         var names = await db.ContractorNames.AsNoTracking().Where(x => ids.Contains(x.ContractorId)).ToListAsync(ct);
         var addresses = await db.ContractorAddresses.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.AddressTypeId <= 2).ToListAsync(ct);
-        return ids.Select(id => new DocumentPartyView(id,
+        var identity = await db.Contractors.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.Code, x.CountryCode, x.TaxId, x.VatEuId }).ToDictionaryAsync(x => x.Id, ct);
+        return ids.Where(identity.ContainsKey).Select(id => new DocumentPartyView(id,
             ContractorHistory.NameOn(names.Where(x => x.ContractorId == id), day)?.Name,
             AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 1, day)),
-            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 2, day)))).ToArray();
+            AddressText(ContractorHistory.AddressOn(addresses.Where(x => x.ContractorId == id), 2, day)))
+        { Code = identity[id].Code, CountryCode = identity[id].CountryCode, TaxId = identity[id].TaxId, VatEuId = identity[id].VatEuId }).ToArray();
+    }
+
+    // ADR-061: okienka stron w formularzu — dane dla bieżącego (jeszcze niezapisanego) wyboru kontrahentów.
+    private static async Task<IResult> PartyViewsFor(Guid companyId, DocumentPartyViewsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (value.ContractorIds is null || value.ContractorIds.Length > 20) return Invalid(new() { ["contractorIds"] = ["Podaj od 0 do 20 kontrahentów."] });
+        return Results.Ok(await PartyViews(access.Context, value.ContractorIds, value.IssueDate, http.RequestAborted));
     }
 
     private static string? AddressText(ContractorAddress? a)

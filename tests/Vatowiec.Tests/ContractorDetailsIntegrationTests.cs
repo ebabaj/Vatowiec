@@ -270,6 +270,7 @@ public sealed partial class AuthenticationIntegrationTests
         model.ChooseParent();
         Assert.NotNull(model.Editor!.ParentId);
         await model.SaveContractor();
+        Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing);
         await model.LoadContractors();
         model.SelectedContractor = model.Contractors.Single(x => x.Id == contractorId);

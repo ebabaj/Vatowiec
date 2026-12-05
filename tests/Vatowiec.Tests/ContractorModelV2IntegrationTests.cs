@@ -24,6 +24,7 @@ public sealed partial class AuthenticationIntegrationTests
         model.Editor.Name = "Fikcyjna kartoteka Avalonia";
         Assert.Equal(0, model.Editor.Id);
         await model.SaveContractor();
+        Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing, model.Message);
         model.SearchText = "DESKTOP-V2";
         await model.LoadContractors();
@@ -33,6 +34,7 @@ public sealed partial class AuthenticationIntegrationTests
         await model.EditContractor();
         model.Editor!.Name = "Fikcyjna edycja Avalonia";
         await model.SaveContractor();
+        Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing, model.Message);
         await model.LoadContractors();
         Assert.Equal(saved.Id, Assert.Single(model.Contractors).Id);

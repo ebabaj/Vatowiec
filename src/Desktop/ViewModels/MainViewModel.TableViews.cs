@@ -5,7 +5,9 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-public sealed record WorkspaceOperation(string Label, ICommand Command, string AutomationId);
+// Gap — odstęp przed operacją (nowa grupa w kolumnie operacji po prawej).
+public sealed record LabeledValue(string Label, string Value);
+public sealed record WorkspaceOperation(string Label, ICommand Command, string AutomationId, bool Gap = false);
 public sealed class WorkspaceCommand(Action execute, Func<bool> enabled) : ICommand
 {
     public bool CanExecute(object? parameter) => enabled();
@@ -103,7 +105,7 @@ public sealed partial class MainViewModel
         var view = View(columnSettingsTable);
         var order = view.ColumnOrder ?? view.Columns.OrderBy(c => c.Order).Select(c => c.Id).ToArray();
         ColumnChoices = order.Where(id => view.Columns.Any(c => c.Id == id)).Select(id => new ColumnChoice(view.Columns.Single(c => c.Id == id), view.VisibleColumns.Contains(id, StringComparer.Ordinal))
-        { Width = view.ColumnWidths?.GetValueOrDefault(id, TableLayouts.DefaultWidth(id)) ?? TableLayouts.DefaultWidth(id) }).ToArray();
+        { Width = view.ColumnWidths?.GetValueOrDefault(id, TableLayouts.DefaultWidth(view.Columns.Single(c => c.Id == id))) ?? TableLayouts.DefaultWidth(view.Columns.Single(c => c.Id == id)) }).ToArray();
     }
     public void MoveColumnChoice(ColumnChoice choice, int direction)
     {
@@ -142,8 +144,7 @@ public sealed partial class MainViewModel
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
-        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : IsContractorReadOnly ? [
-        Operation("Edytuj", () => _ = StartContractorEdit(), () => CanStartContractorEdit)] : IsCurrencyScreen ? (IsCurrencySettings ? new[] {
+        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : IsEditing ? ContractorCardOperations() : IsCurrencyScreen ? (IsCurrencySettings ? new[] {
         Operation("Odśwież", () => _ = RefreshCurrencies(), () => !CurrencyActivityPrompt),
         Operation("Aktywuj", () => BeginCurrencyActivity(true), () => CanStartCurrencyActivity),
         Operation("Dezaktywuj", () => BeginCurrencyActivity(false), () => CanStartCurrencyActivity)
@@ -151,6 +152,45 @@ public sealed partial class MainViewModel
         Operation("Odśwież", () => _ = LoadRates(), () => CanViewRates),
         Operation("Ustawienia pobierania", () => ShowCurrencySettings(true), () => CanViewRates)
         }) : [];
+    // ADR-059: wszystkie działania karty kontrahenta w kolumnie po prawej — w podglądzie i w edycji.
+    // Sprawdzenie w rejestrach jest dostępne zawsze (także w podglądzie i dla niezapisanych numerów).
+    private WorkspaceOperation[] ContractorCardOperations()
+    {
+        List<WorkspaceOperation> list = [];
+        WorkspaceOperation Op(string label, string id, Action action, Func<bool> enabled, bool gap = false) =>
+            new(label, new WorkspaceCommand(action, () => CanInteract && enabled()), id, gap);
+        if (IsContractorReadOnly) list.Add(Op("Edytuj", "EditContractor", () => _ = StartContractorEdit(), () => CanStartContractorEdit));
+        else
+        {
+            if (IsMainTab) list.Add(Op("Zapisz (Ctrl+S)", "SaveContractor", () => _ = SaveContractor(), () => CanSaveContractor));
+            if (IsDetailTab && IsDetailEditing)
+            {
+                list.Add(Op("Zapisz pozycję", "SaveDetail", () => _ = SaveDetail(), () => CanSaveDetail));
+                list.Add(Op("Anuluj pozycję", "CancelDetail", CancelDetail, () => true));
+            }
+            if (IsMainTab) list.Add(Op("Sprawdź numery", "ValidateIdentifiers", () => _ = CheckIdentifiers(), () => CanModifyContractor));
+        }
+        // ADR-060: pozycje (adresy, kontakty, rachunki) — dodanie (w podglądzie przechodzi w edycję),
+        // szczegóły zaznaczonej, odświeżenie listy.
+        if (IsDetailTab && HasSavedContractor)
+        {
+            var first = list.Count > 0;
+            var canAdd = CanEditDetails || CanStartContractorEdit;
+            if (canAdd) list.Add(Op(tab switch { 1 => "Dodaj adres (Ctrl+N)", 2 => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
+                "NewDetail", () => _ = AddDetail(), () => true, gap: first));
+            list.Add(Op("Szczegóły (Enter)", "EditDetail", () => _ = EditDetail(), () => SelectedDetail is not null, gap: first && !canAdd));
+            list.Add(Op("Odśwież", "RefreshDetails", () => _ = LoadDetails(), () => true));
+            if (IsBankTab) list.Add(Op("Rachunek w wykazie VAT (MF)", "VerifyMfAccount", () => _ = VerifyRegistry("MfAccount"),
+                () => CanVerify && SelectedDetail is not null));
+        }
+        list.Add(Op("Pobierz z GUS", "VerifyGus", () => _ = VerifyRegistry("Gus"), () => CanVerify, gap: true));
+        list.Add(Op("Sprawdź VAT UE", "VerifyVies", () => _ = VerifyRegistry("Vies"), () => CanVerify));
+        list.Add(Op("Podatnik VAT (MF)", "VerifyMfTaxpayer", () => _ = VerifyRegistry("MfTaxpayer"), () => CanVerify));
+        list.Add(Op("Status VAT (WL2)", "VerifyMfStatus", () => _ = VerifyRegistry("MfStatus"), () => CanVerify));
+        list.Add(Op("DataPort (GUS)", "VerifyDataPort", () => _ = VerifyRegistry("DataPort"), () => CanVerify));
+        list.Add(Op(cardFromDocument ? "Wróć do dokumentu (Esc)" : "Zamknij (Esc)", "CancelContractor", CancelEditor, () => true, gap: true));
+        return [.. list];
+    }
     private WorkspaceOperation Operation(string label, Action action, Func<bool> enabled) => new(label,
         new WorkspaceCommand(action, () => CanInteract && enabled()), label switch
         {
@@ -173,7 +213,7 @@ public sealed partial class MainViewModel
     {
         DiscardPendingTableLayouts();
         contractorsScreen = false;
-        editor = null; contractorReadOnly = false; ResetDetails(); ResetCurrencyState(); ResetDataPortSettings();
+        editor = null; contractorReadOnly = false; cardFromDocument = false; codeRequired = false; ResetDetails(); ResetCurrencyState(); ResetDataPortSettings();
         ResetGusSettings(); ResetUsersSettings(); ResetPasswordPolicy(); ownPasswordForm = false; ResetDocumentArea();
     }
 }

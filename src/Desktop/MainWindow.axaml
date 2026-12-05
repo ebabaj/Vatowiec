@@ -12,9 +12,9 @@
         KeyDown="WindowKeyDown"
         WindowStartupLocation="CenterScreen">
   <Window.Resources><converters:FinanceCurrencyLabelConverter x:Key="FinanceCurrencyLabel"/></Window.Resources>
-  <Window.Styles><StyleInclude Source="/TableStyles.axaml"/></Window.Styles>
+  <Window.Styles><StyleInclude Source="/TableStyles.axaml"/><StyleInclude Source="/CardStyles.axaml"/></Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16" RowSpacing="8">
-    <Menu IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" AutomationProperties.AutomationId="ApplicationMenu">
+    <Menu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" AutomationProperties.AutomationId="ApplicationMenu">
       <Menu.ItemsPanel><ItemsPanelTemplate><desktop:ApplicationMenuPanel/></ItemsPanelTemplate></Menu.ItemsPanel>
       <Menu.Styles>
         <Style Selector="MenuItem.account /template/ Popup#PART_Popup">
@@ -57,9 +57,9 @@
     </Menu>
 
     <Grid Grid.Row="1" IsEnabled="{Binding CanUseForm}" ColumnDefinitions="*,Auto">
-      <ItemsControl Grid.Column="1" ItemsSource="{Binding WorkspaceOperations}" Margin="12,0,0,0" MaxWidth="155" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="WorkspaceOperations">
+      <ItemsControl Grid.Column="1" ItemsSource="{Binding WorkspaceOperations}" Margin="12,0,0,0" Width="170" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="WorkspaceOperations">
         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WorkspaceOperation">
-          <Button Content="{Binding Label}" Command="{Binding Command}" AutomationProperties.AutomationId="{Binding AutomationId}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,0,8" Padding="12,10"/>
+          <Button Command="{Binding Command}" Classes="operation" Classes.operationGap="{Binding Gap}" AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Label}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10,10"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
         </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
       <ScrollViewer IsVisible="{Binding IsLogin}">
@@ -201,7 +201,7 @@
           <ListBox ItemsSource="{Binding Contractors}" SelectedItem="{Binding SelectedContractor, Mode=TwoWay}" DoubleTapped="ContractorDoubleTapped" AutomationProperties.AutomationId="Contractors" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="contracts:ContractorResponse">
-                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellStates}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellStates}" CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellLock}" CellWarning="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellWarning}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
             <ListBox.Styles>
@@ -559,118 +559,204 @@
         </StackPanel>
       </ScrollViewer>
       <Grid IsVisible="{Binding IsEditing}" RowDefinitions="Auto,*,Auto" RowSpacing="10">
-        <StackPanel Spacing="6">
-          <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-          <TextBlock Text="{Binding RegistryEnvironmentLabel}" TextWrapping="Wrap" Foreground="#8A5A00" FontWeight="SemiBold" AutomationProperties.AutomationId="RegistryEnvironment"/>
-          <TextBlock IsVisible="{Binding IsContractorReadOnly}" Text="Podgląd — dane tylko do odczytu." Foreground="#8A5A00" TextWrapping="Wrap" AutomationProperties.AutomationId="ContractorReadOnly"/>
-          <TextBlock Text="{Binding CurrentContractor}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="CurrentContractor"/>
-          <TabControl SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" Height="48" AutomationProperties.AutomationId="ContractorTabs">
-            <TabItem Header="Dane główne"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki bankowe"/><TabItem Header="Weryfikacje"/><TabItem Header="Finansowe"/><TabItem Header="Historia nazwy" IsEnabled="{Binding HasSavedContractor}"/>
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding ContractorHeading}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="CurrentContractor"/>
+          <WrapPanel>
+            <TextBlock Text="{Binding ContractorFacts}" Classes="cardFacts" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{Binding ShowContractorFacts}" AutomationProperties.AutomationId="ContractorFacts"/>
+            <Border IsVisible="{Binding IsContractorReadOnly}" Classes="cardBadge"><TextBlock Text="Podgląd — dane tylko do odczytu" AutomationProperties.AutomationId="ContractorReadOnly"/></Border>
+          </WrapPanel>
+          <Border IsVisible="{Binding IsCodeRequired}" Classes="cardNotice"><TextBlock Text="{Binding CodeRequiredNotice}" AutomationProperties.AutomationId="ContractorCodeRequired"/></Border>
+          <!-- ADR-061/062 (uwagi właściciela 2026-12-05): podgląd — pod nazwą zawsze trzy wiersze (Dane, Numery,
+               Adres rejestrowy), etykieta mała i szara, wartość wyraźna; pod nimi zakładki bez „Dane główne”. -->
+          <ItemsControl ItemsSource="{Binding ContractorPreview}" IsVisible="{Binding IsContractorPreview}" Margin="0,4,0,0" AutomationProperties.AutomationId="ContractorPreview">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CardFactGroup">
+                <Grid ColumnDefinitions="80,*" Margin="0,0,0,4">
+                  <TextBlock Classes="previewGroup" Text="{Binding Title}"/>
+                  <ItemsControl Grid.Column="1" ItemsSource="{Binding Facts}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CardFact">
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,28,2">
+                          <TextBlock Classes="previewLabel" Text="{Binding Label}"/>
+                          <SelectableTextBlock Classes="previewValue" Text="{Binding Value}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TabControl x:Name="ContractorTabs" Classes="cardTabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" Margin="0,6,0,0" AutomationProperties.AutomationId="ContractorTabs">
+            <TabItem Header="Dane główne" IsVisible="{Binding IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki bankowe"/><TabItem Header="Weryfikacje"/><TabItem Header="Finansowe"/><TabItem Header="Historia nazwy" IsEnabled="{Binding HasSavedContractor}"/>
           </TabControl>
         </StackPanel>
-        <ScrollViewer Grid.Row="1" IsVisible="{Binding IsMainTab}" HorizontalScrollBarVisibility="Disabled">
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="24" Margin="0,0,16,8">
-            <StackPanel Spacing="10" IsEnabled="{Binding !HasConflict}">
-<StackPanel Spacing="4"><TextBlock Text="Kod — nazwa skrócona (pusty: poza kartoteką)"/><TextBox Text="{Binding Editor.Code, Mode=TwoWay}" MaxLength="64" IsReadOnly="{Binding !CanModifyContractor}" x:Name="ContractorCodeInput" AutomationProperties.AutomationId="ContractorCode"/><TextBlock Text="{Binding Editor.CodeError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Pełna nazwa * (dziś obowiązująca; zmianę od daty wpisz w zakładce Historia nazwy)"/><TextBox Text="{Binding Editor.Name, Mode=TwoWay}" MaxLength="512" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorName"/><TextBlock Text="{Binding Editor.NameError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Kraj *"/><TextBox Text="{Binding Editor.CountryCode, Mode=TwoWay}" MaxLength="2" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorCountryCode"/><TextBlock Text="{Binding Editor.CountryError}" Foreground="#B42318" TextWrapping="Wrap"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="TaxId — krajowy identyfikator podatkowy (opcjonalny)"/><TextBox Text="{Binding Editor.TaxId, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorTaxId"/><TextBlock Text="{Binding Editor.TaxIdError}" Foreground="#B42318"/><TextBlock Text="{Binding TaxIdAssessment}" TextWrapping="Wrap"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="VatEuId — pełny numer VAT UE z prefiksem (opcjonalny)"/><TextBox Text="{Binding Editor.VatEuId, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorVatEuId"/><TextBlock Text="{Binding Editor.VatEuIdError}" Foreground="#B42318"/><TextBlock Text="{Binding VatEuIdAssessment}" TextWrapping="Wrap"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="KsefIdWew — pełny IDWew nadany w KSeF (opcjonalny)"/><TextBox Text="{Binding Editor.KsefIdWew, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorKsefIdWew"/><TextBlock Text="{Binding Editor.KsefIdWewError}" Foreground="#B42318"/><TextBlock Text="{Binding KsefIdWewAssessment}" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Spacing="4"><TextBlock Text="REGON (9 lub 14 cyfr, opcjonalny)"/><TextBox Text="{Binding Editor.Regon, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorRegon"/><TextBlock Text="{Binding RegonAssessment}" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Spacing="4"><TextBlock Text="KRS (10 cyfr, opcjonalny)"/><TextBox Text="{Binding Editor.Krs, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorKrs"/><TextBlock Text="{Binding KrsAssessment}" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Spacing="4"><TextBlock Text="BDO (9 cyfr, opcjonalny)"/><TextBox Text="{Binding Editor.Bdo, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorBdo"/><TextBlock Text="{Binding BdoAssessment}" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Spacing="4" IsVisible="{Binding CanManagePesel}"><TextBlock Text="PESEL (dane chronione, opcjonalny)"/><TextBox Text="{Binding Editor.Pesel, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorPesel"/><TextBlock Text="{Binding PeselAssessment}" TextWrapping="Wrap"/></StackPanel>
-              <TextBlock Text="{Binding Editor.StandardIdentifierErrors}" Foreground="#B42318" TextWrapping="Wrap"/>
-              <Button Content="Normalizuj i sprawdź identyfikatory" Click="ValidateIdentifiersClick" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ValidateIdentifiers"/>
-              <TextBlock Text="Kontrola lokalna nie potwierdza rejestracji podatnika. Wyniki dotyczą pokazanego sprawdzenia; po zmianie pól sprawdź ponownie." TextWrapping="Wrap" Opacity="0.75"/>
-              <WrapPanel IsEnabled="{Binding CanVerify}"><Button Content="Pobierz dane z GUS" Click="GusClick" AutomationProperties.AutomationId="VerifyGus"/><Button Content="Sprawdź VAT UE" Click="ViesClick" AutomationProperties.AutomationId="VerifyVies"/><Button Content="Sprawdź podatnika VAT" Click="MfTaxpayerClick" AutomationProperties.AutomationId="VerifyMfTaxpayer"/><Button Content="Status VAT (WL2)" Click="MfStatusClick" AutomationProperties.AutomationId="VerifyMfStatus"/></WrapPanel>
-              <TextBlock Text="Data stanu wykazu MF (także rachunku)"/><DatePicker SelectedDate="{Binding VerificationDate, Mode=TwoWay}" AutomationProperties.AutomationId="VerificationDate"/>
-              <CheckBox Content="Aktywny" IsChecked="{Binding Editor.IsActive, Mode=TwoWay}" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ContractorActive"/>
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding IsContractorForm}" HorizontalScrollBarVisibility="Disabled">
+          <Grid ColumnDefinitions="3*,2*" ColumnSpacing="32" Margin="0,0,16,8">
+            <StackPanel Spacing="2" IsEnabled="{Binding !HasConflict}" Classes="card" Classes.cardReadOnly="{Binding !CanModifyContractor}">
+              <TextBlock Classes="cardSection" Text="Dane podstawowe" Margin="0,0,0,2"/>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Kod" ToolTip.Tip="Nazwa skrócona nadawana przez użytkownika. Kontrahent z kodem jest w kartotece; bez kodu — tylko w bazie, przy dokumentach."/>
+                <StackPanel Grid.Column="1"><TextBox Text="{Binding Editor.Code, Mode=TwoWay}" MaxLength="64" MaxWidth="320" HorizontalAlignment="Left" MinWidth="200" PlaceholderText="pusty — poza kartoteką" IsReadOnly="{Binding !CanModifyContractor}" x:Name="ContractorCodeInput" AutomationProperties.AutomationId="ContractorCode"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.CodeError}" IsVisible="{Binding Editor.CodeError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Pełna nazwa *"/>
+                <StackPanel Grid.Column="1"><TextBox Text="{Binding Editor.Name, Mode=TwoWay}" MaxLength="512" TextWrapping="Wrap" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorName"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.NameError}" IsVisible="{Binding Editor.NameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                  <TextBlock Classes="cardHint" IsVisible="{Binding CanModifyContractor}" Text="Nazwa obowiązująca dziś. Zmianę nazwy od daty wpisz w zakładce Historia nazwy."/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Kraj *"/>
+                <StackPanel Grid.Column="1"><TextBox Text="{Binding Editor.CountryCode, Mode=TwoWay}" MaxLength="2" Width="64" HorizontalAlignment="Left" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorCountryCode"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.CountryError}" IsVisible="{Binding Editor.CountryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Status"/>
+                <CheckBox Grid.Column="1" Content="Aktywny" IsChecked="{Binding Editor.IsActive, Mode=TwoWay}" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ContractorActive"/></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding HasRegistryAddressNote}"><TextBlock Classes="cardLabel" Text="Nowy adres z rejestru"/>
+                <StackPanel Grid.Column="1" Spacing="4"><SelectableTextBlock Classes="cardValue" Text="{Binding RegistryAddressNote}" AutomationProperties.AutomationId="RegistryAddressNote"/>
+                  <TextBlock Classes="cardHint" Text="Niezapisany — zapisze się razem z danymi głównymi (adresy dotychczasowe zostają)."/>
+                  <Button Content="Odrzuć adres" Click="DiscardRegistryAddressClick" HorizontalAlignment="Left" AutomationProperties.AutomationId="DiscardRegistryAddress"/></StackPanel></Grid>
+
+              <TextBlock Classes="cardSection" Text="Identyfikatory"/>
+              <TextBlock Classes="cardHint" Text="{Binding IdentityLockNotice}" TextWrapping="Wrap" IsVisible="{Binding IdentityLockNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="IdentityLockNotice"/>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="NIP / nr podatkowy" ToolTip.Tip="Krajowy identyfikator podatkowy (w Polsce NIP), bez prefiksu kraju."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.TaxId, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyTaxId}" AutomationProperties.AutomationId="ContractorTaxId"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.TaxIdError}" IsVisible="{Binding Editor.TaxIdError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                  <TextBlock Classes="cardHint" Text="{Binding TaxIdAssessment}" IsVisible="{Binding TaxIdAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Numer VAT UE" ToolTip.Tip="Pełny numer VAT UE z prefiksem kraju, np. DE123456789."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.VatEuId, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyVatEuId}" AutomationProperties.AutomationId="ContractorVatEuId"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.VatEuIdError}" IsVisible="{Binding Editor.VatEuIdError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                  <TextBlock Classes="cardHint" Text="{Binding VatEuIdAssessment}" IsVisible="{Binding VatEuIdAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="IDWew (KSeF)" ToolTip.Tip="Pełny identyfikator wewnętrzny nadany w KSeF: NIP-5 cyfr."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.KsefIdWew, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyKsefIdWew}" AutomationProperties.AutomationId="ContractorKsefIdWew"/>
+                  <TextBlock Classes="cardError" Text="{Binding Editor.KsefIdWewError}" IsVisible="{Binding Editor.KsefIdWewError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                  <TextBlock Classes="cardHint" Text="{Binding KsefIdWewAssessment}" IsVisible="{Binding KsefIdWewAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="REGON" ToolTip.Tip="9 lub 14 cyfr."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.Regon, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorRegon"/>
+                  <TextBlock Classes="cardHint" Text="{Binding RegonAssessment}" IsVisible="{Binding RegonAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="KRS" ToolTip.Tip="10 cyfr."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.Krs, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorKrs"/>
+                  <TextBlock Classes="cardHint" Text="{Binding KrsAssessment}" IsVisible="{Binding KrsAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="BDO" ToolTip.Tip="9 cyfr."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.Bdo, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorBdo"/>
+                  <TextBlock Classes="cardHint" Text="{Binding BdoAssessment}" IsVisible="{Binding BdoAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding CanManagePesel}"><TextBlock Classes="cardLabel" Text="PESEL" ToolTip.Tip="Dane chronione — widoczne tylko z prawem do PESEL."/>
+                <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Editor.Pesel, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !CanModifyContractor}" AutomationProperties.AutomationId="ContractorPesel"/>
+                  <TextBlock Classes="cardHint" Text="{Binding PeselAssessment}" IsVisible="{Binding PeselAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <TextBlock Classes="cardError" Text="{Binding Editor.StandardIdentifierErrors}" IsVisible="{Binding Editor.StandardIdentifierErrors, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+              <StackPanel Spacing="6" IsVisible="{Binding CanVerify}">
+                <TextBlock Classes="cardSection" Text="Rejestry publiczne" ToolTip.Tip="Sprawdzenia uruchamiasz przyciskami po prawej. W edycji dane z rejestru od razu trafiają do formularza; zapis należy do Ciebie."/>
+                <TextBlock Classes="cardHint" Text="{Binding RegistryEnvironmentLabel}" AutomationProperties.AutomationId="RegistryEnvironment"/>
+                <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Data stanu wykazu MF" ToolTip.Tip="Dzień, na który sprawdzany jest wykaz podatników VAT (także rachunek)."/><DatePicker Grid.Column="1" SelectedDate="{Binding VerificationDate, Mode=TwoWay}" AutomationProperties.AutomationId="VerificationDate"/></Grid>
+              </StackPanel>
             </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="10">
-              <TextBlock Text="Kontrahent nadrzędny / grupa" FontSize="18" FontWeight="SemiBold"/>
-              <TextBlock Text="{Binding ParentLabel}" TextWrapping="Wrap" AutomationProperties.AutomationId="ParentLabel"/>
-              <TextBlock Text="{Binding Editor.ParentError}" Foreground="#B42318" TextWrapping="Wrap"/>
-              <TextBlock Text="Grupowanie nie dziedziczy danych i nie określa podmiotu podatkowego." TextWrapping="Wrap" Opacity="0.75"/>
-              <StackPanel Spacing="8" IsEnabled="{Binding CanModifyContractor}">
-                <TextBox Text="{Binding ParentSearch, Mode=TwoWay}" MaxLength="128" PlaceholderText="Szukaj po kodzie lub nazwie" AutomationProperties.AutomationId="ParentSearch"/>
-                <WrapPanel><Button Content="Szukaj grupy" Click="SearchParentsClick" AutomationProperties.AutomationId="SearchParents"/><Button Content="Usuń powiązanie" Click="ClearParentClick" AutomationProperties.AutomationId="ClearParent"/></WrapPanel>
+            <StackPanel Grid.Column="1" Spacing="2" Classes="card">
+              <TextBlock Classes="cardSection" Text="Grupa" Margin="0,0,0,2"/>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Nadrzędny"/><TextBlock Grid.Column="1" Classes="cardValue" Text="{Binding ParentLabel}" AutomationProperties.AutomationId="ParentLabel"/></Grid>
+              <TextBlock Classes="cardError" Text="{Binding Editor.ParentError}" IsVisible="{Binding Editor.ParentError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <TextBlock Classes="cardHint" Text="Grupowanie nie dziedziczy danych i nie określa podmiotu podatkowego."/>
+              <StackPanel Spacing="8" IsVisible="{Binding CanModifyContractor}">
+                <TextBox Text="{Binding ParentSearch, Mode=TwoWay}" MaxLength="128" PlaceholderText="Szukaj nadrzędnego po kodzie lub nazwie" AutomationProperties.AutomationId="ParentSearch"/>
+                <WrapPanel><Button Content="Szukaj" Click="SearchParentsClick" AutomationProperties.AutomationId="SearchParents"/><Button Content="Usuń powiązanie" Click="ClearParentClick" AutomationProperties.AutomationId="ClearParent"/></WrapPanel>
                 <HeaderedContentControl Classes="tableSection" Header="Wyniki wyszukiwania"><ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding ParentCandidates}" SelectedItem="{Binding SelectedParentCandidate, Mode=TwoWay}" Height="120" AutomationProperties.AutomationId="ParentCandidates"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:ContractorResponse"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox></HeaderedContentControl>
                 <WrapPanel><Button Content="Wybierz nadrzędnego" Click="ChooseParentClick" AutomationProperties.AutomationId="ChooseParent"/><Button Content="Poprzednie wyniki" Click="PreviousParentsClick" IsEnabled="{Binding HasPreviousParents}"/><Button Content="Następne wyniki" Click="NextParentsClick" IsEnabled="{Binding HasNextParents}"/></WrapPanel>
               </StackPanel>
-              <HeaderedContentControl Classes="tableSection" Header="Podmioty należące do tej grupy"><ListBox ItemsSource="{Binding ChildContractors}" SelectedItem="{Binding SelectedChild, Mode=TwoWay}" Height="140" DoubleTapped="ChildDoubleTapped" AutomationProperties.AutomationId="ChildContractors"/></HeaderedContentControl>
-              <WrapPanel><Button Content="Otwórz podmiot" Click="OpenChildClick"/><Button Content="Poprzednie" Click="PreviousChildrenClick" IsEnabled="{Binding HasPreviousChildren}"/><Button Content="Następne" Click="NextChildrenClick" IsEnabled="{Binding HasNextChildren}"/></WrapPanel>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding !HasChildContractors}"><TextBlock Classes="cardLabel" Text="Podmioty grupy"/><TextBlock Grid.Column="1" Classes="cardValue" Text="brak"/></Grid>
+              <StackPanel Spacing="6" IsVisible="{Binding HasChildContractors}">
+                <HeaderedContentControl Classes="tableSection" Header="Podmioty należące do tej grupy"><ListBox ItemsSource="{Binding ChildContractors}" SelectedItem="{Binding SelectedChild, Mode=TwoWay}" MaxHeight="200" DoubleTapped="ChildDoubleTapped" AutomationProperties.AutomationId="ChildContractors"/></HeaderedContentControl>
+                <WrapPanel><Button Content="Otwórz podmiot" Click="OpenChildClick"/><Button Content="Poprzednie" Click="PreviousChildrenClick" IsEnabled="{Binding HasPreviousChildren}"/><Button Content="Następne" Click="NextChildrenClick" IsEnabled="{Binding HasNextChildren}"/></WrapPanel>
+              </StackPanel>
             </StackPanel>
           </Grid>
         </ScrollViewer>
-        <Grid Grid.Row="1" IsVisible="{Binding IsDetailTab}" ColumnDefinitions="340,*" ColumnSpacing="16">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="8">
-            <TextBlock Text="{Binding DetailTitle}" FontSize="18" FontWeight="SemiBold"/>
-            <StackPanel IsVisible="{Binding IsBankTab}" Spacing="5"><TextBlock Text="Wybierz zapisany rachunek i datę stanu. NRB lub IBAN PL; wynik nie jest bezterminowym potwierdzeniem." TextWrapping="Wrap"/><DatePicker SelectedDate="{Binding VerificationDate, Mode=TwoWay}"/><Button Content="Sprawdź rachunek w wykazie VAT" Click="MfAccountClick" IsEnabled="{Binding CanVerify}" AutomationProperties.AutomationId="VerifyMfAccount"/></StackPanel>
-            <TextBlock IsVisible="{Binding !HasSavedContractor}" Text="Najpierw zapisz dane główne nowego kontrahenta, a następnie otwórz jego kartotekę." TextWrapping="Wrap"/>
-            <WrapPanel IsEnabled="{Binding HasSavedContractor}">
-              <Button Content="Nowy (Ctrl+N)" Click="NewDetailClick" IsVisible="{Binding CanEditDetails}" AutomationProperties.AutomationId="NewDetail"/>
-              <Button Content="Otwórz (F2)" Click="EditDetailClick" AutomationProperties.AutomationId="EditDetail"/>
-              <Button Content="Odśwież" Click="RefreshDetailsClick" AutomationProperties.AutomationId="RefreshDetails"/>
+        <!-- ADR-060: pozycje karty — wspólna tabela (edycja w komórce, kolumny pod prawym przyciskiem nagłówka),
+             pod nią zwarty formularz otwartej pozycji. Działania w kolumnie operacji po prawej. -->
+        <Grid Grid.Row="1" IsVisible="{Binding IsDetailTab}" RowDefinitions="Auto,*,Auto" RowSpacing="8" Margin="0,0,16,0">
+          <StackPanel Spacing="4">
+            <TextBlock IsVisible="{Binding !HasSavedContractor}" Text="Najpierw zapisz dane główne nowego kontrahenta — potem dodasz adresy, kontakty i rachunki." TextWrapping="Wrap"/>
+            <WrapPanel IsVisible="{Binding IsBankTab}">
+              <TextBlock Text="Stan wykazu VAT (MF) na dzień" VerticalAlignment="Center" Margin="0,0,8,0" Classes="cardHint"/>
+              <DatePicker SelectedDate="{Binding VerificationDate, Mode=TwoWay}" AutomationProperties.AutomationId="BankVerificationDate"/>
             </WrapPanel>
-            <HeaderedContentControl Classes="tableSection" Header="Dane szczegółowe"><ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding DetailRows}" SelectedItem="{Binding SelectedDetail, Mode=TwoWay}" Height="220" DoubleTapped="DetailDoubleTapped" AutomationProperties.AutomationId="DetailRows"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:DetailResponse"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox></HeaderedContentControl>
-            <WrapPanel IsEnabled="{Binding !IsDetailEditing}"><Button Content="Poprzednia" Click="PreviousDetailsClick" IsEnabled="{Binding HasPreviousDetails}"/><TextBlock Text="{Binding DetailPage}" Margin="8"/><Button Content="Następna" Click="NextDetailsClick" IsEnabled="{Binding HasNextDetails}"/></WrapPanel>
-            <StackPanel IsVisible="{Binding IsAddressesTab}" IsEnabled="{Binding CanEditDetails}" Spacing="6">
-              <TextBlock Text="Nowy rodzaj adresu"/>
-              <TextBox Text="{Binding NewAddressTypeName, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="NewAddressTypeName"/>
-              <Button Content="Dodaj rodzaj" Click="AddAddressTypeClick" AutomationProperties.AutomationId="AddAddressType"/>
-            </StackPanel>
-            <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap" Opacity="0.7"/>
-          </StackPanel></ScrollViewer>
-          <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel IsVisible="{Binding IsDetailEditing}" Spacing="10" Margin="0,0,16,8" IsEnabled="{Binding CanEditDetails}">
-              <StackPanel IsEnabled="{Binding !HasDetailConflict}" Spacing="10">
-                <StackPanel IsVisible="{Binding IsAddressesTab}" Spacing="4"><TextBlock Text="Rodzaj adresu *"/><ComboBox ItemsSource="{Binding AddressTypes}" SelectedItem="{Binding SelectedAddressType, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="DetailAddressType"/><TextBlock Text="{Binding DetailEditor.Errors[AddressTypeId]}" Foreground="#B42318"/></StackPanel>
-                <StackPanel Spacing="4"><TextBlock Text="Nazwa (wymagana tylko dla kontaktu)"/><TextBox Text="{Binding DetailEditor.Name, Mode=TwoWay}" MaxLength="{Binding DetailNameMaxLength}" AutomationProperties.AutomationId="DetailName"/><TextBlock Text="{Binding DetailEditor.Errors[Name]}" Foreground="#B42318"/></StackPanel>
-                <StackPanel IsVisible="{Binding IsContactsTab}" Spacing="10">
-<StackPanel Spacing="4"><TextBlock Text="Stanowisko/funkcja"/><TextBox Text="{Binding DetailEditor.Position, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="DetailPosition"/><TextBlock Text="{Binding DetailEditor.Errors[Position]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="E-mail (opcjonalnie)"/><TextBox Text="{Binding DetailEditor.Email, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DetailEmail"/><TextBlock Text="{Binding DetailEditor.Errors[Email]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Telefon (opcjonalnie)"/><TextBox Text="{Binding DetailEditor.Phone, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="DetailPhone"/><TextBlock Text="{Binding DetailEditor.Errors[Phone]}" Foreground="#B42318"/></StackPanel>
-                </StackPanel>
-                <StackPanel IsVisible="{Binding IsPostalDetail}" Spacing="10">
-<StackPanel Spacing="4"><TextBlock Text="Ulica"/><TextBox Text="{Binding DetailEditor.Street, Mode=TwoWay}" MaxLength="200" AutomationProperties.AutomationId="DetailStreet"/><TextBlock Text="{Binding DetailEditor.Errors[Street]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Numer budynku"/><TextBox Text="{Binding DetailEditor.BuildingNo, Mode=TwoWay}" MaxLength="20" AutomationProperties.AutomationId="DetailBuildingNo"/><TextBlock Text="{Binding DetailEditor.Errors[BuildingNo]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Numer lokalu"/><TextBox Text="{Binding DetailEditor.ApartmentNo, Mode=TwoWay}" MaxLength="20" AutomationProperties.AutomationId="DetailApartmentNo"/><TextBlock Text="{Binding DetailEditor.Errors[ApartmentNo]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Kod pocztowy"/><TextBox Text="{Binding DetailEditor.PostalCode, Mode=TwoWay}" MaxLength="20" AutomationProperties.AutomationId="DetailPostalCode"/><TextBlock Text="{Binding DetailEditor.Errors[PostalCode]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Miejscowość"/><TextBox Text="{Binding DetailEditor.City, Mode=TwoWay}" MaxLength="150" AutomationProperties.AutomationId="DetailCity"/><TextBlock Text="{Binding DetailEditor.Errors[City]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Kraj (dwie litery, opcjonalnie)"/><TextBox Text="{Binding DetailEditor.CountryCode, Mode=TwoWay}" MaxLength="2" AutomationProperties.AutomationId="DetailCountryCode"/><TextBlock Text="{Binding DetailEditor.Errors[CountryCode]}" Foreground="#B42318"/></StackPanel>
-                </StackPanel>
-                <StackPanel IsVisible="{Binding IsAddressesTab}" Spacing="4"><TextBlock Text="Obowiązuje od (adres z historycznej faktury; puste — nie wiadomo)"/><CalendarDatePicker SelectedDate="{Binding DetailEditor.ValidFromDate, Mode=TwoWay}" AutomationProperties.AutomationId="DetailValidFrom"/></StackPanel>
-                <StackPanel IsVisible="{Binding IsAddressesTab}" Spacing="4"><TextBlock Text="Województwo/region"/><TextBox Text="{Binding DetailEditor.Region, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="DetailRegion"/><TextBlock Text="{Binding DetailEditor.Errors[Region]}" Foreground="#B42318"/></StackPanel>
-                <StackPanel IsVisible="{Binding IsBankTab}" Spacing="10">
-                  <TextBlock Text="Kontrola formatu i sumy kontrolnej. Nie potwierdza istnienia rachunku, właściciela, banku ani BIC." TextWrapping="Wrap" Opacity="0.75"/>
-<StackPanel Spacing="4"><TextBlock Text="Numer rachunku *"/><TextBox Text="{Binding DetailEditor.AccountNumber, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="DetailAccountNumber"/><TextBlock Text="{Binding DetailEditor.Errors[AccountNumber]}" Foreground="#B42318"/></StackPanel>
-                  <Button Content="Sprawdź numer" Click="ValidateBankAccountClick" AutomationProperties.AutomationId="ValidateBankAccount"/>
-                  <TextBlock Text="{Binding BankValidationMessage}" TextWrapping="Wrap" AutomationProperties.AutomationId="BankValidationStatus"/>
-                  <TextBlock Text="{Binding BankLookupMessage}" TextWrapping="Wrap" AutomationProperties.AutomationId="BankLookupStatus"/>
-                  <StackPanel IsVisible="{Binding HasBankNameProposal}" Spacing="4">
-                    <TextBlock Text="{Binding BankNameProposal}" TextWrapping="Wrap" AutomationProperties.AutomationId="BankNameProposal"/>
-                    <Button Content="Zastąp nazwę banku propozycją NBP" Click="ApplyBankNameClick" AutomationProperties.AutomationId="ApplyBankName"/>
+          </StackPanel>
+          <Grid Grid.Row="1" RowDefinitions="*,Auto" MinHeight="150" IsVisible="{Binding HasSavedContractor}">
+            <desktop:ConfigurableTable x:Name="DetailTable" TableId="{Binding DetailTableId}" Columns="{Binding DetailColumns}" View="{Binding DetailTable}" Sort="{Binding DetailSort}" Filters="{Binding DetailFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="DetailColumnsClick" SettingsId="DetailColumns" SettingsLabel="Konfiguracja kolumn pozycji kontrahenta">
+              <ListBox x:Name="DetailRowsList" ItemsSource="{Binding DetailTableRows}" SelectedItem="{Binding SelectedDetailRow, Mode=TwoWay}" DoubleTapped="DetailDoubleTapped" KeyDown="DetailRowsKeyDown" AutomationProperties.AutomationId="DetailRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DetailTableRow">
+                    <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DetailColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DetailEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).DetailCellStates}"/>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </desktop:ConfigurableTable>
+            <TextBlock Grid.Row="1" Text="{Binding DetailRowsStatus}" Classes="cardHint" AutomationProperties.AutomationId="DetailRowsStatus"/>
+          </Grid>
+          <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsDetailEditing}">
+            <ScrollViewer MaxHeight="340" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel IsEnabled="{Binding CanEditDetails}" AutomationProperties.AutomationId="DetailForm">
+                <StackPanel IsEnabled="{Binding !HasDetailConflict}">
+                  <!-- Rachunek: numer z kontrolą i propozycjami banku/BIC z NBP. -->
+                  <StackPanel IsVisible="{Binding IsBankTab}">
+                    <WrapPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Numer rachunku *"/><TextBox x:Name="DetailAccountNumberInput" Text="{Binding DetailEditor.AccountNumber, Mode=TwoWay}" MaxLength="100" Width="330" AutomationProperties.AutomationId="DetailAccountNumber"/></StackPanel>
+                      <Button Content="Sprawdź numer" Click="ValidateBankAccountClick" VerticalAlignment="Bottom" Margin="0,0,12,8" AutomationProperties.AutomationId="ValidateBankAccount"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding BankValidationMessage}" Classes="cardHint" Margin="0,0,0,4" AutomationProperties.AutomationId="BankValidationStatus"/>
+                    <TextBlock Text="{Binding BankLookupMessage}" Classes="cardHint" Margin="0,0,0,4" IsVisible="{Binding BankLookupMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="BankLookupStatus"/>
+                    <WrapPanel IsVisible="{Binding HasBankNameProposal}" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding BankNameProposal}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.AutomationId="BankNameProposal"/>
+                      <Button Content="Zastąp nazwę banku propozycją NBP" Click="ApplyBankNameClick" AutomationProperties.AutomationId="ApplyBankName"/>
+                    </WrapPanel>
+                    <WrapPanel IsVisible="{Binding HasBicProposal}" Margin="0,0,0,6">
+                      <TextBlock Text="BIC z NBP EWIB:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <ComboBox ItemsSource="{Binding BankBicChoices}" SelectedItem="{Binding SelectedBankBic, Mode=TwoWay}" MinWidth="140" Margin="0,0,8,0" AutomationProperties.AutomationId="BankBicChoices"/>
+                      <Button Content="Użyj wybranego BIC" Click="ApplyBankBicClick" IsEnabled="{Binding CanApplyBankBic}" AutomationProperties.AutomationId="ApplyBankBic"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Nazwa banku"/><TextBox Text="{Binding DetailEditor.BankName, Mode=TwoWay}" MaxLength="200" Width="260" AutomationProperties.AutomationId="DetailBankName"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="BIC/SWIFT"/><TextBox Text="{Binding DetailEditor.Bic, Mode=TwoWay}" MaxLength="11" Width="120" AutomationProperties.AutomationId="DetailBic"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Waluta"/><TextBox Text="{Binding DetailEditor.CurrencyCode, Mode=TwoWay}" MaxLength="3" Width="64" ToolTip.Tip="Trzy litery; puste — rachunek bez waluty" AutomationProperties.AutomationId="DetailCurrencyCode"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Właściciel rachunku"/><TextBox Text="{Binding DetailEditor.AccountHolderName, Mode=TwoWay}" MaxLength="256" Width="260" AutomationProperties.AutomationId="DetailAccountHolderName"/></StackPanel>
+                    </WrapPanel>
                   </StackPanel>
-                  <StackPanel IsVisible="{Binding HasBicProposal}" Spacing="4">
-                    <TextBlock Text="Propozycje BIC z NBP EWIB (wybór nie zmienia pola do zatwierdzenia):" TextWrapping="Wrap"/>
-                    <ComboBox ItemsSource="{Binding BankBicChoices}" SelectedItem="{Binding SelectedBankBic, Mode=TwoWay}" AutomationProperties.AutomationId="BankBicChoices"/>
-                    <Button Content="Użyj wybranego BIC" Click="ApplyBankBicClick" IsEnabled="{Binding CanApplyBankBic}" AutomationProperties.AutomationId="ApplyBankBic"/>
+                  <!-- Rodzaj adresu, nazwa, stanowisko. -->
+                  <WrapPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsAddressesTab}"><TextBlock Text="Rodzaj adresu *"/><ComboBox x:Name="DetailAddressTypeInput" ItemsSource="{Binding AddressTypes}" SelectedItem="{Binding SelectedAddressType, Mode=TwoWay}" Width="200" AutomationProperties.AutomationId="DetailAddressType"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="{Binding DetailNameLabel}"/><TextBox x:Name="DetailNameInput" Text="{Binding DetailEditor.Name, Mode=TwoWay}" MaxLength="{Binding DetailNameMaxLength}" Width="260" AutomationProperties.AutomationId="DetailName"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsContactsTab}"><TextBlock Text="Stanowisko / funkcja"/><TextBox Text="{Binding DetailEditor.Position, Mode=TwoWay}" MaxLength="100" Width="200" AutomationProperties.AutomationId="DetailPosition"/></StackPanel>
+                  </WrapPanel>
+                  <WrapPanel IsVisible="{Binding IsContactsTab}">
+                    <StackPanel Classes="field"><TextBlock Text="E-mail"/><TextBox Text="{Binding DetailEditor.Email, Mode=TwoWay}" MaxLength="256" Width="260" AutomationProperties.AutomationId="DetailEmail"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Telefon"/><TextBox Text="{Binding DetailEditor.Phone, Mode=TwoWay}" MaxLength="100" Width="180" AutomationProperties.AutomationId="DetailPhone"/></StackPanel>
+                  </WrapPanel>
+                  <!-- Adres: ulica z numerami w jednej linii, kod z miejscowością w drugiej. -->
+                  <StackPanel IsVisible="{Binding IsPostalDetail}">
+                    <WrapPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Ulica"/><TextBox x:Name="DetailStreetInput" Text="{Binding DetailEditor.Street, Mode=TwoWay}" MaxLength="200" Width="260" AutomationProperties.AutomationId="DetailStreet"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Nr domu"/><TextBox Text="{Binding DetailEditor.BuildingNo, Mode=TwoWay}" MaxLength="20" Width="72" AutomationProperties.AutomationId="DetailBuildingNo"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Nr lokalu"/><TextBox Text="{Binding DetailEditor.ApartmentNo, Mode=TwoWay}" MaxLength="20" Width="72" AutomationProperties.AutomationId="DetailApartmentNo"/></StackPanel>
+                    </WrapPanel>
+                    <WrapPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Kod pocztowy"/><TextBox Text="{Binding DetailEditor.PostalCode, Mode=TwoWay}" MaxLength="20" Width="96" AutomationProperties.AutomationId="DetailPostalCode"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Miejscowość"/><TextBox Text="{Binding DetailEditor.City, Mode=TwoWay}" MaxLength="150" Width="220" AutomationProperties.AutomationId="DetailCity"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Kraj"/><TextBox Text="{Binding DetailEditor.CountryCode, Mode=TwoWay}" MaxLength="2" Width="52" ToolTip.Tip="Dwie litery, np. PL; można zostawić puste" AutomationProperties.AutomationId="DetailCountryCode"/></StackPanel>
+                      <StackPanel Classes="field" IsVisible="{Binding IsAddressesTab}"><TextBlock Text="Województwo / region"/><TextBox Text="{Binding DetailEditor.Region, Mode=TwoWay}" MaxLength="100" Width="180" AutomationProperties.AutomationId="DetailRegion"/></StackPanel>
+                    </WrapPanel>
                   </StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Nazwa banku"/><TextBox Text="{Binding DetailEditor.BankName, Mode=TwoWay}" MaxLength="200" AutomationProperties.AutomationId="DetailBankName"/><TextBlock Text="{Binding DetailEditor.Errors[BankName]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="BIC/SWIFT"/><TextBox Text="{Binding DetailEditor.Bic, Mode=TwoWay}" MaxLength="11" AutomationProperties.AutomationId="DetailBic"/><TextBlock Text="{Binding DetailEditor.Errors[Bic]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Waluta (trzy litery; puste = bez waluty)"/><TextBox Text="{Binding DetailEditor.CurrencyCode, Mode=TwoWay}" MaxLength="3" AutomationProperties.AutomationId="DetailCurrencyCode"/><TextBlock Text="{Binding DetailEditor.Errors[CurrencyCode]}" Foreground="#B42318"/></StackPanel>
-<StackPanel Spacing="4"><TextBlock Text="Właściciel rachunku"/><TextBox Text="{Binding DetailEditor.AccountHolderName, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DetailAccountHolderName"/><TextBlock Text="{Binding DetailEditor.Errors[AccountHolderName]}" Foreground="#B42318"/></StackPanel>
+                  <!-- Data „obowiązuje od”, preferowany/domyślny, aktywny. -->
+                  <WrapPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsAddressesTab}"><TextBlock Text="Obowiązuje od"/><CalendarDatePicker SelectedDate="{Binding DetailEditor.ValidFromDate, Mode=TwoWay}" Width="150" ToolTip.Tip="Adres z historycznej faktury; puste — nie wiadomo od kiedy" AutomationProperties.AutomationId="DetailValidFrom"/></StackPanel>
+                    <CheckBox IsVisible="{Binding !IsContactsTab}" Content="{Binding DetailDefaultLabel}" IsChecked="{Binding DetailEditor.IsDefault, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,16,8" AutomationProperties.AutomationId="DetailDefault"/>
+                    <CheckBox IsVisible="{Binding !IsContactsTab}" Content="Aktywny" IsChecked="{Binding DetailEditor.IsActive, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,16,8" AutomationProperties.AutomationId="DetailActive"/>
+                  </WrapPanel>
+                  <StackPanel Classes="field" IsVisible="{Binding !IsAddressesTab}"><TextBlock Text="Uwagi"/><TextBox Text="{Binding DetailEditor.Notes, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxWidth="620" HorizontalAlignment="Left" Width="620" AutomationProperties.AutomationId="DetailNotes"/></StackPanel>
+                  <TextBlock Text="{Binding DetailErrors}" Classes="cardError" IsVisible="{Binding DetailErrors, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="DetailErrors"/>
                 </StackPanel>
-                <StackPanel IsVisible="{Binding !IsContactsTab}" Spacing="6">
-                  <CheckBox Content="Preferowany / domyślny w tej grupie" IsChecked="{Binding DetailEditor.IsDefault, Mode=TwoWay}" AutomationProperties.AutomationId="DetailDefault"/>
-                  <CheckBox Content="Aktywny" IsChecked="{Binding DetailEditor.IsActive, Mode=TwoWay}" AutomationProperties.AutomationId="DetailActive"/>
-                </StackPanel>
-                <StackPanel IsVisible="{Binding !IsAddressesTab}" Spacing="4"><TextBlock Text="Uwagi"/><TextBox Text="{Binding DetailEditor.Notes, Mode=TwoWay}" AcceptsReturn="True" MinHeight="70" AutomationProperties.AutomationId="DetailNotes"/></StackPanel>
+                <WrapPanel IsVisible="{Binding IsAddressesTab}" Margin="0,4,0,0">
+                  <TextBlock Text="Brak odpowiedniego rodzaju? Nowy rodzaj adresu:" Classes="cardHint" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox Text="{Binding NewAddressTypeName, Mode=TwoWay}" MaxLength="100" Width="200" Margin="0,0,8,0" AutomationProperties.AutomationId="NewAddressTypeName"/>
+                  <Button Content="Dodaj rodzaj" Click="AddAddressTypeClick" AutomationProperties.AutomationId="AddAddressType"/>
+                </WrapPanel>
               </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
+            </ScrollViewer>
+          </Border>
         </Grid>
         <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFinanceTab}" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="FinanceScroll">
           <StackPanel MaxWidth="860" Spacing="16" Margin="0,0,16,12" AutomationProperties.AutomationId="FinanceForm">
@@ -743,24 +829,40 @@
             <WrapPanel><Button Content="Zapisz" Click="NameHistorySaveClick" IsEnabled="{Binding NameHistory.CanEdit}" AutomationProperties.AutomationId="NameHistorySave"/><Button Content="Anuluj" Click="NameHistoryCancelClick" AutomationProperties.AutomationId="NameHistoryCancel"/></WrapPanel>
           </StackPanel></ScrollViewer>
         </Grid>
-        <Grid Grid.Row="1" IsVisible="{Binding IsVerificationsTab}" ColumnDefinitions="340,*" ColumnSpacing="16">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="8"><Button Content="Pobierz dane z DataPort" Click="DataPortClick" IsEnabled="{Binding CanVerify}" AutomationProperties.AutomationId="VerifyDataPort"/><TextBlock Text="DataPort (dane GUS) — rzeczywista usługa pośrednika, możliwy cache. Wymaga klucza w ustawieniach firmy. Nie jest bezpośrednią odpowiedzią GUS." TextWrapping="Wrap"/><TextBlock Text="Historia weryfikacji" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="TEST/MOCK nie potwierdzają rzeczywistej rejestracji. Historia jest niezmienna; kolejne ręczne sprawdzenie dodaje nowe zdarzenie." TextWrapping="Wrap"/><Button Content="Odśwież historię" Click="VerificationsClick" IsEnabled="{Binding HasSavedContractor}" AutomationProperties.AutomationId="RefreshVerifications"/>
-            <HeaderedContentControl Classes="tableSection" Header="Weryfikacje"><ListBox ItemsSource="{Binding VerificationRows}" SelectedItem="{Binding SelectedVerification, Mode=TwoWay}" Height="240" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="VerificationRows"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:VerificationResponse"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox></HeaderedContentControl>
-            <WrapPanel><Button Content="Poprzednie" Click="PreviousVerificationsClick" IsEnabled="{Binding HasPreviousVerifications}"/><Button Content="Następne" Click="NextVerificationsClick" IsEnabled="{Binding HasNextVerifications}"/></WrapPanel><TextBlock Text="{Binding VerificationPage}"/>
-          </StackPanel>
-          </ScrollViewer>
-          <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="10" Margin="0,0,16,8"><TextBlock Text="{Binding VerificationSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="VerificationSummary"/>
+        <Grid Grid.Row="1" IsVisible="{Binding IsVerificationsTab}" ColumnDefinitions="2*,3*" ColumnSpacing="24">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+            <TextBlock Classes="cardSection" Text="Historia sprawdzeń" Margin="0" ToolTip.Tip="Historia jest niezmienna; każde sprawdzenie dodaje nowe zdarzenie. TEST/MOCK nie potwierdzają rzeczywistej rejestracji. DataPort to pośrednik danych GUS (możliwy cache)."/>
+            <TextBlock Grid.Row="1" Classes="cardHint" Text="{Binding RegistryEnvironmentLabel}"/>
+            <ListBox Grid.Row="2" ItemsSource="{Binding VerificationRows}" SelectedItem="{Binding SelectedVerification, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="VerificationRows">
+              <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:VerificationResponse"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <WrapPanel Grid.Row="3"><Button Content="Odśwież" Click="VerificationsClick" IsEnabled="{Binding HasSavedContractor}" AutomationProperties.AutomationId="RefreshVerifications"/><Button Content="Poprzednie" Click="PreviousVerificationsClick" IsEnabled="{Binding HasPreviousVerifications}"/><Button Content="Następne" Click="NextVerificationsClick" IsEnabled="{Binding HasNextVerifications}"/><TextBlock Text="{Binding VerificationPage}" Classes="cardHint" VerticalAlignment="Center" Margin="8,0,0,0"/></WrapPanel>
+          </Grid>
+          <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="6" Margin="0,0,16,8">
+            <TextBlock Classes="cardSection" Text="Wynik sprawdzenia" Margin="0"/>
+            <TextBlock Classes="cardHint" IsVisible="{Binding !HasSelectedVerification}" Text="Wybierz sprawdzenie z listy albo uruchom nowe przyciskiem po prawej."/>
+            <ItemsControl ItemsSource="{Binding VerificationFields}" AutomationProperties.AutomationId="VerificationSummary">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LabeledValue">
+                <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,2"><TextBlock Classes="cardLabel" Margin="0" Text="{Binding Label}"/><SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/></Grid>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
             <StackPanel IsVisible="{Binding HasGusCandidates}" Spacing="6">
-              <TextBlock Text="GUS zwrócił kilka podmiotów dla tego NIP. Wybierz właściwy — zaznaczony jest ten, który program wskazał po zgodności nazwy z kartoteką (jeśli wskazał)." TextWrapping="Wrap" FontWeight="SemiBold"/>
+              <TextBlock Classes="cardSection" Text="Kilka podmiotów dla tego NIP"/>
+              <TextBlock Classes="cardHint" Text="Zaznaczony jest podmiot wskazany przez program po zgodności nazwy z kartą (jeśli wskazał). Wybierz właściwy."/>
               <ListBox ItemsSource="{Binding GusCandidates}" SelectedItem="{Binding SelectedGusCandidate, Mode=TwoWay}" MaxHeight="220" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="GusCandidates">
                 <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RegistryCandidate"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
               </ListBox>
             </StackPanel>
-            <StackPanel IsVisible="{Binding CanImportGus}" Spacing="7"><TextBlock Text="Porównaj i wybierz pobrane dane" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="{Binding GusComparison}" TextWrapping="Wrap"/>
-              <CheckBox Content="Przenieś nazwę do danych głównych" IsChecked="{Binding UseGusName, Mode=TwoWay}" AutomationProperties.AutomationId="UseGusName"/><TextBlock Text="Wybierz pola nowego adresu (wartości ze źródła pokazano wyżej):" TextWrapping="Wrap"/>
-              <WrapPanel><CheckBox Content="Ulica" IsChecked="{Binding UseGusStreet, Mode=TwoWay}"/><CheckBox Content="Budynek" IsChecked="{Binding UseGusBuilding, Mode=TwoWay}"/><CheckBox Content="Lokal" IsChecked="{Binding UseGusApartment, Mode=TwoWay}"/><CheckBox Content="Kod pocztowy" IsChecked="{Binding UseGusPostalCode, Mode=TwoWay}"/><CheckBox Content="Miejscowość" IsChecked="{Binding UseGusCity, Mode=TwoWay}"/><CheckBox Content="Kraj" IsChecked="{Binding UseGusCountry, Mode=TwoWay}"/></WrapPanel>
-              <Button Content="Przenieś wybrane wartości do szkicu" Click="ApplyGusClick" AutomationProperties.AutomationId="ApplyGus"/><TextBlock Text="To nie zapisuje danych. Następnie sprawdź formularz i zapisz zwykłym API." TextWrapping="Wrap"/>
+            <StackPanel IsVisible="{Binding CanImportGus}" Spacing="6">
+              <TextBlock Classes="cardSection" Text="Przenieś do formularza"/>
+              <SelectableTextBlock Text="{Binding GusComparison}" TextWrapping="Wrap"/>
+              <WrapPanel>
+                <CheckBox Content="Nazwa" IsChecked="{Binding UseGusName, Mode=TwoWay}" Margin="0,0,16,0" AutomationProperties.AutomationId="UseGusName"/>
+                <CheckBox Content="REGON" IsChecked="{Binding UseGusRegon, Mode=TwoWay}" Margin="0,0,16,0" AutomationProperties.AutomationId="UseGusRegon"/>
+              </WrapPanel>
+              <TextBlock Classes="cardHint" Text="Pola nowego adresu (adresy dotychczasowe zostają):"/>
+              <WrapPanel><CheckBox Content="Ulica" IsChecked="{Binding UseGusStreet, Mode=TwoWay}" Margin="0,0,16,0"/><CheckBox Content="Budynek" IsChecked="{Binding UseGusBuilding, Mode=TwoWay}" Margin="0,0,16,0"/><CheckBox Content="Lokal" IsChecked="{Binding UseGusApartment, Mode=TwoWay}" Margin="0,0,16,0"/><CheckBox Content="Kod pocztowy" IsChecked="{Binding UseGusPostalCode, Mode=TwoWay}" Margin="0,0,16,0"/><CheckBox Content="Miejscowość" IsChecked="{Binding UseGusCity, Mode=TwoWay}" Margin="0,0,16,0"/><CheckBox Content="Kraj" IsChecked="{Binding UseGusCountry, Mode=TwoWay}"/></WrapPanel>
+              <Button Content="Przenieś zaznaczone do formularza" Click="ApplyGusClick" HorizontalAlignment="Left" ToolTip.Tip="Niczego nie zapisuje — sprawdź formularz i zapisz (Ctrl+S)." AutomationProperties.AutomationId="ApplyGus"/>
             </StackPanel>
           </StackPanel></ScrollViewer>
         </Grid>
@@ -771,12 +873,6 @@
           </Border>
           <Border IsVisible="{Binding HasDetailConflict}" BorderBrush="#B77816" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="Konflikt pozycji — porównaj wersje" FontWeight="SemiBold"/><ScrollViewer MaxHeight="180"><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding DetailLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding DetailServerSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="DetailConflictCurrent"/></Grid></ScrollViewer><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadDetailConflictClick" AutomationProperties.AutomationId="ReloadDetailConflict"/><Button Content="Zachowaj moje pola" Click="KeepDetailConflictClick" AutomationProperties.AutomationId="KeepDetailConflict"/></WrapPanel></StackPanel></Border>
           <Border IsVisible="{Binding HasBankWarning}" BorderBrush="#B77816" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="{Binding BankWarning}" TextWrapping="Wrap"/><WrapPanel><Button Content="Świadomie zapisz pomimo ostrzeżenia" Click="AcceptBankWarningClick" IsEnabled="{Binding CanAcceptWarnings}" AutomationProperties.AutomationId="AcceptBankWarning"/><Button Content="Wróć do formularza" Click="CancelBankWarningClick" AutomationProperties.AutomationId="CancelBankWarning"/></WrapPanel><TextBlock IsVisible="{Binding !CanAcceptWarnings}" Text="Brak uprawnienia akceptowania ostrzeżeń."/></StackPanel></Border>
-          <WrapPanel>
-            <Button Content="Zapisz dane główne (Ctrl+S)" Click="SaveContractorClick" IsVisible="{Binding IsMainTab}" IsEnabled="{Binding CanSaveContractor}" AutomationProperties.AutomationId="SaveContractor"/>
-            <Button Content="Zapisz pozycję (Ctrl+S)" Click="SaveDetailClick" IsVisible="{Binding IsDetailEditing}" IsEnabled="{Binding CanSaveDetail}" AutomationProperties.AutomationId="SaveDetail"/>
-            <Button Content="Anuluj pozycję (Esc)" Click="CancelDetailClick" IsVisible="{Binding IsDetailEditing}" AutomationProperties.AutomationId="CancelDetail"/>
-            <Button Content="Zamknij kartotekę (Esc)" Click="CancelContractorClick" AutomationProperties.AutomationId="CancelContractor"/>
-          </WrapPanel>
         </StackPanel>
       </Grid>
     </Grid>

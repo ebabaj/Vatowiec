@@ -66,7 +66,7 @@ public sealed class TableAppearanceUiTests
                         {
                             section.ApplyTemplate();
                             var header = section.GetVisualDescendants().OfType<Border>().Single(x => x.TemplatedParent == section && x.Classes.Contains("tableHeader"));
-                            Assert.Equal(48, header.Height);
+                            Assert.Equal(34, header.Height);
                             Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
                         }
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
@@ -202,12 +202,12 @@ public sealed class TableAppearanceUiTests
         Assert.DoesNotContain(table.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "⚙"));
         var header = table.HeaderPanel;
         Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
-        Assert.Equal(48, header.Bounds.Height);
+        Assert.Equal(34, header.Bounds.Height);
         // Etykiety kolumn (bez ikony lejka i znacznika sortowania).
         Assert.All(table.HeaderCells.GetVisualDescendants().OfType<TextBlock>().Where(x => x is not AccessText && !x.Classes.Contains("tableSortMarker")), label =>
         {
             Assert.Equal(14, label.FontSize); Assert.Equal("Segoe UI", label.FontFamily.Name);
-            Assert.Equal(FontWeight.SemiBold, label.FontWeight); Assert.Equal(new Thickness(8, 6), label.Margin);
+            Assert.Equal(FontWeight.SemiBold, label.FontWeight); Assert.Equal(new Thickness(6, 0), label.Margin);
             Assert.Equal(TextTrimming.CharacterEllipsis, label.TextTrimming);
         });
         var list = Find<ListBox>(window, listId); list.SelectedIndex = 0; await Task.Delay(80);

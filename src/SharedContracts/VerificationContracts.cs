@@ -13,8 +13,10 @@ public sealed record IdentifierPreview(IdentifierCheck[] Checks, IdentifierDupli
         (Duplicates.Length == 0 ? "" : "\nDuplikaty:\n" + string.Join("\n", Duplicates.Select(x => $"{x.Field}: {x.Code} — {x.Name} (Id {x.Id})")));
 }
 
+// ADR-059: TaxId/VatEuId/CountryCode — numery z formularza (także niezapisane); brak (null) = wartości zapisane.
 public sealed record VerificationRequest(Guid OperationId, string Operation, string RowVersion,
-    int? BankAccountId = null, string? BankRowVersion = null, DateOnly? StateDate = null);
+    int? BankAccountId = null, string? BankRowVersion = null, DateOnly? StateDate = null,
+    string? TaxId = null, string? VatEuId = null, string? CountryCode = null);
 public sealed record RegistryData(string? Name = null, string? Address = null, string? Regon = null,
     string? VatStatus = null, string? Street = null, string? BuildingNo = null, string? ApartmentNo = null,
     string? PostalCode = null, string? City = null, string? CountryCode = null, DateOnly? ActivityEndDate = null,

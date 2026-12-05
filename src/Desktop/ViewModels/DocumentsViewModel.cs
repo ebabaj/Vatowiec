@@ -12,7 +12,8 @@ namespace Vatowiec.Desktop.ViewModels;
 // miesiąc według wybranej daty, sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
     Func<Func<Task>, Task> run, Action<string> report, string? dateKind = null, Action<string>? dateKindChosen = null,
-    Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, bool canEditContractors = false) : INotifyPropertyChanged
+    Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, bool canEditContractors = false,
+    Func<int, bool, Task>? openContractor = null) : INotifyPropertyChanged
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentChoices? choices;
@@ -37,6 +38,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
     public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); } }
     public DocumentEditor? Editor => editor;
+    private DocumentEditor Edit(DocumentEditor value)
+    {
+        value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
+        return value;
+    }
     public bool IsEditing => editor != null;
     public bool IsBrowsing => editor == null;
     public bool CanOpen => selected != null;
@@ -103,23 +109,25 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         editor?.ContractorsChanged();
     }
 
-    // ADR-058: „Zapisz w kartotece” przy stronie dokumentu — nadanie kodu kontrahentowi spoza kartoteki
-    // (zapis jednego pola, z kontrolą wersji i historią zmian, jak edycja w komórce kartoteki).
+    // ADR-061: karta kontrahenta strony otwiera się w miejscu dokumentu (dokument zostaje w pamięci).
+    // „Zapisz w kartotece…” — karta w edycji z kursorem w polu Kod; kod jest wtedy niezbędny do zapisu.
     public bool CanSaveToRegister => canEditContractors;
-    public Task SaveToRegister(PartyRow row) => run(async () =>
+    public bool CanOpenContractorCard => CanSearchContractors && openContractor is not null;
+    public Task OpenContractorCard(int? contractorId, bool saveToRegister)
     {
-        if (!canEditContractors) { report("Zapis w kartotece wymaga prawa edycji kontrahentów."); return; }
-        if (row.Contractor?.Id is not { } id || id == 0) { report("Wybierz kontrahenta strony (nie Twoją firmę)."); return; }
-        var code = row.RegisterCode.Trim();
-        if (code.Length == 0) { report("Wpisz kod — nazwę skróconą, pod którą kontrahent będzie w kartotece."); return; }
-        var current = await api.Contractor(companyId, id);
-        if (current.CompanyId != companyId || current.Id != id) throw new ApiException(502, "Odpowiedź dotyczy innej firmy lub kontrahenta.");
-        if (current.Code is { } existing) { row.CloseRegister(); report($"Kontrahent jest już w kartotece z kodem {existing}."); return; }
-        var saved = (await api.WriteContractorField(companyId, id, new("Code", code, null, current.RowVersion))).Contractor;
-        row.CloseRegister();
-        if (choices?.Contractors.ToList().FindIndex(x => x.Id == id) is { } i and >= 0) choices.Contractors[i] = new Choice(id, $"{saved.Name} · {saved.Code}");
-        editor?.ContractorsChanged();
-        report($"Zapisano kontrahenta w kartotece z kodem {saved.Code}.");
+        if (openContractor is null) return Task.CompletedTask;
+        if (contractorId is not { } id) { report("Najpierw wybierz kontrahenta strony."); return Task.CompletedTask; }
+        if (saveToRegister && !canEditContractors) { report("Zapis w kartotece wymaga prawa edycji kontrahentów."); return Task.CompletedTask; }
+        return openContractor(id, saveToRegister);
+    }
+
+    // Po zamknięciu karty: odświeżone etykiety wyboru (kod) i okienka stron, bez ruszania niezapisanego dokumentu.
+    public Task ContractorCardClosed() => run(async () =>
+    {
+        await LoadContractors(null);
+        if (editor is not null) await editor.RefreshPartyBoxes(true);
+        report("Wrócono do dokumentu.");
+        ChangedAll();
     });
 
     public Task SearchContractors() => run(async () =>
@@ -142,7 +150,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         if (choices is null || !CanEdit) return;
         var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
-        editor = new DocumentEditor(choices, null, kind);
+        editor = Edit(new DocumentEditor(choices, null, kind));
         ChangedAll();
     }
 
@@ -151,7 +159,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task OpenId(int id) => run(async () =>
     {
         if (choices is null) return;
-        editor = new DocumentEditor(choices, await api.Document(companyId, id));
+        editor = Edit(new DocumentEditor(choices, await api.Document(companyId, id)));
         confirmDelete = false;
         ChangedAll();
         await LoadVatRegister(editor, id);
@@ -174,7 +182,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var saved = editor.IsNew
             ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))
             : await api.SaveDocument(companyId, editor.Response!.Id, new DocumentWriteRequest(data, editor.Response.RowVersion));
-        editor = new DocumentEditor(choices!, saved);
+        editor = Edit(new DocumentEditor(choices!, saved));
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
         await ReadRows(0);
         ChangedAll();

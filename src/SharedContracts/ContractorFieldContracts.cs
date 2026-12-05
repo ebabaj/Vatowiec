@@ -19,28 +19,63 @@ public sealed record ContractorFieldConflictResponse(string Field, string? Serve
 
 public static class ContractorFields
 {
-    // Pola samego kontrahenta. Adresy (historia od daty), powiązanie nadrzędne i daty — w formularzu.
+    // Pola samego kontrahenta i (ADR-062) pola adresu rejestrowego pokazywanego w tabeli. Rodzaj adresu, data
+    // „obowiązuje od”, preferencja, powiązanie nadrzędne i daty — w karcie kontrahenta.
+    public static readonly string[] AddressFields =
+        ["AddressName", "AddressStreet", "AddressBuildingNo", "AddressApartmentNo", "AddressPostalCode", "AddressCity", "AddressRegion", "AddressCountryCode"];
+
     public static readonly string[] Editable =
-        ["Code", "Name", "TaxId", "CountryCode", "IsActive", "VatEuId", "Regon", "Krs", "Bdo", "Pesel", "KsefIdWew"];
+        ["Code", "Name", "TaxId", "CountryCode", "IsActive", "VatEuId", "Regon", "Krs", "Bdo", "Pesel", "KsefIdWew", .. AddressFields];
+
+    public static bool IsAddressField(string column) => AddressFields.Contains(column, StringComparer.Ordinal);
+
+    // Wartość pola adresu rejestrowego (kolumna tabeli → pole adresu).
+    public static string? AddressValue(RegisteredAddressResponse? address, string column) => address == null ? null : column switch
+    {
+        "AddressName" => address.Name,
+        "AddressStreet" => address.Street,
+        "AddressBuildingNo" => address.BuildingNo,
+        "AddressApartmentNo" => address.ApartmentNo,
+        "AddressPostalCode" => address.PostalCode,
+        "AddressCity" => address.City,
+        "AddressRegion" => address.Region,
+        "AddressCountryCode" => address.CountryCode,
+        _ => throw new ArgumentException("To nie jest pole adresu.", nameof(column))
+    };
+
+    // Pozycja adresu z jedną wartością — do wspólnej walidacji długości i kraju (DetailValidation).
+    public static DetailValues WithAddress(DetailValues value, string column, string? text) => column switch
+    {
+        "AddressName" => value with { Name = text },
+        "AddressStreet" => value with { Street = text },
+        "AddressBuildingNo" => value with { BuildingNo = text },
+        "AddressApartmentNo" => value with { ApartmentNo = text },
+        "AddressPostalCode" => value with { PostalCode = text },
+        "AddressCity" => value with { City = text },
+        "AddressRegion" => value with { Region = text },
+        "AddressCountryCode" => value with { CountryCode = text },
+        _ => throw new ArgumentException("To nie jest pole adresu.", nameof(column))
+    };
 
     public static bool IsEditable(string column) => Editable.Contains(column, StringComparer.Ordinal);
 
     // Bieżąca wartość pola w postaci kanonicznej (pusty tekst = null, znacznik „true”/„false”).
-    public static string? Value(ContractorResponse row, string field) => TableFilters.Canonical(field switch
-    {
-        "Code" => row.Code,
-        "Name" => row.Name,
-        "TaxId" => row.TaxId,
-        "CountryCode" => row.CountryCode,
-        "IsActive" => row.IsActive,
-        "VatEuId" => row.VatEuId,
-        "Regon" => row.Regon,
-        "Krs" => row.Krs,
-        "Bdo" => row.Bdo,
-        "Pesel" => row.Pesel,
-        "KsefIdWew" => row.KsefIdWew,
-        _ => throw new ArgumentException("Tej kolumny nie można edytować w tabeli.", nameof(field))
-    });
+    public static string? Value(ContractorResponse row, string field) => TableFilters.Canonical(IsAddressField(field)
+        ? AddressValue(row.RegisteredAddress, field) : field switch
+        {
+            "Code" => row.Code,
+            "Name" => row.Name,
+            "TaxId" => row.TaxId,
+            "CountryCode" => row.CountryCode,
+            "IsActive" => row.IsActive,
+            "VatEuId" => row.VatEuId,
+            "Regon" => row.Regon,
+            "Krs" => row.Krs,
+            "Bdo" => row.Bdo,
+            "Pesel" => row.Pesel,
+            "KsefIdWew" => row.KsefIdWew,
+            _ => throw new ArgumentException("Tej kolumny nie można edytować w tabeli.", nameof(field))
+        });
 
     // Pełne żądanie zapisu z jedną zmienioną wartością — wspólne reguły walidacji i ostrzeżeń formularza.
     public static ContractorWriteRequest With(ContractorResponse row, string field, string? value)
@@ -65,4 +100,27 @@ public static class ContractorFields
             _ => throw new ArgumentException("Tej kolumny nie można edytować w tabeli.", nameof(field))
         };
     }
+}
+
+// ADR-062: numery tożsamości kontrahenta — NIP / nr podatkowy, IDWew, a u kontrahenta spoza Polski numer
+// VAT UE (u polskiego numer VAT UE oznacza rejestrację do VAT UE, nie tożsamość). Dopóki kontrahent nie ma
+// dokumentów, można je poprawić; gdy występuje na dokumencie, zmiana numeru oznacza nowy podmiot.
+public static class ContractorIdentity
+{
+    public const string LockedCode = "contractor_identity_locked";
+
+    public static bool IsIdentityField(string field, string? countryCode) =>
+        field is "TaxId" or "KsefIdWew" || field == "VatEuId" && !string.Equals(countryCode, "PL", StringComparison.OrdinalIgnoreCase);
+
+    public static string Label(string field) => field switch
+    {
+        "TaxId" => "NIP",
+        "VatEuId" => "numer VAT UE",
+        "KsefIdWew" => "IDWew",
+        _ => field
+    };
+
+    public static string LockedMessage(IEnumerable<string> fields) =>
+        $"Kontrahent występuje na dokumentach — {string.Join(", ", fields.Select(Label))} to jego tożsamość i nie można go zmienić. " +
+        "Jeśli numer jest błędny, załóż nowego kontrahenta z poprawnym numerem (dokumenty zostają przy dotychczasowym).";
 }

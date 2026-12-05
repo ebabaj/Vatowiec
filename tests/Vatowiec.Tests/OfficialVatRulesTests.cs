@@ -140,6 +140,22 @@ public sealed class OfficialVatRulesTests
         Assert.Equal("Unknown", Validator().Assess("VatEuId", "FI12345671", "FI", [.. rules, current], Date).Status);
         Assert.Equal("Unknown", new TaxIdentifierValidator([new PolishNipChecksum()]).Assess("VatEuId", "FI12345671", "FI", rules, Date).Status);
     }
+    // ADR-062: prefiks spoza reguł VAT UE (np. BY, US) — na pewno nie numer VAT UE; krajowy numer spoza UE
+    // w polu NIP / nr podatkowy nadal bez reguł i bez ostrzeżenia. Brak reguł w ogóle — nadal Unknown.
+    [Theory]
+    [InlineData("BY123456789")]
+    [InlineData("us 12-345")]
+    [InlineData("123456789")]
+    public void VatEuIdWithPrefixOutsideRules_IsInvalid_ForeignTaxIdStaysUnknown(string number)
+    {
+        var rules = TaxSchemeSeed.Rules();
+        var vat = Validator().Assess("VatEuId", number, "BY", rules, Date);
+        Assert.Equal("Invalid", vat.Status); Assert.Equal("vat-eu-prefix-v1", vat.RuleVersion); Assert.Contains("NIP / nr podatkowy", vat.Message);
+        Assert.Equal("Unknown", Validator().Assess("TaxId", number, "BY", rules, Date).Status);
+        Assert.Equal("Unknown", Validator().Assess("VatEuId", number, "BY", [], Date).Status);
+        Assert.Equal("Unknown", Validator().Assess("VatEuId", "EL123456789", "GR", rules, Date).Status);
+        Assert.Contains("prefiksu EL", Validator().Assess("VatEuId", "GR123456789", "GR", rules, Date).Message);
+    }
     [Fact]
     public void MigrationOnlyVersionsRulesAndCannotDeleteHistoryOnDowngrade()
     {

@@ -11,7 +11,7 @@ public sealed partial class MainViewModel
     public bool CanEditDocuments => IsWorkspace && selectedCompany?.Permissions.Contains("EditDocuments", StringComparer.Ordinal) == true;
     public DocumentsViewModel? Documents => documents;
     public DocumentDictionariesViewModel? DocumentDictionaries => documentDictionaries;
-    public bool IsDocumentsScreen => IsWorkspace && documents != null;
+    public bool IsDocumentsScreen => IsWorkspace && documents != null && !IsEditing;
     public bool IsDocumentDictionariesScreen => IsWorkspace && documentDictionaries != null;
     private bool IsDocumentArea => documents != null || documentDictionaries != null || vatImport != null || fakturaXl != null || ksef != null;
 
@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
-            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors);
+            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument);
         ChangedAll();
         return documents.Load();
     }

@@ -30,7 +30,13 @@ public partial class MainWindow : Window
         };
         Activated += (_, _) => model.RefreshSavedPasswordState();
         // ADR-057 krok 4: zatwierdzona komórka kartoteki — zapis pola w tle.
-        AddHandler(TableCells.CellCommittedEvent, (_, e) => { if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text)); });
+        AddHandler(TableCells.CellCommittedEvent, (_, e) =>
+        {
+            if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text));
+            else if (e.Row is DetailTableRow detail) Run(() => model.WriteDetailCell(detail, e.Column.Id, e.Text)); // ADR-060
+        });
+        // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
+        AddHandler(TableCells.CellLockedEvent, (_, e) => model.ReportLockedCell(e.Message));
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
@@ -41,6 +47,10 @@ public partial class MainWindow : Window
         };
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
+        // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
+        // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
+        model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
+        ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
         // Siatka bezpieczeństwa dla wyjątków spoza UiActions (np. obsługi w kontrolkach): komunikat
@@ -69,6 +79,51 @@ public partial class MainWindow : Window
             e.Cancel = true;
             model.RequestDiscard(() => { confirmedClose = true; Close(); });
         };
+    }
+
+    private string? contentKey;
+    private bool contentFocusPending, contentFocusForced;
+    private void ScheduleContentFocus(bool force)
+    {
+        contentFocusForced |= force;
+        if (contentFocusPending) return;
+        contentFocusPending = true;
+        Dispatcher.UIThread.Post(FocusContent, DispatcherPriority.Background);
+    }
+    private void FocusContent()
+    {
+        contentFocusPending = false;
+        var force = contentFocusForced; contentFocusForced = false;
+        if (ApplicationMenu.IsOpen || model.DiscardPrompt) return;
+        var lists = this.GetVisualDescendants().OfType<ConfigurableTable>().Where(t => t.IsEffectivelyVisible)
+            .Select(t => t.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.IsEffectivelyVisible)).OfType<ListBox>().ToList();
+        var draft = model.DetailEditor is { } open ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(open) : 0;
+        var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Editor?.Id}|{model.SelectedTab}|{draft}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
+        if (!force && key == contentKey) return;
+        contentKey = key;
+        // Nie zabieramy kursora z pola, w którym użytkownik pisze (wyszukiwanie, edycja komórki, filtr w okienku).
+        var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        if (!force && focused is not null && (focused is TextBox && focused.IsEffectivelyVisible || !this.IsVisualAncestorOf(focused))) return;
+        if (model.IsEditing)
+        {
+            if (model.CanModifyContractor && model.IsMainTab) ContractorCodeInput.Focus(NavigationMethod.Tab);
+            // ADR-060: otwarta pozycja — pierwsze pole formularza; bez niej — wiersz tabeli pozycji.
+            else if (model.IsDetailTab && model.IsDetailEditing && model.CanEditDetails)
+                (model.IsBankTab ? DetailAccountNumberInput : model.IsContactsTab ? DetailNameInput : (Control)DetailStreetInput).Focus(NavigationMethod.Tab);
+            else if (model.IsDetailTab && DetailRowsList.IsEffectivelyVisible && DetailRowsList.ItemCount > 0) FocusRow(DetailRowsList);
+            else ContractorTabs.Focus(NavigationMethod.Tab);
+            return;
+        }
+        if (model.IsNewContractorStart) { NewContractorNumberInput.Focus(); return; }
+        if (lists.FirstOrDefault() is not { } list) return;
+        FocusRow(list);
+    }
+    private static void FocusRow(ListBox list)
+    {
+        if (list.SelectedIndex < 0 && list.ItemCount > 0) list.SelectedIndex = 0;
+        if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
+        if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
+        else list.Focus(NavigationMethod.Directional);
     }
 
     private void Run(Func<Task> action) => UiActions.Run(action, model.ReportUnexpectedError);
@@ -313,23 +368,18 @@ public partial class MainWindow : Window
         e.Handled = true; model.SelectedContractor = row;
         await model.ShowContractor();
     });
-    private void SaveContractorClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveContractor());
     private void KeepMineFieldClick(object? sender, RoutedEventArgs e) => Run(() => model.KeepMineFieldValue());
     private void KeepServerFieldClick(object? sender, RoutedEventArgs e) => model.KeepServerFieldValue();
-    private void ValidateIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.CheckIdentifiers());
     private void ValidateBankAccountClick(object? sender, RoutedEventArgs e) => Run(() => model.ValidateBankAccount());
     private void ApplyBankNameClick(object? sender, RoutedEventArgs e) => model.ApplyBankNameProposal();
     private void ApplyBankBicClick(object? sender, RoutedEventArgs e) => model.ApplyBankBicProposal();
     private void AcceptIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.AcceptIdentifierWarning());
-    private void ViesClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("Vies"));
-    private void GusClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("Gus"));
     // ADR-050: historia nazwy kontrahenta.
     private void NameHistoryNewClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartNew();
     private void NameHistoryEditClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartEdit();
     private void NameHistoryCancelClick(object? sender, RoutedEventArgs e) => model.NameHistory?.Cancel();
     private void NameHistoryRefreshClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Load); }
     private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Save); }
-    private void DataPortClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("DataPort"));
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
     private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveRegistryConfiguration());
@@ -401,13 +451,11 @@ public partial class MainWindow : Window
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dataport.pl/api") { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { /* URL remains visible for manual navigation. */ }
     }
-    private void MfTaxpayerClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("MfTaxpayer"));
-    private void MfStatusClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("MfStatus"));
-    private void MfAccountClick(object? sender, RoutedEventArgs e) => Run(() => model.VerifyRegistry("MfAccount"));
     private void VerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadVerifications());
     private void PreviousVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousVerifications());
     private void NextVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextVerifications());
     private void ApplyGusClick(object? sender, RoutedEventArgs e) => model.ApplyGusSelection();
+    private void DiscardRegistryAddressClick(object? sender, RoutedEventArgs e) => model.DiscardRegistryAddress();
     private void SaveTermsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTradeTerms());
     private void CancelTermsClick(object? sender, RoutedEventArgs e) => model.CancelTradeTerms();
     private void RefreshFinanceClick(object? sender, RoutedEventArgs e) => model.RefreshFinance();
@@ -423,7 +471,6 @@ public partial class MainWindow : Window
     private void CancelPaymentMethodClick(object? sender, RoutedEventArgs e) => model.CancelPaymentMethod();
     private void ReloadFinanceConflictClick(object? sender, RoutedEventArgs e) => model.ResolveFinanceConflict(false);
     private void KeepFinanceConflictClick(object? sender, RoutedEventArgs e) => model.ResolveFinanceConflict(true);
-    private void CancelContractorClick(object? sender, RoutedEventArgs e) => model.CancelEditor();
     private void ReloadConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(false);
     private void KeepConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(true);
     private void SearchParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.SearchParents());
@@ -435,14 +482,14 @@ public partial class MainWindow : Window
     private void ChildDoubleTapped(object? sender, TappedEventArgs e) => model.OpenSelectedChild();
     private void NextChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.NextChildren());
     private void PreviousChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousChildren());
-    private void NewDetailClick(object? sender, RoutedEventArgs e) => model.NewDetail();
-    private void EditDetailClick(object? sender, RoutedEventArgs e) => Run(() => model.EditDetail());
     private void DetailDoubleTapped(object? sender, TappedEventArgs e) => Run(() => model.EditDetail());
-    private void SaveDetailClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveDetail());
-    private void CancelDetailClick(object? sender, RoutedEventArgs e) => model.CancelDetail();
-    private void RefreshDetailsClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadDetails());
-    private void NextDetailsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextDetails());
-    private void PreviousDetailsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousDetails());
+    // ADR-060: Enter na wierszu pozycji otwiera jej szczegóły (edycja komórki obsługuje Enter sama).
+    private void DetailRowsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+        e.Handled = true; Run(() => model.EditDetail());
+    }
+    private void DetailColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings(model.DetailTableId));
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.AddAddressType());
     private void AcceptBankWarningClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveDetail(true));
     private void CancelBankWarningClick(object? sender, RoutedEventArgs e) => model.CancelBankWarning();
@@ -495,7 +542,7 @@ public partial class MainWindow : Window
             }
             if (model.IsVerificationsTab) { if (e.Key == Key.Escape) model.CancelEditor(); return; }
             if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await model.SaveDetail(); }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; model.NewDetail(); }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; await model.AddDetail(); }
             else if (e.Key == Key.F2) { e.Handled = true; await model.EditDetail(); }
             else if (e.Key == Key.Escape) { e.Handled = true; if (model.IsDetailEditing) model.CancelDetail(); else model.CancelEditor(); }
             return;

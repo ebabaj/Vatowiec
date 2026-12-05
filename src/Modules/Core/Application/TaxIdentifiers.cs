@@ -57,6 +57,14 @@ public sealed class TaxIdentifierValidator(IEnumerable<IIdentifierChecksum> chec
         var rules = schemes.Where(x => x.IsActive && x.IdentifierType == field && x.ValidFrom <= date &&
             (x.ValidTo is null || date <= x.ValidTo) && (field == "VatEuId"
                 ? normalized.StartsWith(x.VatPrefix ?? "!", StringComparison.Ordinal) : x.CountryCode == country)).ToArray();
+        // ADR-062: numer VAT UE z prefiksem, którego nie ma żadna reguła VAT UE (np. BY…, US…), na pewno nie jest
+        // numerem VAT UE. Krajowy numer spoza UE wpisuje się w pole NIP / nr podatkowy (bez reguł, bez ostrzeżenia).
+        if (field == "VatEuId" && rules.Length == 0 && schemes.Any(x => x.IsActive && x.IdentifierType == field) &&
+            !schemes.Any(x => x.IdentifierType == field && x.VatPrefix is { Length: > 0 } prefix && normalized.StartsWith(prefix, StringComparison.Ordinal)))
+            return new(field, normalized, "Invalid", normalized.StartsWith("GR", StringComparison.Ordinal)
+                ? "Grecja w numerze VAT UE używa prefiksu EL, nie GR."
+                : "Prefiks spoza UE — to nie jest numer VAT UE. Krajowy numer podatkowy wpisz w pole NIP / nr podatkowy.",
+                "vat-eu-prefix-v1", true, false);
         if (rules.Length != 1) return new(field, normalized, "Unknown", "Nie można zweryfikować: brak jednoznacznej reguły dla identyfikatora i daty.", "unsupported-v1", false, false);
         var rule = rules[0];
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new

@@ -5,8 +5,9 @@ namespace Vatowiec.Tests;
 public sealed partial class DesktopTests
 {
     [Fact]
-    public async Task DataPortImport_ExplicitSelectionOnly_NoAutomaticWrites()
+    public async Task DataPort_InEditFillsDraftAndAddressIsSavedWithMainData()
     {
+        // ADR-059: dane z rejestru (DataPort = dane GUS) od razu w szkicu; nowy adres zapisuje się razem z danymi głównymi.
         var api = new FakeApi
         {
             Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"],
@@ -14,12 +15,15 @@ public sealed partial class DesktopTests
             { Data = new(Name: "Fikcyjna nazwa DataPort", Street: "Testowa", City: "Miasto testowe", CountryCode: "PL") }
         };
         using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
-        var original = model.Editor!.Name;
-        await model.VerifyRegistry("DataPort"); Assert.Equal(original, model.Editor.Name); Assert.True(model.CanImportGus);
+        await model.VerifyRegistry("DataPort");
         Assert.Contains("DataPort (dane GUS)", model.VerificationSummary); Assert.Empty(api.Writes); Assert.Empty(api.DetailWrites);
-        model.UseGusStreet = true; model.ApplyGusSelection();
-        Assert.Equal(original, model.Editor.Name); Assert.Equal("Testowa", model.DetailEditor!.Street);
-        Assert.Null(model.DetailEditor.City); Assert.Null(model.DetailEditor.CountryCode); Assert.Empty(api.DetailWrites);
+        Assert.Equal("Fikcyjna nazwa DataPort", model.Editor!.Name);
+        Assert.Equal("Testowa", model.DetailEditor!.Street); Assert.Equal("Miasto testowe", model.DetailEditor.City);
+        Assert.True(model.HasRegistryAddressNote); Assert.Contains("Testowa", model.RegistryAddressNote);
+        Assert.True(model.CanSaveContractor);
+        await model.SaveContractor();
+        Assert.Single(api.Writes); Assert.Equal("Testowa", Assert.Single(api.DetailWrites).Data.Street);
+        Assert.True(model.IsEditing); Assert.False(model.HasRegistryAddressNote);
     }
     [Fact]
     public async Task DataPortSettings_SaveRotateConfirmDeleteAndClearOnCompanyChange()

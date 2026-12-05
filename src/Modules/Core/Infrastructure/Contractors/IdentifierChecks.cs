@@ -43,5 +43,24 @@ public sealed class IdentifierChecks(SystemDbContext system, TaxIdentifierValida
         }));
         return new(checks, matches, hash, checks.Any(x => x.Status is "Invalid" or "Unknown") || matches.Length != 0);
     }
+    // ADR-062: stałe ostrzeżenia zapisanych numerów (tylko „Invalid”, np. błędna suma kontrolna NIP) — te same
+    // reguły co przy zapisie; pole → komunikat. Brak ostrzeżeń — null.
+    public async Task<Dictionary<string, string>?[]> Warnings(IReadOnlyList<ContractorResponse> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0) return [];
+        var rules = await system.TaxIdentifierSchemes.AsNoTracking().ToListAsync(ct);
+        var date = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        return rows.Select(row =>
+        {
+            var country = row.CountryCode.Trim().ToUpperInvariant();
+            var found = new[] { ("TaxId", row.TaxId), ("VatEuId", row.VatEuId), ("KsefIdWew", row.KsefIdWew) }
+                .Where(x => !string.IsNullOrWhiteSpace(x.Item2)).Select(x => validator.Assess(x.Item1, x.Item2, country, rules, date))
+                .Concat(new[] { ("Regon", row.Regon), ("Krs", row.Krs), ("Bdo", row.Bdo), ("Pesel", row.Pesel) }
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Item2)).Select(x => StandardIdentifiers.Assess(x.Item1, x.Item2)))
+                .Where(x => x.Status == "Invalid").ToDictionary(x => x.Field, x => x.Message);
+            return found.Count == 0 ? null : found;
+        }).ToArray();
+    }
+
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

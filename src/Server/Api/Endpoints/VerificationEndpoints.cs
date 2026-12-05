@@ -65,26 +65,32 @@ public static class VerificationEndpoints
         if (date > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)) return Error(400, "verification_date", "Nie sprawdzamy przyszłego stanu rejestru.");
         string? nip = null, vat = null, account = null;
         string? dataPortRule = null;
+        // ADR-059: sprawdzamy numery z formularza (także niezapisany szkic), gdy klient je podał; inaczej zapisane.
+        // Historia zapisuje faktycznie użyte numery, więc wynik zawsze wiadomo, czego dotyczył.
+        static string? Draft(string text) { var clean = Regex.Replace(text, @"[\s\-.]", "").ToUpperInvariant(); return clean.Length == 0 ? null : clean; }
+        var taxId = value.TaxId is null ? row.TaxId : Draft(value.TaxId);
+        var vatEuId = value.VatEuId is null ? row.VatEuId : Draft(value.VatEuId);
+        var country = value.CountryCode is null ? row.CountryCode : Draft(value.CountryCode) ?? row.CountryCode;
         if (value.Operation == "Vies")
         {
-            vat = row.VatEuId;
+            vat = vatEuId;
             var prefixes = Vatowiec.Core.Application.TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!);
             if (vat is null || !Regex.IsMatch(vat, "^[A-Z]{2}[A-Z0-9+*.]{2,12}$") || !prefixes.Contains(vat[..2]))
                 return Error(400, "verification_unsupported", "Nie wykonano zapytania: VAT UE nie spełnia wejścia VIES (w tym EL/XI).");
         }
         else if (value.Operation == "DataPort")
         {
-            var assessment = validator.Assess("TaxId", row.TaxId, row.CountryCode,
+            var assessment = validator.Assess("TaxId", taxId, country,
                 await system.TaxIdentifierSchemes.AsNoTracking().ToArrayAsync(http.RequestAborted), date);
-            if (row.CountryCode != "PL" || assessment.Status != "Valid")
+            if (country != "PL" || assessment.Status != "Valid")
                 return Error(400, "verification_unsupported", "Nie wykonano zapytania DataPort: wymagany poprawny polski NIP (format i suma kontrolna).");
             nip = assessment.Normalized;
             dataPortRule = assessment.RuleVersion;
         }
         else
         {
-            nip = row.TaxId;
-            if (row.CountryCode != "PL" || nip is null || !Regex.IsMatch(nip, "^[0-9]{10}$"))
+            nip = taxId;
+            if (country != "PL" || nip is null || !Regex.IsMatch(nip, "^[0-9]{10}$"))
                 return Error(400, "verification_unsupported", "Nie wykonano zapytania: wymagany polski kontrahent i krajowy NIP złożony z 10 cyfr.");
         }
         if (value.Operation == "MfAccount")

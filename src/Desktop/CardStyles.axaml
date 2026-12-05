@@ -1,0 +1,129 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- ADR-059: czytelna karta kontrahenta — etykieta po lewej, wartość po prawej, sekcje z nagłówkami,
+       w podglądzie pola wyglądają jak tekst (bez ramek), zakładki w zwykłym rozmiarze pisma. -->
+  <Style Selector="TabControl.cardTabs TabItem">
+    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="MinHeight" Value="36"/>
+    <Setter Property="Padding" Value="10,4"/>
+  </Style>
+  <!-- Kolumna operacji po prawej: odstęp przed nową grupą działań. -->
+  <Style Selector="Button.operation">
+    <Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
+  <Style Selector="Button.operation.operationGap">
+    <Setter Property="Margin" Value="0,14,0,8"/>
+  </Style>
+  <Style Selector="TextBlock.cardFacts">
+    <Setter Property="Foreground" Value="#475467"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style Selector="Border.cardBadge">
+    <Setter Property="Background" Value="#FFF4E0"/>
+    <Setter Property="BorderBrush" Value="#E8C27A"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="3"/>
+    <Setter Property="Padding" Value="8,2"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.cardBadge TextBlock">
+    <Setter Property="Foreground" Value="#7A4F00"/>
+    <Setter Property="FontSize" Value="13"/>
+  </Style>
+  <!-- ADR-061: wyraźna informacja nad kartą (np. kod niezbędny do zapisu w kartotece). -->
+  <Style Selector="Border.cardNotice">
+    <Setter Property="Background" Value="#FFF4E0"/>
+    <Setter Property="BorderBrush" Value="#E0A030"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Padding" Value="12,8"/>
+    <Setter Property="Margin" Value="0,4,0,0"/>
+  </Style>
+  <Style Selector="Border.cardNotice TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#6B4200"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style Selector="TextBlock.cardSection">
+    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#304966"/>
+    <Setter Property="Margin" Value="0,8,0,0"/>
+  </Style>
+  <!-- ADR-061: zwarty podgląd karty — grupa i etykieta małe, szare; wartość wyraźna (pogrubiona, ciemna). -->
+  <Style Selector="TextBlock.previewGroup">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#304966"/>
+    <Setter Property="Margin" Value="0,3,0,0"/>
+  </Style>
+  <Style Selector="TextBlock.previewLabel">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="#667085"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="SelectableTextBlock.previewValue">
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#101828"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="TextBlock.cardLabel">
+    <Setter Property="Foreground" Value="#475467"/>
+    <Setter Property="VerticalAlignment" Value="Top"/>
+    <Setter Property="Margin" Value="0,7,0,0"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <!-- Wartość tylko do odczytu w wierszu karty: wyrównana do tekstu w polach edycji. -->
+  <Style Selector="TextBlock.cardValue">
+    <Setter Property="Margin" Value="11,7,0,0"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style Selector="TextBlock.cardHint">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="#667085"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Margin" Value="0,2,0,0"/>
+  </Style>
+  <Style Selector="TextBlock.cardError">
+    <Setter Property="Foreground" Value="#B42318"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Margin" Value="0,2,0,0"/>
+  </Style>
+  <Style Selector="TextBox.cardNumber">
+    <Setter Property="MaxWidth" Value="320"/>
+    <Setter Property="MinWidth" Value="200"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+  </Style>
+  <!-- ADR-060: zwarty formularz pozycji — etykieta nad polem, pola w liniach o szerokości dopasowanej
+       do treści (numer domu, kod, kraj są wąskie), linie zawijają się w wąskim oknie. -->
+  <Style Selector="StackPanel.field">
+    <Setter Property="Spacing" Value="2"/>
+    <Setter Property="Margin" Value="0,0,12,8"/>
+  </Style>
+  <Style Selector="StackPanel.field > TextBlock">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="#475467"/>
+  </Style>
+  <Style Selector="Border.detailForm">
+    <Setter Property="BorderBrush" Value="#D0D5DD"/>
+    <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    <Setter Property="Padding" Value="0,10,0,0"/>
+  </Style>
+  <!-- Podgląd: wartości jako zwykły tekst, pusta wartość jako „—”. -->
+  <Style Selector="StackPanel.cardReadOnly TextBox">
+    <Setter Property="PlaceholderText" Value="—"/>
+  </Style>
+  <Style Selector="StackPanel.cardReadOnly TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="StackPanel.cardReadOnly TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="StackPanel.cardReadOnly TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+</Styles>

@@ -24,7 +24,9 @@ public sealed partial class DesktopTests
         api.SaveError = null;
         await model.SaveContractor();
         Assert.Equal(new[] { id, id }, api.Writes.Select(x => x.OperationId!.Value));
-        Assert.False(model.IsEditing);
+        // ADR-059: po zapisie karta zostaje otwarta z zapisanymi danymi; Esc zamyka.
+        Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
+        model.CancelEditor(); Assert.False(model.IsEditing);
     }
 
     [Fact]
@@ -42,7 +44,7 @@ public sealed partial class DesktopTests
         Assert.Empty(model.Editor.TaxId);
         model.Editor.IsActive = false;
         await model.SaveContractor();
-        Assert.False(model.IsEditing);
+        Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
         Assert.False(Assert.Single(api.Writes).IsActive);
         Assert.Contains("Zapisano", model.Message);
     }
@@ -83,7 +85,7 @@ public sealed partial class DesktopTests
         api.SaveError = null;
         await model.SaveContractor();
         Assert.Equal(2, api.Writes.Count);
-        Assert.False(model.IsEditing);
+        Assert.True(model.IsEditing); Assert.False(model.HasConflict); Assert.False(model.HasUnsavedChanges);
     }
 
     [Fact]

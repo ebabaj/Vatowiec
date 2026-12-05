@@ -21,7 +21,10 @@ public sealed class TableCellEditTests
         Assert.False(ContractorFields.With(Row, "IsActive", "false").IsActive);
         Assert.Throws<ArgumentException>(() => ContractorFields.With(Row, "ParentName", "x"));
         Assert.DoesNotContain("00000000017", new ContractorFieldWriteRequest("Pesel", "00000000017", null, "AA==").ToString());
-        Assert.False(ContractorFields.IsEditable("AddressCity")); Assert.True(ContractorFields.IsEditable("Code"));
+        // ADR-062: komórki adresu rejestrowego edytowalne; rodzaj adresu, preferencja i aktywność — w karcie.
+        Assert.True(ContractorFields.IsEditable("AddressCity")); Assert.True(ContractorFields.IsEditable("Code"));
+        Assert.False(ContractorFields.IsEditable("AddressIsDefault")); Assert.False(ContractorFields.IsEditable("AddressIsActive"));
+        Assert.Equal("Testowo", ContractorFields.Value(Row with { RegisteredAddress = new(null, null, null, null, null, "Testowo", null, "PL", true, true) }, "AddressCity"));
     }
 
     [Fact]

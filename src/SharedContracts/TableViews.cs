@@ -90,6 +90,38 @@ public static class TableCatalog
         new("ContractorsCreated", "Nowi kontrahenci", "Integer", 10, true, Width: 120), new("Gus", "GUS", "Text", 11, true, Width: 130),
         new("ReplacedByImportId", "Zastąpiony importem", "Integer", 12, Width: 130)]);
 
+    // ADR-060: pozycje karty kontrahenta (adresy, kontakty, rachunki) — lista wczytywana w całości,
+    // sortowanie i autofiltr w pamięci, edycja w komórce. Identyfikatory kolumn = pola DetailValues.
+    public static readonly TableDefinition ContractorAddresses = new("ContractorAddresses", "ViewContractors", [
+        new("AddressType", "Rodzaj", "Text", 0, true, Width: 180), new("Name", "Nazwa", "Text", 1, true, Width: 120),
+        new("Street", "Ulica", "Text", 2, true, Width: 180), new("BuildingNo", "Nr domu", "Text", 3, true, Width: 75),
+        new("ApartmentNo", "Nr lokalu", "Text", 4, true, Width: 75), new("PostalCode", "Kod", "Text", 5, true, Width: 80),
+        new("City", "Miejscowość", "Text", 6, true, Width: 140), new("Region", "Województwo/region", "Text", 7, Width: 150),
+        new("CountryCode", "Kraj", "Text", 8, true, Width: 64),
+        new("ValidFrom", "Obowiązuje od", "Date", 9, true, Format: "dd.MM.yyyy", Width: 115),
+        new("IsDefault", "Preferowany", "Boolean", 10, true, Format: "YesNo", Width: 100),
+        new("IsActive", "Status", "Boolean", 11, true, Format: "Activity", Width: 100)]);
+    public static readonly TableDefinition ContractorContacts = new("ContractorContacts", "ViewContractors", [
+        new("Name", "Nazwa / osoba", "Text", 0, true, Width: 200), new("Position", "Stanowisko", "Text", 1, true, Width: 150),
+        new("Email", "E-mail", "Text", 2, true, Width: 220), new("Phone", "Telefon", "Text", 3, true, Width: 150),
+        new("Street", "Ulica", "Text", 4, Width: 180), new("BuildingNo", "Nr domu", "Text", 5, Width: 75),
+        new("ApartmentNo", "Nr lokalu", "Text", 6, Width: 75), new("PostalCode", "Kod", "Text", 7, Width: 80),
+        new("City", "Miejscowość", "Text", 8, true, Width: 150), new("CountryCode", "Kraj", "Text", 9, Width: 64),
+        new("Notes", "Uwagi", "Text", 10, true, Width: 220)]);
+    public static readonly TableDefinition ContractorBankAccounts = new("ContractorBankAccounts", "ViewContractors", [
+        new("AccountNumber", "Numer rachunku", "Text", 0, true, CanHide: false, Width: 280),
+        new("CurrencyCode", "Waluta", "Text", 1, true, Width: 70), new("BankName", "Bank", "Text", 2, true, Width: 200),
+        new("Bic", "BIC/SWIFT", "Text", 3, true, Width: 110), new("AccountHolderName", "Właściciel", "Text", 4, Width: 200),
+        new("Name", "Nazwa", "Text", 5, Width: 150), new("Validation", "Kontrola numeru", "Text", 6, true, Width: 240),
+        new("IsDefault", "Domyślny", "Boolean", 7, true, Format: "YesNo", Width: 90),
+        new("IsActive", "Status", "Boolean", 8, true, Format: "Activity", Width: 100), new("Notes", "Uwagi", "Text", 9, Width: 200)]);
+    public static TableDefinition ContractorDetails(string kind) => kind switch
+    {
+        "addresses" => ContractorAddresses,
+        "contacts" => ContractorContacts,
+        _ => ContractorBankAccounts
+    };
+
     // ADR-057 krok 6: słowniki dokumentów i towary — tabela z definicji kolumn słownika („Dictionary.<nazwa>”).
     public const string DictionaryPrefix = "Dictionary.";
     public static string DictionaryId(string name) => DictionaryPrefix + name;
@@ -117,6 +149,9 @@ public static class TableCatalog
         "KsefInvoices" => KsefInvoices,
         "Users" => Users,
         "VatImports" => VatImports,
+        "ContractorAddresses" => ContractorAddresses,
+        "ContractorContacts" => ContractorContacts,
+        "ContractorBankAccounts" => ContractorBankAccounts,
         _ => null
     };
 

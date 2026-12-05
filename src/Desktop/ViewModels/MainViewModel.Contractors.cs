@@ -23,6 +23,14 @@ public sealed partial class MainViewModel
     private bool contractorReadOnly;
     public bool IsContractorReadOnly => IsEditing && contractorReadOnly;
     public bool CanModifyContractor => CanEditContractors && !contractorReadOnly;
+    // ADR-062: NIP, IDWew i (poza Polską) numer VAT UE kontrahenta z dokumentami są jego tożsamością — bez zmiany.
+    private bool IdentityLocked(string field) => editor is { IsNew: false, HasDocuments: true } e && ContractorIdentity.IsIdentityField(field, e.CountryCode);
+    public bool CanModifyTaxId => CanModifyContractor && !IdentityLocked("TaxId");
+    public bool CanModifyVatEuId => CanModifyContractor && !IdentityLocked("VatEuId");
+    public bool CanModifyKsefIdWew => CanModifyContractor && !IdentityLocked("KsefIdWew");
+    public string IdentityLockNotice => CanModifyContractor && editor is { IsNew: false, HasDocuments: true } e
+        ? ContractorIdentity.LockedMessage(new[] { "TaxId", "VatEuId", "KsefIdWew" }.Where(f => ContractorIdentity.IsIdentityField(f, e.CountryCode)))
+        : "";
     public bool CanShowSelectedContractor => CanBrowse && selectedContractor != null;
     public bool CanEditSelectedContractor => CanShowSelectedContractor && CanEditContractors;
     public bool CanStartContractorEdit => IsContractorReadOnly && CanEditContractors;
@@ -31,7 +39,7 @@ public sealed partial class MainViewModel
     public bool CanBrowse => CanViewContractors && contractorsScreen && !IsEditing && !IsDataPortSettings && !IsCurrencyScreen && !IsGusSettings && !IsUsersSettings && !IsOwnPasswordChange && !IsPasswordPolicyScreen && !IsCompanyOperationsScreen && !IsCompanyBackupsScreen && !IsServerCertificateScreen && !IsExchangeRateAdministrationScreen && !IsDocumentArea;
     public bool IsBrowsingWorkspace => IsWorkspace && contractorsScreen && !IsEditing && !IsDataPortSettings && !IsCurrencyScreen && !IsGusSettings && !IsUsersSettings && !IsOwnPasswordChange && !IsPasswordPolicyScreen && !IsCompanyOperationsScreen && !IsCompanyBackupsScreen && !IsServerCertificateScreen && !IsExchangeRateAdministrationScreen && !IsDocumentArea;
     public bool IsEditing => editor is not null;
-    public bool CanSaveContractor => IsMainTab && IsEditing && !HasConflict && CanModifyContractor && DetailEditor is null;
+    public bool CanSaveContractor => IsMainTab && IsEditing && !HasConflict && CanModifyContractor;
     public bool HasConflict => conflictCurrent is not null;
     public ContractorEditor? Editor => editor;
     public string EditorTitle => editor?.IsNew == true ? "Nowy kontrahent" : IsContractorReadOnly ? "Podgląd kontrahenta" : "Edycja kontrahenta";
@@ -74,7 +82,16 @@ public sealed partial class MainViewModel
 
     public Task ShowContractor() => OpenContractor(true);
     public Task EditContractor() => OpenContractor(false);
-    public Task StartContractorEdit() => CanStartContractorEdit ? OpenContractor(false) : Task.CompletedTask;
+    // ADR-062: z podglądu do edycji — na zakładkę wybraną w podglądzie przez użytkownika (albo przy „Dodaj…”),
+    // inaczej na dane główne (domyślna zakładka podglądu Adresy nie przenosi się do edycji).
+    public async Task StartContractorEdit() => await StartContractorEdit(false);
+    private async Task StartContractorEdit(bool keepTab)
+    {
+        if (!CanStartContractorEdit) return;
+        var keep = keepTab || previewTabChosen ? tab : 0;
+        await OpenContractor(false);
+        if (keep != 0 && editor is not null && !IsContractorReadOnly) await EnterTab(keep);
+    }
     private Task OpenContractor(bool readOnly) => Run(() => OpenContractorCore(readOnly));
     private async Task OpenContractorCore(bool readOnly)
     {
@@ -96,6 +113,7 @@ public sealed partial class MainViewModel
     private Task SaveContractorWithWarning(bool accept) => Run(async () =>
     {
         if (!CanSaveContractor || api is null || profile is null || editor is null) return;
+        if (MissingRequiredCode()) return;
         var value = editor.Request();
         var errors = ContractorValidation.Validate(value);
         editor.SetErrors(errors);
@@ -112,17 +130,24 @@ public sealed partial class MainViewModel
             }
             if (changed && !accept) { message = "Pokazano znormalizowane identyfikatory. Sprawdź postać i ponownie wybierz Zapisz."; return; }
             value = editor.Request() with { AcceptWarning = accept, WarningHash = accept ? previousHash : null };
-            var saved = await api.SaveContractor(profile.CompanyId, value, editor.IsNew);
+            var wasNew = editor.IsNew;
+            var saved = await api.SaveContractor(profile.CompanyId, value, wasNew);
             CheckContractorCompany(saved);
-            editor = null;
+            // ADR-059: karta zostaje otwarta z zapisanymi danymi (można dalej sprawdzać, dodawać adresy); Esc zamyka.
+            editor = new ContractorEditor(saved);
+            ObserveIdentifierEdits();
             conflictCurrent = null;
-            contractors.Clear();
+            selectedContractor = saved;
             contractorsLoaded = false;
-            selectedContractor = null;
-            ResetDetails();
-            ChangedAll();
-            await LoadPage(0);
+            if (wasNew) await LoadFormContext();
             message = string.IsNullOrEmpty(saved.Code) ? "Zapisano kontrahenta bez kodu — jest w bazie, ale nie w kartotece. Nadaj kod, aby był w kartotece." : "Zapisano kontrahenta i historię zmiany.";
+            if (cardFromDocument && !string.IsNullOrEmpty(saved.Code)) { codeRequired = false; message = $"Zapisano kontrahenta w kartotece z kodem {saved.Code}. Esc wraca do dokumentu."; }
+            if (registryAddressDraft && detailEditor is { Kind: "addresses" })
+            {
+                var savedMessage = message;
+                tab = 1; await SaveDetailCore(false);
+                if (detailEditor is null) { tab = 0; message = savedMessage + " Zapisano też adres z rejestru."; }
+            }
         }
         catch (ApiException ex) when (ex.Code == "contractor_conflict" && ex.Current is not null)
         {
@@ -143,7 +168,7 @@ public sealed partial class MainViewModel
             editor?.SetErrors(new() { ["ParentId"] = [ex.Message] });
             message = ex.Message;
         }
-        catch (ApiException ex) when (ex.Code == "validation_failed" && ex.Errors is not null)
+        catch (ApiException ex) when (ex.Code is "validation_failed" or ContractorIdentity.LockedCode && ex.Errors is not null)
         {
             editor?.SetErrors(ex.Errors);
             message = ex.Message;
@@ -170,11 +195,15 @@ public sealed partial class MainViewModel
     public void CancelEditor()
     {
         if (busy) return;
-        if (HasUnsavedChanges) { RequestDiscard(CloseEditor); return; }
+        if (cardFromDocument ? HasCardChanges : HasUnsavedChanges) { RequestDiscard(CloseEditor); return; }
         CloseEditor();
     }
+    // ADR-059: po zamknięciu karty lista wraca na ten sam wiersz (ergonomia klawiatury).
+    private int? reselectContractorId;
     private void CloseEditor()
     {
+        if (cardFromDocument) { ReturnToDocument(); return; }
+        reselectContractorId = editor is { IsNew: false } closed ? closed.Id : null;
         editor = null;
         conflictCurrent = null;
         ResetDetails();
@@ -223,6 +252,7 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
         IsActive = row.IsActive;
         RowVersion = row.RowVersion;
         IsNew = false;
+        HasDocuments = row.HasDocuments;
         original = System.Text.Json.JsonSerializer.Serialize(Request());
     }
     public int Id { get; }
@@ -243,6 +273,8 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     public string CountryCode { get => countryCode; set { countryCode = value; PropertyChanged?.Invoke(this, new(nameof(CountryCode))); } }
     public bool IsActive { get; set; } = true;
     public bool IsNew { get; } = true;
+    // ADR-062: kontrahent występuje na dokumentach — numerów tożsamości nie zmienia się (nowy podmiot).
+    public bool HasDocuments { get; }
     public string? RowVersion { get; set; }
     private string? original;
     public bool IsDirty => original is null ? Code.Length != 0 || Name.Length != 0 || TaxId.Length != 0 || VatEuId.Length != 0 || KsefIdWew.Length != 0 || Regon.Length != 0 || Krs.Length != 0 || Bdo.Length != 0 || Pesel.Length != 0 || ParentId.HasValue || CountryCode != "PL" || !IsActive

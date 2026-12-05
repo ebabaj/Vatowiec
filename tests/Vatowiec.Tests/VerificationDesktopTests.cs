@@ -23,15 +23,32 @@ public sealed partial class DesktopTests
         Assert.Equal(api.VerificationResult.Id, model.SelectedVerification!.Id);
     }
     [Fact]
-    public async Task GusImport_RequiresExplicitFieldSelectionAndOnlyChangesDraft()
+    public async Task Gus_InEditFillsDraftAutomatically_InPreviewOnlyShowsResult()
     {
-        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"], VerificationResult = VerificationFixture("GUS", "Gus") };
-        using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
+        // ADR-059: sprawdzić można zawsze; w edycji dane z rejestru od razu w szkicu (bez zapisu), w podglądzie tylko wynik.
+        var api = new FakeApi
+        {
+            Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"],
+            VerificationResult = VerificationFixture("GUS", "Gus") with { Data = new(Name: "Fikcyjna nazwa z GUS", Regon: "123456785") }
+        };
+        using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL", RowVersion: "AAAAAAAAAAE=");
+        await model.ShowContractor();
+        Assert.True(model.IsContractorReadOnly); Assert.True(model.CanVerify);
         var original = model.Editor!.Name;
         await model.VerifyRegistry("Gus");
-        Assert.Equal(original, model.Editor!.Name); Assert.True(model.CanImportGus); Assert.Empty(api.Writes);
-        model.UseGusName = true; model.ApplyGusSelection();
-        Assert.Equal("Fikcyjna nazwa z GUS", model.Editor.Name); Assert.Empty(api.Writes); Assert.True(model.HasUnsavedChanges);
+        Assert.Equal(original, model.Editor!.Name); Assert.True(model.IsVerificationsTab); Assert.False(model.HasUnsavedChanges);
+        Assert.Null(api.VerifyRequests[^1].TaxId); // podgląd — numery zapisane
+        Assert.Contains(model.VerificationFields, x => x.Label == "REGON" && x.Value == "123456785");
+        model.CancelEditor();
+
+        await model.EditContractor();
+        model.Editor!.TaxId = "123-456-32-18"; // niezapisany numer — sprawdzany bez zapisu
+        api.VerificationResult = api.VerificationResult! with { Id = Guid.NewGuid() };
+        await model.VerifyRegistry("Gus");
+        Assert.Equal("123-456-32-18", api.VerifyRequests[^1].TaxId); Assert.Equal("PL", api.VerifyRequests[^1].CountryCode);
+        Assert.Equal("Fikcyjna nazwa z GUS", model.Editor.Name); Assert.Equal("123456785", model.Editor.Regon);
+        Assert.True(model.IsMainTab); Assert.Empty(api.Writes); Assert.True(model.HasUnsavedChanges);
+        Assert.Contains("Uzupełniono z GUS", model.Message);
     }
     [Fact]
     public async Task GusSeveralEntities_SuggestedCandidatePreselectedAndUserCanPickAnother()

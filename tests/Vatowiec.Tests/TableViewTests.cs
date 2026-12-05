@@ -147,9 +147,66 @@ public sealed class TableViewTests
     {
         var api = new WorkspaceTestApi { Editable = false }; using var model = await Open(api);
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
-        Assert.True(model.IsContractorReadOnly); Assert.False(model.CanStartContractorEdit);
+        Assert.True(model.IsContractorReadOnly); Assert.False(model.CanStartContractorEdit); Assert.Empty(model.DetailEditableColumns);
         await model.StartContractorEdit(); await model.SaveContractor(); Assert.Equal(0, api.Writes);
         model.CancelEditor(); model.NewContractorManually(); Assert.False(model.IsEditing);
+    }
+
+    // ADR-062: podgląd — podsumowanie nad zakładkami i zakładka Adresy (bez „Dane główne”); edycja na dane główne,
+    // a wybrana w podglądzie zakładka przechodzi do edycji. Numery tożsamości kontrahenta z dokumentami zablokowane.
+    [Fact]
+    public async Task Card_PreviewSummaryAboveTabs_IdentityLockedWithDocuments()
+    {
+        var api = new WorkspaceTestApi { ContractorHasDocuments = true }; using var model = await Open(api);
+        model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
+        Assert.True(model.IsContractorPreview); Assert.True(model.IsAddressesTab); Assert.False(model.IsMainTabAvailable);
+        Assert.False(model.IsContractorForm); Assert.False(model.ShowContractorFacts); Assert.NotEmpty(model.DetailRows);
+        Assert.Contains("BuildingNo", model.DetailEditableColumns); Assert.DoesNotContain("AddressType", model.DetailEditableColumns); // komórki pozycji w podglądzie
+        await model.WriteDetailCell(model.DetailTableRows[0], "BuildingNo", "14");
+        Assert.Equal("14", Assert.Single(api.DetailWrites).Data.BuildingNo); Assert.True(model.IsContractorReadOnly);
+        Assert.Equal(["Dane", "Numery", "Adres"], model.ContractorPreview.Select(x => x.Title));
+        Assert.Equal(["NIP", "VAT UE", "REGON", "IDWew"], model.ContractorPreview[1].Facts.Select(x => x.Label));
+        Assert.Equal("—", model.ContractorPreview[1].Facts[1].Value); // VAT UE pusty — wiersz zawsze ten sam
+        var address = Assert.Single(model.ContractorPreview[2].Facts); // tylko rejestrowy, bez korespondencyjnego
+        Assert.Equal(("Rejestrowy", "ul. Fikcyjna 12A/4, 00-001 Testowo"), (address.Label, address.Value));
+
+        await model.StartContractorEdit();
+        Assert.True(model.IsMainTab); Assert.True(model.IsMainTabAvailable); Assert.True(model.IsContractorForm);
+        Assert.False(model.CanModifyTaxId); Assert.False(model.CanModifyKsefIdWew); Assert.True(model.CanModifyVatEuId);
+        Assert.True(model.CanModifyContractor); Assert.Contains("załóż nowego kontrahenta", model.IdentityLockNotice);
+        model.CancelEditor();
+
+        model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
+        model.SelectedTab = 2; await Task.Yield();
+        await model.StartContractorEdit(); Assert.True(model.IsContactsTab); model.CancelEditor();
+
+        api.ContractorHasDocuments = false;
+        model.SelectedContractor = model.Contractors[0]; await model.ShowContractor(); await model.StartContractorEdit();
+        Assert.True(model.CanModifyTaxId); Assert.Empty(model.IdentityLockNotice);
+
+        var row = model.Contractors[0] with { HasDocuments = true, IdentifierWarnings = new() { ["TaxId"] = "Błędna suma kontrolna." } };
+        Assert.Contains("nowego kontrahenta", model.ContractorCellLock(row, "TaxId"));
+        Assert.Null(model.ContractorCellLock(row, "Name")); Assert.Null(model.ContractorCellLock(row, "VatEuId"));
+        Assert.Contains("nowego kontrahenta", model.ContractorCellLock(row with { CountryCode = "DE" }, "VatEuId"));
+        Assert.Null(model.ContractorCellLock(model.Contractors[0], "TaxId"));
+        Assert.Equal("Błędna suma kontrolna.", model.ContractorCellWarning(row, "TaxId"));
+        Assert.Null(model.ContractorCellWarning(row, "Name"));
+    }
+
+    // ADR-062: komórka adresu rejestrowego — „widziana” wartość z adresu wiersza, adres z odpowiedzi trafia do wiersza.
+    [Fact]
+    public async Task AddressCell_WritesRegisteredAddress_AndRowShowsServerAddress()
+    {
+        var api = new WorkspaceTestApi(); using var model = await Open(api);
+        Assert.Contains("AddressCity", model.ContractorEditableColumns);
+        api.FieldWrite = value => new(new ContractorResponse(1, WorkspaceTestApi.A, "FIXTURE", "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAI=")
+        { RegisteredAddress = new(null, null, null, null, null, value.Value, null, "PL", true, true) });
+        await model.WriteContractorCell(model.Contractors[0], "AddressCity", " Testowo ");
+        var write = Assert.Single(api.FieldWrites);
+        Assert.Equal(("AddressCity", "Testowo", (string?)null), (write.Field, write.Value, write.Seen));
+        Assert.Equal("Testowo", model.Contractors[0].RegisteredAddress?.City);
+        await model.WriteContractorCell(model.Contractors[0], "AddressCity", "Testowo");
+        Assert.Single(api.FieldWrites); // bez zmiany — bez zapisu
     }
 
     [Fact]
@@ -220,6 +277,33 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public ApiException? SearchError;
     private readonly Dictionary<string, TableViewResponse> views = [];
     private readonly Guid userId = Guid.NewGuid();
+    // ADR-059: atrapa sprawdzenia w GUS (dane fikcyjne) — zrzuty karty i zakładki Weryfikacje.
+    private readonly List<VerificationResponse> verificationHistory = [];
+    public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(verificationHistory.ToArray());
+    public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var result = new VerificationResponse(Guid.NewGuid(), companyId, id, null, "GUS", value.Operation, "Mock", value.TaxId ?? "1234563218", null, null, null, now, now,
+            "Information", "Completed", null, "MOCK — dane fikcyjne", null,
+            new(Name: "Fikcyjna Alfa sp. z o.o.", Regon: "123456785", Street: "ul. Fikcyjna", BuildingNo: "1", PostalCode: "00-001", City: "Testowo", CountryCode: "PL"),
+            "test-adapter", "test-rule", false);
+        verificationHistory.Insert(0, result); return Task.FromResult(result);
+    }
+    // ADR-060: fikcyjne adresy kontrahenta — tabela pozycji i zwarty formularz na zrzutach.
+    public Task<AddressTypeResponse[]> AddressTypes(Guid companyId) =>
+        Task.FromResult(new[] { new AddressTypeResponse(1, "Adres rejestrowy"), new AddressTypeResponse(2, "Adres korespondencyjny") });
+    private DetailResponse[] FixtureAddresses(Guid companyId, int contractorId) => [
+        new(11, companyId, contractorId, "addresses", new() { AddressTypeId = 1, Street = "ul. Fikcyjna", BuildingNo = "12A", ApartmentNo = "4",
+            PostalCode = "00-001", City = "Testowo", CountryCode = "PL", IsDefault = true }, "AAAAAAAAAAE="),
+        new(12, companyId, contractorId, "addresses", new() { AddressTypeId = 2, Name = "Oddział", Street = "ul. Próbna", BuildingNo = "7",
+            PostalCode = "11-222", City = "Przykładowo", CountryCode = "PL", ValidFrom = new DateOnly(2025, 1, 1) }, "AAAAAAAAAAE=")];
+    public Task<DetailResponse[]> Details(Guid companyId, int contractorId, string kind, int offset = 0, int limit = 50) =>
+        Task.FromResult(kind == "addresses" && offset == 0 ? FixtureAddresses(companyId, contractorId) : []);
+    public List<DetailWriteRequest> DetailWrites = [];
+    public Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew)
+    { DetailWrites.Add(value); return Task.FromResult(new DetailResponse(value.Id, companyId, contractorId, kind, value.Data, "AAAAAAAAAAI=")); }
+    public Task<DetailResponse> Detail(Guid companyId, int contractorId, string kind, int id) =>
+        Task.FromResult(FixtureAddresses(companyId, contractorId).Single(x => x.Id == id));
     public Task<SessionResponse> Login(string u, string p) => Task.FromResult(new SessionResponse(u, DateTimeOffset.UtcNow.AddHours(1), true, UserId: userId));
     public Task<CompanyResponse[]> Companies() => Task.FromResult(new[] { A, B }.Select((id, i) =>
         new CompanyResponse(id, "Firma " + (i == 0 ? "A" : "B"), Editable ? ["ViewProfile", "ViewContractors", "EditContractors", "ViewExchangeRates", .. AdditionalPermissions] : ["ViewProfile", "ViewContractors"])).ToArray());
@@ -239,8 +323,21 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct)
     { SearchCalls++; LastSearch = value; if (SearchError != null) throw SearchError; return PendingSearch ?? Contractors(companyId); } // Deliberately ignores cancellation: generation guards must still work.
     public string? ContractorCode = "FIXTURE";
-    public Task<ContractorResponse> Contractor(Guid id, int contractor) => Task.FromResult(new ContractorResponse(contractor, id, ContractorCode, "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE="));
-    public Task<ContractorResponse> SaveContractor(Guid id, ContractorWriteRequest value, bool create) { Writes++; throw new InvalidOperationException("Unexpected write"); }
+    public bool ContractorHasDocuments;
+    public Task<ContractorResponse> Contractor(Guid id, int contractor) => Task.FromResult(new ContractorResponse(contractor, id, ContractorCode, "Dane fikcyjne", "PL",
+        "1234563218", RowVersion: "AAAAAAAAAAE=", KsefIdWew: "1234563218-00001")
+    { HasDocuments = ContractorHasDocuments });
+    public Func<ContractorWriteRequest, ContractorResponse>? ContractorSave;
+    public Task<ContractorResponse> SaveContractor(Guid id, ContractorWriteRequest value, bool create)
+    { Writes++; return ContractorSave is { } save ? Task.FromResult(save(value)) : throw new InvalidOperationException("Unexpected write"); }
+    // ADR-061: okienka stron dokumentu — dane z kartoteki (fikcyjne), kod jak w ContractorCode.
+    public List<DocumentPartyViewsRequest> PartyViewRequests = [];
+    public Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value)
+    {
+        PartyViewRequests.Add(value);
+        return Task.FromResult(value.ContractorIds.Select(id => new DocumentPartyView(id, "Dane fikcyjne", "ul. Fikcyjna 1, 00-001 Testowo, PL", null)
+        { Code = id == 0 ? null : ContractorCode, CountryCode = "PL", TaxId = "1234563218" }).ToArray());
+    }
     public Task<TableViewResponse> TableView(Guid id, string table) => Task.FromResult(views.GetValueOrDefault(table) ?? TableCatalog.Factory(table, []));
     public async Task<TableViewResponse> SaveTableView(Guid id, string table, TableViewRequest value, bool global)
     {

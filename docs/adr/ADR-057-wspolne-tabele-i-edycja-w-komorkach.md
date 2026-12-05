@@ -17,6 +17,8 @@ edycji w komórce. Prawo `AcceptWarnings` zostaje.
 3. **Nagłówek:** prawy przycisk — widoczność kolumn; lejek autofiltru; znacznik sortowania.
 4. **Wiersze:** równa wysokość — dwa wiersze tekstu; dłuższe dane ucinane, dymek z pełną
    treścią **tylko wtedy**, gdy dane się nie mieszczą.
+   **Zmienione przez ADR-061 (2026-12-05, decyzja właściciela):** wiersz i nagłówek w jednej linii (wiersz 28 px,
+   nagłówek 34 px), siatka na pełną wysokość wiersza.
 5. **Suwak powiększania/pomniejszania** widoku tabeli — ważny i potrzebny.
 6. **Bez stron:** jedna tabela, kolejne wiersze doczytywane przy przewijaniu.
 7. **Dokumenty i Faktury z KSeF dzielone na miesiące** (tysiące dokumentów miesięcznie

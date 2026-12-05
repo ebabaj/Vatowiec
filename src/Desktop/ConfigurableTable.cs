@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Metadata;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
@@ -34,7 +36,7 @@ public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : 
 // przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
 {
-    public const double RowHeight = 50;
+    public const double RowHeight = 28;
 
     public static readonly StyledProperty<TableColumn[]?> ColumnsProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableColumn[]?>(nameof(Columns));
@@ -55,6 +57,11 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.Register<ConfigurableTable, TableSort[]?>(nameof(Sort));
     public static readonly StyledProperty<TableFilter[]?> FiltersProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableFilter[]?>(nameof(Filters));
+    // ADR-061: aktywna kolumna (komórka zaznaczonego wiersza) — dziedziczona przez wiersze tabeli.
+    public static readonly AttachedProperty<string?> CurrentColumnProperty =
+        AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, string?>("CurrentColumn", inherits: true);
+    public static string? GetCurrentColumn(Control control) => control.GetValue(CurrentColumnProperty);
+    public string? CurrentColumn { get => GetValue(CurrentColumnProperty); set => SetValue(CurrentColumnProperty, value); }
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
             defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
@@ -172,9 +179,14 @@ public sealed class ConfigurableTable : Grid
             {
                 new Setter(TemplatedControl.PaddingProperty, new Thickness(0)),
                 new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch),
+                new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Stretch),
+                new Setter(FocusAdornerProperty, null),
                 new Setter(HeightProperty, RowHeight), new Setter(MinHeightProperty, RowHeight)
             }
         });
+        // ADR-061: klawiatura w wierszach — ←/→ zmienia aktywną komórkę, F2 i pisanie zaczynają jej edycję.
+        AddHandler(KeyDownEvent, RowsKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, RowsTextInput, RoutingStrategies.Tunnel);
         body.ScrollChanged += (_, _) => heading.Offset = new Vector(body.Offset.X, 0);
         heading.ScrollChanged += (_, _) =>
         {
@@ -218,6 +230,58 @@ public sealed class ConfigurableTable : Grid
         settings.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
         menu.Items.Add(settings);
         return menu;
+    }
+
+    // Zdarzenie z wiersza listy (nie z pola edycji komórki ani innego pola tekstowego).
+    private ListBox? RowsList(RoutedEventArgs e) =>
+        e.Source is Visual source && body.Content is ListBox list && list.IsVisualAncestorOf(source) &&
+        !source.GetSelfAndVisualAncestors().TakeWhile(v => v != list).Any(v => v is TextBox or ComboBox) ? list : null;
+
+    private TableCells? SelectedCells(ListBox list) => list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row
+        ? row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault() : null;
+
+    private string? Current() => Columns is { Length: > 0 } columns
+        ? columns.Any(c => c.Id == CurrentColumn) ? CurrentColumn : columns[0].Id : null;
+
+    private void MoveCurrent(int step)
+    {
+        if (Columns is not { Length: > 0 } columns) return;
+        var index = Math.Clamp(Array.FindIndex(columns, c => c.Id == Current()) + step, 0, columns.Length - 1);
+        CurrentColumn = columns[index].Id;
+        // Przewinięcie, żeby aktywna komórka była widoczna.
+        var left = columns.Take(index).Sum(c => c.Width ?? TableLayouts.DefaultWidth(c)); var width = columns[index].Width ?? TableLayouts.DefaultWidth(columns[index]);
+        if (left < body.Offset.X) body.Offset = new Vector(left, 0);
+        else if (left + width > body.Offset.X + body.Viewport.Width) body.Offset = new Vector(left + width - body.Viewport.Width, 0);
+    }
+
+    private void RowsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (RowsList(e) is not { } list) return;
+        if (e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key is Key.Left or Key.Right) { MoveCurrent(e.Key == Key.Left ? -1 : 1); e.Handled = true; }
+        else if (e.Key == Key.F2 && Current() is { } column && SelectedCells(list)?.BeginEdit(column) == true) e.Handled = true;
+    }
+
+    private void RowsTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]) || RowsList(e) is not { } list || Current() is not { } column) return;
+        if (SelectedCells(list)?.BeginEdit(column, e.Text) == true) e.Handled = true;
+    }
+
+    // Po zatwierdzeniu komórki z klawiatury: kursor na ten sam albo sąsiedni wiersz / kolumnę.
+    internal void AfterCellEdit(TableCells cells, TableCells.Move move)
+    {
+        if (body.Content is not ListBox list) return;
+        if (move is TableCells.Move.Left or TableCells.Move.Right) MoveCurrent(move == TableCells.Move.Left ? -1 : 1);
+        var index = list.SelectedIndex;
+        if (move == TableCells.Move.Up && index > 0) list.SelectedIndex = index - 1;
+        if (move == TableCells.Move.Down && index >= 0 && index < list.ItemCount - 1) list.SelectedIndex = index + 1;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
+            if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
+            else cells.Focus();
+        });
     }
 
     // Pionowe przewijanie należy do listy wierszy (jej własny ScrollViewer), nie do nagłówka.

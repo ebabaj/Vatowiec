@@ -224,11 +224,6 @@ public sealed class PartyRow(DocumentChoices choices) : EditorRow
     public Choice? Role { get => role; set => Set(ref role, value); }
     public Choice? Contractor { get => contractor; set => Set(ref contractor, value); }
     public string Share { get => share; set => Set(ref share, value); }
-    // ADR-058: nadanie kodu kontrahentowi strony („Zapisz w kartotece”).
-    private bool registerOpen; private string registerCode = "";
-    public bool IsRegisterOpen { get => registerOpen; set => Set(ref registerOpen, value); }
-    public string RegisterCode { get => registerCode; set => Set(ref registerCode, value); }
-    public void CloseRegister() { IsRegisterOpen = false; RegisterCode = ""; }
     public static PartyRow From(DocumentChoices c, DocumentPartyData x) => new(c)
     { Role = c.Find(c.PartyRoles, x.PartyRoleId), Contractor = c.Contractor(x.ContractorId), Share = DocumentText.Format(x.Share) };
     public DocumentPartyData Data(int row)
@@ -421,6 +416,7 @@ public sealed class DocumentEditor : EditorRow
         foreach (var x in data.BankAccounts ?? []) BankAccounts.Add(BankAccountRow.From(choices, x));
         foreach (var x in data.Settlements ?? []) Settlements.Add(SettlementRow.From(choices, x));
         foreach (var x in data.ExchangeRates ?? []) ExchangeRates.Add(RateRow.From(choices, x));
+        WatchParties(response);
         original = Snapshot();
     }
 
@@ -443,7 +439,7 @@ public sealed class DocumentEditor : EditorRow
     public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
     public TextChoice Currency { get => currency; set => Set(ref currency, value ?? Choices.Currencies[0]); }
     public Choice Author { get => author; set => Set(ref author, value ?? DocumentChoices.None); }
-    public DateTime? IssueDate { get => issueDate; set => Set(ref issueDate, value); }
+    public DateTime? IssueDate { get => issueDate; set { Set(ref issueDate, value); PartiesChanged(); } }
     public string IssuePlace { get => place; set => Set(ref place, value); }
     public string Number { get => number; set => Set(ref number, value); }
     public DateTime? SaleDate { get => saleDate; set => Set(ref saleDate, value); }
@@ -529,6 +525,86 @@ public sealed class DocumentEditor : EditorRow
         for (var i = 0; i < Payments.Count; i++) Choices.PaymentChoices.Add(new Choice(i, $"Płatność {i + 1}"));
     }
     public void ContractorsChanged() => Notify(nameof(AuthorChoices));
+
+    // ADR-061: okienka „Sprzedawca” i „Nabywca” — pierwsza strona w danej roli, dane z kartoteki na dzień
+    // wystawienia. Zapisany dokument startuje z danymi z odpowiedzi; zmiana strony lub daty doczytuje je z API.
+    public DocumentPartyBox Seller { get; } = new("Sprzedawca");
+    public DocumentPartyBox Buyer { get; } = new("Nabywca");
+    private readonly Dictionary<int, DocumentPartyView> partyViews = [];
+    private DateOnly? partyViewsDate;
+    private Func<DocumentPartyViewsRequest, Task<DocumentPartyView[]>>? partyLoader;
+    private int partyVersion;
+
+    private void WatchParties(DocumentResponse? response)
+    {
+        foreach (var view in response?.PartyViews ?? []) partyViews[view.ContractorId] = view;
+        partyViewsDate = response?.Data.Header.IssueDate;
+        foreach (var row in Parties) row.PropertyChanged += PartyRowChanged;
+        Parties.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<PartyRow>() ?? []) row.PropertyChanged += PartyRowChanged;
+            foreach (var row in e.OldItems?.OfType<PartyRow>() ?? []) row.PropertyChanged -= PartyRowChanged;
+            PartiesChanged();
+        };
+        ShowPartyBoxes();
+    }
+
+    private void PartyRowChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PartyRow.Role) or nameof(PartyRow.Contractor)) PartiesChanged();
+    }
+
+    private (Choice? Seller, Choice? Buyer) PartyChoices()
+    {
+        Choice? Pick(string code) =>
+            Choices.Lookups.PartyRoles.FirstOrDefault(x => x.Code == code) is { } role
+                ? Parties.FirstOrDefault(p => p.Role?.Id == role.Id && p.Contractor?.Id is not null)?.Contractor : null;
+        return (Pick("Seller"), Pick("Buyer"));
+    }
+
+    private void ShowPartyBoxes()
+    {
+        var (seller, buyer) = PartyChoices();
+        DocumentPartyView? View(Choice? c) => c?.Id is { } id && partyViews.TryGetValue(id, out var v) ? v : null;
+        Seller.Show(seller?.Id, seller?.Label, View(seller));
+        Buyer.Show(buyer?.Id, buyer?.Label, View(buyer));
+    }
+
+    public void UsePartyLoader(Func<DocumentPartyViewsRequest, Task<DocumentPartyView[]>> loader)
+    {
+        partyLoader = loader;
+        _ = RefreshPartyBoxes(false);
+    }
+
+    private void PartiesChanged()
+    {
+        if (partyLoader is null) return;
+        ShowPartyBoxes();
+        _ = RefreshPartyBoxes(false);
+    }
+
+    // force: po zmianach w kartotece (np. nadany kod) — dane doczytujemy, nawet jeśli są w pamięci.
+    public async Task RefreshPartyBoxes(bool force)
+    {
+        if (partyLoader is null) return;
+        var (seller, buyer) = PartyChoices();
+        var date = DocumentText.Date(IssueDate);
+        if (date != partyViewsDate) { partyViews.Clear(); partyViewsDate = date; }
+        var ids = new[] { seller?.Id, buyer?.Id }.OfType<int>().Distinct().Where(id => force || !partyViews.ContainsKey(id)).ToArray();
+        if (ids.Length == 0) { ShowPartyBoxes(); return; }
+        var version = ++partyVersion;
+        try
+        {
+            var found = await partyLoader(new DocumentPartyViewsRequest(ids, date));
+            if (version != partyVersion || date != partyViewsDate) return;
+            foreach (var view in found) partyViews[view.ContractorId] = view;
+        }
+        // Okienka są pomocnicze: błąd odczytu nie blokuje formularza (zostaje nazwa z listy wyboru).
+        catch (Services.ApiException) { }
+        catch (HttpRequestException) { }
+        catch (NotSupportedException) { }
+        ShowPartyBoxes();
+    }
 
     // ADR-051: wiersze rejestru VAT dokumentu — tylko do odczytu, ładowane osobno.
     private string[] vatRegister = [];

@@ -39,6 +39,7 @@ public sealed partial class MainViewModel
         "Users" => UserColumns,
         "VatImports" => VatImportColumns,
         _ when tableId == DictionaryTableId => DictionaryColumns,
+        _ when tableId == DetailTableId && IsDetailTab => DetailColumns,
         _ => []
     };
 
@@ -53,13 +54,15 @@ public sealed partial class MainViewModel
         "Users" => ArrangeAdminUsers(),
         "VatImports" => vatImport?.Arrange() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
+        _ when tableId == DetailTableId && IsDetailTab => ArrangeDetails(),
         _ => Task.CompletedTask
     };
 
     private void NotifyTableState()
     {
-        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort),
-            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters) })
+        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
+            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
+            nameof(DetailFilters) })
             Changed(name);
     }
 
@@ -116,6 +119,7 @@ public sealed partial class MainViewModel
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
             "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
             "VatImports" when vatImport != null => vatImport.ColumnValues(columnId, search, others),
+            _ when tableId == DetailTableId && IsDetailTab => DetailColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" => LocalCurrencyValues(columnId, others, search),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")

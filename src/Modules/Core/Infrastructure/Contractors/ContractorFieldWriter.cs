@@ -19,6 +19,7 @@ public abstract record ContractorFieldOutcome
     public sealed record WarningDenied(string Message) : ContractorFieldOutcome;
     public sealed record CodeExists : ContractorFieldOutcome;
     public sealed record SaveFailed : ContractorFieldOutcome;
+    public sealed record IdentityLocked(string[] Fields) : ContractorFieldOutcome;
 }
 
 // ADR-057 krok 4: zapis jednej komórki kontrahenta. Konflikt tylko na poziomie pola: inna wersja
@@ -41,6 +42,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         if (version.Length != 8) return Invalid("RowVersion", "Brak prawidłowej wersji wiersza. Odśwież listę.");
         if (contractorId == Contractor.OwnCompanyId && field == "IsActive" && value.Value == "false")
             return Invalid("IsActive", "Twojej firmy (kontrahent 0) nie można wyłączyć.");
+        if (ContractorFields.IsAddressField(field)) return await WriteAddress(db, contractorId, value, actor, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
@@ -58,9 +60,12 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             var proposed = Normalized(request, checks, field);
             // Ta sama wartość (także ponowienie po utracie odpowiedzi) — nic do zapisu.
             if (proposed == current) return new ContractorFieldOutcome.Saved(row, null);
+            // ADR-062: numer tożsamości kontrahenta z dokumentami — zmiana oznacza nowy podmiot.
+            if (ContractorIdentity.IsIdentityField(field, row.CountryCode) && await ContractorIdentityLock.HasDocuments(db, row.Id, ct))
+                return new ContractorFieldOutcome.IdentityLocked([field]);
             if (!row.RowVersion.SequenceEqual(version) && current != TableFilters.Canonical(value.Seen))
             {
-                var (by, at) = await LastChange(db, contractorId, field, ct);
+                var (by, at) = await LastChange(db, "Contractor", contractorId, field, ct);
                 return new ContractorFieldOutcome.Conflict(row, current, by, at);
             }
 
@@ -103,7 +108,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             db.ChangeTracker.Clear();
             var current = await db.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, ct);
             if (current is null) return new ContractorFieldOutcome.NotFound();
-            var (by, at) = await LastChange(db, contractorId, field, ct);
+            var (by, at) = await LastChange(db, "Contractor", contractorId, field, ct);
             return new ContractorFieldOutcome.Conflict(current, ContractorFields.Value(Full(current, companyId), field), by, at);
         }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
@@ -113,6 +118,94 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         catch (Exception error) when (error is DbUpdateException or SqlException)
         {
             return new ContractorFieldOutcome.SaveFailed();
+        }
+    }
+
+    // ADR-062: komórka adresu rejestrowego z tabeli. Zmienia ten sam adres, który pokazuje tabela (rodzaj 1:
+    // preferowany, aktywny, najniższy Id); gdy go nie ma — zakłada preferowany adres rejestrowy. Konflikt tylko
+    // gdy bieżąca wartość pola różni się od widzianej. Audyt jak zapis pozycji karty (RecordType ContractorAddress).
+    private async Task<ContractorFieldOutcome> WriteAddress(CompanyDbContext db, int contractorId, ContractorFieldWriteRequest value,
+        ContractorFieldActor actor, CancellationToken ct)
+    {
+        var field = value.Field;
+        var text = string.IsNullOrWhiteSpace(value.Value) ? null : value.Value.Trim();
+        if (field == "AddressCountryCode") text = text?.ToUpperInvariant();
+        var errors = DetailValidation.Validate("addresses", ContractorFields.WithAddress(new DetailValues(), field, text));
+        if (errors.Count != 0) return new ContractorFieldOutcome.Invalid(new() { [field] = errors.Values.SelectMany(x => x).ToArray() });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "ContractorDetails", ct);
+            var row = await db.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, ct);
+            if (row is null) return new ContractorFieldOutcome.NotFound();
+            var address = await db.ContractorAddresses
+                .Where(a => a.ContractorId == contractorId && a.AddressTypeId == RegisteredAddressType)
+                .OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.IsActive).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
+            var current = TableFilters.Canonical(address == null ? null : AddressField(address, field));
+            if (TableFilters.Canonical(text) == current) return new ContractorFieldOutcome.Saved(row, null);
+            if (current != TableFilters.Canonical(value.Seen))
+            {
+                var (by, at) = address == null ? (null, null)
+                    : await LastChange(db, "ContractorAddress", address.Id, field["Address".Length..], ct);
+                return new ContractorFieldOutcome.Conflict(row, current, by, at);
+            }
+            var before = address == null ? null : ContractorSnapshots.Address(address);
+            if (address == null)
+            {
+                address = new ContractorAddress(contractorId, RegisteredAddressType) { IsDefault = true, CountryCode = row.CountryCode };
+                db.ContractorAddresses.Add(address);
+            }
+            SetAddressField(address, field, text);
+            await db.SaveChangesAsync(ct);
+            db.ContractorChanges.Add(new ContractorChange(contractorId, actor.ActorId, actor.IssuerId, actor.Name, clock.GetUtcNow(),
+                actor.CorrelationId, before, ContractorSnapshots.Address(address), "ContractorAddress", address.Id));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new ContractorFieldOutcome.Saved(row, null);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+            var row = await db.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, ct);
+            return row is null ? new ContractorFieldOutcome.NotFound() : new ContractorFieldOutcome.Conflict(row, null, null, null);
+        }
+        catch (Exception error) when (error is DbUpdateException or SqlException)
+        {
+            return new ContractorFieldOutcome.SaveFailed();
+        }
+    }
+
+    // AddressTypes.Id=1 — niezmienny rodzaj „Adres rejestrowy” (jak w ContractorTableQuery).
+    private const int RegisteredAddressType = 1;
+
+    private static string? AddressField(ContractorAddress address, string field) => field switch
+    {
+        "AddressName" => address.Name,
+        "AddressStreet" => address.Street,
+        "AddressBuildingNo" => address.BuildingNo,
+        "AddressApartmentNo" => address.ApartmentNo,
+        "AddressPostalCode" => address.PostalCode,
+        "AddressCity" => address.City,
+        "AddressRegion" => address.Region,
+        "AddressCountryCode" => address.CountryCode,
+        _ => throw new ArgumentException("To nie jest pole adresu.", nameof(field))
+    };
+
+    private static void SetAddressField(ContractorAddress address, string field, string? value)
+    {
+        switch (field)
+        {
+            case "AddressName": address.Name = value; break;
+            case "AddressStreet": address.Street = value; break;
+            case "AddressBuildingNo": address.BuildingNo = value; break;
+            case "AddressApartmentNo": address.ApartmentNo = value; break;
+            case "AddressPostalCode": address.PostalCode = value; break;
+            case "AddressCity": address.City = value; break;
+            case "AddressRegion": address.Region = value; break;
+            case "AddressCountryCode": address.CountryCode = value; break;
+            default: throw new ArgumentException("To nie jest pole adresu.", nameof(field));
         }
     }
 
@@ -129,6 +222,14 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         "Bdo" => "BDO",
         "Pesel" => "PESEL",
         "KsefIdWew" => "Identyfikator wewnętrzny KSeF",
+        "AddressName" => "Adres — nazwa",
+        "AddressStreet" => "Ulica",
+        "AddressBuildingNo" => "Numer budynku",
+        "AddressApartmentNo" => "Numer lokalu",
+        "AddressPostalCode" => "Kod pocztowy",
+        "AddressCity" => "Miasto",
+        "AddressRegion" => "Region",
+        "AddressCountryCode" => "Kraj adresu",
         _ => field
     };
 
@@ -170,10 +271,10 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
     }
 
     // Kto i kiedy ostatnio zmienił to pole — z historii zmian kontrahenta (bez wartości).
-    private static async Task<(string? By, DateTimeOffset? At)> LastChange(CompanyDbContext db, int contractorId, string field, CancellationToken ct)
+    private static async Task<(string? By, DateTimeOffset? At)> LastChange(CompanyDbContext db, string recordType, int recordId, string field, CancellationToken ct)
     {
         var changes = await db.ContractorChanges.AsNoTracking()
-            .Where(x => x.RecordType == "Contractor" && x.RecordId == contractorId)
+            .Where(x => x.RecordType == recordType && x.RecordId == recordId)
             .OrderByDescending(x => x.OccurredAtUtc).Take(50)
             .Select(x => new { x.ActorName, x.OccurredAtUtc, x.BeforeJson, x.AfterJson }).ToListAsync(ct);
         var hit = changes.FirstOrDefault(x => x.BeforeJson == null || Property(x.BeforeJson, field) != Property(x.AfterJson, field)) ?? changes.FirstOrDefault();
@@ -193,6 +294,10 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
 
 public static class ContractorSnapshots
 {
+    // Migawka pozycji adresu — ta sama postać co zapis pozycji karty (DetailValues).
+    public static string Address(ContractorAddress row) =>
+        JsonSerializer.Serialize(JsonSerializer.SerializeToElement(row).Deserialize<DetailValues>());
+
     // Migawka danych głównych do audit.ContractorChanges (SnapshotVersion 3).
     public static string Json(Contractor row) => JsonSerializer.Serialize(new
     {

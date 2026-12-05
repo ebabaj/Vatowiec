@@ -89,6 +89,18 @@ public sealed class ContractorNameDocumentSqlTests
         var julyDocument = (await client.GetFromJsonAsync<DocumentResponse>($"/api/v1/companies/{A}/documents/{july.Id}", Web))!;
         Assert.Contains(julyDocument.PartyViews, x => x.ContractorId == Contractor.OwnCompanyId); // autor — Twoja firma
 
+        // ADR-061: okienka stron — dane niezapisanego wyboru (nazwa na dzień, kod i kraj z kartoteki).
+        using var views = await client.PostAsJsonAsync($"/api/v1/companies/{A}/documents/party-views",
+            new DocumentPartyViewsRequest([contractor.Id, Contractor.OwnCompanyId, -5], new(2099, 7, 1)));
+        Assert.Equal(HttpStatusCode.OK, views.StatusCode);
+        var boxes = (await views.Content.ReadFromJsonAsync<DocumentPartyView[]>(Web))!;
+        Assert.Equal(2, boxes.Length);
+        var box = boxes.Single(x => x.ContractorId == contractor.Id);
+        Assert.Equal(("Nowa Nazwa", contractor.Code, "PL"), (box.Name, box.Code, box.CountryCode));
+        using var tooMany = await client.PostAsJsonAsync($"/api/v1/companies/{A}/documents/party-views",
+            new DocumentPartyViewsRequest([.. Enumerable.Range(1, 21)]));
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+
         // Import: nowy kontrahent widziany pod dwiema nazwami — wersje od dat dokumentów.
         var index = await VatRegisterImporter.ContractorIndex.Load(db, default);
         var nip = "9" + Random.Shared.NextInt64(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture); // fikcyjny, spoza kartoteki

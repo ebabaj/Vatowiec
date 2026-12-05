@@ -32,6 +32,7 @@ public sealed partial class MainViewModel
             "Users" => nameof(UserColumns),
             "VatImports" => nameof(VatImportColumns),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryColumns),
+            "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailColumns),
             _ => nameof(RateColumns)
         });
         Changed(tableId switch
@@ -43,6 +44,7 @@ public sealed partial class MainViewModel
             "Users" => nameof(UserTable),
             "VatImports" => nameof(VatImportTable),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryTable),
+            "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailTable),
             _ => nameof(RateTable)
         });
         Changed(nameof(TableLayoutComparison));
