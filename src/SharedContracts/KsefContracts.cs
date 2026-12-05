@@ -17,7 +17,21 @@ public sealed record DeleteKsefTokenRequest(string? RowVersion, bool Confirm);
 
 public sealed record KsefInvoiceItem(int Id, string KsefNumber, string Role, string? InvoiceNumber, string? InvoiceType, DateOnly? IssueDate,
     DateTimeOffset? AcquisitionAtUtc, string? SellerNip, string? SellerName, string? BuyerId, string? BuyerName, decimal? NetAmount,
-    decimal? VatAmount, decimal? GrossAmount, string? Currency, int? DocumentId);
+    decimal? VatAmount, decimal? GrossAmount, string? Currency, int? DocumentId)
+{
+    public bool InDocuments => DocumentId is not null;
+}
+
+// ADR-057 krok 5: skrzynka KSeF na wspólnej tabeli — miesiąc wg wybranej daty, sortowanie, autofiltr, porcje.
+public sealed record KsefInvoiceSearchRequest(string Role, TablePeriod Period, int Offset = 0, int Limit = 101,
+    TableSort[]? Sort = null, TableFilter[]? Filters = null)
+{
+    public override string ToString() => $"KsefInvoiceSearchRequest {Role} (filtry chronione)";
+}
+public sealed record KsefColumnValuesRequest(KsefInvoiceSearchRequest Table, string Column, string? Search = null)
+{
+    public override string ToString() => $"KsefColumnValuesRequest {Column} (filtry chronione)";
+}
 
 public sealed record KsefDocumentsRequest(int[] InvoiceIds);
 

@@ -236,3 +236,53 @@ kliknięcie → edytor z fokusem, Enter zapisuje, trójkącik z dymkiem, Esc bez
 wartość w czerwonej ramce), `WorkspaceUiTests` (podwójne kliknięcie edytuje, Enter otwiera
 szczegóły) i pozostałe pięć klas. Pełny runner `DatabaseTools test`: 158/158, 0 pominiętych.
 Zestaw jak w CI: 713 zaliczonych, 0 błędów, 171 pominiętych (SQL, natywne okno, LocalDB).
+
+### Krok 5 (2026-12-05) — DOKUMENTY i Faktury z KSeF na wspólnej tabeli z podziałem na miesiące
+
+- Katalog tabel (`TableCatalog`): `Documents` (rodzaj, numer, nr ewidencyjny, daty wystawienia,
+  operacji i otrzymania, kontrahent, kwota ogółem, waluta, numer KSeF, opis) i `KsefInvoices`
+  (numer faktury, rodzaj, data wystawienia, wpływ do KSeF, NIP i nazwa sprzedawcy, identyfikator
+  i nazwa nabywcy, netto, VAT, brutto, waluta, „W dokumentach”, numer KSeF). Obie z prawem
+  `ViewDocuments`; widok kolumn, szerokości i kolejność zapisuje się jak w innych tabelach.
+- Okres listy: kontrakt `TablePeriod(DateKind, From, To)` z miesiącami `RRRRMM` (`TablePeriods`,
+  SharedContracts; zakres najwyżej 120 miesięcy). Data podziału: wystawienia, operacji (brak →
+  data wystawienia) albo otrzymania. Dokumenty bez wybranej daty są w każdym miesiącu, zawsze na
+  górze — także przy sortowaniu użytkownika (klucz wiodący przed sortowaniem w `TableSorting.Apply`).
+  Bez sortowania użytkownika lista idzie rosnąco po dacie podziału.
+- Faktury z KSeF: metadane nie mają daty operacji, więc ekran oferuje datę wystawienia albo wpływu
+  do KSeF; wpływ dzielimy według czasu polskiego (`KsefSync.Start`, Europe/Warsaw). Serwer przyjmuje
+  także „operacji” i traktuje ją jak datę wystawienia.
+- Serwer: `DocumentTableQuery` i `KsefTableQuery` (Core.Infrastructure) budują wiersze, klucze
+  sortowania/filtru kolumn i okres; endpointy `POST /documents/search` (rozszerzony o `Period`,
+  `Sort`, `Filters`; bez okresu i sortowania zachowuje dotychczasowy porządek), `POST
+  /documents/column-values`, `POST /ksef/invoices/search` i `POST /ksef/invoices/column-values`
+  — wszystkie z CSRF, porcja najwyżej 201 wierszy, złe kryteria → 400 (`document_search_invalid`,
+  `ksef_search_invalid`). Kontrahent dokumentu (nabywca sprzedaży, sprzedawca zakupu) — nazwa na
+  dzień wystawienia (ADR-050) — jest sortowalny i filtrowalny po stronie SQL. Stary
+  `GET /ksef/invoices?period=` zostaje dla zgodności; klient go nie używa.
+- Klient: nad tabelą pasek okresu `TablePeriodBar` („◀ grudzień 2026 ▶”, „zakres do” z drugim
+  miesiącem, „według:” z rodzajem daty). Rodzaj daty jest zapamiętany w lokalnych preferencjach
+  dla adresu API i loginu, osobno dla dokumentów i KSeF (`DocumentDateKind`, `KsefDateKind`);
+  domyślnie data wystawienia. Zmiana okresu, daty, sortowania lub filtru czyta listę od początku;
+  przewinięcie doczytuje kolejne 100 wierszy (zniknęły przyciski „Poprzednie/Następne”).
+  Dotychczasowe pola nad listą dokumentów (tekst, kierunek, rodzaj) działają dalej razem z
+  autofiltrem. Dokument otwiera podwójne kliknięcie, Enter albo „Otwórz”.
+- Skrzynka KSeF: wiersz tabeli ma pole zaznaczenia do „Sprawdź (podgląd)” / „Dodaj do dokumentów”;
+  „Zaznacz brakujące w dokumentach” obejmuje wczytane wiersze. „Oryginał XML” działa na wierszu
+  wskazanym w tabeli. Wybór „Koszty / Sprzedaż” czyta listę od razu.
+- Zmiana widoczności kolumny, na której jest filtr (menu nagłówka albo okno ustawień widoku),
+  czyta listę od nowa — filtr ukrytej kolumny czeka, aż kolumna wróci.
+
+Testy: SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane): `DocumentTableSqlTests`
+(miesiąc wg każdej daty, dokument bez daty na górze w każdym miesiącu i przy sortowaniu, zakres
+miesięcy, filtr kontrahenta i kwoty, sortowanie i lista wartości każdej kolumny, odrzucenie złego
+okresu/kolumny; skrzynka KSeF — wpływ wg czasu polskiego na przełomie miesiąca, kwoty, „W
+dokumentach”), `DocumentApiSqlTests` i `KsefApiSqlTests` (nowe endpointy przez HTTP: okres, lista
+wartości, 400); model: `DocumentDesktopTests` (porcje 100 + doczytanie, zakres i data operacji,
+sortowanie i filtr nagłówka, lista wartości bez filtra własnej kolumny, rodzaj daty zapamiętany
+po ponownym zalogowaniu), `KsefScreenTests` (bieżący miesiąc, poprzedni miesiąc, data wpływu,
+sprzedaż, sortowanie, filtr, XML wskazanego wiersza), `LoginStorageTests` (nowe pola preferencji
+i odrzucenie nieznanego rodzaju daty); natywne: `DocumentUiTests` (nagłówek z kolumnami katalogu,
+komórki, etykieta miesiąca, skrzynka KSeF z polami zaznaczenia; zrzuty `documents-list.png`,
+`ksef-list.png`) i pozostałe sześć klas natywnych. Pełny runner `DatabaseTools test`: 160/160,
+0 pominiętych. Zestaw jak w CI: 714 zaliczonych, 0 błędów, 173 pominięte (SQL, natywne okno, LocalDB).

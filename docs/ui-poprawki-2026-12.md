@@ -2,7 +2,7 @@
 
 Status: **SPISANE 2026-12-05, WDRAŻANE.** Punkty 1–3 wdrożone ([ADR-056](adr/ADR-056-tytul-menu-pulpit-i-wersja.md)).
 Punkt 4 wdrażany krokami według [ADR-057](adr/ADR-057-wspolne-tabele-i-edycja-w-komorkach.md)
-(krok 1 — wygląd, menu nagłówka, suwak; krok 2 — sortowanie i doczytywanie; krok 3 — autofiltr; krok 4 — edycja w komórkach kontrahentów — wdrożone).
+(krok 1 — wygląd, menu nagłówka, suwak; krok 2 — sortowanie i doczytywanie; krok 3 — autofiltr; krok 4 — edycja w komórkach kontrahentów; krok 5 — dokumenty i KSeF z podziałem na miesiące — wdrożone).
 Rozpoczęto: 2026-12-05.
 Zakres: klient Avalonia (`src/Desktop`). Punkty idą od góry okna.
 

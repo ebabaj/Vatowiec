@@ -38,11 +38,16 @@ public sealed partial class MainViewModel
     public TableColumn[] ContractorColumns => Visible(ContractorTable);
     public TableColumn[] CurrencyColumns => Visible(CurrencyTable);
     public TableColumn[] RateColumns => Visible(RateTable);
+    // ADR-057 krok 5: DOKUMENTY i Faktury z KSeF.
+    public TableViewResponse DocumentTable => View("Documents");
+    public TableViewResponse KsefTable => View("KsefInvoices");
+    public TableColumn[] DocumentColumns => Visible(DocumentTable);
+    public TableColumn[] KsefColumns => Visible(KsefTable);
     private static TableColumn[] Visible(TableViewResponse view) => TableLayouts.Visible(view);
     private async Task ReadTableViews()
     {
         if (api == null || profile == null) return;
-        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates })
+        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices })
         {
             if (selectedCompany?.Permissions.Contains(table.ReadPermission, StringComparer.Ordinal) != true) continue;
             try
@@ -92,7 +97,10 @@ public sealed partial class MainViewModel
         ColumnChoices = items; Changed(nameof(ColumnChoices));
     }
     public void CloseColumnSettings() { if (!busy) { columnSettingsTable = null; ColumnChoices = []; ChangedAll(); } }
-    public Task SaveColumns(bool installation = false, bool reset = false) => Run(async () =>
+    public async Task SaveColumns(bool installation = false, bool reset = false)
+    {
+        string? reloadTable = null;
+        await Run(async () =>
     {
         if (columnSettingsTable == null || api == null || profile == null || installation && !IsInstallationAdministrator) return;
         await RequireSavedTableLayouts();
@@ -105,9 +113,14 @@ public sealed partial class MainViewModel
                 ColumnWidths: reset ? null : ColumnChoices.ToDictionary(c => c.Column.Id, c => c.Width)), installation);
         tableViews[tableId] = response; confirmedTableViews[tableId] = response;
         SetColumnChoices();
-        if (tableId == "Contractors" && !view.VisibleColumns.ToHashSet(StringComparer.Ordinal).SetEquals(response.VisibleColumns)) await LoadPage(0);
+        var columnsChanged = !view.VisibleColumns.ToHashSet(StringComparer.Ordinal).SetEquals(response.VisibleColumns);
+        if (tableId == "Contractors" && columnsChanged) await LoadPage(0);
+        // Dokumenty i KSeF: filtr ukrytej (albo znów widocznej) kolumny zmienia wynik — wczytujemy po zapisie.
+        else if (columnsChanged && tableFilters.ContainsKey(tableId)) reloadTable = tableId;
         message = reset ? "Zresetowano wybrany zakres widoku." : "Zapisano widok tabeli.";
     });
+        if (reloadTable != null) { NotifyTableState(); await ReloadTable(reloadTable); }
+    }
     public WorkspaceOperation[] WorkspaceOperations => IsBrowsingWorkspace ? [
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),

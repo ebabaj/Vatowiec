@@ -327,11 +327,11 @@
       <desktop:UserAdministrationView IsVisible="{Binding IsUsersSettings}"/>
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
-      <desktop:DocumentsView IsVisible="{Binding IsDocumentsScreen}"/>
+      <desktop:DocumentsView Name="DocumentsScreen" IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
     <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
-    <desktop:KsefView IsVisible="{Binding IsKsefScreen}"/>
+    <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>

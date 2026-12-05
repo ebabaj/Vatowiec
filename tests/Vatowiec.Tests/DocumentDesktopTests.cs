@@ -1,4 +1,6 @@
+using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
 
@@ -14,7 +16,7 @@ public sealed class DocumentDesktopTests
         await model.OpenDocuments();
         var screen = Assert.IsType<DocumentsViewModel>(model.Documents);
         Assert.True(model.IsDocumentsScreen); Assert.False(model.IsBrowsingWorkspace);
-        Assert.Equal("Dane fikcyjne", Assert.Single(screen.Rows).Counterparty);
+        Assert.Equal("Dane fikcyjne", Assert.Single(screen.Rows).CounterpartyName);
 
         screen.New();
         var editor = Assert.IsType<DocumentEditor>(screen.Editor);
@@ -81,5 +83,46 @@ public sealed class DocumentDesktopTests
         var saved = Assert.Single(api.SavedDictionaryRows);
         Assert.Equal("12.5", saved.Values["Rate"]); Assert.Equal("true", saved.Values["IsActive"]);
         Assert.Equal("AAAAAAAAAAE=", saved.RowVersion);
+    }
+
+    // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — porcje przy przewijaniu, miesiąc i zapamiętana data podziału.
+    [Fact]
+    public async Task Documents_LoadInChunksByMonthAndRememberDateKind()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments"] };
+        api.DocumentList = [.. Enumerable.Range(1, 150).Select(i => api.DocumentList[0] with { Id = i, Number = $"FV {i}/2026" })];
+        var preferences = new MemoryLoginPreferencesStore();
+        using (var model = await TableViewTests.Open(api, preferences))
+        {
+            await model.OpenDocuments();
+            var screen = model.Documents!;
+            var request = api.DocumentSearches[^1];
+            Assert.Equal((0, 101, TablePeriods.Issue, TablePeriods.Of(DateOnly.FromDateTime(DateTime.Today))),
+                (request.Offset, request.Limit, request.Period!.DateKind, request.Period.From));
+            Assert.Equal(100, screen.Rows.Count); Assert.True(screen.HasMore);
+            Assert.Contains("kolejne po przewinięciu", screen.Status);
+            await screen.LoadMore();
+            Assert.Equal((100, 150, false), (api.DocumentSearches[^1].Offset, screen.Rows.Count, screen.HasMore));
+            Assert.Equal("FV 150/2026", screen.Rows[^1].Number);
+
+            // Zakres miesięcy i data operacji; zmiana czyta listę od początku.
+            screen.Period.IsRange = true;
+            await screen.Period.NextTo();
+            Assert.Equal(TablePeriods.Shift(request.Period.From, 1), api.DocumentSearches[^1].Period!.To);
+            screen.Period.Kind = screen.Period.Kinds.Single(x => x.Code == TablePeriods.Operation);
+            Assert.Equal((TablePeriods.Operation, 0), (api.DocumentSearches[^1].Period!.DateKind, api.DocumentSearches[^1].Offset));
+            Assert.Equal(100, screen.Rows.Count);
+
+            await model.ChangeSort("Documents", "Number", false);
+            Assert.Equal("Number", Assert.Single(api.DocumentSearches[^1].Sort!).Column);
+            await model.ApplyFilter("Documents", "KindSymbol", new TableFilter("KindSymbol", ["FS"]));
+            Assert.Equal("FS", Assert.Single((await model.ColumnValues("Documents", "KindSymbol", null)).Values).Value);
+            Assert.Equal("KindSymbol", Assert.Single(api.DocumentSearches[^1].Filters!).Column);
+            Assert.Null(api.DocumentValueRequests[^1].Table.Filters); // lista wartości bez filtra własnej kolumny
+        }
+        using var reopened = await TableViewTests.Open(api, preferences);
+        await reopened.OpenDocuments();
+        Assert.Equal(TablePeriods.Operation, reopened.Documents!.Period.Kind.Code);
+        Assert.Equal(TablePeriods.Operation, api.DocumentSearches[^1].Period!.DateKind);
     }
 }

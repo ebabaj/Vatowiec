@@ -98,6 +98,9 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   Krok 4: edycja w komórkach kartoteki kontrahentów — podwójne kliknięcie, zapis pola
   w tle, konflikt tylko na tym samym polu (okno porównania), ostrzeżenie z prawem
   AcceptWarnings zapisuje się od razu ze znacznikiem w komórce.
+  Krok 5: DOKUMENTY i Faktury z KSeF na wspólnej tabeli — miesiąc „◀ grudzień 2026 ▶”
+  (opcjonalnie zakres), podział według daty wystawienia, operacji albo otrzymania
+  (zapamiętany), dokumenty bez tej daty zawsze na górze; sortowanie, autofiltr i doczytywanie.
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

@@ -8,6 +8,8 @@ public static class TableDisplayNames
         "Contractors" => "Kontrahenci",
         "Currencies" => "Waluty",
         "CurrencyRates" => "Kursy walut",
+        "Documents" => "Dokumenty",
+        "KsefInvoices" => "Faktury z KSeF",
         null => "",
         _ => "Tabela"
     };

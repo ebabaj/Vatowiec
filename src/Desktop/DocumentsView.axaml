@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DocumentsView" x:DataType="vm:MainViewModel">
   <UserControl.Styles>
     <Style Selector="StackPanel.field"><Setter Property="Width" Value="190"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="Spacing" Value="2"/></Style>
@@ -13,8 +14,8 @@
   <Grid RowDefinitions="Auto,*" RowSpacing="10" DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
     <TextBlock Text="Dokumenty" FontSize="22" FontWeight="SemiBold"/>
 
-    <!-- Lista dokumentów -->
-    <Grid Grid.Row="1" IsVisible="{Binding IsBrowsing}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <!-- Lista dokumentów (ADR-057 krok 5: wspólna tabela, miesiąc według wybranej daty) -->
+    <Grid Grid.Row="1" IsVisible="{Binding IsBrowsing}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
       <WrapPanel>
         <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Numer, numer ewidencyjny, KSeF lub opis" Width="300" MaxLength="256" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentSearch"/>
         <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="150" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentDirection"/>
@@ -24,33 +25,24 @@
         <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}" AutomationProperties.AutomationId="OpenDocument"/>
         <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDocuments"/>
       </WrapPanel>
-      <HeaderedContentControl Grid.Row="1" Classes="tableSection" Header="Dokumenty">
-        <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="70,150,140,95,95,220,150,*" Margin="12,0,0,4">
-            <TextBlock Text="Rodzaj" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="Numer" FontWeight="SemiBold"/>
-            <TextBlock Grid.Column="2" Text="Nr ewidencyjny" FontWeight="SemiBold"/><TextBlock Grid.Column="3" Text="Wystawiono" FontWeight="SemiBold"/>
-            <TextBlock Grid.Column="4" Text="Otrzymano" FontWeight="SemiBold"/><TextBlock Grid.Column="5" Text="Kontrahent" FontWeight="SemiBold"/>
-            <TextBlock Grid.Column="6" Text="Kwota ogółem" FontWeight="SemiBold"/><TextBlock Grid.Column="7" Text="Opis" FontWeight="SemiBold"/>
-          </Grid>
-          <ListBox Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" AutomationProperties.AutomationId="DocumentRows">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:DocumentRow">
-                <Grid ColumnDefinitions="70,150,140,95,95,220,150,*">
-                  <TextBlock Text="{Binding Kind}"/><TextBlock Grid.Column="1" Text="{Binding Number}" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Grid.Column="2" Text="{Binding InternalNumber}" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="3" Text="{Binding IssueDate}"/>
-                  <TextBlock Grid.Column="4" Text="{Binding ReceivedDate}"/><TextBlock Grid.Column="5" Text="{Binding Counterparty}" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Grid.Column="6" Text="{Binding Total}"/><TextBlock Grid.Column="7" Text="{Binding Description}" TextTrimming="CharacterEllipsis"/>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </Grid>
-      </HeaderedContentControl>
-      <WrapPanel Grid.Row="2">
-        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-        <Button Content="Poprzednie" Click="PreviousClick" IsEnabled="{Binding HasPrevious}"/>
-        <Button Content="Następne" Click="NextClick" IsEnabled="{Binding HasNext}"/>
-      </WrapPanel>
+      <desktop:TablePeriodBar Grid.Row="1" DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document"/>
+      <desktop:ConfigurableTable Grid.Row="2" Name="DocumentTable" TableId="Documents"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="DocumentColumns" SettingsLabel="Konfiguracja kolumn dokumentów">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="DocumentRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="contracts:DocumentListItem">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <TextBlock Grid.Row="3" Text="{Binding Status}" VerticalAlignment="Center" AutomationProperties.AutomationId="DocumentStatus"/>
     </Grid>
 
     <!-- Formularz dokumentu -->

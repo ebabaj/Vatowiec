@@ -47,8 +47,37 @@ public static class TableCatalog
         new("Mid", "Średni", "Decimal", 5, true, Format: "0.0000########"),
         new("Bid", "Kupna", "Decimal", 6, true, Format: "0.0000########"),
         new("Ask", "Sprzedaży", "Decimal", 7, true, Format: "0.0000########")]);
+    // ADR-057 krok 5: dokumenty i skrzynka KSeF — wspólna tabela z podziałem na miesiące.
+    public static readonly TableDefinition Documents = new("Documents", "ViewDocuments", [
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 90), new("Number", "Numer", "Text", 1, true),
+        new("InternalNumber", "Nr ewidencyjny", "Text", 2, true),
+        new("IssueDate", "Data wystawienia", "Date", 3, true, Format: "dd.MM.yyyy", Width: 120),
+        new("SaleDate", "Data operacji", "Date", 4, Format: "dd.MM.yyyy", Width: 120),
+        new("ReceivedDate", "Data otrzymania", "Date", 5, true, Format: "dd.MM.yyyy", Width: 120),
+        new("CounterpartyName", "Kontrahent", "Text", 6, true, Width: 260),
+        new("TotalAmount", "Kwota ogółem", "Decimal", 7, true, Format: "N2", Width: 130),
+        new("CurrencyCode", "Waluta", "Text", 8, true, Width: 80),
+        new("KsefNumber", "Numer KSeF", "Text", 9),
+        new("Description", "Opis", "Text", 10, true, Width: 260)]);
+    public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
+        new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
+        new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),
+        new("AcquisitionAtUtc", "Wpływ do KSeF", "DateTime", 3, true, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("SellerNip", "NIP sprzedawcy", "Text", 4), new("SellerName", "Sprzedawca", "Text", 5, true, Width: 240),
+        new("BuyerId", "Identyfikator nabywcy", "Text", 6), new("BuyerName", "Nabywca", "Text", 7, true, Width: 240),
+        new("NetAmount", "Netto", "Decimal", 8, Format: "N2", Width: 120), new("VatAmount", "VAT", "Decimal", 9, Format: "N2", Width: 120),
+        new("GrossAmount", "Brutto", "Decimal", 10, true, Format: "N2", Width: 130), new("Currency", "Waluta", "Text", 11, true, Width: 80),
+        new("InDocuments", "W dokumentach", "Boolean", 12, true, Format: "YesNo", Width: 120),
+        new("KsefNumber", "Numer KSeF", "Text", 13, true, Width: 280)]);
     public static TableDefinition? Find(string id) => id switch
-    { "Contractors" => Contractors, "Currencies" => Currencies, "CurrencyRates" => CurrencyRates, _ => null };
+    {
+        "Contractors" => Contractors,
+        "Currencies" => Currencies,
+        "CurrencyRates" => CurrencyRates,
+        "Documents" => Documents,
+        "KsefInvoices" => KsefInvoices,
+        _ => null
+    };
 
     public static string[] EffectiveColumns(TableDefinition definition, IEnumerable<string> permissions, string[]? own, string[]? installation)
     {

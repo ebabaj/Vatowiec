@@ -14,27 +14,17 @@ public sealed partial class MainViewModel
     public TableSort[] ContractorSort => SortOf("Contractors");
     public TableSort[] CurrencySort => SortOf("Currencies");
     public TableSort[] RateSort => SortOf("CurrencyRates");
+    public TableSort[] DocumentSort => SortOf("Documents");
+    public TableSort[] KsefSort => SortOf("KsefInvoices");
     public TableSort[] SortOf(string tableId) => tableSorts.TryGetValue(tableId, out var sort) ? sort : [];
 
     public Task ChangeSort(string tableId, string columnId, bool add)
     {
         if (busy || profile == null) return Task.CompletedTask;
-        var columns = tableId switch
-        {
-            "Contractors" => ContractorColumns,
-            "Currencies" => CurrencyColumns,
-            "CurrencyRates" => RateColumns,
-            _ => []
-        };
-        if (!columns.Any(c => c.Id == columnId)) return Task.CompletedTask;
+        if (!ColumnsOf(tableId).Any(c => c.Id == columnId)) return Task.CompletedTask;
         tableSorts[tableId] = TableSorts.Toggle(SortOf(tableId), columnId, add);
-        Changed(nameof(ContractorSort)); Changed(nameof(CurrencySort)); Changed(nameof(RateSort));
-        return tableId switch
-        {
-            "Contractors" => LoadContractors(),
-            "CurrencyRates" => LoadRates(),
-            _ => SortCurrencies()
-        };
+        NotifyTableState();
+        return ReloadTable(tableId);
     }
 
     private Task SortCurrencies()
@@ -46,7 +36,7 @@ public sealed partial class MainViewModel
     private void ResetTableSorts()
     {
         tableSorts.Clear();
-        Changed(nameof(ContractorSort)); Changed(nameof(CurrencySort)); Changed(nameof(RateSort));
+        NotifyTableState();
     }
 
     // Sortowanie listy w pamięci (pełny słownik walut): puste na końcu, tekst według polskich reguł.

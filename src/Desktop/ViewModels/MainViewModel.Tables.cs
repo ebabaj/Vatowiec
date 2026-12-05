@@ -40,16 +40,35 @@ public sealed partial class MainViewModel
         tableViews[tableId] = view with { VisibleColumns = order.Where(shown.Contains).ToArray() };
         layoutRevisions[tableId] = layoutRevisions.GetValueOrDefault(tableId) + 1;
         NotifyTableLayout(tableId);
-        return QueueTableLayoutSave(tableId, reloadContractors: tableId == "Contractors" && SearchText.Trim().Length > 0);
+        // Filtr ukrytej kolumny czeka — po zmianie jej widoczności wyniki liczymy od nowa.
+        var filtered = tableFilters.GetValueOrDefault(tableId)?.Any(f => f.Column == columnId) == true;
+        if (filtered) NotifyTableState();
+        return QueueTableLayoutSave(tableId, reloadContractors: tableId == "Contractors" && SearchText.Trim().Length > 0, reload: filtered);
     }
 
-    private async Task QueueTableLayoutSave(string tableId, bool reloadContractors = false)
+    private async Task QueueTableLayoutSave(string tableId, bool reloadContractors = false, bool reload = false)
     {
         pendingTableLayouts[tableId] = (layoutRevisions.GetValueOrDefault(tableId), View(tableId));
         if (message is "Zapisano widok tabeli." or "Zresetowano wybrany zakres widoku.") { message = ""; Changed(nameof(Message)); }
         Changed(nameof(HasUnsavedChanges));
         await SavePendingTableLayouts();
         // Wyszukiwanie obejmuje widoczne kolumny — po zmianie zestawu wyniki liczymy od nowa.
-        if (reloadContractors && CanBrowse) await LoadPage(0);
+        if (reload) await ReloadTable(tableId);
+        else if (reloadContractors && CanBrowse) await LoadPage(0);
+    }
+}
+
+// ADR-057 krok 5: data podziału list DOKUMENTY i Faktury z KSeF — zapamiętana dla API/loginu.
+public sealed partial class MainViewModel
+{
+    private string? DateKindPreference(string tableId) => signedInLoginTarget is { } target && loginPreferences.Find(target) is { } saved
+        ? tableId == "Documents" ? saved.DocumentDateKind : saved.KsefDateKind : null;
+
+    private void SaveDateKind(string tableId, string kind)
+    {
+        if (signedInLoginTarget is not { } target || session == null || !TablePeriods.DateKinds.Contains(kind, StringComparer.Ordinal)) return;
+        var current = ProfileFor(target);
+        try { SaveLoginProfile(tableId == "Documents" ? current with { DocumentDateKind = kind } : current with { KsefDateKind = kind }); }
+        catch (LocalLoginStorageException) { /* Wybór działa do końca sesji okna. */ }
     }
 }

@@ -268,7 +268,18 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         [new(1, "Seller", "Sprzedawca", true), new(2, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)],
         [new(1, "DESC", "Dodatkowy opis", true)], [new(4, "LINE", "Kurs dla pozycji", true)], [new(1, "23", 23m, "23%", true)],
         [new(1, "KR", "Transakcja krajowa", true)], [], [], [], [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
-    public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Task.FromResult(DocumentList);
+    public List<DocumentSearchRequest> DocumentSearches = [];
+    public List<DocumentColumnValuesRequest> DocumentValueRequests = [];
+    public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value)
+    {
+        DocumentSearches.Add(value);
+        return Task.FromResult(DocumentList.Skip(value.Offset).Take(value.Limit).ToArray());
+    }
+    public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value)
+    {
+        DocumentValueRequests.Add(value);
+        return Task.FromResult(new TableColumnValuesResponse(value.Column, [new("FS", DocumentList.Length)], false));
+    }
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(new DocumentResponse(documentId, companyId,
         new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026"), Lines: [new(1, Name: "Usługa", NetAmount: 100m)]), "FV1/2026",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE="));
@@ -319,9 +330,13 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         ksefDownload = new(4, "Manual", "Requested", DateTimeOffset.UtcNow, null, null, null, null, null, null, "tester");
         return Task.FromResult(ksefDownload);
     }
-    public Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role)
+    public List<KsefInvoiceSearchRequest> KsefSearches = [];
+    public Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) =>
+        Task.FromResult(new TableColumnValuesResponse(value.Column, [new("PLN", 2)], false));
+    public Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value)
     {
-        KsefRole = role;
+        KsefSearches.Add(value);
+        var role = KsefRole = value.Role;
         return Task.FromResult<KsefInvoiceItem[]>(
         [
             new(11, "5555555555-20990105-0123456789AB-01", role, "FZ 8/2099", "Vat", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "5260001246", "Firma", 100m, 23m, 123m, "PLN", 7),

@@ -8,9 +8,16 @@ namespace Vatowiec.Core.Infrastructure.Persistence;
 // na końcu klucz jednoznaczny, żeby doczytywanie kolejnych wierszy było stabilne.
 public static class TableSorting
 {
-    public static IOrderedQueryable<T> Apply<T>(IQueryable<T> rows, TableSort[] sort, Func<string, LambdaExpression> key, LambdaExpression unique)
+    // leading — klucze przed sortowaniem użytkownika (np. dokumenty bez wybranej daty zawsze na górze).
+    public static IOrderedQueryable<T> Apply<T>(IQueryable<T> rows, TableSort[] sort, Func<string, LambdaExpression> key, LambdaExpression unique,
+        params LambdaExpression[] leading)
     {
         var first = true;
+        foreach (var lead in leading)
+        {
+            rows = Order(rows, lead, false, first);
+            first = false;
+        }
         foreach (var item in sort)
         {
             var lambda = key(item.Column);

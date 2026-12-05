@@ -99,6 +99,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-049: dokumenty, słowniki dokumentów i kartoteka towarów.
     Task<DocumentLookups> DocumentLookups(Guid companyId) => throw new NotSupportedException();
     Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
+    Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) => throw new NotSupportedException();
     Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
@@ -121,7 +122,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefSettingsResponse> DeleteKsefToken(Guid companyId, DeleteKsefTokenRequest value) => throw new NotSupportedException();
     Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => throw new NotSupportedException();
     Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => throw new NotSupportedException();
-    Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role) => throw new NotSupportedException();
+    Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
+    Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => throw new NotSupportedException();
     Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => throw new NotSupportedException();
     Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
@@ -300,6 +302,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     // ADR-048: Ustawienia instalacji → Kursy NBP.
     public Task<DocumentLookups> DocumentLookups(Guid companyId) => Get<DocumentLookups>($"api/v1/companies/{companyId}/document-lookups");
     public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentListItem[]>($"api/v1/companies/{companyId}/documents/search", value);
+    public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/documents/column-values", value);
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) =>
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
@@ -344,8 +347,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     }
     public Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => Get<KsefDownloadItem[]>($"api/v1/companies/{companyId}/ksef/downloads");
     public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => Write<KsefDownloadItem>($"api/v1/companies/{companyId}/ksef/downloads", new { }, false);
-    public Task<KsefInvoiceItem[]> KsefInvoices(Guid companyId, int period, string role) =>
-        Get<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices?period={period}&role={Uri.EscapeDataString(role)}");
+    public Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => Post<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices/search", value);
+    public Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/ksef/invoices/column-values", value);
     public async Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");

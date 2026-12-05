@@ -1,12 +1,15 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
+// Wiersz skrzynki KSeF: faktura (komórki wspólnej tabeli) i zaznaczenie do „Dodaj do dokumentów”.
 public sealed class KsefInvoiceRow(KsefInvoiceItem item) : EditorRow
 {
     private bool selected;
@@ -14,43 +17,44 @@ public sealed class KsefInvoiceRow(KsefInvoiceItem item) : EditorRow
     public KsefInvoiceItem Item { get; } = item;
     public bool Selected { get => selected; set => Set(ref selected, value); }
     public bool InDocuments => Item.DocumentId is not null;
-    public string Text
-    {
-        get
-        {
-            var pl = CultureInfo.GetCultureInfo("pl-PL");
-            var party = Item.Role == "Seller" ? $"{Item.BuyerName} ({Item.BuyerId})" : $"{Item.SellerName} (NIP {Item.SellerNip})";
-            var date = Item.Role == "Seller" ? Item.IssueDate?.ToString("yyyy-MM-dd", pl) : Item.AcquisitionAtUtc?.ToLocalTime().ToString("yyyy-MM-dd", pl);
-            return $"{Item.InvoiceNumber} · {party} · {date} · {Item.GrossAmount?.ToString("#,##0.00", pl)} {Item.Currency} · {Item.InvoiceType} · KSeF {Item.KsefNumber}";
-        }
-    }
+    public string Name => Item.InvoiceNumber ?? Item.KsefNumber;
     public string State => action is { } a ? KsefText.Action(a) : InDocuments ? "w dokumentach" : "brak w dokumentach";
     public void Planned(string? value) { action = value; Notify(nameof(State)); }
 }
 
 // ADR-055: DOKUMENTY → Faktury z KSeF. Skrzynkę wypełnia usługa Operations (co ustawioną liczbę minut albo
-// „Pobierz teraz”); tu przegląd miesiąca, podgląd oryginału i świadome „Dodaj do dokumentów”.
-public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report)
+// „Pobierz teraz”); tu przegląd, podgląd oryginału i świadome „Dodaj do dokumentów”. ADR-057 krok 5: wspólna
+// tabela — miesiąc według daty wystawienia albo wpływu do KSeF, sortowanie i autofiltr, porcje przy przewijaniu.
+public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
+    string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null)
     : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-    public static readonly TextChoice[] Roles = [new("Buyer", "Koszty (data otrzymania)"), new("Seller", "Sprzedaż (data wystawienia)")];
-    private string month = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public static readonly TextChoice[] Roles = [new("Buyer", "Koszty"), new("Seller", "Sprzedaż")];
+    // Metadane KSeF nie mają daty operacji — dzielimy według daty wystawienia albo wpływu do KSeF.
+    public static readonly string[] DateKinds = [TablePeriods.Issue, TablePeriods.Received];
+    public const int Chunk = MainViewModel.TableChunk;
     private TextChoice role = Roles[0];
-    private KsefInvoiceRow[] rows = [];
+    private KsefInvoiceRow? current;
     private KsefDownloadItem? download;
     private KsefDocumentsPreview? preview;
+    private TablePeriodState? period;
     private string xml = "";
-    private bool closed, polling;
+    private string? loadedKey;
+    private bool closed, polling, hasMore;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanImport { get; } = canImport;
-    public string Month { get => month; set { month = value; Changed(); } }
-    public TextChoice Role { get => role; set { role = value ?? Roles[0]; Changed(); } }
-    public KsefInvoiceRow[] Rows => rows;
+    public TablePeriodState Period => period ??= new TablePeriodState(DateKinds, dateKind, Show, k => dateKindChosen?.Invoke(k));
+    public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; role = value; Changed(); _ = Show(); } }
+    public ObservableCollection<KsefInvoiceRow> Rows { get; } = [];
+    // Wiersz wskazany w tabeli — dla „Oryginał XML”.
+    public KsefInvoiceRow? Current { get => current; set { current = value; Changed(); Changed(nameof(CanShowXml)); } }
+    public bool CanShowXml => current != null;
+    public bool HasMore => hasMore;
     public bool IsDownloading => download?.Status is "Requested" or "Running";
     public bool CanDownload => CanImport && !IsDownloading;
-    public bool CanAdd => CanImport && rows.Any(x => x.Selected);
+    public bool CanAdd => CanImport && Rows.Any(x => x.Selected);
     public string DownloadStatus => download is not { } d ? "Brak pobrań z KSeF." : d.Status switch
     {
         "Requested" => "Zlecono pobranie — usługa Operations zacznie w ciągu kilku sekund…",
@@ -58,8 +62,10 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         "Failed" => $"Ostatnie pobranie {When(d.FinishedAtUtc)} nieudane: {d.ErrorText}",
         _ => $"Ostatnie pobranie {When(d.FinishedAtUtc)}: nowych faktur sprzedaży {d.SalesCount ?? 0}, kosztów {d.CostsCount ?? 0}."
     };
-    public string ListStatus => rows.Length == 0 ? "Brak faktur w skrzynce dla wybranego miesiąca."
-        : $"Faktur: {rows.Length} · w dokumentach: {rows.Count(x => x.InDocuments)} · brak w dokumentach: {rows.Count(x => !x.InDocuments)}";
+    public string ListStatus => Rows.Count == 0 ? $"Brak faktur w skrzynce ({Period.Label})."
+        : (hasMore ? $"Wczytano {Rows.Count} faktur — kolejne po przewinięciu" : $"Faktur: {Rows.Count}") +
+          $" · w dokumentach: {Rows.Count(x => x.InDocuments)} · brak w dokumentach: {Rows.Count(x => !x.InDocuments)}" +
+          (Rows.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
     public bool HasPreview => preview != null;
     public string PreviewText => preview is not { } p ? "" : string.Join(Environment.NewLine, new[]
     {
@@ -70,26 +76,47 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public string Xml => xml;
     public bool HasXml => xml.Length > 0;
 
-    private int? ParsedPeriod() => DateTime.TryParseExact(month.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Year * 100 + d.Month : null;
-
     public Task Load() => run(async () =>
     {
         await ReadDownload();
-        await ReadInvoices();
+        await ReadInvoices(0);
         ChangedAll();
         if (IsDownloading && !polling) _ = Poll();
     });
 
-    public Task Show() => run(async () => { await ReadInvoices(); ChangedAll(); });
+    public Task Show() => run(async () => { await ReadInvoices(0); ChangedAll(); });
+    public Task LoadMore() => hasMore ? run(async () => { await ReadInvoices(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
 
     private async Task ReadDownload() => download = (await api.KsefDownloads(companyId)).FirstOrDefault();
 
-    private async Task ReadInvoices()
+    public KsefInvoiceSearchRequest Request(TableFilter[]? others = null, bool forValues = false)
     {
-        if (ParsedPeriod() is not { } period) throw new ArgumentException("Podaj miesiąc w postaci RRRR-MM, np. 2026-11.");
-        rows = [.. (await api.KsefInvoices(companyId, period, role.Code!)).Select(x => new KsefInvoiceRow(x))];
-        foreach (var row in rows) row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(KsefInvoiceRow.Selected)) { preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); } };
-        preview = null; xml = "";
+        var columnFilters = forValues ? others : filters?.Invoke();
+        var order = sort?.Invoke();
+        return new(role.Code!, Period.Value, Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null);
+    }
+
+    public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
+        api.KsefColumnValues(companyId, new(Request(others, true), column, search));
+
+    private async Task ReadInvoices(int start)
+    {
+        var request = Request();
+        var key = JsonSerializer.Serialize(request);
+        if (key != loadedKey || start != Rows.Count) start = 0;
+        var found = await api.SearchKsefInvoices(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        if (start == 0) { Rows.Clear(); current = null; preview = null; xml = ""; }
+        foreach (var item in found.Take(Chunk))
+        {
+            var row = new KsefInvoiceRow(item);
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(KsefInvoiceRow.Selected)) return;
+                preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); Changed(nameof(ListStatus));
+            };
+            Rows.Add(row);
+        }
+        hasMore = found.Length > Chunk; loadedKey = key;
     }
 
     public Task RequestDownload() => !CanDownload ? Task.CompletedTask : run(async () =>
@@ -111,7 +138,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
                 await Task.Delay(PollInterval);
                 if (closed) break;
                 await ReadDownload();
-                if (!IsDownloading) await ReadInvoices();
+                if (!IsDownloading) await ReadInvoices(0);
                 ChangedAll();
             }
         }
@@ -121,18 +148,19 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         finally { polling = false; }
     }
 
+    // Zaznacza wczytane wiersze, których nie ma w dokumentach (kolejne porcje — po przewinięciu).
     public void SelectMissing()
     {
-        foreach (var row in rows) row.Selected = !row.InDocuments;
+        foreach (var row in Rows) row.Selected = !row.InDocuments;
         ChangedAll();
     }
 
-    private KsefDocumentsRequest Selected() => new([.. rows.Where(x => x.Selected).Select(x => x.Item.Id)]);
+    private KsefDocumentsRequest Selected() => new([.. Rows.Where(x => x.Selected).Select(x => x.Item.Id)]);
 
     public Task Preview() => !CanAdd ? Task.CompletedTask : run(async () =>
     {
         preview = await api.PreviewKsefDocuments(companyId, Selected());
-        foreach (var row in rows) row.Planned(preview.Rows.FirstOrDefault(x => x.InvoiceId == row.Item.Id)?.Action);
+        foreach (var row in Rows) row.Planned(preview.Rows.FirstOrDefault(x => x.InvoiceId == row.Item.Id)?.Action);
         ChangedAll();
     });
 
@@ -143,13 +171,13 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         report($"Dodano do dokumentów: nowe {result.Created}, zastąpione {result.Replaced}" +
             (result.Rows.Count(x => x.Action == "Edited") is > 0 and var edited ? $", poprawione ręcznie (bez zmian) {edited}" : "") +
             (problems.Count > 0 ? ". Pominięte: " + string.Join("; ", problems) : "."));
-        await ReadInvoices();
+        await ReadInvoices(0);
         ChangedAll();
     });
 
-    public Task ShowXml(KsefInvoiceRow row) => run(async () =>
+    public Task ShowXml(KsefInvoiceRow? row = null) => (row ?? current) is not { } target ? Task.CompletedTask : run(async () =>
     {
-        xml = Encoding.UTF8.GetString(await api.KsefInvoiceXml(companyId, row.Item.Id));
+        xml = Encoding.UTF8.GetString(await api.KsefInvoiceXml(companyId, target.Item.Id));
         ChangedAll();
     });
 

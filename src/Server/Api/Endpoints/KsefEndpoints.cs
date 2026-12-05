@@ -32,6 +32,8 @@ public static class KsefEndpoints
         root.MapGet("/ksef/downloads", Downloads);
         root.MapPost("/ksef/downloads", RequestDownload);
         root.MapGet("/ksef/invoices", Invoices);
+        root.MapPost("/ksef/invoices/search", SearchInvoices);
+        root.MapPost("/ksef/invoices/column-values", InvoiceColumnValues);
         root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
         root.MapPost("/ksef/documents/preview", PreviewDocuments);
         root.MapPost("/ksef/documents", AddDocuments);
@@ -198,6 +200,34 @@ public static class KsefEndpoints
             .Select(x => new KsefInvoiceItem(x.Id, x.KsefNumber, x.Role, x.InvoiceNumber, x.InvoiceType, x.IssueDate, x.AcquisitionAtUtc, x.SellerNip,
                 x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)).ToListAsync(http.RequestAborted);
         return Results.Json(rows.ToArray(), Json);
+    }
+
+    // ADR-057 krok 5: skrzynka na wspólnej tabeli — miesiąc wg wybranej daty (bez daty — na górze),
+    // sortowanie i autofiltr po stronie serwera, porcje do doczytywania.
+    private static async Task<IResult> SearchInvoices(Guid companyId, KsefInvoiceSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (KsefTableQuery.Search(access.Context, value, null) is not { } table)
+            return Error(400, "ksef_search_invalid", "Nieprawidłowy okres, rola, sortowanie, filtr lub porcja listy faktur.");
+        var rows = await TableSorting.Apply(table.Rows, value.Sort ?? [], KsefTableQuery.SortKey, KsefTableQuery.UniqueKey, table.Leading)
+            .Skip(value.Offset).Take(value.Limit)
+            .Select(x => new KsefInvoiceItem(x.Id, x.KsefNumber, x.Role, x.InvoiceNumber, x.InvoiceType, x.IssueDate, x.AcquisitionAtUtc, x.SellerNip,
+                x.SellerName, x.BuyerId, x.BuyerName, x.NetAmount, x.VatAmount, x.GrossAmount, x.Currency, x.DocumentId)).ToListAsync(http.RequestAborted);
+        return Results.Json(rows.ToArray(), Json);
+    }
+
+    private static async Task<IResult> InvoiceColumnValues(Guid companyId, KsefColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        var column = TableCatalog.KsefInvoices.Columns.FirstOrDefault(c => c.Id == value.Column);
+        if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
+            KsefTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column) is not { } table)
+            return Error(400, "ksef_search_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
+        return Results.Json(await TableFiltering.Values(table.Rows, value.Column, KsefTableQuery.SortKey(value.Column), value.Search, http.RequestAborted), Json);
     }
 
     private static async Task<IResult> Xml(Guid companyId, int invoiceId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)

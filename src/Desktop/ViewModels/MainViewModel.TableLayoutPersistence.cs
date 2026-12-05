@@ -23,7 +23,15 @@ public sealed partial class MainViewModel
 
     private void NotifyTableLayout(string tableId)
     {
-        Changed(tableId switch { "Contractors" => nameof(ContractorColumns), "Currencies" => nameof(CurrencyColumns), _ => nameof(RateColumns) });
+        Changed(tableId switch
+        {
+            "Contractors" => nameof(ContractorColumns),
+            "Currencies" => nameof(CurrencyColumns),
+            "Documents" => nameof(DocumentColumns),
+            "KsefInvoices" => nameof(KsefColumns),
+            _ => nameof(RateColumns)
+        });
+        Changed(tableId switch { "Contractors" => nameof(ContractorTable), "Currencies" => nameof(CurrencyTable), "Documents" => nameof(DocumentTable), "KsefInvoices" => nameof(KsefTable), _ => nameof(RateTable) });
         Changed(nameof(TableLayoutComparison));
     }
     public void PreviewColumnWidth(string tableId, string columnId, double width)

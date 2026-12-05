@@ -28,7 +28,8 @@ public sealed class LoginTarget
 }
 
 public sealed record LoginProfilePreferences(string ApiAddress, string UserName, bool RememberCredentials = false,
-    bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null)
+    bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null,
+    string? DocumentDateKind = null, string? KsefDateKind = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
 }
@@ -92,13 +93,16 @@ public sealed class FileLoginPreferencesStore(string? filePath = null) : ILoginP
         return Path.IsPathFullyQualified(directory) ? Path.Combine(directory, "Vatowiec", "Desktop", "login-preferences.json") : "";
     }
     private static bool Expected(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException or JsonException or ArgumentException or NotSupportedException;
+    // ADR-057 krok 5: data podziału list dokumentów i KSeF na miesiące — tylko znane rodzaje.
+    private static bool ValidDateKind(string? kind) => kind is null || Vatowiec.SharedContracts.TablePeriods.DateKinds.Contains(kind, StringComparer.Ordinal);
     private static void Validate(LoginPreferences value)
     {
         if (value.Version != 1 || value.Profiles?.Length > 1000 || value.Profiles?.Any(x => x == null) == true) throw new JsonException();
         var keys = (value.Profiles ?? []).Select(x => x.Target.Key).ToArray();
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length ||
             (value.Profiles ?? []).Any(x => x.AutomaticLogin && !x.RememberCredentials) ||
-            (value.Profiles ?? []).Any(x => x.TableZoom is { } zoom && !TableZoomLevels.Valid(zoom))) throw new JsonException();
+            (value.Profiles ?? []).Any(x => x.TableZoom is { } zoom && !TableZoomLevels.Valid(zoom)) ||
+            (value.Profiles ?? []).Any(x => !ValidDateKind(x.DocumentDateKind) || !ValidDateKind(x.KsefDateKind))) throw new JsonException();
     }
     public LoginPreferences Load()
     {

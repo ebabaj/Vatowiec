@@ -13,6 +13,8 @@ public sealed partial class MainViewModel
     public TableFilter[] ContractorFilters => FiltersOf("Contractors");
     public TableFilter[] CurrencyFilters => FiltersOf("Currencies");
     public TableFilter[] RateFilters => FiltersOf("CurrencyRates");
+    public TableFilter[] DocumentFilters => FiltersOf("Documents");
+    public TableFilter[] KsefFilters => FiltersOf("KsefInvoices");
 
     public TableFilter[] FiltersOf(string tableId)
     {
@@ -26,8 +28,28 @@ public sealed partial class MainViewModel
         "Contractors" => ContractorColumns,
         "Currencies" => CurrencyColumns,
         "CurrencyRates" => RateColumns,
+        "Documents" => DocumentColumns,
+        "KsefInvoices" => KsefColumns,
         _ => []
     };
+
+    // Ponowne wczytanie tabeli po zmianie sortowania, filtrów lub widocznych kolumn z filtrem.
+    private Task ReloadTable(string tableId) => tableId switch
+    {
+        "Contractors" => LoadContractors(),
+        "CurrencyRates" => LoadRates(),
+        "Currencies" => SortCurrencies(),
+        "Documents" => documents?.Search() ?? Task.CompletedTask,
+        "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
+        _ => Task.CompletedTask
+    };
+
+    private void NotifyTableState()
+    {
+        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort),
+            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters) })
+            Changed(name);
+    }
 
     public Task ApplyFilter(string tableId, string columnId, TableFilter? filter)
     {
@@ -47,19 +69,14 @@ public sealed partial class MainViewModel
 
     private Task ReloadFiltered(string tableId)
     {
-        Changed(nameof(ContractorFilters)); Changed(nameof(CurrencyFilters)); Changed(nameof(RateFilters));
-        return tableId switch
-        {
-            "Contractors" => LoadContractors(),
-            "CurrencyRates" => LoadRates(),
-            _ => SortCurrencies()
-        };
+        NotifyTableState();
+        return ReloadTable(tableId);
     }
 
     private void ResetTableFilters()
     {
         tableFilters.Clear();
-        Changed(nameof(ContractorFilters)); Changed(nameof(CurrencyFilters)); Changed(nameof(RateFilters));
+        NotifyTableState();
     }
 
     private string FilterKey(string tableId) => JsonSerializer.Serialize(FiltersOf(tableId));
@@ -76,7 +93,10 @@ public sealed partial class MainViewModel
                 VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others), columnId, search)),
             "CurrencyRates" => await api.RateColumnValues(companyId, columnId, search, RateCurrencyFilter?.Code,
                 RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
-            _ => LocalCurrencyValues(columnId, others, search)
+            "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
+            "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
+            "Currencies" => LocalCurrencyValues(columnId, others, search),
+            _ => throw new ApiException(409, "Tabela nie jest otwarta.")
         };
         if (profile?.CompanyId != companyId || result.Column != columnId) throw new ApiException(502, "Odpowiedź dotyczy innej firmy lub kolumny.");
         return result;

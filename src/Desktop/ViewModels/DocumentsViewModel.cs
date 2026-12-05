@@ -1,40 +1,31 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-public sealed record DocumentRow(DocumentListItem Item)
-{
-    public string Kind => Item.KindSymbol;
-    public string Number => Item.Number ?? "";
-    public string InternalNumber => Item.InternalNumber ?? "";
-    public string IssueDate => DocumentText.Date(Item.IssueDate, "");
-    public string ReceivedDate => DocumentText.Date(Item.ReceivedDate, "");
-    public string Counterparty => Item.CounterpartyName ?? "";
-    public string Total => Item.TotalAmount is { } t ? DocumentText.Amount(t) + " " + (Item.CurrencyCode ?? "") : "";
-    public string Description => Item.Description ?? "";
-    public string Ksef => Item.KsefNumber ?? "";
-}
-
-// ADR-049: ekran DOKUMENTY — lista z filtrem i formularz całego dokumentu. Operacje
-// wykonuje MainViewModel.Run (zajętość, błędy, komunikat); ten model trzyma stan ekranu.
+// ADR-049: ekran DOKUMENTY — lista i formularz całego dokumentu. Operacje wykonuje MainViewModel.Run
+// (zajętość, błędy, komunikat); ten model trzyma stan ekranu. ADR-057 krok 5: lista na wspólnej tabeli —
+// miesiąc według wybranej daty, sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
-    Func<Func<Task>, Task> run, Action<string> report) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, string? dateKind = null, Action<string>? dateKindChosen = null,
+    Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
 {
-    public const int PageSize = 50;
+    public const int Chunk = MainViewModel.TableChunk;
     private DocumentChoices? choices;
-    private DocumentRow[] rows = [];
-    private DocumentRow? selected;
+    private DocumentListItem? selected;
     private DocumentEditor? editor;
     private string searchText = "", contractorSearch = "";
     private TextChoice direction = Directions[0];
     private static readonly Choice AllKinds = new(null, "Wszystkie rodzaje");
     private Choice kindFilter = AllKinds;
     private bool confirmDelete;
-    private int offset;
-    private bool hasNext;
+    private bool hasMore;
+    private string? loadedKey;
+    private TablePeriodState? period;
 
     public static readonly TextChoice[] Directions = [new(null, "Wszystkie"), new("Sale", "Sprzedaż"), new("Purchase", "Zakup"), new("Internal", "Wewnętrzne")];
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -42,8 +33,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool CanSearchContractors { get; } = canSearchContractors;
     public DocumentChoices? Choices => choices;
     public Choice[] KindFilters => choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
-    public DocumentRow[] Rows => rows;
-    public DocumentRow? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); } }
+    public TablePeriodState Period => period ??= new TablePeriodState(TablePeriods.DateKinds, dateKind, Search, k => dateKindChosen?.Invoke(k));
+    public ObservableCollection<DocumentListItem> Rows { get; } = [];
+    public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); } }
     public DocumentEditor? Editor => editor;
     public bool IsEditing => editor != null;
     public bool IsBrowsing => editor == null;
@@ -55,29 +47,44 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public TextChoice Direction { get => direction; set { direction = value ?? Directions[0]; Changed(); } }
     public Choice KindFilter { get => kindFilter; set { kindFilter = value ?? AllKinds; Changed(); } }
     public string ContractorSearch { get => contractorSearch; set { contractorSearch = value; Changed(); } }
-    public bool HasNext => hasNext;
-    public bool HasPrevious => offset > 0;
-    public string Status => rows.Length == 0 ? "Brak dokumentów spełniających filtry." : $"Dokumenty {offset + 1}–{offset + rows.Length}";
+    public bool HasMore => hasMore;
+    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." :
+        hasMore ? $"Wczytano {Rows.Count} dokumentów ({Period.Label}) — kolejne po przewinięciu" : $"Dokumentów: {Rows.Count} ({Period.Label})";
     public bool IsDirty => editor?.IsDirty == true;
 
     public Task Load() => run(async () =>
     {
         choices = new DocumentChoices(await api.DocumentLookups(companyId));
         await LoadContractors(null);
-        await ReadPage(0);
+        await ReadRows(0);
         ChangedAll();
     });
 
-    public Task Search() => run(() => ReadPage(0));
-    public Task Next() => hasNext ? run(() => ReadPage(offset + PageSize)) : Task.CompletedTask;
-    public Task Previous() => offset > 0 ? run(() => ReadPage(Math.Max(0, offset - PageSize))) : Task.CompletedTask;
+    public Task Search() => run(() => ReadRows(0));
+    public Task LoadMore() => hasMore ? run(() => ReadRows(Rows.Count)) : Task.CompletedTask;
 
-    private async Task ReadPage(int start)
+    // Kryteria listy (bez porcji) — także dla listy wartości autofiltru.
+    public DocumentSearchRequest Request(TableFilter[]? others = null, bool forValues = false)
     {
-        var found = await api.SearchDocuments(companyId, new DocumentSearchRequest(DocumentText.Text(searchText), kindFilter.Id, direction.Code,
-            Offset: start, Limit: PageSize + 1));
-        rows = found.Take(PageSize).Select(x => new DocumentRow(x)).ToArray();
-        hasNext = found.Length > PageSize; offset = start; selected = null;
+        var columnFilters = forValues ? others : filters?.Invoke();
+        var order = sort?.Invoke();
+        return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: Period.Value,
+            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null);
+    }
+
+    public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
+        api.DocumentColumnValues(companyId, new(Request(others, true), column, search));
+
+    private async Task ReadRows(int start)
+    {
+        var request = Request();
+        var key = JsonSerializer.Serialize(request);
+        // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
+        if (key != loadedKey || start != Rows.Count) start = 0;
+        var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        if (start == 0) { Rows.Clear(); selected = null; }
+        foreach (var row in found.Take(Chunk)) Rows.Add(row);
+        hasMore = found.Length > Chunk; loadedKey = key;
         ChangedAll();
     }
 
@@ -120,7 +127,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
     }
 
-    public Task Open() => selected is { } row ? OpenId(row.Item.Id) : Task.CompletedTask;
+    public Task Open() => selected is { } row ? OpenId(row.Id) : Task.CompletedTask;
 
     public Task OpenId(int id) => run(async () =>
     {
@@ -150,7 +157,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             : await api.SaveDocument(companyId, editor.Response!.Id, new DocumentWriteRequest(data, editor.Response.RowVersion));
         editor = new DocumentEditor(choices!, saved);
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
-        await ReadPage(offset);
+        await ReadRows(0);
         ChangedAll();
         await LoadVatRegister(editor, saved.Id);
     });
@@ -161,7 +168,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         await api.DeleteDocument(companyId, e.Response!.Id, e.Response.RowVersion);
         editor = null; confirmDelete = false;
         report("Usunięto dokument. Historia zmian została zachowana.");
-        await ReadPage(offset);
+        await ReadRows(0);
     });
 
     public void Close() { editor = null; confirmDelete = false; ChangedAll(); }

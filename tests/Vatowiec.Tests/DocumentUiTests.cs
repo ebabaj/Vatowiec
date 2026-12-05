@@ -38,6 +38,11 @@ public sealed class DocumentUiTests
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
                         await model.OpenDocuments(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.Name is null && x.ItemCount == 1 && x.IsVisible && x.DataContext is DocumentsViewModel);
+                        // ADR-057 krok 5: wspólna tabela z kolumnami katalogu i okres „◀ miesiąc ▶”.
+                        var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "Documents" && x.IsEffectivelyVisible);
+                        Assert.Equal(model.DocumentColumns.Select(c => c.Label), table.HeaderCells.Children.OfType<Border>().Select(b => b.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tableColumnTitle")).Text));
+                        Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FV 1/2026" && x.IsEffectivelyVisible);
+                        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == Vatowiec.SharedContracts.TablePeriods.MonthLabel(model.Documents!.Period.Value.From) && x.IsEffectivelyVisible);
                         Save(window, Path.Combine(output, "documents-list.png"));
                         model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);
@@ -45,6 +50,12 @@ public sealed class DocumentUiTests
                         Save(window, Path.Combine(output, "document-editor.png"));
                         model.CloseDocumentEditor(); Assert.NotNull(model.Documents!.Editor); // niezapisane pozycje: program pyta o porzucenie
                         model.Documents.Close(); await Task.Delay(100);
+                        await model.OpenKsef(); await Task.Delay(200);
+                        var invoices = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "KsefInvoices" && x.IsEffectivelyVisible);
+                        Assert.Contains(invoices.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FZ 9/2099" && x.IsEffectivelyVisible);
+                        Assert.Equal(2, invoices.GetVisualDescendants().OfType<CheckBox>().Count(x => x.IsEffectivelyVisible));
+                        Save(window, Path.Combine(output, "ksef-list.png"));
+                        model.CloseDocumentArea(); await Task.Delay(100);
                         await model.OpenDocumentDictionaries("Products"); await Task.Delay(200);
                         model.DocumentDictionaries!.New(); await Task.Delay(150);
                         Assert.Contains(window.GetVisualDescendants().OfType<ComboBox>(), x => x.IsEffectivelyVisible && x.DataContext is DictionaryField { IsReference: true });

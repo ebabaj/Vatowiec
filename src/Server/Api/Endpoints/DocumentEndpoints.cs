@@ -1,3 +1,4 @@
+
 using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Data.SqlClient;
@@ -25,6 +26,7 @@ public static class DocumentEndpoints
         var root = companies.MapGroup("/{companyId:guid}").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/document-lookups", Lookups);
         root.MapPost("/documents/search", Search);
+        root.MapPost("/documents/column-values", ColumnValues);
         root.MapGet("/documents/{documentId:int}", Get);
         root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, CompanyDatabaseResolver resolver,
             IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
@@ -64,48 +66,38 @@ public static class DocumentEndpoints
             await db.Currencies.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Code).Select(x => x.Code).ToArrayAsync(ct)));
     }
 
+    // ADR-057 krok 5: lista dokumentów na wspólnej tabeli — miesiąc wg wybranej daty (bez daty — na górze),
+    // sortowanie i autofiltr po stronie serwera, porcje do doczytywania. Bez okresu — dawna kolejność.
     private static async Task<IResult> Search(Guid companyId, DocumentSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
-        if (value.Offset is < 0 or > 1_000_000 || value.Limit is < 1 or > 200 || value.Text?.Length > 256 ||
-            value.Direction is not null && !DocumentValidation.Directions.Contains(value.Direction))
-            return Error(400, "document_search_invalid", "Nieprawidłowe kryteria lub strona listy dokumentów.");
-        var db = access.Context; var ct = http.RequestAborted;
-        var query = from d in db.Documents.AsNoTracking()
-                    join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-                    select new { d, k };
-        if (value.DocumentKindId is { } kind) query = query.Where(x => x.d.DocumentKindId == kind);
-        if (value.Direction is { } direction) query = query.Where(x => x.k.Direction == direction);
-        if (value.IssueDateFrom is { } from) query = query.Where(x => x.d.IssueDate >= from);
-        if (value.IssueDateTo is { } to) query = query.Where(x => x.d.IssueDate <= to);
-        if (!string.IsNullOrWhiteSpace(value.Text))
-        {
-            var text = value.Text.Trim();
-            query = query.Where(x => x.d.Number!.Contains(text) || x.d.InternalNumber!.Contains(text) || x.d.KsefNumber!.Contains(text) ||
-                x.d.Description!.Contains(text));
-        }
-        // Kontrahent na liście: nabywca dla sprzedaży, sprzedawca dla zakupu.
-        var rows = await query.OrderByDescending(x => x.d.IssueDate).ThenByDescending(x => x.d.Id).Skip(value.Offset).Take(value.Limit)
-            .Select(x => new
-            {
-                x.d,
-                x.k.Symbol,
-                x.k.Direction,
-                Counterparty = (from p in db.DocumentParties
-                                join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
-                                join c in db.Contractors on p.ContractorId equals c.Id
-                                where p.DocumentId == x.d.Id && r.Code == (x.k.Direction == "Purchase" ? "Seller" : "Buyer")
-                                orderby p.Id
-                                // ADR-050: nazwa na dzień wystawienia dokumentu (bez daty — dziś).
-                                select new { c.Id, Name = CompanyDbContext.ContractorNameOn(c.Id, x.d.IssueDate) }).FirstOrDefault()
-            }).ToArrayAsync(ct);
-        return Results.Ok(rows.Select(x => new DocumentListItem(x.d.Id, x.d.DocumentKindId, x.Symbol, x.Direction, x.d.Number, x.d.InternalNumber,
-            x.d.IssueDate, x.d.ReceivedDate, x.d.CurrencyCode, x.d.TotalAmount, x.d.KsefNumber, x.d.Description,
-            x.Direction == "Internal" ? null : x.Counterparty?.Id, x.Direction == "Internal" ? null : x.Counterparty?.Name,
-            Convert.ToBase64String(x.d.RowVersion))).ToArray());
+        if (DocumentTableQuery.Search(access.Context, value, null) is not { } table)
+            return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
+        var ordered = value.Period is null && (value.Sort ?? []).Length == 0
+            ? table.Rows.OrderByDescending(x => x.Document.IssueDate).ThenByDescending(x => x.Document.Id)
+            : TableSorting.Apply(table.Rows, value.Sort ?? [], DocumentTableQuery.SortKey, DocumentTableQuery.UniqueKey,
+                table.Leading);
+        var rows = await ordered.Skip(value.Offset).Take(value.Limit).ToArrayAsync(http.RequestAborted);
+        return Results.Ok(rows.Select(x => new DocumentListItem(x.Document.Id, x.Document.DocumentKindId, x.Symbol, x.Direction, x.Document.Number,
+            x.Document.InternalNumber, x.Document.IssueDate, x.Document.ReceivedDate, x.Document.CurrencyCode, x.Document.TotalAmount,
+            x.Document.KsefNumber, x.Document.Description, x.CounterpartyId, x.CounterpartyName, Convert.ToBase64String(x.Document.RowVersion),
+            x.Document.SaleDate)).ToArray());
     }
+
+    private static async Task<IResult> ColumnValues(Guid companyId, DocumentColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        var column = TableCatalog.Documents.Columns.FirstOrDefault(c => c.Id == value.Column);
+        if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
+            DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column) is not { } table)
+            return Error(400, "document_search_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
+        return Results.Ok(await TableFiltering.Values(table.Rows, value.Column, DocumentTableQuery.SortKey(value.Column), value.Search, http.RequestAborted));
+    }
+
 
     private static async Task<IResult> Get(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
     {

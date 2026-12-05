@@ -172,6 +172,14 @@ public sealed class KsefApiSqlTests
             Assert.Equal([K1, K3], sales.Select(x => x.KsefNumber));
             Assert.Empty((await client.GetFromJsonAsync<KsefInvoiceItem[]>($"{root}/ksef/invoices?period=209901&role=Buyer", Web))!);
             Assert.Equal(K2, Assert.Single((await client.GetFromJsonAsync<KsefInvoiceItem[]>($"{root}/ksef/invoices?period=209902&role=Buyer", Web))!).KsefNumber);
+            // ADR-057 krok 5: wspólna tabela — miesiąc wg wpływu (czas polski), lista wartości autofiltru, złe kryteria.
+            using (var search = await client.PostAsJsonAsync(root + "/ksef/invoices/search", new KsefInvoiceSearchRequest(KsefRoles.Buyer, new(TablePeriods.Received, 209902, 209902))))
+                Assert.Equal(K2, Assert.Single((await search.Content.ReadFromJsonAsync<KsefInvoiceItem[]>(Web))!).KsefNumber);
+            using (var values = await client.PostAsJsonAsync(root + "/ksef/invoices/column-values",
+                new KsefColumnValuesRequest(new(KsefRoles.Seller, new(TablePeriods.Issue, 209901, 209901)), "InvoiceNumber")))
+                Assert.Equal(["FV 1/2099", "FV 3/2099"], (await values.Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!.Values.Select(x => x.Value));
+            using (var invalid = await client.PostAsJsonAsync(root + "/ksef/invoices/search", new KsefInvoiceSearchRequest(KsefRoles.Buyer, new("Paid", 209901, 209901))))
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             Assert.StartsWith("<?xml", Encoding.UTF8.GetString(await client.GetByteArrayAsync($"{root}/ksef/invoices/{sale.Id}/xml")));
 
             var request = new KsefDocumentsRequest([sale.Id, cost.Id, manual.Id]);

@@ -133,6 +133,15 @@ public sealed class DocumentApiSqlTests
             .Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!;
         var item = Assert.Single(list, x => x.Id == document.Id);
         Assert.Equal(seller.Name, item.CounterpartyName); Assert.Equal("FZ", item.KindSymbol);
+        // ADR-057 krok 5: miesiąc wystawienia, lista wartości autofiltru i odrzucenie nieznanej kolumny sortowania.
+        var month = new DocumentSearchRequest("Energia elektryczna", Direction: "Purchase", Period: new(TablePeriods.Issue, 202611, 202611));
+        Assert.Contains((await (await read.PostAsJsonAsync(root + "/documents/search", month, Web)).Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!, x => x.Id == document.Id);
+        Assert.DoesNotContain((await (await read.PostAsJsonAsync(root + "/documents/search", month with { Period = new(TablePeriods.Issue, 202612, 202612) }, Web))
+            .Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!, x => x.Id == document.Id);
+        var numbers = (await (await read.PostAsJsonAsync(root + "/documents/column-values", new DocumentColumnValuesRequest(month, "Number"), Web))
+            .Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!;
+        Assert.Contains(numbers.Values, x => x.Value == item.Number);
+        Assert.Equal(HttpStatusCode.BadRequest, (await read.PostAsJsonAsync(root + "/documents/search", month with { Sort = [new("RowVersion")] }, Web)).StatusCode);
 
         // Edycja: stara wersja odrzucona, poprawna zastępuje tabele zależne i zmienia wersję.
         var edited = data with { Lines = [data.Lines![0]], Descriptions = [], Header = data.Header with { InternalNumber = document.Data.Header.InternalNumber, Notes = "sprawdzone" } };

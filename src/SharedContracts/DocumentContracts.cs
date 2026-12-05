@@ -81,11 +81,21 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
 }
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,
-    DateOnly? IssueDateFrom = null, DateOnly? IssueDateTo = null, int Offset = 0, int Limit = 50);
+    DateOnly? IssueDateFrom = null, DateOnly? IssueDateTo = null, int Offset = 0, int Limit = 50,
+    TablePeriod? Period = null, TableSort[]? Sort = null, TableFilter[]? Filters = null)
+{
+    public override string ToString() => "DocumentSearchRequest (filtry chronione)";
+}
+
+// ADR-057 krok 5: lista wartości kolumny dokumentów (autofiltr) przy pozostałych filtrach.
+public sealed record DocumentColumnValuesRequest(DocumentSearchRequest Table, string Column, string? Search = null)
+{
+    public override string ToString() => $"DocumentColumnValuesRequest {Column} (filtry chronione)";
+}
 
 public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSymbol, string Direction, string? Number,
     string? InternalNumber, DateOnly? IssueDate, DateOnly? ReceivedDate, string? CurrencyCode, decimal? TotalAmount,
-    string? KsefNumber, string? Description, int? CounterpartyId, string? CounterpartyName, string RowVersion);
+    string? KsefNumber, string? Description, int? CounterpartyId, string? CounterpartyName, string RowVersion, DateOnly? SaleDate = null);
 
 public sealed record DocumentKindItem(int Id, string Symbol, string? Name, string Direction, string? InvoiceKind,
     int? CorrectionKindId, int? NumberingSeriesId, bool IsActive);

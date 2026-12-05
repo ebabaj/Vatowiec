@@ -18,7 +18,7 @@ public partial class KsefView : UserControl
     private void PreviewClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Preview() ?? Task.CompletedTask);
     private void AddClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Add() ?? Task.CompletedTask);
     private void XmlClick(object? s, RoutedEventArgs e) =>
-        Run(() => s is Control { DataContext: KsefInvoiceRow row } && Screen is { } screen ? screen.ShowXml(row) : Task.CompletedTask);
+        Run(() => Screen?.ShowXml() ?? Task.CompletedTask);
     private void HideXmlClick(object? s, RoutedEventArgs e) => Screen?.HideXml();
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
 }

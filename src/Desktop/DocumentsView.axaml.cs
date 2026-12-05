@@ -16,11 +16,16 @@ public partial class DocumentsView : UserControl
     private static T? Row<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
     private void SearchClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Search() ?? Task.CompletedTask);
-    private void NextClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Next() ?? Task.CompletedTask);
-    private void PreviousClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Previous() ?? Task.CompletedTask);
     private void NewClick(object? s, RoutedEventArgs e) => Screen?.New();
     private void OpenClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
     private void RowDoubleTapped(object? s, TappedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
+    // ADR-057: Enter na wierszu otwiera dokument (jak „Pokaż” w kartotece).
+    private void RowsKeyDown(object? s, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Screen?.CanOpen != true) return;
+        e.Handled = true;
+        Run(() => Screen.Open());
+    }
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
     private void SaveClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Save() ?? Task.CompletedTask);
     private void ReloadClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Reload() ?? Task.CompletedTask);

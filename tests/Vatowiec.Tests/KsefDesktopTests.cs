@@ -90,9 +90,12 @@ public sealed class KsefScreenTests
         var screen = Assert.IsType<KsefViewModel>(model.Ksef);
         Assert.True(model.IsKsefScreen); Assert.False(model.IsBrowsingWorkspace);
         Assert.Contains("nowych faktur sprzedaży 1, kosztów 2", screen.DownloadStatus);
-        Assert.Equal(2, screen.Rows.Length);
+        Assert.Equal(2, screen.Rows.Count);
+        // ADR-057 krok 5: bieżący miesiąc według daty wystawienia, porcja 100 + 1.
+        var first = api.KsefSearches[^1];
+        Assert.Equal((TablePeriods.Issue, TablePeriods.Of(DateOnly.FromDateTime(DateTime.Today)), 101), (first.Period.DateKind, first.Period.From, first.Limit));
         Assert.Equal(("Buyer", "w dokumentach", "brak w dokumentach"), (api.KsefRole, screen.Rows[0].State, screen.Rows[1].State));
-        Assert.Contains("FZ 9/2099 · Dostawca fikcyjny (NIP 5555555555)", screen.Rows[1].Text);
+        Assert.Equal("FZ 9/2099", screen.Rows[1].Name);
         Assert.False(screen.CanAdd);
 
         screen.SelectMissing();
@@ -104,12 +107,24 @@ public sealed class KsefScreenTests
         Assert.Equal([12], Assert.Single(api.KsefAdded));
         Assert.Contains("Dodano do dokumentów: nowe 1, zastąpione 0", model.Message);
 
-        await screen.ShowXml(screen.Rows[1]);
+        Assert.False(screen.CanShowXml);
+        screen.Current = screen.Rows[1];
+        await screen.ShowXml();
         Assert.Contains("<Faktura", screen.Xml);
         screen.HideXml(); Assert.False(screen.HasXml);
 
-        screen.Month = "2099-13"; await screen.Show();
-        Assert.Contains("RRRR-MM", model.Message);
+        // Poprzedni miesiąc, data wpływu, sprzedaż, sortowanie i autofiltr z nagłówka — każda zmiana czyta listę od nowa.
+        await screen.Period.Previous();
+        Assert.Equal(TablePeriods.Shift(first.Period.From, -1), api.KsefSearches[^1].Period.From);
+        screen.Period.Kind = screen.Period.Kinds.Single(x => x.Code == TablePeriods.Received);
+        Assert.Equal(TablePeriods.Received, api.KsefSearches[^1].Period.DateKind);
+        screen.Role = KsefViewModel.Roles[1];
+        Assert.Equal("Seller", api.KsefSearches[^1].Role);
+        await model.ChangeSort("KsefInvoices", "GrossAmount", false);
+        Assert.Equal([new TableSort("GrossAmount")], api.KsefSearches[^1].Sort!);
+        await model.ApplyFilter("KsefInvoices", "Currency", new TableFilter("Currency", ["PLN"]));
+        Assert.Equal("Currency", Assert.Single(api.KsefSearches[^1].Filters!).Column);
+        Assert.Equal("PLN", Assert.Single((await model.ColumnValues("KsefInvoices", "Currency", null)).Values).Value);
         model.CloseDocumentArea();
         Assert.Null(model.Ksef);
     }
