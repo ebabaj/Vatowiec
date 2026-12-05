@@ -4,7 +4,15 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-056: POMOC → O programie i Licencje. Właściwa pomoc (instrukcja) powstanie później.
-public sealed record AboutLine(string Label, string Value);
+// Logo: znak firmy przed wartością (AboutLogo). Wiersz bez etykiety i bez logo to akapit na całą szerokość.
+public sealed record AboutLine(string Label, string Value, string? Logo = null);
+
+// Znaki towarowe w oknie O programie — wyłącznie informacyjnie, zob. licenses/THIRD-PARTY-NOTICES.md.
+public static class AboutLogo
+{
+    public const string OpenAI = "OpenAI";
+    public const string None = ""; // wiersz z wyrównaniem do logo, bez znaku
+}
 
 public sealed record LicenseEntry(string Name, string Text)
 {
@@ -40,9 +48,19 @@ public static class HelpInfo
             catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException or NotSupportedException) { }
             lines.Add(new($"Baza firmy {companyName} — ostatnia migracja", migration ?? Unavailable));
         }
-        lines.Add(new("Licencja", "MIT — szczegóły: POMOC → Licencje"));
         return [.. lines];
     }
+
+    // Autorzy i licencja w oknie O programie (tekst właściciela). Wiersz bez etykiety — akapit na całą szerokość.
+    public static readonly AboutLine[] Credits =
+    [
+        new("Autor projektu", "Bartosz Bajkowski"),
+        new("Inspiracja", "oryginalny VATowiec autorstwa Piotra"),
+        new("Wsparcie programistyczne i projektowe", "OpenAI — ChatGPT i Codex", AboutLogo.OpenAI),
+        new("", "Anthropic — Claude (Klaudiusz)", AboutLogo.None),
+        new("", "Program rozwijany z wykorzystaniem narzędzi sztucznej inteligencji pod kierownictwem autora projektu."),
+        new("Licencja", "MIT — Open Source (szczegóły: POMOC → Licencje)"),
+    ];
 
     private static string Describe(string version, DateTime? builtAtUtc) =>
         builtAtUtc is { } built ? $"{version} (kompilacja {built.ToLocalTime():yyyy-MM-dd HH:mm})" : version;

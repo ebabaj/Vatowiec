@@ -97,5 +97,12 @@ public sealed partial class DesktopTests
         var lines = await HelpInfo.About(null, null, null);
         Assert.Contains(lines, x => x.Label == "Wersja programu" && x.Value.StartsWith(ProductVersionInfo.Of(typeof(HelpInfo).Assembly).Version, StringComparison.Ordinal));
         Assert.Contains(lines, x => x.Label == "Wersja serwera" && x.Value == HelpInfo.Unavailable);
+        // Licencja jest raz — w sekcji autorów.
+        Assert.DoesNotContain(lines, x => x.Label == "Licencja");
+        Assert.Contains(HelpInfo.Credits, x => x.Label == "Autor projektu" && x.Value == "Bartosz Bajkowski");
+        Assert.Single(HelpInfo.Credits, x => x.Label == "Licencja" && x.Value.StartsWith("MIT — Open Source", StringComparison.Ordinal));
+        Assert.Contains(HelpInfo.Credits, x => x.Logo == AboutLogo.OpenAI && x.Value.StartsWith("OpenAI", StringComparison.Ordinal));
+        // Anthropic tylko tekstem — bez zgody na znak (THIRD-PARTY-NOTICES.md).
+        Assert.Contains(HelpInfo.Credits, x => x.Logo == AboutLogo.None && x.Value.StartsWith("Anthropic", StringComparison.Ordinal));
     }
 }

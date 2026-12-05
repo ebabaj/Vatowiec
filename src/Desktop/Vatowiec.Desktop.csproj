@@ -8,8 +8,8 @@
     <ApplicationIcon>Assets\vatowiec.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Ikona okien (pasek zadań, pasek tytułu) — App.axaml. -->
-    <AvaloniaResource Include="Assets\vatowiec.ico" />
+    <!-- Ikona okien (App.axaml), ikona i ilustracja okna O programie. -->
+    <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../SharedContracts/Vatowiec.SharedContracts.csproj" />
