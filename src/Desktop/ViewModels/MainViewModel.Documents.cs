@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         var canImport = CanEditDocuments && CanEditContractors;
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
-        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report);
+        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters);
         ChangedAll();
         return vatImport.Load();
     }

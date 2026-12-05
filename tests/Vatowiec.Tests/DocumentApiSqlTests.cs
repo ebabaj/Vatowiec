@@ -68,6 +68,12 @@ public sealed class DocumentApiSqlTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync(root + "/document-lookups")).StatusCode);
         await GusConfigurationSqlTests.Login(admin, owner.UserName!, password); await GusConfigurationSqlTests.Login(read, reader.UserName!, password);
         Assert.Equal(HttpStatusCode.Forbidden, (await read.GetAsync($"/api/v1/companies/{B}/document-lookups")).StatusCode);
+        // ADR-057 krok 6b: układ listy użytkowników tylko dla administratora instalacji; importy JPK — z prawem do dokumentów.
+        Assert.Equal(HttpStatusCode.Forbidden, (await read.GetAsync(root + "/table-views/Users")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await read.GetAsync(root + "/table-views/VatImports")).StatusCode);
+        Assert.True((await users.AddToRoleAsync(owner, InstallationRoles.Administrator)).Succeeded);
+        var userView = (await admin.GetFromJsonAsync<TableViewResponse>(root + "/table-views/Users", Web))!;
+        Assert.Contains("DisplayName", userView.VisibleColumns); Assert.Equal("Factory", userView.Source);
 
         // Słowniki: definicje, lista, seria numeracji i przypisanie jej do rodzaju FZ.
         var lookups = (await read.GetFromJsonAsync<DocumentLookups>(root + "/document-lookups", Web))!;

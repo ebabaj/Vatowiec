@@ -324,12 +324,12 @@
           <WrapPanel><Button Content="Wróć" Click="CloseGusSettingsClick" AutomationProperties.AutomationId="CloseGusSettings"/><Button Content="Wyloguj" Click="LogoutClick"/></WrapPanel>
         </StackPanel>
       </ScrollViewer>
-      <desktop:UserAdministrationView IsVisible="{Binding IsUsersSettings}"/>
+      <desktop:UserAdministrationView Name="UsersScreen" IsVisible="{Binding IsUsersSettings}"/>
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
       <desktop:DocumentsView Name="DocumentsScreen" IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView Name="DictionariesScreen" IsVisible="{Binding IsDocumentDictionariesScreen}"/>
-    <desktop:VatImportView IsVisible="{Binding IsVatImportScreen}"/>
+    <desktop:VatImportView Name="VatImportScreen" IsVisible="{Binding IsVatImportScreen}"/>
     <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
     <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">

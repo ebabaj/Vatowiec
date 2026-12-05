@@ -47,19 +47,25 @@ public sealed partial class MainViewModel
     public string DictionaryTableId => documentDictionaries?.TableId ?? TableCatalog.DictionaryId(SharedContracts.DocumentDictionaries.All[0].Name);
     public TableViewResponse DictionaryTable => View(DictionaryTableId);
     public TableColumn[] DictionaryColumns => Visible(DictionaryTable);
+    // ADR-057 krok 6b: importy JPK (lista użytkowników — w MainViewModel.Users.cs).
+    public TableViewResponse VatImportTable => View("VatImports");
+    public TableColumn[] VatImportColumns => Visible(VatImportTable);
+    // Prawo odczytu tabeli: lista użytkowników wymaga roli administratora instalacji, pozostałe — prawa firmy.
+    private bool CanReadTable(TableDefinition table) => table.ReadPermission == TableCatalog.InstallationAdministrator
+        ? IsInstallationAdministrator : selectedCompany?.Permissions.Contains(table.ReadPermission, StringComparer.Ordinal) == true;
     private bool IsDictionaryTable(string tableId) => tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal);
     private static TableColumn[] Visible(TableViewResponse view) => TableLayouts.Visible(view);
     private async Task ReadTableViews()
     {
         if (api == null || profile == null) return;
-        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices })
+        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices, TableCatalog.VatImports })
             await ReadTableView(table.Id);
     }
     // Widok jednej tabeli (także słownika wybranego na ekranie — ADR-057 krok 6).
     private async Task ReadTableView(string tableId)
     {
         if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table) return;
-        if (selectedCompany?.Permissions.Contains(table.ReadPermission, StringComparer.Ordinal) != true) return;
+        if (!CanReadTable(table)) return;
         {
             try
             {
@@ -71,7 +77,7 @@ public sealed partial class MainViewModel
             {
                 // A controlled rollout may run the new client before the System migration.
                 // Factory browsing remains possible; never silently persist local replacement settings.
-                tableViews[table.Id] = TableCatalog.Factory(table.Id, selectedCompany.Permissions);
+                tableViews[table.Id] = TableCatalog.Factory(table.Id, selectedCompany?.Permissions ?? []);
                 message = "Widoki tabel wymagają aktualizacji bazy System przez administratora po backupie. Wyświetlono kolumny fabryczne.";
             }
         }
@@ -85,7 +91,7 @@ public sealed partial class MainViewModel
     { "User" => "Obowiązuje mój widok", "Installation" => "Obowiązuje domyślny widok instalacji", _ => "Obowiązuje widok fabryczny" };
     public Task OpenColumnSettings(string tableId) => Run(async () =>
     {
-        if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table || !selectedCompany!.Permissions.Contains(table.ReadPermission)) return;
+        if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table || !CanReadTable(table)) return;
         await RequireSavedTableLayouts();
         tableViews[tableId] = await api.TableView(profile.CompanyId, tableId);
         confirmedTableViews[tableId] = tableViews[tableId];

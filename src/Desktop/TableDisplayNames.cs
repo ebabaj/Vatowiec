@@ -10,6 +10,8 @@ public static class TableDisplayNames
         "CurrencyRates" => "Kursy walut",
         "Documents" => "Dokumenty",
         "KsefInvoices" => "Faktury z KSeF",
+        "Users" => "Użytkownicy",
+        "VatImports" => "Importy JPK",
         null => "",
         _ => "Tabela"
     };

@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
         if (api == null || adminUser == null || !IsUsersSettings || IsArchivedAdminUser) return;
         if (HasAdminChanges) throw new ArgumentException("Zapisz lub porzuć szkic przed usunięciem użytkownika.");
         AcceptAdminUser(await api.ArchiveUser(adminUser.User.Id, new(adminUser.ConcurrencyStamp, true)));
-        if (!showArchivedUsers) await ReadAdminUsers(0);
+        if (!showArchivedUsers) await ReadAdminUsers();
         await ReadAdminHistory(0); message = "Usunięto użytkownika. Sesje i uprawnienia wyłączono; tożsamość i historia pozostają w archiwum.";
     });
     public async Task<TemporaryPasswordResponse?> RestoreAdminUser(bool newPerson, string? password)

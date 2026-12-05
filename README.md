@@ -103,6 +103,8 @@ Decyzje i szczegóły są w ADR; tu tylko skrót.
   (zapamiętany), dokumenty bez tej daty zawsze na górze; sortowanie, autofiltr i doczytywanie.
   Krok 6a: słowniki dokumentów i towary na wspólnej tabeli (etykiety wyborów i wskazań,
   sortowanie i autofiltr po stronie serwera, doczytywanie).
+  Krok 6b: użytkownicy instalacji (bez stron) i importy JPK na wspólnej tabeli — sortowanie
+  i autofiltr w pamięci (listy wczytywane w całości).
 
 Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 **660 zaliczonych, 0 błędów, 160 pominiętych** (SQL, natywne okno, LocalDB);

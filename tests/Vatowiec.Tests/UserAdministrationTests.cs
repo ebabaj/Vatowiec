@@ -88,6 +88,23 @@ public sealed partial class DesktopTests
         api.AdminError = new ApiException(403, "Brak roli."); await model.RefreshAdminUser();
         Assert.False(model.IsUsersSettings); Assert.False(model.IsInstallationAdministrator); Assert.Empty(model.AdminCompanyAccess);
     }
+    [Fact]
+    public async Task UserList_LoadsEveryPageThenSortsAndFiltersInMemory()
+    {
+        var api = new FakeApi { InstallationAdmin = true, ExtraUsers = 120 }; using var model = new MainViewModel(_ => api) { UserName = "admin" };
+        await model.Login("fixture-password"); await model.OpenUsersSettings();
+        // ADR-057 krok 6b: bez stron — 122 konta wczytane trzema porcjami.
+        Assert.Equal(122, model.AdminUsers.Count); Assert.Equal(3, api.UserPageReads); Assert.Equal(122, model.AdminUserRows.Length);
+        await model.ChangeSort("Users", "DisplayName", false); await model.ChangeSort("Users", "DisplayName", false);
+        Assert.Equal(new[] { "reader", "operator", "konto-120" }, model.AdminUserRows.Take(3).Select(x => x.DisplayName));
+        await model.ApplyFilter("Users", "IsBlocked", new("IsBlocked", ["true"]));
+        Assert.Equal(12, model.AdminUserRows.Length); Assert.All(model.AdminUserRows, x => Assert.True(x.IsBlocked));
+        Assert.Equal("konto-120", model.AdminUserRows[0].DisplayName);
+        var values = await model.ColumnValues("Users", "IsBlocked", null);
+        Assert.Equal(new[] { ("false", 110), ("true", 12) }, values.Values.Select(v => (v.Value!, v.Count)).OrderBy(v => v.Item1));
+        Assert.Equal(3, api.UserPageReads);
+        await model.ClearFilters("Users"); Assert.Equal(122, model.AdminUserRows.Length);
+    }
     private sealed partial class FakeApi
     {
         public Guid AdminOne { get; } = Guid.NewGuid();
@@ -104,7 +121,16 @@ public sealed partial class DesktopTests
         public int PasswordChanges { get; private set; }
         private UserAdministrationDetail? adminDetail;
         public Task<UserAdministrationLookups> UserLookups() => Task.FromResult(UserAdministrationService.Lookups([new(A, "Firma A"), new(B, "Firma B")]));
-        public Task<UserSummary[]> Users(string search, int offset, bool includeArchived = false) => Task.FromResult<UserSummary[]>([new(AdminOne, "operator", false, false, false), new(adminTwo, "reader", false, false, false)]);
+        // ADR-057 krok 6b: dodatkowe konta „konto-001”… (co dziesiąte zablokowane) — strony po 50 jak na serwerze.
+        public int ExtraUsers { get; init; }
+        public int UserPageReads { get; private set; }
+        public Task<UserSummary[]> Users(string search, int offset, bool includeArchived = false)
+        {
+            UserPageReads++;
+            UserSummary[] all = [new(AdminOne, "operator", false, false, false), new(adminTwo, "reader", false, false, false),
+                .. Enumerable.Range(1, ExtraUsers).Select(i => new UserSummary(new Guid(i, 0, 0, new byte[8]), $"konto-{i:000}", i % 10 == 0, false, false))];
+            return Task.FromResult(all.Skip(offset).Take(51).ToArray());
+        }
         public Task<UserAdministrationDetail> UserDetail(Guid id)
         {
             UserDetailReads++;

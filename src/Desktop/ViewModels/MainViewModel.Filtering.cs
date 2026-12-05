@@ -16,6 +16,11 @@ public sealed partial class MainViewModel
     public TableFilter[] DocumentFilters => FiltersOf("Documents");
     public TableFilter[] KsefFilters => FiltersOf("KsefInvoices");
     public TableFilter[] DictionaryFilters => FiltersOf(DictionaryTableId);
+    public TableFilter[] UserFilters => FiltersOf("Users");
+    public TableFilter[] VatImportFilters => FiltersOf("VatImports");
+
+    // Lista użytkowników instalacji działa także bez otwartej firmy (ADR-057 krok 6b).
+    private bool TableOpen(string tableId) => tableId == "Users" ? IsUsersSettings : profile != null;
 
     public TableFilter[] FiltersOf(string tableId)
     {
@@ -31,6 +36,8 @@ public sealed partial class MainViewModel
         "CurrencyRates" => RateColumns,
         "Documents" => DocumentColumns,
         "KsefInvoices" => KsefColumns,
+        "Users" => UserColumns,
+        "VatImports" => VatImportColumns,
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ => []
     };
@@ -43,20 +50,22 @@ public sealed partial class MainViewModel
         "Currencies" => SortCurrencies(),
         "Documents" => documents?.Search() ?? Task.CompletedTask,
         "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
+        "Users" => ArrangeAdminUsers(),
+        "VatImports" => vatImport?.Arrange() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     };
 
     private void NotifyTableState()
     {
-        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort),
-            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters) })
+        foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort),
+            nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters) })
             Changed(name);
     }
 
     public Task ApplyFilter(string tableId, string columnId, TableFilter? filter)
     {
-        if (busy || profile == null) return Task.CompletedTask;
+        if (busy || !TableOpen(tableId)) return Task.CompletedTask;
         var column = ColumnsOf(tableId).FirstOrDefault(c => c.Id == columnId);
         if (column == null || filter != null && (filter.Column != columnId || !TableFilters.Valid([filter], [column]))) return Task.CompletedTask;
         var others = (tableFilters.GetValueOrDefault(tableId) ?? []).Where(f => f.Column != columnId);
@@ -66,7 +75,7 @@ public sealed partial class MainViewModel
 
     public Task ClearFilters(string tableId)
     {
-        if (busy || profile == null || !tableFilters.Remove(tableId)) return Task.CompletedTask;
+        if (busy || !TableOpen(tableId) || !tableFilters.Remove(tableId)) return Task.CompletedTask;
         return ReloadFiltered(tableId);
     }
 
@@ -74,6 +83,12 @@ public sealed partial class MainViewModel
     {
         NotifyTableState();
         return ReloadTable(tableId);
+    }
+
+    private Task ArrangeAdminUsers()
+    {
+        Changed(nameof(AdminUserRows));
+        return Task.CompletedTask;
     }
 
     private void ResetTableFilters()
@@ -87,6 +102,8 @@ public sealed partial class MainViewModel
     // Wartości kolumny z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
     public async Task<TableColumnValuesResponse> ColumnValues(string tableId, string columnId, string? search)
     {
+        if (tableId == "Users" && IsUsersSettings)
+            return LocalTable.Values(adminUsers, TableCatalog.Users, columnId, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray(), search, UserValue);
         if (api == null || profile == null) throw new ApiException(401, "Sesja wygasła.");
         var companyId = profile.CompanyId;
         var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();
@@ -98,6 +115,7 @@ public sealed partial class MainViewModel
                 RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
             "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
+            "VatImports" when vatImport != null => vatImport.ColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" => LocalCurrencyValues(columnId, others, search),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")

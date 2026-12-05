@@ -311,3 +311,37 @@ i każda kolumna — sortowanie w obu kierunkach i lista wartości), `DocumentAp
 etykiety kierunku, lista wartości, 400); model: `DocumentDesktopTests` (etykiety, porcje, sortowanie
 i filtr nagłówka, osobny widok innego słownika); natywne: `DocumentUiTests` (tabela towarów
 z etykietami; zrzut `dictionary-products.png`).
+
+### Krok 6b (2026-12-05) — użytkownicy instalacji i importy JPK na wspólnej tabeli
+
+- Dwie listy są krótkie i wczytywane w całości, więc sortują i filtrują się **w pamięci klienta**
+  (tak jak słownik walut od kroku 1), według tych samych reguł co serwer: `TableFilters.Matches`
+  i `Canonical`, puste na końcu także malejąco. Wspólny pomocnik: `LocalTable` (Desktop) —
+  `Apply` (filtr + sortowanie) i `Values` (lista wartości z liczbą wierszy przy pozostałych
+  filtrach; liczby uporządkowane po wartości). Data z godziną filtruje się po dniu czasu lokalnego,
+  tak jak widać ją w tabeli.
+- **Użytkownicy i uprawnienia** (`TableCatalog.Users`): login, administrator instalacji,
+  zablokowane, wymagana zmiana hasła, usunięte, data i autor usunięcia. Lista bez stron: klient
+  pobiera wszystkie konta pasujące do wyszukiwania porcjami po 50 (limit serwera bez zmian).
+  Pole „Szukaj loginu” i „Pokaż usuniętych” zostają. Prawo odczytu tabeli to rola administratora
+  instalacji — `TableViewEndpoints` sprawdza ją świeżo w bazie (`InstallationAdministration.IsAdministrator`)
+  zamiast prawa firmy; sortowanie i autofiltr działają także bez otwartej firmy, a układ kolumn
+  zapisuje się, gdy firma jest otwarta (widoki tabel są w ścieżce firmy), inaczej obowiązuje
+  fabryczny.
+- **Importy JPK** (`TableCatalog.VatImports`, prawo `ViewDocuments`): numer, okres (albo zakres
+  dat JPK_FA), formularz, plik, data, użytkownik, liczby wierszy/dokumentów/kontrahentów, stan
+  uzupełniania z GUS i „zastąpiony importem”. Serwer nadal zwraca ostatnie 100 importów.
+  Pod tabelą — podsumowanie zaznaczonego importu ze stanem GUS; szczegóły problemów GUS po prawej
+  bez zmian. Status pokazuje „Importy: 2 z 3”, gdy działa filtr.
+- Krok 6 obejmuje listy wymienione w pkt 3. Waluty i kursy są na wspólnej tabeli od kroku 1.
+  Listy operacji tylko do odczytu (kopie firmy, operacje firm, historia zmian użytkowników)
+  zostają na razie w dotychczasowej postaci; przeniesienie ich na wspólną tabelę — osobnym krokiem,
+  gdy będą zmieniane.
+
+Testy: model — `UserAdministrationTests.UserList_LoadsEveryPageThenSortsAndFiltersInMemory`
+(122 konta trzema porcjami, sortowanie, filtr „zablokowane”, lista wartości bez zapytań),
+`VatImportDesktopTests.VatImports_SortAndFilterInMemory` (sortowanie z pustym plikiem na końcu,
+filtr formularza i pustego GUS, status, podsumowanie), `TableFilterTests.LocalTable_…` (liczby na
+liście wartości, data z godziną po dniu lokalnym, zakresy); HTTP (SQL, transakcja wycofywana):
+`DocumentApiSqlTests` — widok `Users` 403 bez roli i 200 z rolą, `VatImports` dla prawa do
+dokumentów; natywne: `InstallationSecurityUiTests`, `VatImportUiTests` (zrzut `vat-import-problems.png`).

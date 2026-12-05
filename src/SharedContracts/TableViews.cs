@@ -69,6 +69,27 @@ public static class TableCatalog
         new("GrossAmount", "Brutto", "Decimal", 10, true, Format: "N2", Width: 130), new("Currency", "Waluta", "Text", 11, true, Width: 80),
         new("InDocuments", "W dokumentach", "Boolean", 12, true, Format: "YesNo", Width: 120),
         new("KsefNumber", "Numer KSeF", "Text", 13, true, Width: 280)]);
+    // ADR-057 krok 6b: listy wczytywane w całości — użytkownicy instalacji (prawo: rola administratora instalacji)
+    // i importy rejestru VAT / JPK_FA (ostatnie 100). Sortuje i filtruje klient na pełnym zbiorze wierszy.
+    public const string InstallationAdministrator = "InstallationAdministrator";
+    public static readonly TableDefinition Users = new("Users", InstallationAdministrator, [
+        new("DisplayName", "Login", "Text", 0, true, CanHide: false, Width: 220),
+        new("IsInstallationAdministrator", "Administrator instalacji", "Boolean", 1, true, Format: "YesNo", Width: 130),
+        new("IsBlocked", "Zablokowane", "Boolean", 2, true, Format: "YesNo", Width: 110),
+        new("MustChangePassword", "Musi zmienić hasło", "Boolean", 3, true, Format: "YesNo", Width: 130),
+        new("IsArchived", "Usunięte (archiwum)", "Boolean", 4, true, Format: "YesNo", Width: 130),
+        new("ArchivedAtUtc", "Usunięto", "DateTime", 5, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("ArchivedByName", "Usunął", "Text", 6)]);
+    public static readonly TableDefinition VatImports = new("VatImports", "ViewDocuments", [
+        new("Id", "Nr", "Integer", 0, true, Width: 70), new("Period", "Okres", "Text", 1, true, Width: 200),
+        new("FormCode", "Formularz", "Text", 2, true, Width: 120), new("FileName", "Plik", "Text", 3, true, Width: 220),
+        new("ImportedAtUtc", "Zaimportowano", "DateTime", 4, true, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("ActorName", "Użytkownik", "Text", 5, true), new("SaleRows", "Sprzedaż / faktury", "Integer", 6, true, Width: 110),
+        new("PurchaseRows", "Zakup", "Integer", 7, true, Width: 90), new("DocumentsCreated", "Nowe dokumenty", "Integer", 8, true, Width: 110),
+        new("DocumentsCompleted", "Uzupełnione dokumenty", "Integer", 9, Width: 130),
+        new("ContractorsCreated", "Nowi kontrahenci", "Integer", 10, true, Width: 120), new("Gus", "GUS", "Text", 11, true, Width: 130),
+        new("ReplacedByImportId", "Zastąpiony importem", "Integer", 12, Width: 130)]);
+
     // ADR-057 krok 6: słowniki dokumentów i towary — tabela z definicji kolumn słownika („Dictionary.<nazwa>”).
     public const string DictionaryPrefix = "Dictionary.";
     public static string DictionaryId(string name) => DictionaryPrefix + name;
@@ -94,6 +115,8 @@ public static class TableCatalog
         "CurrencyRates" => CurrencyRates,
         "Documents" => Documents,
         "KsefInvoices" => KsefInvoices,
+        "Users" => Users,
+        "VatImports" => VatImports,
         _ => null
     };
 

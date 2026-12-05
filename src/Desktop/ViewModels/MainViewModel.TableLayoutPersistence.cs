@@ -29,6 +29,8 @@ public sealed partial class MainViewModel
             "Currencies" => nameof(CurrencyColumns),
             "Documents" => nameof(DocumentColumns),
             "KsefInvoices" => nameof(KsefColumns),
+            "Users" => nameof(UserColumns),
+            "VatImports" => nameof(VatImportColumns),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryColumns),
             _ => nameof(RateColumns)
         });
@@ -38,6 +40,8 @@ public sealed partial class MainViewModel
             "Currencies" => nameof(CurrencyTable),
             "Documents" => nameof(DocumentTable),
             "KsefInvoices" => nameof(KsefTable),
+            "Users" => nameof(UserTable),
+            "VatImports" => nameof(VatImportTable),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryTable),
             _ => nameof(RateTable)
         });

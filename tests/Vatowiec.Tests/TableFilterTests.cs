@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Tests;
@@ -125,5 +126,24 @@ public sealed class TableFilterTests
         Assert.Equal(new[] { "EUR" }, codes.Values.Select(v => v.Value)); // liczone przy filtrze statusu
         await model.ClearFilters("Currencies");
         Assert.Equal(3, model.VisibleCurrencyRows.Length);
+    }
+
+    // ADR-057 krok 6b: listy w pamięci — liczby na liście wartości po wartości, data z godziną po dniu lokalnym.
+    [Fact]
+    public void LocalTable_ValuesSortNumbersAndFilterDateTimeByLocalDay()
+    {
+        var day = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+        VatImportRow Row(int id, int sale) => new(WorkspaceTestApi.ImportItem(id, false, 0) with { SaleRows = sale, ImportedAtUtc = day.AddDays(id) });
+        VatImportRow[] rows = [Row(1, 9), Row(2, 10), Row(3, 10), Row(4, 100)];
+        object? Cell(VatImportRow row, string column) => row.Cell(column);
+
+        var values = LocalTable.Values(rows, TableCatalog.VatImports, "SaleRows", [], null, Cell);
+        Assert.Equal(new[] { ("9", 1), ("10", 2), ("100", 1) }, values.Values.Select(v => (v.Value!, v.Count)));
+        var local = DateOnly.FromDateTime(day.AddDays(2).ToLocalTime().DateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var matched = LocalTable.Apply(rows, TableCatalog.VatImports, [new("SaleRows", true)],
+            [new("ImportedAtUtc", From: local, To: local)], Cell);
+        Assert.Equal(new[] { 2 }, matched.Select(x => x.Item.Id));
+        Assert.Equal(new[] { 4, 2, 3, 1 }, LocalTable.Apply(rows, TableCatalog.VatImports, [new("SaleRows", true)], [], Cell).Select(x => x.Item.Id));
+        Assert.Equal(new[] { 3, 4 }, LocalTable.Apply(rows, TableCatalog.VatImports, [], [new("SaleRows", From: "10", To: "100"), new("Id", From: "3")], Cell).Select(x => x.Item.Id));
     }
 }

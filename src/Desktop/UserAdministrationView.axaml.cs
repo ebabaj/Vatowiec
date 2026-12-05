@@ -22,8 +22,6 @@ public partial class UserAdministrationView : UserControl
     }
     private void SearchClick(object? s, RoutedEventArgs e) => Run(() => Model.SearchAdminUsers());
     private void SearchKeyDown(object? s, KeyEventArgs e) => Run(async () => { if (e.Key == Key.Enter) { e.Handled = true; await Model.SearchAdminUsers(); } });
-    private void PreviousClick(object? s, RoutedEventArgs e) => Run(() => Model.SearchAdminUsers(-1));
-    private void NextClick(object? s, RoutedEventArgs e) => Run(() => Model.SearchAdminUsers(1));
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseUsersSettings();
     private void RefreshClick(object? s, RoutedEventArgs e) => Run(() => Model.RefreshAdminUser());
     private void SaveClick(object? s, RoutedEventArgs e) => Run(() => Model.SaveAdminUserAccess());

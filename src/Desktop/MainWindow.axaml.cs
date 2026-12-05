@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         AddHandler(TableCells.CellCommittedEvent, (_, e) => { if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text)); });
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
+        WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
         model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
         expiryTimer.Tick += (_, _) => model.CheckExpiry();

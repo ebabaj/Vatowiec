@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
         set
         {
             if (busy || value == showArchivedUsers) return;
-            void Apply() { showArchivedUsers = value; NewUserName = ""; _ = Run(() => ReadAdminUsers(0)); }
+            void Apply() { showArchivedUsers = value; NewUserName = ""; _ = Run(ReadAdminUsers); }
             if (HasAdminChanges) { RequestDiscard(Apply); Changed(nameof(ShowArchivedUsers)); } else Apply();
         }
     }
@@ -39,8 +39,7 @@ public sealed partial class MainViewModel
             (HasRoleChanges ? " Checkbox zawiera niezapisaną propozycję zmiany." : "");
     private UserAdministrationLookups? adminLookups;
     private CompanyAccessEditor[] adminCompanyAccess = [];
-    private int adminOffset, adminHistoryOffset;
-    private string loadedAdminSearch = "";
+    private int adminHistoryOffset;
     private UserAdministrationHistoryRow[] adminHistory = [];
     public string AdminSearch { get; set; } = "";
     private string newUserName = "";
@@ -56,9 +55,21 @@ public sealed partial class MainViewModel
     public ObservableCollection<UserSummary> AdminUsers => adminUsers;
     public CompanyAccessEditor[] AdminCompanyAccess => adminCompanyAccess;
     public UserAdministrationHistoryRow[] AdminHistory => adminHistory;
-    public bool AdminHasNext { get; private set; }
-    public bool AdminHasPrevious => adminOffset > 0;
-    public string AdminPage => $"Strona {adminOffset / 50 + 1}";
+    // ADR-057 krok 6b: wszystkie konta (wg wyszukiwania) na wspólnej tabeli — sortowanie i autofiltr w pamięci.
+    public UserSummary[] AdminUserRows => LocalTable.Apply(adminUsers, TableCatalog.Users, UserSort, UserFilters, UserValue);
+    public TableViewResponse UserTable => View("Users");
+    public TableColumn[] UserColumns => Visible(UserTable);
+    public static object? UserValue(UserSummary row, string column) => column switch
+    {
+        "DisplayName" => row.DisplayName,
+        "IsInstallationAdministrator" => row.IsInstallationAdministrator,
+        "IsBlocked" => row.IsBlocked,
+        "MustChangePassword" => row.MustChangePassword,
+        "IsArchived" => row.IsArchived,
+        "ArchivedAtUtc" => row.ArchivedAtUtc,
+        "ArchivedByName" => row.ArchivedByName,
+        _ => null
+    };
     public bool AdminHistoryHasNext { get; private set; }
     public bool AdminHistoryHasPrevious => adminHistoryOffset > 0;
     public string AdminAccountName => adminUser?.User.DisplayName ?? "Wybierz konto lub utwórz nowe";
@@ -85,23 +96,28 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             usersSettings = true; gusSettings = false;
-            adminLookups = await api!.UserLookups(); await ReadAdminUsers(0);
+            adminLookups = await api!.UserLookups(); await ReadTableView("Users"); await ReadAdminUsers();
         });
     }
-    private async Task ReadAdminUsers(int offset)
+    // Wszystkie konta pasujące do wyszukiwania — porcjami po 50 (limit serwera), bez stron w interfejsie.
+    private async Task ReadAdminUsers()
     {
         if (api == null || !IsUsersSettings) return;
-        var text = AdminSearch.Trim(); if (text != loadedAdminSearch) offset = 0;
-        var rows = await api.Users(text, offset, showArchivedUsers); loadedAdminSearch = text; adminOffset = offset;
-        adminUsers.Clear(); foreach (var row in rows.Take(50)) adminUsers.Add(row); AdminHasNext = rows.Length > 50;
+        var text = AdminSearch.Trim(); var all = new List<UserSummary>();
+        for (var offset = 0; ; offset += 50)
+        {
+            var rows = await api.Users(text, offset, showArchivedUsers);
+            all.AddRange(rows.Take(50)); if (rows.Length <= 50) break;
+        }
+        adminUsers.Clear(); foreach (var row in all) adminUsers.Add(row);
         selectedAdminUser = null; adminUser = null; adminCompanyAccess = []; adminHistory = [];
     }
-    public Task SearchAdminUsers(int direction = 0)
+    public Task SearchAdminUsers()
     {
-        void Search() { NewUserName = ""; _ = Run(() => ReadAdminUsers(Math.Max(0, adminOffset + direction * 50))); }
+        void Search() { NewUserName = ""; _ = Run(ReadAdminUsers); }
         if (busy || !IsUsersSettings) return Task.CompletedTask;
         if (HasAdminChanges) { RequestDiscard(Search); return Task.CompletedTask; }
-        return Run(() => ReadAdminUsers(Math.Max(0, adminOffset + direction * 50)));
+        return Run(ReadAdminUsers);
     }
     private async Task ReadAdminUser()
     {
@@ -117,7 +133,7 @@ public sealed partial class MainViewModel
         administratorRole = detail.User.IsInstallationAdministrator;
         var existing = adminUsers.FirstOrDefault(x => x.Id == detail.User.Id);
         if (existing != null) adminUsers[adminUsers.IndexOf(existing)] = detail.User;
-        else { adminUsers.Insert(0, detail.User); if (adminUsers.Count > 50) adminUsers.RemoveAt(50); }
+        else adminUsers.Insert(0, detail.User);
         adminCompanyAccess = adminLookups.Companies.Select(c => new CompanyAccessEditor(c, adminLookups.Permissions, detail.Access.SingleOrDefault(x => x.CompanyId == c.CompanyId))).ToArray();
         foreach (var company in adminCompanyAccess) company.PropertyChanged += (_, _) => { Changed(nameof(CanSaveUserAccess)); Changed(nameof(AdminDirtyStatus)); Changed(nameof(HasUnsavedChanges)); };
     }
@@ -216,7 +232,7 @@ public sealed partial class MainViewModel
     private void ResetUsersSettings()
     {
         usersSettings = false; showArchivedUsers = false; adminUsers.Clear(); selectedAdminUser = null; adminUser = null; adminLookups = null; administratorRole = false; adminRoleUnconfirmed = false;
-        adminCompanyAccess = []; adminHistory = []; adminOffset = adminHistoryOffset = 0; NewUserName = ""; AdminSearch = loadedAdminSearch = "";
+        adminCompanyAccess = []; adminHistory = []; adminHistoryOffset = 0; NewUserName = ""; AdminSearch = "";
     }
     public void OpenOwnPasswordChange()
     {

@@ -31,6 +31,9 @@ public static class TableViewEndpoints
                                 where access.UserId == http.UserId() && access.CompanyId == companyId && company.IsActive
                                 select (CompanyPermission?)access.Permissions).SingleOrDefaultAsync(http.RequestAborted);
         var codes = UserAdministrationService.Codes(permission ?? CompanyPermission.None);
+        // ADR-057 krok 6b: lista użytkowników instalacji — rola administratora sprawdzana świeżo w bazie.
+        if (table.ReadPermission == TableCatalog.InstallationAdministrator)
+            return await InstallationAdministration.IsAdministrator(db, http.UserId(), http.RequestAborted) ? [.. codes, TableCatalog.InstallationAdministrator] : null;
         return codes.Contains(table.ReadPermission, StringComparer.Ordinal) ? codes : null;
     }
     private static async Task<IResult> Read(Guid companyId, string tableId, HttpContext http, SystemDbContext db)

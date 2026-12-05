@@ -6,8 +6,33 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-public sealed record VatImportRow(VatImportItem Item)
+public sealed record VatImportRow(VatImportItem Item) : ITableRowValues
 {
+    // ADR-057 krok 6b: kolumny wspólnej tabeli (TableCatalog.VatImports).
+    public object? Cell(string column) => column switch
+    {
+        "Id" => Item.Id,
+        "Period" => Period,
+        "FormCode" => Item.FormCode,
+        "FileName" => Item.FileName,
+        "ImportedAtUtc" => Item.ImportedAtUtc,
+        "ActorName" => Item.ActorName,
+        "SaleRows" => Item.SaleRows,
+        "PurchaseRows" => Item.IsInvoiceFile ? null : Item.PurchaseRows,
+        "DocumentsCreated" => Item.DocumentsCreated,
+        "DocumentsCompleted" => Item.IsInvoiceFile ? Item.DocumentsCompleted : null,
+        "ContractorsCreated" => Item.ContractorsCreated,
+        "Gus" => GusState,
+        "ReplacedByImportId" => Item.ReplacedByImportId,
+        _ => null
+    };
+    public string? GusState => !Item.EnrichFromGus ? null : Item.Gus switch
+    {
+        { Running: true } => "trwa",
+        { StopReason: not null } => "zatrzymane",
+        { Pending: > 0 } => "wstrzymane",
+        _ => HasProblems ? "zakończone z uwagami" : "zakończone"
+    };
     public string Period => Item.IsInvoiceFile && Item.DateFrom is { } from && Item.DateTo is { } to
         ? $"JPK_FA {from:yyyy-MM-dd} – {to:yyyy-MM-dd}" : VatRegisterText.Period(Item.Period);
     public string File => Item.FileName ?? "(bez nazwy)";
@@ -45,7 +70,7 @@ public sealed class VatImportProblemRow(VatImportProblem problem) : EditorRow
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.
 // Postęp uzupełniania z GUS odświeżamy co kilka sekund, dopóki serwer go prowadzi.
 public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, bool canGus,
-    Func<Func<Task>, Task> run, Action<string> report) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private string? fileName;
@@ -53,7 +78,7 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     private bool enrich;
     private VatImportPreview? preview;
     private string previewError = "";
-    private VatImportRow[] imports = [];
+    private VatImportRow[] all = [], imports = [];
     private VatImportRow? selected;
     private Guid operationId = Guid.NewGuid();
     private bool closed, polling;
@@ -117,7 +142,29 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         await ReadProblems();
     });
     public bool CanResumeGus => CanGus && selected?.CanResumeGus == true;
-    public string Status => imports.Length == 0 ? "Brak importów." : $"Importy: {imports.Length}";
+    public string Status => all.Length == 0 ? "Brak importów." : imports.Length == all.Length ? $"Importy: {all.Length}" : $"Importy: {imports.Length} z {all.Length}";
+    // Szczegóły zaznaczonego importu pod tabelą (podsumowanie i stan uzupełniania z GUS).
+    public string SelectedSummary => selected is { } row ? $"Nr {row.Item.Id} · {row.Summary}" + (row.Gus.Length > 0 ? Environment.NewLine + row.Gus : "") : "";
+
+    // ADR-057 krok 6b: ostatnie 100 importów w pamięci — sortowanie i autofiltr bez zapytań do serwera.
+    public Task Arrange()
+    {
+        imports = LocalTable.Apply(all, TableCatalog.VatImports, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(all, TableCatalog.VatImports, column, others, search, (row, id) => row.Cell(id));
+
+    private void Accept(IEnumerable<VatImportItem> items)
+    {
+        var id = selected?.Item.Id;
+        all = [.. items.Select(x => new VatImportRow(x))];
+        imports = LocalTable.Apply(all, TableCatalog.VatImports, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
+        selected = all.FirstOrDefault(x => x.Item.Id == id);
+        ChangedAll();
+    }
 
     public Task Load() => run(ReadImports);
 
@@ -157,7 +204,7 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
             $"nowi kontrahenci {result.ContractorsCreated}." + (result.EnrichFromGus ? " Adresy z GUS są uzupełniane w tle." : ""));
         fileName = null; content = null; preview = null; previewError = ""; operationId = Guid.NewGuid();
         await ReadImports();
-        selected = imports.FirstOrDefault(x => x.Item.Id == result.Id);
+        selected = all.FirstOrDefault(x => x.Item.Id == result.Id);
         ChangedAll();
     });
 
@@ -176,11 +223,8 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
 
     private async Task ReadImports()
     {
-        var id = selected?.Item.Id;
-        imports = [.. (await api.VatImports(companyId)).Select(x => new VatImportRow(x))];
-        selected = imports.FirstOrDefault(x => x.Item.Id == id);
-        ChangedAll();
-        if (imports.Any(x => x.Item.Gus.Running) && !polling) _ = Poll();
+        Accept(await api.VatImports(companyId));
+        if (all.Any(x => x.Item.Gus.Running) && !polling) _ = Poll();
     }
 
     // Odświeżanie bez blokowania ekranu; błąd sieci kończy odświeżanie (zostaje przycisk „Odśwież”).
@@ -189,14 +233,11 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         polling = true;
         try
         {
-            while (!closed && imports.Any(x => x.Item.Gus.Running))
+            while (!closed && all.Any(x => x.Item.Gus.Running))
             {
                 await Task.Delay(PollInterval);
                 if (closed) break;
-                var id = selected?.Item.Id;
-                imports = [.. (await api.VatImports(companyId)).Select(x => new VatImportRow(x))];
-                selected = imports.FirstOrDefault(x => x.Item.Id == id);
-                ChangedAll();
+                Accept(await api.VatImports(companyId));
             }
         }
         catch (ApiException) { }

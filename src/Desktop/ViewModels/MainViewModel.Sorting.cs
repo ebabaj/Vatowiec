@@ -17,11 +17,13 @@ public sealed partial class MainViewModel
     public TableSort[] DocumentSort => SortOf("Documents");
     public TableSort[] KsefSort => SortOf("KsefInvoices");
     public TableSort[] DictionarySort => SortOf(DictionaryTableId);
+    public TableSort[] UserSort => SortOf("Users");
+    public TableSort[] VatImportSort => SortOf("VatImports");
     public TableSort[] SortOf(string tableId) => tableSorts.TryGetValue(tableId, out var sort) ? sort : [];
 
     public Task ChangeSort(string tableId, string columnId, bool add)
     {
-        if (busy || profile == null) return Task.CompletedTask;
+        if (busy || !TableOpen(tableId)) return Task.CompletedTask;
         if (!ColumnsOf(tableId).Any(c => c.Id == columnId)) return Task.CompletedTask;
         tableSorts[tableId] = TableSorts.Toggle(SortOf(tableId), columnId, add);
         NotifyTableState();

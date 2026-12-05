@@ -147,4 +147,42 @@ public sealed class VatImportDesktopTests
         Assert.Contains("K_19: 1 000,00", entry.Replace(' ', ' '));
         Assert.Contains("Oznaczenia: GTU_13", entry);
     }
+
+    // ADR-057 krok 6b: lista importów na wspólnej tabeli — sortowanie i autofiltr w pamięci, bez zapytań.
+    [Fact]
+    public async Task VatImports_SortAndFilterInMemory()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments"] };
+        api.VatImportList.AddRange([
+            WorkspaceTestApi.ImportItem(1, false, 0),
+            WorkspaceTestApi.ImportItem(2, true, 3) with { FormCode = "JPK_FA (4)", FileName = "faktury.xml" },
+            WorkspaceTestApi.ImportItem(10, false, 0) with { FileName = null }]);
+        var model = await TableViewTests.Open(api);
+        await model.OpenVatImport();
+        var screen = Assert.IsType<VatImportViewModel>(model.VatImport);
+        Assert.Equal(new[] { 1, 2, 10 }, screen.Imports.Select(x => x.Item.Id));
+        Assert.Equal("Importy: 3", screen.Status);
+
+        await model.ChangeSort("VatImports", "Id", false); await model.ChangeSort("VatImports", "Id", false);
+        Assert.Equal(new[] { 10, 2, 1 }, screen.Imports.Select(x => x.Item.Id));
+        // Pusta nazwa pliku — na końcu także przy sortowaniu malejącym.
+        await model.ChangeSort("VatImports", "FileName", false);
+        Assert.Equal(new[] { 2, 1, 10 }, screen.Imports.Select(x => x.Item.Id));
+        await model.ChangeSort("VatImports", "FileName", false);
+        Assert.Equal(new[] { 1, 2, 10 }, screen.Imports.Select(x => x.Item.Id));
+
+        var values = await model.ColumnValues("VatImports", "FormCode", null);
+        Assert.Equal(new[] { ("JPK_FA (4)", 1), ("JPK_V7M (3)", 2) }, values.Values.Select(v => (v.Value!, v.Count)));
+        await model.ApplyFilter("VatImports", "FormCode", new("FormCode", ["JPK_V7M (3)"]));
+        Assert.Equal(new[] { 1, 10 }, screen.Imports.Select(x => x.Item.Id).Order());
+        Assert.Equal("Importy: 2 z 3", screen.Status);
+        await model.ApplyFilter("VatImports", "Gus", new("Gus", Empty: true));
+        Assert.Equal(new[] { 1, 10 }, screen.Imports.Select(x => x.Item.Id).Order());
+        await model.ClearFilters("VatImports");
+        Assert.Equal(3, screen.Imports.Length);
+        screen.Selected = screen.Imports.Single(x => x.Item.Id == 2);
+        Assert.Equal("wstrzymane", screen.Selected!.Cell("Gus"));
+        Assert.Contains("Nr 2 ·", screen.SelectedSummary);
+        Assert.Contains("GUS: wstrzymane", screen.SelectedSummary);
+    }
 }
