@@ -9,5 +9,9 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <!-- Ikona VATowca dla wszystkich okien, także dialogów tworzonych w kodzie. -->
+    <Style Selector=":is(Window)">
+      <Setter Property="Icon" Value="/Assets/vatowiec.ico" />
+    </Style>
   </Application.Styles>
 </Application>

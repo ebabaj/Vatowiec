@@ -4,7 +4,13 @@
     <Company>Otwarty następca VATowca</Company>
     <Description>Klient desktopowy VATowiec</Description>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Ikona pliku exe: menu Start, skróty instalatora, Eksplorator. -->
+    <ApplicationIcon>Assets\vatowiec.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Ikona okien (pasek zadań, pasek tytułu) — App.axaml. -->
+    <AvaloniaResource Include="Assets\vatowiec.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../SharedContracts/Vatowiec.SharedContracts.csproj" />
     <PackageReference Include="Avalonia.Desktop" />
