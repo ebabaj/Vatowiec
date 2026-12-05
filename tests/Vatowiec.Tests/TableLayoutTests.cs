@@ -62,6 +62,45 @@ public sealed class TableLayoutTests
         Assert.Equal(166, restarted.CurrencyColumns[0].Width);
     }
     [Fact]
+    public async Task HeaderMenuVisibility_SavesImmediately_KeepsLastColumnAndProtectedColumns()
+    {
+        var api = new WorkspaceTestApi(); using var model = await TableViewTests.Open(api);
+        var writes = api.LayoutWrites.Count;
+        await model.ChangeColumnVisibility("Contractors", "Regon", true);
+        Assert.Contains(model.ContractorColumns, c => c.Id == "Regon");
+        Assert.Equal(writes + 1, api.LayoutWrites.Count); Assert.Contains("Regon", api.LayoutWrites[^1].Columns!);
+        await model.ChangeColumnVisibility("Contractors", "Regon", false);
+        Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Regon");
+        // Kolumna niedostępna bez prawa (PESEL) nie pojawia się z menu.
+        await model.ChangeColumnVisibility("Contractors", "Pesel", true);
+        Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Pesel");
+        foreach (var id in model.ContractorColumns.Select(c => c.Id).ToArray()) await model.ChangeColumnVisibility("Contractors", id, false);
+        Assert.Single(model.ContractorColumns); // ostatniej kolumny nie da się ukryć
+    }
+
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(59, 60)]
+    [InlineData(151, 150)]
+    [InlineData(103, 105)]
+    [InlineData(double.NaN, 100)]
+    public void TableZoom_IsNormalizedToFivePercentSteps(double value, int expected) =>
+        Assert.Equal(expected, TableZoomLevels.Normalize(value));
+
+    [Fact]
+    public async Task TableZoom_IsRememberedPerLoginTarget()
+    {
+        var api = new WorkspaceTestApi(); var preferences = new MemoryLoginPreferencesStore();
+        using (var model = await TableViewTests.Open(api, preferences))
+        {
+            Assert.Equal(100, model.TableZoom);
+            model.TableZoom = 87; Assert.Equal(85, model.TableZoom);
+        }
+        using var reopened = await TableViewTests.Open(api, preferences);
+        Assert.Equal(85, reopened.TableZoom);
+    }
+
+    [Fact]
     public async Task FailedSave_RetainsDraft_RetryAndConflictRequireExplicitResolution()
     {
         var api = new WorkspaceTestApi(); using var model = await TableViewTests.Open(api);

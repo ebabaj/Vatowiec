@@ -229,6 +229,10 @@ public partial class MainWindow : Window
     {
         if (sender is ConfigurableTable table) await model.ChangeTableLayout(table.TableId, e.ColumnId, e.BeforeColumnId, e.Width);
     });
+    private void TableColumnVisibilityChanged(object? sender, ColumnVisibilityEventArgs e) => Run(async () =>
+    {
+        if (sender is ConfigurableTable table) await model.ChangeColumnVisibility(table.TableId, e.ColumnId, e.Visible);
+    });
     private void ColumnUpClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, -1); }
     private void ColumnDownClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, 1); }
     private void RetryTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave());

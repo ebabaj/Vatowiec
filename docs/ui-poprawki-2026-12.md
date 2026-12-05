@@ -1,6 +1,8 @@
 # Poprawki interfejsu klienta — grudzień 2026
 
 Status: **SPISANE 2026-12-05, WDRAŻANE.** Punkty 1–3 wdrożone ([ADR-056](adr/ADR-056-tytul-menu-pulpit-i-wersja.md)).
+Punkt 4 wdrażany krokami według [ADR-057](adr/ADR-057-wspolne-tabele-i-edycja-w-komorkach.md)
+(krok 1 — wygląd, menu nagłówka, suwak — wdrożony).
 Rozpoczęto: 2026-12-05.
 Zakres: klient Avalonia (`src/Desktop`). Punkty idą od góry okna.
 

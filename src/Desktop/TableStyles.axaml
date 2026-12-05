@@ -1,16 +1,31 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:desktop="using:Vatowiec.Desktop">
+  <!-- ADR-057: wygląd według wzoru tabel KsiegaSpedycyjna — jasnoniebieski nagłówek,
+       naprzemienne wiersze, delikatne linie siatki, zaznaczenie na niebiesko. -->
   <Styles.Resources>
-    <SolidColorBrush x:Key="TableHeaderBrush">#182A7DB1</SolidColorBrush>
-    <SolidColorBrush x:Key="TableRowBrush">#F2F2F2</SolidColorBrush>
-    <SolidColorBrush x:Key="TableSelectionBrush">#8CC5E8</SolidColorBrush>
-    <SolidColorBrush x:Key="TableHoverBrush">#E2EFF7</SolidColorBrush>
+    <SolidColorBrush x:Key="TableHeaderBrush">#EAF0F7</SolidColorBrush>
+    <SolidColorBrush x:Key="TableHeaderTextBrush">#304966</SolidColorBrush>
+    <SolidColorBrush x:Key="TableRowBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="TableAlternateRowBrush">#F8FAFD</SolidColorBrush>
+    <SolidColorBrush x:Key="TableGridLineBrush">#E8EEF5</SolidColorBrush>
+    <SolidColorBrush x:Key="TableColumnLineBrush">#EDF1F6</SolidColorBrush>
+    <SolidColorBrush x:Key="TableSelectionBrush">#D8EAFE</SolidColorBrush>
+    <SolidColorBrush x:Key="TableSelectionTextBrush">#122D4D</SolidColorBrush>
+    <SolidColorBrush x:Key="TableHoverBrush">#EEF4FB</SolidColorBrush>
     <SolidColorBrush x:Key="TableTextBrush">#172B3A</SolidColorBrush>
     <FontFamily x:Key="TableFontFamily">Segoe UI</FontFamily>
     <x:Double x:Key="TableFontSize">14</x:Double>
     <Thickness x:Key="TableCellPadding">8,6</Thickness>
   </Styles.Resources>
+  <Style Selector="Border.tableGridCell">
+    <Setter Property="BorderBrush" Value="{StaticResource TableColumnLineBrush}"/>
+    <Setter Property="BorderThickness" Value="0,0,1,0"/>
+  </Style>
+  <Style Selector="Border.tableHeaderCell">
+    <Setter Property="BorderBrush" Value="#D5DFEA"/>
+    <Setter Property="BorderThickness" Value="0,0,1,0"/>
+  </Style>
   <Style Selector="desktop|ConfigurableTable">
     <Setter Property="HeaderBackground" Value="{StaticResource TableHeaderBrush}"/>
   </Style>
@@ -25,11 +40,14 @@
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="Foreground" Value="{StaticResource TableTextBrush}"/>
     <Setter Property="Margin" Value="{StaticResource TableCellPadding}"/>
-    <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="TextBlock.tableCell.tableColumnTitle">
     <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
+  </Style>
+  <Style Selector="ListBoxItem:selected TextBlock.tableCell">
+    <Setter Property="Foreground" Value="{StaticResource TableSelectionTextBrush}"/>
   </Style>
   <Style Selector="ListBox, ItemsControl.tableRecords">
     <Setter Property="FontFamily" Value="{StaticResource TableFontFamily}"/>
@@ -45,6 +63,11 @@
     <Setter Property="Padding" Value="{StaticResource TableCellPadding}"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="BorderBrush" Value="{StaticResource TableGridLineBrush}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+  </Style>
+  <Style Selector="ListBoxItem:nth-child(2n)">
+    <Setter Property="Background" Value="{StaticResource TableAlternateRowBrush}"/>
   </Style>
   <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource TableHoverBrush}"/>

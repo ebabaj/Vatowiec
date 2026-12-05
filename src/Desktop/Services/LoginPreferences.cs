@@ -28,9 +28,18 @@ public sealed class LoginTarget
 }
 
 public sealed record LoginProfilePreferences(string ApiAddress, string UserName, bool RememberCredentials = false,
-    bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null)
+    bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
+}
+
+// ADR-057: powiększenie tabel 60–150% w krokach co 5, zapamiętane dla API/loginu.
+public static class TableZoomLevels
+{
+    public const int Minimum = 60, Maximum = 150, Default = 100, Step = 5;
+    public static int Normalize(double value) => double.IsFinite(value)
+        ? Math.Clamp((int)Math.Round(value / Step) * Step, Minimum, Maximum) : Default;
+    public static bool Valid(int value) => value is >= Minimum and <= Maximum && value % Step == 0;
 }
 public sealed record LoginPreferences(int Version = 1, string? LastTargetKey = null, LoginProfilePreferences[]? Profiles = null)
 {
@@ -88,7 +97,8 @@ public sealed class FileLoginPreferencesStore(string? filePath = null) : ILoginP
         if (value.Version != 1 || value.Profiles?.Length > 1000 || value.Profiles?.Any(x => x == null) == true) throw new JsonException();
         var keys = (value.Profiles ?? []).Select(x => x.Target.Key).ToArray();
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length ||
-            (value.Profiles ?? []).Any(x => x.AutomaticLogin && !x.RememberCredentials)) throw new JsonException();
+            (value.Profiles ?? []).Any(x => x.AutomaticLogin && !x.RememberCredentials) ||
+            (value.Profiles ?? []).Any(x => x.TableZoom is { } zoom && !TableZoomLevels.Valid(zoom))) throw new JsonException();
     }
     public LoginPreferences Load()
     {

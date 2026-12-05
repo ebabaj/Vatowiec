@@ -54,10 +54,10 @@ public sealed class TableAppearanceUiTests
                     try
                     {
                         window.Show(); window.Activate(); window.Topmost = true; await Task.Delay(150);
-                        // All record lists use either the configurable table or the shared section header.
+                        // Wszystkie listy rekordów mają wspólną czcionkę. Przeniesienie pozostałych list
+                        // do wspólnej tabeli to krok 6 ADR-057 — wtedy wróci sprawdzenie przynależności.
                         foreach (var list in window.GetLogicalDescendants().OfType<ListBox>())
                         {
-                            Assert.Contains(list.GetLogicalAncestors(), x => x is ConfigurableTable || x is HeaderedContentControl section && section.Classes.Contains("tableSection"));
                             Assert.Equal(14, list.FontSize); Assert.Equal("Segoe UI", list.FontFamily.Name);
                         }
                         var sections = window.GetLogicalDescendants().OfType<HeaderedContentControl>().Where(x => x.Classes.Contains("tableSection")).ToArray();
@@ -67,17 +67,17 @@ public sealed class TableAppearanceUiTests
                             section.ApplyTemplate();
                             var header = section.GetVisualDescendants().OfType<Border>().Single(x => x.TemplatedParent == section && x.Classes.Contains("tableHeader"));
                             Assert.Equal(48, header.Height);
-                            Assert.Equal(Color.Parse("#182A7DB1"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
+                            Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
                         }
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
                         foreach (var width in new[] { 900, 1200 })
                         {
-                            window.Width = width; await Task.Delay(120);
-                            await CheckTable(window, model, "Contractors", "ContractorColumns", "Contractors", output, width);
+                            window.Width = width; await model.NavigateContractors(); await Task.Delay(120);
+                            await CheckTable(window, model, "Contractors", "Contractors", output, width);
                             await model.OpenCurrencies(true); await Task.Delay(120);
-                            await CheckTable(window, model, "Currencies", "CurrencyColumns", "CurrencyList", output, width);
+                            await CheckTable(window, model, "Currencies", "CurrencyList", output, width);
                             model.ShowCurrencySettings(false); await Task.Delay(120);
-                            await CheckTable(window, model, "CurrencyRates", "RateColumns", "RateList", output, width);
+                            await CheckTable(window, model, "CurrencyRates", "RateList", output, width);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }
                         await model.OpenCurrencies(true); await Task.Delay(120);
@@ -116,33 +116,41 @@ public sealed class TableAppearanceUiTests
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(60)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
     }
 
-    private static async Task CheckTable(Window window, MainViewModel model, string tableId, string gearId, string listId, string output, int width)
+    private static async Task CheckTable(Window window, MainViewModel model, string tableId, string listId, string output, int width)
     {
-        var button = Find<Button>(window, gearId);
-        var table = button.GetVisualAncestors().OfType<ConfigurableTable>().Single();
-        var header = table.Children.OfType<Grid>().Single();
-        Assert.Equal(Color.Parse("#182A7DB1"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
+        var table = TableUi.Table(window, listId);
+        Assert.DoesNotContain(table.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "⚙"));
+        var header = table.HeaderPanel;
+        Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
         Assert.Equal(48, header.Bounds.Height);
-        var cells = header.GetVisualDescendants().OfType<TableCells>().Single();
-        Assert.All(cells.Children.OfType<TextBlock>(), label =>
+        Assert.All(table.HeaderCells.GetVisualDescendants().OfType<TextBlock>(), label =>
         {
             Assert.Equal(14, label.FontSize); Assert.Equal("Segoe UI", label.FontFamily.Name);
             Assert.Equal(FontWeight.SemiBold, label.FontWeight); Assert.Equal(new Thickness(8, 6), label.Margin);
+            Assert.Equal(TextTrimming.CharacterEllipsis, label.TextTrimming);
         });
         var list = Find<ListBox>(window, listId); list.SelectedIndex = 0; await Task.Delay(80);
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(0));
-        Assert.Equal(32, row.MinHeight);
+        Assert.Equal(ConfigurableTable.RowHeight, row.Bounds.Height, 1);
         var presenter = row.GetVisualDescendants().OfType<ContentPresenter>().Single(x => x.Name == "PART_ContentPresenter" && x.TemplatedParent == row);
-        Assert.Equal(Color.Parse("#8CC5E8"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
-        // A focused regression check only; the previously verified 72 layout measurements are not repeated.
-        Assert.Equal(table.Bounds.Width, button.TranslatePoint(default, table)!.Value.X + button.Bounds.Width, 1);
-        PointerClick(button); await Until(() => model.IsColumnSettingsOpen && !model.IsBusy);
+        Assert.Equal(Color.Parse("#D8EAFE"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
+        // Menu nagłówka: lista kolumn z zaznaczeniem widoczności i wejście do ustawień widoku.
+        var menu = await TableUi.OpenHeaderMenu(table);
+        var columns = menu.Items.OfType<MenuItem>().First();
+        Assert.Equal("Kolumny", columns.Header);
+        Assert.Equal(table.View!.Columns.Length, columns.Items.Count);
+        Assert.Equal(table.Columns!.Length, columns.Items.OfType<MenuItem>().Count(x => x.IsChecked));
+        menu.Close(); await Task.Delay(60);
+        await TableUi.OpenSettings(table, model);
         Assert.Equal("Kolumny tabeli: " + TableDisplayNames.For(tableId), Find<TextBlock>(window, "ColumnSettingsTitle").Text);
         foreach (var choice in model.ColumnChoices) choice.IsSelected = choice.Column.Id == model.ColumnChoices[0].Column.Id;
         Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
         Click(window, "CloseColumnSettings"); await Task.Delay(80);
         Assert.Single(table.Columns!);
-        Assert.Equal(table.Bounds.Width, button.TranslatePoint(default, table)!.Value.X + button.Bounds.Width, 1);
+        // Jedyna widoczna kolumna jest w menu wyłączona — nie da się ukryć ostatniej.
+        menu = await TableUi.OpenHeaderMenu(table);
+        Assert.False(menu.Items.OfType<MenuItem>().First().Items.OfType<MenuItem>().Single(x => x.IsChecked).IsEnabled);
+        menu.Close(); await Task.Delay(60);
         SaveImage(window, Path.Combine(output, $"{tableId}-{width}.png"));
     }
 

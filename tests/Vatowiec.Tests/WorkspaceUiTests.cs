@@ -50,7 +50,7 @@ public sealed class WorkspaceUiTests
                         Find<TextBox>(window, "Login").Text = "fixture"; Find<TextBox>(window, "Password").Text = "memory-only";
                         Click(window, "LoginButton"); await Until(() => model.IsCompanySelection && !model.IsBusy);
                         model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
-                        Assert.Equal(4, Find<Menu>(window, "ApplicationMenu").Items.Count);
+                        Assert.Equal(7, Find<Menu>(window, "ApplicationMenu").Items.Count);
                         Assert.Contains("fixture", Find<TextBlock>(window, "CurrentUser").Text);
                         Assert.Contains("Firma A", Find<TextBlock>(window, "CurrentCompany").Text);
                         var list = Find<ListBox>(window, "Contractors"); Assert.Single(list.Items);
@@ -71,7 +71,7 @@ public sealed class WorkspaceUiTests
                         await model.StartContractorEdit(); Assert.False(Find<TextBox>(window, "ContractorName").IsReadOnly);
                         Assert.True(Find<Button>(window, "SaveContractor").IsEffectivelyEnabled);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
-                        Click(window, "ContractorColumns"); await Until(() => model.IsColumnSettingsOpen && !model.IsBusy);
+                        await TableUi.OpenSettings(TableUi.Table(window, "Contractors"), model);
                         await Until(() => window.GetVisualDescendants().OfType<CheckBox>().Count(x => x.DataContext is ColumnChoice) == model.ColumnChoices.Length);
                         Assert.False(Find<Menu>(window, "ApplicationMenu").IsEffectivelyEnabled);
                         foreach (var box in window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is ColumnChoice)) box.IsChecked = false;

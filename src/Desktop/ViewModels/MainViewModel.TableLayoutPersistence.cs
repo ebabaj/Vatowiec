@@ -52,10 +52,7 @@ public sealed partial class MainViewModel
             layoutRevisions[tableId] = layoutRevisions.GetValueOrDefault(tableId) + 1;
             NotifyTableLayout(tableId);
         }
-        pendingTableLayouts[tableId] = (layoutRevisions.GetValueOrDefault(tableId), View(tableId));
-        if (message is "Zapisano widok tabeli." or "Zresetowano wybrany zakres widoku.") { message = ""; Changed(nameof(Message)); }
-        Changed(nameof(HasUnsavedChanges));
-        return SavePendingTableLayouts();
+        return QueueTableLayoutSave(tableId);
     }
     public async Task SavePendingTableLayouts()
     {

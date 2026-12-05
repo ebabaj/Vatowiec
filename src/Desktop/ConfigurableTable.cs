@@ -3,19 +3,31 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Metadata;
-using Avalonia.Layout;
 using Avalonia.Styling;
+using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
-// A single header action, outside the data rows and horizontal scrolling area.
+public sealed class ColumnVisibilityEventArgs(string columnId, bool visible) : EventArgs
+{
+    public string ColumnId { get; } = columnId;
+    public bool Visible { get; } = visible;
+}
+
+// ADR-057: wspólna tabela. Nagłówek (prawy przycisk — kolumny i ustawienia widoku,
+// przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
 {
+    public const double RowHeight = 50;
+
     public static readonly StyledProperty<TableColumn[]?> ColumnsProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableColumn[]?>(nameof(Columns));
+    public static readonly StyledProperty<TableViewResponse?> ViewProperty =
+        AvaloniaProperty.Register<ConfigurableTable, TableViewResponse?>(nameof(View));
     public static readonly StyledProperty<string> TableIdProperty = AvaloniaProperty.Register<ConfigurableTable, string>(nameof(TableId), "");
     public static readonly StyledProperty<Control?> RowsProperty =
         AvaloniaProperty.Register<ConfigurableTable, Control?>(nameof(Rows));
@@ -27,9 +39,11 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.Register<ConfigurableTable, IBrush?>(nameof(HeaderBackground));
     public static readonly StyledProperty<double> HeaderInsetProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(HeaderInset));
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
+            defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
 
     private readonly TableCells cells = new();
-    private readonly Button settings = new() { Content = "⚙", Width = 36, MinHeight = 32 };
     private readonly ScrollViewer heading = new()
     {
         HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -41,8 +55,23 @@ public sealed class ConfigurableTable : Grid
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
     private readonly Grid header;
+    private readonly LayoutTransformControl scaled = new();
+    private readonly Slider zoom = new()
+    {
+        Minimum = TableZoomLevels.Minimum,
+        Maximum = TableZoomLevels.Maximum,
+        TickFrequency = TableZoomLevels.Step,
+        IsSnapToTickEnabled = true,
+        SmallChange = TableZoomLevels.Step,
+        LargeChange = 10,
+        Width = 140,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+    private readonly Button zoomReset = new() { MinWidth = 56, Padding = new Thickness(6, 2) };
 
     public TableColumn[]? Columns { get => GetValue(ColumnsProperty); set => SetValue(ColumnsProperty, value); }
+    // Pełny widok tabeli (wszystkie dostępne kolumny i ich widoczność) — dla menu nagłówka.
+    public TableViewResponse? View { get => GetValue(ViewProperty); set => SetValue(ViewProperty, value); }
     public string TableId { get => GetValue(TableIdProperty); set => SetValue(TableIdProperty, value); }
     [Content]
     public Control? Rows { get => GetValue(RowsProperty); set => SetValue(RowsProperty, value); }
@@ -50,20 +79,24 @@ public sealed class ConfigurableTable : Grid
     public string? SettingsLabel { get => GetValue(SettingsLabelProperty); set => SetValue(SettingsLabelProperty, value); }
     public IBrush? HeaderBackground { get => GetValue(HeaderBackgroundProperty); set => SetValue(HeaderBackgroundProperty, value); }
     public double HeaderInset { get => GetValue(HeaderInsetProperty); set => SetValue(HeaderInsetProperty, value); }
+    public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+    // Części tabeli dla testów wyglądu i gestów (nagłówek, komórki nagłówka, przewijane wiersze).
+    public Grid HeaderPanel => header;
+    public TableCells HeaderCells => cells;
+    public ScrollViewer Body => body;
+    public ContextMenu? OpenedHeaderMenu { get; private set; }
     public event EventHandler<RoutedEventArgs>? ConfigureColumns;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
+    public event EventHandler<ColumnVisibilityEventArgs>? ColumnVisibilityChanged;
 
     public ConfigurableTable()
     {
-        RowDefinitions = new RowDefinitions("Auto,*");
-        ColumnDefinitions = new ColumnDefinitions("*,36");
+        RowDefinitions = new RowDefinitions("*,Auto");
         heading.Content = cells;
-        header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,36") };
+        header = new Grid();
         header.Classes.Add("tableHeader");
-        SetColumn(settings, 1);
         header.Children.Add(heading);
-        header.Children.Add(settings);
         var insertion = new Border { Width = 2, Background = Brushes.DodgerBlue, IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
         header.Children.Add(insertion);
         cells.InsertionPointChanged += x =>
@@ -74,24 +107,94 @@ public sealed class ConfigurableTable : Grid
         };
         cells.LayoutPreview += (_, edit) => LayoutPreview?.Invoke(this, edit);
         cells.LayoutCommitted += (_, edit) => LayoutCommitted?.Invoke(this, edit);
-        SetColumnSpan(header, 2);
+        header.ContextRequested += (_, e) =>
+        {
+            OpenedHeaderMenu = HeaderMenu(); OpenedHeaderMenu.Open(header); e.Handled = true;
+        };
+
+        var content = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         SetRow(body, 1);
-        Children.Add(header);
-        Children.Add(body);
+        content.Children.Add(header);
+        content.Children.Add(body);
+        scaled.Child = content;
+        scaled.ClipToBounds = true;
+        Children.Add(scaled);
+
+        var minus = new Button { Content = "−", Width = 28, Padding = new Thickness(0, 2) };
+        var plus = new Button { Content = "+", Width = 28, Padding = new Thickness(0, 2) };
+        AutomationProperties.SetName(minus, "Pomniejsz tabelę"); AutomationProperties.SetName(plus, "Powiększ tabelę");
+        AutomationProperties.SetName(zoom, "Powiększenie tabeli"); AutomationProperties.SetName(zoomReset, "Powiększenie 100%");
+        ToolTip.SetTip(zoomReset, "Przywróć 100%");
+        minus.Click += (_, _) => Zoom = TableZoomLevels.Normalize(Zoom - TableZoomLevels.Step);
+        plus.Click += (_, _) => Zoom = TableZoomLevels.Normalize(Zoom + TableZoomLevels.Step);
+        zoomReset.Click += (_, _) => Zoom = TableZoomLevels.Default;
+        zoom.ValueChanged += (_, e) => { if (Math.Abs(e.NewValue - Zoom) > 0.01) Zoom = TableZoomLevels.Normalize(e.NewValue); };
+        var zoomBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
+        zoomBar.Children.Add(minus); zoomBar.Children.Add(zoom); zoomBar.Children.Add(plus); zoomBar.Children.Add(zoomReset);
+        SetRow(zoomBar, 1);
+        Children.Add(zoomBar);
+        ApplyZoom();
+
         Styles.Add(new Style(x => x.OfType<ListBox>())
         {
             Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(0)), new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0)) }
         });
         Styles.Add(new Style(x => x.OfType<ListBoxItem>())
         {
-            Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(0)), new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch) }
+            Setters =
+            {
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(0)),
+                new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch),
+                new Setter(HeightProperty, RowHeight), new Setter(MinHeightProperty, RowHeight)
+            }
         });
-        settings.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
         body.ScrollChanged += (_, _) => heading.Offset = new Vector(body.Offset.X, 0);
         heading.ScrollChanged += (_, _) =>
         {
             if (Math.Abs(body.Offset.X - heading.Offset.X) > 0.01) body.Offset = new Vector(heading.Offset.X, 0);
         };
+    }
+
+    // Menu prawego przycisku na nagłówku: widoczność kolumn (od razu) i pełne ustawienia widoku.
+    private ContextMenu HeaderMenu()
+    {
+        var menu = new ContextMenu();
+        var columns = new MenuItem { Header = "Kolumny" };
+        AutomationProperties.SetAutomationId(columns, (SettingsId ?? TableId) + "Menu");
+        if (View is { } view)
+        {
+            var visible = view.VisibleColumns.ToHashSet(StringComparer.Ordinal);
+            var order = view.ColumnOrder ?? view.Columns.OrderBy(c => c.Order).Select(c => c.Id).ToArray();
+            foreach (var column in order.Select(id => view.Columns.FirstOrDefault(c => c.Id == id)).OfType<TableColumn>())
+            {
+                var shown = visible.Contains(column.Id);
+                var item = new MenuItem
+                {
+                    Header = column.Label,
+                    ToggleType = MenuItemToggleType.CheckBox,
+                    IsChecked = shown,
+                    IsEnabled = !shown || (column.CanHide && visible.Count > 1)
+                };
+                item.Click += (_, _) => ColumnVisibilityChanged?.Invoke(this, new(column.Id, !shown));
+                columns.Items.Add(item);
+            }
+        }
+        menu.Items.Add(columns);
+        menu.Items.Add(new Separator());
+        var settings = new MenuItem { Header = "Ustawienia widoku…" };
+        if (SettingsId != null) AutomationProperties.SetAutomationId(settings, SettingsId);
+        if (SettingsLabel != null) AutomationProperties.SetName(settings, SettingsLabel);
+        settings.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
+        menu.Items.Add(settings);
+        return menu;
+    }
+
+    private void ApplyZoom()
+    {
+        var value = TableZoomLevels.Normalize(Zoom);
+        scaled.LayoutTransform = new ScaleTransform(value / 100d, value / 100d);
+        if (Math.Abs(zoom.Value - value) > 0.01) zoom.Value = value;
+        zoomReset.Content = $"{value}%";
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -101,11 +204,6 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == RowsProperty) body.Content = Rows;
         if (change.Property == HeaderBackgroundProperty) header.Background = HeaderBackground;
         if (change.Property == HeaderInsetProperty) cells.Margin = new Thickness(HeaderInset, 0, 0, 0);
-        if (change.Property == SettingsIdProperty) AutomationProperties.SetAutomationId(settings, SettingsId);
-        if (change.Property == SettingsLabelProperty)
-        {
-            AutomationProperties.SetName(settings, SettingsLabel);
-            ToolTip.SetTip(settings, SettingsLabel);
-        }
+        if (change.Property == ZoomProperty) ApplyZoom();
     }
 }

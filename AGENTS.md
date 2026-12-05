@@ -297,6 +297,14 @@ ADR-056 (wdrożony 2026-12-05): tytuł `VATowiec — <firma z listy>`, menu IMPO
 po otwarciu firmy **pulpit** — kartotekę kontrahentów otwiera tylko menu (`contractorsScreen`),
 zamknięcie ekranu wraca na pulpit. Numer wersji `wydanie.poprawka.wersja bazy` w
 `Directory.Build.props`: przy wydaniu zmieniającym bazę System lub firm zwiększ `VatowiecSchema`.
+ADR-057 (wspólne tabele, wdrażany krokami 1–6): jeden wygląd wszystkich tabel (wzór wyglądu —
+KsiegaSpedycyjna, bez przenoszenia kodu), panel operacji po prawej, kolumny pod prawym przyciskiem
+nagłówka (zębatki nie przywracaj), wiersz o stałej wysokości 2 wierszy tekstu, dymek tylko przy
+ucięciu, suwak powiększenia zapamiętany lokalnie. Docelowo: sortowanie i autofiltr po stronie
+serwera, doczytywanie przy przewijaniu zamiast stron, dokumenty/KSeF w podziale na miesiące,
+edycja w komórce z zapisem po każdej komórce i konfliktem na poziomie pola; z `AcceptWarnings`
+ostrzeżenie nie blokuje zapisu (znacznik w komórce, wpis w audycie). Bez odświeżania w tle,
+wklejania wierszy poza koniec i lokalnych kopii szkiców. Krok 1 wdrożony 2026-12-05.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

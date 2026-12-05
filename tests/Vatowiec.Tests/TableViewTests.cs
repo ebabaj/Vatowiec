@@ -128,9 +128,9 @@ public sealed class TableViewTests
         Assert.Equal(status == 401, model.IsLogin);
         Assert.Equal(code != null, model.IsOwnPasswordChange);
     }
-    internal static async Task<MainViewModel> Open(WorkspaceTestApi api)
+    internal static async Task<MainViewModel> Open(WorkspaceTestApi api, ILoginPreferencesStore? preferences = null)
     {
-        var model = new MainViewModel(_ => api) { UserName = "fixture" }; await model.Login("memory-only");
+        var model = new MainViewModel(_ => api, preferencesStore: preferences) { UserName = "fixture" }; await model.Login("memory-only");
         model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); return model;
     }
 }

@@ -40,14 +40,15 @@ public sealed class ColumnLayoutUiTests
                         {
                             window.WindowState = WindowState.Normal; window.Width = scenario == "900" ? 900 : 1200; window.Height = 820;
                             if (scenario == "maximized") window.WindowState = WindowState.Maximized;
+                            await model.NavigateContractors();
                             await Task.Delay(150);
-                            await Exercise(window, model, api, "Contractors", "ContractorColumns", output, scenario);
+                            await Exercise(window, model, api, "Contractors", "Contractors", output, scenario);
                             await model.OpenCurrencies(true); await Task.Delay(100);
-                            await Exercise(window, model, api, "Currencies", "CurrencyColumns", output, scenario);
+                            await Exercise(window, model, api, "Currencies", "CurrencyList", output, scenario);
                             var check = window.GetVisualDescendants().OfType<CheckBox>().Single(x => x.DataContext is CurrencySelection);
                             check.IsChecked = true; Assert.True(Assert.Single(model.VisibleCurrencySelections).IsChecked);
                             model.ShowCurrencySettings(false); await Task.Delay(100);
-                            await Exercise(window, model, api, "CurrencyRates", "RateColumns", output, scenario);
+                            await Exercise(window, model, api, "CurrencyRates", "RateList", output, scenario);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }
                         await model.NavigateContractors();
@@ -69,10 +70,10 @@ public sealed class ColumnLayoutUiTests
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(90)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
     }
-    private static async Task Exercise(Window window, MainViewModel model, WorkspaceTestApi api, string id, string gearId, string output, string scenario)
+    private static async Task Exercise(Window window, MainViewModel model, WorkspaceTestApi api, string id, string listId, string output, string scenario)
     {
-        var gear = Find<Button>(window, gearId); var table = gear.GetVisualAncestors().OfType<ConfigurableTable>().Single();
-        gear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Until(() => model.IsColumnSettingsOpen && !model.IsBusy);
+        var table = TableUi.Table(window, listId);
+        await TableUi.OpenSettings(table, model);
         await Task.Delay(80);
         foreach (var c in model.ColumnChoices) c.IsSelected = true;
         var firstChoice = model.ColumnChoices[0];
@@ -82,8 +83,8 @@ public sealed class ColumnLayoutUiTests
         var up = window.GetVisualDescendants().OfType<Button>().First(x => x.DataContext == firstChoice && Equals(x.Content, "W górę"));
         up.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy); Click(window, "CloseColumnSettings"); await Task.Delay(120);
-        var body = table.Children.OfType<ScrollViewer>().Single(); body.Offset = default; await Task.Delay(60);
-        var header = table.Children.OfType<Grid>().Single(); var cells = header.GetVisualDescendants().OfType<TableCells>().Single();
+        var body = table.Body; body.Offset = default; await Task.Delay(60);
+        var header = table.HeaderPanel; var cells = table.HeaderCells;
         var column = table.Columns![0]; var width = column.Width!.Value; var otherWidths = table.Columns.Skip(1).Select(c => c.Width).ToArray();
         var writes = api.LayoutWrites.Count; var queries = api.SearchCalls;
         var start = new Point(width - 2, 20); var end = new Point(width + 46, 20);
@@ -117,7 +118,6 @@ public sealed class ColumnLayoutUiTests
             var row = table.GetVisualDescendants().OfType<TableCells>().First(x => x.Value != null);
             for (var i = 0; i < cells.Children.Count; i++)
                 Assert.Equal(cells.Children[i].TranslatePoint(default, table)!.Value.X, row.Children[i].TranslatePoint(default, table)!.Value.X, 1);
-            Assert.Equal(table.Bounds.Width, gear.TranslatePoint(default, table)!.Value.X + gear.Bounds.Width, 1);
         }
         viewport.Offset = new Vector(Math.Min(50, maximum), 0); await Task.Delay(60);
         Assert.Equal(viewport.Offset.X, body.Offset.X, 1);

@@ -97,6 +97,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             target = new(target.ApiAddress, target.UserName, session.UserId);
             signedInLoginTarget = target;
+            ApplyTableZoomPreference(target);
             if (session.MustChangePassword)
             {
                 password = "";
