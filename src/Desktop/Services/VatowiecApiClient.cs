@@ -13,6 +13,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableViewResponse> SaveTableView(Guid companyId, string tableId, TableViewRequest value, bool installation) => throw new NotSupportedException();
     Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct) =>
         Contractors(companyId, value.Query, value.Country, value.Active, value.Offset, value.Limit).WaitAsync(ct);
+    Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value) => throw new NotSupportedException();
+    Task<TableColumnValuesResponse> RateColumnValues(Guid companyId, string column, string? search, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters) => throw new NotSupportedException();
     Task<SessionResponse> Login(string userName, string password);
     Task<UserSummary[]> Users(string search, int offset, bool includeArchived = false) => throw new NotSupportedException();
     Task<UserAdministrationLookups> UserLookups() => throw new NotSupportedException();
@@ -68,7 +70,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<CurrencyResponse[]> CurrenciesWithRates(Guid companyId) => throw new NotSupportedException();
     Task<CurrencyResponse> SaveCurrency(Guid companyId, string currencyCode, CurrencyWriteRequest value) => throw new NotSupportedException();
     Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) => throw new NotSupportedException();
-    Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51) => throw new NotSupportedException();
+    Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51, TableFilter[]? filters = null) => throw new NotSupportedException();
     Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> DataPortConfiguration(Guid companyId) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> SaveDataPortKey(Guid companyId, SaveDataPortKeyRequest value) => throw new NotSupportedException();
@@ -221,6 +223,26 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<TableViewResponse> TableView(Guid companyId, string tableId) => Get<TableViewResponse>($"api/v1/companies/{companyId}/table-views/{Uri.EscapeDataString(tableId)}");
     public Task<TableViewResponse> SaveTableView(Guid companyId, string tableId, TableViewRequest value, bool installation) =>
         Write<TableViewResponse>($"api/v1/companies/{companyId}/table-views/{Uri.EscapeDataString(tableId)}/" + (installation ? "installation" : "mine"), value, true);
+    public async Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/companies/{companyId}/contractors/column-values") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<TableColumnValuesResponse>(request);
+    }
+    public Task<TableColumnValuesResponse> RateColumnValues(Guid companyId, string column, string? search, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters) =>
+        Get<TableColumnValuesResponse>($"api/v1/companies/{companyId}/exchange-rates/column-values?column={Uri.EscapeDataString(column)}" +
+            RateQuery(code, table, from, to, filters) + (string.IsNullOrWhiteSpace(search) ? "" : "&search=" + Uri.EscapeDataString(search.Trim())));
+    private static string RateQuery(string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters)
+    {
+        var query = "";
+        if (code != null) query += "&code=" + Uri.EscapeDataString(code);
+        if (table != null) query += "&table=" + Uri.EscapeDataString(table);
+        if (from != null) query += "&from=" + from.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (to != null) query += "&to=" + to.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (filters is { Length: > 0 }) query += "&filters=" + Uri.EscapeDataString(System.Text.Json.JsonSerializer.Serialize(filters, System.Text.Json.JsonSerializerOptions.Web));
+        return query;
+    }
     public async Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
@@ -379,14 +401,11 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<CurrencyResponse[]> CurrenciesWithRates(Guid companyId) => Get<CurrencyResponse[]>($"api/v1/companies/{companyId}/currencies?withRatesOnly=true");
     public Task<CurrencyResponse> SaveCurrency(Guid companyId, string currencyCode, CurrencyWriteRequest value) => Write<CurrencyResponse>($"api/v1/companies/{companyId}/currencies/{Uri.EscapeDataString(currencyCode)}", value, true);
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) => Write<CurrencyActivityResponse>($"api/v1/companies/{companyId}/currencies/activity", value, false);
-    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51)
+    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51, TableFilter[]? filters = null)
     {
         var query = $"offset={offset}&limit={limit}&descending={descending.ToString().ToLowerInvariant()}";
         if (TableSorts.Format(sort) is { } order) query += "&sort=" + Uri.EscapeDataString(order);
-        if (code != null) query += "&code=" + Uri.EscapeDataString(code);
-        if (table != null) query += "&table=" + Uri.EscapeDataString(table);
-        if (from != null) query += "&from=" + from.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        if (to != null) query += "&to=" + to.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        query += RateQuery(code, table, from, to, filters);
         return Get<RatePage>($"api/v1/companies/{companyId}/exchange-rates?{query}");
     }
     public Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => Get<CurrencyHistoryResponse[]>($"api/v1/companies/{companyId}/exchange-rates/history?offset={offset}");

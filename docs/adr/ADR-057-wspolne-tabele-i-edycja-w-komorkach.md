@@ -149,3 +149,42 @@ SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane): `TableSortingSqlTes
 kontrahentów i kursów, polska kolacja, NULL na końcu, porcje = całość), `StandardIdentifierSqlTests`
 (400 dla PESEL bez prawa i nieznanej kolumny przez HTTP); natywne: `TableAppearanceUiTests`
 (kliknięcie nagłówka ▲/▼, przewinięcie do końca doczytuje drugą porcję) i pozostałe sześć klas.
+
+### Krok 3 (2026-12-05) — autofiltr kolumn po stronie serwera
+
+- Kontrakt `TableFilter(Column, Values, Empty, From, To)` i `TableFilters` (SharedContracts):
+  zaznaczone wartości w postaci kanonicznej (tekst, `true`/`false`, data `rrrr-mm-dd`, liczba
+  z kropką), „(puste)” (NULL i pusty tekst razem) oraz zakres od–do dla dat i liczb. Data
+  z godziną (np. „Utworzono”) ma tylko zakres; „do” obejmuje cały dzień. Najwyżej 1000
+  wartości w filtrze, jeden filtr na kolumnę; `ToString` nie pokazuje wartości.
+- Serwer: `TableFiltering.Apply` dokłada warunki `WHERE` z tej samej mapy kolumn co sortowanie
+  (`ContractorTableQuery.SortKey`, `ExchangeRateTableQuery.SortKey`); wartości są parametrami
+  SQL (pole obiektu w wyrażeniu, nigdy stała w tekście polecenia). `TableFiltering.Values`
+  zwraca listę wartości kolumny z liczbą wierszy (`GROUP BY` w SQL, najwyżej 1000, „(puste)”
+  na końcu), liczoną z pozostałymi filtrami i wyszukiwaniem — bez filtra samej kolumny.
+  Kolumna spoza katalogu, bez prawa (PESEL) albo zły format → 400 `table_filter_invalid`.
+- API: kontrahenci — pole `Filters` w `ContractorSearchRequest` i `POST
+  /contractors/column-values` (CSRF, jak wyszukiwanie: numery nie trafiają do adresu);
+  kursy NBP (dane publiczne) — parametr `filters` (JSON) w `GET /exchange-rates` i
+  `GET /exchange-rates/column-values`. Ogólny kontrakt `TableQuery` z pkt 2.2 nie powstał:
+  pola dołożono do istniejących zapytań; wspólny kształt wróci przy dokumentach (krok 5).
+- Klient: w nagłówku każdej kolumny lejek (podświetlony przy aktywnym filtrze); okienko
+  `TableFilterFlyout` jak w arkuszu — pola „od/do” (dd.mm.rrrr albo liczba z przecinkiem),
+  wyszukiwanie w wartościach (z opóźnieniem 300 ms, po stronie serwera), „(Zaznacz wszystko)”,
+  wartości z liczbami, „Zastosuj”/„Wyczyść filtr”/„Anuluj”. Przy aktywnym wyszukiwaniu filtr
+  obejmuje tylko zaznaczone wartości z listy. Menu prawego przycisku nagłówka ma „Usuń
+  wszystkie filtry”. Waluty firmy filtruje klient tą samą regułą (`TableFilters.Matches`).
+- Filtry pamiętamy na czas pracy z firmą (jak sortowanie). Filtr ukrytej kolumny czeka —
+  nie działa, dopóki kolumna nie wróci. Zmiana filtra wczytuje listę od początku; status
+  kontrahentów pokazuje liczbę aktywnych filtrów kolumn.
+
+Testy: `TableFilterTests` (walidacja i uprawnienia, postać kanoniczna, każda kolumna kontrahentów
+i kursów tłumaczona na SQL z parametrami — wartość nie występuje w tekście polecenia, model:
+filtr wysyłany do serwera i czyszczony, lista wartości bez filtra własnej kolumny, waluty
+filtrowane lokalnie); SQL (`VATOWIEC_PRESERVED_VAT_SQL=1`, transakcje wycofywane):
+`TableSortingSqlTests` (wartości, „(puste)”, zakres dat, liczby wierszy, wyszukiwanie, filtry
+kursów), `StandardIdentifierSqlTests` (filtr i lista wartości PESEL tylko z prawem, zły filtr →
+400 przez HTTP); natywne: `TableAppearanceUiTests` (lejek → okienko z wartościami i liczbami,
+odznaczenie wartości i „Zastosuj” wysyła filtr, lejek podświetlony, „Usuń wszystkie filtry”
+z menu nagłówka) i pozostałe sześć klas. Zestaw jak w CI: 710 zaliczonych, 0 błędów,
+170 pominiętych (SQL, natywne okno, LocalDB).

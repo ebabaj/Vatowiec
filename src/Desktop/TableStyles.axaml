@@ -46,6 +46,19 @@
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
   </Style>
+  <!-- ADR-057 krok 3: lejek autofiltru w nagłówku; aktywny filtr wyróżniony. -->
+  <Style Selector="Button.tableFilterButton">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="#7A8CA3"/>
+  </Style>
+  <Style Selector="Button.tableFilterButton.active">
+    <Setter Property="Background" Value="{StaticResource TableSelectionBrush}"/>
+    <Setter Property="Foreground" Value="#1F6FD1"/>
+  </Style>
+  <Style Selector="TextBlock.tableSortMarker">
+    <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
+  </Style>
   <Style Selector="ListBoxItem:selected TextBlock.tableCell">
     <Setter Property="Foreground" Value="{StaticResource TableSelectionTextBrush}"/>
   </Style>

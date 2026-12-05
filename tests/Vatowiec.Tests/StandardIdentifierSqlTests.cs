@@ -108,6 +108,21 @@ public sealed class StandardIdentifierSqlTests
         var sortedByPesel = (await (await admin.PostAsJsonAsync(route + "/search",
             new ContractorSearchRequest(VisibleColumns: ["Code"], Sort: [new("Pesel", true), new("Name")], Limit: 201))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;
         Assert.Contains(sortedByPesel, x => x.Id == row.Id);
+        // ADR-057 krok 3: autofiltr i lista wartości PESEL tylko z prawem.
+        using (var filterByPesel = await editor.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(VisibleColumns: ["Code"], Filters: [new("Pesel", [Pesel])])))
+            Assert.Equal(HttpStatusCode.BadRequest, filterByPesel.StatusCode);
+        using (var peselValues = await editor.PostAsJsonAsync(route + "/column-values", new ContractorColumnValuesRequest(new(VisibleColumns: ["Code"]), "Pesel")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, peselValues.StatusCode); Assert.DoesNotContain(Pesel, await peselValues.Content.ReadAsStringAsync());
+        }
+        var filtered = (await (await admin.PostAsJsonAsync(route + "/search",
+            new ContractorSearchRequest(VisibleColumns: ["Code"], Filters: [new("Pesel", [Pesel])]))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;
+        Assert.Equal(row.Id, Assert.Single(filtered).Id);
+        var values = (await (await admin.PostAsJsonAsync(route + "/column-values",
+            new ContractorColumnValuesRequest(new(VisibleColumns: ["Code"]), "Pesel", Pesel))).Content.ReadFromJsonAsync<TableColumnValuesResponse>())!;
+        Assert.Equal((Pesel, 1), (values.Values.Single().Value!, values.Values.Single().Count));
+        using (var bad = await admin.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(VisibleColumns: ["Code"], Filters: [new("CreatedAtUtc", ["x"])])))
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         foreach (var number in new[] { draft.Regon, draft.Krs, draft.Bdo })
         {
             var matches = (await (await editor.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(number))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;

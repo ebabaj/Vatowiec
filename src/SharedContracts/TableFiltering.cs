@@ -1,0 +1,93 @@
+using System.Globalization;
+
+namespace Vatowiec.SharedContracts;
+
+// ADR-057 krok 3: autofiltr kolumny jak w arkuszu. Values — zaznaczone wartości w postaci
+// kanonicznej (TableFilters.Canonical), Empty — „(puste)”, From/To — zakres dla dat i liczb.
+public sealed record TableFilter(string Column, string[]? Values = null, bool Empty = false, string? From = null, string? To = null)
+{
+    public override string ToString() => $"TableFilter {Column} (wartości chronione)";
+}
+
+// Wartość kolumny z liczbą wierszy (przy pozostałych filtrach). Value == null oznacza „(puste)”.
+public sealed record TableColumnValue(string? Value, int Count);
+public sealed record TableColumnValuesResponse(string Column, TableColumnValue[] Values, bool More);
+
+public sealed record ContractorColumnValuesRequest(ContractorSearchRequest Table, string Column, string? Search = null)
+{
+    public override string ToString() => $"ContractorColumnValuesRequest {Column} (filtry chronione)";
+}
+
+public static class TableFilters
+{
+    public const int MaxValues = 1000;
+    public const int ValueListLimit = 1000;
+    // Liczby w postaci kanonicznej: tylko znak i kropka dziesiętna (bez separatora tysięcy).
+    public const NumberStyles NumberStyle = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+    // Lista wartości ma sens dla tekstu, znaczników, dat i liczb; datę z godziną filtrujemy zakresem.
+    public static bool HasValueList(TableColumn column) => column.DataType != "DateTime";
+    public static bool HasRange(TableColumn column) => column.DataType is "Date" or "DateTime" or "Decimal" or "Integer";
+
+    public static bool Valid(TableFilter[]? filters, IEnumerable<TableColumn> columns)
+    {
+        if (filters == null || filters.Length == 0) return true;
+        var byId = columns.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        if (filters.Select(f => f?.Column).Distinct(StringComparer.Ordinal).Count() != filters.Length) return false;
+        foreach (var filter in filters)
+        {
+            if (filter == null || !byId.TryGetValue(filter.Column, out var column)) return false;
+            if (filter.Values == null && !filter.Empty && filter.From == null && filter.To == null) return false;
+            if (filter.Values != null && (!HasValueList(column) || filter.Values.Length > MaxValues ||
+                filter.Values.Any(v => v == null || v.Length > 200 || !ValidValue(column, v)))) return false;
+            if ((filter.From != null || filter.To != null) && !HasRange(column)) return false;
+            if (filter.From != null && !ValidValue(column, filter.From) || filter.To != null && !ValidValue(column, filter.To)) return false;
+        }
+        return true;
+    }
+
+    private static bool ValidValue(TableColumn column, string value) => column.DataType switch
+    {
+        "Boolean" => value is "true" or "false",
+        "Date" or "DateTime" => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+        "Decimal" => decimal.TryParse(value, NumberStyle, CultureInfo.InvariantCulture, out _),
+        "Integer" => long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _),
+        _ => true
+    };
+
+    // Ta sama reguła co na serwerze, dla list trzymanych w całości w pamięci (np. słownik walut).
+    public static bool Matches(TableFilter filter, TableColumn column, object? value)
+    {
+        var canonical = Canonical(value);
+        if (filter.Values != null || filter.Empty)
+        {
+            var listed = canonical == null ? filter.Empty : filter.Values?.Contains(canonical, StringComparer.Ordinal) == true;
+            if (!listed) return false;
+        }
+        if (filter.From == null && filter.To == null) return true;
+        if (canonical == null) return false;
+        if (column.DataType is "Decimal" or "Integer")
+        {
+            var number = decimal.Parse(canonical, NumberStyle, CultureInfo.InvariantCulture);
+            return (filter.From == null || number >= decimal.Parse(filter.From, NumberStyle, CultureInfo.InvariantCulture)) &&
+                (filter.To == null || number <= decimal.Parse(filter.To, NumberStyle, CultureInfo.InvariantCulture));
+        }
+        return (filter.From == null || string.CompareOrdinal(canonical, filter.From) >= 0) &&
+            (filter.To == null || string.CompareOrdinal(canonical, filter.To) <= 0);
+    }
+
+    // Postać kanoniczna wartości (wspólna dla serwera i klienta); pusty tekst i null → null.
+    public static string? Canonical(object? value) => value switch
+    {
+        null => null,
+        string { Length: 0 } => null,
+        string text => text,
+        bool flag => flag ? "true" : "false",
+        DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        DateTime date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        DateTimeOffset date => date.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        decimal number => number.ToString(CultureInfo.InvariantCulture),
+        IFormattable other => other.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString()
+    };
+}

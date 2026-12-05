@@ -174,7 +174,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var generation = contractorLoadGeneration;
         var client = api; var companyId = profile.CompanyId; var identity = session?.UserId;
         contractorLoad = new(); var token = contractorLoad.Token;
-        var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, TableSorts.Format(ContractorSort) ?? "");
+        var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors"));
         if (filter != loadedFilter || offset != contractors.Count) offset = 0;
         if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; }
         IsContractorLoading = true;
@@ -183,7 +183,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var rows = await client.SearchContractors(companyId, new(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
                 Offset: offset, Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
-                Sort: ContractorSort.Length == 0 ? null : ContractorSort), token);
+                Sort: ContractorSort.Length == 0 ? null : ContractorSort, Filters: ContractorFilters.Length == 0 ? null : ContractorFilters), token);
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
             foreach (var row in rows.Take(TableChunk)) contractors.Add(row);
@@ -333,6 +333,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelContractorLoading();
         ResetTableViews();
         ResetTableSorts();
+        ResetTableFilters();
         profile = null;
         contractorsScreen = false;
         contractors.Clear();

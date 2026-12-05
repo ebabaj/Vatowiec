@@ -1,0 +1,104 @@
+using System.Text.Json;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-057 krok 3: autofiltr kolumn. Filtr ukrytej kolumny czeka (nie działa, póki kolumna
+// jest ukryta); zmiana firmy czyści filtry tak jak sortowanie.
+public sealed partial class MainViewModel
+{
+    private readonly Dictionary<string, TableFilter[]> tableFilters = new(StringComparer.Ordinal);
+
+    public TableFilter[] ContractorFilters => FiltersOf("Contractors");
+    public TableFilter[] CurrencyFilters => FiltersOf("Currencies");
+    public TableFilter[] RateFilters => FiltersOf("CurrencyRates");
+
+    public TableFilter[] FiltersOf(string tableId)
+    {
+        if (!tableFilters.TryGetValue(tableId, out var filters) || filters.Length == 0) return [];
+        var visible = ColumnsOf(tableId).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        return filters.Where(f => visible.Contains(f.Column)).ToArray();
+    }
+
+    private TableColumn[] ColumnsOf(string tableId) => tableId switch
+    {
+        "Contractors" => ContractorColumns,
+        "Currencies" => CurrencyColumns,
+        "CurrencyRates" => RateColumns,
+        _ => []
+    };
+
+    public Task ApplyFilter(string tableId, string columnId, TableFilter? filter)
+    {
+        if (busy || profile == null) return Task.CompletedTask;
+        var column = ColumnsOf(tableId).FirstOrDefault(c => c.Id == columnId);
+        if (column == null || filter != null && (filter.Column != columnId || !TableFilters.Valid([filter], [column]))) return Task.CompletedTask;
+        var others = (tableFilters.GetValueOrDefault(tableId) ?? []).Where(f => f.Column != columnId);
+        tableFilters[tableId] = filter == null ? others.ToArray() : [.. others, filter];
+        return ReloadFiltered(tableId);
+    }
+
+    public Task ClearFilters(string tableId)
+    {
+        if (busy || profile == null || !tableFilters.Remove(tableId)) return Task.CompletedTask;
+        return ReloadFiltered(tableId);
+    }
+
+    private Task ReloadFiltered(string tableId)
+    {
+        Changed(nameof(ContractorFilters)); Changed(nameof(CurrencyFilters)); Changed(nameof(RateFilters));
+        return tableId switch
+        {
+            "Contractors" => LoadContractors(),
+            "CurrencyRates" => LoadRates(),
+            _ => SortCurrencies()
+        };
+    }
+
+    private void ResetTableFilters()
+    {
+        tableFilters.Clear();
+        Changed(nameof(ContractorFilters)); Changed(nameof(CurrencyFilters)); Changed(nameof(RateFilters));
+    }
+
+    private string FilterKey(string tableId) => JsonSerializer.Serialize(FiltersOf(tableId));
+
+    // Wartości kolumny z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
+    public async Task<TableColumnValuesResponse> ColumnValues(string tableId, string columnId, string? search)
+    {
+        if (api == null || profile == null) throw new ApiException(401, "Sesja wygasła.");
+        var companyId = profile.CompanyId;
+        var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();
+        var result = tableId switch
+        {
+            "Contractors" => await api.ContractorColumnValues(companyId, new(new(SearchText.Trim(), Active: FilterActivity == 0 ? null : FilterActivity == 1,
+                VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others), columnId, search)),
+            "CurrencyRates" => await api.RateColumnValues(companyId, columnId, search, RateCurrencyFilter?.Code,
+                RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
+            _ => LocalCurrencyValues(columnId, others, search)
+        };
+        if (profile?.CompanyId != companyId || result.Column != columnId) throw new ApiException(502, "Odpowiedź dotyczy innej firmy lub kolumny.");
+        return result;
+    }
+
+    private TableColumnValuesResponse LocalCurrencyValues(string columnId, TableFilter[] others, string? search)
+    {
+        var column = CurrencyColumns.First(c => c.Id == columnId);
+        var values = CurrencyRowsMatching(others).Select(row => TableFilters.Canonical(CurrencyValue(row, columnId)))
+            .Where(v => string.IsNullOrWhiteSpace(search) || v != null && v.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase))
+            .GroupBy(v => v).Select(g => new TableColumnValue(g.Key, g.Count())).OrderBy(v => v.Value == null).ThenBy(v => v.Value, StringComparer.CurrentCulture).ToArray();
+        return new(column.Id, values, false);
+    }
+
+    private static object? CurrencyValue(CurrencyResponse row, string column) => column switch
+    {
+        "Code" => row.Code,
+        "Name" => row.Name,
+        "IsActive" => row.IsActive,
+        _ => null
+    };
+
+    private IEnumerable<CurrencyResponse> CurrencyRowsMatching(TableFilter[] filters) =>
+        CurrencyRows.Where(row => filters.All(f => TableFilters.Matches(f, CurrencyColumns.First(c => c.Id == f.Column), CurrencyValue(row, f.Column))));
+}

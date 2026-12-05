@@ -101,6 +101,26 @@ public sealed class TableAppearanceUiTests
                         await Until(() => model.Contractors.Count == 200 && !model.IsContractorLoading);
                         Assert.Equal(100, api.LastSearch.Offset); Assert.Equal(new[] { new TableSort(sorted, true) }, api.LastSearch.Sort);
                         SaveImage(window, Path.Combine(output, "contractors-sorted-scrolled.png"));
+                        // ADR-057 krok 3: lejek otwiera autofiltr z listą wartości i liczbami.
+                        var funnel = contractorTable.HeaderCells.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("tableFilterButton"));
+                        Assert.DoesNotContain("active", funnel.Classes);
+                        funnel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                        var flyout = ((MainWindow)window).OpenedFilter!; await flyout.Loading; await Task.Delay(150);
+                        Assert.Equal(new[] { "FIXTURE (3)", "INNY (1)", "(puste) (2)" }, flyout.ValueBoxes.Select(x => (string)x.Content!));
+                        Assert.Equal(sorted, api.LastValues!.Column);
+                        SaveImage(window, Path.Combine(output, "contractors-filter-open.png"));
+                        flyout.ValueBoxes[1].IsChecked = false;
+                        await flyout.Apply(); await Until(() => !model.IsContractorLoading && model.ContractorFilters.Length == 1);
+                        var applied = Assert.Single(api.LastSearch!.Filters!);
+                        Assert.Equal((sorted, "FIXTURE", true), (applied.Column, string.Join(",", applied.Values!), applied.Empty));
+                        funnel = contractorTable.HeaderCells.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("tableFilterButton"));
+                        Assert.Contains("active", funnel.Classes);
+                        var tableMenu = await TableUi.OpenHeaderMenu(contractorTable);
+                        var clearAll = tableMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Usuń wszystkie filtry"));
+                        Assert.True(clearAll.IsEnabled);
+                        clearAll.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); tableMenu.Close();
+                        await Until(() => !model.IsContractorLoading && model.ContractorFilters.Length == 0);
+                        Assert.Null(api.LastSearch.Filters);
                         await model.OpenCurrencies(true); await Task.Delay(120);
                         var checks = window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is CurrencySelection).ToArray();
                         Assert.Equal(3, checks.Length);
@@ -144,7 +164,8 @@ public sealed class TableAppearanceUiTests
         var header = table.HeaderPanel;
         Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
         Assert.Equal(48, header.Bounds.Height);
-        Assert.All(table.HeaderCells.GetVisualDescendants().OfType<TextBlock>(), label =>
+        // Etykiety kolumn (bez ikony lejka i znacznika sortowania).
+        Assert.All(table.HeaderCells.GetVisualDescendants().OfType<TextBlock>().Where(x => x is not AccessText && !x.Classes.Contains("tableSortMarker")), label =>
         {
             Assert.Equal(14, label.FontSize); Assert.Equal("Segoe UI", label.FontFamily.Name);
             Assert.Equal(FontWeight.SemiBold, label.FontWeight); Assert.Equal(new Thickness(8, 6), label.Margin);

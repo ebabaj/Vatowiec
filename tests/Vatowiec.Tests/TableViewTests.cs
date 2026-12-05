@@ -226,6 +226,12 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<CompanyProfileResponse> Profile(Guid id) => Task.FromResult(new CompanyProfileResponse(id, id == A ? "Firma A" : "Firma B", null, null));
     public Task<ContractorResponse[]> Contractors(Guid id, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) =>
         Task.FromResult<ContractorResponse[]>([new(1, id, "FIXTURE", "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE=")]);
+    public ContractorColumnValuesRequest? LastValues;
+    public Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value)
+    {
+        LastValues = value;
+        return Task.FromResult(new TableColumnValuesResponse(value.Column, [new("FIXTURE", 3), new("INNY", 1), new(null, 2)], false));
+    }
     public Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct)
     { SearchCalls++; LastSearch = value; if (SearchError != null) throw SearchError; return PendingSearch ?? Contractors(companyId); } // Deliberately ignores cancellation: generation guards must still work.
     public Task<ContractorResponse> Contractor(Guid id, int contractor) => Task.FromResult(new ContractorResponse(contractor, id, "FIXTURE", "Dane fikcyjne", "PL", RowVersion: "AAAAAAAAAAE="));
@@ -359,7 +365,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) =>
         Task.FromResult(CurrencyActivity?.Invoke(value) ?? throw new InvalidOperationException("Unexpected currency activity write"));
     public Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => Task.FromResult<CurrencyHistoryResponse[]>([]);
-    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51) =>
+    public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51, TableFilter[]? filters = null) =>
         Task.FromResult(new RatePage(companyId,
             [new(1, companyId, "EUR", "Mock", "A", "fixture", new DateOnly(2026, 10, 23), null, 4m, null, null, DateTimeOffset.UtcNow, "AAAAAAAAAAE=")], null, null, null));
     public void Dispose() { }

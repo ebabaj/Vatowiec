@@ -28,6 +28,7 @@ public static class CurrencyEndpoints
         group.MapPut("/currencies/{currencyCode}", Configure);
         group.MapPost("/currencies/activity", ChangeActivity);
         group.MapGet("/exchange-rates", ListRates);
+        group.MapGet("/exchange-rates/column-values", RateColumnValues);
         group.MapGet("/exchange-rates/history", History);
         group.MapGet("/exchange-rates/lookup", Lookup);
     }
@@ -101,18 +102,17 @@ public static class CurrencyEndpoints
     }
     private static async Task<IResult> ListRates(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system,
         string? code = null, string? table = null, DateOnly? from = null, DateOnly? to = null, int offset = 0, int limit = 51, bool descending = true,
-        string? sort = null)
+        string? sort = null, string? filters = null)
     {
         // Kontrola prawa firmy przed odczytem wspólnych kursów; połączenie z bazą firmy zamykamy od razu.
         await using (await Access(companyId, http, resolver, env, CompanyPermission.ViewExchangeRates)) { }
         var order = TableSorts.Parse(sort);
-        if (offset is < 0 or > 1_000_000 || limit is < 1 or > 201 || code != null && !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}$") ||
-            table != null && table is not ("A" or "B" or "C") || from > to)
+        if (offset is < 0 or > 1_000_000 || limit is < 1 or > 201)
             return Results.BadRequest(new { code = "currency_filter", message = "Nieprawidłowe filtry kursów." });
         if (order == null || !TableSorts.Valid(order, TableCatalog.CurrencyRates.Columns.Select(c => c.Id)))
             return Results.BadRequest(new { code = "table_sort_invalid", message = "Nieprawidłowe sortowanie tabeli." });
-        var query = system.ExchangeRates.AsNoTracking().Where(rate => (code == null || rate.CurrencyCode == code) && (table == null || rate.TableType == table) &&
-            (from == null || rate.EffectiveDate >= from) && (to == null || rate.EffectiveDate <= to));
+        var (query, invalid) = RateRows(system, code, table, from, to, filters, null);
+        if (invalid != null) return invalid;
         // ADR-057: sortowanie z nagłówka tabeli; bez niego dotychczasowa kolejność po dacie publikacji.
         var ordered = order.Length > 0 ? TableSorting.Apply(query, order, ExchangeRateTableQuery.SortKey, ExchangeRateTableQuery.UniqueKey) :
             descending ? query.OrderByDescending(x => x.EffectiveDate).ThenBy(x => x.CurrencyCode).ThenBy(x => x.TableType) :
@@ -122,6 +122,35 @@ public static class CurrencyEndpoints
         return Results.Ok(new RatePage(companyId, rows.Select(x => new RateResponse(x.Id, companyId, x.CurrencyCode, x.Source, x.TableType, x.TableNumber,
             x.EffectiveDate, x.TradingDate, x.Mid, x.Bid, x.Ask, x.RetrievedAtUtc, Convert.ToBase64String(x.RowVersion))).ToArray(),
             status.LastA, status.LastB, status.LastC, status));
+    }
+
+    // Kursy po filtrach paska i autofiltrze kolumn (ADR-057; filtry jako JSON w parametrze — dane publiczne NBP).
+    private static (IQueryable<ExchangeRate> Rows, IResult? Error) RateRows(SystemDbContext system, string? code, string? table,
+        DateOnly? from, DateOnly? to, string? filters, string? skipColumn)
+    {
+        var query = system.ExchangeRates.AsNoTracking();
+        if (code != null && !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}$") || table != null && table is not ("A" or "B" or "C") || from > to)
+            return (query, Results.BadRequest(new { code = "currency_filter", message = "Nieprawidłowe filtry kursów." }));
+        TableFilter[]? columns = null;
+        try { if (!string.IsNullOrWhiteSpace(filters) && filters.Length <= 64_000) columns = System.Text.Json.JsonSerializer.Deserialize<TableFilter[]>(filters, System.Text.Json.JsonSerializerOptions.Web); }
+        catch (System.Text.Json.JsonException) { columns = [null!]; }
+        if (filters?.Length > 64_000 || !TableFilters.Valid(columns, TableCatalog.CurrencyRates.Columns))
+            return (query, Results.BadRequest(new { code = "table_filter_invalid", message = "Nieprawidłowy filtr kolumny." }));
+        query = query.Where(rate => (code == null || rate.CurrencyCode == code) && (table == null || rate.TableType == table) &&
+            (from == null || rate.EffectiveDate >= from) && (to == null || rate.EffectiveDate <= to));
+        return (TableFiltering.Apply(query, columns?.Where(f => f.Column != skipColumn).ToArray(), ExchangeRateTableQuery.SortKey), null);
+    }
+
+    private static async Task<IResult> RateColumnValues(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system,
+        string column, string? search = null, string? code = null, string? table = null, DateOnly? from = null, DateOnly? to = null, string? filters = null)
+    {
+        await using (await Access(companyId, http, resolver, env, CompanyPermission.ViewExchangeRates)) { }
+        var definition = TableCatalog.CurrencyRates.Columns.FirstOrDefault(c => c.Id == column);
+        if (definition == null || !TableFilters.HasValueList(definition) || search?.Length > 128)
+            return Results.BadRequest(new { code = "table_filter_invalid", message = "Nieprawidłowy filtr kolumny." });
+        var (rows, invalid) = RateRows(system, code, table, from, to, filters, column);
+        if (invalid != null) return invalid;
+        return Results.Ok(await TableFiltering.Values(rows, column, ExchangeRateTableQuery.SortKey(column), search, http.RequestAborted));
     }
 
     private static async Task<IResult> History(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, int offset = 0)

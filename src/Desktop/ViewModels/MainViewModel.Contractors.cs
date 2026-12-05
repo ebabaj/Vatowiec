@@ -35,7 +35,8 @@ public sealed partial class MainViewModel
     public string ServerVersionSummary => conflictCurrent is null ? "" : Summary(conflictCurrent, conflictParentLabel);
     public string LocalVersionSummary => editor is null ? "" : $"Kod: {editor.Code}\nNazwa: {editor.Name}\nTaxId: {editor.TaxId}\nVatEuId: {editor.VatEuId}\nKsefIdWew: {editor.KsefIdWew}\nREGON: {editor.Regon}\nKRS: {editor.Krs}\nBDO: {editor.Bdo}\nPESEL: dane chronione — porównaj w formularzu po wczytaniu wersji\nNadrzędny: {ParentLabel}\nKraj: {editor.CountryCode}\nStatus: {(editor.IsActive ? "Aktywny" : "Nieaktywny")}";
     public bool HasMoreContractors => hasNextPage;
-    public string ContractorCountLabel => hasNextPage ? $"Wczytano {contractors.Count} pozycji — kolejne po przewinięciu" : $"Pozycji: {contractors.Count}";
+    public string ContractorCountLabel => (hasNextPage ? $"Wczytano {contractors.Count} pozycji — kolejne po przewinięciu" : $"Pozycji: {contractors.Count}") +
+        (ContractorFilters.Length > 0 ? $" · filtr kolumn: {ContractorFilters.Length}" : "");
     public ContractorResponse? SelectedContractor
     {
         get => selectedContractor;

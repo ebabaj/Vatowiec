@@ -24,6 +24,12 @@ public sealed class ColumnSortEventArgs(string columnId, bool add) : EventArgs
     public bool Add { get; } = add;
 }
 
+public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : EventArgs
+{
+    public TableColumn Column { get; } = column;
+    public Control Anchor { get; } = anchor;
+}
+
 // ADR-057: wspólna tabela. Nagłówek (prawy przycisk — kolumny i ustawienia widoku,
 // przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
@@ -47,6 +53,8 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(HeaderInset));
     public static readonly StyledProperty<TableSort[]?> SortProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableSort[]?>(nameof(Sort));
+    public static readonly StyledProperty<TableFilter[]?> FiltersProperty =
+        AvaloniaProperty.Register<ConfigurableTable, TableFilter[]?>(nameof(Filters));
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
             defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
@@ -89,6 +97,7 @@ public sealed class ConfigurableTable : Grid
     public double HeaderInset { get => GetValue(HeaderInsetProperty); set => SetValue(HeaderInsetProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
     public TableSort[]? Sort { get => GetValue(SortProperty); set => SetValue(SortProperty, value); }
+    public TableFilter[]? Filters { get => GetValue(FiltersProperty); set => SetValue(FiltersProperty, value); }
     // Części tabeli dla testów wyglądu i gestów (nagłówek, komórki nagłówka, przewijane wiersze).
     public Grid HeaderPanel => header;
     public TableCells HeaderCells => cells;
@@ -101,6 +110,8 @@ public sealed class ConfigurableTable : Grid
     public event EventHandler<ColumnSortEventArgs>? SortRequested;
     // Wiersze przewinięte blisko końca — czas doczytać kolejną porcję.
     public event EventHandler? MoreRowsRequested;
+    public event EventHandler<ColumnFilterEventArgs>? FilterRequested;
+    public event EventHandler? ClearFiltersRequested;
 
     public ConfigurableTable()
     {
@@ -120,6 +131,8 @@ public sealed class ConfigurableTable : Grid
         cells.LayoutPreview += (_, edit) => LayoutPreview?.Invoke(this, edit);
         cells.LayoutCommitted += (_, edit) => LayoutCommitted?.Invoke(this, edit);
         cells.SortClicked += (column, add) => SortRequested?.Invoke(this, new(column, add));
+        cells.Filterable = true;
+        cells.FilterClicked += (column, anchor) => FilterRequested?.Invoke(this, new(column, anchor));
         AddHandler(ScrollViewer.ScrollChangedEvent, RowsScrolled);
         header.ContextRequested += (_, e) =>
         {
@@ -194,6 +207,10 @@ public sealed class ConfigurableTable : Grid
             }
         }
         menu.Items.Add(columns);
+        var clear = new MenuItem { Header = "Usuń wszystkie filtry", IsEnabled = Filters is { Length: > 0 } };
+        AutomationProperties.SetAutomationId(clear, (SettingsId ?? TableId) + "ClearFilters");
+        clear.Click += (_, _) => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
+        menu.Items.Add(clear);
         menu.Items.Add(new Separator());
         var settings = new MenuItem { Header = "Ustawienia widoku…" };
         if (SettingsId != null) AutomationProperties.SetAutomationId(settings, SettingsId);
@@ -228,5 +245,6 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == HeaderInsetProperty) cells.Margin = new Thickness(HeaderInset, 0, 0, 0);
         if (change.Property == ZoomProperty) ApplyZoom();
         if (change.Property == SortProperty) cells.Sort = Sort;
+        if (change.Property == FiltersProperty) cells.Filters = Filters;
     }
 }

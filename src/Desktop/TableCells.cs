@@ -19,6 +19,10 @@ public sealed class TableCells : StackPanel
     // ADR-057: znacznik sortowania w nagłówku (▲/▼, przy kilku poziomach z numerem).
     public TableSort[]? Sort { get => GetValue(SortProperty); set => SetValue(SortProperty, value); }
     public event Action<string, bool>? SortClicked;
+    public static readonly StyledProperty<TableFilter[]?> FiltersProperty = AvaloniaProperty.Register<TableCells, TableFilter[]?>(nameof(Filters));
+    public TableFilter[]? Filters { get => GetValue(FiltersProperty); set => SetValue(FiltersProperty, value); }
+    public bool Filterable { get; set; }
+    public event Action<TableColumn, Control>? FilterClicked;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
     public event Action<double?>? InsertionPointChanged;
@@ -32,7 +36,7 @@ public sealed class TableCells : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty) return;
+        if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty) return;
         Children.Clear();
         if (Columns == null) return;
         foreach (var column in Columns)
@@ -63,20 +67,49 @@ public sealed class TableCells : StackPanel
                 DockPanel.SetDock(box, Avalonia.Controls.Dock.Left);
                 panel.Children.Add(box); panel.Children.Add(label); cell.Child = panel;
             }
-            else if (header && Array.FindIndex(Sort ?? [], s => s.Column == column.Id) is var level and >= 0)
+            else if (header)
             {
-                var marker = new TextBlock
-                {
-                    Text = (Sort![level].Descending ? "▼" : "▲") + (Sort.Length > 1 ? (level + 1).ToString(CultureInfo.InvariantCulture) : ""),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 0),
-                    FontSize = 11
-                };
-                marker.Classes.Add("tableSortMarker");
-                Avalonia.Automation.AutomationProperties.SetName(marker, Sort[level].Descending ? "Sortowanie malejąco" : "Sortowanie rosnąco");
+                // ADR-057: nagłówek — nazwa, znacznik sortowania (▲/▼) i lejek autofiltru po prawej.
                 var panel = new DockPanel();
-                DockPanel.SetDock(marker, Avalonia.Controls.Dock.Right);
-                panel.Children.Add(marker); panel.Children.Add(label); cell.Child = panel;
+                if (Filterable)
+                {
+                    var active = Filters?.Any(f => f.Column == column.Id) == true;
+                    var funnel = new Button
+                    {
+                        Content = "",
+                        FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                        FontSize = 11,
+                        Padding = new Thickness(3),
+                        Margin = new Thickness(0, 0, 4, 0),
+                        MinWidth = 0,
+                        MinHeight = 0,
+                        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                        Focusable = false
+                    };
+                    funnel.Classes.Add("tableFilterButton");
+                    if (active) funnel.Classes.Add("active");
+                    Avalonia.Automation.AutomationProperties.SetName(funnel, (active ? "Filtr aktywny: " : "Filtruj: ") + column.Label);
+                    Avalonia.Automation.AutomationProperties.SetAutomationId(funnel, "Filter" + column.Id);
+                    ToolTip.SetTip(funnel, active ? "Filtr aktywny — zmień lub wyczyść" : "Autofiltr");
+                    funnel.Click += (_, e) => { FilterClicked?.Invoke(column, funnel); e.Handled = true; };
+                    DockPanel.SetDock(funnel, Avalonia.Controls.Dock.Right);
+                    panel.Children.Add(funnel);
+                }
+                if (Array.FindIndex(Sort ?? [], s => s.Column == column.Id) is var level and >= 0)
+                {
+                    var marker = new TextBlock
+                    {
+                        Text = (Sort![level].Descending ? "▼" : "▲") + (Sort.Length > 1 ? (level + 1).ToString(CultureInfo.InvariantCulture) : ""),
+                        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 4, 0),
+                        FontSize = 11
+                    };
+                    marker.Classes.Add("tableSortMarker");
+                    Avalonia.Automation.AutomationProperties.SetName(marker, Sort[level].Descending ? "Sortowanie malejąco" : "Sortowanie rosnąco");
+                    DockPanel.SetDock(marker, Avalonia.Controls.Dock.Right);
+                    panel.Children.Add(marker);
+                }
+                panel.Children.Add(label); cell.Child = panel;
             }
             else cell.Child = label;
             Children.Add(cell);

@@ -1,0 +1,129 @@
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-057 krok 3: autofiltr — kontrakt, tłumaczenie na SQL z parametrami i model widoku.
+public sealed class TableFilterTests
+{
+    private static TableColumn Column(string id) => TableCatalog.Contractors.Columns.Single(c => c.Id == id);
+
+    [Fact]
+    public void Validation_AllowsValuesForListsAndRangesForDatesAndNumbers_Only()
+    {
+        var columns = TableCatalog.Contractors.Available([]);
+        Assert.True(TableFilters.Valid([new("Name", ["Ala"]), new("IsActive", ["true"]), new("CreatedAtUtc", From: "2026-01-01", To: "2026-12-31")], columns));
+        Assert.True(TableFilters.Valid([new("TaxId", Empty: true)], columns));
+        Assert.False(TableFilters.Valid([new("Pesel", ["x"])], columns)); // bez prawa
+        Assert.True(TableFilters.Valid([new("Pesel", ["x"])], TableCatalog.Contractors.Available(["ManageContractorPesel"])));
+        Assert.False(TableFilters.Valid([new("Name")], columns)); // brak warunku
+        Assert.False(TableFilters.Valid([new("Name", ["a"]), new("Name", ["b"])], columns));
+        Assert.False(TableFilters.Valid([new("Name", From: "a")], columns)); // tekst bez zakresu
+        Assert.False(TableFilters.Valid([new("CreatedAtUtc", ["2026-01-01"])], columns)); // data z godziną — tylko zakres
+        Assert.False(TableFilters.Valid([new("IsActive", ["tak"])], columns));
+        Assert.False(TableFilters.Valid([new("CreatedAtUtc", From: "01.01.2026")], columns));
+        Assert.False(TableFilters.Valid([new("Removed", ["x"])], columns));
+        Assert.False(TableFilters.Valid([new("Name", Enumerable.Repeat("x", TableFilters.MaxValues + 1).ToArray())], columns));
+        var rates = TableCatalog.CurrencyRates.Columns;
+        Assert.True(TableFilters.Valid([new("Mid", From: "4.1", To: "4.5"), new("EffectiveDate", ["2026-11-02"])], rates));
+        Assert.False(TableFilters.Valid([new("Mid", From: "4,1")], rates));
+    }
+
+    [Fact]
+    public void CanonicalValuesAndLocalMatching_AgreeWithServerRules()
+    {
+        Assert.Null(TableFilters.Canonical("")); Assert.Equal("true", TableFilters.Canonical(true));
+        Assert.Equal("2026-11-02", TableFilters.Canonical(new DateOnly(2026, 11, 2))); Assert.Equal("4.1234", TableFilters.Canonical(4.1234m));
+        var name = Column("Name");
+        Assert.True(TableFilters.Matches(new("Name", ["Ala"]), name, "Ala"));
+        Assert.False(TableFilters.Matches(new("Name", ["Ala"]), name, "Ola"));
+        Assert.True(TableFilters.Matches(new("Name", ["Ala"], Empty: true), name, ""));
+        Assert.False(TableFilters.Matches(new("Name", ["Ala"]), name, null));
+        var mid = TableCatalog.CurrencyRates.Columns.Single(c => c.Id == "Mid");
+        Assert.True(TableFilters.Matches(new("Mid", From: "4", To: "4.5"), mid, 4.25m));
+        Assert.False(TableFilters.Matches(new("Mid", From: "4", To: "4.5"), mid, 4.51m));
+        Assert.False(TableFilters.Matches(new("Mid", From: "4"), mid, null));
+    }
+
+    [Fact]
+    public void EveryContractorFilterTranslatesToParameterizedSql()
+    {
+        using var db = new CompanyDbContext(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer().Options, new CompanyContext(Guid.NewGuid()));
+        foreach (var column in TableCatalog.Contractors.Columns)
+        {
+            var value = column.DataType switch { "Boolean" => "true", "Date" => "2026-11-02", "Decimal" => "4.5", "Integer" => "7", _ => "fictional-filter" };
+            TableFilter filter = TableFilters.HasValueList(column) ? new(column.Id, [value], Empty: true) : new(column.Id, From: "2026-11-01", To: "2026-11-30");
+            Assert.True(TableFilters.Valid([filter], TableCatalog.Contractors.Columns));
+            var sql = TableFiltering.Apply(ContractorTableQuery.Rows(db), [filter], ContractorTableQuery.SortKey).Take(101).ToQueryString();
+            var body = sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
+            Assert.DoesNotContain("fictional-filter", body); Assert.DoesNotContain("2026-11", body);
+            Assert.Contains("@", body);
+        }
+        using var rates = new SystemDbContext(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer().Options);
+        foreach (var column in TableCatalog.CurrencyRates.Columns)
+        {
+            TableFilter filter = column.DataType switch
+            {
+                "Decimal" => new(column.Id, ["4.5"], true, "4", "5"),
+                "Date" => new(column.Id, ["2026-11-02"], true, "2026-11-01", "2026-11-30"),
+                _ => new(column.Id, ["EUR"], true)
+            };
+            var sql = TableFiltering.Apply(rates.ExchangeRates.AsNoTracking(), [filter], ExchangeRateTableQuery.SortKey).Take(101).ToQueryString();
+            Assert.Contains("WHERE", sql);
+        }
+    }
+
+    [Fact]
+    public async Task Model_SendsFilters_ValuesUseOtherFilters_HiddenColumnFilterWaits_CompanyChangeClears()
+    {
+        var api = new WorkspaceTestApi(); using var model = await TableViewTests.Open(api);
+        await model.ApplyFilter("Contractors", "Code", new("Code", ["FIXTURE"]));
+        Assert.Equal(new[] { new TableFilter("Code", ["FIXTURE"]) }.Select(f => (f.Column, string.Join(",", f.Values!))),
+            api.LastSearch!.Filters!.Select(f => (f.Column, string.Join(",", f.Values!))));
+        Assert.Equal(0, api.LastSearch.Offset); Assert.Contains("filtr kolumn: 1", model.ContractorStatus);
+        await model.ApplyFilter("Contractors", "Name", new("Name", Empty: true));
+        var values = await model.ColumnValues("Contractors", "Code", "FIX");
+        Assert.Equal(3, values.Values.Length);
+        Assert.Equal("FIX", api.LastValues!.Search); Assert.Equal("Code", api.LastValues.Column);
+        Assert.Equal(new[] { "Name" }, api.LastValues.Table.Filters!.Select(f => f.Column)); // bez filtra tej kolumny
+        // Filtr kolumny ukrytej czeka — nie trafia do zapytania, wraca po pokazaniu kolumny.
+        await model.ChangeColumnVisibility("Contractors", "Name", false);
+        await model.LoadContractors();
+        Assert.Equal(new[] { "Code" }, api.LastSearch.Filters!.Select(f => f.Column));
+        await model.ChangeColumnVisibility("Contractors", "Name", true); await model.LoadContractors();
+        Assert.Equal(2, api.LastSearch.Filters!.Length);
+        // Filtr niepoprawny albo dla kolumny spoza tabeli jest ignorowany.
+        await model.ApplyFilter("Contractors", "Code", new("Code", From: "a"));
+        await model.ApplyFilter("Contractors", "Pesel", new("Pesel", ["x"]));
+        Assert.Equal(2, model.ContractorFilters.Length);
+        await model.ApplyFilter("Contractors", "Code", null);
+        Assert.Equal(new[] { "Name" }, api.LastSearch.Filters!.Select(f => f.Column));
+        await model.ClearFilters("Contractors"); Assert.Null(api.LastSearch.Filters); Assert.Empty(model.ContractorFilters);
+        await model.ApplyFilter("Contractors", "Code", new("Code", ["FIXTURE"]));
+        await model.ChangeCompany(); model.SelectedCompany = model.Companies[1]; await model.OpenCompany(); await model.NavigateContractors();
+        Assert.Empty(model.ContractorFilters); Assert.Null(api.LastSearch.Filters);
+    }
+
+    [Fact]
+    public async Task CurrencyDictionary_FiltersAndCountsLocally()
+    {
+        var api = new WorkspaceTestApi
+        {
+            AdditionalPermissions = ["ManageCurrencies"],
+            CurrencyData = [new(WorkspaceTestApi.A, "EUR", "euro", true, "AAAAAAAAAAE="), new(WorkspaceTestApi.A, "USD", "dolar", false, "AAAAAAAAAAE="),
+                new(WorkspaceTestApi.A, "PLN", "złoty", true, "AAAAAAAAAAE=")]
+        };
+        using var model = await TableViewTests.Open(api);
+        await model.OpenCurrencies(true);
+        var activity = await model.ColumnValues("Currencies", "IsActive", null);
+        Assert.Equal(new[] { ("false", 1), ("true", 2) }, activity.Values.Select(v => (v.Value!, v.Count)));
+        await model.ApplyFilter("Currencies", "IsActive", new("IsActive", ["true"]));
+        Assert.Equal(new[] { "EUR", "PLN" }, model.VisibleCurrencyRows.Select(x => x.Code).Order());
+        var codes = await model.ColumnValues("Currencies", "Code", "u");
+        Assert.Equal(new[] { "EUR" }, codes.Values.Select(v => v.Value)); // liczone przy filtrze statusu
+        await model.ClearFilters("Currencies");
+        Assert.Equal(3, model.VisibleCurrencyRows.Length);
+    }
+}

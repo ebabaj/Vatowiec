@@ -44,6 +44,36 @@ public sealed class TableSortingSqlTests
     }
 
     [PreservedVatSqlFact]
+    public async Task ContractorFiltersAndValueCounts_RunInSql()
+    {
+        await using var transaction = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
+        await using var db = new CompanyDbContext(transaction.CompanyOptions, new CompanyContext(A));
+        var prefix = "FLT" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var rows = new[] { ("Ala", "PL", "111"), ("Ola", "PL", null), ("Ela", "DE", "222"), ("Ula", "PL", "") }
+            .Select((x, i) => new Contractor($"{prefix}{i}", x.Item1, x.Item2, taxId: x.Item3)).ToArray();
+        db.Contractors.AddRange(rows); await db.SaveChangesAsync();
+        IQueryable<ContractorTableRow> Mine() => ContractorTableQuery.Rows(db).Where(x => x.Contractor.Code.StartsWith(prefix));
+        async Task<string[]> Codes(params TableFilter[] filters) =>
+            await TableFiltering.Apply(Mine(), filters, ContractorTableQuery.SortKey).OrderBy(x => x.Contractor.Code).Select(x => x.Contractor.Code).ToArrayAsync();
+
+        Assert.Equal(new[] { prefix + "0", prefix + "1", prefix + "3" }, await Codes(new TableFilter("CountryCode", ["PL"])));
+        Assert.Equal(new[] { prefix + "1", prefix + "3" }, await Codes(new TableFilter("TaxId", Empty: true))); // NULL i pusty tekst
+        Assert.Equal(new[] { prefix + "0", prefix + "1" }, await Codes(new TableFilter("TaxId", ["111"], Empty: true), new TableFilter("Name", ["Ala", "Ola"])));
+        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        Assert.Equal(4, (await Codes(new TableFilter("CreatedAtUtc", From: today, To: today))).Length); // „do” obejmuje cały dzień
+        Assert.Empty(await Codes(new TableFilter("CreatedAtUtc", To: DateTime.UtcNow.AddDays(-2).ToString("yyyy-MM-dd"))));
+
+        var countries = await TableFiltering.Values(Mine(), "CountryCode", ContractorTableQuery.SortKey("CountryCode"), null, default);
+        Assert.Equal(new[] { ("DE", 1), ("PL", 3) }, countries.Values.Select(v => (v.Value!, v.Count)));
+        var taxes = await TableFiltering.Values(Mine(), "TaxId", ContractorTableQuery.SortKey("TaxId"), null, default);
+        Assert.Equal((null, 2), (taxes.Values[^1].Value, taxes.Values[^1].Count)); // „(puste)” scala NULL i pusty tekst, na końcu
+        var searched = await TableFiltering.Values(Mine(), "Name", ContractorTableQuery.SortKey("Name"), "la", default);
+        Assert.Equal(new[] { "Ala", "Ela", "Ola", "Ula" }, searched.Values.Select(v => v.Value));
+        var active = await TableFiltering.Values(Mine(), "IsActive", ContractorTableQuery.SortKey("IsActive"), null, default);
+        Assert.Equal(("true", 4), (active.Values.Single().Value!, active.Values.Single().Count));
+    }
+
+    [PreservedVatSqlFact]
     public async Task EveryRateColumnSortsInSql_OnlyReads()
     {
         await using var transaction = await PreservedSystemTransaction.Open();
@@ -59,5 +89,11 @@ public sealed class TableSortingSqlTests
             ExchangeRateTableQuery.SortKey, ExchangeRateTableQuery.UniqueKey).Select(x => x.TradingDate).ToArrayAsync();
         // Puste daty notowania (tabele A) zawsze za wypełnionymi.
         Assert.DoesNotContain(trading.SkipWhile(x => x != null), x => x != null);
+        // ADR-057 krok 3: filtry kolumn kursów i lista wartości z liczbami w SQL.
+        var tables = await TableFiltering.Values(db.ExchangeRates.AsNoTracking(), "Table", ExchangeRateTableQuery.SortKey("Table"), null, default);
+        Assert.All(tables.Values, v => Assert.Contains(v.Value, new[] { "A", "B", "C" }));
+        var onlyC = TableFiltering.Apply(db.ExchangeRates.AsNoTracking(), [new("Table", ["C"]), new("Ask", From: "0.0001")], ExchangeRateTableQuery.SortKey);
+        Assert.All(await onlyC.Take(50).ToArrayAsync(), x => { Assert.Equal("C", x.TableType); Assert.True(x.Ask >= 0.0001m); });
+        if (tables.Values.FirstOrDefault(v => v.Value == "C") is { } c) Assert.Equal(c.Count, await TableFiltering.Apply(db.ExchangeRates.AsNoTracking(), [new("Table", ["C"])], ExchangeRateTableQuery.SortKey).CountAsync());
     }
 }

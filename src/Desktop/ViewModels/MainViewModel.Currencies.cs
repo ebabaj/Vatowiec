@@ -115,18 +115,20 @@ public sealed partial class MainViewModel
     private string? filteredCurrencySearch;
     private CurrencyResponse[] visibleCurrencyRows = [];
     private TableSort[]? filteredCurrencySort;
+    private string? filteredCurrencyFilters;
     // Keep the collection stable during editor notifications. Replacing ItemsSource
     // would reset selection and re-enter the unsaved-changes prompt through binding.
     public CurrencyResponse[] VisibleCurrencyRows
     {
         get
         {
-            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch || !ReferenceEquals(filteredCurrencySort, CurrencySort))
+            if (!ReferenceEquals(filteredCurrencySource, CurrencyRows) || filteredCurrencySearch != CurrencySearch || !ReferenceEquals(filteredCurrencySort, CurrencySort) ||
+                filteredCurrencyFilters != FilterKey("Currencies"))
             {
                 filteredCurrencySource = CurrencyRows;
                 filteredCurrencySearch = CurrencySearch;
-                filteredCurrencySort = CurrencySort;
-                visibleCurrencyRows = SortLocally(CurrencyRows.Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
+                filteredCurrencySort = CurrencySort; filteredCurrencyFilters = FilterKey("Currencies");
+                visibleCurrencyRows = SortLocally(CurrencyRowsMatching(CurrencyFilters).Where(x => string.IsNullOrWhiteSpace(CurrencySearch) ||
                     (x.Code + " " + x.Name).Contains(CurrencySearch.Trim(), StringComparison.CurrentCultureIgnoreCase)), CurrencySort,
                     (row, column) => column switch { "Code" => row.Code, "Name" => row.Name, "IsActive" => row.IsActive, _ => null });
             }
@@ -286,10 +288,10 @@ public sealed partial class MainViewModel
     private async Task ReadRates(int offset)
     {
         if (api == null || profile == null || !IsCurrencyScreen) return;
-        var filter = JsonSerializer.Serialize(new { RateCurrencyFilter?.Code, RateTableFilter, From = Date(RateFromFilter), To = Date(RateToFilter), RateDescending, Sort = TableSorts.Format(RateSort) });
+        var filter = JsonSerializer.Serialize(new { RateCurrencyFilter?.Code, RateTableFilter, From = Date(RateFromFilter), To = Date(RateToFilter), RateDescending, Sort = TableSorts.Format(RateSort), Filters = FilterKey("CurrencyRates") });
         if (loadedRateFilter != filter || offset != RateRows.Count) offset = 0;
         var page = await api.Rates(profile.CompanyId, RateCurrencyFilter?.Code, RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1],
-            Date(RateFromFilter), Date(RateToFilter), offset, RateDescending, RateSort, TableChunk + 1);
+            Date(RateFromFilter), Date(RateToFilter), offset, RateDescending, RateSort, TableChunk + 1, RateFilters.Length == 0 ? null : RateFilters);
         if (page.CompanyId != profile.CompanyId || page.Items.Any(x => x.CompanyId != profile.CompanyId)) throw new ApiException(502, "Kursy dotyczą innej firmy.");
         if (offset == 0) RateRows.Clear();
         foreach (var row in page.Items.Take(TableChunk)) RateRows.Add(row);

@@ -233,6 +233,18 @@ public partial class MainWindow : Window
     {
         if (sender is ConfigurableTable table) await model.ChangeColumnVisibility(table.TableId, e.ColumnId, e.Visible);
     });
+    // ADR-057 krok 3: lejek w nagłówku otwiera autofiltr kolumny; menu nagłówka czyści wszystkie filtry.
+    public TableFilterFlyout? OpenedFilter { get; private set; }
+    private void TableFilterRequested(object? sender, ColumnFilterEventArgs e)
+    {
+        if (sender is not ConfigurableTable table) return;
+        var id = table.TableId;
+        OpenedFilter = new TableFilterFlyout(e.Column, model.FiltersOf(id).FirstOrDefault(f => f.Column == e.Column.Id),
+            search => model.ColumnValues(id, e.Column.Id, search),
+            filter => model.ApplyFilter(id, e.Column.Id, filter), model.ReportUnexpectedError);
+        OpenedFilter.ShowAt(e.Anchor);
+    }
+    private void TableClearFiltersRequested(object? sender, EventArgs e) => Run(() => model.ClearFilters((sender as ConfigurableTable)?.TableId ?? ""));
     // ADR-057 krok 2: kliknięcie nagłówka sortuje (Shift — kolejny poziom), przewinięcie do końca doczytuje.
     private void TableSortRequested(object? sender, ColumnSortEventArgs e) => Run(async () =>
     {

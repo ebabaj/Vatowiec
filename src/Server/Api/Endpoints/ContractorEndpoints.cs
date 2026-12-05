@@ -25,6 +25,7 @@ public static class ContractorEndpoints
             string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50) =>
             List(companyId, http, resolver, environment, q, country, active, parentId, excludeId, offset, limit));
         group.MapPost("/search", Search);
+        group.MapPost("/column-values", ColumnValues);
         group.MapGet("/{contractorId:int}", Get);
         group.MapPost("", Create);
         group.MapPut("/{contractorId:int}", Update);
@@ -39,7 +40,7 @@ public static class ContractorEndpoints
 
     private static async Task<IResult> List(Guid companyId, HttpContext context, CompanyDatabaseResolver resolver,
         IWebHostEnvironment environment, string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50,
-        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null)
+        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null, TableFilter[]? filters = null)
     {
         await using var db = await Resolve(companyId, context, resolver, environment);
         if (offset < 0 || offset > 1000000 || limit is < 1 or > 201 || q?.Length > 128 ||
@@ -47,18 +48,8 @@ public static class ContractorEndpoints
             return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
         if (visibleColumns != null)
         {
-            var available = TableCatalog.Contractors.Available(Enum.GetValues<CompanyPermission>()
-                .Where(p => p != CompanyPermission.None && (db.Permissions & p) == p).Select(p => p.ToString())).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
-            if (visibleColumns.Length == 0 || visibleColumns.Length > available.Count ||
-                visibleColumns.Distinct(StringComparer.Ordinal).Count() != visibleColumns.Length || visibleColumns.Any(c => !available.Contains(c)))
-                return Error(400, "table_columns_invalid", "Nieprawidłowy zestaw dostępnych kolumn.");
-            // ADR-057: sortować można po każdej dostępnej kolumnie (PESEL tylko z prawem).
-            if (!TableSorts.Valid(sort, available))
-                return Error(400, "table_sort_invalid", "Nieprawidłowe sortowanie tabeli.");
-            var table = ContractorTableQuery.Search(ContractorTableQuery.Rows(db.Context), visibleColumns, q);
-            if (active.HasValue) table = table.Where(x => x.Contractor.IsActive == active.Value);
-            if (parentId.HasValue) table = table.Where(x => x.Contractor.ParentId == parentId);
-            if (excludeId.HasValue) table = table.Where(x => x.Contractor.Id != excludeId);
+            var (table, invalid, _) = TableRows(db, q, active, parentId, excludeId, visibleColumns, sort, filters);
+            if (invalid != null) return invalid;
             var ordered = sort is { Length: > 0 }
                 ? TableSorting.Apply(table, sort, ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
                 : table.OrderBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
@@ -91,13 +82,55 @@ public static class ContractorEndpoints
         return Results.Ok(page.Select(x => Response(x, companyId, CanPesel(db))));
     }
 
+    // Wspólne wiersze tabeli kartoteki: kolumny, wyszukiwanie, status, sortowanie i autofiltr (ADR-057)
+    // sprawdzone względem kolumn dostępnych dla praw użytkownika w tej firmie.
+    private static (IQueryable<ContractorTableRow> Rows, IResult? Error, TableColumn[] Available) TableRows(AuthorizedCompanyDatabase db, string? q,
+        bool? active, int? parentId, int? excludeId, string[] visibleColumns, TableSort[]? sort, TableFilter[]? filters)
+    {
+        var columns = TableCatalog.Contractors.Available(Enum.GetValues<CompanyPermission>()
+            .Where(p => p != CompanyPermission.None && (db.Permissions & p) == p).Select(p => p.ToString()));
+        var available = columns.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var rows = ContractorTableQuery.Rows(db.Context);
+        if (visibleColumns.Length == 0 || visibleColumns.Length > available.Count ||
+            visibleColumns.Distinct(StringComparer.Ordinal).Count() != visibleColumns.Length || visibleColumns.Any(c => !available.Contains(c)))
+            return (rows, Error(400, "table_columns_invalid", "Nieprawidłowy zestaw dostępnych kolumn."), columns);
+        // ADR-057: sortować i filtrować można po każdej dostępnej kolumnie (PESEL tylko z prawem).
+        if (!TableSorts.Valid(sort, available))
+            return (rows, Error(400, "table_sort_invalid", "Nieprawidłowe sortowanie tabeli."), columns);
+        if (!TableFilters.Valid(filters, columns))
+            return (rows, Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny."), columns);
+        rows = ContractorTableQuery.Search(rows, visibleColumns, q);
+        if (active.HasValue) rows = rows.Where(x => x.Contractor.IsActive == active.Value);
+        if (parentId.HasValue) rows = rows.Where(x => x.Contractor.ParentId == parentId);
+        if (excludeId.HasValue) rows = rows.Where(x => x.Contractor.Id != excludeId);
+        return (TableFiltering.Apply(rows, filters, ContractorTableQuery.SortKey), null, columns);
+    }
+
+    // Lista wartości kolumny do autofiltru: z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
+    private static async Task<IResult> ColumnValues(Guid companyId, ContractorColumnValuesRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
+    {
+        try { await csrf.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        await using var db = await Resolve(companyId, http, resolver, environment);
+        var table = value.Table;
+        if (table?.VisibleColumns == null || value.Search?.Length > 128 || table.Query?.Length > 128)
+            return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
+        var (rows, invalid, columns) = TableRows(db, table.Query, table.Active, table.ParentId, table.ExcludeId, table.VisibleColumns, null,
+            table.Filters?.Where(f => f?.Column != value.Column).ToArray());
+        if (invalid != null) return invalid;
+        var column = columns.FirstOrDefault(c => c.Id == value.Column);
+        if (column == null || !TableFilters.HasValueList(column)) return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
+        return Results.Ok(await TableFiltering.Values(rows, column.Id, ContractorTableQuery.SortKey(column.Id), value.Search, http.RequestAborted));
+    }
+
     private static async Task<IResult> Search(Guid companyId, ContractorSearchRequest value, HttpContext http,
         CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
     {
         try { await csrf.ValidateRequestAsync(http); }
         catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
-            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort);
+            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters);
     }
     private static bool CanPesel(AuthorizedCompanyDatabase db) => (db.Permissions & CompanyPermission.ManageContractorPesel) != 0;
     private static IResult PeselDenied() => Error(403, "pesel_permission_denied", "Brak uprawnienia do odczytu i edycji PESEL w tej firmie.");
