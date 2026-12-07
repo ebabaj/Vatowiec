@@ -741,7 +741,10 @@ utworzony niezmienionym generatorem MF, z kodem QR (KOD I) i numerem KSeF.
 zbudować plik FA(3) zgodny z oficjalnym XSD MF (dane wystarczające do wysłania do KSeF), ma
 wizualizację PDF tym samym generatorem — bez numeru KSeF i kodu QR. Dokument pobrany z KSeF
 pokazuje oryginał z KSeF, o czym dyskretnie informuje komunikat. Brak danych — przycisk
-nieaktywny, braki w dymku. Bez dodatkowych potwierdzeń użytkownika.
+nieaktywny, braki w dymku. Bez dodatkowych potwierdzeń użytkownika. Numer KSeF z nagłówka
+dokumentu bez oryginału w skrzynce jest pokazany bez kodu QR (kod QR wymaga skrótu oryginalnego pliku). PDF z tabel ma
+zawsze znak wodny: „WERSJA ROBOCZA” albo — przy numerze KSeF bez oryginału — „KOPIA — NIE ORYGINAŁ Z KSeF”.
+
 
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 

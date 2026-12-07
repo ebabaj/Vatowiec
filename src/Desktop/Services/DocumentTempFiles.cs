@@ -8,20 +8,26 @@ namespace Vatowiec.Desktop.Services;
 // usuwają sobie plików). Usuwamy go przy wylogowaniu, zmianie firmy, wygaśnięciu sesji i zamknięciu
 // programu; przy starcie także katalogi po programach, które już nie działają (np. po awarii).
 // Plik otwarty w przeglądarce PDF bywa zablokowany — zostanie usunięty przy następnym sprzątaniu.
-// Parametr root służy wyłącznie testom.
+// Parametr root i RootForTests służą wyłącznie testom: RootForTests obowiązuje tylko w przebiegu (async) testu,
+// który go ustawił, więc równoległe testy nie sprzątają sobie nawzajem plików.
 public static class DocumentTempFiles
 {
-    public static string DefaultRoot => Path.Combine(Path.GetTempPath(), "Vatowiec", "KSeF");
+    public static AsyncLocal<string?> RootForTests { get; } = new();
+    public static string DefaultRoot => RootForTests.Value ?? Path.Combine(Path.GetTempPath(), "Vatowiec", "KSeF");
     private static string Own(string? root) => Path.Combine(root ?? DefaultRoot, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
 
     public static async Task<string> Write(string name, byte[] content, string? root = null)
     {
         var directory = Own(root);
-        Directory.CreateDirectory(directory);
         var safe = string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '_'));
         var path = Path.Combine(directory, safe + ".pdf");
-        await File.WriteAllBytesAsync(path, content);
-        return path;
+        // Sprzątanie (np. zmiana firmy) może usunąć katalog między jego utworzeniem a zapisem — wtedy zakładamy go ponownie.
+        for (var attempt = 1; ; attempt++)
+        {
+            Directory.CreateDirectory(directory);
+            try { await File.WriteAllBytesAsync(path, content); return path; }
+            catch (DirectoryNotFoundException) when (attempt < 3) { }
+        }
     }
 
     public static void Clear(string? root = null) => Delete(Own(root));

@@ -13,7 +13,15 @@ DOKUMENTY → lista albo formularz dokumentu → **Wizualizacja PDF**. Serwer wy
   z numerem i kodem QR; komunikat „Wizualizacja oryginału faktury z KSeF (numer).”, plik
   nazwany numerem KSeF;
 - pozostałe — plik FA(3) zbudowany z tabel dokumentów (`KsefFaWriter`), sprawdzony
-  oficjalnym XSD MF (`src/Modules/Core/Application/Schemas/FA3`), bez numeru KSeF i kodu QR.
+  oficjalnym XSD MF (`src/Modules/Core/Application/Schemas/FA3`), zawsze bez kodu QR; numer KSeF
+  z nagłówka dokumentu (np. z FakturaXL) jest pokazany, jeśli dokument go ma. Kodu QR nie da się
+  odtworzyć — link zawiera skrót oryginalnego pliku z KSeF, a plik z tabel ma inne bajty.
+
+  Każdy PDF z tabel ma znak wodny: „WERSJA ROBOCZA” (dokument bez numeru KSeF) albo „KOPIA — NIE ORYGINAŁ
+  Z KSeF” (numer KSeF jest, oryginału w skrzynce nie ma). Oryginał z KSeF — bez znaku.
+
+Dokument bez powiązania ze skrzynką, ale z numerem KSeF faktury, która jest w skrzynce, też pokazuje
+oryginał z KSeF.
 
 Gdy danych nie wystarcza do wysłania do KSeF, przycisk jest nieaktywny, a dymek wylicza
 braki (np. „Brak numeru faktury (P_2).”). Formularz ze zmianami pokazuje wersję zapisaną.
@@ -72,8 +80,9 @@ PowerShell 5.1 zmienia bajty PDF.
 
 Exe czyta XML ze standardowego wejścia i zapisuje PDF na standardowe wyjście; nie łączy się
 z siecią i nie tworzy plików. Link KOD I liczy API (`KsefVerificationLink`).
-Bez `--ksef-number` i `--qr-url` (podaje się je razem albo wcale) PDF nie ma numeru KSeF
-ani kodu QR — tak wygląda wizualizacja dokumentu z tabel (ADR-065).
+Bez `--qr-url` PDF nie ma kodu QR, bez `--ksef-number` — numeru KSeF (`--qr-url` wymaga numeru).
+Wizualizacja dokumentu z tabel (ADR-065) używa najwyżej samego numeru. `--watermark <tekst>` — znak wodny
+(wbudowana opcja generatora MF).
 
 ## Konfiguracja API (opcjonalna)
 

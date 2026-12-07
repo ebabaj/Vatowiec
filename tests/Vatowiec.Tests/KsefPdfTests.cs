@@ -118,6 +118,20 @@ public sealed class KsefPdfTests
         var result = await renderer.Render(new KsefPdfRequest(built.Xml!, null, null, null), CancellationToken.None);
         Assert.Null(result.Error);
         Assert.True(result.Pdf!.AsSpan().StartsWith("%PDF-"u8));
+
+        // Numer KSeF z nagłówka dokumentu bez linku KOD I (brak oryginału z KSeF) — numer w nagłówku, bez kodu QR,
+        // znak wodny kopii.
+        var numbered = await renderer.Render(new KsefPdfRequest(built.Xml!, "1111111111-20261130-0123456789AB-01", null, null,
+            Vatowiec.SharedContracts.DocumentPdfWatermarks.NotOriginal), CancellationToken.None);
+        Assert.Null(numbered.Error);
+        Assert.True(numbered.Pdf!.AsSpan().StartsWith("%PDF-"u8));
+        // Znak wodny wersji roboczej dokłada treść do strony.
+        var draft = await renderer.Render(new KsefPdfRequest(built.Xml!, null, null, null, Vatowiec.SharedContracts.DocumentPdfWatermarks.Draft), CancellationToken.None);
+        Assert.Null(draft.Error);
+        Assert.True(draft.Pdf!.Length > result.Pdf!.Length);
+        // Link bez numeru — odmowa nakładki.
+        var linkOnly = await renderer.Render(new KsefPdfRequest(built.Xml!, null, "https://qr-test.ksef.mf.gov.pl/invoice/x", null), CancellationToken.None);
+        Assert.Null(linkOnly.Pdf);
     }
 
     private static string Executable()

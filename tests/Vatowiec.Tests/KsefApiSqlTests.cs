@@ -249,14 +249,20 @@ public sealed class KsefApiSqlTests
             {
                 Assert.Equal((HttpStatusCode.OK, DocumentPdfSources.Ksef), (original.StatusCode, original.Headers.GetValues(DocumentPdfSources.Header).Single()));
                 Assert.Equal(await db.KsefInvoices.Where(x => x.Id == sale.Id).Select(x => x.Content).SingleAsync(), pdf.Requests.Single().Xml);
-                Assert.Equal(K1, pdf.Requests.Single().KsefNumber);
+                Assert.Equal((K1, (string?)null), (pdf.Requests.Single().KsefNumber, pdf.Requests.Single().Watermark)); // oryginał bez znaku wodnego
             }
-            // Bez powiązania i bez danych FA(3) — lista braków zamiast PDF; generatora nie uruchamiamy.
-            pdf.Requests.Clear();
+            // Dokument poprawiony ręcznie (bez powiązania) z numerem KSeF faktury ze skrzynki — także oryginał z KSeF.
             check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{edited.Id}/pdf-check", Web))!;
+            Assert.Equal((true, DocumentPdfSources.Ksef), (check.Available, check.Source));
+            // Bez oryginału i bez danych FA(3) — lista braków zamiast PDF; generatora nie uruchamiamy.
+            using var emptyResponse = await client.PostAsJsonAsync($"{root}/documents",
+                new DocumentWriteRequest(new DocumentData(new DocumentHeaderData(kinds["FS"])), OperationId: Guid.NewGuid()));
+            var emptyId = (await emptyResponse.Content.ReadFromJsonAsync<DocumentResponse>(Web))!.Id;
+            pdf.Requests.Clear();
+            check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{emptyId}/pdf-check", Web))!;
             Assert.Equal((false, DocumentPdfSources.Document), (check.Available, check.Source));
             Assert.Contains("Brak daty wystawienia (P_1).", check.Problems);
-            using (var incomplete = await client.GetAsync($"{root}/documents/{edited.Id}/pdf"))
+            using (var incomplete = await client.GetAsync($"{root}/documents/{emptyId}/pdf"))
                 Assert.Equal((HttpStatusCode.UnprocessableEntity, true), (incomplete.StatusCode, (await incomplete.Content.ReadAsStringAsync()).Contains("document_pdf_incomplete")));
             Assert.Empty(pdf.Requests);
             // Dokument wpisany ręcznie z kompletem danych — plik FA(3) z tabel (zgodny z XSD), bez numeru KSeF i kodu QR.
@@ -285,11 +291,25 @@ public sealed class KsefApiSqlTests
             {
                 Assert.Equal((HttpStatusCode.OK, DocumentPdfSources.Document), (fromTables.StatusCode, fromTables.Headers.GetValues(DocumentPdfSources.Header).Single()));
                 var built = pdf.Requests.Single();
-                Assert.Equal(((string?)null, (string?)null), (built.KsefNumber, built.VerificationUrl));
+                Assert.Equal(((string?)null, (string?)null, DocumentPdfWatermarks.Draft), (built.KsefNumber, built.VerificationUrl, built.Watermark));
                 var fa = KsefFa.Parse(built.Xml);
                 Assert.Equal(("FV TABELE/1", KsefTests.CompanyNip, BuyerNip, 123m), (fa.Number, fa.Seller.TaxId, fa.Buyer.TaxId, fa.Total));
                 Assert.Empty(KsefFaSchema.Validate(System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(built.Xml))));
             }
+            // Numer KSeF w nagłówku (np. z FakturaXL) bez oryginału w skrzynce — numer w wizualizacji, bez kodu QR.
+            const string headerKsef = "1111111111-20261201-0123456789AB-01";
+            var typedRow = await db.Documents.SingleAsync(x => x.Id == typedId);
+            typedRow.KsefNumber = headerKsef; await db.SaveChangesAsync();
+            check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{typedId}/pdf-check", Web))!;
+            Assert.Equal((true, DocumentPdfSources.Document, headerKsef), (check.Available, check.Source, check.KsefNumber));
+            pdf.Requests.Clear();
+            using (var numbered = await client.GetAsync($"{root}/documents/{typedId}/pdf"))
+            {
+                Assert.Equal((HttpStatusCode.OK, DocumentPdfSources.Document), (numbered.StatusCode, numbered.Headers.GetValues(DocumentPdfSources.Header).Single()));
+                Assert.Equal((headerKsef, (string?)null, DocumentPdfWatermarks.NotOriginal),
+                    (pdf.Requests.Single().KsefNumber, pdf.Requests.Single().VerificationUrl, pdf.Requests.Single().Watermark));
+            }
+            typedRow.KsefNumber = null; await db.SaveChangesAsync();
 
             // Usunięcie dokumentu zostawia fakturę w skrzynce.
             var saleResponse = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{saleDoc.Id}", Web))!;

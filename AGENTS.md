@@ -392,8 +392,13 @@ do wysłania do KSeF**, wyłącznie z tabel dokumentów; dokument pobrany z KSeF
 wersję zapisaną z uwagą w komunikacie, bez pytania o zapis). „Dość danych” = plik z `KsefFaWriter` (Core.Application, mapa
 ADR-049 pkt 3.11 i słowniki firmy, strony na dzień dokumentu) zgodny z oficjalnym XSD FA(3) wbudowanym w `Schemas/FA3`
 (bez pobierania z sieci, pliki bajtowo jak u MF); inaczej przycisk nieaktywny, braki po polsku w dymku. Nie sprawdzamy
-zgodności kwot (dokument jak wystawiony). Plik z tabel — bez numeru KSeF i kodu QR (`cli.ts`: `--ksef-number`/`--qr-url`
-razem albo wcale). Nieobsługiwane części FA(3) (Zalacznik, NST, Transport) zgłaszaj jako brak, nie pomijaj po cichu.
+zgodności kwot (dokument jak wystawiony). Nieobsługiwane części FA(3) (Zalacznik, NST, Transport) zgłaszaj jako brak,
+nie pomijaj po cichu. Uzupełnienie 2026-12-07 (pytanie właściciela o brak numeru KSeF): oryginał z KSeF także dla dokumentu
+bez powiązania, gdy faktura o numerze KSeF z nagłówka jest w skrzynce; plik z tabel pokazuje numer KSeF z nagłówka (np.
+z FakturaXL), ale **nigdy kodu QR** — link KOD I zawiera SHA-256 oryginalnego pliku z KSeF, a plik z tabel ma inne bajty
+(fałszywy kod QR). `cli.ts`: `--qr-url` wymaga `--ksef-number`, sam numer dozwolony. Każdy PDF z tabel ma znak wodny
+(decyzja właściciela): bez numeru KSeF „WERSJA ROBOCZA”, z numerem bez oryginału „KOPIA — NIE ORYGINAŁ Z KSeF” (`DocumentPdfWatermarks`,
+wbudowana opcja `watermark` generatora MF przez `--watermark`); oryginał z KSeF bez znaku. Nie usuwaj znaku wodnego.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 

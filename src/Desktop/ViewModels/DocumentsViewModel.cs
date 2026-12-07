@@ -233,7 +233,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool CanShowPdf => pdf is { Available: true } p && p.DocumentId == PdfDocumentId;
     public string PdfHint => PdfDocumentId is not { } id ? (editor is null ? "Wskaż dokument na liście." : "Zapisz dokument, żeby zobaczyć wizualizację.")
         : pdf is not { } p || p.DocumentId != id ? "Sprawdzanie danych dokumentu…"
-        : p.Available ? (p.Source == DocumentPdfSources.Ksef ? "Wizualizacja oryginału faktury z KSeF." : "Wizualizacja z danych dokumentu (wzór FA(3)).")
+        : p.Available ? (p.Source == DocumentPdfSources.Ksef ? "Wizualizacja oryginału faktury z KSeF."
+            : p.KsefNumber is null ? "Wizualizacja z danych dokumentu (wzór FA(3)), znak wodny „WERSJA ROBOCZA”."
+            : "Wizualizacja z danych dokumentu (wzór FA(3)) z numerem KSeF, bez kodu QR, znak wodny „KOPIA — NIE ORYGINAŁ Z KSeF” — brak oryginału z KSeF w skrzynce.")
         : "Brak danych wymaganych przez wzór FA(3):" + Environment.NewLine +
           string.Join(Environment.NewLine, p.Problems.Take(8).Select(x => "• " + x)) + (p.Problems.Length > 8 ? $"{Environment.NewLine}… i {p.Problems.Length - 8} więcej" : "");
 
@@ -273,7 +275,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var name = ksef && pdf?.KsefNumber is { } k ? k : editor?.Response?.Data.Header.Number ?? selected?.Number ?? $"dokument-{id}";
         await open(await DocumentTempFiles.Write(name, file.Content));
         report((ksef ? "Wizualizacja oryginału faktury z KSeF" + (pdf?.KsefNumber is { } n ? $" ({n})." : ".")
-                : "Wizualizacja z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR).") +
+                : pdf?.KsefNumber is { } d ? $"Kopia z danych dokumentu (wzór FA(3), numer KSeF {d}, bez kodu QR) — nie oryginał z KSeF, którego nie ma w skrzynce."
+                : "Wersja robocza z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR).") +
             (dirty ? " Niezapisane zmiany formularza nie są w niej uwzględnione." : ""));
     });
 

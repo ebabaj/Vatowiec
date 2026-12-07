@@ -18,11 +18,12 @@ oryginał XML w `ksef.Invoices`), wymagania KSEF-002, KSEF-006.
 ## 2. Decyzje
 
 1. **Dwa źródła wizualizacji, wybierane przez serwer:**
-   - dokument powiązany ze skrzynką KSeF (`ksef.Invoices.DocumentId`), która ma oryginał XML —
-     **oryginał z KSeF**, z numerem KSeF i kodem QR, dokładnie jak w skrzynce (ADR-064);
+   - dokument powiązany ze skrzynką KSeF (`ksef.Invoices.DocumentId`), która ma oryginał XML,
+     albo — bez powiązania — dokument, którego numer KSeF z nagłówka ma faktura w skrzynce (uzupełnienie
+     2026-12-07) — **oryginał z KSeF**, z numerem KSeF i kodem QR, dokładnie jak w skrzynce (ADR-064);
    - pozostałe dokumenty — **plik FA(3) zbudowany wyłącznie z tabel dokumentów**
-     (`doc.*`, `ref.*`, kartoteka kontrahentów), bez numeru KSeF i bez kodu QR (dokument
-     nie był wysłany, więc nie ma ani numeru, ani linku weryfikacyjnego).
+     (`doc.*`, `ref.*`, kartoteka kontrahentów), **zawsze bez kodu QR**; numer KSeF z nagłówka
+     dokumentu (np. z FakturaXL), jeśli jest, trafia do nagłówka wizualizacji (pkt 6).
 2. **„Wystarczająca ilość danych do wysłania do KSeF” = plik FA(3) zbudowany z tabel jest
    zgodny z oficjalnym schematem XSD MF** i nie brakuje w nim danych, które wzór wymaga
    (sprzedawca z polskim NIP i adresem, nabywca, P_1, P_2, P_15, adnotacje, poprawne pola
@@ -39,9 +40,21 @@ oryginał XML w `ksef.Invoices`), wymagania KSEF-002, KSEF-006.
    uwzględnione.”) — nie pytamy o zapis. Nowy, niezapisany dokument nie ma wizualizacji
    (dymek: „Zapisz dokument, żeby zobaczyć wizualizację.”).
 5. **Generator MF bez zmian kodu (ADR-064).** Nakładka `tools/ksef-pdf/cli.ts` przyjmuje
-   `--ksef-number` i `--qr-url` razem albo wcale; bez nich generator MF rysuje fakturę bez
-   numeru KSeF w nagłówku i bez kodu QR.
-
+   `--ksef-number` sam albo z `--qr-url` (link bez numeru — odmowa); bez numeru generator MF
+   rysuje fakturę bez numeru KSeF w nagłówku, bez linku — bez kodu QR.
+6. **Numer KSeF bez kodu QR (uzupełnienie po pytaniu właściciela 2026-12-07).** Link KOD I zawiera
+   SHA-256 dokładnie tego pliku, który przyjął KSeF. Plik zbudowany z tabel ma inne bajty (inna data
+   wytworzenia, `SystemInfo`, formatowanie, kolejność i zakres pól), więc kod QR z jego skrótu wskazywałby
+   fakturę, której w KSeF nie ma — weryfikacja kończyłaby się błędem. Dlatego numer KSeF z dokumentu tak,
+   kod QR wyłącznie z oryginału. Komunikat: „… numer KSeF {nr} z dokumentu, bez kodu QR — brak oryginału
+   z KSeF w skrzynce.” Oryginał z kodem QR pojawi się, gdy faktura zostanie pobrana do skrzynki KSeF.
+7. **Znak wodny na każdym PDF z tabel (decyzja właściciela 2026-12-07)** — żeby wizualizacji z danych VATowca
+   nie pomylić z oryginałem z KSeF ani nie przekazać jej jako faktury z KSeF: dokument bez numeru KSeF —
+   „WERSJA ROBOCZA”; dokument z numerem KSeF bez oryginału w skrzynce (faktura już jest w KSeF, np. z FakturaXL) —
+   „KOPIA — NIE ORYGINAŁ Z KSeF” (`DocumentPdfWatermarks`). Oryginał z KSeF — bez znaku. Znak rysuje wbudowana opcja
+   generatora MF (`watermark`: jasnoszary, 20% krycia, ukośnie przez stronę); nakładka przekazuje ją parametrem
+   `--watermark`, kodu MF nie zmieniamy. Rozważano też blokadę PDF dokumentu z numerem KSeF bez oryginału —
+   właściciel wybrał kopię ze znakiem wodnym.
 ## 3. Rozwiązanie
 
 ### 3.1. Budowa FA(3) z tabel — `KsefFaWriter` (Core.Application)
@@ -108,7 +121,8 @@ oryginał XML w `ksef.Invoices`), wymagania KSEF-002, KSEF-006.
   obciążenie i opisy, korekta, rodzaj niebędący fakturą, polskie braki, niezgodność XSD.
 - `KsefApiSqlTests` (`VATOWIEC_PRESERVED_VAT_SQL=1`) — oryginał z KSeF dla dokumentu
   powiązanego, braki dla niekompletnego dokumentu (bez uruchamiania generatora), dokument
-  wpisany przez API daje XML zgodny z XSD i żądanie bez numeru KSeF i linku.
+  wpisany przez API daje XML zgodny z XSD i żądanie bez numeru KSeF i linku; z numerem KSeF w nagłówku —
+  numer bez linku; dokument poprawiony ręcznie z numerem faktury ze skrzynki — oryginał.
 - `KsefPdfTests.Renderer_BuildsPdfOfTableDocumentWithoutKsefNumber`
   (`VATOWIEC_KSEF_PDF=1`) — prawdziwy `ksef-pdf.exe` na pliku z tabel.
 - `DocumentDesktopTests.Documents_PdfFollowsServerCheckAndTellsWhenKsefOriginalIsShown` —

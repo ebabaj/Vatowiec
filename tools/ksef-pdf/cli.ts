@@ -2,7 +2,7 @@
 // (https://github.com/CIRFMF/ksef-pdf-generator). Kod MF jest dołączany przy budowie z przypiętego
 // commita; tutaj jest wyłącznie przekazanie danych: XML na standardowym wejściu, PDF na wyjściu.
 //
-// Użycie: ksef-pdf.exe [--ksef-number <nr> --qr-url <link KOD I>] [--acquisition-date <tekst>] [--creator <tekst>] < faktura.xml > faktura.pdf
+// Użycie: ksef-pdf.exe [--ksef-number <nr> [--qr-url <link KOD I>]] [--acquisition-date <tekst>] [--creator <tekst>] [--watermark <tekst>] < faktura.xml > faktura.pdf
 //         ksef-pdf.exe --version
 //
 // Link KOD I liczy VATowiec (C#), nie ta nakładka. Program nie łączy się z siecią i nie zapisuje plików.
@@ -34,6 +34,7 @@ interface Options {
   qrUrl?: string;
   acquisitionDate?: string;
   creator?: string;
+  watermark?: string;
 }
 
 function fail(message: string, code = 2): never {
@@ -47,6 +48,7 @@ function parse(args: string[]): Options {
     '--qr-url': 'qrUrl',
     '--acquisition-date': 'acquisitionDate',
     '--creator': 'creator',
+    '--watermark': 'watermark',
   };
   const result: Options = {};
   for (let i = 0; i < args.length; i += 2) {
@@ -70,9 +72,9 @@ async function main(): Promise<void> {
     return;
   }
   const options = parse(args);
-  // Faktura z KSeF: numer i link KOD I razem. Dokument zbudowany z tabel VATowca (ADR-065): bez obu —
-  // generator MF pomija wtedy numer KSeF w nagłówku i kod QR w stopce.
-  if (!options.ksefNumber !== !options.qrUrl) fail('Parametry --ksef-number i --qr-url podaje się razem albo wcale.');
+  // Faktura z KSeF: numer i link KOD I. Dokument zbudowany z tabel VATowca (ADR-065): sam numer KSeF z dokumentu
+  // albo nic — generator MF rysuje kod QR tylko z linkiem, a numer w nagłówku tylko, gdy go dostanie.
+  if (options.qrUrl && !options.ksefNumber) fail('Parametr --qr-url wymaga --ksef-number.');
   const xml = await readInput();
   if (xml.length === 0) fail('Brak pliku XML na standardowym wejściu.');
 
@@ -83,6 +85,8 @@ async function main(): Promise<void> {
       qrCode: options.qrUrl,
       acDate: options.acquisitionDate,
       creator: options.creator,
+      // ADR-065: dokument z tabel bez oryginału z KSeF — znak wodny (wbudowana opcja generatora MF).
+      watermark: options.watermark,
     },
     'base64'
   );

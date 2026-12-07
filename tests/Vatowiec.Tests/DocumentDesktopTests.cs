@@ -54,6 +54,7 @@ public sealed class DocumentDesktopTests
     [Fact]
     public async Task Documents_PdfFollowsServerCheckAndTellsWhenKsefOriginalIsShown()
     {
+        var temp = DocumentTempFiles.RootForTests.Value = Path.Combine(Path.GetTempPath(), "VatowiecTempFilesTest", Guid.NewGuid().ToString("N"));
         DocumentsViewModel.PdfCheckDelay = TimeSpan.Zero;
         const string ksef = "5555555555-20261102-0123456789AB-01";
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
@@ -89,18 +90,27 @@ public sealed class DocumentDesktopTests
             api.DocumentPdfChecks[7] = new(7, true, DocumentPdfSources.Document, null, []);
             await screen.OpenId(7);
             await screen.PdfChecking;
-            Assert.Equal((true, "Wizualizacja z danych dokumentu (wzór FA(3))."), (screen.CanShowPdf, screen.PdfHint));
+            Assert.Equal((true, "Wizualizacja z danych dokumentu (wzór FA(3)), znak wodny „WERSJA ROBOCZA”."), (screen.CanShowPdf, screen.PdfHint));
             screen.Editor!.Notes = "zmiana";
             opened.Clear();
             await screen.ShowPdf(Open);
             Assert.EndsWith("FV_1_2026.pdf", Assert.Single(opened));
-            Assert.Equal("Wizualizacja z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR). Niezapisane zmiany formularza nie są w niej uwzględnione.",
+            Assert.Equal("Wersja robocza z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR). Niezapisane zmiany formularza nie są w niej uwzględnione.",
+                model.Message);
+
+            // Numer KSeF w dokumencie bez oryginału w skrzynce — kopia (znak wodny), bez kodu QR.
+            api.DocumentPdfChecks[7] = new(7, true, DocumentPdfSources.Document, "1111111111-20261102-0123456789AB-01", []);
+            await screen.OpenId(7);
+            await screen.PdfChecking;
+            Assert.Contains("„KOPIA — NIE ORYGINAŁ Z KSeF”", screen.PdfHint);
+            await screen.ShowPdf(Open);
+            Assert.Equal("Kopia z danych dokumentu (wzór FA(3), numer KSeF 1111111111-20261102-0123456789AB-01, bez kodu QR) — nie oryginał z KSeF, którego nie ma w skrzynce.",
                 model.Message);
 
             screen.New();
             Assert.Equal((false, "Zapisz dokument, żeby zobaczyć wizualizację."), (screen.CanShowPdf, screen.PdfHint));
         }
-        finally { DocumentTempFiles.Clear(); }
+        finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
     }
 
     [Fact]

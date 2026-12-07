@@ -132,6 +132,7 @@ public sealed class KsefScreenTests
     [Fact]
     public async Task Ksef_PdfFollowsSelectionThenCurrentRowAndReportsFailures()
     {
+        var temp = Vatowiec.Desktop.Services.DocumentTempFiles.RootForTests.Value = Path.Combine(Path.GetTempPath(), "VatowiecTempFilesTest", Guid.NewGuid().ToString("N"));
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
         var model = await TableViewTests.Open(api);
         await model.OpenKsef();
@@ -163,7 +164,7 @@ public sealed class KsefScreenTests
             screen.Current = screen.Rows[0];
             Assert.Equal(screen.Rows[0], Assert.Single(screen.PdfTargets));
         }
-        finally { Vatowiec.Desktop.Services.DocumentTempFiles.Clear(); }
+        finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
     }
 
     [Fact]

@@ -92,6 +92,15 @@ public static class DocumentPdfSources
     public const string Document = "document";
 }
 
+// ADR-065: znak wodny PDF zbudowanego z tabel dokumentu, czyli bez oryginału z KSeF (decyzja właściciela 2026-12-07):
+// dokument bez numeru KSeF — wersja robocza; z numerem KSeF (faktura już w KSeF, np. z FakturaXL) — kopia.
+public static class DocumentPdfWatermarks
+{
+    public const string Draft = "WERSJA ROBOCZA";
+    public const string NotOriginal = "KOPIA — NIE ORYGINAŁ Z KSeF";
+    public static string For(string? ksefNumber) => string.IsNullOrWhiteSpace(ksefNumber) ? Draft : NotOriginal;
+}
+
 public sealed record DocumentPdfCheck(int DocumentId, bool Available, string? Source, string? KsefNumber, string[] Problems);
 
 public sealed record DocumentPdfFile(byte[] Content, string Source);
