@@ -300,12 +300,18 @@ public sealed class ServerTlsTests
     // SslStreamCertificateContext na Windows dopisuje certyfikat pośredni (tu: CA instalacji) do magazynu
     // CurrentUser\CA. Każdy przebieg tworzy nowe CA o tej samej nazwie; po ~100 takich wpisach Windows przestaje
     // budować łańcuchy („An unknown chain building error occurred”). Usuwamy wyłącznie CA tego przebiegu.
+    // Sprzątanie nie może wywrócić testu: na runnerze GitHub Actions usunięcie z magazynu kończy się „Access is
+    // denied” (maszyna i tak jest jednorazowa).
     private static void RemoveFromUserIntermediateStore(string thumbprint)
     {
-        using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
-        store.Open(OpenFlags.ReadWrite);
-        foreach (var certificate in store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false))
-            using (certificate) store.Remove(certificate);
+        try
+        {
+            using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            foreach (var certificate in store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false))
+                using (certificate) store.Remove(certificate);
+        }
+        catch (CryptographicException) { }
     }
 
     private sealed class EmptySource : IServerCertificateSource
