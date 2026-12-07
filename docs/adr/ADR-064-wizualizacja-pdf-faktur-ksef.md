@@ -78,8 +78,12 @@ rysuje kod QR i numer KSeF pod nim.
   i komunikatów generatora nie zapisujemy w logach.
 - API nadal nie łączy się z KSeF (ADR-055) — generator działa lokalnie na zapisanym XML.
 - Klient: przycisk „Wizualizacja PDF” w DOKUMENTY → Faktury z KSeF. PDF trafia do
-  `%TEMP%\Vatowiec\KSeF\{numer KSeF}.pdf` i otwiera się domyślnym programem PDF;
-  pliki starsze niż doba są usuwane przy kolejnym otwarciu.
+  `%TEMP%\Vatowiec\KSeF\{PID klienta}\{numer KSeF}.pdf` i otwiera się domyślnym programem PDF.
+  PDF zawiera dane firmy, więc sprząta go `DocumentTempFiles` razem z innymi danymi firmy:
+  przy wylogowaniu, zmianie firmy, wygaśnięciu sesji i odmowie dostępu (`ClearCompanyData`),
+  przy zamknięciu programu, a przy starcie także katalogi programów, które już nie działają
+  (np. po awarii). Osobny katalog na uruchomienie chroni pliki drugiego otwartego okna VATowca.
+  Plik zablokowany przez przeglądarkę PDF zostaje usunięty przy następnym sprzątaniu.
 
 ## 4. Konsekwencje
 

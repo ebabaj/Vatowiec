@@ -67,6 +67,31 @@ public sealed class KsefPdfTests
         Assert.Null(result.Pdf);
     }
 
+    [Fact]
+    public async Task TempFiles_AreOwnedPerProcessAndRemovedWithCompanyDataAndAfterCrash()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "VatowiecTempFilesTest", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = await Vatowiec.Desktop.Services.DocumentTempFiles.Write("5260001246-20990105-0123456789AB-01", [1, 2], root);
+            Assert.Equal(Path.Combine(root, Environment.ProcessId.ToString(), "5260001246-20990105-0123456789AB-01.pdf"), path);
+            Assert.True(File.Exists(path));
+            Vatowiec.Desktop.Services.DocumentTempFiles.Clear(root);
+            Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+
+            // Start programu: katalog nieistniejącego procesu (po awarii), luźny plik, katalog o obcej nazwie
+            // i własny katalog bieżącego procesu — wszystko usuwane.
+            var dead = Directory.CreateDirectory(Path.Combine(root, int.MaxValue.ToString())).FullName;
+            File.WriteAllBytes(Path.Combine(dead, "x.pdf"), [1]);
+            File.WriteAllBytes(Path.Combine(root, "stary.pdf"), [1]);
+            Directory.CreateDirectory(Path.Combine(root, "obcy"));
+            await Vatowiec.Desktop.Services.DocumentTempFiles.Write("inny", [1], root);
+            Vatowiec.Desktop.Services.DocumentTempFiles.ClearAbandoned(root);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [KsefPdfExeFact]
     public async Task Renderer_BuildsPdfWithUnmodifiedMfGenerator()
     {

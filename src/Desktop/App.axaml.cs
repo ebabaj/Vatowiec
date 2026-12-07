@@ -52,7 +52,13 @@ public partial class App : Avalonia.Application
                 desktop.MainWindow = new PersonalSetupWindow(backend);
                 desktop.Exit += (_, _) => { backend.Dispose(); single.Dispose(); };
             }
-            else desktop.MainWindow = new MainWindow();
+            else
+            {
+                // ADR-064: pliki PDF z danymi firmy w TEMP — sprzątanie przy starcie i zamknięciu.
+                Services.DocumentTempFiles.ClearAbandoned();
+                desktop.Exit += (_, _) => Services.DocumentTempFiles.Clear();
+                desktop.MainWindow = new MainWindow();
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

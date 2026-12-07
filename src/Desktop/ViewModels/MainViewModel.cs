@@ -345,6 +345,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetCurrencyState();
         ClearBackupState();
         ResetDocumentArea();
+        DocumentTempFiles.Clear();
     }
     private void ResetSession()
     {
