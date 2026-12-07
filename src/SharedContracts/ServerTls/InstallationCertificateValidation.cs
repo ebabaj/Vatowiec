@@ -75,7 +75,9 @@ public static class InstallationCertificateValidation
         foreach (var certificate in presented) policy.ExtraStore.Add(certificate);
         if (anchor.CaCertificate is { } stored) policy.ExtraStore.Add(X509CertificateLoader.LoadCertificate(stored));
 
-        if (!chain.Build(leaf) || chain.ChainElements.Count != 2) return InstallationTrustResult.Rejected;
+        // Błąd samego mechanizmu budowy łańcucha (np. wiele CA o tej samej nazwie w magazynie Windows) = odmowa.
+        try { if (!chain.Build(leaf) || chain.ChainElements.Count != 2) return InstallationTrustResult.Rejected; }
+        catch (System.Security.Cryptography.CryptographicException) { return InstallationTrustResult.Rejected; }
         var ca = chain.ChainElements[1].Certificate;
         if (!IsCertificateAuthority(ca) || !MatchesPin(anchor.CaSpkiSha256, SpkiSha256(ca))) return InstallationTrustResult.Rejected;
         return InstallationTrustResult.TrustedByInstallationCa;

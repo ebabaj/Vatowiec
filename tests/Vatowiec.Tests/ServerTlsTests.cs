@@ -242,6 +242,7 @@ public sealed class ServerTlsTests
     {
         if (!OperatingSystem.IsWindows()) return;
         var root = Path.Combine(Path.GetTempPath(), "vatowiec-tls-" + Guid.NewGuid().ToString("N"));
+        string? caThumbprint = null;
         try
         {
             var paths = new ServerTlsPaths(root);
@@ -249,6 +250,7 @@ public sealed class ServerTlsTests
             var store = new ServerTlsStore(paths, settings);
             store.EnsureDirectories();
             using var ca = Ca();
+            caThumbprint = ca.Thumbprint;
             using var first = Server(ca);
             store.SaveServer(first, ca);
 
@@ -288,7 +290,22 @@ public sealed class ServerTlsTests
             using (var paired = VatowiecApiClient.Connect(address, CodeAnchor(ca))) Assert.Empty(await paired.Companies());
             await app.StopAsync();
         }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (caThumbprint != null) RemoveFromUserIntermediateStore(caThumbprint);
+        }
+    }
+
+    // SslStreamCertificateContext na Windows dopisuje certyfikat pośredni (tu: CA instalacji) do magazynu
+    // CurrentUser\CA. Każdy przebieg tworzy nowe CA o tej samej nazwie; po ~100 takich wpisach Windows przestaje
+    // budować łańcuchy („An unknown chain building error occurred”). Usuwamy wyłącznie CA tego przebiegu.
+    private static void RemoveFromUserIntermediateStore(string thumbprint)
+    {
+        using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadWrite);
+        foreach (var certificate in store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false))
+            using (certificate) store.Remove(certificate);
     }
 
     private sealed class EmptySource : IServerCertificateSource

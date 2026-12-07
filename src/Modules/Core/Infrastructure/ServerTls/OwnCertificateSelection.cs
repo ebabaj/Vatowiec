@@ -81,7 +81,9 @@ public static class OwnCertificateSelection
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
         chain.ChainPolicy.DisableCertificateDownloads = true;
-        chain.Build(certificate);
+        // Błąd samego mechanizmu budowy łańcucha (np. wiele CA o tej samej nazwie w magazynie Windows) = nie od tego wystawcy.
+        try { chain.Build(certificate); }
+        catch (CryptographicException) { return false; }
         if (chain.ChainElements.Count < 2) return false;
         var issuer = chain.ChainElements[1].Certificate;
         if (!issuer.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData)) return false;
@@ -95,6 +97,7 @@ public static class OwnCertificateSelection
         using var chain = new X509Chain();
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.DisableCertificateDownloads = true;
-        return chain.Build(certificate);
+        try { return chain.Build(certificate); }
+        catch (CryptographicException) { return false; } // tylko ostrzeżenie „łańcuch nie jest zaufany na serwerze”
     }
 }

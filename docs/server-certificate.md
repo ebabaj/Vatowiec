@@ -134,6 +134,15 @@ Kody błędów stanu usługi: `tls_ca_missing`, `tls_ca_mismatch`, `tls_ca_key_u
 (np. inne konto usługi niż przy tworzeniu CA), `tls_api_account_invalid`,
 `tls_storage_access_denied`, `tls_storage_error`, `tls_installation_missing`.
 
+**Magazyn CurrentUser\CA (2026-12-07).** .NET na Windows (`SslStreamCertificateContext`) dopisuje
+certyfikat pośredni — tu CA instalacji — do magazynu „Pośrednie urzędy certyfikacji” konta procesu API.
+Dla jednej instalacji to jeden wpis (kolejny dopiero po wymianie CA). Wiele CA o tej samej nazwie,
+ale różnych kluczach (≈100, np. po starych przebiegach testu TLS end-to-end, które nie sprzątały po
+sobie), powoduje błąd Windows „An unknown chain building error occurred”. Walidacja traktuje go jako
+odmowę, a wybór własnego certyfikatu — jako łańcuch niezaufany. Testowe wpisy rozpoznasz po nazwie
+`VATowiec CA instalacji TEST` i wystawcy `VATowiec jednorazowy klucz startowy …`; test usuwa teraz
+swój wpis po odcisku. Wpisu CA prawdziwej instalacji nie usuwaj.
+
 ## Wdrożenie i migracja
 
 Migracja System `20261122180338_ServerTlsCertificate` (addytywna): `security.ServerTlsConfiguration`
