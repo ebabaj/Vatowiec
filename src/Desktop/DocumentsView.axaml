@@ -50,6 +50,8 @@
         <Button Content="Szukaj" Click="SearchClick" AutomationProperties.AutomationId="SearchDocuments"/>
         <Button Content="Nowy dokument" Click="NewClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="NewDocument"/>
         <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}" AutomationProperties.AutomationId="OpenDocument"/>
+        <Button Content="Wizualizacja PDF" Click="PdfClick" IsEnabled="{Binding CanShowPdf}" ToolTip.Tip="{Binding PdfHint}" ToolTip.ShowOnDisabled="True"
+                AutomationProperties.AutomationId="DocumentPdfShow"/>
         <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDocuments"/>
       </WrapPanel>
       <desktop:TablePeriodBar Grid.Row="1" DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document"/>
@@ -343,6 +345,8 @@
       <WrapPanel Grid.Row="1">
         <Button Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" AutomationProperties.AutomationId="SaveDocument"/>
         <Button Content="Odśwież z bazy" Click="ReloadClick" IsEnabled="{Binding !Editor.IsNew}"/>
+        <Button Content="Wizualizacja PDF" Click="PdfClick" IsEnabled="{Binding CanShowPdf}" ToolTip.Tip="{Binding PdfHint}" ToolTip.ShowOnDisabled="True"
+                AutomationProperties.AutomationId="DocumentEditorPdfShow"/>
         <Button Content="Zamknij" Click="CloseEditorClick" AutomationProperties.AutomationId="CloseDocument"/>
         <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="16,0,8,0" IsVisible="{Binding CanSearchContractors}"/>
         <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding CanSearchContractors}"/>

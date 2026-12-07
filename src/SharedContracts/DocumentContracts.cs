@@ -83,6 +83,19 @@ public sealed record DocumentPartyView(int ContractorId, string? Name, string? A
 // ADR-061: dane stron dla niezapisanego jeszcze wyboru w formularzu dokumentu (te same reguły co PartyViews).
 public sealed record DocumentPartyViewsRequest(int[] ContractorIds, DateOnly? IssueDate = null);
 
+// ADR-065: wizualizacja PDF dokumentu. Dokument pobrany z KSeF (powiązany ze skrzynką) — oryginał XML z KSeF;
+// pozostałe — plik FA(3) zbudowany wyłącznie z tabel dokumentów, gdy ma dane wymagane przez wzór.
+public static class DocumentPdfSources
+{
+    public const string Header = "X-Vatowiec-Pdf-Source";
+    public const string Ksef = "ksef";
+    public const string Document = "document";
+}
+
+public sealed record DocumentPdfCheck(int DocumentId, bool Available, string? Source, string? KsefNumber, string[] Problems);
+
+public sealed record DocumentPdfFile(byte[] Content, string Source);
+
 public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data, string? NumberNormalized,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion)
 {

@@ -2,4 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="../Domain/Vatowiec.Core.Domain.csproj" />
   </ItemGroup>
+  <!-- ADR-065: oficjalny schemat FA(3) MF z importami — walidacja pliku budowanego z tabel dokumentów, bez pobierania z sieci. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Schemas/FA3/*.xsd" LogicalName="Vatowiec.Schemas.FA3.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

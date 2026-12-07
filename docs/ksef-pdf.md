@@ -5,6 +5,26 @@ utworzony niezmienionym generatorem Ministerstwa Finansów
 ([CIRFMF/ksef-pdf-generator](https://github.com/CIRFMF/ksef-pdf-generator)) z kodem QR
 (KOD I) i numerem KSeF. Decyzje i uzasadnienie: [ADR-064](adr/ADR-064-wizualizacja-pdf-faktur-ksef.md).
 
+## Wizualizacja dokumentów (ADR-065)
+
+DOKUMENTY → lista albo formularz dokumentu → **Wizualizacja PDF**. Serwer wybiera źródło:
+
+- dokument pobrany z KSeF (powiązany ze skrzynką, która ma oryginał XML) — oryginał z KSeF
+  z numerem i kodem QR; komunikat „Wizualizacja oryginału faktury z KSeF (numer).”, plik
+  nazwany numerem KSeF;
+- pozostałe — plik FA(3) zbudowany z tabel dokumentów (`KsefFaWriter`), sprawdzony
+  oficjalnym XSD MF (`src/Modules/Core/Application/Schemas/FA3`), bez numeru KSeF i kodu QR.
+
+Gdy danych nie wystarcza do wysłania do KSeF, przycisk jest nieaktywny, a dymek wylicza
+braki (np. „Brak numeru faktury (P_2).”). Formularz ze zmianami pokazuje wersję zapisaną.
+Pola FA(3) wynikają ze słowników firmy (rodzaje dokumentów — „Rodzaj faktury FA(3)”,
+przypisania VAT do pól FA(3), rodzaje opisów, role stron, formy płatności) — braki
+zwykle usuwa uzupełnienie słownika albo danych kontrahenta (NIP, adres rejestrowy).
+Szczegóły: [ADR-065](adr/ADR-065-wizualizacja-pdf-dokumentow.md).
+
+API: `GET …/documents/{id}/pdf-check` (dostępność i braki), `GET …/documents/{id}/pdf`
+(nagłówek `X-Vatowiec-Pdf-Source: ksef|document`), prawo `ViewDocuments`.
+
 ## Budowa `ksef-pdf.exe`
 
 ```powershell
@@ -43,6 +63,7 @@ Aktualizacja Node.js: zmień `$NodeVersion` i `$NodeZipSha256` (wartość z ofic
 
 ```bat
 ksef-pdf.exe --ksef-number <numer KSeF> --qr-url <link KOD I> < faktura.xml > faktura.pdf
+ksef-pdf.exe < faktura.xml > faktura.pdf
 ksef-pdf.exe --version
 ```
 
@@ -51,6 +72,8 @@ PowerShell 5.1 zmienia bajty PDF.
 
 Exe czyta XML ze standardowego wejścia i zapisuje PDF na standardowe wyjście; nie łączy się
 z siecią i nie tworzy plików. Link KOD I liczy API (`KsefVerificationLink`).
+Bez `--ksef-number` i `--qr-url` (podaje się je razem albo wcale) PDF nie ma numeru KSeF
+ani kodu QR — tak wygląda wizualizacja dokumentu z tabel (ADR-065).
 
 ## Konfiguracja API (opcjonalna)
 
@@ -66,3 +89,6 @@ Pusta ścieżka oznacza `ksef-pdf\ksef-pdf.exe` obok programu serwera.
 - `KsefPdfTests.Renderer_BuildsPdfWithUnmodifiedMfGenerator` — prawdziwy exe na fikcyjnej
   fakturze; wymaga zbudowanego exe i `VATOWIEC_KSEF_PDF=1`.
 - `KsefApiSqlTests` — endpoint PDF z atrapą generatora; `VATOWIEC_PRESERVED_VAT_SQL=1`.
+- `KsefPdfTests.Renderer_BuildsPdfOfTableDocumentWithoutKsefNumber` — prawdziwy exe na pliku
+  FA(3) z tabel (ADR-065); `VATOWIEC_KSEF_PDF=1`.
+- `KsefFaWriterTests` — budowa FA(3) z tabel i zgodność z XSD MF (ADR-065).

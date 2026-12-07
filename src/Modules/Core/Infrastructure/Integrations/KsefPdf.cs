@@ -15,7 +15,8 @@ public sealed class KsefPdfOptions
     public int MaxConcurrency { get; set; } = 2;
 }
 
-public sealed record KsefPdfRequest(byte[] Xml, string KsefNumber, string VerificationUrl, string? AcquisitionDate);
+// Numer KSeF i link KOD I tylko dla faktury z KSeF; dokument zbudowany z tabel (ADR-065) idzie bez nich.
+public sealed record KsefPdfRequest(byte[] Xml, string? KsefNumber, string? VerificationUrl, string? AcquisitionDate);
 
 public sealed record KsefPdfResult(byte[]? Pdf, bool NotInstalled = false, string? Error = null)
 {
@@ -58,8 +59,8 @@ public sealed class KsefPdfRenderer(IOptions<KsefPdfOptions> options) : IKsefPdf
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!
         };
-        start.ArgumentList.Add("--ksef-number"); start.ArgumentList.Add(request.KsefNumber);
-        start.ArgumentList.Add("--qr-url"); start.ArgumentList.Add(request.VerificationUrl);
+        if (request.KsefNumber is { Length: > 0 } number) { start.ArgumentList.Add("--ksef-number"); start.ArgumentList.Add(number); }
+        if (request.VerificationUrl is { Length: > 0 } url) { start.ArgumentList.Add("--qr-url"); start.ArgumentList.Add(url); }
         start.ArgumentList.Add("--creator"); start.ArgumentList.Add("VATowiec");
         if (request.AcquisitionDate is { Length: > 0 } acquired) { start.ArgumentList.Add("--acquisition-date"); start.ArgumentList.Add(acquired); }
         start.Environment.Remove("NODE_OPTIONS");

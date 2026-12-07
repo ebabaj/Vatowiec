@@ -246,11 +246,16 @@ public static class KsefEndpoints
         IKsefPdfRenderer renderer)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
-        var ct = http.RequestAborted;
-        var row = await access.Context.KsefInvoices.AsNoTracking().Where(x => x.Id == invoiceId)
+        return await RenderOriginal(access.Context, invoiceId, renderer, http.RequestAborted);
+    }
+
+    // ADR-064/065: wizualizacja oryginału z KSeF — ze skrzynki i z dokumentu powiązanego ze skrzynką.
+    internal static async Task<IResult> RenderOriginal(CompanyDbContext db, int invoiceId, IKsefPdfRenderer renderer, CancellationToken ct)
+    {
+        var row = await db.KsefInvoices.AsNoTracking().Where(x => x.Id == invoiceId)
             .Select(x => new { x.KsefNumber, x.Content, x.SellerNip, x.IssueDate, x.AcquisitionAtUtc }).SingleOrDefaultAsync(ct);
         if (row?.Content is null) return Error(404, "ksef_invoice_missing", "Nie znaleziono faktury w skrzynce KSeF.");
-        var environment = await access.Context.KsefConfigurations.AsNoTracking().Select(x => x.Environment).SingleOrDefaultAsync(ct) ?? KsefEnvironments.Production;
+        var environment = await db.KsefConfigurations.AsNoTracking().Select(x => x.Environment).SingleOrDefaultAsync(ct) ?? KsefEnvironments.Production;
         if (KsefVerificationLink.ForInvoice(environment, row.Content, row.SellerNip, row.IssueDate) is not { } link)
             return Error(422, "ksef_pdf_link_missing", "Faktura nie ma NIP sprzedawcy albo daty wystawienia potrzebnych do kodu weryfikacyjnego.");
         var acquired = row.AcquisitionAtUtc is { } at

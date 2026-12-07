@@ -36,7 +36,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Choice[] KindFilters => choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
     public TablePeriodState Period => period ??= new TablePeriodState(TablePeriods.DateKinds, dateKind, Search, k => dateKindChosen?.Invoke(k));
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
-    public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); } }
+    public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); PdfTargetChanged(); } }
     public DocumentEditor? Editor => editor;
     private DocumentEditor Edit(DocumentEditor value)
     {
@@ -88,10 +88,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
-        if (start == 0) { Rows.Clear(); selected = null; }
+        if (start == 0) { Rows.Clear(); selected = null; pdf = null; }
         foreach (var row in found.Take(Chunk)) Rows.Add(row);
         hasMore = found.Length > Chunk; loadedKey = key;
         ChangedAll();
+        PdfTargetChanged();
     }
 
     private async Task LoadContractors(string? text)
@@ -152,6 +153,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
         editor = Edit(new DocumentEditor(choices, null, kind));
         ChangedAll();
+        PdfTargetChanged();
     }
 
     public Task Open() => selected is { } row ? OpenId(row.Id) : Task.CompletedTask;
@@ -162,6 +164,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         editor = Edit(new DocumentEditor(choices, await api.Document(companyId, id)));
         confirmDelete = false;
         ChangedAll();
+        pdf = null; PdfTargetChanged();
         await LoadVatRegister(editor, id);
     });
 
@@ -183,6 +186,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))
             : await api.SaveDocument(companyId, editor.Response!.Id, new DocumentWriteRequest(data, editor.Response.RowVersion));
         editor = Edit(new DocumentEditor(choices!, saved));
+        pdf = null;
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
         await ReadRows(0);
         ChangedAll();
@@ -198,7 +202,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         await ReadRows(0);
     });
 
-    public void Close() { editor = null; confirmDelete = false; ChangedAll(); }
+    public void Close() { editor = null; confirmDelete = false; ChangedAll(); PdfTargetChanged(); }
 
     // ADR-052: jawne zapisanie pozycji w kartotece towarów i usług (nazwa, jednostka, stawka, kategoria VAT);
     // pozycja dostaje powiązanie z nowym towarem. Dokument trzeba potem zapisać zwykłym „Zapisz”.
@@ -216,6 +220,61 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var saved = await api.SaveDocumentDictionaryRow(companyId, "Products", null, new DocumentDictionaryWriteRequest(values, OperationId: Guid.NewGuid()));
         line.ProductId = saved.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         report($"Zapisano „{line.Name.Trim()}” w kartotece towarów i usług (nr {saved.Id}). Zapisz dokument, żeby zachować powiązanie pozycji.");
+    });
+
+    // ADR-065: wizualizacja PDF — na liście wskazany dokument, w formularzu otwarty (zapisany) dokument. Przycisk jest aktywny,
+    // gdy serwer potwierdzi: oryginał z KSeF albo komplet danych FA(3) w tabelach dokumentu; dymek podaje braki. Sprawdzenie
+    // rusza chwilę po zmianie wiersza (przewijanie strzałkami nie wysyła zapytania o każdy mijany wiersz).
+    public static TimeSpan PdfCheckDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+    private DocumentPdfCheck? pdf;
+    private CancellationTokenSource? pdfWait;
+    public Task PdfChecking { get; private set; } = Task.CompletedTask;
+    private int? PdfDocumentId => editor is null ? selected?.Id : editor.Response?.Id;
+    public bool CanShowPdf => pdf is { Available: true } p && p.DocumentId == PdfDocumentId;
+    public string PdfHint => PdfDocumentId is not { } id ? (editor is null ? "Wskaż dokument na liście." : "Zapisz dokument, żeby zobaczyć wizualizację.")
+        : pdf is not { } p || p.DocumentId != id ? "Sprawdzanie danych dokumentu…"
+        : p.Available ? (p.Source == DocumentPdfSources.Ksef ? "Wizualizacja oryginału faktury z KSeF." : "Wizualizacja z danych dokumentu (wzór FA(3)).")
+        : "Brak danych wymaganych przez wzór FA(3):" + Environment.NewLine +
+          string.Join(Environment.NewLine, p.Problems.Take(8).Select(x => "• " + x)) + (p.Problems.Length > 8 ? $"{Environment.NewLine}… i {p.Problems.Length - 8} więcej" : "");
+
+    private void PdfTargetChanged()
+    {
+        pdfWait?.Cancel();
+        Changed(nameof(CanShowPdf)); Changed(nameof(PdfHint));
+        if (PdfDocumentId is not { } id || pdf?.DocumentId == id) return;
+        var wait = pdfWait = new CancellationTokenSource();
+        PdfChecking = CheckPdf(id, wait.Token);
+    }
+
+    private async Task CheckPdf(int id, CancellationToken token)
+    {
+        DocumentPdfCheck result;
+        try
+        {
+            await Task.Delay(PdfCheckDelay, token);
+            result = await api.DocumentPdfCheck(companyId, id);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (NotSupportedException) { return; }
+        catch (ApiException ex) { result = new(id, false, null, null, [ex.Message]); }
+        catch (HttpRequestException) { result = new(id, false, null, null, ["Brak połączenia z serwerem."]); }
+        if (token.IsCancellationRequested || PdfDocumentId != id) return;
+        pdf = result;
+        Changed(nameof(CanShowPdf)); Changed(nameof(PdfHint));
+    }
+
+    // Plik w katalogu tymczasowym tego uruchomienia (DocumentTempFiles), otwierany domyślnym programem PDF. O wizualizacji
+    // oryginału z KSeF informuje komunikat (nazwa pliku to wtedy numer KSeF). Formularz ze zmianami — wersja zapisana.
+    public Task ShowPdf(Func<string, Task> open) => PdfDocumentId is not { } id || !CanShowPdf ? Task.CompletedTask : run(async () =>
+    {
+        var dirty = editor?.IsDirty == true;
+        var file = await api.DocumentPdf(companyId, id);
+        var ksef = file.Source == DocumentPdfSources.Ksef;
+        var name = ksef && pdf?.KsefNumber is { } k ? k : editor?.Response?.Data.Header.Number ?? selected?.Number ?? $"dokument-{id}";
+        await open(await DocumentTempFiles.Write(name, file.Content));
+        report((ksef ? "Wizualizacja oryginału faktury z KSeF" + (pdf?.KsefNumber is { } n ? $" ({n})." : ".")
+                : "Wizualizacja z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR).") +
+            (dirty ? " Niezapisane zmiany formularza nie są w niej uwzględnione." : ""));
     });
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

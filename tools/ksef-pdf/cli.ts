@@ -2,7 +2,7 @@
 // (https://github.com/CIRFMF/ksef-pdf-generator). Kod MF jest dołączany przy budowie z przypiętego
 // commita; tutaj jest wyłącznie przekazanie danych: XML na standardowym wejściu, PDF na wyjściu.
 //
-// Użycie: ksef-pdf.exe --ksef-number <nr> --qr-url <link KOD I> [--acquisition-date <tekst>] [--creator <tekst>] < faktura.xml > faktura.pdf
+// Użycie: ksef-pdf.exe [--ksef-number <nr> --qr-url <link KOD I>] [--acquisition-date <tekst>] [--creator <tekst>] < faktura.xml > faktura.pdf
 //         ksef-pdf.exe --version
 //
 // Link KOD I liczy VATowiec (C#), nie ta nakładka. Program nie łączy się z siecią i nie zapisuje plików.
@@ -70,14 +70,16 @@ async function main(): Promise<void> {
     return;
   }
   const options = parse(args);
-  if (!options.ksefNumber || !options.qrUrl) fail('Wymagane parametry: --ksef-number i --qr-url.');
+  // Faktura z KSeF: numer i link KOD I razem. Dokument zbudowany z tabel VATowca (ADR-065): bez obu —
+  // generator MF pomija wtedy numer KSeF w nagłówku i kod QR w stopce.
+  if (!options.ksefNumber !== !options.qrUrl) fail('Parametry --ksef-number i --qr-url podaje się razem albo wcale.');
   const xml = await readInput();
   if (xml.length === 0) fail('Brak pliku XML na standardowym wejściu.');
 
   const base64 = await generateInvoice(
     new File([xml], 'faktura.xml', { type: 'application/xml' }),
     {
-      nrKSeF: options.ksefNumber,
+      nrKSeF: options.ksefNumber ?? '',
       qrCode: options.qrUrl,
       acDate: options.acquisitionDate,
       creator: options.creator,

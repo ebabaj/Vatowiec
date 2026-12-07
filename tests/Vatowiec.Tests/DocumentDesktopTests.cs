@@ -50,6 +50,59 @@ public sealed class DocumentDesktopTests
         Assert.Null(api.SavedDocuments[^1].OperationId);
     }
 
+    // ADR-065: przycisk wizualizacji według sprawdzenia na serwerze; dymek z brakami; komunikat o oryginale z KSeF.
+    [Fact]
+    public async Task Documents_PdfFollowsServerCheckAndTellsWhenKsefOriginalIsShown()
+    {
+        DocumentsViewModel.PdfCheckDelay = TimeSpan.Zero;
+        const string ksef = "5555555555-20261102-0123456789AB-01";
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.DocumentList = [api.DocumentList[0], api.DocumentList[0] with { Id = 9, Number = "FV 9/2026" }];
+        api.DocumentPdfChecks[7] = new(7, true, DocumentPdfSources.Ksef, ksef, []);
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        var opened = new List<string>();
+        Task Open(string path) { opened.Add(path); return Task.CompletedTask; }
+        try
+        {
+            Assert.Equal((false, "Wskaż dokument na liście."), (screen.CanShowPdf, screen.PdfHint));
+
+            // Dokument bez danych FA(3): przycisk nieaktywny, dymek z brakami, nic nie generujemy.
+            screen.Selected = screen.Rows[1];
+            await screen.PdfChecking;
+            Assert.False(screen.CanShowPdf);
+            Assert.Contains("• Brak numeru faktury (P_2).", screen.PdfHint);
+            await screen.ShowPdf(Open);
+            Assert.Empty(api.DocumentPdfs);
+
+            // Dokument pobrany z KSeF: oryginał, plik nazwany numerem KSeF, dyskretna informacja w komunikacie.
+            screen.Selected = screen.Rows[0];
+            await screen.PdfChecking;
+            Assert.Equal((true, "Wizualizacja oryginału faktury z KSeF."), (screen.CanShowPdf, screen.PdfHint));
+            await screen.ShowPdf(Open);
+            Assert.Equal([7], api.DocumentPdfs);
+            Assert.EndsWith(ksef + ".pdf", Assert.Single(opened));
+            Assert.Equal($"Wizualizacja oryginału faktury z KSeF ({ksef}).", model.Message);
+
+            // Formularz: zapisany dokument; po zapisie ponowne sprawdzenie; niezapisane zmiany — wersja zapisana z uwagą.
+            api.DocumentPdfChecks[7] = new(7, true, DocumentPdfSources.Document, null, []);
+            await screen.OpenId(7);
+            await screen.PdfChecking;
+            Assert.Equal((true, "Wizualizacja z danych dokumentu (wzór FA(3))."), (screen.CanShowPdf, screen.PdfHint));
+            screen.Editor!.Notes = "zmiana";
+            opened.Clear();
+            await screen.ShowPdf(Open);
+            Assert.EndsWith("FV_1_2026.pdf", Assert.Single(opened));
+            Assert.Equal("Wizualizacja z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR). Niezapisane zmiany formularza nie są w niej uwzględnione.",
+                model.Message);
+
+            screen.New();
+            Assert.Equal((false, "Zapisz dokument, żeby zobaczyć wizualizację."), (screen.CanShowPdf, screen.PdfHint));
+        }
+        finally { DocumentTempFiles.Clear(); }
+    }
+
     [Fact]
     public async Task Documents_ReadOnlyWithoutEditPermission()
     {

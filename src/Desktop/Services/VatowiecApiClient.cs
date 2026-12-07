@@ -129,6 +129,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => throw new NotSupportedException();
     Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => throw new NotSupportedException();
     Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => throw new NotSupportedException();
+    Task<DocumentPdfCheck> DocumentPdfCheck(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<DocumentPdfFile> DocumentPdf(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => throw new NotSupportedException();
@@ -360,6 +362,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/ksef/invoices/column-values", value);
     public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");
     public Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/pdf");
+    // ADR-065: wizualizacja PDF dokumentu; źródło (oryginał z KSeF albo dane dokumentu) w nagłówku odpowiedzi.
+    public Task<DocumentPdfCheck> DocumentPdfCheck(Guid companyId, int documentId) => Get<DocumentPdfCheck>($"api/v1/companies/{companyId}/documents/{documentId}/pdf-check");
+    public async Task<DocumentPdfFile> DocumentPdf(Guid companyId, int documentId)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/companies/{companyId}/documents/{documentId}/pdf");
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+        var source = response.Headers.TryGetValues(DocumentPdfSources.Header, out var values) ? values.FirstOrDefault() : null;
+        return new(await response.Content.ReadAsByteArrayAsync(), source ?? DocumentPdfSources.Document);
+    }
     private async Task<byte[]> GetBytes(string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);

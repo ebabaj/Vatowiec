@@ -36,6 +36,7 @@ public static class DocumentEndpoints
             CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
             Write(companyId, documentId, value, http, resolver, env, csrf, system, clock));
         root.MapDelete("/documents/{documentId:int}", Delete);
+        DocumentPdfEndpoints.Map(root);
     }
 
     internal static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver,

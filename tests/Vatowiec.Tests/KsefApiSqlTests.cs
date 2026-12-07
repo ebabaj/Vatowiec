@@ -241,6 +241,56 @@ public sealed class KsefApiSqlTests
             Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == edited.Id)).Notes);
             Assert.Null((await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == manual.Id)).DocumentId);
 
+            // ADR-065: wizualizacja dokumentu. Powiązany ze skrzynką — oryginał z KSeF (numer i KOD I).
+            pdf.Next = new("%PDF-fikcyjny"u8.ToArray()); pdf.Requests.Clear();
+            var check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{saleDoc.Id}/pdf-check", Web))!;
+            Assert.Equal((true, DocumentPdfSources.Ksef, K1), (check.Available, check.Source, check.KsefNumber));
+            using (var original = await client.GetAsync($"{root}/documents/{saleDoc.Id}/pdf"))
+            {
+                Assert.Equal((HttpStatusCode.OK, DocumentPdfSources.Ksef), (original.StatusCode, original.Headers.GetValues(DocumentPdfSources.Header).Single()));
+                Assert.Equal(await db.KsefInvoices.Where(x => x.Id == sale.Id).Select(x => x.Content).SingleAsync(), pdf.Requests.Single().Xml);
+                Assert.Equal(K1, pdf.Requests.Single().KsefNumber);
+            }
+            // Bez powiązania i bez danych FA(3) — lista braków zamiast PDF; generatora nie uruchamiamy.
+            pdf.Requests.Clear();
+            check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{edited.Id}/pdf-check", Web))!;
+            Assert.Equal((false, DocumentPdfSources.Document), (check.Available, check.Source));
+            Assert.Contains("Brak daty wystawienia (P_1).", check.Problems);
+            using (var incomplete = await client.GetAsync($"{root}/documents/{edited.Id}/pdf"))
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, true), (incomplete.StatusCode, (await incomplete.Content.ReadAsStringAsync()).Contains("document_pdf_incomplete")));
+            Assert.Empty(pdf.Requests);
+            // Dokument wpisany ręcznie z kompletem danych — plik FA(3) z tabel (zgodny z XSD), bez numeru KSeF i kodu QR.
+            own = await db.Contractors.SingleAsync(x => x.Id == Contractor.OwnCompanyId);
+            if (own.TaxId is null) { own.SetIdentifiers(KsefTests.CompanyNip, own.VatEuId, own.KsefIdWew); await db.SaveChangesAsync(); }
+            if (!await db.ContractorAddresses.AnyAsync(x => x.ContractorId == Contractor.OwnCompanyId && x.AddressTypeId == 1))
+            {
+                db.ContractorAddresses.Add(new ContractorAddress(Contractor.OwnCompanyId, 1) { Street = "Fikcyjna", BuildingNo = "1", PostalCode = "00-001", City = "Warszawa", CountryCode = "PL" });
+                await db.SaveChangesAsync();
+            }
+            var kr = await db.VatCategories.Where(x => x.Code == "KR").Select(x => x.Id).SingleAsync();
+            var rate23 = await db.VatRates.Where(x => x.Code == "23").Select(x => x.Id).SingleAsync();
+            var roleIds = await db.DocumentPartyRoles.ToDictionaryAsync(x => x.Code, x => x.Id);
+            var typed = new DocumentData(new DocumentHeaderData(kinds["FS"], CurrencyCode: "PLN", AuthorContractorId: Contractor.OwnCompanyId,
+                    IssueDate: new DateOnly(2026, 12, 1), Number: "FV TABELE/1", SaleDate: new DateOnly(2026, 11, 30), TotalAmount: 123m),
+                Lines: [new(1, Name: "Usługa fikcyjna", Quantity: 1m, UnitPriceNet: 100m, VatCategoryId: kr, VatRateId: rate23, NetAmount: 100m, VatAmount: 23m)],
+                VatSummaries: [new(kr, rate23, 100m, 23m)],
+                Parties: [new(roleIds["Seller"], Contractor.OwnCompanyId), new(roleIds["Buyer"], buyer.Id)],
+                Payments: [new(DocumentPaymentKind.Due, new DateOnly(2026, 12, 15), 123m, "TRANSFER")]);
+            using var typedResponse = await client.PostAsJsonAsync($"{root}/documents", new DocumentWriteRequest(typed, OperationId: Guid.NewGuid()));
+            Assert.Equal(HttpStatusCode.Created, typedResponse.StatusCode);
+            var typedId = (await typedResponse.Content.ReadFromJsonAsync<DocumentResponse>(Web))!.Id;
+            check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{typedId}/pdf-check", Web))!;
+            Assert.True(check.Available, string.Join("; ", check.Problems));
+            using (var fromTables = await client.GetAsync($"{root}/documents/{typedId}/pdf"))
+            {
+                Assert.Equal((HttpStatusCode.OK, DocumentPdfSources.Document), (fromTables.StatusCode, fromTables.Headers.GetValues(DocumentPdfSources.Header).Single()));
+                var built = pdf.Requests.Single();
+                Assert.Equal(((string?)null, (string?)null), (built.KsefNumber, built.VerificationUrl));
+                var fa = KsefFa.Parse(built.Xml);
+                Assert.Equal(("FV TABELE/1", KsefTests.CompanyNip, BuyerNip, 123m), (fa.Number, fa.Seller.TaxId, fa.Buyer.TaxId, fa.Total));
+                Assert.Empty(KsefFaSchema.Validate(System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(built.Xml))));
+            }
+
             // Usunięcie dokumentu zostawia fakturę w skrzynce.
             var saleResponse = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{saleDoc.Id}", Web))!;
             using (var deleted = await client.DeleteAsync($"{root}/documents/{saleDoc.Id}?rowVersion={Uri.EscapeDataString(saleResponse.RowVersion!)}"))

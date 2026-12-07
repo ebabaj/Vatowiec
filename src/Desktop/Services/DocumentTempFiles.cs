@@ -48,11 +48,16 @@ public static class DocumentTempFiles
         catch (InvalidOperationException) { return false; }
     }
 
+    // Katalog może zniknąć w trakcie (równoległe sprzątanie, np. zmiana firmy i zamknięcie) — to nie jest błąd.
     private static void Delete(string directory)
     {
-        if (!Directory.Exists(directory)) return;
-        foreach (var file in Directory.EnumerateFiles(directory)) DeleteFile(file);
-        try { Directory.Delete(directory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory)) DeleteFile(file);
+            Directory.Delete(directory);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void DeleteFile(string file)

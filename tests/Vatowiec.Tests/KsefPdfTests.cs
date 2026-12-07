@@ -108,6 +108,18 @@ public sealed class KsefPdfTests
         Assert.False(string.IsNullOrWhiteSpace(wrong.Error));
     }
 
+    // ADR-065: wizualizacja dokumentu z tabel — plik FA(3) bez numeru KSeF i bez kodu QR.
+    [KsefPdfExeFact]
+    public async Task Renderer_BuildsPdfOfTableDocumentWithoutKsefNumber()
+    {
+        var renderer = new KsefPdfRenderer(Options.Create(new KsefPdfOptions { ExecutablePath = Executable() }));
+        var built = KsefFaWriter.Build(KsefFaWriterTests.Sale(), KsefFaWriterTests.Dictionaries(), new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
+        Assert.Empty(built.Problems);
+        var result = await renderer.Render(new KsefPdfRequest(built.Xml!, null, null, null), CancellationToken.None);
+        Assert.Null(result.Error);
+        Assert.True(result.Pdf!.AsSpan().StartsWith("%PDF-"u8));
+    }
+
     private static string Executable()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)

@@ -387,6 +387,16 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(new DocumentResponse(documentId ?? 8, companyId, value.Data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAI="));
     }
     public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => Task.CompletedTask;
+    // ADR-065: wizualizacja PDF dokumentów (domyślnie — brak danych FA(3)).
+    public Dictionary<int, DocumentPdfCheck> DocumentPdfChecks = [];
+    public List<int> DocumentPdfs = [];
+    public Task<DocumentPdfCheck> DocumentPdfCheck(Guid companyId, int documentId) => Task.FromResult(DocumentPdfChecks.TryGetValue(documentId, out var check)
+        ? check : new DocumentPdfCheck(documentId, false, DocumentPdfSources.Document, null, ["Brak numeru faktury (P_2)."]));
+    public Task<DocumentPdfFile> DocumentPdf(Guid companyId, int documentId)
+    {
+        DocumentPdfs.Add(documentId);
+        return Task.FromResult(new DocumentPdfFile("%PDF-fikcyjny"u8.ToArray(), DocumentPdfChecks[documentId].Source!));
+    }
     public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Task.FromResult(Vatowiec.SharedContracts.DocumentDictionaries.All);
     public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
         Task.FromResult<DocumentDictionaryRow[]>(name switch

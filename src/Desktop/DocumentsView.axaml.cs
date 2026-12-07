@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Vatowiec.Desktop.ViewModels;
 
 namespace Vatowiec.Desktop;
@@ -30,6 +31,13 @@ public partial class DocumentsView : UserControl
     private void SaveClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Save() ?? Task.CompletedTask);
     private void ReloadClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Reload() ?? Task.CompletedTask);
     private void DeleteClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Delete() ?? Task.CompletedTask);
+    // ADR-065: wizualizacja PDF dokumentu (oryginał z KSeF albo dane dokumentu) w domyślnym programie PDF.
+    private void PdfClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ShowPdf(OpenFile) ?? Task.CompletedTask);
+    private async Task OpenFile(string path)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
+            Model.ReportUnexpectedError(new InvalidOperationException($"Nie udało się otworzyć pliku PDF: {path}"));
+    }
     private void CloseEditorClick(object? s, RoutedEventArgs e) => Model.CloseDocumentEditor();
     private void SearchContractorsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.SearchContractors() ?? Task.CompletedTask);
     private void LoadAccountsClick(object? s, RoutedEventArgs e) => Run(() => Row<BankAccountRow>(s) is { } row && Screen is { } screen ? screen.LoadAccounts(row) : Task.CompletedTask);

@@ -7,3 +7,6 @@
 *.ico binary
 *.pfx binary
 *.snk binary
+
+# Oficjalne schematy MF (ADR-065) przechowujemy bajt w bajt jak na crd.gov.pl (bez zmiany końców linii).
+src/Modules/Core/Application/Schemas/** -text

@@ -385,6 +385,15 @@ przypięty commit MF, Node z przypiętym SHA-256 (`--build-sea`), nasza tylko na
 Aktualizacja MF = zmiana wersji/commita w skrypcie + testy + licencje, świadomie. Link KOD I liczy C#
 (`KsefVerificationLink`, dokumentacja MF kody-qr.md), PDF tworzy API na żądanie (`GET …/ksef/invoices/{id}/pdf`,
 `ViewDocuments`), nic nie zapisuje. Exe (~105 MB) leży w nieśledzonym `artifacts/ksef-pdf` — nie dodawaj go do repozytorium.
+**ADR-065 (przyjęty i wdrożony 2026-12-07, [wizualizacja PDF dokumentów](docs/adr/ADR-065-wizualizacja-pdf-dokumentow.md)):**
+polecenie właściciela — „Wizualizacja PDF” na liście i w formularzu dokumentów dla **każdego dokumentu, który ma dość danych
+do wysłania do KSeF**, wyłącznie z tabel dokumentów; dokument pobrany z KSeF — **oryginał z KSeF z dyskretną informacją**
+(komunikat na pasku, dymek, nazwa pliku = numer KSeF); **żadnych dodatkowych zatwierdzeń** (formularz ze zmianami pokazuje
+wersję zapisaną z uwagą w komunikacie, bez pytania o zapis). „Dość danych” = plik z `KsefFaWriter` (Core.Application, mapa
+ADR-049 pkt 3.11 i słowniki firmy, strony na dzień dokumentu) zgodny z oficjalnym XSD FA(3) wbudowanym w `Schemas/FA3`
+(bez pobierania z sieci, pliki bajtowo jak u MF); inaczej przycisk nieaktywny, braki po polsku w dymku. Nie sprawdzamy
+zgodności kwot (dokument jak wystawiony). Plik z tabel — bez numeru KSeF i kodu QR (`cli.ts`: `--ksef-number`/`--qr-url`
+razem albo wcale). Nieobsługiwane części FA(3) (Zalacznik, NST, Transport) zgłaszaj jako brak, nie pomijaj po cichu.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 

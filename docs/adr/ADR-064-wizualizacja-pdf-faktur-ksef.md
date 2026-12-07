@@ -92,12 +92,11 @@ rysuje kod QR i numer KSeF pod nim.
   a wizualizacja zwraca 503.
 - Plik exe nie jest odtwarzalny co do bitu; `ksef-pdf.json` zapisuje skrót zbudowanego pliku.
 - Generator obsługuje też FA(1), FA(2), FA_RR, PEF i UPO — udostępniamy na razie tylko
-  faktury ze skrzynki KSeF.
-
+  faktury FA(3) (skrzynka KSeF, a od ADR-065 także dokumenty z tabel).
 ## 5. Poza zakresem (kolejne kroki do decyzji właściciela)
 
-- PDF dokumentów spoza KSeF (FakturaXL, JPK_FA, ręczne): zbudować z tabel plik FA(3)
-  (ADR-049) i przekazać temu samemu generatorowi.
-- Przycisk wizualizacji w formularzu dokumentu dodanego z KSeF.
+- ~~PDF dokumentów spoza KSeF i przycisk w formularzu dokumentu~~ — wdrożone w ADR-065
+  (plik FA(3) z tabel albo oryginał z KSeF; `--ksef-number` i `--qr-url` w nakładce są
+  od tego czasu opcjonalne, podawane razem albo wcale).
 - Zapis środowiska KSeF przy pobranej fakturze; UPO; podpis exe; dołączenie exe do
   przyszłego pakietu instalacyjnego serwera.

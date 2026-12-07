@@ -735,8 +735,13 @@ do wysyłki. Oryginalny XML wysłany i pobrany z KSeF jest dowodem treści faktu
 zapisany w osobnych tabelach integracji KSeF (KSEF-006), projektowanych przy tamtym kroku.
 
 **Wizualizacja PDF (ADR-064, 2026-12-07):** faktury ze skrzynki KSeF można obejrzeć jako PDF
-utworzony niezmienionym generatorem MF, z kodem QR (KOD I) i numerem KSeF. PDF dokumentów
-spoza KSeF (z tabel dokumentów przez plik FA(3)) — osobny krok.
+utworzony niezmienionym generatorem MF, z kodem QR (KOD I) i numerem KSeF.
+
+**Wizualizacja PDF dokumentów (ADR-065, 2026-12-07):** każdy dokument, z którego tabel da się
+zbudować plik FA(3) zgodny z oficjalnym XSD MF (dane wystarczające do wysłania do KSeF), ma
+wizualizację PDF tym samym generatorem — bez numeru KSeF i kodu QR. Dokument pobrany z KSeF
+pokazuje oryginał z KSeF, o czym dyskretnie informuje komunikat. Brak danych — przycisk
+nieaktywny, braki w dymku. Bez dodatkowych potwierdzeń użytkownika.
 
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 
