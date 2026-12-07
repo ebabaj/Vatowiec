@@ -35,6 +35,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         if (!ContractorFields.IsEditable(field)) return Invalid("Field", "Tej kolumny nie można edytować w tabeli.");
         if (field == "Pesel" && !canPesel) return new ContractorFieldOutcome.PeselDenied();
         if (field == "IsActive" && value.Value is not ("true" or "false")) return Invalid(field, "Status: aktywny albo nieaktywny.");
+        if (field == "IsRelatedParty" && value.Value is not ("true" or "false")) return Invalid(field, "Podmiot powiązany (TP): tak albo nie.");
         if (value.Value?.Length > 1000 || value.Seen?.Length > 1000) return Invalid(field, "Za długa wartość.");
         byte[] version = [];
         try { version = Convert.FromBase64String(value.RowVersion ?? ""); }
@@ -51,13 +52,28 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             var row = await db.Contractors.SingleOrDefaultAsync(x => x.Id == contractorId, ct);
             if (row is null) return new ContractorFieldOutcome.NotFound();
-            var full = Full(row, companyId);
+            // ADR-067: forma działalności wpisywana w komórce nazwą ze słownika firmy (bez wielkości liter).
+            var legalForms = await db.LegalForms.AsNoTracking().Select(x => new { x.Id, x.Name, x.IsActive }).ToListAsync(ct);
+            var full = Full(row, companyId, legalForms.SingleOrDefault(x => x.Id == row.LegalFormId)?.Name);
             var current = ContractorFields.Value(full, field);
             var request = ContractorFields.With(full, field, value.Value);
+            int? legalFormId = row.LegalFormId;
+            if (field == "LegalForm")
+            {
+                var name = value.Value?.Trim();
+                var form = string.IsNullOrEmpty(name) ? null
+                    : legalForms.FirstOrDefault(x => string.Equals(x.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase));
+                if (!string.IsNullOrEmpty(name) && (form is null || (!form.IsActive && form.Id != row.LegalFormId)))
+                    return Invalid(field, "Nie ma takiej formy działalności w słowniku — wybierz istniejącą albo dodaj ją w słowniku.");
+                legalFormId = form?.Id;
+                request = request with { LegalFormId = legalFormId };
+            }
             var errors = ContractorValidation.Validate(request);
             if (errors.Count != 0) return new ContractorFieldOutcome.Invalid(errors);
             var checks = await identifiers.Check(db, companyId, actor.ActorId, request, ct);
-            var proposed = Normalized(request, checks, field);
+            var proposed = field == "LegalForm"
+                ? TableFilters.Canonical(legalForms.SingleOrDefault(x => x.Id == legalFormId)?.Name)
+                : Normalized(request, checks, field);
             // Ta sama wartość (także ponowienie po utracie odpowiedzi) — nic do zapisu.
             if (proposed == current) return new ContractorFieldOutcome.Saved(row, null);
             // ADR-062: numer tożsamości kontrahenta z dokumentami — zmiana oznacza nowy podmiot.
@@ -65,7 +81,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
                 return new ContractorFieldOutcome.IdentityLocked([field]);
             if (!row.RowVersion.SequenceEqual(version) && current != TableFilters.Canonical(value.Seen))
             {
-                var (by, at) = await LastChange(db, "Contractor", contractorId, field, ct);
+                var (by, at) = await LastChange(db, "Contractor", contractorId, SnapshotField(field), ct);
                 return new ContractorFieldOutcome.Conflict(row, current, by, at);
             }
 
@@ -85,7 +101,11 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             }
 
             var before = ContractorSnapshots.Json(row);
-            try { Apply(row, field, proposed); }
+            try
+            {
+                if (field == "LegalForm") row.SetTaxProfile(row.IsRelatedParty, legalFormId);
+                else Apply(row, field, proposed);
+            }
             catch (ArgumentException error) { return Invalid(field, error.Message); }
             var after = ContractorSnapshots.Json(row);
             if (before == after) return new ContractorFieldOutcome.Saved(row, null);
@@ -97,7 +117,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
                     cell = field,
                     checks = warnings,
                     duplicates
-                }), snapshotVersion: 3));
+                }), snapshotVersion: ContractorSnapshots.Version));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return new ContractorFieldOutcome.Saved(row, warning);
@@ -108,8 +128,9 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             db.ChangeTracker.Clear();
             var current = await db.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, ct);
             if (current is null) return new ContractorFieldOutcome.NotFound();
-            var (by, at) = await LastChange(db, "Contractor", contractorId, field, ct);
-            return new ContractorFieldOutcome.Conflict(current, ContractorFields.Value(Full(current, companyId), field), by, at);
+            var (by, at) = await LastChange(db, "Contractor", contractorId, SnapshotField(field), ct);
+            var formName = await db.LegalForms.AsNoTracking().Where(x => x.Id == current.LegalFormId).Select(x => x.Name).SingleOrDefaultAsync(ct);
+            return new ContractorFieldOutcome.Conflict(current, ContractorFields.Value(Full(current, companyId, formName), field), by, at);
         }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
         {
@@ -222,6 +243,8 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         "Bdo" => "BDO",
         "Pesel" => "PESEL",
         "KsefIdWew" => "Identyfikator wewnętrzny KSeF",
+        "IsRelatedParty" => "Podmiot powiązany (TP)",
+        "LegalForm" => "Forma działalności",
         "AddressName" => "Adres — nazwa",
         "AddressStreet" => "Ulica",
         "AddressBuildingNo" => "Numer budynku",
@@ -236,9 +259,13 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
     private static ContractorFieldOutcome Invalid(string field, string message) =>
         new ContractorFieldOutcome.Invalid(new() { [field] = [message] });
 
-    private static ContractorResponse Full(Contractor row, Guid companyId) => new(row.Id, companyId, row.Code, row.Name,
+    private static ContractorResponse Full(Contractor row, Guid companyId, string? legalFormName) => new(row.Id, companyId, row.Code, row.Name,
         row.CountryCode, row.TaxId, row.IsActive, Convert.ToBase64String(row.RowVersion), row.ParentId, row.VatEuId, row.KsefIdWew,
-        row.Regon, row.Krs, row.Bdo, row.Pesel);
+        row.Regon, row.Krs, row.Bdo, row.Pesel)
+    { IsRelatedParty = row.IsRelatedParty, LegalFormId = row.LegalFormId, LegalFormName = legalFormName };
+
+    // Kolumna tabeli → pole migawki audytu (forma działalności zapisana jako Id).
+    private static string SnapshotField(string field) => field == "LegalForm" ? "LegalFormId" : field;
 
     // Nowa wartość po normalizacji tymi samymi regułami co formularz (identyfikatory przez IdentifierChecks).
     private static string? Normalized(ContractorWriteRequest request, IdentifierPreview checks, string field) => field switch
@@ -247,6 +274,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
         "Name" => request.Name.Trim(),
         "CountryCode" => request.CountryCode.Trim().ToUpperInvariant(),
         "IsActive" => request.IsActive ? "true" : "false",
+        "IsRelatedParty" => request.IsRelatedParty ? "true" : "false",
         _ => TableFilters.Canonical(checks.Checks.Single(c => c.Field == field).Normalized)
     };
 
@@ -266,6 +294,7 @@ public sealed class ContractorFieldWriter(IdentifierChecks identifiers, TimeProv
             case "Krs": row.SetStandardIdentifiers(row.Regon, value, row.Bdo, row.Pesel); break;
             case "Bdo": row.SetStandardIdentifiers(row.Regon, row.Krs, value, row.Pesel); break;
             case "Pesel": row.SetStandardIdentifiers(row.Regon, row.Krs, row.Bdo, value); break;
+            case "IsRelatedParty": row.SetTaxProfile(value == "true", row.LegalFormId); break;
             default: throw new ArgumentException("Tej kolumny nie można edytować w tabeli.");
         }
     }
@@ -298,7 +327,8 @@ public static class ContractorSnapshots
     public static string Address(ContractorAddress row) =>
         JsonSerializer.Serialize(JsonSerializer.SerializeToElement(row).Deserialize<DetailValues>());
 
-    // Migawka danych głównych do audit.ContractorChanges (SnapshotVersion 3).
+    // Migawka danych głównych do audit.ContractorChanges — wersja 4 (ADR-067: TP i forma działalności).
+    public const int Version = 4;
     public static string Json(Contractor row) => JsonSerializer.Serialize(new
     {
         row.Code,
@@ -312,6 +342,8 @@ public static class ContractorSnapshots
         row.Pesel,
         row.ParentId,
         row.CountryCode,
-        row.IsActive
+        row.IsActive,
+        row.IsRelatedParty,
+        row.LegalFormId
     });
 }

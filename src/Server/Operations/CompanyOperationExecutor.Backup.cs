@@ -68,7 +68,8 @@ public sealed partial class CompanyOperationExecutor
             !string.Equals(registration.ServerName, operation.ServerName, StringComparison.OrdinalIgnoreCase))
             throw new OperationFailure("company_database_changed", reconcile: true);
         await using var company = CompanyContext(operation);
-        var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(ct);
+        // Tylko kolumny obecne w każdej wersji schematu (kopia bazy o starszym schemacie, ADR-067).
+        var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId }).SingleOrDefaultAsync(ct);
         if (profile is null || profile.CompanyId != operation.CompanyId) throw new OperationFailure("company_identity_mismatch", reconcile: true);
         return (await company.Database.GetAppliedMigrationsAsync(ct)).ToArray();
     }

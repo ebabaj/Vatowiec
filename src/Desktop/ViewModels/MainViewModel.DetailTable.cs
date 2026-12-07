@@ -6,12 +6,13 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-060: wiersz tabeli pozycji karty kontrahenta (adres, kontakt, rachunek). Kolumny = pola DetailValues,
 // a dodatkowo nazwa rodzaju adresu i wynik kontroli numeru rachunku.
-public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName) : ITableRowValues
+public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName, string? positionName = null) : ITableRowValues
 {
     public DetailResponse Detail { get; } = detail;
     public object? Cell(string column) => column switch
     {
         "AddressType" => addressTypeName ?? $"Rodzaj {Detail.Data.AddressTypeId}",
+        "Position" => positionName ?? (Detail.Data.PositionId is { } p ? $"Stanowisko {p}" : null),
         "Validation" => Detail.BankValidation?.Message,
         "Phone" => PhoneNumberService.FormatForDisplay(Detail.Data.Phone),
         _ => typeof(DetailValues).GetProperty(column)?.GetValue(Detail.Data)
@@ -54,14 +55,14 @@ public sealed partial class MainViewModel
         get
         {
             string[] next = !CanEditContractors || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
-                .Select(c => c.Id).Where(id => id is not ("AddressType" or "AccountNumber" or "Validation")).ToArray();
+                .Select(c => c.Id).Where(id => id is not ("AddressType" or "Position" or "AccountNumber" or "Validation")).ToArray();
             if (!next.SequenceEqual(detailEditableColumns, StringComparer.Ordinal)) detailEditableColumns = next;
             return detailEditableColumns;
         }
     }
 
     // Etykieta pola „Nazwa” zależy od rodzaju pozycji; błędy formularza w jednej linii pod polami.
-    public string DetailNameLabel => tab switch { 1 => "Nazwa (np. oddział)", 2 => "Nazwa / osoba *", _ => "Nazwa rachunku" };
+    public string DetailNameLabel => tab switch { 1 => "Nazwa (np. oddział)", 2 => "Nazwisko / nazwa kontaktu *", _ => "Nazwa rachunku" };
     public string DetailDefaultLabel => tab == 3 ? "Domyślny w tej walucie" : "Preferowany tego rodzaju";
     public string DetailErrors => detailEditor is null ? "" : string.Join(" ", detailEditor.Errors.Values.Where(x => x.Length > 0));
 
@@ -87,10 +88,13 @@ public sealed partial class MainViewModel
         ArrangeDetailRows();
     }
 
+    private DetailTableRow DetailRow(DetailResponse x) =>
+        new(x, x.AddressTypeName, ContactPositions.FirstOrDefault(p => p.Id == x.Data.PositionId)?.Name);
+
     private void ArrangeDetailRows()
     {
         var table = TableCatalog.ContractorDetails(DetailKind);
-        detailTableRows = LocalTable.Apply(DetailRows.Select(x => new DetailTableRow(x, x.AddressTypeName)), table, DetailSort, DetailFilters,
+        detailTableRows = LocalTable.Apply(DetailRows.Select(DetailRow), table, DetailSort, DetailFilters,
             (row, column) => row.Cell(column));
         Changed(nameof(DetailTableRows)); Changed(nameof(SelectedDetailRow)); Changed(nameof(HasDetailRows)); Changed(nameof(DetailRowsStatus));
     }
@@ -102,7 +106,7 @@ public sealed partial class MainViewModel
     }
 
     private TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
-        LocalTable.Values(DetailRows.Select(x => new DetailTableRow(x, x.AddressTypeName)), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
+        LocalTable.Values(DetailRows.Select(DetailRow), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
             (row, id) => row.Cell(id));
 
     public async Task WriteDetailCell(DetailTableRow row, string column, string? text)
@@ -162,7 +166,7 @@ public sealed partial class MainViewModel
             }
             catch (ApiException ex) when (ex.Code == "detail_conflict" && ex.DetailCurrent is { } server && server.Id == row.Id)
             {
-                var serverValue = TableFilters.Canonical(new DetailTableRow(server, null).Cell(column));
+                var serverValue = TableFilters.Canonical(DetailRow(server).Cell(column));
                 if (serverValue != seen)
                     return $"Ktoś zmienił to pole w międzyczasie (teraz: {serverValue ?? "puste"}). Niczego nie nadpisano — odśwież listę i zdecyduj.";
                 current = server; // zmieniono inne pole pozycji — zapisujemy to pole na świeżej wersji
@@ -189,6 +193,11 @@ public sealed partial class MainViewModel
                 if (!DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                     return "Data: wpisz dd.mm.rrrr albo zostaw puste pole.";
                 draft.ValidFrom = date; return null;
+            case "BirthDate":
+                if (value is null) { draft.BirthDate = null; return null; }
+                if (!DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var birth))
+                    return "Data: wpisz dd.mm.rrrr albo zostaw puste pole.";
+                draft.BirthDate = birth; return null;
             default:
                 var property = typeof(DetailEditor).GetProperty(column);
                 if (property is null || property.PropertyType != typeof(string)) return "Tego pola nie zmienia się w komórce.";

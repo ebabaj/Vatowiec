@@ -32,6 +32,7 @@ public sealed partial class MainViewModel
         AcceptDataPortStatus(value);
         await ReadFakturaXlStatus();
         await ReadKsefStatus();
+        await ReadTaxSettings();
     }
     private void AcceptDataPortStatus(DataPortConfigurationResponse value)
     {
@@ -68,5 +69,5 @@ public sealed partial class MainViewModel
         if (busy) return;
         ResetDataPortSettings(); ChangedAll(); _ = LoadContractors();
     }
-    private void ResetDataPortSettings() { dataPortSettings = false; dataPortConfiguration = null; confirmDataPortDelete = false; fakturaXlConfiguration = null; confirmFakturaXlDelete = false; ksefSettings = null; confirmKsefDelete = false; ResetCompanyBackups(); }
+    private void ResetDataPortSettings() { dataPortSettings = false; dataPortConfiguration = null; confirmDataPortDelete = false; fakturaXlConfiguration = null; confirmFakturaXlDelete = false; ksefSettings = null; confirmKsefDelete = false; ResetTaxSettings(); ResetCompanyBackups(); }
 }

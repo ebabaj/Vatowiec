@@ -250,6 +250,8 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
         Regon = row.Regon ?? ""; Krs = row.Krs ?? ""; Bdo = row.Bdo ?? ""; Pesel = row.Pesel ?? "";
         CountryCode = row.CountryCode;
         IsActive = row.IsActive;
+        IsRelatedParty = row.IsRelatedParty;
+        LegalFormId = row.LegalFormId;
         RowVersion = row.RowVersion;
         IsNew = false;
         HasDocuments = row.HasDocuments;
@@ -272,12 +274,16 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     private string countryCode = "PL";
     public string CountryCode { get => countryCode; set { countryCode = value; PropertyChanged?.Invoke(this, new(nameof(CountryCode))); } }
     public bool IsActive { get; set; } = true;
+    // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
+    public bool IsRelatedParty { get; set; }
+    private int? legalFormId;
+    public int? LegalFormId { get => legalFormId; set { legalFormId = value; PropertyChanged?.Invoke(this, new(nameof(LegalFormId))); } }
     public bool IsNew { get; } = true;
     // ADR-062: kontrahent występuje na dokumentach — numerów tożsamości nie zmienia się (nowy podmiot).
     public bool HasDocuments { get; }
     public string? RowVersion { get; set; }
     private string? original;
-    public bool IsDirty => original is null ? Code.Length != 0 || Name.Length != 0 || TaxId.Length != 0 || VatEuId.Length != 0 || KsefIdWew.Length != 0 || Regon.Length != 0 || Krs.Length != 0 || Bdo.Length != 0 || Pesel.Length != 0 || ParentId.HasValue || CountryCode != "PL" || !IsActive
+    public bool IsDirty => original is null ? Code.Length != 0 || Name.Length != 0 || TaxId.Length != 0 || VatEuId.Length != 0 || KsefIdWew.Length != 0 || Regon.Length != 0 || Krs.Length != 0 || Bdo.Length != 0 || Pesel.Length != 0 || ParentId.HasValue || CountryCode != "PL" || !IsActive || IsRelatedParty || LegalFormId.HasValue
         : original != System.Text.Json.JsonSerializer.Serialize(Request());
     public string CodeError { get; private set; } = "";
     public string NameError { get; private set; } = "";
@@ -308,5 +314,5 @@ public sealed class ContractorEditor : System.ComponentModel.INotifyPropertyChan
     }
     public void SetImportedName(string name) { Name = name; PropertyChanged?.Invoke(this, new(nameof(Name))); }
     public ContractorWriteRequest Request() => new(Id, Code, Name, CountryCode, IsActive, RowVersion, IsNew ? OperationId : null, ParentId, TaxId, VatEuId, KsefIdWew,
-        Regon: Regon, Krs: Krs, Bdo: Bdo, Pesel: string.IsNullOrEmpty(Pesel) ? null : Pesel);
+        Regon: Regon, Krs: Krs, Bdo: Bdo, Pesel: string.IsNullOrEmpty(Pesel) ? null : Pesel, IsRelatedParty: IsRelatedParty, LegalFormId: LegalFormId);
 }

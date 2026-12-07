@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
     private int parentOffset;
     private int childOffset;
     private Guid typeOperation = Guid.NewGuid();
+    private Guid positionOperation = Guid.NewGuid();
     public int SelectedTab
     {
         get => tab;
@@ -37,6 +38,7 @@ public sealed partial class MainViewModel
         ResetFinance();
         ClearDetailDraft();
         NewAddressTypeName = "";
+        NewContactPositionName = "";
         typeOperation = Guid.NewGuid();
         DetailRows = [];
         SelectedDetail = null;
@@ -122,6 +124,25 @@ public sealed partial class MainViewModel
     public bool CanUseForm => !busy && !DiscardPrompt && !IsColumnSettingsOpen && !IsPersonalUnavailable;
     public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || HasAdminChanges || HasFinanceChanges || CurrencyEditor?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
     public AddressTypeResponse[] AddressTypes { get; private set; } = [];
+    // ADR-067: słownik stanowisk kontaktu (pusty wybór = bez stanowiska).
+    public ContractorDictionaryItemResponse[] ContactPositions { get; private set; } = [];
+    public ContractorDictionaryItemResponse[] ContactPositionChoices => [ContractorDictionaryItemResponse.None, .. ContactPositions.Where(x => x.IsActive || x.Id == detailEditor?.PositionId)];
+    public ContractorDictionaryItemResponse? SelectedContactPosition
+    {
+        get => ContactPositionChoices.FirstOrDefault(x => x.Id == (detailEditor?.PositionId ?? 0));
+        set { if (detailEditor is not null && value is not null) detailEditor.PositionId = value.Id == 0 ? null : value.Id; ChangedAll(); }
+    }
+    public string NewContactPositionName { get; set; } = "";
+    // ADR-067: słownik form działalności (karta kontrahenta).
+    public ContractorDictionaryItemResponse[] LegalForms { get; private set; } = [];
+    public ContractorDictionaryItemResponse[] LegalFormChoices => [ContractorDictionaryItemResponse.None, .. LegalForms.Where(x => x.IsActive || x.Id == editor?.LegalFormId)];
+    public ContractorDictionaryItemResponse? SelectedLegalForm
+    {
+        get => LegalFormChoices.FirstOrDefault(x => x.Id == (editor?.LegalFormId ?? 0));
+        set { if (editor is not null && value is not null) editor.LegalFormId = value.Id == 0 ? null : value.Id; ChangedAll(); }
+    }
+    public string NewLegalFormName { get; set; } = "";
+    private Guid legalFormOperation = Guid.NewGuid();
     public AddressTypeResponse? SelectedAddressType
     {
         get => AddressTypes.SingleOrDefault(x => x.Id == detailEditor?.AddressTypeId);
@@ -149,6 +170,8 @@ public sealed partial class MainViewModel
         ResetDetails();
         if (api is null || profile is null || editor is null) return;
         AddressTypes = await api.AddressTypes(profile.CompanyId);
+        ContactPositions = await api.ContractorDictionary(profile.CompanyId, ContractorDictionaries.ContactPositions);
+        LegalForms = await api.ContractorDictionary(profile.CompanyId, ContractorDictionaries.LegalForms);
         registryEnvironment = await api.RegistryEnvironments(profile.CompanyId);
         if (editor.ParentId.HasValue)
         {
@@ -293,6 +316,30 @@ public sealed partial class MainViewModel
         typeOperation = Guid.NewGuid();
         message = "Dodano rodzaj adresu.";
     });
+    public Task AddContactPosition() => Run(async () =>
+    {
+        if (api is null || profile is null || !CanEditDetails) return;
+        var name = NewContactPositionName.Trim();
+        if (name.Length is 0 or > 100) throw new ArgumentException("Wpisz nazwę stanowiska, najwyżej 100 znaków.");
+        var added = await api.AddContractorDictionaryItem(profile.CompanyId, ContractorDictionaries.ContactPositions, new(positionOperation, name));
+        ContactPositions = await api.ContractorDictionary(profile.CompanyId, ContractorDictionaries.ContactPositions);
+        if (detailEditor is not null) detailEditor.PositionId = added.Id;
+        NewContactPositionName = "";
+        positionOperation = Guid.NewGuid();
+        message = "Dodano stanowisko do słownika.";
+    });
+    public Task AddLegalForm() => Run(async () =>
+    {
+        if (api is null || profile is null || !CanModifyContractor) return;
+        var name = NewLegalFormName.Trim();
+        if (name.Length is 0 or > 100) throw new ArgumentException("Wpisz nazwę formy działalności, najwyżej 100 znaków.");
+        var added = await api.AddContractorDictionaryItem(profile.CompanyId, ContractorDictionaries.LegalForms, new(legalFormOperation, name));
+        LegalForms = await api.ContractorDictionary(profile.CompanyId, ContractorDictionaries.LegalForms);
+        if (editor is not null) editor.LegalFormId = added.Id;
+        NewLegalFormName = "";
+        legalFormOperation = Guid.NewGuid();
+        message = "Dodano formę działalności do słownika.";
+    });
     private void CheckDetail(DetailResponse row)
     {
         if (profile is null || editor is null || row.CompanyId != profile.CompanyId || row.ContractorId != editor.Id || row.Kind != DetailKind)
@@ -385,7 +432,15 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
     public string? CountryCode { get; set; }
     public bool IsDefault { get; set; }
     public bool IsActive { get; set; } = true;
-    public string? Position { get; set; }
+    // ADR-067: stanowisko ze słownika, imię i data urodzenia kontaktu (BirthDateValue — kontrolka kalendarza).
+    public int? PositionId { get; set; }
+    public string? FirstName { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public DateTime? BirthDateValue
+    {
+        get => BirthDate?.ToDateTime(TimeOnly.MinValue);
+        set => BirthDate = value is { } v ? DateOnly.FromDateTime(v.Date) : null;
+    }
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Notes { get; set; }
@@ -434,5 +489,5 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
         };
         return new(Id, data, RowVersion, Id == 0 ? OperationId : null);
     }
-    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {Position} · {Email} · {Phone}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
+    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {FirstName} {Name} · stanowisko {PositionId} · {Email} · {Phone}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
 }

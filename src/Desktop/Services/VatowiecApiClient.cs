@@ -48,6 +48,14 @@ public interface IVatowiecApiClient : IDisposable
     Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew) => throw new NotSupportedException();
     Task<BankAccountValidationResponse> ValidateBankAccount(Guid companyId, int contractorId, string number) => throw new NotSupportedException();
     Task<AddressTypeResponse[]> AddressTypes(Guid companyId) => Task.FromResult<AddressTypeResponse[]>([]);
+    // ADR-067: słowniki kartoteki (stanowiska kontaktu, formy działalności), urzędy skarbowe i parametry podatkowe firmy.
+    Task<ContractorDictionaryItemResponse[]> ContractorDictionary(Guid companyId, string name) => Task.FromResult<ContractorDictionaryItemResponse[]>([]);
+    Task<ContractorDictionaryItemResponse> AddContractorDictionaryItem(Guid companyId, string name, ContractorDictionaryCreateRequest value) => throw new NotSupportedException();
+    Task<ContractorDictionaryItemResponse> UpdateContractorDictionaryItem(Guid companyId, string name, int id, ContractorDictionaryUpdateRequest value) => throw new NotSupportedException();
+    Task DeleteContractorDictionaryItem(Guid companyId, string name, int id, string rowVersion) => throw new NotSupportedException();
+    Task<TaxOfficeResponse[]> TaxOffices() => Task.FromResult<TaxOfficeResponse[]>([]);
+    Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => throw new NotSupportedException();
+    Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) => throw new NotSupportedException();
     // ADR-050: historia nazwy kontrahenta.
     Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) => Task.FromResult<ContractorNameItem[]>([]);
     Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) => throw new NotSupportedException();
@@ -500,6 +508,25 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<BankAccountValidationResponse> ValidateBankAccount(Guid companyId, int contractorId, string number) =>
         Write<BankAccountValidationResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/bank-accounts/validate", new BankAccountValidationRequest(number), false);
     public Task<AddressTypeResponse[]> AddressTypes(Guid companyId) => Get<AddressTypeResponse[]>($"api/v1/companies/{companyId}/address-types");
+    public Task<ContractorDictionaryItemResponse[]> ContractorDictionary(Guid companyId, string name) =>
+        Get<ContractorDictionaryItemResponse[]>($"api/v1/companies/{companyId}/contractor-dictionaries/{Uri.EscapeDataString(name)}");
+    public Task<ContractorDictionaryItemResponse> AddContractorDictionaryItem(Guid companyId, string name, ContractorDictionaryCreateRequest value) =>
+        Write<ContractorDictionaryItemResponse>($"api/v1/companies/{companyId}/contractor-dictionaries/{Uri.EscapeDataString(name)}", value, false);
+    public Task<ContractorDictionaryItemResponse> UpdateContractorDictionaryItem(Guid companyId, string name, int id, ContractorDictionaryUpdateRequest value) =>
+        Write<ContractorDictionaryItemResponse>($"api/v1/companies/{companyId}/contractor-dictionaries/{Uri.EscapeDataString(name)}/{id}", value, true);
+    public async Task DeleteContractorDictionaryItem(Guid companyId, string name, int id, string rowVersion)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/contractor-dictionaries/{Uri.EscapeDataString(name)}/{id}")
+        { Content = JsonContent.Create(new ContractorDictionaryDeleteRequest(rowVersion)) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
+    public Task<TaxOfficeResponse[]> TaxOffices() => Get<TaxOfficeResponse[]>("api/v1/tax-offices");
+    public Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => Get<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings");
+    public Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) =>
+        Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings", value, true);
     public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
         Get<ContractorNameItem[]>($"api/v1/companies/{companyId}/contractors/{contractorId}/names");
     public Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) =>

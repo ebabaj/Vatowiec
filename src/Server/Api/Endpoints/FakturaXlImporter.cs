@@ -156,7 +156,7 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
         int created = 0, completed = 0, updated = 0;
         foreach (var item in plan.Items.Where(x => x.Writes && x.Problem is null))
         {
-            var data = Data(item, lookups, byExternal, companyNip);
+            var data = await RelatedPartyMarker.Apply(db, Data(item, lookups, byExternal, companyNip), ct);
             if (DocumentValidation.Validate(data) is { Count: > 0 } errors)
             {
                 item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));

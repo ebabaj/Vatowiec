@@ -116,6 +116,13 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("IncomeTaxOfficeCode")
+                        .HasColumnType("char(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte?>("JpkVatForm")
+                        .HasColumnType("tinyint");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -138,6 +145,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("VatTaxOfficeCode")
+                        .HasColumnType("char(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.HasKey("SingletonKey");
 
                     b.HasAlternateKey("CompanyId");
@@ -148,9 +159,120 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             t.HasCheckConstraint("CK_CompanyProfile_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
 
+                            t.HasCheckConstraint("CK_CompanyProfile_JpkVatForm", "[JpkVatForm] IS NULL OR [JpkVatForm] IN (0, 1, 2)");
+
                             t.HasCheckConstraint("CK_CompanyProfile_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
 
                             t.HasCheckConstraint("CK_CompanyProfile_Singleton", "[SingletonKey] = 1");
+
+                            t.HasCheckConstraint("CK_CompanyProfile_TaxOffices", "([VatTaxOfficeCode] IS NULL OR [VatTaxOfficeCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%') AND ([IncomeTaxOfficeCode] IS NULL OR [IncomeTaxOfficeCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.CompanyProfileChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("AfterJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BeforeJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.ToTable("CompanyProfileChanges", "audit", t =>
+                        {
+                            t.HasTrigger("TR_CompanyProfileChanges_Immutable");
+
+                            t.HasCheckConstraint("CK_CompanyProfileChanges_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_CompanyProfileChanges_Json", "ISJSON([AfterJson]) = 1 AND ISJSON([BeforeJson]) = 1");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.ContactPosition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("ContactPositions", "ref", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContactPositions_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_ContactPositions_SystemActive", "[Code] IS NULL OR [IsActive] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "OWNER",
+                            IsActive = true,
+                            Name = "Właściciel"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "JPK_CONTACT",
+                            IsActive = true,
+                            Name = "Dla JPK"
                         });
                 });
 
@@ -185,6 +307,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsRelatedParty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Krs")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -192,6 +319,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<string>("KsefIdWew")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("LegalFormId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -232,6 +362,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasFilter("[Code] IS NOT NULL");
+
+                    b.HasIndex("LegalFormId");
 
                     b.HasIndex("ParentId");
 
@@ -473,6 +605,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("BuildingNo")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -491,6 +626,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -503,9 +642,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<string>("Position")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<int?>("PositionId")
+                        .HasColumnType("int");
 
                     b.Property<string>("PostalCode")
                         .HasMaxLength(20)
@@ -523,7 +661,13 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ContractorId");
+                    b.HasIndex("PositionId");
+
+                    b.HasIndex(new[] { "ContractorId" }, "IX_ContractorContacts_ContractorId");
+
+                    b.HasIndex(new[] { "ContractorId" }, "UX_ContractorContacts_JpkContact")
+                        .IsUnique()
+                        .HasFilter("[PositionId] = 2");
 
                     b.ToTable("ContractorContacts", "core", t =>
                         {
@@ -4160,6 +4304,88 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegalForm", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LegalForms", "ref", t =>
+                        {
+                            t.HasCheckConstraint("CK_LegalForms_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_LegalForms_SystemActive", "[Code] IS NULL OR [IsActive] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "PERSON",
+                            IsActive = true,
+                            Name = "Osoba fizyczna"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            IsActive = true,
+                            Name = "Sp. cywilna"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            IsActive = true,
+                            Name = "Sp. z o.o."
+                        },
+                        new
+                        {
+                            Id = 4,
+                            IsActive = true,
+                            Name = "S.A."
+                        },
+                        new
+                        {
+                            Id = 5,
+                            IsActive = true,
+                            Name = "Stowarzyszenie"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            IsActive = true,
+                            Name = "Fundacja"
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.NumberingCounter", b =>
                 {
                     b.Property<int>("Id")
@@ -5516,6 +5742,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
             modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>
                 {
+                    b.HasOne("Vatowiec.Core.Domain.LegalForm", null)
+                        .WithMany()
+                        .HasForeignKey("LegalFormId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Vatowiec.Core.Domain.Contractor", null)
                         .WithMany()
                         .HasForeignKey("ParentId")
@@ -5561,6 +5792,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("ContractorId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.ContactPosition", null)
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.ContractorCreateOperation", b =>

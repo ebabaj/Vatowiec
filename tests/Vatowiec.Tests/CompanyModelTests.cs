@@ -44,15 +44,16 @@ public sealed class CompanyModelTests
         Assert.NotNull(system.Model.FindEntityType(typeof(TaxIdentifierScheme)));
         Assert.Null(system.Model.FindEntityType(typeof(ExternalVerification)));
         Assert.Null(company.Model.FindEntityType(typeof(TaxIdentifierScheme)));
-        Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(CompanyProfile), typeof(Contractor), typeof(ContractorAddress),
+        Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(CompanyProfile), typeof(CompanyProfileChange), typeof(ContactPosition), typeof(Contractor), typeof(ContractorAddress),
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
-                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(GtuCode), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatFaMapping), typeof(VatRate),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(GtuCode), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegisterAmount), typeof(VatRegisterEntry), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
-        Assert.Equal(typeof(Contractor), Assert.Single(contractor.GetForeignKeys()).PrincipalEntityType.ClrType);
+        // Jednostka nadrzędna i forma działalności (ADR-067) — obie w bazie firmy.
+        Assert.Equal(new[] { typeof(Contractor), typeof(LegalForm) }, contractor.GetForeignKeys().Select(x => x.PrincipalEntityType.ClrType).OrderBy(x => x.Name));
         Assert.Equal(new[] { "Id" }, contractor.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Null(contractor.FindProperty("CompanyId"));
         Assert.Equal(typeof(int), contractor.FindProperty("Id")!.ClrType);
@@ -127,10 +128,10 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(25, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_KsefServiceKeys", system.Database.GetMigrations().Last());
-        Assert.Equal(20, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_ContractorCodeOptional", company.Database.GetMigrations().Last());
+        Assert.Equal(26, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_TaxOfficesAdr067", system.Database.GetMigrations().Last());
+        Assert.Equal(21, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_TaxProfileAdr067", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),
@@ -156,6 +157,11 @@ public sealed class CompanyModelTests
         Assert.Contains("[ref].[ExchangeRates]", systemSql);
         Assert.Contains("[ops].[ExchangeRateSync]", systemSql);
         Assert.Contains("TR_ExchangeRateOperations_Immutable", systemSql);
+        // ADR-067: słownik urzędów skarbowych w System (dane publiczne), parametry i ich audyt w bazie firmy.
+        Assert.Contains("[ref].[TaxOffices]", systemSql);
+        Assert.DoesNotContain("[ref].[TaxOffices]", companySql);
+        Assert.Contains("TR_CompanyProfileChanges_Immutable", companySql);
+        Assert.DoesNotContain("CompanyProfileChanges", systemSql);
         Assert.DoesNotContain("ExchangeRateOperations", companySql);
         Assert.DoesNotContain("ServerTls", companySql);
         Assert.DoesNotContain("[ops].", companySql);

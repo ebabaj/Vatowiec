@@ -26,6 +26,12 @@ public sealed record ContractorResponse(int Id, Guid CompanyId, string? Code, st
     // (pole → komunikat, np. błędna suma kontrolna NIP) — znak ⚠ w tabeli także po ponownym wczytaniu.
     public bool HasDocuments { get; init; }
     public Dictionary<string, string>? IdentifierWarnings { get; init; }
+    // ADR-067: podmiot powiązany (TP) i forma działalności (nazwa ze słownika firmy do tabeli i podglądu).
+    public bool IsRelatedParty { get; init; }
+    public int? LegalFormId { get; init; }
+    public string? LegalFormName { get; init; }
+    [JsonIgnore]
+    public string RelatedPartyLabel => IsRelatedParty ? "TP" : "";
     [JsonIgnore]
     public string ActivityLabel => IsActive ? "Aktywny" : "Nieaktywny";
 }

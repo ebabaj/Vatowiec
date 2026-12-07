@@ -35,6 +35,7 @@ public static class CompanyPermissionCatalog
         CompanyPermission.ManageCompanyBackups => ("Harmonogram kopii firmy", "Częstotliwość i tryb kopii zapasowych tej firmy; zlecić kopię może każdy użytkownik firmy, o ile pozwala na to instalacja."),
         CompanyPermission.ViewDocuments => ("Odczyt dokumentów", "Przeglądanie dokumentów, kartoteki towarów i słowników dokumentów."),
         CompanyPermission.EditDocuments => ("Edycja dokumentów", "Zapis i usuwanie dokumentów oraz edycja słowników i towarów; wymaga odczytu dokumentów."),
+        CompanyPermission.ManageCompanyTaxSettings => ("Parametry podatkowe firmy", "Urzędy skarbowe (VAT, PIT/CIT) i rodzaj pliku JPK_VAT; zmienia je też administrator instalacji."),
         _ => (permission.ToString(), "Uprawnienie firmy z aktualnej wersji serwera.")
     };
 }

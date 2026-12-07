@@ -43,6 +43,9 @@ public sealed class Contractor : ITrackedEntity
     public string? Pesel { get; private set; }
     // ADR-050: numer EORI (pole NrEORI w FA(3)), bez historii.
     public string? EoriNumber { get; private set; }
+    // ADR-067: podmiot powiązany (TP) — bez dat obowiązywania, historia tylko w audycie; forma działalności ze słownika firmy.
+    public bool IsRelatedParty { get; private set; }
+    public int? LegalFormId { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -86,6 +89,13 @@ public sealed class Contractor : ITrackedEntity
     }
 
     public void SetEoriNumber(string? eoriNumber) => EoriNumber = EntityText.Optional(eoriNumber, 256, nameof(eoriNumber));
+
+    public void SetTaxProfile(bool isRelatedParty, int? legalFormId)
+    {
+        if (legalFormId is <= 0) throw new ArgumentException("Nieprawidłowa forma działalności.", nameof(legalFormId));
+        IsRelatedParty = isRelatedParty;
+        LegalFormId = legalFormId;
+    }
 
     public void Update(string? code, string name, string countryCode, bool isActive)
     {

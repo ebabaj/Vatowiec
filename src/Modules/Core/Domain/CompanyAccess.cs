@@ -17,7 +17,9 @@ public enum CompanyPermission
     ManageCompanyBackups = 1024,
     // ADR-049: dokumenty i ich słowniki.
     ViewDocuments = 2048,
-    EditDocuments = 4096
+    EditDocuments = 4096,
+    // ADR-067: parametry podatkowe firmy (urzędy skarbowe, plik JPK_VAT).
+    ManageCompanyTaxSettings = 8192
 }
 
 public sealed class CompanyAccess : ITrackedEntity

@@ -446,6 +446,9 @@ public partial class MainWindow : Window
     private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CancelKsefDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
+    private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTaxSettings());
+    private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.ConfirmTaxSettings());
+    private void CancelInactiveTaxOfficeClick(object? sender, RoutedEventArgs e) => model.CancelInactiveTaxOffice();
     private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dataport.pl/api") { UseShellExecute = true }); }
@@ -491,6 +494,8 @@ public partial class MainWindow : Window
     }
     private void DetailColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings(model.DetailTableId));
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.AddAddressType());
+    private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.AddContactPosition());
+    private void AddLegalFormClick(object? sender, RoutedEventArgs e) => Run(() => model.AddLegalForm());
     private void AcceptBankWarningClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveDetail(true));
     private void CancelBankWarningClick(object? sender, RoutedEventArgs e) => model.CancelBankWarning();
     private void ReloadDetailConflictClick(object? sender, RoutedEventArgs e) => model.ResolveDetailConflict(false);

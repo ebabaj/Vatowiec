@@ -15,7 +15,11 @@ public sealed record DetailValues
     public DateOnly? ValidFrom { get; init; }
     public bool IsDefault { get; init; }
     public bool IsActive { get; init; } = true;
-    public string? Position { get; init; }
+    // ADR-067: kontakt — stanowisko ze słownika (ContactPositions), imię osobno (Name = „Nazwisko / nazwa kontaktu”),
+    // data urodzenia (osoba fizyczna do JPK; dane osobowe — nie logujemy).
+    public int? PositionId { get; init; }
+    public string? FirstName { get; init; }
+    public DateOnly? BirthDate { get; init; }
     public string? Email { get; init; }
     public string? Phone { get; init; }
     public string? Notes { get; init; }
@@ -37,7 +41,7 @@ public sealed record DetailResponse(int Id, Guid CompanyId, int ContractorId, st
     {
         "addresses" => $"{AddressTypeName ?? "Adres"} · {Data.Name ?? Data.Street} · {Data.City} · {(Data.IsDefault ? "preferowany" : "")} · {(Data.IsActive ? "aktywny" : "nieaktywny")}"
             + (Data.ValidFrom is { } from ? $" · obowiązuje od {from:yyyy-MM-dd}" : ""),
-        "contacts" => $"{Data.Name} · {Data.Email} · {PhoneNumberService.FormatForDisplay(Data.Phone)} · {Data.City}",
+        "contacts" => $"{(Data.FirstName is null ? "" : Data.FirstName + " ")}{Data.Name} · {Data.Email} · {PhoneNumberService.FormatForDisplay(Data.Phone)} · {Data.City}",
         _ => $"{Data.Name ?? Data.BankName ?? "Rachunek"} · {Data.AccountNumber} · {Data.CurrencyCode ?? "bez waluty"} · {(Data.IsDefault ? "domyślny" : "")} · {(Data.IsActive ? "aktywny" : "nieaktywny")} · {BankValidation?.Message}",
     };
 }
@@ -66,7 +70,7 @@ public static class DetailValidation
             if ((required && string.IsNullOrWhiteSpace(text)) || text?.Trim().Length > max)
                 errors[key] = [$"{label}: {(required ? "pole wymagane; " : "")}najwyżej {max} znaków."];
         }
-        Length("Name", value.Name, kind == "contacts" ? 256 : 100, "Nazwa", kind == "contacts");
+        Length("Name", value.Name, kind == "contacts" ? 256 : 100, kind == "contacts" ? "Nazwisko / nazwa kontaktu" : "Nazwa", kind == "contacts");
         Length("Street", value.Street, 200, "Ulica");
         Length("BuildingNo", value.BuildingNo, 20, "Numer budynku");
         Length("ApartmentNo", value.ApartmentNo, 20, "Numer lokalu");
@@ -79,7 +83,10 @@ public static class DetailValidation
         if (kind == "addresses" && value.AddressTypeId <= 0) errors["AddressTypeId"] = ["Wybierz rodzaj adresu."];
         if (kind == "contacts")
         {
-            Length("Position", value.Position, 100, "Stanowisko/funkcja");
+            Length("FirstName", value.FirstName, 100, "Imię");
+            if (value.PositionId is <= 0) errors["PositionId"] = ["Wybierz stanowisko ze słownika albo zostaw puste."];
+            if (value.BirthDate is { } born && (born.Year < 1900 || born > DateOnly.FromDateTime(DateTime.Today)))
+                errors["BirthDate"] = ["Data urodzenia: od 1900 roku do dziś."];
             Length("Email", value.Email, 256, "E-mail");
             Length("Phone", value.Phone, 100, "Telefon");
             if (original is null || !PhoneNumberService.IsUnchanged(value.Phone, original.Phone))

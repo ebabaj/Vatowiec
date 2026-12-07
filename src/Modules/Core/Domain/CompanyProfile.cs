@@ -22,5 +22,63 @@ public sealed class CompanyProfile : ICompanyEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
+    // ADR-067: parametry podatkowe firmy — kopie kodów US ze słownika System (bez FK między bazami)
+    // i rodzaj pliku JPK_VAT (jedno ustawienie, historia w audit.CompanyProfileChanges).
+    public string? VatTaxOfficeCode { get; private set; }
+    public string? IncomeTaxOfficeCode { get; private set; }
+    public JpkVatForm? JpkVatForm { get; private set; }
+
     public void Rename(string name) => Name = EntityText.Required(name, 256, nameof(name));
+
+    public void SetTaxSettings(string? vatTaxOfficeCode, string? incomeTaxOfficeCode, JpkVatForm? jpkVatForm)
+    {
+        VatTaxOfficeCode = TaxOfficeCode(vatTaxOfficeCode, nameof(vatTaxOfficeCode));
+        IncomeTaxOfficeCode = TaxOfficeCode(incomeTaxOfficeCode, nameof(incomeTaxOfficeCode));
+        if (jpkVatForm is not null && !Enum.IsDefined(jpkVatForm.Value))
+            throw new ArgumentException("Nieznany rodzaj pliku JPK_VAT.", nameof(jpkVatForm));
+        JpkVatForm = jpkVatForm;
+    }
+
+    private static string? TaxOfficeCode(string? code, string parameter)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        code = code.Trim();
+        return code.Length == 4 && code.All(char.IsAsciiDigit) ? code : throw new ArgumentException("Kod urzędu skarbowego ma 4 cyfry.", parameter);
+    }
+}
+
+// ADR-067: rodzaj pliku JPK_VAT firmy (wartości zapisywane w bazie — nie zmieniaj liczb).
+public enum JpkVatForm : byte
+{
+    NotApplicable = 0,
+    Monthly = 1,   // JPK_V7M
+    Quarterly = 2  // JPK_V7K
+}
+
+// ADR-067: niezmienna historia zmian parametrów firmy (audit.CompanyProfileChanges).
+public sealed class CompanyProfileChange
+{
+    private CompanyProfileChange() { }
+
+    public CompanyProfileChange(Guid actorId, Guid actorIssuerId, string actorName, DateTimeOffset occurredAtUtc,
+        string correlationId, string beforeJson, string afterJson)
+    {
+        Id = Guid.NewGuid();
+        ActorId = EntityText.Id(actorId, nameof(actorId));
+        ActorIssuerId = EntityText.Id(actorIssuerId, nameof(actorIssuerId));
+        ActorName = EntityText.Required(actorName, 256, nameof(actorName));
+        OccurredAtUtc = occurredAtUtc;
+        CorrelationId = EntityText.Required(correlationId, 128, nameof(correlationId));
+        BeforeJson = EntityText.Required(beforeJson, int.MaxValue, nameof(beforeJson));
+        AfterJson = EntityText.Required(afterJson, int.MaxValue, nameof(afterJson));
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ActorId { get; private set; }
+    public Guid ActorIssuerId { get; private set; }
+    public string ActorName { get; private set; } = "";
+    public DateTimeOffset OccurredAtUtc { get; private set; }
+    public string CorrelationId { get; private set; } = "";
+    public string BeforeJson { get; private set; } = "";
+    public string AfterJson { get; private set; } = "";
 }

@@ -11,6 +11,7 @@ public sealed class CompanyDbContext(
 {
     public Guid? CurrentCompanyId { get; } = companyContext.CompanyId;
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<CompanyProfileChange> CompanyProfileChanges => Set<CompanyProfileChange>();
     public DbSet<Contractor> Contractors => Set<Contractor>();
     public DbSet<ContractorName> ContractorNames => Set<ContractorName>();
     public DbSet<ContractorChange> ContractorChanges => Set<ContractorChange>();
@@ -18,6 +19,8 @@ public sealed class CompanyDbContext(
     public DbSet<ContractorTradeTerms> ContractorTradeTerms => Set<ContractorTradeTerms>();
     public DbSet<ContractorCreditLimit> ContractorCreditLimits => Set<ContractorCreditLimit>();
     public DbSet<AddressType> AddressTypes => Set<AddressType>();
+    public DbSet<ContactPosition> ContactPositions => Set<ContactPosition>();
+    public DbSet<LegalForm> LegalForms => Set<LegalForm>();
     public DbSet<ContractorAddress> ContractorAddresses => Set<ContractorAddress>();
     public DbSet<ContractorBankAccount> ContractorBankAccounts => Set<ContractorBankAccount>();
     public DbSet<ContractorContact> ContractorContacts => Set<ContractorContact>();
@@ -103,6 +106,9 @@ public sealed class CompanyDbContext(
         Filter<ContractorName>(modelBuilder);
         modelBuilder.ApplyConfiguration(new ContractorChangeConfiguration());
         modelBuilder.ApplyConfiguration(new AddressTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new ContactPositionConfiguration());
+        modelBuilder.ApplyConfiguration(new LegalFormConfiguration());
+        Filter<ContactPosition>(modelBuilder); Filter<LegalForm>(modelBuilder);
         modelBuilder.ApplyConfiguration(new ContractorAddressConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorContactConfiguration());
@@ -156,6 +162,8 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new ProductConfiguration());
         modelBuilder.ApplyConfiguration(new ProductGroupConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentChangeConfiguration());
+        modelBuilder.ApplyConfiguration(new CompanyProfileChangeConfiguration());
+        Filter<CompanyProfileChange>(modelBuilder);
         Filter<DocumentChange>(modelBuilder);
         // Jak w pozostałych tabelach: odczyt tylko w zgodnym kontekście firmy.
         Filter<Document>(modelBuilder); Filter<DocumentKind>(modelBuilder); Filter<NumberingSeries>(modelBuilder);
@@ -240,6 +248,8 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Historia kontrahenta jest niezmienna.");
         if (ChangeTracker.Entries<DocumentChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia dokumentów jest niezmienna.");
+        if (ChangeTracker.Entries<CompanyProfileChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Historia parametrów firmy jest niezmienna.");
         if (ChangeTracker.Entries<ContractorCreateOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)
@@ -249,6 +259,8 @@ public sealed class CompanyDbContext(
         if (ChangeTracker.Entries().Any(x => x.State == EntityState.Deleted &&
             x.Entity is ContractorAddress or ContractorName or ContractorContact or ContractorBankAccount or AddressType or PaymentMethod or Vatowiec.Core.Domain.ContractorTradeTerms or ContractorCreditLimit))
             throw new InvalidOperationException("Nie usuwamy fizycznie danych kartotekowych.");
+        if (ChangeTracker.Entries<ContractorDictionaryItem>().Any(x => x.State == EntityState.Deleted && x.Entity.IsSystem))
+            throw new InvalidOperationException("Pozycji programu w słowniku nie można usunąć.");
         if (ChangeTracker.Entries<CompanyProfile>().Any(x => x.State == EntityState.Deleted))
             throw new InvalidOperationException("Nie można usunąć tożsamości bazy firmy.");
         foreach (var entry in ChangeTracker.Entries<ICompanyEntity>()

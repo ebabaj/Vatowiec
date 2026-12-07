@@ -157,7 +157,7 @@ public static class VatRegisterGusApply
         if (row.Regon is null && !string.IsNullOrWhiteSpace(data.Regon)) row.SetStandardIdentifiers(data.Regon.Trim(), row.Krs, row.Bdo, row.Pesel);
         var after = VatRegisterImporter.ContractorSnapshot(row);
         if (before != after)
-            db.ContractorChanges.Add(new ContractorChange(row.Id, actor, issuer, actorName, now, correlation, before, after, snapshotVersion: 3));
+            db.ContractorChanges.Add(new ContractorChange(row.Id, actor, issuer, actorName, now, correlation, before, after, snapshotVersion: Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Version));
         if (!await db.ContractorAddresses.AnyAsync(x => x.ContractorId == row.Id && x.AddressTypeId == VatRegisterImporter.RegisteredAddressType, ct)
             && (data.City ?? data.Street ?? data.PostalCode) is not null)
         {

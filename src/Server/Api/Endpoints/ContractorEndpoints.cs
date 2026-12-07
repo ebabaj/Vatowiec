@@ -58,6 +58,7 @@ public static class ContractorEndpoints
             return Results.Ok(await Enrich(db, context, result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
             {
                 ParentName = x.ParentName,
+                LegalFormName = x.LegalForm,
                 CreatedAtUtc = x.Contractor.CreatedAtUtc,
                 UpdatedAtUtc = x.Contractor.UpdatedAtUtc,
                 RegisteredAddress = x.Address == null ? null : Registered(x.Address)
@@ -205,6 +206,7 @@ public static class ContractorEndpoints
         normalized.SetStandardIdentifiers(initial.Checks.Single(x => x.Field == "Regon").Normalized,
             initial.Checks.Single(x => x.Field == "Krs").Normalized, initial.Checks.Single(x => x.Field == "Bdo").Normalized,
             initial.Checks.Single(x => x.Field == "Pesel").Normalized);
+        normalized.SetTaxProfile(value.IsRelatedParty, value.LegalFormId);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(RequestSnapshot(normalized))));
         await using var transaction = await db.Context.Database.BeginTransactionAsync(context.RequestAborted);
         try
@@ -221,6 +223,7 @@ public static class ContractorEndpoints
             }
             Contractor row;
             string? before = null;
+            int? previousLegalForm = null;
             if (contractorId.HasValue)
             {
                 var existing = await db.Context.Contractors.SingleOrDefaultAsync(x => x.Id == contractorId, context.RequestAborted);
@@ -232,10 +235,12 @@ public static class ContractorEndpoints
                 if (identity.Length != 0 && await ContractorIdentityLock.HasDocuments(db.Context, row.Id, context.RequestAborted))
                     return IdentityLocked(identity);
                 before = Snapshot(row);
+                previousLegalForm = row.LegalFormId;
                 row.Update(value.Code, value.Name, value.CountryCode, value.IsActive);
                 row.SetParent(value.ParentId);
                 row.SetIdentifiers(normalized.TaxId, normalized.VatEuId, normalized.KsefIdWew);
                 row.SetStandardIdentifiers(normalized.Regon, normalized.Krs, normalized.Bdo, CanPesel(db) ? normalized.Pesel : row.Pesel);
+                row.SetTaxProfile(value.IsRelatedParty, value.LegalFormId);
             }
             else
             {
@@ -255,12 +260,14 @@ public static class ContractorEndpoints
             }
             if (row.ParentId.HasValue && !await db.Context.Contractors.AnyAsync(x => x.Id == row.ParentId, context.RequestAborted))
                 return Error(400, "invalid_parent", "Rekord nadrzędny nie istnieje w tej firmie.");
+            if (row.LegalFormId is { } legalForm && !await db.Context.LegalForms.AnyAsync(x => x.Id == legalForm && (x.IsActive || x.Id == previousLegalForm), context.RequestAborted))
+                return Error(400, "invalid_legal_form", "Wybierz formę działalności ze słownika firmy.");
             var after = Snapshot(row);
             if (before == after) return Results.Ok(Response(row, companyId, CanPesel(db)));
             await db.Context.SaveChangesAsync(context.RequestAborted); // Uzyskanie int IDENTITY i rowversion.
             db.Context.ContractorChanges.Add(new ContractorChange(row.Id, actor, issuer, actorName,
                 clock.GetUtcNow(), context.TraceIdentifier, before, after,
-                warningJson: preview.NeedsWarning ? JsonSerializer.Serialize(new { accepted = true, preview.WarningHash, preview.Checks, preview.Duplicates }) : null, snapshotVersion: 3));
+                warningJson: preview.NeedsWarning ? JsonSerializer.Serialize(new { accepted = true, preview.WarningHash, preview.Checks, preview.Duplicates }) : null, snapshotVersion: ContractorSnapshots.Version));
             if (!contractorId.HasValue)
                 db.Context.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId!.Value, actor, issuer,
                     hash, row.Id, JsonSerializer.Serialize(Response(row, companyId, CanPesel(db)), new JsonSerializerOptions(JsonSerializerDefaults.Web))));
@@ -339,6 +346,9 @@ public static class ContractorEndpoints
         var authors = await db.Context.Documents.AsNoTracking().Where(x => x.AuthorContractorId != null && ids.Contains(x.AuthorContractorId.Value))
             .Select(x => x.AuthorContractorId!.Value).Distinct().ToListAsync(ct);
         var withDocuments = parties.Concat(authors).ToHashSet();
+        // ADR-067: nazwa formy działalności ze słownika firmy.
+        var formIds = list.Where(x => x.LegalFormId != null).Select(x => x.LegalFormId!.Value).Distinct().ToArray();
+        var forms = formIds.Length == 0 ? [] : await db.Context.LegalForms.AsNoTracking().Where(x => formIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var warnings = await context.RequestServices.GetRequiredService<IdentifierChecks>().Warnings(list, ct);
         // Adres rejestrowy jak w tabeli (rodzaj 1: preferowany, aktywny, najniższy Id) — po zapisie komórki adresu
         // i dla pojedynczego kontrahenta odpowiedź niesie ten sam adres co wiersz listy.
@@ -350,6 +360,7 @@ public static class ContractorEndpoints
         return list.Select((x, i) => x with
         {
             HasDocuments = withDocuments.Contains(x.Id),
+            LegalFormName = x.LegalFormId is { } form && forms.TryGetValue(form, out var formName) ? formName : x.LegalFormName,
             IdentifierWarnings = warnings[i],
             RegisteredAddress = x.RegisteredAddress ?? (addresses.TryGetValue(x.Id, out var a) ? Registered(a) : null)
         }).ToArray();
@@ -371,7 +382,7 @@ public static class ContractorEndpoints
         current = Response(row, companyId, canPesel)
     }, statusCode: 409);
 
-    private static string RequestSnapshot(Contractor row) => row.Regon != null || row.Krs != null || row.Bdo != null || row.Pesel != null
+    private static string RequestSnapshot(Contractor row) => row.Regon != null || row.Krs != null || row.Bdo != null || row.Pesel != null || row.IsRelatedParty || row.LegalFormId != null
         ? Snapshot(row)
         // Preserve durable request hashes created before the additive schema change.
         : JsonSerializer.Serialize(new { row.Code, row.Name, row.TaxId, row.VatEuId, row.KsefIdWew, row.ParentId, row.CountryCode, row.IsActive });
@@ -383,5 +394,6 @@ public static class ContractorEndpoints
     }
     private static ContractorResponse Response(Contractor row, Guid companyId, bool canPesel) => new(row.Id, companyId, row.Code, row.Name,
         row.CountryCode, row.TaxId, row.IsActive, Convert.ToBase64String(row.RowVersion), row.ParentId, row.VatEuId, row.KsefIdWew,
-        row.Regon, row.Krs, row.Bdo, canPesel ? row.Pesel : null);
+        row.Regon, row.Krs, row.Bdo, canPesel ? row.Pesel : null)
+    { IsRelatedParty = row.IsRelatedParty, LegalFormId = row.LegalFormId };
 }

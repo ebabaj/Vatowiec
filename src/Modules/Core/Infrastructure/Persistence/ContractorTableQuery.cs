@@ -10,6 +10,7 @@ public sealed class ContractorTableRow
     public Contractor Contractor { get; init; } = null!;
     public ContractorAddress? Address { get; init; }
     public string? ParentName { get; init; }
+    public string? LegalForm { get; init; }
 }
 
 public static class ContractorTableQuery
@@ -24,7 +25,8 @@ public static class ContractorTableQuery
         {
             Contractor = c,
             Address = a,
-            ParentName = db.Contractors.Where(p => p.Id == c.ParentId).Select(p => p.Code + " — " + p.Name).FirstOrDefault()
+            ParentName = db.Contractors.Where(p => p.Id == c.ParentId).Select(p => p.Code + " — " + p.Name).FirstOrDefault(),
+            LegalForm = db.LegalForms.Where(f => f.Id == c.LegalFormId).Select(f => f.Name).FirstOrDefault()
         };
 
     public static IQueryable<ContractorTableRow> Search(IQueryable<ContractorTableRow> rows, string[] columns, string? query)
@@ -52,6 +54,8 @@ public static class ContractorTableQuery
                 "KsefIdWew" => r => r.Contractor.KsefIdWew,
                 "ParentName" => r => r.ParentName,
                 "IsActive" => r => r.Contractor.IsActive ? "Aktywny" : "Nieaktywny",
+                "IsRelatedParty" => r => r.Contractor.IsRelatedParty ? "Tak" : "Nie",
+                "LegalForm" => r => r.LegalForm,
                 "AddressName" => r => r.Address == null ? null : r.Address.Name,
                 "AddressCity" => r => r.Address == null ? null : r.Address.City,
                 "AddressStreet" => r => r.Address == null ? null : r.Address.Street,
@@ -95,6 +99,8 @@ public static class ContractorTableQuery
         "KsefIdWew" => Key(r => r.Contractor.KsefIdWew),
         "ParentName" => Key(r => r.ParentName),
         "IsActive" => Key(r => r.Contractor.IsActive),
+        "IsRelatedParty" => Key(r => r.Contractor.IsRelatedParty),
+        "LegalForm" => Key(r => r.LegalForm),
         "AddressName" => Key(r => r.Address == null ? null : r.Address.Name),
         "AddressCity" => Key(r => r.Address == null ? null : r.Address.City),
         "AddressStreet" => Key(r => r.Address == null ? null : r.Address.Street),

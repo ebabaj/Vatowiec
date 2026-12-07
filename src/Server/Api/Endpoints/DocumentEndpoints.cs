@@ -248,7 +248,7 @@ public static class DocumentEndpoints
             if (!create) db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             await db.SaveChangesAsync(ct);
             if (!create) await DeleteChildren(db, document.Id, ct);
-            await AddChildren(db, document.Id, data, ct);
+            await AddChildren(db, document.Id, await RelatedPartyMarker.Apply(db, data, ct), ct);
             var response = (await Load(db, companyId, document.Id, ct))!;
             var after = JsonSerializer.Serialize(response.Data, Json);
             if (before == after)

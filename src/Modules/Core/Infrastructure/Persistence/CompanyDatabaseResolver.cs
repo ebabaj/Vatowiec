@@ -65,7 +65,7 @@ public sealed class CompanyDatabaseResolver(SystemDbContext system, IConfigurati
                     ? new PersonalDatabaseTarget(Guid.Parse(configuration["Personal:InstallationId"]!)) : null);
             context = (contexts ?? new CompanyDatabaseContextFactory()).Create(connection.ConnectionString, companyId);
             var identity = await context.CompanyProfiles.IgnoreQueryFilters().AsNoTracking()
-                .SingleOrDefaultAsync(cancellationToken);
+                .Select(x => new { x.CompanyId }).SingleOrDefaultAsync(cancellationToken);
             if (identity is null || identity.CompanyId != companyId)
                 throw new CompanyResolutionException("company_identity_mismatch");
             // Historia migracji jest odpytywana co najwyżej raz na CompanySchemaVerificationCache.Lifetime

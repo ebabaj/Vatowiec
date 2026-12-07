@@ -82,7 +82,7 @@ public sealed class StandardIdentifierSqlTests
         var audit = await db.ContractorChanges.SingleAsync(x => x.ContractorId == row.Id);
         Assert.Equal(Pesel, JsonDocument.Parse(audit.AfterJson).RootElement.GetProperty("Pesel").GetString());
         Assert.Equal(owner.Id, audit.ActorId); Assert.NotEqual(Guid.Empty, audit.ActorIssuerId); Assert.Equal(owner.UserName, audit.ActorName);
-        Assert.Equal(3, audit.SnapshotVersion);
+        Assert.Equal(4, audit.SnapshotVersion); // ADR-067: TP i forma działalności w migawce.
         using var replay = await admin.PostAsJsonAsync(route, draft);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode); Assert.Equal(row.Id, (await replay.Content.ReadFromJsonAsync<ContractorResponse>())!.Id);
         Assert.Equal(1, await db.ContractorChanges.CountAsync(x => x.ContractorId == row.Id));

@@ -193,6 +193,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
         {
             await AddChildren(planned, lookups, byNumber, replaceSummary: false, ct);
             await db.SaveChangesAsync(ct);
+            await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
             var data = (await DocumentEndpoints.Load(db, Guid.Empty, planned.Id, ct))!.Data;
             db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, null, JsonSerializer.Serialize(data, Json)));
         }
@@ -212,6 +213,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
             db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             await AddChildren(planned, lookups, byNumber, replaceSummary: true, ct);
             await db.SaveChangesAsync(ct);
+            await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
             var after = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, before, after));
         }

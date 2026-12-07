@@ -198,10 +198,14 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
                 }
             db.DocumentVatSummaries.AddRange(summaries);
             var d = planned.Created;
+            // ADR-067: nabywca — podmiot powiązany → opis TP dokumentu sprzedaży.
+            DocumentDescriptionData[] descriptions = await RelatedPartyMarker.Needed(db, d.DocumentKindId,
+                parties.Select(x => (x.PartyRoleId, x.ContractorId)), [], ct) is { } tp ? [RelatedPartyMarker.Description(tp)] : [];
+            db.DocumentDescriptions.AddRange(descriptions.Select(x => new DocumentDescription { DocumentId = id, DescriptionKindId = x.DescriptionKindId, Value = x.Value }));
             var data = new DocumentData(new DocumentHeaderData(d.DocumentKindId, d.KsefNumber, d.CurrencyCode, d.AuthorContractorId, d.IssueDate,
                     d.IssuePlace, d.Number, d.SaleDate, d.PeriodFrom, d.PeriodTo, d.TotalAmount, d.KsefAssignedAt, d.ReceivedDate, d.Notes, d.Description, d.InternalNumber),
                 [], [.. summaries.Select(x => new DocumentVatSummaryData(x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount, x.VatAmountPLN))],
-                [.. parties.Select(x => new DocumentPartyData(x.PartyRoleId, x.ContractorId, x.Share))], [], [], [], [], [], []);
+                [.. parties.Select(x => new DocumentPartyData(x.PartyRoleId, x.ContractorId, x.Share))], [], descriptions, [], [], [], []);
             db.DocumentChanges.Add(new DocumentChange("Document", id, actor, issuer, actorName, now, correlation, null, JsonSerializer.Serialize(data, Json)));
         }
         await db.SaveChangesAsync(ct);
@@ -324,7 +328,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         foreach (var contractor in created)
         {
             db.ContractorChanges.Add(new ContractorChange(contractor.Created!.Id, actor, issuer, actorName, now, correlation, null,
-                ContractorSnapshot(contractor.Created), snapshotVersion: 3));
+                ContractorSnapshot(contractor.Created), snapshotVersion: Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Version));
             // ADR-050: kolejne nazwy z dokumentów importu — wpisy historii od daty dokumentu.
             foreach (var (validFrom, name) in contractor.NameVersions.Skip(1))
             {
@@ -343,22 +347,8 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         }
     }
 
-    // Ten sam kształt co migawka kontrahenta w ContractorEndpoints (wersja 3).
-    internal static string ContractorSnapshot(Contractor row) => JsonSerializer.Serialize(new
-    {
-        row.Code,
-        row.Name,
-        row.TaxId,
-        row.VatEuId,
-        row.KsefIdWew,
-        row.Regon,
-        row.Krs,
-        row.Bdo,
-        row.Pesel,
-        row.ParentId,
-        row.CountryCode,
-        row.IsActive
-    });
+    // Ta sama migawka kontrahenta co ContractorEndpoints (ContractorSnapshots, wersja 4 — ADR-067).
+    internal static string ContractorSnapshot(Contractor row) => Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Json(row);
 
     private static string? Digits(string? value) => value is null ? null : new string(value.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : null;
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];

@@ -504,7 +504,31 @@
       </ScrollViewer>
       <ScrollViewer IsVisible="{Binding IsDataPortSettings}">
         <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left">
-          <Button Content="Ustawienia firmy → Waluty" Click="CurrencySettingsClick" IsVisible="{Binding CanViewRates}" AutomationProperties.AutomationId="CurrencySettings"/><TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <Button Content="Ustawienia firmy → Waluty" Click="CurrencySettingsClick" IsVisible="{Binding CanViewRates}" AutomationProperties.AutomationId="CurrencySettings"/>
+          <StackPanel IsVisible="{Binding HasTaxSettings}" Spacing="8">
+            <TextBlock Text="Ustawienia firmy → Podatki" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding TaxSettingsPermission}" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock Text="Urząd skarbowy — VAT (wpisz fragment nazwy albo kod, potem wybierz z listy)" TextWrapping="Wrap"/>
+            <WrapPanel>
+              <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" Watermark="szukaj, np. Podgórze" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
+              <ComboBox ItemsSource="{Binding VatTaxOfficeChoices}" SelectedItem="{Binding VatTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOffice"/>
+            </WrapPanel>
+            <TextBlock Text="Urząd skarbowy — PIT/CIT" TextWrapping="Wrap"/>
+            <WrapPanel>
+              <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" Watermark="szukaj" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
+              <ComboBox ItemsSource="{Binding IncomeTaxOfficeChoices}" SelectedItem="{Binding IncomeTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOffice"/>
+            </WrapPanel>
+            <WrapPanel>
+              <TextBlock Text="Rodzaj pliku JPK_VAT" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox ItemsSource="{x:Static vm:MainViewModel.JpkVatFormChoices}" SelectedItem="{Binding JpkVatForm, Mode=TwoWay}" Width="240" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="JpkVatForm"/>
+            </WrapPanel>
+            <WrapPanel><Button Content="Zapisz parametry podatkowe" Click="SaveTaxSettingsClick" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="SaveTaxSettings"/></WrapPanel>
+            <StackPanel IsVisible="{Binding ConfirmInactiveTaxOffice}" Spacing="8">
+              <TextBlock Text="Wybranego urzędu nie ma w aktualnym słowniku MF. Zapisać mimo to?" TextWrapping="Wrap"/>
+              <WrapPanel><Button Content="Zapisz mimo to" Click="ConfirmTaxSettingsClick"/><Button Content="Anuluj" Click="CancelInactiveTaxOfficeClick"/></WrapPanel>
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap"/>
           <TextBlock Text="DataPort to komercyjny pośrednik danych GUS. Samodzielnie załóż konto i uzyskaj klucz. Zapytania są ręczne, a limit dzienny wspólny dla całego konta (reset 00:00 UTC). Dane mogą pochodzić z cache." TextWrapping="Wrap"/>
           <Button Content="https://dataport.pl/api — dokumentacja i konto" Click="DataPortWebsiteClick"/>
@@ -608,6 +632,12 @@
                   <TextBlock Classes="cardError" Text="{Binding Editor.CountryError}" IsVisible="{Binding Editor.CountryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Status"/>
                 <CheckBox Grid.Column="1" Content="Aktywny" IsChecked="{Binding Editor.IsActive, Mode=TwoWay}" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ContractorActive"/></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Forma działalności" ToolTip.Tip="Słownik firmy. U Twojej firmy (kontrahent 0) „Osoba fizyczna” oznacza w JPK podatnika — osobę fizyczną."/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><ComboBox ItemsSource="{Binding LegalFormChoices}" SelectedItem="{Binding SelectedLegalForm, Mode=TwoWay}" MinWidth="200" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ContractorLegalForm"/>
+                  <TextBox Text="{Binding NewLegalFormName, Mode=TwoWay}" PlaceholderText="nowa forma" MaxLength="100" Width="160" IsVisible="{Binding CanModifyContractor}" AutomationProperties.AutomationId="NewLegalFormName"/>
+                  <Button Content="Dodaj do słownika" Click="AddLegalFormClick" IsVisible="{Binding CanModifyContractor}" AutomationProperties.AutomationId="AddLegalForm"/></StackPanel></Grid>
+              <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Podmiot powiązany" ToolTip.Tip="Oznaczenie TP: program dopisze je do każdego zapisywanego dokumentu sprzedaży dla tego kontrahenta (dalej FA(3) i JPK). Zapisanych dokumentów nie zmienia."/>
+                <CheckBox Grid.Column="1" Content="Tak (TP)" IsChecked="{Binding Editor.IsRelatedParty, Mode=TwoWay}" IsEnabled="{Binding CanModifyContractor}" AutomationProperties.AutomationId="ContractorRelatedParty"/></Grid>
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding HasRegistryAddressNote}"><TextBlock Classes="cardLabel" Text="Nowy adres z rejestru"/>
                 <StackPanel Grid.Column="1" Spacing="4"><SelectableTextBlock Classes="cardValue" Text="{Binding RegistryAddressNote}" AutomationProperties.AutomationId="RegistryAddressNote"/>
                   <TextBlock Classes="cardHint" Text="Niezapisany — zapisze się razem z danymi głównymi (adresy dotychczasowe zostają)."/>
@@ -719,12 +749,15 @@
                   <!-- Rodzaj adresu, nazwa, stanowisko. -->
                   <WrapPanel>
                     <StackPanel Classes="field" IsVisible="{Binding IsAddressesTab}"><TextBlock Text="Rodzaj adresu *"/><ComboBox x:Name="DetailAddressTypeInput" ItemsSource="{Binding AddressTypes}" SelectedItem="{Binding SelectedAddressType, Mode=TwoWay}" Width="200" AutomationProperties.AutomationId="DetailAddressType"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsContactsTab}"><TextBlock Text="Imię"/><TextBox Text="{Binding DetailEditor.FirstName, Mode=TwoWay}" MaxLength="100" Width="160" AutomationProperties.AutomationId="DetailFirstName"/></StackPanel>
                     <StackPanel Classes="field"><TextBlock Text="{Binding DetailNameLabel}"/><TextBox x:Name="DetailNameInput" Text="{Binding DetailEditor.Name, Mode=TwoWay}" MaxLength="{Binding DetailNameMaxLength}" Width="260" AutomationProperties.AutomationId="DetailName"/></StackPanel>
-                    <StackPanel Classes="field" IsVisible="{Binding IsContactsTab}"><TextBlock Text="Stanowisko / funkcja"/><TextBox Text="{Binding DetailEditor.Position, Mode=TwoWay}" MaxLength="100" Width="200" AutomationProperties.AutomationId="DetailPosition"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsContactsTab}"><TextBlock Text="Stanowisko / funkcja" ToolTip.Tip="Słownik firmy. „Właściciel” i „Dla JPK” to pozycje programu: u Twojej firmy dają dane podatnika, e-mail i telefon do pliku JPK."/><ComboBox ItemsSource="{Binding ContactPositionChoices}" SelectedItem="{Binding SelectedContactPosition, Mode=TwoWay}" Width="200" AutomationProperties.AutomationId="DetailPosition"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding IsContactsTab}"><TextBlock Text="Nowe stanowisko"/><StackPanel Orientation="Horizontal" Spacing="6"><TextBox Text="{Binding NewContactPositionName, Mode=TwoWay}" MaxLength="100" Width="160" AutomationProperties.AutomationId="NewContactPositionName"/><Button Content="Dodaj" Click="AddContactPositionClick" AutomationProperties.AutomationId="AddContactPosition"/></StackPanel></StackPanel>
                   </WrapPanel>
                   <WrapPanel IsVisible="{Binding IsContactsTab}">
                     <StackPanel Classes="field"><TextBlock Text="E-mail"/><TextBox Text="{Binding DetailEditor.Email, Mode=TwoWay}" MaxLength="256" Width="260" AutomationProperties.AutomationId="DetailEmail"/></StackPanel>
                     <StackPanel Classes="field"><TextBlock Text="Telefon"/><TextBox Text="{Binding DetailEditor.Phone, Mode=TwoWay}" MaxLength="100" Width="180" AutomationProperties.AutomationId="DetailPhone"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Data urodzenia"/><CalendarDatePicker SelectedDate="{Binding DetailEditor.BirthDateValue, Mode=TwoWay}" Width="150" ToolTip.Tip="U właściciela Twojej firmy (osoba fizyczna) — do JPK." AutomationProperties.AutomationId="DetailBirthDate"/></StackPanel>
                   </WrapPanel>
                   <!-- Adres: ulica z numerami w jednej linii, kod z miejscowością w drugiej. -->
                   <StackPanel IsVisible="{Binding IsPostalDetail}">

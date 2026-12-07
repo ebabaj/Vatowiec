@@ -3,7 +3,9 @@ namespace Vatowiec.SharedContracts;
 public sealed record ContractorWriteRequest(int Id, string? Code, string Name,
     string CountryCode, bool IsActive, string? RowVersion = null, Guid? OperationId = null, int? ParentId = null,
     string? TaxId = null, string? VatEuId = null, string? KsefIdWew = null, bool AcceptWarning = false, string? WarningHash = null,
-    string? Regon = null, string? Krs = null, string? Bdo = null, string? Pesel = null)
+    string? Regon = null, string? Krs = null, string? Bdo = null, string? Pesel = null,
+    // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
+    bool IsRelatedParty = false, int? LegalFormId = null)
 {
     public override string ToString() => $"ContractorWriteRequest Id={Id} (dane formularza chronione)";
 }
@@ -26,6 +28,7 @@ public static class ContractorValidation
         foreach (var (field, text) in new[] { ("Regon", value.Regon), ("Krs", value.Krs), ("Bdo", value.Bdo), ("Pesel", value.Pesel) })
             if (text?.Length > 100) errors[field] = ["Najwyżej 100 znaków."];
         if (value.Id < 0) errors["Id"] = ["Nieprawidłowy identyfikator pozycji."];
+        if (value.LegalFormId is <= 0) errors["LegalFormId"] = ["Wybierz formę działalności ze słownika albo zostaw puste."];
         if (value.ParentId is <= 0 || (value.Id > 0 && value.ParentId == value.Id))
             errors["ParentId"] = ["Nieprawidłowy rekord nadrzędny."];
         // ADR-058: kod opcjonalny — pusty oznacza kontrahenta spoza kartoteki.

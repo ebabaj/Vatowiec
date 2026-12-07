@@ -171,6 +171,13 @@ public static class ContractorDetailEndpoints
                 if ((access.Permissions & CompanyPermission.AcceptWarnings) == 0) return Error(403, "warning_permission_required", "Brak uprawnienia do świadomej akceptacji ostrzeżeń.");
             }
             if (kind == "addresses" && !await db.AddressTypes.AnyAsync(x => x.Id == data.AddressTypeId)) return Error(400, "invalid_address_type", "Wybierz istniejący rodzaj adresu.");
+            // ADR-067: stanowisko ze słownika; najwyżej jeden kontakt „Dla JPK” u kontrahenta (także indeks w bazie).
+            if (kind == "contacts" && data.PositionId is { } positionId)
+            {
+                if (!await db.ContactPositions.AnyAsync(x => x.Id == positionId)) return Error(400, "invalid_contact_position", "Wybierz istniejące stanowisko ze słownika.");
+                if (positionId == ContactPosition.JpkContactId && await db.ContractorContacts.AnyAsync(x => x.ContractorId == contractorId && x.PositionId == positionId && x.Id != value.Id))
+                    return JpkContactExists();
+            }
             var before = detailId.HasValue ? Snapshot(entity) : null;
             Apply(entity, data);
             var changes = new List<(object Entity, string? Before)>();
@@ -211,10 +218,13 @@ public static class ContractorDetailEndpoints
             var row = await Find(db, contractorId, value.Id, kind);
             return row is null ? Error(404, "detail_not_found", "Pozycja nie jest dostępna.") : Conflict(row, kind, companyId, contractorId, validator);
         }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 } sql && sql.Message.Contains("UX_ContractorContacts_JpkContact", StringComparison.Ordinal))
+        { return JpkContactExists(); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
         { return Error(409, "detail_default_conflict", "Ktoś zmienił pozycję preferowaną. Odśwież dane i ponów świadomie."); }
         catch (DbUpdateException) { return Error(503, "detail_save_failed", "Nie zapisano pozycji ani audytu. Ponów operację."); }
     }
+    private static IResult JpkContactExists() => Error(409, "jpk_contact_exists", "Ten kontrahent ma już kontakt ze stanowiskiem „Dla JPK” — może być tylko jeden.");
     private static IResult Conflict(object entity, string kind, Guid company, int contractor, IBankAccountValidator validator) => Results.Json(new
     { code = "detail_conflict", message = "Inna osoba zmieniła pozycję. Porównaj dane przed ponownym zapisem.", detailCurrent = Response(entity, kind, company, contractor, validator) }, statusCode: 409);
 

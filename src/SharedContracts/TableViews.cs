@@ -35,7 +35,10 @@ public static class TableCatalog
         new("AddressIsActive", "Adres aktywny", "Boolean", 20, Format: "Activity"),
         new("AddressIsDefault", "Adres preferowany", "Boolean", 21, Format: "YesNo"),
         new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 22, Format: "yyyy-MM-dd HH:mm 'UTC'"),
-        new("UpdatedAtUtc", "Zaktualizowano (UTC)", "DateTime", 23, Format: "yyyy-MM-dd HH:mm 'UTC'")]);
+        new("UpdatedAtUtc", "Zaktualizowano (UTC)", "DateTime", 23, Format: "yyyy-MM-dd HH:mm 'UTC'"),
+        // ADR-067: podmiot powiązany (TP) i forma działalności ze słownika firmy.
+        new("IsRelatedParty", "Podmiot powiązany (TP)", "Boolean", 24, Format: "YesNo"),
+        new("LegalForm", "Forma działalności", "Text", 25)]);
     public static readonly TableDefinition Currencies = new("Currencies", "ViewExchangeRates", [
         new("Code", "Kod", "Text", 0, true), new("Name", "Nazwa", "Text", 1, true),
         new("IsActive", "Status", "Boolean", 2, true, Format: "Activity")]);
@@ -102,12 +105,14 @@ public static class TableCatalog
         new("IsDefault", "Preferowany", "Boolean", 10, true, Format: "YesNo", Width: 100),
         new("IsActive", "Status", "Boolean", 11, true, Format: "Activity", Width: 100)]);
     public static readonly TableDefinition ContractorContacts = new("ContractorContacts", "ViewContractors", [
-        new("Name", "Nazwa / osoba", "Text", 0, true, Width: 200), new("Position", "Stanowisko", "Text", 1, true, Width: 150),
-        new("Email", "E-mail", "Text", 2, true, Width: 220), new("Phone", "Telefon", "Text", 3, true, Width: 150),
-        new("Street", "Ulica", "Text", 4, Width: 180), new("BuildingNo", "Nr domu", "Text", 5, Width: 75),
-        new("ApartmentNo", "Nr lokalu", "Text", 6, Width: 75), new("PostalCode", "Kod", "Text", 7, Width: 80),
-        new("City", "Miejscowość", "Text", 8, true, Width: 150), new("CountryCode", "Kraj", "Text", 9, Width: 64),
-        new("Notes", "Uwagi", "Text", 10, true, Width: 220)]);
+        new("Name", "Nazwisko / nazwa kontaktu", "Text", 0, true, Width: 200), new("FirstName", "Imię", "Text", 1, true, Width: 120),
+        new("Position", "Stanowisko", "Text", 2, true, Width: 150),
+        new("Email", "E-mail", "Text", 3, true, Width: 220), new("Phone", "Telefon", "Text", 4, true, Width: 150),
+        new("Street", "Ulica", "Text", 5, Width: 180), new("BuildingNo", "Nr domu", "Text", 6, Width: 75),
+        new("ApartmentNo", "Nr lokalu", "Text", 7, Width: 75), new("PostalCode", "Kod", "Text", 8, Width: 80),
+        new("City", "Miejscowość", "Text", 9, true, Width: 150), new("CountryCode", "Kraj", "Text", 10, Width: 64),
+        new("BirthDate", "Data urodzenia", "Date", 11, Format: "dd.MM.yyyy", Width: 115),
+        new("Notes", "Uwagi", "Text", 12, true, Width: 220)]);
     public static readonly TableDefinition ContractorBankAccounts = new("ContractorBankAccounts", "ViewContractors", [
         new("AccountNumber", "Numer rachunku", "Text", 0, true, CanHide: false, Width: 280),
         new("CurrencyCode", "Waluta", "Text", 1, true, Width: 70), new("BankName", "Bank", "Text", 2, true, Width: 200),

@@ -320,6 +320,7 @@ public sealed class TableCells : StackPanel
         if (value is ContractorResponse c && id.StartsWith("Address", StringComparison.Ordinal))
             return c.RegisteredAddress?.GetType().GetProperty(id[7..])?.GetValue(c.RegisteredAddress);
         if (value is RateResponse && id == "Table") id = "TableType";
+        if (value is ContractorResponse && id == "LegalForm") id = nameof(ContractorResponse.LegalFormName);
         return value.GetType().GetProperty(id)?.GetValue(value);
     }
     private static string Format(object? value, TableColumn column) => value switch

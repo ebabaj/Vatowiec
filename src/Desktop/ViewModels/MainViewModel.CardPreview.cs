@@ -34,6 +34,8 @@ public sealed partial class MainViewModel
             Add(main, "Kod", string.IsNullOrWhiteSpace(editor.Code) ? "poza kartoteką" : editor.Code);
             Add(main, "Kraj", editor.CountryCode, true);
             Add(main, "Status", editor.IsActive ? "aktywny" : "nieaktywny");
+            Add(main, "Forma działalności", LegalForms.FirstOrDefault(x => x.Id == editor.LegalFormId)?.Name);
+            if (editor.IsRelatedParty) Add(main, "Podmiot powiązany", "TAK (TP)");
             var numbers = new List<CardFact>();
             Add(numbers, editor.CountryCode == "PL" ? "NIP" : "Nr podatkowy", editor.TaxId, true);
             Add(numbers, "VAT UE", editor.VatEuId, true);

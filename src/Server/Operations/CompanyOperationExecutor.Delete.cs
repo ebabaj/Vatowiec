@@ -33,7 +33,7 @@ public sealed partial class CompanyOperationExecutor
         if (databaseExists)
         {
             await using var company = CompanyContext(operation);
-            var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(ct);
+            var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId, x.Nip, x.Regon }).SingleOrDefaultAsync(ct);
             if (profile is null || profile.CompanyId != operation.CompanyId) throw new OperationFailure("company_identity_mismatch", reconcile: true);
             (nip, regon) = (profile.Nip, profile.Regon);
             migrations = (await company.Database.GetAppliedMigrationsAsync(ct)).ToArray();
@@ -106,7 +106,7 @@ public sealed partial class CompanyOperationExecutor
         {
             await using (var company = CompanyContextFor(operation, database))
             {
-                var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(ct);
+                var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId }).SingleOrDefaultAsync(ct);
                 if (profile?.CompanyId != operation.CompanyId) continue;
             }
             SqlConnection.ClearAllPools();

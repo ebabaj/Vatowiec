@@ -60,6 +60,7 @@ app.MapUserAdministration();
 app.MapGusConfiguration();
 app.MapRegistryConfiguration();
 app.MapCompanies();
+app.MapTaxOffices();
 app.MapAbout();
 app.MapCompanyOperations();
 app.MapBackupPolicy();

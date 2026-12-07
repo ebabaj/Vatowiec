@@ -92,3 +92,22 @@ internal sealed class ExchangeRateOperationMapping : IEntityTypeConfiguration<Ex
         b.HasIndex(x => x.AtUtc);
     }
 }
+
+// ADR-067: słownik urzędów skarbowych MF w System (ADR-048) — z wbudowanego XSD, bez danych firm.
+internal sealed class TaxOfficeMapping : IEntityTypeConfiguration<TaxOffice>
+{
+    public void Configure(EntityTypeBuilder<TaxOffice> b)
+    {
+        b.ToTable("TaxOffices", "ref", t =>
+        {
+            t.UseSqlOutputClause(false);
+            t.HasCheckConstraint("CK_TaxOffices_Code", "[Code] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%' AND LEN([Code])=4");
+        });
+        b.HasKey(x => x.Code);
+        b.Property(x => x.Code).HasColumnType("char(4)").UseCollation("Latin1_General_100_BIN2").ValueGeneratedNever().IsRequired();
+        b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        b.Property(x => x.IsActive).IsRequired();
+        b.Property(x => x.SourceVersion).HasMaxLength(50).IsUnicode(false).IsRequired();
+        b.HasData(Vatowiec.Core.Application.TaxOfficeCatalog.Load().Select(x => new { x.Code, x.Name, x.IsActive, x.SourceVersion }));
+    }
+}

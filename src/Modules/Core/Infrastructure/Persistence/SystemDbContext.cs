@@ -39,6 +39,7 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
     public DbSet<ServerTlsChange> ServerTlsChanges => Set<ServerTlsChange>();
     // ADR-048: wspólne dane referencyjne (kursy NBP) instalacji.
     public DbSet<ReferenceCurrency> Currencies => Set<ReferenceCurrency>();
+    public DbSet<TaxOffice> TaxOffices => Set<TaxOffice>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<ExchangeRateSync> ExchangeRateSyncs => Set<ExchangeRateSync>();
     public DbSet<ExchangeRateConflict> ExchangeRateConflicts => Set<ExchangeRateConflict>();
@@ -176,6 +177,7 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.ApplyConfiguration(new ServerTlsStateMapping());
         modelBuilder.ApplyConfiguration(new ServerTlsChangeMapping());
         modelBuilder.ApplyConfiguration(new ReferenceCurrencyMapping());
+        modelBuilder.ApplyConfiguration(new TaxOfficeMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateSyncMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateConflictMapping());
@@ -214,7 +216,7 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
             throw new InvalidOperationException("Historia ustawień kopii zapasowych jest niezmienna.");
         if (ChangeTracker.Entries<ExchangeRateOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia pobierania kursów NBP jest niezmienna.");
-        if (ChangeTracker.Entries().Any(x => x.State == EntityState.Deleted && x.Entity is ExchangeRate or ReferenceCurrency or ExchangeRateConflict or ExchangeRateSync))
+        if (ChangeTracker.Entries().Any(x => x.State == EntityState.Deleted && x.Entity is ExchangeRate or ReferenceCurrency or ExchangeRateConflict or ExchangeRateSync or TaxOffice))
             throw new InvalidOperationException("Nie usuwamy fizycznie kursów, walut ani konfliktów NBP.");
     }
 }

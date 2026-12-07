@@ -41,7 +41,7 @@ public sealed partial class CompanyOperationExecutor
             catch (SqlException) { throw new OperationFailure("restore_database_corrupt", reconcile: true); }
             await using (var company = CompanyContextFor(operation, working))
             {
-                var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(ct);
+                var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId }).SingleOrDefaultAsync(ct);
                 if (profile is null || profile.CompanyId != operation.CompanyId) throw new OperationFailure("company_identity_mismatch", reconcile: true);
                 var applied = (await company.Database.GetAppliedMigrationsAsync(ct)).ToArray();
                 var known = company.Database.GetMigrations().ToArray();

@@ -404,6 +404,23 @@ decyzja właściciela — przelew (forma płatności z „forma FA(3)” = 6) **
 w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta — tylko jej rachunek) i wymienia
 go przy zmianie waluty/sprzedawcy, bez pytań. Rachunek wybrany przez użytkownika jest ważniejszy (program go nie rusza);
 otwarcie dokumentu niczego nie zmienia. Logika w `DocumentEditor` (Desktop), znacznik `BankAccountRow.IsAutomatic` tylko w pamięci.
+**ADR-067 (przyjęty przez właściciela i krok 1 wdrożony 2026-12-07, [TP, urzędy skarbowe, forma JPK](docs/adr/ADR-067-tp-urzedy-skarbowe-i-forma-jpk.md)):**
+decyzje właściciela — oznaczenie „podmiot powiązany (TP)” w kartotece kontrahenta **bez dat od–do** (historia tylko w audycie),
+przenoszone automatycznie do dokumentu (opis TP) i dalej do JPK; forma JPK (V7M/V7K) — jedno ustawienie bez okresu
+obowiązywania; kody US dla VAT i PIT/CIT (mogą być różne) wybierane po nazwie ze **słownika US w bazie systemowej**
+(oficjalny `KodyUrzedowSkarbowych_v8-0E`, 1210 = Kraków-Podgórze). Urzędy i forma JPK są w **parametrach firmy**
+(`core.CompanyProfile`), **nie w kartotece kontrahentów** (także nie w kontrahencie 0); historia tylko w audycie; zmienia je
+nowe prawo firmy (`ManageCompanyTaxSettings`) albo administrator instalacji. TP dopisuje serwer przy zapisie
+dokumentu sprzedaży; zapisanych wcześniej dokumentów oznaczenie nie zmienia. `Podmiot1` JPK z kontaktów kontrahenta 0:
+stanowisko kontaktu jako otwarty słownik z nieusuwalnymi „Właściciel” i „Dla JPK” (stałe kody, nazwy pozycji słownika unikalne bez względu na wielkość liter; kontakt „Dla JPK” — e-mail i telefon do JPK — najwyżej
+jeden kontakt na kontrahenta), data urodzenia w kontakcie; forma działalności kontrahenta jako otwarty słownik z nieusuwalną
+„Osobą fizyczną” (start: Sp. cywilna, Sp. z o.o., S.A., Stowarzyszenie, Fundacja). Kontakt: nowe pole „Imię”, dotychczasowe
+`Name` = „Nazwisko / nazwa kontaktu” (bez dzielenia istniejących nazw). Firma = osoba fizyczna → imię, nazwisko i data
+urodzenia z kontaktu „Właściciel”; inna forma → osoba niefizyczna (NIP i nazwa kontrahenta 0). Analiza: do JPK_V7M/V7K brakuje przede wszystkim ewidencji VAT z dokumentów i części deklaracyjnej
+(osobne ADR). Wdrożenie (§8 ADR): `RelatedPartyMarker` (Api) dopisuje TP we wszystkich ścieżkach zapisu dokumentu — nowa
+ścieżka zapisu dokumentu też musi go wywołać; administrator instalacji zmienia parametry tylko firmy, do której ma
+dostęp (jak harmonogram kopii); odczyty profilu w usłudze Operations (kopia, odtworzenie, usuwanie) wybierają tylko
+kolumny obecne w każdej wersji schematu — nie czytaj tam całej encji `CompanyProfile`. `Podmiot1` — razem z JPK_V7.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 

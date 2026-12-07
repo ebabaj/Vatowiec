@@ -317,7 +317,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
 
                     b.ToTable("CompanyAccess", "security", t =>
                         {
-                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 8191");
+                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 16383");
                         });
                 });
 
@@ -2859,6 +2859,2838 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                             ValidFrom = new DateOnly(2026, 10, 23),
                             VatPrefix = "HR",
                             Version = "2026-10-23.1"
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxOffice", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasColumnType("char(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SourceVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("TaxOffices", "ref", t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxOffices_Code", "[Code] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%' AND LEN([Code])=4");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "0202",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BOLESŁAWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0203",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BYSTRZYCY KŁODZKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0204",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DZIERŻONIOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0205",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GŁOGOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0206",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JAWORZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0207",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JELENIEJ GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0208",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KAMIENNEJ GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0209",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KŁODZKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0210",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LEGNICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0211",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LUBANIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0212",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LUBINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0213",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LWÓWKU ŚLĄSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0214",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MILICZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0215",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWEJ RUDZIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0216",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OLEŚNICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0217",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OŁAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0218",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STRZELINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0219",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚRODZIE ŚLĄSKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0220",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚWIDNICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0221",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TRZEBNICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0222",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WAŁBRZYCHU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0223",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WOŁOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0224",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WROCŁAW-FABRYCZNA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0225",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WROCŁAW-KRZYKI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0226",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WROCŁAW-PSIE POLE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0227",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WROCŁAW-STARE MIASTO",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0228",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WROCŁAW-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0229",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY WE WROCŁAWIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0230",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZĄBKOWICACH ŚLĄSKICH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0231",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZGORZELCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0232",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZŁOTORYI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0233",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0234",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W POLKOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0271",
+                            IsActive = true,
+                            Name = "DOLNOŚLĄSKI URZĄD SKARBOWY WE WROCŁAWIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0402",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ALEKSANDROWIE KUJAWSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0403",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRODNICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0404",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W BYDGOSZCZY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0405",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W BYDGOSZCZY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0406",
+                            IsActive = true,
+                            Name = "TRZECI URZĄD SKARBOWY W BYDGOSZCZY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0407",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHEŁMNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0408",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRUDZIĄDZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0409",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W INOWROCŁAWIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0410",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LIPNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0411",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MOGILNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0412",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NAKLE NAD NOTECIĄ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0413",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RADZIEJOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0414",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RYPINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0415",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚWIECIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0416",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W TORUNIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0417",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W TORUNIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0418",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TUCHOLI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0419",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WĄBRZEŹNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0420",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WE WŁOCŁAWKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0421",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻNINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0422",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GOLUBIU-DOBRZYNIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0423",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SĘPÓLNIE KRAJEŃSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0471",
+                            IsActive = true,
+                            Name = "KUJAWSKO-POMORSKI URZĄD SKARBOWY W BYDGOSZCZY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0602",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BIAŁEJ PODLASKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0603",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BIŁGORAJU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0604",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHEŁMIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0605",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W HRUBIESZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0606",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JANOWIE LUBELSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0607",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KRASNYMSTAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0608",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KRAŚNIKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0609",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LUBARTOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0610",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W LUBLINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0611",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W LUBLINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0612",
+                            IsActive = true,
+                            Name = "TRZECI URZĄD SKARBOWY W LUBLINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0613",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁUKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0614",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OPOLU LUBELSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0615",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PARCZEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0616",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PUŁAWACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0617",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RADZYNIU PODLASKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0618",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TOMASZOWIE LUBELSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0619",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WE WŁODAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0620",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZAMOŚCIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0621",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁĘCZNEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0622",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RYKACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0671",
+                            IsActive = true,
+                            Name = "LUBELSKI URZĄD SKARBOWY W LUBLINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0802",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GORZOWIE WIELKOPOLSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0803",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KROŚNIE ODRZAŃSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0804",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIĘDZYRZECZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0805",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWEJ SOLI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0806",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SŁUBICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0807",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚWIEBODZINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0808",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W ZIELONEJ GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0809",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W ZIELONEJ GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0810",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻAGANIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0811",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻARACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0812",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DREZDENKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0813",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SULĘCINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0814",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WE WSCHOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "0871",
+                            IsActive = true,
+                            Name = "LUBUSKI URZĄD SKARBOWY W ZIELONEJ GÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1002",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BEŁCHATOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1003",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRZEZINACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1004",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GŁOWNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1005",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KUTNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1006",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁASKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1007",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁOWICZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1008",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY ŁÓDŹ-BAŁUTY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1009",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY ŁÓDŹ-BAŁUTY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1010",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY ŁÓDŹ-GÓRNA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1011",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY ŁÓDŹ-GÓRNA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1012",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY ŁÓDŹ-POLESIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1013",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY ŁÓDŹ-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1014",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY ŁÓDŹ-WIDZEW",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1015",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OPOCZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1016",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PABIANICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1017",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PIOTRKOWIE TRYBUNALSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1018",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PODDĘBICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1019",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RADOMSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1020",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RAWIE MAZOWIECKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1021",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SIERADZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1022",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SKIERNIEWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1023",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TOMASZOWIE MAZOWIECKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1024",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WIELUNIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1025",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZDUŃSKIEJ WOLI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1026",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZGIERZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1027",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WIERUSZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1028",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁĘCZYCY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1029",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PAJĘCZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1071",
+                            IsActive = true,
+                            Name = "ŁÓDZKI URZĄD SKARBOWY W ŁODZI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1202",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BOCHNI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1203",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRZESKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1204",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHRZANOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1205",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DĄBROWIE TARNOWSKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1206",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GORLICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1207",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY KRAKÓW",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1208",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-KROWODRZA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1209",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-NOWA HUTA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1210",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-PODGÓRZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1211",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-PRĄDNIK",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1212",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-STARE MIASTO",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1213",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY KRAKÓW-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1214",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LIMANOWEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1215",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIECHOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1216",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MYŚLENICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1217",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWYM SĄCZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1218",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWYM TARGU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1219",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OLKUSZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1220",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OŚWIĘCIMIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1221",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PROSZOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1222",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SUCHEJ BESKIDZKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1223",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W TARNOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1224",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W TARNOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1225",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WADOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1226",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WIELICZCE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1227",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZAKOPANEM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1228",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY KRAKÓW",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1271",
+                            IsActive = true,
+                            Name = "MAŁOPOLSKI URZĄD SKARBOWY W KRAKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1402",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BIAŁOBRZEGACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1403",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CIECHANOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1404",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GARWOLINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1405",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GOSTYNINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1406",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRODZISKU MAZOWIECKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1407",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRÓJCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1408",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOZIENICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1409",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LEGIONOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1410",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁOSICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1411",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MAKOWIE MAZOWIECKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1412",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIŃSKU MAZOWIECKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1413",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MŁAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1414",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWYM DWORZE MAZOWIECKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1415",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTROŁĘCE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1416",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTROWI MAZOWIECKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1417",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OTWOCKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1418",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PIASECZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1419",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PŁOCKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1420",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PŁOŃSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1421",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRUSZKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1422",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRZASNYSZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1423",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PUŁTUSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1424",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W RADOMIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1425",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W RADOMIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1426",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SIEDLCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1427",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SIERPCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1428",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SOCHACZEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1429",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SOKOŁOWIE PODLASKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1430",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SZYDŁOWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1431",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-BEMOWO",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1432",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-BIELANY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1433",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-MOKOTÓW",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1434",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-PRAGA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1435",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY WARSZAWA-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1436",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY WARSZAWA-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1437",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-TARGÓWEK",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1438",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-URSYNÓW",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1439",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-WAWER",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1440",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WARSZAWA-WOLA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1441",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WĘGROWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1442",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WOŁOMINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1443",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WYSZKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1444",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZWOLENIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1445",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻUROMINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1446",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻYRARDOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1447",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LIPSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1448",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRZYSUSZE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1449",
+                            IsActive = true,
+                            Name = "TRZECI URZĄD SKARBOWY WARSZAWA-ŚRÓDMIEŚCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1471",
+                            IsActive = true,
+                            Name = "PIERWSZY MAZOWIECKI URZĄD SKARBOWY W WARSZAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1472",
+                            IsActive = true,
+                            Name = "DRUGI MAZOWIECKI URZĄD SKARBOWY W WARSZAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1473",
+                            IsActive = true,
+                            Name = "TRZECI MAZOWIECKI URZĄD SKARBOWY W RADOMIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1602",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRZEGU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1603",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GŁUBCZYCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1604",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KĘDZIERZYNIE-KOŹLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1605",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KLUCZBORKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1606",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NAMYSŁOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1607",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NYSIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1608",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OLEŚNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1609",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W OPOLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1610",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W OPOLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1611",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRUDNIKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1612",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STRZELCACH OPOLSKICH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1613",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KRAPKOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1671",
+                            IsActive = true,
+                            Name = "OPOLSKI URZĄD SKARBOWY W OPOLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1802",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRZOZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1803",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DĘBICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1804",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JAROSŁAWIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1805",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JAŚLE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1806",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOLBUSZOWEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1807",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KROŚNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1808",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LESKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1809",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LEŻAJSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1810",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LUBACZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1811",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁAŃCUCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1812",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIELCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1813",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRZEMYŚLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1814",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRZEWORSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1815",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ROPCZYCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1816",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W RZESZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1817",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SANOKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1818",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STALOWEJ WOLI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1819",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STRZYŻOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1820",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TARNOBRZEGU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1821",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W USTRZYKACH DOLNYCH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1822",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W RZESZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1823",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NISKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "1871",
+                            IsActive = true,
+                            Name = "PODKARPACKI URZĄD SKARBOWY W RZESZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2002",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W AUGUSTOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2003",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W BIAŁYMSTOKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2004",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W BIAŁYMSTOKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2005",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BIELSKU PODLASKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2006",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRAJEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2007",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOLNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2008",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŁOMŻY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2009",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MOŃKACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2010",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SIEMIATYCZACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2011",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SOKÓŁCE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2012",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SUWAŁKACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2013",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WYSOKIEM MAZOWIECKIEM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2014",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZAMBROWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2015",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W HAJNÓWCE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2071",
+                            IsActive = true,
+                            Name = "PODLASKI URZĄD SKARBOWY W BIAŁYMSTOKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2202",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BYTOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2203",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHOJNICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2204",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CZŁUCHOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2205",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W GDAŃSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2206",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W GDAŃSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2207",
+                            IsActive = true,
+                            Name = "TRZECI URZĄD SKARBOWY W GDAŃSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2208",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W GDYNI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2209",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W GDYNI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2210",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KARTUZACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2211",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOŚCIERZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2212",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KWIDZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2213",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LĘBORKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2214",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MALBORKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2215",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PUCKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2216",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SŁUPSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2217",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SOPOCIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2218",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STAROGARDZIE GDAŃSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2219",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TCZEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2220",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WEJHEROWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2221",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PRUSZCZU GDAŃSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2271",
+                            IsActive = true,
+                            Name = "POMORSKI URZĄD SKARBOWY W GDAŃSKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2402",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BĘDZINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2403",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W BIELSKU-BIAŁEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2404",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W BIELSKU-BIAŁEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2405",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BYTOMIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2406",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHORZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2407",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CIESZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2408",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CZECHOWICACH-DZIEDZICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2409",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W CZĘSTOCHOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2410",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W CZĘSTOCHOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2411",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DĄBROWIE GÓRNICZEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2412",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W GLIWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2413",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W GLIWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2414",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JASTRZĘBIU-ZDROJU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2415",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JAWORZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2416",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W KATOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2417",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W KATOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2418",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KŁOBUCKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2419",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LUBLIŃCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2420",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIKOŁOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2421",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MYSŁOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2422",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MYSZKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2423",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PIEKARACH ŚLĄSKICH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2424",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PSZCZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2425",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RACIBORZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2426",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RUDZIE ŚLĄSKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2427",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RYBNIKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2428",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SIEMIANOWICACH ŚLĄSKICH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2429",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SOSNOWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2430",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TARNOWSKICH GÓRACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2431",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TYCHACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2432",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WODZISŁAWIU ŚLĄSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2433",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZABRZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2434",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZAWIERCIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2435",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻORACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2436",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŻYWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2471",
+                            IsActive = true,
+                            Name = "PIERWSZY ŚLĄSKI URZĄD SKARBOWY W SOSNOWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2472",
+                            IsActive = true,
+                            Name = "DRUGI ŚLĄSKI URZĄD SKARBOWY W BIELSKU-BIAŁEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2602",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BUSKU-ZDROJU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2603",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JĘDRZEJOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2604",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W KIELCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2605",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W KIELCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2606",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOŃSKICH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2607",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OPATOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2608",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTROWCU ŚWIĘTOKRZYSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2609",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PIŃCZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2610",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SANDOMIERZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2611",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SKARŻYSKU-KAMIENNEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2612",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STARACHOWICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2613",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STASZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2614",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KAZIMIERZY WIELKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2615",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WE WŁOSZCZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2671",
+                            IsActive = true,
+                            Name = "ŚWIĘTOKRZYSKI URZĄD SKARBOWY W KIELCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2802",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BARTOSZYCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2803",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BRANIEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2804",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DZIAŁDOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2805",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ELBLĄGU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2806",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W EŁKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2807",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GIŻYCKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2808",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W IŁAWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2809",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KĘTRZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2810",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NIDZICY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2811",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWYM MIEŚCIE LUBAWSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2812",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OLECKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2813",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OLSZTYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2814",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTRÓDZIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2815",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PISZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2816",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SZCZYTNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "2871",
+                            IsActive = true,
+                            Name = "WARMIŃSKO-MAZURSKI URZĄD SKARBOWY W OLSZTYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3002",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CZARNKOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3003",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GNIEŹNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3004",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GOSTYNIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3005",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRODZISKU WIELKOPOLSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3006",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W JAROCINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3007",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W KALISZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3008",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W KALISZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3009",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KĘPNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3010",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOLE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3011",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KONINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3012",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOŚCIANIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3013",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KROTOSZYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3014",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W LESZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3015",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MIĘDZYCHODZIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3016",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W NOWYM TOMYŚLU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3017",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTROWIE WIELKOPOLSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3018",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OSTRZESZOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3019",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PILE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3020",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY POZNAŃ-GRUNWALD",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3021",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY POZNAŃ-JEŻYCE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3022",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY POZNAŃ-NOWE MIASTO",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3023",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W POZNANIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3025",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY POZNAŃ-WINOGRADY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3026",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY POZNAŃ-WILDA",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3027",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W RAWICZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3028",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SŁUPCY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3029",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SZAMOTUŁACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3030",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚREMIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3031",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚRODZIE WIELKOPOLSKIEJ",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3032",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W TURKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3033",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WĄGROWCU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3034",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WOLSZTYNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3035",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY WE WRZEŚNI",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3036",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ZŁOTOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3037",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHODZIEŻY",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3038",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W OBORNIKACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3039",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PLESZEWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3071",
+                            IsActive = true,
+                            Name = "PIERWSZY WIELKOPOLSKI URZĄD SKARBOWY W POZNANIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3072",
+                            IsActive = true,
+                            Name = "DRUGI WIELKOPOLSKI URZĄD SKARBOWY W KALISZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3202",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W BIAŁOGARDZIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3203",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W CHOSZCZNIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3204",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W DRAWSKU POMORSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3205",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GOLENIOWIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3206",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRYFICACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3207",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W GRYFINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3208",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KAMIENIU POMORSKIM",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3209",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W KOŁOBRZEGU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3210",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W KOSZALINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3211",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W KOSZALINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3212",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W MYŚLIBORZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3213",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W PYRZYCACH",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3214",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W STARGARDZIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3215",
+                            IsActive = true,
+                            Name = "PIERWSZY URZĄD SKARBOWY W SZCZECINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3216",
+                            IsActive = true,
+                            Name = "DRUGI URZĄD SKARBOWY W SZCZECINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3217",
+                            IsActive = true,
+                            Name = "TRZECI URZĄD SKARBOWY W SZCZECINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3218",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W SZCZECINKU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3219",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W ŚWINOUJŚCIU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3220",
+                            IsActive = true,
+                            Name = "URZĄD SKARBOWY W WAŁCZU",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
+                        },
+                        new
+                        {
+                            Code = "3271",
+                            IsActive = true,
+                            Name = "ZACHODNIOPOMORSKI URZĄD SKARBOWY W SZCZECINIE",
+                            SourceVersion = "KodyUrzedowSkarbowych_v8-0E"
                         });
                 });
 

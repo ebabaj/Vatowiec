@@ -79,7 +79,10 @@ public sealed class ContractorContact
     public int Id { get; private set; }
     public int ContractorId { get; private set; }
     public string Name { get; private set; } = null!;
-    public string? Position { get; set; }
+    // ADR-067: stanowisko/funkcja ze słownika ref.ContactPositions; imię osobno (Name = „Nazwisko / nazwa kontaktu”).
+    public int? PositionId { get; set; }
+    public string? FirstName { get; set; }
+    public DateOnly? BirthDate { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Street { get; set; }

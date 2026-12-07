@@ -749,6 +749,13 @@ zawsze znak wodny: „WERSJA ROBOCZA” albo — przy numerze KSeF bez oryginał
 domyślny rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN — także domyślny rachunek bez waluty)
 i wymienia go przy zmianie waluty lub sprzedawcy; rachunek wybrany przez użytkownika jest ważniejszy.
 
+**Podmiot powiązany, urzędy skarbowe, forma JPK (ADR-067, 2026-12-07):** kontrahent może mieć oznaczenie
+„podmiot powiązany (TP)” (bez dat, historia w audycie) — zapis dokumentu sprzedaży dla takiego nabywcy sam dopisuje
+opis TP (FA(3), dalej JPK). Urzędy skarbowe (VAT, PIT/CIT; słownik MF) i rodzaj pliku JPK_V7M/V7K są parametrami
+firmy (Ustawienia firmy → Podatki, prawo „Parametry podatkowe firmy” albo administrator instalacji). Kontakty mają
+imię, datę urodzenia i stanowisko ze słownika (stałe: „Właściciel”, „Dla JPK” — najwyżej jeden), kontrahent — formę
+działalności ze słownika (stała: „Osoba fizyczna”); posłużą do danych podatnika w JPK.
+
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 
 ### 6.7. Rozrachunki, bank, środki trwałe, raporty

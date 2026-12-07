@@ -287,7 +287,7 @@ public sealed partial class AuthenticationIntegrationTests
             }
         Assert.Equal(15, columns["core.ContractorAddresses"].Count); // ADR-052: ValidFrom
         Assert.Equal(12, columns["core.ContractorBankAccounts"].Count);
-        Assert.Equal(14, columns["core.ContractorContacts"].Count);
+        Assert.Equal(16, columns["core.ContractorContacts"].Count); // ADR-067: FirstName, BirthDate, PositionId zamiast Position
         Assert.Equal(("Id", "int", (short)4, false, true), columns["core.Contractors"].Single(x => x.Name == "Id"));
         Assert.Equal(("Bic", "varchar", (short)11, true, false), columns["core.ContractorBankAccounts"].Single(x => x.Name == "Bic"));
         Assert.Equal(("TaxId", "nvarchar", (short)200, true, false), columns["core.Contractors"].Single(x => x.Name == "TaxId"));
