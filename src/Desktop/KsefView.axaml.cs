@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Vatowiec.Desktop.ViewModels;
 
 namespace Vatowiec.Desktop;
@@ -20,5 +21,12 @@ public partial class KsefView : UserControl
     private void XmlClick(object? s, RoutedEventArgs e) =>
         Run(() => Screen?.ShowXml() ?? Task.CompletedTask);
     private void HideXmlClick(object? s, RoutedEventArgs e) => Screen?.HideXml();
+    private void PdfClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ShowPdf(OpenFile) ?? Task.CompletedTask);
+
+    private async Task OpenFile(string path)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
+            Model.ReportUnexpectedError(new InvalidOperationException($"Nie udało się otworzyć pliku PDF: {path}"));
+    }
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
 }

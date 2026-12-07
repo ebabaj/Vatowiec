@@ -1,0 +1,68 @@
+# Wizualizacja PDF faktur z KSeF (ADR-064)
+
+DOKUMENTY → Faktury z KSeF → **Wizualizacja PDF** otwiera PDF wskazanej faktury,
+utworzony niezmienionym generatorem Ministerstwa Finansów
+([CIRFMF/ksef-pdf-generator](https://github.com/CIRFMF/ksef-pdf-generator)) z kodem QR
+(KOD I) i numerem KSeF. Decyzje i uzasadnienie: [ADR-064](adr/ADR-064-wizualizacja-pdf-faktur-ksef.md).
+
+## Budowa `ksef-pdf.exe`
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\ksef-pdf\Build-KsefPdf.ps1
+dotnet build Vatowiec.slnx -c Debug
+```
+
+Skrypt:
+
+1. pobiera przenośny Node.js 26.14.0 do `%LOCALAPPDATA%\Vatowiec\Downloads` i sprawdza
+   jego SHA-256 (nic nie instaluje);
+2. pobiera generator MF z przypiętego commita i sprawdza wersję oraz licencję;
+3. instaluje zależności z plików `package-lock.json` bez skryptów instalacyjnych;
+4. łączy kod MF z nakładką `tools/ksef-pdf/cli.ts` (esbuild) i tworzy jeden plik exe
+   (`node --build-sea`);
+5. zbiera licencje dołączonych składników i sprawdza exe (`--version`).
+
+Wynik jest w `artifacts\ksef-pdf\` (katalog nieśledzony). `dotnet build` kopiuje go do
+`src\Server\Api\bin\Debug\net10.0\ksef-pdf\`. Bez zbudowanego exe API działa, a wizualizacja
+zwraca błąd 503 „Na serwerze nie zainstalowano generatora wizualizacji PDF”.
+
+## Aktualizacja generatora MF
+
+1. Sprawdź nowe wydanie w repozytorium MF (zakładki/tagi, `changelog.md`).
+2. W `Build-KsefPdf.ps1` ustaw `$MfVersion` i `$MfCommit` (pełny skrót commita wydania).
+3. Zbuduj exe, uruchom testy (niżej) i obejrzyj kilka wizualizacji.
+4. Przejrzyj `artifacts\ksef-pdf\licenses` (nowe pakiety, zmiany licencji), zaktualizuj
+   `licenses/THIRD-PARTY-NOTICES.md` i ADR-064.
+
+Aktualizacja Node.js: zmień `$NodeVersion` i `$NodeZipSha256` (wartość z oficjalnego
+`https://nodejs.org/dist/v<wersja>/SHASUMS256.txt`). Aktualizacja esbuild: zmień wersję w
+`tools/ksef-pdf/package.json` i odśwież `package-lock.json` (`npm install --package-lock-only
+--ignore-scripts`).
+
+## Ręczne użycie exe
+
+```bat
+ksef-pdf.exe --ksef-number <numer KSeF> --qr-url <link KOD I> < faktura.xml > faktura.pdf
+ksef-pdf.exe --version
+```
+
+Przekierowania wykonuj w `cmd` (z PowerShell: `cmd /c "…"`) — przekierowanie `>` w Windows
+PowerShell 5.1 zmienia bajty PDF.
+
+Exe czyta XML ze standardowego wejścia i zapisuje PDF na standardowe wyjście; nie łączy się
+z siecią i nie tworzy plików. Link KOD I liczy API (`KsefVerificationLink`).
+
+## Konfiguracja API (opcjonalna)
+
+```json
+"KsefPdf": { "ExecutablePath": "", "TimeoutSeconds": 30, "MaxConcurrency": 2 }
+```
+
+Pusta ścieżka oznacza `ksef-pdf\ksef-pdf.exe` obok programu serwera.
+
+## Testy
+
+- `KsefPdfTests` — link weryfikacyjny (przykład z dokumentacji MF), skrót, brak exe.
+- `KsefPdfTests.Renderer_BuildsPdfWithUnmodifiedMfGenerator` — prawdziwy exe na fikcyjnej
+  fakturze; wymaga zbudowanego exe i `VATOWIEC_KSEF_PDF=1`.
+- `KsefApiSqlTests` — endpoint PDF z atrapą generatora; `VATOWIEC_PRESERVED_VAT_SQL=1`.

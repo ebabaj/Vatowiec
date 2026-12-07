@@ -1,0 +1,9 @@
+{
+  "name": "vatowiec-ksef-pdf-build",
+  "private": true,
+  "description": "ADR-064: narzędzia budowy ksef-pdf.exe (kod generatora MF dołącza Build-KsefPdf.ps1).",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

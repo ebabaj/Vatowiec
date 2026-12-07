@@ -31,6 +31,27 @@ Licencja **Apache-2.0**: [libphonenumber-csharp/LICENSE.txt](libphonenumber-csha
 Biblioteka dostarcza metadane planów numeracji, parsowanie, walidację i format E.164.
 Walidacja jest lokalna; nie sprawdza aktywności numeru ani jego właściciela.
 
+# Generator wizualizacji PDF faktur KSeF (`ksef-pdf.exe`, tylko serwer)
+
+Serwer VATowca może zawierać program `ksef-pdf\ksef-pdf.exe` (ADR-064), zbudowany skryptem
+`tools/ksef-pdf/Build-KsefPdf.ps1` z niezmienionych składników. Pełne teksty licencji leżą
+obok programu w `ksef-pdf\licenses\` (zbierane przy każdej budowie).
+
+- **ksef-pdf-generator 1.1.48** — Ministerstwo Finansów / CIRF, Copyright (c) 2025 CIRF,
+  licencja **MIT**. https://github.com/CIRFMF/ksef-pdf-generator, commit
+  `d766b7b79486ed401cd40fac27402ffecd672bd7`. Kod nie został zmieniony.
+- **Node.js 26.14.0** (środowisko wbudowane w exe) — licencja **MIT** wraz z licencjami
+  składników Node.js (plik `node\LICENSE`).
+- **pdfmake 0.3.11** (MIT; wraz z dołączonymi w nim bibliotekami MIT/BSD-3-Clause według
+  `bundle-legal-comments.txt`), **xml-js 1.6.11** (MIT), **sax 1.6.0** (Blue Oak Model
+  License 1.0.0), **i18next 25.8.4** (MIT).
+- **Czcionka Roboto 3.014** (wbudowana przez pdfmake w tworzone PDF) — Copyright 2011
+  The Roboto Project Authors, licencja **SIL Open Font License 1.1**
+  (`Roboto\OFL.txt`, źródło: https://github.com/googlefonts/roboto-3-classic).
+  „Roboto” jest znakiem towarowym Google.
+- Nakładka `tools/ksef-pdf/cli.ts` jest częścią VATowca (MIT). Do budowy używany jest
+  esbuild 0.28.2 (MIT), który nie trafia do programu.
+
 # Znaki towarowe i grafiki w oknie „O programie”
 
 Grafiki wymienione w tej sekcji **nie są objęte licencją MIT** programu VATowiec.

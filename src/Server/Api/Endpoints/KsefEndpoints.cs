@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
@@ -35,6 +36,7 @@ public static class KsefEndpoints
         root.MapPost("/ksef/invoices/search", SearchInvoices);
         root.MapPost("/ksef/invoices/column-values", InvoiceColumnValues);
         root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
+        root.MapGet("/ksef/invoices/{invoiceId:int}/pdf", Pdf);
         root.MapPost("/ksef/documents/preview", PreviewDocuments);
         root.MapPost("/ksef/documents", AddDocuments);
     }
@@ -236,6 +238,29 @@ public static class KsefEndpoints
         var row = await access.Context.KsefInvoices.AsNoTracking().Where(x => x.Id == invoiceId).Select(x => new { x.KsefNumber, x.Content }).SingleOrDefaultAsync(http.RequestAborted);
         if (row?.Content is null) return Error(404, "ksef_invoice_missing", "Nie znaleziono faktury w skrzynce KSeF.");
         return Results.File(row.Content, "application/xml", row.KsefNumber + ".xml");
+    }
+
+    // ADR-064: wizualizacja PDF oryginału z KSeF niezmienionym generatorem MF, z kodem QR (KOD I) dla
+    // środowiska KSeF ustawionego w firmie. Nic nie zapisujemy — PDF powstaje przy każdym żądaniu.
+    private static async Task<IResult> Pdf(Guid companyId, int invoiceId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+        IKsefPdfRenderer renderer)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        var ct = http.RequestAborted;
+        var row = await access.Context.KsefInvoices.AsNoTracking().Where(x => x.Id == invoiceId)
+            .Select(x => new { x.KsefNumber, x.Content, x.SellerNip, x.IssueDate, x.AcquisitionAtUtc }).SingleOrDefaultAsync(ct);
+        if (row?.Content is null) return Error(404, "ksef_invoice_missing", "Nie znaleziono faktury w skrzynce KSeF.");
+        var environment = await access.Context.KsefConfigurations.AsNoTracking().Select(x => x.Environment).SingleOrDefaultAsync(ct) ?? KsefEnvironments.Production;
+        if (KsefVerificationLink.ForInvoice(environment, row.Content, row.SellerNip, row.IssueDate) is not { } link)
+            return Error(422, "ksef_pdf_link_missing", "Faktura nie ma NIP sprzedawcy albo daty wystawienia potrzebnych do kodu weryfikacyjnego.");
+        var acquired = row.AcquisitionAtUtc is { } at
+            ? TimeZoneInfo.ConvertTime(at, KsefSync.Warsaw).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : null;
+        var result = await renderer.Render(new KsefPdfRequest(row.Content, row.KsefNumber, link, acquired), ct);
+        if (result.NotInstalled)
+            return Error(503, "ksef_pdf_unavailable", "Na serwerze nie zainstalowano generatora wizualizacji PDF (ksef-pdf.exe).");
+        if (result.Pdf is null)
+            return Error(422, "ksef_pdf_failed", "Nie udało się utworzyć wizualizacji PDF faktury: " + result.Error);
+        return Results.File(result.Pdf, "application/pdf", row.KsefNumber + ".pdf");
     }
 
     private static int[] Ids(KsefDocumentsRequest? value) => value?.InvoiceIds?.Distinct().Take(500).ToArray() ?? [];

@@ -37,6 +37,9 @@ internal static class ApiPipeline
         Core.Infrastructure.Integrations.FakturaXlRegistration.AddFakturaXl(services);
         services.AddSingleton<FakturaXlFetchQueue>();
         services.AddHostedService<FakturaXlFetchWorker>();
+        // ADR-064: wizualizacja PDF faktur z KSeF (niezmieniony generator MF w osobnym procesie).
+        services.AddOptions<Core.Infrastructure.Integrations.KsefPdfOptions>().BindConfiguration(Core.Infrastructure.Integrations.KsefPdfOptions.Section);
+        services.AddSingleton<Core.Infrastructure.Integrations.IKsefPdfRenderer, Core.Infrastructure.Integrations.KsefPdfRenderer>();
         return services;
     }
 

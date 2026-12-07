@@ -11,4 +11,14 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Vatowiec.Tests" />
   </ItemGroup>
+  <!-- ADR-064: generator wizualizacji PDF MF (tools/ksef-pdf/Build-KsefPdf.ps1), jeżeli został zbudowany. -->
+  <PropertyGroup>
+    <KsefPdfDirectory>$(MSBuildThisFileDirectory)../../../artifacts/ksef-pdf/</KsefPdfDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(KsefPdfDirectory)ksef-pdf.exe')">
+    <None Include="$(KsefPdfDirectory)ksef-pdf.exe;$(KsefPdfDirectory)ksef-pdf.json"
+          Link="ksef-pdf/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(KsefPdfDirectory)licenses/**/*"
+          Link="ksef-pdf/licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -128,6 +128,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => throw new NotSupportedException();
     Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => throw new NotSupportedException();
+    Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => throw new NotSupportedException();
     Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => throw new NotSupportedException();
@@ -357,9 +358,11 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => Write<KsefDownloadItem>($"api/v1/companies/{companyId}/ksef/downloads", new { }, false);
     public Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => Post<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices/search", value);
     public Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/ksef/invoices/column-values", value);
-    public async Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId)
+    public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");
+    public Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/pdf");
+    private async Task<byte[]> GetBytes(string path)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
         return await response.Content.ReadAsByteArrayAsync();

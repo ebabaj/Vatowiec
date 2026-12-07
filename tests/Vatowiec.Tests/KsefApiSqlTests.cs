@@ -68,6 +68,7 @@ public sealed class KsefApiSqlTests
         await using var central = await PreservedSystemTransaction.Open();
         await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
         var factory = new Contexts(first);
+        var pdf = new FakePdf();
         using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development"); builder.ConfigureLogging(log => log.ClearProviders());
@@ -77,6 +78,7 @@ public sealed class KsefApiSqlTests
                 services.RemoveAll<ICompanyDatabaseContextFactory>(); services.AddSingleton<ICompanyDatabaseContextFactory>(factory);
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
                 services.AddScoped(_ => ProductionRegistryTests.Settings("Mock"));
+                services.RemoveAll<IKsefPdfRenderer>(); services.AddSingleton<IKsefPdfRenderer>(pdf);
             });
         });
         try
@@ -182,6 +184,23 @@ public sealed class KsefApiSqlTests
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             Assert.StartsWith("<?xml", Encoding.UTF8.GetString(await client.GetByteArrayAsync($"{root}/ksef/invoices/{sale.Id}/xml")));
 
+            // ADR-064: wizualizacja PDF — oryginał, numer KSeF i KOD I środowiska ustawionego w firmie (tu Test).
+            using (var visual = await client.GetAsync($"{root}/ksef/invoices/{sale.Id}/pdf"))
+            {
+                Assert.Equal(("application/pdf", $"{K1}.pdf"), (visual.Content.Headers.ContentType!.MediaType, visual.Content.Headers.ContentDisposition!.FileName));
+                Assert.Equal("%PDF-fikcyjny"u8.ToArray(), await visual.Content.ReadAsByteArrayAsync());
+            }
+            var rendered = pdf.Requests.Single();
+            Assert.Equal((K1, $"https://qr-test.ksef.mf.gov.pl/invoice/{KsefTests.CompanyNip}/05-01-2099/{KsefVerificationLink.Hash(rendered.Xml)}"),
+                (rendered.KsefNumber, rendered.VerificationUrl));
+            Assert.Equal(await db.KsefInvoices.Where(x => x.Id == sale.Id).Select(x => x.Content).SingleAsync(), rendered.Xml);
+            pdf.Next = KsefPdfResult.Missing;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync($"{root}/ksef/invoices/{sale.Id}/pdf")).StatusCode);
+            pdf.Next = KsefPdfResult.Failed("Unknown XML Version");
+            using (var failed = await client.GetAsync($"{root}/ksef/invoices/{sale.Id}/pdf"))
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, true), (failed.StatusCode, (await failed.Content.ReadAsStringAsync()).Contains("ksef_pdf_failed")));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{root}/ksef/invoices/999999/pdf")).StatusCode);
+
             var request = new KsefDocumentsRequest([sale.Id, cost.Id, manual.Id]);
             using var previewResponse = await client.PostAsJsonAsync(root + "/ksef/documents/preview", request);
             var preview = (await previewResponse.Content.ReadFromJsonAsync<KsefDocumentsPreview>(Web))!;
@@ -237,5 +256,12 @@ public sealed class KsefApiSqlTests
             Assert.Null((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
         }
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
+    }
+
+    private sealed class FakePdf : IKsefPdfRenderer
+    {
+        public List<KsefPdfRequest> Requests { get; } = [];
+        public KsefPdfResult Next { get; set; } = new("%PDF-fikcyjny"u8.ToArray());
+        public Task<KsefPdfResult> Render(KsefPdfRequest request, CancellationToken ct) { Requests.Add(request); return Task.FromResult(Next); }
     }
 }

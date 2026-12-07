@@ -183,6 +183,21 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
 
     public void HideXml() { xml = ""; ChangedAll(); }
 
+    // ADR-064: wizualizacja PDF (generator MF na serwerze) zapisana w katalogu tymczasowym i otwierana
+    // domyślnym programem PDF; pliki starsze niż doba są usuwane przy kolejnym otwarciu.
+    public Task ShowPdf(Func<string, Task> open, KsefInvoiceRow? row = null) => (row ?? current) is not { } target ? Task.CompletedTask : run(async () =>
+    {
+        var pdf = await api.KsefInvoicePdf(companyId, target.Item.Id);
+        var directory = Path.Combine(Path.GetTempPath(), "Vatowiec", "KSeF");
+        Directory.CreateDirectory(directory);
+        foreach (var old in new DirectoryInfo(directory).EnumerateFiles("*.pdf").Where(x => x.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)))
+            try { old.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        var name = string.Concat(target.Item.KsefNumber.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '_'));
+        var path = Path.Combine(directory, name + ".pdf");
+        await File.WriteAllBytesAsync(path, pdf);
+        await open(path);
+    });
+
     public void Close() => closed = true;
 
     private static string When(DateTimeOffset? value) => value?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.GetCultureInfo("pl-PL")) ?? "—";

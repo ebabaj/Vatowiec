@@ -374,6 +374,13 @@ właściciel wstępnie wybrał wariant B — jedno pole numeru zależne od kraju
 podatkowy) + znacznik „zarejestrowany do VAT UE” dla polskiego kontrahenta; kolumna `VatEuId` do usunięcia po
 migracji. Numeru VAT UE polskiego kontrahenta NIE wyliczamy z NIP bez znacznika. Budowę FA(3) sprawdzono w XSD
 (NrVatUE bez prefiksu, KodUE osobno); JPK_V7 — do sprawdzenia z XSD przed wdrożeniem. Bez migracji do akceptacji.
+**ADR-064 (przyjęty i wdrożony 2026-12-07, [docs/ksef-pdf.md](docs/ksef-pdf.md)) — wizualizacja PDF faktur z KSeF:**
+decyzja właściciela — generator MF (CIRFMF/ksef-pdf-generator) **bez zmian w kodzie MF**; nie przepisujemy go
+(np. na C#) i nie używamy cudzych binarek (fork Dzyszla). Własny `ksef-pdf.exe` buduje `tools/ksef-pdf/Build-KsefPdf.ps1`:
+przypięty commit MF, Node z przypiętym SHA-256 (`--build-sea`), nasza tylko nakładka `cli.ts` (stdin XML → stdout PDF).
+Aktualizacja MF = zmiana wersji/commita w skrypcie + testy + licencje, świadomie. Link KOD I liczy C#
+(`KsefVerificationLink`, dokumentacja MF kody-qr.md), PDF tworzy API na żądanie (`GET …/ksef/invoices/{id}/pdf`,
+`ViewDocuments`), nic nie zapisuje. Exe (~105 MB) leży w nieśledzonym `artifacts/ksef-pdf` — nie dodawaj go do repozytorium.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 
