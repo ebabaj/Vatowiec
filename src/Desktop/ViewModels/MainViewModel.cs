@@ -356,6 +356,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ownPasswordForm = false; ResetUsersSettings();
         ResetPasswordPolicy();
         ResetGusSettings();
+        ResetKsefLighthouse();
         companies = [];
         selectedCompany = null;
         ClearCompanyData();

@@ -61,6 +61,7 @@ app.MapGusConfiguration();
 app.MapRegistryConfiguration();
 app.MapCompanies();
 app.MapTaxOffices();
+app.MapKsefLighthouse(); // ADR-068
 app.MapAbout();
 app.MapCompanyOperations();
 app.MapBackupPolicy();

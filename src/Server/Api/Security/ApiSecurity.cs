@@ -21,6 +21,9 @@ public static class ApiSecurity
     // ADR-054: odpowiedź każdego uwierzytelnionego żądania podaje aktualny termin sesji.
     public const string SessionExpiresHeader = "X-Vatowiec-Session-Expires";
 
+    // ADR-068: żądania bierne (odpytywanie w tle) nie przedłużają sesji — bezczynny program musi wygasnąć po czasie.
+    public static bool IsPassive(PathString path) => path.Equals(Endpoints.KsefLighthouseEndpoints.Path, StringComparison.OrdinalIgnoreCase);
+
     public static void AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
     {
         var lifetime = SessionLifetime.From(configuration);
@@ -101,7 +104,7 @@ public static class ApiSecurity
             // Zapis najwyżej raz na minutę na sesję, bez skracania terminu.
             var expiry = session.ExpiresAtUtc;
             var extended = services.GetRequiredService<SessionLifetime>().Extend(session.CreatedAtUtc, now);
-            if (extended - expiry >= SessionLifetime.WriteStep &&
+            if (!IsPassive(context.HttpContext.Request.Path) && extended - expiry >= SessionLifetime.WriteStep &&
                 await system.UserSessions.Where(x => x.Id == sessionId && x.RevokedAtUtc == null && x.ExpiresAtUtc < extended)
                     .ExecuteUpdateAsync(update => update.SetProperty(x => x.ExpiresAtUtc, extended), ct) == 1)
                 expiry = extended;

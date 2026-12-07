@@ -423,6 +423,16 @@ dostęp (jak harmonogram kopii); odczyty profilu w usłudze Operations (kopia, o
 kolumny obecne w każdej wersji schematu — nie czytaj tam całej encji `CompanyProfile`. `Podmiot1` — razem z JPK_V7.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
+**ADR-068 (przyjęty i wdrożony 2026-12-07, [Latarnia KSeF](docs/adr/ADR-068-latarnia-ksef.md)):** pływający napis
+na pasku stanu o przerwach i awariach KSeF z publicznej Latarni MF (`CIRFMF/ksef-latarnia`). Decyzje właściciela:
+program **odpytuje API co jakiś czas** (5 min; wyjątek od „bez odświeżania w tle” z ADR-057, który dotyczy tabel),
+zapowiedź przerwy **od razu** po ogłoszeniu, zakończona awaria/przerwa **tylko pierwszego dnia, w którym program ją
+pokazał** (data lokalnie w `ksef-notices.json`; bez kalendarza dni roboczych i liczenia terminów). Latarnię pobiera
+**wyłącznie usługa Operations** (`KsefLighthouse:Environment` Production/Test, `KsefLighthouse:Minutes`) do
+`ref.KsefLighthouseMessages`/`ops.KsefLighthouseSync` w System — kopia odzwierciedla Latarnię (komunikaty wycofane
+przez MF są usuwane). `GET /api/v1/ksef-lighthouse` dla każdego zalogowanego jest **bierny**: nie przedłuża sesji
+(`ApiSecurity.IsPassive`) — każde nowe żądanie wysyłane przez program w tle też musi być dopisane do `IsPassive`,
+inaczej bezczynny program nigdy się nie wyloguje (ADR-054). Testy wyłącznie na atrapie Latarni.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

@@ -53,6 +53,7 @@ public static class OperationsProgram
             provider.GetRequiredService<INbpClient>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ExchangeRateScheduleOptions>()));
         // ADR-055: pobieranie faktur z KSeF do skrzynki firmy; klucz tokenów tylko w tej usłudze.
         builder.Services.AddKsef();
+        builder.Services.AddKsefLighthouse(); // ADR-068: Latarnia KSeF (MF)
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
         if (OperatingSystem.IsWindows())

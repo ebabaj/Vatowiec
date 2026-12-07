@@ -756,6 +756,11 @@ firmy (Ustawienia firmy → Podatki, prawo „Parametry podatkowe firmy” albo 
 imię, datę urodzenia i stanowisko ze słownika (stałe: „Właściciel”, „Dla JPK” — najwyżej jeden), kontrahent — formę
 działalności ze słownika (stała: „Osoba fizyczna”); posłużą do danych podatnika w JPK.
 
+**Komunikaty Latarni KSeF (ADR-068, 2026-12-07):** na pasku stanu programu (obok użytkownika i firmy) pływający
+napis o zapowiedzianej przerwie w KSeF (od chwili ogłoszenia przez MF), trwającej przerwie lub awarii, a o zakończonej
+awarii/przerwie — tylko w pierwszym dniu, w którym program ją pokazał. Źródło: publiczna Latarnia KSeF MF, pobierana
+wyłącznie przez usługę Operations do bazy systemowej; program odpytuje API co 5 minut, bez przedłużania sesji.
+
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 
 ### 6.7. Rozrachunki, bank, środki trwałe, raporty

@@ -128,8 +128,8 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(26, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_TaxOfficesAdr067", system.Database.GetMigrations().Last());
+        Assert.Equal(27, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_KsefLighthouseAdr068", system.Database.GetMigrations().Last());
         Assert.Equal(21, company.Database.GetMigrations().Count());
         Assert.EndsWith("_TaxProfileAdr067", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
@@ -162,6 +162,10 @@ public sealed class CompanyModelTests
         Assert.DoesNotContain("[ref].[TaxOffices]", companySql);
         Assert.Contains("TR_CompanyProfileChanges_Immutable", companySql);
         Assert.DoesNotContain("CompanyProfileChanges", systemSql);
+        // ADR-068: komunikaty Latarni KSeF — dane publiczne w System.
+        Assert.Contains("[ref].[KsefLighthouseMessages]", systemSql);
+        Assert.Contains("[ops].[KsefLighthouseSync]", systemSql);
+        Assert.DoesNotContain("KsefLighthouse", companySql);
         Assert.DoesNotContain("ExchangeRateOperations", companySql);
         Assert.DoesNotContain("ServerTls", companySql);
         Assert.DoesNotContain("[ops].", companySql);

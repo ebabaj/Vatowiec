@@ -926,13 +926,20 @@
                  AutomationProperties.AutomationId="StatusMessage" />
     </StackPanel>
     <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,6" AutomationProperties.AutomationId="SessionStatusBar">
-      <WrapPanel>
-        <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
-        <TextBlock Text=" | "/>
-        <TextBlock Text="{Binding CurrentCompany, StringFormat='Firma: {0}'}" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="CurrentCompany"/>
-        <TextBlock Text=" | "/>
-        <TextBlock Text="{Binding SessionExpiry}" AutomationProperties.AutomationId="SessionExpiry"/>
-      </WrapPanel>
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
+          <TextBlock Text=" | "/>
+          <TextBlock Text="{Binding CurrentCompany, StringFormat='Firma: {0}'}" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="CurrentCompany"/>
+          <TextBlock Text=" | "/>
+          <TextBlock Text="{Binding SessionExpiry}" AutomationProperties.AutomationId="SessionExpiry"/>
+        </WrapPanel>
+        <!-- ADR-068: Latarnia KSeF — pływający napis; najechanie zatrzymuje, dymek ma pełne teksty MF. -->
+        <Border Grid.Column="1" IsVisible="{Binding HasKsefNotice}" Background="{Binding KsefNoticeBackground}" CornerRadius="3" Padding="8,2"
+                ToolTip.Tip="{Binding KsefNoticeDetails}" AutomationProperties.AutomationId="KsefNotice">
+          <desktop:MarqueeText Text="{Binding KsefNoticeText}" Foreground="{Binding KsefNoticeForeground}" Speed="45"/>
+        </Border>
+      </Grid>
     </Border>
     <Border Grid.RowSpan="4" IsVisible="{Binding IsColumnSettingsOpen}" Background="{DynamicResource SystemControlBackgroundAltHighBrush}" BorderBrush="#2A7DB1" BorderThickness="2" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="700" MaxHeight="600" AutomationProperties.AutomationId="ColumnSettingsDialog">
       <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">

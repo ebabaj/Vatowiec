@@ -28,6 +28,7 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
                     await SyncExchangeRates(stoppingToken);
                 }
                 await SyncKsef(stoppingToken);
+                await SyncKsefLighthouse(stoppingToken);
                 await using var scope = scopes.CreateAsyncScope();
                 processed = await scope.ServiceProvider.GetRequiredService<CompanyOperationExecutor>().RunNext(stoppingToken);
             }
@@ -87,6 +88,21 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
             or System.Security.SecurityException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning("KSeF synchronization unavailable ({ErrorType}); retrying", error.GetType().Name);
+        }
+    }
+
+    // ADR-068: Latarnia KSeF co kilka minut (tani odczyt stanu w System). Awaria MF lub brak migracji nie wstrzymuje zleceń.
+    private async Task SyncKsefLighthouse(CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<Vatowiec.Core.Infrastructure.Integrations.KsefLighthouseSyncService>().RunIfDue(ct);
+        }
+        catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or InvalidOperationException
+            or Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            logger.LogWarning("KSeF lighthouse synchronization unavailable ({ErrorType}); retrying", error.GetType().Name);
         }
     }
 

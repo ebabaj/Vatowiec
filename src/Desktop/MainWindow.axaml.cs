@@ -13,9 +13,12 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel model;
     private readonly DispatcherTimer expiryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    // ADR-068: Latarnia KSeF — przeliczenie co 15 s, odczyt z API co 5 minut (żądanie nie przedłuża sesji).
+    private readonly DispatcherTimer lighthouseTimer = new() { Interval = TimeSpan.FromSeconds(15) };
 
     public MainWindow() : this(new MainViewModel(preferencesStore: new FileLoginPreferencesStore(), credentialStore: new WindowsLoginCredentialStore(),
-        trustStore: new FileServerTrustStore()))
+        trustStore: new FileServerTrustStore())
+    { KsefNoticeStore = new FileKsefNoticeStore() })
     { }
 
     public MainWindow(MainViewModel model)
@@ -53,10 +56,12 @@ public partial class MainWindow : Window
         ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
+        lighthouseTimer.Tick += (_, _) => Run(model.KsefLighthouseTick);
+        lighthouseTimer.Start();
         // Siatka bezpieczeństwa dla wyjątków spoza UiActions (np. obsługi w kontrolkach): komunikat
         // w oknie zamiast zamknięcia programu z utratą niezapisanego szkicu (ADR-046).
         Dispatcher.UIThread.UnhandledException += UnhandledUiException;
-        Closed += (_, _) => { Dispatcher.UIThread.UnhandledException -= UnhandledUiException; expiryTimer.Stop(); model.Dispose(); };
+        Closed += (_, _) => { Dispatcher.UIThread.UnhandledException -= UnhandledUiException; expiryTimer.Stop(); lighthouseTimer.Stop(); model.Dispose(); };
         Opened += (_, _) => Run(async () =>
         {
             var screen = Screens.ScreenFromWindow(this);

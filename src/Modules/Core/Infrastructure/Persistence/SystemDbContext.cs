@@ -40,6 +40,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
     // ADR-048: wspólne dane referencyjne (kursy NBP) instalacji.
     public DbSet<ReferenceCurrency> Currencies => Set<ReferenceCurrency>();
     public DbSet<TaxOffice> TaxOffices => Set<TaxOffice>();
+    public DbSet<KsefLighthouseMessage> KsefLighthouseMessages => Set<KsefLighthouseMessage>();
+    public DbSet<KsefLighthouseSync> KsefLighthouseSyncs => Set<KsefLighthouseSync>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<ExchangeRateSync> ExchangeRateSyncs => Set<ExchangeRateSync>();
     public DbSet<ExchangeRateConflict> ExchangeRateConflicts => Set<ExchangeRateConflict>();
@@ -178,6 +180,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.ApplyConfiguration(new ServerTlsChangeMapping());
         modelBuilder.ApplyConfiguration(new ReferenceCurrencyMapping());
         modelBuilder.ApplyConfiguration(new TaxOfficeMapping());
+        modelBuilder.ApplyConfiguration(new KsefLighthouseMessageMapping());
+        modelBuilder.ApplyConfiguration(new KsefLighthouseSyncMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateSyncMapping());
         modelBuilder.ApplyConfiguration(new ExchangeRateConflictMapping());

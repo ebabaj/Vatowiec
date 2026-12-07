@@ -56,6 +56,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<TaxOfficeResponse[]> TaxOffices() => Task.FromResult<TaxOfficeResponse[]>([]);
     Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) => throw new NotSupportedException();
+    // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
+    Task<KsefLighthouseResponse> KsefLighthouse() => throw new NotSupportedException();
     // ADR-050: historia nazwy kontrahenta.
     Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) => Task.FromResult<ContractorNameItem[]>([]);
     Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) => throw new NotSupportedException();
@@ -525,6 +527,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     }
     public Task<TaxOfficeResponse[]> TaxOffices() => Get<TaxOfficeResponse[]>("api/v1/tax-offices");
     public Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => Get<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings");
+    public Task<KsefLighthouseResponse> KsefLighthouse() => Get<KsefLighthouseResponse>("api/v1/ksef-lighthouse");
     public Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) =>
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings", value, true);
     public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
