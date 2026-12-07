@@ -41,6 +41,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     private DocumentEditor Edit(DocumentEditor value)
     {
         value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
+        if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
         return value;
     }
     public bool IsEditing => editor != null;
@@ -142,7 +143,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         if (row.Contractor?.Id is not { } contractor) { report("Najpierw wybierz kontrahenta rachunku."); return; }
         var accounts = await api.Details(companyId, contractor, "bank-accounts", 0, 100);
-        row.Accounts = accounts.Select(x => new Choice(x.Id, $"{x.Data.AccountNumber} · {x.Data.BankName ?? x.Data.Name ?? "rachunek"}")).ToArray();
+        row.Accounts = accounts.Select(x => new Choice(x.Id, DocumentEditor.AccountLabel(x))).ToArray();
         row.Account = row.Accounts.FirstOrDefault();
         report(row.Accounts.Length == 0 ? "Ten kontrahent nie ma rachunków w kartotece." : $"Rachunki kontrahenta: {row.Accounts.Length}.");
     });

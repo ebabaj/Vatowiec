@@ -298,7 +298,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         new(12, companyId, contractorId, "addresses", new() { AddressTypeId = 2, Name = "Oddział", Street = "ul. Próbna", BuildingNo = "7",
             PostalCode = "11-222", City = "Przykładowo", CountryCode = "PL", ValidFrom = new DateOnly(2025, 1, 1) }, "AAAAAAAAAAE=")];
     public Task<DetailResponse[]> Details(Guid companyId, int contractorId, string kind, int offset = 0, int limit = 50) =>
-        Task.FromResult(kind == "addresses" && offset == 0 ? FixtureAddresses(companyId, contractorId) : []);
+        Task.FromResult(kind == "addresses" && offset == 0 ? FixtureAddresses(companyId, contractorId)
+            : kind == "bank-accounts" && offset == 0 && BankAccountsByContractor.TryGetValue(contractorId, out var accounts) ? accounts : []);
+    // ADR-066: rachunki kontrahentów (domyślny rachunek sprzedawcy przy przelewie).
+    public Dictionary<int, DetailResponse[]> BankAccountsByContractor = [];
     public List<DetailWriteRequest> DetailWrites = [];
     public Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew)
     { DetailWrites.Add(value); return Task.FromResult(new DetailResponse(value.Id, companyId, contractorId, kind, value.Data, "AAAAAAAAAAI=")); }

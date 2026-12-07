@@ -745,6 +745,9 @@ nieaktywny, braki w dymku. Bez dodatkowych potwierdzeń użytkownika. Numer KSeF
 dokumentu bez oryginału w skrzynce jest pokazany bez kodu QR (kod QR wymaga skrótu oryginalnego pliku). PDF z tabel ma
 zawsze znak wodny: „WERSJA ROBOCZA” albo — przy numerze KSeF bez oryginału — „KOPIA — NIE ORYGINAŁ Z KSeF”.
 
+**Rachunek przy przelewie (ADR-066, 2026-12-07):** forma płatności „przelew” w dokumencie sama wstawia
+domyślny rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN — także domyślny rachunek bez waluty)
+i wymienia go przy zmianie waluty lub sprzedawcy; rachunek wybrany przez użytkownika jest ważniejszy.
 
 **Wydanie 1.0:** bez udanych testów integracyjnych w środowisku testowym i bez kontroli autoryzacji integracji KSeF nie może deklarować obsługi produkcyjnej KSeF.
 

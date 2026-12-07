@@ -113,6 +113,67 @@ public sealed class DocumentDesktopTests
         finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
     }
 
+    // ADR-066: przelew — domyślny rachunek sprzedawcy w walucie dokumentu wstawia się sam i zmienia z walutą;
+    // rachunek wybrany przez użytkownika jest ważniejszy.
+    [Fact]
+    public async Task Documents_TransferTakesSellerDefaultAccountForCurrency_UserChoiceWins()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var company = Guid.Empty;
+        DetailResponse Account(int id, string number, string? currency, bool isDefault, bool active = true) =>
+            new(id, company, 0, "bank-accounts", new() { AccountNumber = number, CurrencyCode = currency, IsDefault = isDefault, IsActive = active }, "AAAAAAAAAAE=");
+        api.BankAccountsByContractor[0] =
+        [
+            Account(20, "PL00 0000 0000 0000 0000 0000 0000", null, true),
+            Account(21, "PL11 1111 1111 1111 1111 1111 1111", "PLN", true),
+            Account(22, "DE22 2222 2222 2222 2222 22", "EUR", true),
+            Account(24, "PL44 4444 4444 4444 4444 4444 4444", "PLN", false),
+        ];
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        screen.New();
+        var editor = screen.Editor!;
+        var c = editor.Choices;
+        editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) });
+        editor.AddPayment();
+        Assert.Empty(editor.BankAccounts);
+
+        // Wybranie przelewu: waluta pusta = PLN, domyślny rachunek PLN (pierwszeństwo przed rachunkiem bez waluty).
+        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
+        await editor.BankAccountFilling;
+        Assert.Equal(21, Assert.Single(editor.BankAccounts).Account!.Id);
+        Assert.Equal(21, Assert.Single(editor.Data().BankAccounts!).ContractorBankAccountId);
+
+        // Zmiana waluty wymienia rachunek wstawiony przez program.
+        editor.Currency = c.Currencies.Single(x => x.Code == "EUR");
+        await editor.BankAccountFilling;
+        Assert.Equal(22, Assert.Single(editor.BankAccounts).Account!.Id);
+
+        // Bez domyślnego rachunku PLN — domyślny rachunek bez waluty.
+        api.BankAccountsByContractor[0] = [.. api.BankAccountsByContractor[0].Where(x => x.Id != 21)];
+        screen.New();
+        editor = screen.Editor!;
+        editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) });
+        editor.AddPayment();
+        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
+        await editor.BankAccountFilling;
+        Assert.Equal(20, Assert.Single(editor.BankAccounts).Account!.Id);
+
+        // Rachunek wybrany przez użytkownika zostaje przy zmianie waluty.
+        var own = new Choice(24, "PL44 · własny wybór");
+        editor.BankAccounts[0].Accounts = [own];
+        editor.BankAccounts[0].Account = own;
+        editor.Currency = c.Currencies.Single(x => x.Code == "EUR");
+        await editor.BankAccountFilling;
+        Assert.Equal(24, Assert.Single(editor.BankAccounts).Account!.Id);
+
+        // Otwarcie zapisanego dokumentu niczego nie dopisuje.
+        await screen.OpenId(7);
+        Assert.Empty(screen.Editor!.BankAccounts);
+        Assert.False(screen.IsDirty);
+    }
+
     [Fact]
     public async Task Documents_ReadOnlyWithoutEditPermission()
     {

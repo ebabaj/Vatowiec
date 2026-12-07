@@ -399,6 +399,11 @@ z FakturaXL), ale **nigdy kodu QR** — link KOD I zawiera SHA-256 oryginalnego 
 (fałszywy kod QR). `cli.ts`: `--qr-url` wymaga `--ksef-number`, sam numer dozwolony. Każdy PDF z tabel ma znak wodny
 (decyzja właściciela): bez numeru KSeF „WERSJA ROBOCZA”, z numerem bez oryginału „KOPIA — NIE ORYGINAŁ Z KSeF” (`DocumentPdfWatermarks`,
 wbudowana opcja `watermark` generatora MF przez `--watermark`); oryginał z KSeF bez znaku. Nie usuwaj znaku wodnego.
+**ADR-066 (przyjęty i wdrożony 2026-12-07, [rachunek dokumentu](docs/adr/ADR-066-rachunek-dokumentu-z-kartoteki.md)):**
+decyzja właściciela — przelew (forma płatności z „forma FA(3)” = 6) **sam wstawia domyślny rachunek sprzedawcy** z kartoteki
+w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta — tylko jej rachunek) i wymienia
+go przy zmianie waluty/sprzedawcy, bez pytań. Rachunek wybrany przez użytkownika jest ważniejszy (program go nie rusza);
+otwarcie dokumentu niczego nie zmienia. Logika w `DocumentEditor` (Desktop), znacznik `BankAccountRow.IsAutomatic` tylko w pamięci.
 Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 
