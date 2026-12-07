@@ -461,6 +461,13 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         ]);
     }
     public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => Task.FromResult("<Faktura>fikcyjna</Faktura>"u8.ToArray());
+    // ADR-064: wizualizacja PDF; faktura 11 kończy się błędem generatora.
+    public List<int> KsefPdfs = [];
+    public Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId)
+    {
+        KsefPdfs.Add(invoiceId);
+        return invoiceId == 11 ? throw new ApiException(422, "generator fikcyjny") : Task.FromResult("%PDF-fikcyjny"u8.ToArray());
+    }
     public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => Task.FromResult(new KsefDocumentsPreview(
         [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", null, null))], 0, 0, []));
     public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value)

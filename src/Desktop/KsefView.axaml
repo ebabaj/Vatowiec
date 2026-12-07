@@ -25,7 +25,8 @@
         <Button Content="Sprawdź (podgląd)" Click="PreviewClick" IsEnabled="{Binding CanAdd}" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefPreview"/>
         <Button Content="Dodaj do dokumentów" Click="AddClick" IsEnabled="{Binding CanAdd}" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefAdd"/>
       </StackPanel>
-      <Button Content="Wizualizacja PDF" Click="PdfClick" IsEnabled="{Binding CanShowXml}" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefPdfShow"/>
+      <Button Content="{Binding PdfLabel}" Click="PdfClick" IsEnabled="{Binding CanShowPdf}" Margin="0,0,8,0" AutomationProperties.AutomationId="KsefPdfShow"
+              ToolTip.Tip="Zaznaczone faktury (najwyżej 20 naraz), a bez zaznaczenia — wskazany wiersz" ToolTip.ShowOnDisabled="True"/>
       <Button Content="Oryginał XML" Click="XmlClick" IsEnabled="{Binding CanShowXml}" AutomationProperties.AutomationId="KsefXmlShow"/>
     </WrapPanel>
     <desktop:ConfigurableTable Grid.Row="7" Name="InvoiceTable" TableId="KsefInvoices" HeaderInset="28" MinHeight="220"

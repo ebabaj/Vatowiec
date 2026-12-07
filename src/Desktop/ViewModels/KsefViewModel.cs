@@ -49,8 +49,14 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; role = value; Changed(); _ = Show(); } }
     public ObservableCollection<KsefInvoiceRow> Rows { get; } = [];
     // Wiersz wskazany w tabeli — dla „Oryginał XML”.
-    public KsefInvoiceRow? Current { get => current; set { current = value; Changed(); Changed(nameof(CanShowXml)); } }
+    public KsefInvoiceRow? Current { get => current; set { current = value; Changed(); Changed(nameof(CanShowXml)); PdfChanged(); } }
     public bool CanShowXml => current != null;
+    // ADR-064: wizualizacja według zaznaczenia; bez zaznaczonych — wskazany wiersz.
+    public const int MaxPdf = 20;
+    public IReadOnlyList<KsefInvoiceRow> PdfTargets => Rows.Where(x => x.Selected).ToList() is { Count: > 0 } marked ? marked : current is { } c ? [c] : [];
+    public bool CanShowPdf => PdfTargets.Count is > 0 and <= MaxPdf;
+    public string PdfLabel => PdfTargets.Count is > 1 and var n ? $"Wizualizacja PDF ({n})" : "Wizualizacja PDF";
+    private void PdfChanged() { Changed(nameof(CanShowPdf)); Changed(nameof(PdfLabel)); }
     public bool HasMore => hasMore;
     public bool IsDownloading => download?.Status is "Requested" or "Running";
     public bool CanDownload => CanImport && !IsDownloading;
@@ -112,7 +118,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName != nameof(KsefInvoiceRow.Selected)) return;
-                preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); Changed(nameof(ListStatus));
+                preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); Changed(nameof(ListStatus)); PdfChanged();
             };
             Rows.Add(row);
         }
@@ -183,10 +189,20 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
 
     public void HideXml() { xml = ""; ChangedAll(); }
 
-    // ADR-064: wizualizacja PDF (generator MF na serwerze) zapisana w katalogu tymczasowym tego uruchomienia
-    // programu (DocumentTempFiles — sprzątanie razem z danymi firmy) i otwierana domyślnym programem PDF.
-    public Task ShowPdf(Func<string, Task> open, KsefInvoiceRow? row = null) => (row ?? current) is not { } target ? Task.CompletedTask : run(async () =>
-        await open(await DocumentTempFiles.Write(target.Item.KsefNumber, await api.KsefInvoicePdf(companyId, target.Item.Id))));
+    // ADR-064: wizualizacja PDF (generator MF na serwerze) zaznaczonych faktur — każda w osobnym pliku w katalogu
+    // tymczasowym tego uruchomienia programu (DocumentTempFiles — sprzątanie razem z danymi firmy), otwieranym
+    // domyślnym programem PDF. Błąd jednej faktury nie zatrzymuje pozostałych.
+    public Task ShowPdf(Func<string, Task> open) => PdfTargets is not { Count: > 0 and <= MaxPdf } targets ? Task.CompletedTask : run(async () =>
+    {
+        var problems = new List<string>();
+        foreach (var target in targets)
+        {
+            try { await open(await DocumentTempFiles.Write(target.Item.KsefNumber, await api.KsefInvoicePdf(companyId, target.Item.Id))); }
+            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { problems.Add($"{target.Name}: {ex.Message}"); }
+        }
+        if (problems.Count > 0) report("Nie utworzono wizualizacji: " + string.Join("; ", problems));
+        else if (targets.Count > 1) report($"Otwarto wizualizacje PDF: {targets.Count}.");
+    });
 
     public void Close() => closed = true;
 

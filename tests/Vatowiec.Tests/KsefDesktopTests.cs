@@ -130,6 +130,43 @@ public sealed class KsefScreenTests
     }
 
     [Fact]
+    public async Task Ksef_PdfFollowsSelectionThenCurrentRowAndReportsFailures()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenKsef();
+        var screen = model.Ksef!;
+        var opened = new List<string>();
+        Task Open(string path) { opened.Add(path); return Task.CompletedTask; }
+        try
+        {
+            Assert.False(screen.CanShowPdf); // nic nie wskazano ani nie zaznaczono
+
+            screen.Current = screen.Rows[1];
+            Assert.Equal((true, "Wizualizacja PDF"), (screen.CanShowPdf, screen.PdfLabel));
+            await screen.ShowPdf(Open);
+            Assert.Equal([12], api.KsefPdfs);
+            Assert.EndsWith("5555555555-20990106-0123456789AB-02.pdf", Assert.Single(opened));
+            Assert.Equal("%PDF-fikcyjny"u8.ToArray(), await File.ReadAllBytesAsync(opened[0]));
+
+            // Zaznaczone mają pierwszeństwo przed wskazanym wierszem; błąd jednej nie zatrzymuje drugiej.
+            api.KsefPdfs.Clear(); opened.Clear();
+            screen.Rows[0].Selected = true; screen.Rows[1].Selected = true;
+            Assert.Equal("Wizualizacja PDF (2)", screen.PdfLabel);
+            await screen.ShowPdf(Open);
+            Assert.Equal([11, 12], api.KsefPdfs);
+            Assert.Single(opened);
+            Assert.Contains("Nie utworzono wizualizacji: FZ 8/2099: generator fikcyjny", model.Message);
+
+            // Bez zaznaczenia wraca wskazany wiersz.
+            screen.Rows[0].Selected = false; screen.Rows[1].Selected = false;
+            screen.Current = screen.Rows[0];
+            Assert.Equal(screen.Rows[0], Assert.Single(screen.PdfTargets));
+        }
+        finally { Vatowiec.Desktop.Services.DocumentTempFiles.Clear(); }
+    }
+
+    [Fact]
     public async Task Ksef_DownloadNowRequestsOnceAndWithoutEditRightsIsReadOnly()
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };

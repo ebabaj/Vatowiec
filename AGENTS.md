@@ -39,6 +39,10 @@ w bieżącym zadaniu: samo sprzątanie Personal nie uzasadnia resetowania Networ
 W razie potrzeby samodzielnie zatrzymuj i uruchamiaj ponownie developerskie API
 VATowca, także gdy blokuje standardowy build. Nie pytaj ponownie o zgodę na jego
 zatrzymanie. Po zakończeniu przywróć prawidłowo działające API i zweryfikuj HTTPS.
+Tak samo zamykaj developerskiego klienta (`Vatowiec.Desktop` uruchomiony z `bin\Debug`
+tego repozytorium), gdy blokuje build lub testy, bez pytania (decyzja właściciela
+2026-12-07: „jeśli zapomniałem go zamknąć”); w raporcie napisz, że go zamknąłeś.
+Nie zamykaj klientów z innych katalogów (np. zainstalowanego wydania).
 Po testach automatycznie sprzątaj zbędne instancje, bazy i artefakty utworzone
 przez dany przebieg, po potwierdzeniu ich własności i dokładnych ścieżek/nazw.
 Zachowaj raporty wyników i dowody potrzebne do oceny prowadzonych prac.
