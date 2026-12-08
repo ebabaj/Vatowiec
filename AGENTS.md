@@ -433,6 +433,118 @@ pokazał** (data lokalnie w `ksef-notices.json`; bez kalendarza dni roboczych i 
 przez MF są usuwane). `GET /api/v1/ksef-lighthouse` dla każdego zalogowanego jest **bierny**: nie przedłuża sesji
 (`ApiSecurity.IsPassive`) — każde nowe żądanie wysyłane przez program w tle też musi być dopisane do `IsPassive`,
 inaczej bezczynny program nigdy się nie wyloguje (ADR-054). Testy wyłącznie na atrapie Latarni.
+**Ewidencja VAT z dokumentów (omówienie z właścicielem 2026-12-08, [ADR-069](docs/adr/ADR-069-ewidencja-vat-z-dokumentow.md) — PROPOZYCJA; krok 2 z ADR-067 §5):**
+wzorem ewidencji jest część ewidencyjna JPK_V7M/V7K (`SprzedazWiersz`/`ZakupWiersz`). Wiersz ewidencji to wiersz
+istniejących `doc.VatRegister*` (te same tabele co import ADR-051): **zwykle jeden wiersz na dokument, rejestr
+i okres**, z własnymi kwotami pól K zebranymi z całej stopki VAT (bez FK do wiersza stopki); kilka wierszy jednego
+dokumentu w wyjątkach (kilka dat sprzedaży — niżej, odwrotne obciążenie w obu rejestrach, korekty w późniejszych okresach). Decyzja właściciela: wiersz ma
+**tylko miesiąc (okres VAT)**, bez osobnej daty. Miesiąc nie musi wynikać z dat dokumentu — dokument zakupu można
+w ewidencji pominąć albo umieścić w późniejszym miesiącu (np. koszt ze stycznia w czerwcu przy rozliczeniu
+kwartalnym); program miesiąc najwyżej podpowiada. Menu: **DOKUMENTY → „Rejestry VAT”**, jedna pozycja z wyborem
+rejestru ze słownika (decyzja właściciela 2026-12-08, zamiast dwóch pozycji sprzedaż/zakup). Prawa: odczyt
+`ViewDocuments`, wpis/zmiana/wycofanie `EditDocuments` — bez nowego prawa. Lp. ewidencji (ADR-069 §8): kolejność
+jednoznaczna (sprzedaż — data sprzedaży, zakup — data wpływu, bez nich data wystawienia, na końcu `Id` wiersza),
+przy wytworzeniu pliku JPK Lp. zapisywana w `VatRegisterEntries.LineNumber` — pozycja z ekranu = pozycja w pliku.
+Ponowny import JPK: dokument z wierszem wpisanym (albo poprawionym) ręcznie w importowanym okresie to konflikt —
+podgląd importu go pokazuje, użytkownik wybiera „zostaw wiersz z Vatowca” albo „zastąp wierszem z pliku”.
+Sprzedaż (właściciel 2026-12-08): jedna faktura może mieć wiele dat sprzedaży/obowiązku podatkowego (np. faktura
+zbiorcza z 10 grudnia za 3 usługi z listopada i 13 z grudnia) i **musi dać się ująć w częściach w kilku miesiącach**;
+data wystawienia nie wyznacza miesiąca. Wiersz ewidencji to więc część dokumentu przypisana do miesiąca — kwoty
+wiersza nie muszą równać się całej stopce. Pozycje mają datę `LineSaleDate` (P_6A); stopka VAT dat nie ma.
+Decyzja właściciela: podział program wylicza **z pozycji pogrupowanych według daty sprzedaży** (`LineSaleDate`,
+bez niej — data sprzedaży z nagłówka), a nie z ręcznego wpisywania kwot części — **osobny wiersz dla każdej daty**,
+także kilka wierszy w jednym miesiącu (2026-12-08: „pokrójmy fakturę nawet na 30 części, każda data osobno”); data
+części w `VatRegisterEntries.SaleDate` → `DataSprzedazy` w JPK. Stopka VAT dokumentu zostaje jedna,
+jak na fakturze FA(3); „stopki miesięcy” to kwoty wierszy ewidencji. Łączenie części jednego dokumentu w pliku
+JPK (jeden wiersz na dokument i miesiąc albo wiersz na każdą datę) — **ustawienie firmy** (`JpkMergeEntryParts`,
+Ustawienia firmy → Podatki; decyzja właściciela 2026-12-08, bo przepisy tego nie rozstrzygają); ewidencja zawsze ma
+wiersz na każdą datę. Wzorzec: faktura sprzedaży z danych właściciela (55 pozycji bez `P_6A`, daty tylko w opisie) —
+właściciel oczekuje 7 wierszy w listopadzie i 1 w grudniu (ADR-069 §7.2). Decyzja: datę pozycji bez `P_6A` nadaje
+użytkownik w oknie „Do ewidencji” (kolumna „Data do ewidencji”, także dla wielu pozycji naraz); **dokument się nie
+zmienia** (import daje datę z nagłówka — tak jak wystawiono), przypisanie pozycji do wiersza w `doc.VatRegisterEntryLines`.
+Program nie czyta dat z opisu pozycji — opis analizuje człowiek albo w przyszłości AI (podpowiedź do zatwierdzenia).
+Mapa „kategoria VAT + stawka → pola K” (decyzja właściciela 2026-12-08, ADR-069 §7.5): **w tym samym słowniku
+`ref.VatFaMappings`**, wiersze z wersją wzoru `JPK_V7(3)`, nowe kolumny `NetSubsetField` (pole „w tym”, np. `K_12`)
+i pola strony nabywcy `BuyerNetField`/`BuyerVatField` (VAT należny rozliczany przez nas — dokument zakupu tworzy też
+wiersz sprzedaży; RC: sprzedawca `K_10`, nabywca `K_31`/`K_32` wg MF Q&A pyt. 20); zakładka „Mapa pól FA i JPK”.
+Mapy w kodzie importu JPK (`JpkVatMapping`) nie rozbudowuj zamiast słownika. Nowe kategorie VAT (decyzja
+właściciela 2026-12-08, podział poprawiony po przeglądzie Codexa wg XSD): `IM_SERV` — import usług pozostały, także
+art. 28b spoza UE (`K_27`/`K_28`); nowa `IM_SERV_EU` — import usług od podatnika VAT z UE, art. 28b (`K_29`/`K_30`);
+`IM_33A` — import towarów rozliczany w deklaracji, art. 33a (`K_25`/`K_26`). Mapa `JPK_V7(3)` tylko dla okresów od
+lutego 2026.
+Marża, OSS, ryczałt taksówkowy (polecenie właściciela 2026-12-08: „obsłuż je jak należy”, opracowane według źródeł
+MF, ADR-069 §7.7–§7.9): marża — `SprzedazVAT_Marza` = brutto i oznaczenie `MR_T`/`MR_UZ` z mapy (`AnnotationField`
+w wierszu JPK), podstawa i VAT od marży w polach stawki liczone z „Wartości nabycia” podanej w oknie „Do ewidencji”
+(marża ujemna: podstawa ujemna, VAT 0,00; puste pole = suma marż na dowodzie WEW wpisana ręcznie); zakupy do marży —
+rejestr ze znacznikiem `MarginPurchases`: brutto w `ZakupVAT_Marza`, bez `K_40`–`K_43`, trafia do JPK. OSS/IOSS
+i ryczałt taksówkowy (VAT-12) **nie trafiają do JPK_V7** — znacznik `OutsideJpk` w wierszu mapy, **działa tylko na
+dokumentach sprzedaży** (zakup przejazdu z 4% VAT odlicza się normalnie); dokument sprzedaży tylko z takimi kwotami
+nie jest „poza ewidencją”. Ewidencji OSS i VAT-12 Vatowiec nie prowadzi. Wartość nabycia marży i opis kalkulacji są
+zapisywane w wierszu (art. 119 ust. 3a, 120 ust. 15).
+Oznaczenia JPK (decyzja właściciela 2026-12-08, ADR-069 §7.10): program wylicza je z dokumentu przy „Do ewidencji”
+i **zapisuje w wierszu** (`doc.VatRegisterMarkers`, jak kwoty) — GTU i procedury z pozycji (GTU nie przy RO/WEW ani
+przy wierszu sprzedaży ze strony nabywcy), TP/FP/MK/TT_D z opisów dokumentu, RO/WEW/VAT_RR z rodzaju dokumentu
+(`JpkProofCode`), MR_T/MR_UZ/IMP z mapy; ekran pokazuje różnicę z dokumentem i „Pobierz z dokumentu”. Wyjątek:
+`NrKSeF`/`OFF`/`BFK`/`DI` liczone przy pierwszym pliku (numer KSeF → zapisany ręcznie OFF/BFK/DI → `JpkNoKsefMarker`
+rodzaju dokumentu) i **zapisane w wierszu**; w korektach JPK zapisane `DI` zmienia się na numer KSeF, a `BFK`/`OFF`
+zostają (KIS 0111-KDIB3-3.4012.181.2026.1.MAZ: odliczenie z PDF sprzed KSeF zachowuje BFK). Oznaczenie KSeF mają też
+wiersze ulgi na złe długi i korekt. FP — miesiąc wystawienia, kwoty poza sumami i deklaracją, ale w liczbie wierszy.
+GTU przy podziale faktury (decyzja właściciela 2026-12-08): GTU jest przy pozycjach, więc wiersz części dostaje GTU
+**tylko ze swoich pozycji**; TP i inne oznaczenia całego dokumentu — w **każdym** wierszu tej faktury.
+Ulga na złe długi (decyzja właściciela 2026-12-08, ADR-069 §7.11): wierzyciel — prawo (art. 89a), dłużnik — obowiązek
+(art. 89b). Korekta to **kolejny wiersz ewidencji tej samej faktury**, bez dokumentu wewnętrznego (MF: bez WEW, GTU
+i oznaczeń): sprzedaż — pola stawek na minus z `KorektaPodstawyOpodt` i terminem płatności, po zapłacie na plus z datą
+zapłaty; zakup — `K_46` na minus, po zapłacie `K_47`. Lista podpowiedzi z terminów płatności dokumentu (90. dzień
+w miesiącu); program nie wie o zapłacie — użytkownik zaznacza niezapłacone. Przyszły moduł rozrachunków może zasilać
+listę, ale **lista musi działać bez niego** — nie każda firma będzie prowadzić rozrachunki w Vatowcu. Spóźniona ulga
+wierzyciela — **tylko korekta JPK za miesiąc 90. dnia** (KIS 0112-KDIL1-1.4012.147.2025.2.AR), nie wpis bieżący;
+zwiększenia po zapłacie ograniczone pozostałą kwotą zmniejszenia; `K_46` tylko dla faktur krajowych.
+Przegląd Codexa (2026-12-08, `docs/adr/ADR-069-raport-analizy.md`) — poprawki w ADR-069 §13: faktury korygujące
+(§7.12, „stan przed” ze znakiem przeciwnym, okresy z art. 29a ust. 13/17 i 86 ust. 19a); nabycia z VAT należnym —
+dwa wiersze z własnymi miesiącami (§7.3a); **bez FK z ewidencji do `doc.DocumentLines`** (zapis dokumentu kasuje
+i tworzy pozycje od nowa — wiązanie po numerze pozycji z kopią); `VatRegisterAmounts.Field` → `varchar(32)`
+(`SprzedazVAT_Marza` ma 17 znaków); wiersz zapisuje sposób wyliczenia (rodzaj zdarzenia, procent, proporcja, kurs,
+wyłączenie z JPK); import JPK nie może usuwać wierszy zostawionych przez użytkownika (odłączenie od importu);
+`SaleDate` zawsze zapisana; data KSeF wg czasu polskiego; Lp. wersji pliku zapisywana przy pakiecie JPK (generator).
+Raport uzupełniający Codexa (2026-12-08, `docs/adr/ADR-069-raport-analizy-uzupelnienie-1.md`, ADR-069 §13.2):
+VAT w złotych części liczony **jej kursem**, nie przez rozdzielenie `VatAmountPLN` stopki według netto w walucie
+(kurs zapisany przy przypisanej pozycji); korekta zwiększająca z przyczyną pierwotną — okres VAT korygowanej sprzedaży
+(podpowiedź z `TypKorekty` FA(3) i wierszy faktury pierwotnej), nie miesiąc jej wystawienia; korekty WNT i importu
+usług — oba skutki w okresie przyczyny (art. 30a ust. 1a, 86 ust. 19c); import towarów (też art. 33a) tylko z dokumentu
+celnego; potwierdzenie korekty poza KSeF otrzymuje sprzedawca (art. 29a ust. 13a, wyłączenia ust. 15); oznaczenie
+KSeF **utrwala złożenie ewidencji**, nie plik roboczy, a `BFK` mimo numeru KSeF tylko dla faktury wystawionej poza
+KSeF (nie dla wizualizacji PDF); kompletność według grup stopki (`doc.VatRegisterEntryBases`), import = „nie
+ustalono”, decyzja „rozpatrzono w całości”; wiersze z importu klasyfikowane (`BadDebt`…, niejednoznaczne `Imported`),
+nie wszystkie `Regular`; konflikt importu rozstrzygany dla grupy (dokument, okres, strona, rodzaj zdarzenia), wiersz
+wskazywany przez `RelatedEntryId` nie jest zastępowany (decyzja właściciela 2026-12-08: zostaje wersja z Vatowca,
+wiersz z pliku pominięty z wyjaśnieniem; bez automatycznego przepinania zwiększeń — żeby przyjąć plik, użytkownik
+najpierw wycofuje zwiększenie i ponawia import); pozycja dopasowywana tylko jednoznacznym kluczem
+(`LineUid`/`LineNumber`/`Ordinal`), inaczej „nie dopasowano”; daty wystawienia i wpływu zapisane w wierszu (klucz Lp.).
+Następny ADR po ADR-069 (decyzja właściciela 2026-12-08): **korekty odliczenia** — korekta roczna proporcji (art. 91,
+także zwykłych zakupów) i zmiana przeznaczenia (art. 90a, 90b — auto do 15 000 zł 12 mies., 91 ust. 7–7d); część
+scenariuszy wymaga ewidencji środków trwałych, nie wszystkie. Do tego czasu `K_44`/`K_45` wpisywane ręcznie na
+dowodzie WEW.
+Dokument bez pozycji (właściciel 2026-12-08) trafia w całości do jednego miesiąca — z daty sprzedaży w nagłówku
+(bez niej — z daty wystawienia, bo FA(3) podaje `P_6` tylko, gdy różni się od `P_1`). Przy ewidencji prowadzonej
+w sposób uproszczony użytkownik może ręcznie podzielić kwoty dokumentu na kilka miesięcy — bez limitu liczby
+miesięcy (model: wiersz na dokument, rejestr i okres); program pokazuje kwotę jeszcze nieujętą.
+Rejestry VAT (właściciel 2026-12-08): wiersz ewidencji ma pole słownikowe **„Rejestr VAT”** — otwarty słownik
+edytowalny przez użytkownika, liczba rejestrów dowolna (praktyka księgowych). Szczegóły słownika w ADR-069.
+Rejestry startowe (decyzja właściciela): Sprzedaż, Zakup (100%), Samochód (50%), Bez prawa do odliczenia (0%).
+Netto przy odliczeniu częściowym (50%, proporcja) — ustawienie rejestru `ReduceNetAmount` (decyzja właściciela 2026-12-08:
+księgowe robią różnie): domyślnie netto pomniejszone jak VAT (jak FakturaXL), albo pełne netto z faktury.
+Rodzaj dokumentu ma domyślny rejestr VAT (podpowiedź przy „Do ewidencji”, do zmiany). Konfiguracja rejestru ustala
+zachowanie programu — np. rejestr „paliwo i samochody” liczy odliczenie 50%, rejestr bez prawa do odliczenia 0%;
+wiersz zapisuje wyliczone kwoty (zmiana konfiguracji nie zmienia zapisanych wierszy). Kategorie księgowe będą później
+powiązane z rejestrami VAT. KUP/NKUP to podatek dochodowy, nie VAT — decydują o nich kategorie księgowe, nie rejestr.
+Rejestr z odliczeniem 0% (decyzja właściciela, wariant A): wiersz jest zapisany i widoczny w ewidencji (dokument nie jest
+„poza ewidencją”), ale nie trafia do JPK (potwierdzone w źródłach, ADR-069 §11 pkt 5).
+Współczynnik z art. 90 (polecenie właściciela 2026-12-08, ADR-069 §6): osobna tabela firmy `core.VatDeductionProportions`
+(rok, współczynnik wstępny i ostateczny), wpisywana **ręcznie** w Ustawieniach firmy → Podatki; rejestr zakupu ze
+znacznikiem `ApplyProportion` liczy odliczenie według współczynnika **roku powstania prawa do odliczenia** (art. 86
+ust. 14), nie roku miesiąca ewidencji. Wyliczanie z danych historycznych — później (zasady sprawdzone, ADR-069 §11).
+Źródła ewidencji sprawdzone 2026-12-08 (ADR-069 §11: ustawa o VAT t.j. Dz.U. 2026 poz. 1263, rozporządzenie
+Dz.U. 2019 poz. 1988 bez t.j., XSD JPK_V7M(3)/V7K(3), broszura MF 01.2026); nie powtarzaj tego bez potrzeby.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
