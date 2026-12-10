@@ -69,6 +69,9 @@ PAY-002 — P1).
    korekty z `DocumentRelations`).
 3. Kolumna „razem po korektach” przyda się od razu, jeszcze przed modułem zapłat.
 
+Rozwinięcie modelu (rozrachunek — zapłata — rozliczenie) i lista pułapek do
+uniknięcia: [ADR-071](ADR-071-inspiracje-z-symfonia-connector.md).
+
 ### 3.2. Skutek księgowy dokumentu i osobna data do KPiR
 
 **W wFirma:** wydatek ma pole *skutek księgowy* z wartościami: KPiR i VAT, tylko
