@@ -130,7 +130,14 @@ public sealed partial class MainViewModel
     public ContractorDictionaryItemResponse? SelectedContactPosition
     {
         get => ContactPositionChoices.FirstOrDefault(x => x.Id == (detailEditor?.PositionId ?? 0));
-        set { if (detailEditor is not null && value is not null) detailEditor.PositionId = value.Id == 0 ? null : value.Id; ChangedAll(); }
+        // Lista wyboru jest tworzona przy każdym odczycie: po ChangedAll ComboBox dostaje nową tablicę i zapisuje
+        // zaznaczenie ponownie. Bez sprawdzenia zmiany setter wołał znów ChangedAll — nieskończona pętla przy starcie.
+        set
+        {
+            if (detailEditor is null || value is null || value.Id == (detailEditor.PositionId ?? 0)) return;
+            detailEditor.PositionId = value.Id == 0 ? null : value.Id;
+            ChangedAll();
+        }
     }
     public string NewContactPositionName { get; set; } = "";
     // ADR-067: słownik form działalności (karta kontrahenta).
@@ -139,7 +146,13 @@ public sealed partial class MainViewModel
     public ContractorDictionaryItemResponse? SelectedLegalForm
     {
         get => LegalFormChoices.FirstOrDefault(x => x.Id == (editor?.LegalFormId ?? 0));
-        set { if (editor is not null && value is not null) editor.LegalFormId = value.Id == 0 ? null : value.Id; ChangedAll(); }
+        // Jak przy stanowisku kontaktu: bez zmiany wartości nic nie odświeżamy (inaczej pętla ChangedAll ↔ ComboBox).
+        set
+        {
+            if (editor is null || value is null || value.Id == (editor.LegalFormId ?? 0)) return;
+            editor.LegalFormId = value.Id == 0 ? null : value.Id;
+            ChangedAll();
+        }
     }
     public string NewLegalFormName { get; set; } = "";
     private Guid legalFormOperation = Guid.NewGuid();
