@@ -614,6 +614,19 @@ plik buduje wyłącznie `JpkV7Writer` (Core.Application) z walidacją XSD — no
 API `JpkVatFileService` (`…/jpk-vat/preview`, `…/jpk-vat`), Lp. pliku w `tax.DeclarationEntries` (bez FK do wierszy
 ewidencji — plik jest zamrożony), odsyłacz korekty `CorrectsDeclarationId`. Ekran RAPORTY → „Plik JPK_VAT”. Porównanie
 z plikiem właściciela za 10.2026: deklaracja i 3084 wiersze identyczne, inna tylko kolejność Lp. (ADR-069 §8).
+Plik JPK_V7 ma przestrzeń nazw wzoru jako domyślną (bez prefiksu `tns:`, jak plik FakturaXL przyjęty przez MF), typy MF
+z prefiksem `etd:` — polecenie właściciela 2026-12-11. Usunięcie niewysłanej deklaracji (i zastąpienie w oknie
+„Plik JPK_VAT”) kasuje jej XML i HTML z dysku — tylko w `Raporty\JPK` i tylko plik o skrócie deklaracji (ADR-072).
+**ADR-076 (PROPOZYCJA 2026-12-11, polecenie właściciela „automatyczna wysyłka plików przez bramkę MF”) —
+[wysyłka JPK_V7](docs/adr/ADR-076-wysylka-jpk-przez-bramke-mf.md):** podpisuje się tylko plik metadanych `InitUpload`
+(jak w FakturaXL) — najpierw poza programem (profil zaufany na gov.pl albo podpis kwalifikowany w programie dostawcy,
+program sprawdza podpisany plik), podpis kartą wprost w Vatowcu później; dane autoryzujące tylko dla osoby fizycznej.
+Bibliotek XAdES nie bierzemy (GPL/nieutrzymywane/komercyjne); API podpisu zaufanego jest tylko dla podmiotów publicznych.
+Paczkę szyfruje i wysyła wyłącznie usługa Operations; API nie łączy się z MF. Decyzje właściciela: **nowe prawo firmy
+„Wysyłka deklaracji” (`SubmitDeclarations` = 16384)**, nienadawane automatycznie; **kwota przychodu zapamiętana dla firmy
+i roku zeznania, bez szyfrowania** (wynika z ksiąg firmy), widoczna tylko z prawem wysyłki albo parametrów podatkowych;
+**środowisko bramki TEST/PRODUKCJA w Ustawieniach instalacji → Integracje zewnętrzne** (ADR-029), wysyłka na TEST nie
+zmienia statusu deklaracji. Bez podwójnej wysyłki: po zerwaniu przy `FinishUpload` najpierw `Status` po numerze.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

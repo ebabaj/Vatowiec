@@ -57,10 +57,17 @@ schemat `InitUpload`, certyfikaty klucza publicznego MF (produkcja i test) i sch
 - Dane: NIP, pierwsze imię, nazwisko, data urodzenia — z kontaktu „Właściciel” (te same co w `Podmiot1`, ADR-067);
   **kwota przychodu z zeznania rocznego za rok o dwa lata wcześniejszy niż rok wysyłki** (wysyłka w 2026 r. → przychód
   za 2024 r.), z groszami, bez zaokrąglenia; przy wspólnym rozliczeniu tylko własny przychód. Program podpowiada rok
-  w oknie wysyłki; kwotę wpisuje użytkownik. Zasadę roku sprawdzimy w źródle MF przed wdrożeniem.
-- Kwota jest daną uwierzytelniającą (jak hasło): **nie trafia do logów ani audytu**, nie jest zapisywana jawnie.
-  Program wysyła ją do API; API szyfruje ją kluczem publicznym usługi Operations (`ops.ServiceKeys`, jak token KSeF
-  w ADR-055); Operations buduje `AuthData` i usuwa zaszyfrowaną kwotę zaraz po zbudowaniu paczki.
+  w oknie wysyłki. Zasadę roku sprawdzimy w źródle MF przed wdrożeniem.
+- **Kwotę program zapamiętuje dla firmy i roku zeznania, bez szyfrowania** (decyzja właściciela 2026-12-11:
+  „Zapamiętuj… przecież to będzie łatwe do sprawdzenia w programie za 2 lata, albo jak zaimportujemy stare dane”) —
+  kwota wynika z ksiąg firmy, więc kto widzi bazę firmy, i tak ją pozna. Wpis raz w roku: w oknie wysyłki (prawo
+  `SubmitDeclarations`) albo w Ustawieniach firmy → Podatki (`ManageCompanyTaxSettings`, administrator instalacji);
+  przy kolejnych wysyłkach program podstawia ją sam. Pokazujemy ją tylko z jednym z tych praw (nie z samym odczytem
+  dokumentów); zmiana w historii parametrów firmy jak inne parametry podatkowe; nie trafia do logów aplikacji.
+  Gdy Vatowiec będzie miał dane PIT firmy (własne albo zaimportowane), może kwotę **podpowiedzieć** — do potwierdzenia,
+  bo musi być równa kwocie z złożonego zeznania.
+- Operations czyta kwotę z bazy firmy przy budowie `AuthData` (dokument `SIG-2008` istnieje tylko zaszyfrowany kluczem
+  paczki); nie potrzeba przekazywania jej przez klucz publiczny usługi.
 - Błąd danych (kod bramki 419 i pokrewne) → komunikat po polsku, co sprawdzić (kolejność imienia i nazwiska, data,
   kwota z groszami).
 
@@ -103,7 +110,7 @@ zapisywanie i wskazywanie pliku:
 
 | Krok | Kto | Dlaczego |
 |---|---|---|
-| Przygotowanie paczki (ZIP, AES, RSA, `InitUpload`, `AuthData`) | Usługa **Operations** | Jak ADR-074: tylko Operations łączy się z MF i zna środowisko bramki (`JpkGateway:Environment`); zaszyfrowane części trzyma do wysłania |
+| Przygotowanie paczki (ZIP, AES, RSA, `InitUpload`, `AuthData`) | Usługa **Operations** | Jak ADR-074: tylko Operations łączy się z MF; środowisko bramki z Ustawień instalacji (§6a); zaszyfrowane części trzyma do wysłania |
 | Podpis kwalifikowany / podpis zaufany | **Program** użytkownika | Karta i profil zaufany są u użytkownika |
 | Zlecenie, prawa, zapis podpisanego `InitUpload`, historia | **API** | API nie łączy się z MF (jak w ADR-055/074) |
 | `InitUploadSigned`, `Put Blob`, `FinishUpload` | Usługa **Operations** | Ponowienia i wznowienie po zamknięciu programu; jedno miejsce integracji z MF |
@@ -121,13 +128,30 @@ wznowienia po zamknięciu programu i obeszłaby zasadę, że sieć zewnętrzną 
 - Baza firmy, nowa tabela `tax.DeclarationSubmissions` (jedna wysyłka = jedna próba): deklaracja, sposób (`AuthData`,
   `TrustedProfile`, `Qualified`), środowisko (`Production`/`Test`), stan (przygotowanie → do podpisu → gotowa →
   wysyłanie → wysłana / błąd), niepodpisany i podpisany `InitUpload`, numer referencyjny, kod i opis błędu bramki,
-  dane certyfikatu podpisującego, zaszyfrowana kwota (czyszczona po zbudowaniu paczki), daty, aktor, `RowVersion`.
+  dane certyfikatu podpisującego, daty, aktor, `RowVersion`.
+- Baza firmy, nowa tabela `tax.AuthorizationIncomes`: rok zeznania, kwota przychodu (`decimal(18,2)`), `RowVersion`;
+  zmiany w historii parametrów podatkowych firmy (§4.1).
 - Zaszyfrowane części paczki — w katalogu roboczym usługi Operations (`Operations:SubmissionRoot`), usuwane po
   `FinishUpload` albo po wygaśnięciu; to dane przejściowe, nie pliki firmy (ADR-073 nie dotyczy). Kopia firmy ich nie
   obejmuje.
 - `tax.Declarations` bez nowych kolumn: wysyłka ustawia status „Wysłany”, numer referencyjny i datę wysłania jak dziś
   ręcznie; środowisko testowe zapisujemy, żeby status był pytany tam, gdzie wysłano.
 - Zlecenie dla Operations przez `ops.CompanyOperations` (nowy rodzaj, jak `FileStore`).
+
+## 6a. Środowisko bramki (TEST / PRODUKCJA)
+
+Decyzja właściciela 2026-12-11 (zrzut ekranu Ustawień instalacji): środowisko bramki JPK ustawia się **w Ustawieniach
+instalacji → Integracje zewnętrzne**, jako kolejna usługa obok GUS, MF, VIES — „Bramka JPK MF”, wiersz
+`security.RegistryConfigurations` (ADR-029): środowisko TEST/PRODUKCJA, dozwolone wyłącznie oficjalne adresy
+`https://test-e-dokumenty.mf.gov.pl/` i `https://e-dokumenty.mf.gov.pl/`, PRODUKCJA tylko po „Świadomie zatwierdzam
+PRODUKCJĘ” przez administratora instalacji, zapis z CSRF, wersją i audytem. Nowy wiersz — TEST (jak pozostałe usługi).
+
+- Usługa Operations czyta to ustawienie z bazy System przy każdym przygotowaniu paczki (świeży odczyt, bez restartu);
+  ustawienie `JpkGateway:Environment` z konfiguracji Operations (ADR-074) przestaje sterować wysyłką.
+- Wysyłka zapamiętuje środowisko; status i UPO są pytane tam, gdzie wysłano. Numer referencyjny wpisany ręcznie
+  (wysyłka poza Vatowcem, ADR-074) — według ustawienia instalacji, jak dziś według konfiguracji.
+- Wysyłka na TEST nie jest złożeniem deklaracji: okno wysyłki ma wyraźny napis „TEST”, deklaracja zostaje
+  „Wytworzona”, a próba jest widoczna w historii wysyłek z numerem referencyjnym i odpowiedzią bramki.
 
 ## 7. Bezpieczeństwo i jednokrotność
 
@@ -144,9 +168,9 @@ wznowienia po zamknięciu programu i obeszłaby zasadę, że sieć zewnętrzną 
 
 ## 8. Prawa
 
-Proponowane nowe prawo firmy **„Wysyłka deklaracji” (`SubmitDeclarations` = 16384)**, wymagające `ViewDocuments`,
-nienadawane automatycznie — wysłanie deklaracji do urzędu to czynność prawna, inna niż edycja dokumentów. Alternatywa:
-wystarczy `EditDocuments` (decyzja właściciela).
+Nowe prawo firmy **„Wysyłka deklaracji” (`SubmitDeclarations` = 16384)**, wymagające `ViewDocuments`,
+nienadawane automatycznie — wysłanie deklaracji do urzędu to czynność prawna, inna niż edycja dokumentów
+(**decyzja właściciela 2026-12-11: „Tak, nowe prawo”**; `EditDocuments` nie wystarcza).
 
 ## 9. Kroki wdrożenia (po akceptacji)
 
@@ -162,10 +186,9 @@ wystarczy `EditDocuments` (decyzja właściciela).
 
 ## 10. Do decyzji właściciela
 
-1. Prawo do wysyłki: nowe `SubmitDeclarations` czy `EditDocuments` (§8).
-2. Kwota przychodu: wpisywana przy każdej wysyłce czy zapamiętana dla firmy i roku (zaszyfrowana) — §4.1.
-3. Środowisko testowe MF: tylko ustawienie usługi Operations (dziś `JpkGateway:Environment`) czy wybór w oknie
-   wysyłki dla pojedynczej próby.
+1. ~~Prawo do wysyłki~~ — rozstrzygnięte 2026-12-11: nowe `SubmitDeclarations` (§8).
+2. ~~Kwota przychodu~~ — rozstrzygnięte 2026-12-11: zapamiętana dla firmy i roku, bez szyfrowania (§4.1).
+3. ~~Środowisko testowe MF~~ — rozstrzygnięte 2026-12-11: w Ustawieniach instalacji → Integracje zewnętrzne (§6a).
 
 ## 11. Poza zakresem
 
