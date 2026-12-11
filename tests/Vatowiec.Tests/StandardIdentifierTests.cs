@@ -80,7 +80,7 @@ public sealed class StandardIdentifierTests
         old.ChangePermissions(old.Permissions | CompanyPermission.ManageContractorPesel);
         Assert.Equal(767, (int)old.Permissions);
         Assert.Throws<ArgumentException>(() => old.ChangePermissions((CompanyPermission)256)); // Wycofane ImportExchangeRates (ADR-048).
-        Assert.Throws<ArgumentException>(() => old.ChangePermissions((CompanyPermission)16384)); // Pierwsza nieznana flaga (8192 = ManageCompanyTaxSettings, ADR-067).
+        Assert.Throws<ArgumentException>(() => old.ChangePermissions((CompanyPermission)32768)); // Pierwsza nieznana flaga (16384 = SubmitDeclarations, ADR-076).
     }
 }
 

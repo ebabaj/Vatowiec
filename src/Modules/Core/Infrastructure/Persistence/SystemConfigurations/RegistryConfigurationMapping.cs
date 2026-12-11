@@ -11,7 +11,7 @@ public sealed class RegistryConfigurationMapping : IEntityTypeConfiguration<Regi
     {
         b.ToTable("RegistryConfigurations", "security", t =>
         {
-            t.HasCheckConstraint("CK_RegistryConfigurations_Source", "[Source] IN ('GUS','MF','VIES')");
+            t.HasCheckConstraint("CK_RegistryConfigurations_Source", "[Source] IN ('GUS','MF','VIES','JPK')");
             t.HasCheckConstraint("CK_RegistryConfigurations_Environment", "[Environment] IN ('Test','Production')");
             t.HasCheckConstraint("CK_RegistryConfigurations_Wl2", "([Source]='MF' AND [TestWl2Url] IS NOT NULL AND [ProductionWl2Url] IS NOT NULL) OR ([Source]<>'MF' AND [TestWl2Url] IS NULL AND [ProductionWl2Url] IS NULL)");
         });
@@ -23,7 +23,9 @@ public sealed class RegistryConfigurationMapping : IEntityTypeConfiguration<Regi
         b.HasData(new RegistryConfiguration("GUS", RegistrySettings.GusTest, RegistrySettings.GusProduction),
             new RegistryConfiguration("MF", RegistrySettings.MfTest, RegistrySettings.MfProduction,
                 "https://wykazpodatnikowvat-test.mf.gov.pl/api2/", "https://wykazpodatnikowvat.mf.gov.pl/api2/"),
-            new RegistryConfiguration("VIES", RegistrySettings.ViesTest, RegistrySettings.ViesProduction));
+            new RegistryConfiguration("VIES", RegistrySettings.ViesTest, RegistrySettings.ViesProduction),
+            // ADR-076: bramka JPK MF (wysyłka deklaracji) — nowa instalacja i migracja zaczynają od TEST.
+            new RegistryConfiguration("JPK", RegistrySettings.JpkTest, RegistrySettings.JpkProduction));
     }
 }
 

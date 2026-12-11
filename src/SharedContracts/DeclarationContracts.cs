@@ -40,7 +40,8 @@ public sealed record DeclarationResponse(
     string? Notes,
     bool FileAvailable,
     string RowVersion,
-    DateTimeOffset? GatewayCheckedAtUtc = null);
+    DateTimeOffset? GatewayCheckedAtUtc = null,
+    string? GatewayEnvironment = null);
 
 // Dopisanie deklaracji z pliku XML (także wytworzonej i wysłanej poza Vatowcem, ADR-072 §2.4).
 public sealed record DeclarationAddRequest(
@@ -101,3 +102,91 @@ public static class DeclarationFields
     public static readonly string[] All = [Status, ReferenceNumber, SentAt, UpoReceiptDate, UpoReferenceNumber, UpoDocumentHash,
         UpoTaxOfficeCode, DocumentNumber, Notes, FilePath, ComputerName];
 }
+
+// ADR-076: wysyłka deklaracji przez bramkę JPK MF.
+public static class DeclarationGatewayEnvironments
+{
+    public const string Production = "Production", Test = "Test";
+    public static string Label(string? environment) => environment == Production ? "PRODUKCJA" : environment == Test ? "TEST" : environment ?? "";
+}
+
+public static class DeclarationSubmissionMethods
+{
+    public const string AuthData = "AuthData", Signature = "Signature";
+    public static string Label(string? method) => method switch
+    {
+        AuthData => "Dane autoryzujące (kwota przychodu)",
+        Signature => "Podpis (profil zaufany albo kwalifikowany)",
+        _ => method ?? ""
+    };
+}
+
+public static class DeclarationSubmissionStatuses
+{
+    public const string ToSign = "ToSign", Ready = "Ready", Sending = "Sending", Sent = "Sent", Failed = "Failed", Cancelled = "Cancelled";
+    public static bool IsActive(string? status) => status is ToSign or Ready or Sending;
+    public static string Label(string? status) => status switch
+    {
+        ToSign => "Czeka na podpis",
+        Ready => "Czeka na wysłanie",
+        Sending => "Wysyłanie",
+        Sent => "Wysłano",
+        Failed => "Nie wysłano (błąd)",
+        Cancelled => "Anulowano",
+        _ => status ?? ""
+    };
+}
+
+public sealed record DeclarationSubmissionResponse(
+    int Id,
+    int DeclarationId,
+    string Environment,
+    string Method,
+    string Status,
+    string? SignerName,
+    bool? SignatureVerified,
+    DateTimeOffset? SignedAtUtc,
+    short? AuthorizationYear,
+    string DocumentFileName,
+    int PartCount,
+    string? ReferenceNumber,
+    int? GatewayStatusCode,
+    string? GatewayStatusText,
+    DateTimeOffset? GatewayCheckedAtUtc,
+    string? Error,
+    int Attempts,
+    DateTimeOffset? SentAtUtc,
+    string CreatedByName,
+    DateTimeOffset CreatedAtUtc,
+    string RowVersion);
+
+// Okno „Wyślij do MF”: środowisko bramki z Ustawień instalacji, dane do danych autoryzujących (tylko osoba fizyczna),
+// zapamiętana kwota przychodu (tylko z prawem wysyłki albo parametrów podatkowych), blokady i dotychczasowe próby.
+public sealed record DeclarationSubmissionOptionsResponse(
+    int DeclarationId,
+    string Environment,
+    bool CanSubmit,
+    string? Blocking,
+    bool IsNaturalPerson,
+    string? TaxId,
+    string? FirstName,
+    string? LastName,
+    DateOnly? BirthDate,
+    short AuthorizationYear,
+    bool CanSeeAmount,
+    decimal? RememberedAmount,
+    string[] AuthDataProblems,
+    DeclarationSubmissionResponse[] Submissions);
+
+// Amount — tylko dla danych autoryzujących; zapamiętywana dla firmy i roku zeznania (ADR-076 §4.1).
+// ConfirmProduction — świadome potwierdzenie wysyłki do bramki PRODUKCJA.
+public sealed record DeclarationSubmissionRequest(Guid OperationId, string Method, decimal? Amount, bool ConfirmProduction);
+
+public sealed record DeclarationSignedRequest(string? FileName, string? ContentBase64, string RowVersion);
+
+public sealed record DeclarationSubmissionCancelRequest(string RowVersion);
+
+// Plik metadanych InitUpload do podpisania poza programem (bez zmian bajt w bajt).
+public sealed record DeclarationSubmissionFileResponse(string FileName, string ContentBase64);
+
+public sealed record AuthorizationIncomeResponse(int Year, decimal Amount, string RowVersion);

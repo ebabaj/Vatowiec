@@ -30,6 +30,7 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
                 await SyncKsef(stoppingToken);
                 await SyncKsefLighthouse(stoppingToken);
                 await SyncJpkGateway(stoppingToken);
+                await SubmitJpk(stoppingToken);
                 await using var scope = scopes.CreateAsyncScope();
                 processed = await scope.ServiceProvider.GetRequiredService<CompanyOperationExecutor>().RunNext(stoppingToken);
             }
@@ -119,6 +120,21 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
             or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
             logger.LogWarning("JPK gateway synchronization unavailable ({ErrorType}); retrying", error.GetType().Name);
+        }
+    }
+
+    // ADR-076: wysyłka deklaracji do bramki JPK. Osobna obsługa błędów — awaria MF lub brak migracji nie wstrzymuje zleceń.
+    private async Task SubmitJpk(CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<JpkSubmissionService>().RunIfDue(ct);
+        }
+        catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or InvalidOperationException
+            or Microsoft.EntityFrameworkCore.DbUpdateException or Vatowiec.Core.Infrastructure.Integrations.JpkGatewayException)
+        {
+            logger.LogWarning("JPK submission unavailable ({ErrorType}); retrying", error.GetType().Name);
         }
     }
 

@@ -165,7 +165,7 @@ public sealed class DeclarationSqlTests
                 new(200, "Przetwarzanie dokumentu zakończone poprawnie. Wygenerowano UPO", "ref2", null, JpkGatewayTests.Upo("ref2", xml)), // UPO innego pliku
                 new(200, "Przetwarzanie dokumentu zakończone poprawnie. Wygenerowano UPO", "ref1", null, JpkGatewayTests.Upo("ref1", xml))]);
             var asked = new List<string>();
-            var gateway = new FakeGateway((reference) => { asked.Add(reference); return replies.Dequeue(); });
+            var gateway = new JpkSubmissionSqlTests.FakeGateway((reference) => { asked.Add(reference); return replies.Dequeue(); });
             async Task<int> Sync()
             {
                 await using var db = tx.Context();
@@ -211,12 +211,6 @@ public sealed class DeclarationSqlTests
             await DropFileStore(fileStore, provision.CompanyId);
             await DropOwned(provision);
         }
-    }
-
-    private sealed class FakeGateway(Func<string, Vatowiec.Core.Application.JpkGatewayStatus> reply) : Vatowiec.Core.Infrastructure.Integrations.IJpkGatewayClient
-    {
-        public Task<Vatowiec.Core.Application.JpkGatewayStatus> Status(string environment, string referenceNumber, CancellationToken ct) =>
-            Task.FromResult(reply(referenceNumber));
     }
 
     [Fact]

@@ -48,6 +48,8 @@ public sealed class Declaration : ITrackedEntity
     public int? GatewayStatusCode { get; set; }
     public string? GatewayStatusText { get; set; }
     public DateTimeOffset? GatewayCheckedAtUtc { get; set; } // ADR-074: ostatnie zapytanie o status w bramce JPK
+    // ADR-076: środowisko bramki numeru referencyjnego (wysyłka z Vatowca). Null — jak w ADR-074: JpkGateway:Environment usługi.
+    public string? GatewayEnvironment { get; set; }
     public DateTimeOffset? UpoReceivedAtUtc { get; set; }
     public DateTimeOffset? UpoReceiptDate { get; set; }
     public string? UpoReferenceNumber { get; set; }
@@ -102,6 +104,89 @@ public sealed class FileStore : ITrackedEntity
     public string State { get; private set; } = Active;
     public DateTimeOffset? DeletedAtUtc { get; private set; }
     public string? DeletedByName { get; private set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-076: wysyłka deklaracji przez bramkę JPK MF. Środowisko bramki zapamiętane przy wysyłce — numer referencyjny
+// z TEST nie jest sprawdzany w PRODUKCJI i odwrotnie.
+public static class JpkGatewayEnvironment
+{
+    public const string Production = "Production", Test = "Test";
+    public static readonly string[] All = [Production, Test];
+}
+
+public static class DeclarationSubmissionMethod
+{
+    // Dane autoryzujące (osoba fizyczna: NIP/PESEL, imię, nazwisko, data urodzenia, kwota przychodu sprzed 2 lat).
+    public const string AuthData = "AuthData";
+    // Plik metadanych podpisany poza programem (profil zaufany albo podpis kwalifikowany).
+    public const string Signature = "Signature";
+    public static readonly string[] All = [AuthData, Signature];
+}
+
+public static class DeclarationSubmissionStatus
+{
+    public const string ToSign = "ToSign", Ready = "Ready", Sending = "Sending", Sent = "Sent", Failed = "Failed", Cancelled = "Cancelled";
+    public static readonly string[] All = [ToSign, Ready, Sending, Sent, Failed, Cancelled];
+    // Wysyłka w toku — druga wysyłka tej samej deklaracji jest wtedy zablokowana.
+    public static bool IsActive(string status) => status is ToSign or Ready or Sending;
+}
+
+// ADR-076: tax.DeclarationSubmissions — jedna próba wysyłki deklaracji. Paczkę (zaszyfrowane części i plik metadanych
+// InitUpload) przygotowuje API; wysyła wyłącznie usługa Operations. Klucz AES nie jest nigdzie zapisany.
+public sealed class DeclarationSubmission : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int DeclarationId { get; set; }
+    public string Environment { get; set; } = JpkGatewayEnvironment.Test;
+    public string Method { get; set; } = DeclarationSubmissionMethod.Signature;
+    public string Status { get; set; } = DeclarationSubmissionStatus.ToSign;
+    public byte[] InitUpload { get; set; } = [];
+    public byte[]? SignedInitUpload { get; set; }
+    public string? SignerName { get; set; }
+    public string? SignatureForm { get; set; }
+    public bool? SignatureVerified { get; set; }
+    public DateTimeOffset? SignedAtUtc { get; set; }
+    public short? AuthorizationYear { get; set; }
+    public string DocumentFileName { get; set; } = "";
+    public int PartCount { get; set; }
+    public string? ReferenceNumber { get; set; }
+    public string? BlobNames { get; set; }
+    public DateTimeOffset? SessionExpiresAtUtc { get; set; }
+    public int? GatewayStatusCode { get; set; }
+    public string? GatewayStatusText { get; set; }
+    public DateTimeOffset? GatewayCheckedAtUtc { get; set; }
+    public string? Error { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset? NextAttemptAtUtc { get; set; }
+    public DateTimeOffset? SentAtUtc { get; set; }
+    public Guid ActorId { get; set; }
+    public Guid ActorIssuerId { get; set; }
+    public string ActorName { get; set; } = "";
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-076: zaszyfrowana część paczki (AES-256-CBC) — do wysłania metodą Put Blob; usuwana po wysłaniu albo anulowaniu.
+public sealed class DeclarationSubmissionPart
+{
+    public int Id { get; private set; }
+    public int SubmissionId { get; set; }
+    public int OrdinalNumber { get; set; }
+    public string FileName { get; set; } = "";
+    public string Md5Base64 { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+}
+
+// ADR-076 §4.1: kwota przychodu do danych autoryzujących — dla firmy i roku zeznania, bez szyfrowania (decyzja właściciela).
+public sealed class AuthorizationIncome : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public short Year { get; set; }
+    public decimal Amount { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

@@ -93,4 +93,102 @@ public sealed class JpkGatewayTests
         { Content = new StringContent("""{"Message":"Żądanie jest nieprawidłowe"}""") }));
         Assert.Equal("Bramka JPK: HTTP 400.", (await Assert.ThrowsAsync<JpkGatewayException>(() => failing.Status(JpkGatewayEnvironments.Production, "abc", default))).Message);
     }
+
+    // ADR-076: odpowiedź InitUploadSigned w układzie ze specyfikacji 5.8.0 (rozdz. 2.2.1), dane fikcyjne.
+    internal const string Session = """
+        {"ReferenceNumber":"a1b2c3d4e5","TimeoutInSec":900,"RequestToUploadFileList":[
+          {"BlobName":"blob-1","FileName":"jpk.zip.001.aes","Url":"https://taxdocumentstorage09tst.blob.core.windows.net/jpk/blob-1?sig=x",
+           "Method":"PUT","HeaderList":[{"Key":"Content-MD5","Value":"kAFQmDzST7DWlj99KOF/cg=="},{"Key":"x-ms-blob-type","Value":"BlockBlob"},{"Key":"Host","Value":"inny"}]}]}
+        """;
+
+    [Fact]
+    public async Task Upload_UsesDocumentedAddresses_AndOnlyTheGatewayStorage()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var bodies = new List<byte[]>();
+        var headers = new List<(string? ContentType, byte[]? Md5, string? BlobType, string? Host)>();
+        HttpResponseMessage Reply(HttpRequestMessage request)
+        {
+            requests.Add(request);
+            bodies.Add(request.Content?.ReadAsByteArrayAsync().Result ?? []);
+            headers.Add((request.Content?.Headers.ContentType?.MediaType, request.Content?.Headers.ContentMD5,
+                request.Headers.TryGetValues("x-ms-blob-type", out var type) ? type.Single() : null, request.Headers.Host));
+            return request.RequestUri!.AbsolutePath switch
+            {
+                "/api/Storage/InitUploadSigned" => new(HttpStatusCode.OK) { Content = new StringContent(Session, Encoding.UTF8, "application/json") },
+                "/api/Storage/FinishUpload" => new(HttpStatusCode.OK),
+                _ => new(HttpStatusCode.Created)
+            };
+        }
+        var client = new JpkGatewayClient(new ProductionRegistryTests.Factory(Reply));
+        var metadata = Encoding.UTF8.GetBytes("<InitUpload/>");
+        var session = await client.InitUploadSigned(JpkGatewayEnvironments.Test, metadata, true, default);
+        Assert.Equal(new Uri("https://test-e-dokumenty.mf.gov.pl/api/Storage/InitUploadSigned?enableValidateQualifiedSignature=true"), requests[0].RequestUri);
+        Assert.Equal(metadata, bodies[0]); // bajt w bajt — podpis obejmuje plik
+        Assert.Equal("application/xml", headers[0].ContentType);
+        Assert.Equal(("a1b2c3d4e5", 900), (session.ReferenceNumber, session.TimeoutInSec));
+        var target = Assert.Single(session.Files);
+        Assert.Equal(("blob-1", "jpk.zip.001.aes", "PUT"), (target.BlobName, target.FileName, target.Method));
+        await client.InitUploadSigned(JpkGatewayEnvironments.Production, metadata, true, default);
+        Assert.Equal(new Uri("https://e-dokumenty.mf.gov.pl/api/Storage/InitUploadSigned"), requests[1].RequestUri); // parametr tylko na TEST
+
+        await client.PutBlob(JpkGatewayEnvironments.Test, target, [1, 2, 3], "kAFQmDzST7DWlj99KOF/cg==", default);
+        Assert.Equal(HttpMethod.Put, requests[2].Method);
+        Assert.Equal(new Uri(target.Url), requests[2].RequestUri);
+        Assert.Equal(("BlockBlob", "kAFQmDzST7DWlj99KOF/cg=="), (headers[2].BlobType, Convert.ToBase64String(headers[2].Md5!)));
+        Assert.NotEqual("inny", headers[2].Host); // nagłówki spoza Content-MD5 i x-ms-* pomijane
+        // Skrót MD5 inny niż w paczce, adres spoza magazynu MF albo magazyn produkcyjny na TEST — bez wysyłki.
+        await Assert.ThrowsAsync<JpkGatewayRejectedException>(() => client.PutBlob(JpkGatewayEnvironments.Test, target, [1], "AAAAAAAAAAAAAAAAAAAAAA==", default));
+        await Assert.ThrowsAsync<JpkGatewayRejectedException>(() => client.PutBlob(JpkGatewayEnvironments.Test, target with { Url = "https://example.com/blob-1?sig=x" }, [1], "kAFQmDzST7DWlj99KOF/cg==", default));
+        await Assert.ThrowsAsync<JpkGatewayRejectedException>(() => client.PutBlob(JpkGatewayEnvironments.Production, target, [1], "kAFQmDzST7DWlj99KOF/cg==", default));
+        Assert.Equal(3, requests.Count);
+
+        await client.FinishUpload(JpkGatewayEnvironments.Test, "a1b2c3d4e5", ["blob-1"], default);
+        Assert.Equal(new Uri("https://test-e-dokumenty.mf.gov.pl/api/Storage/FinishUpload"), requests[3].RequestUri);
+        Assert.Equal("""{"ReferenceNumber":"a1b2c3d4e5","AzureBlobNameList":["blob-1"]}""", Encoding.UTF8.GetString(bodies[3]));
+    }
+
+    [Fact]
+    public async Task Upload_Rejection_CarriesTheGatewayCode_OtherErrorsAreTransient()
+    {
+        var rejected = new JpkGatewayClient(new ProductionRegistryTests.Factory(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        { Content = new StringContent("""{"Message":"Błąd weryfikacji podpisu","Code":130,"Errors":["Podpis nieważny"]}""") }));
+        var error = await Assert.ThrowsAsync<JpkGatewayRejectedException>(() => rejected.InitUploadSigned(JpkGatewayEnvironments.Test, [1], false, default));
+        Assert.Equal(130, error.Code);
+        Assert.Contains("Błąd weryfikacji podpisu Podpis nieważny", error.Message);
+        var down = new JpkGatewayClient(new ProductionRegistryTests.Factory(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+        await Assert.ThrowsAsync<JpkGatewayException>(() => down.InitUploadSigned(JpkGatewayEnvironments.Test, [1], false, default));
+        await Assert.ThrowsAsync<JpkGatewayException>(() => down.FinishUpload(JpkGatewayEnvironments.Test, "abc", ["b"], default));
+    }
+
+    [Theory]
+    [InlineData("https://taxdocumentstorage09tst.blob.core.windows.net/c/b?sig=x", true, true)]
+    [InlineData("https://taxdocumentstorage09.blob.core.windows.net/c/b?sig=x", false, true)]
+    [InlineData("https://taxdocumentstorage09.blob.core.windows.net/c/b?sig=x", true, false)]
+    [InlineData("https://taxdocumentstorage09tst.blob.core.windows.net/c/b?sig=x", false, false)]
+    [InlineData("http://taxdocumentstorage09.blob.core.windows.net/c/b?sig=x", false, false)]
+    [InlineData("https://taxdocumentstorage09.blob.core.windows.net/c/b", false, false)]
+    [InlineData("https://taxdocumentstorage09.blob.core.windows.net:8443/c/b?sig=x", false, false)]
+    [InlineData("https://taxdocumentstorageXX.blob.core.windows.net/c/b?sig=x", false, false)]
+    [InlineData("https://evil.com/taxdocumentstorage09.blob.core.windows.net?sig=x", false, false)]
+    public void StorageUrl_OnlyTheGatewayStorageOfTheEnvironment(string url, bool test, bool expected) =>
+        Assert.Equal(expected, JpkUploadRules.IsStorageUrl(url, test));
+
+    [Fact]
+    public void Session_RequiresReferenceAndFiles_StatusCodesFromSpecification()
+    {
+        using var ok = System.Text.Json.JsonDocument.Parse(Session);
+        Assert.NotNull(JpkGatewayClient.ParseSession(ok.RootElement));
+        using var noReference = System.Text.Json.JsonDocument.Parse("""{"RequestToUploadFileList":[]}""");
+        Assert.Null(JpkGatewayClient.ParseSession(noReference.RootElement));
+        using var noUrl = System.Text.Json.JsonDocument.Parse("""{"ReferenceNumber":"a","RequestToUploadFileList":[{"BlobName":"b"}]}""");
+        Assert.Null(JpkGatewayClient.ParseSession(noUrl.RootElement));
+        // 100/101 — sesja otwarta (plik nie dotarł); od 120 — dotarł; 300 — nieznany numer.
+        Assert.False(JpkUploadRules.IsDelivered(100));
+        Assert.False(JpkUploadRules.IsDelivered(101));
+        Assert.True(JpkUploadRules.IsDelivered(120));
+        Assert.True(JpkUploadRules.IsDelivered(200));
+        Assert.False(JpkUploadRules.IsDelivered(300));
+        Assert.True(JpkUploadRules.IsDelivered(401));
+    }
 }

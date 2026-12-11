@@ -29,7 +29,7 @@ public sealed partial class JpkGatewayPackageTests
     [GeneratedRegex(@"^[a-zA-Z0-9_\.\-]{5,55}$")]
     private static partial Regex FileNamePattern();
 
-    private static X509Certificate2 Certificate(string name = "CN=Klucz testowy MF")
+    internal static X509Certificate2 Certificate(string name = "CN=Klucz testowy MF")
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest(name, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -286,7 +286,7 @@ public sealed partial class JpkGatewayPackageTests
         return xml;
     }
 
-    private static byte[] SignEnveloped(byte[] prepared, X509Certificate2 signer, bool properties = true)
+    internal static byte[] SignEnveloped(byte[] prepared, X509Certificate2 signer, bool properties = true)
     {
         var document = Load(prepared);
         var xml = Signed(document, signer, properties);

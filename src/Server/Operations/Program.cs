@@ -56,6 +56,7 @@ public static class OperationsProgram
         builder.Services.AddKsefLighthouse(); // ADR-068: Latarnia KSeF (MF)
         builder.Services.AddJpkGateway(); // ADR-074: status wysyłki i UPO z bramki JPK (MF)
         builder.Services.AddScoped<JpkGatewaySyncService>();
+        builder.Services.AddScoped<JpkSubmissionService>(); // ADR-076: wysyłka deklaracji
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
         if (OperatingSystem.IsWindows())

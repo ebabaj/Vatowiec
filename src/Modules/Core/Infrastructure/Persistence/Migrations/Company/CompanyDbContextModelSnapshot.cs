@@ -105,6 +105,46 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.AuthorizationIncome", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<short>("Year")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Year")
+                        .IsUnique();
+
+                    b.ToTable("AuthorizationIncomes", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_AuthorizationIncomes_Amount", "[Amount] >= 0");
+
+                            t.HasCheckConstraint("CK_AuthorizationIncomes_Year", "[Year] BETWEEN 2000 AND 9999");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.CompanyProfile", b =>
                 {
                     b.Property<byte>("SingletonKey")
@@ -1962,6 +2002,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset?>("GatewayCheckedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("GatewayEnvironment")
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<int?>("GatewayStatusCode")
                         .HasColumnType("int");
 
@@ -2080,6 +2124,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             t.HasCheckConstraint("CK_Declarations_FormCode", "LEN(LTRIM(RTRIM([FormCode]))) > 0");
 
+                            t.HasCheckConstraint("CK_Declarations_GatewayEnvironment", "[GatewayEnvironment] IS NULL OR [GatewayEnvironment] IN ('Production', 'Test')");
+
                             t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR ([Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12)");
 
                             t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
@@ -2124,6 +2170,178 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_DeclarationEntries_LineNumber", "[LineNumber] > 0");
 
                             t.HasCheckConstraint("CK_DeclarationEntries_Register", "[Register] IN ('Sale', 'Purchase')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationSubmission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<short?>("AuthorizationYear")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("BlobNames")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("DeclarationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DocumentFileName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("GatewayCheckedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("GatewayStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GatewayStatusText")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("InitUpload")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("PartCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("SentAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("SessionExpiresAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("SignatureForm")
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool?>("SignatureVerified")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("SignedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("SignedInitUpload")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("SignerName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("DeclarationId", "Id");
+
+                    b.ToTable("DeclarationSubmissions", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeclarationSubmissions_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_DeclarationSubmissions_Environment", "[Environment] IN ('Production', 'Test')");
+
+                            t.HasCheckConstraint("CK_DeclarationSubmissions_Method", "[Method] IN ('AuthData', 'Signature')");
+
+                            t.HasCheckConstraint("CK_DeclarationSubmissions_Status", "[Status] IN ('ToSign', 'Ready', 'Sending', 'Sent', 'Failed', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationSubmissionPart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("varchar(60)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Md5Base64")
+                        .IsRequired()
+                        .HasColumnType("varchar(24)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("OrdinalNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubmissionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubmissionId", "OrdinalNumber")
+                        .IsUnique();
+
+                    b.ToTable("DeclarationSubmissionParts", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeclarationSubmissionParts_OrdinalNumber", "[OrdinalNumber] > 0");
                         });
                 });
 
@@ -6631,6 +6849,24 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasOne("Vatowiec.Core.Domain.Declaration", null)
                         .WithMany()
                         .HasForeignKey("DeclarationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationSubmission", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Declaration", null)
+                        .WithMany()
+                        .HasForeignKey("DeclarationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationSubmissionPart", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.DeclarationSubmission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

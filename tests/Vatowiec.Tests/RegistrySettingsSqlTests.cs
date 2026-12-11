@@ -84,7 +84,9 @@ public sealed class RegistrySettingsSqlTests
         await GusConfigurationSqlTests.Login(client, admin.UserName!, password); await GusConfigurationSqlTests.Login(regular, ordinary.UserName!, password);
         Assert.Equal(HttpStatusCode.Forbidden, (await regular.GetAsync(Route)).StatusCode);
         var rows = (await client.GetFromJsonAsync<RegistryConfigurationResponse[]>(Route))!;
-        Assert.Equal(3, rows.Length); Assert.All(rows, x => Assert.Equal("Test", x.Environment));
+        Assert.Equal(4, rows.Length); Assert.All(rows, x => Assert.Equal("Test", x.Environment));
+        var jpk = rows.Single(x => x.Source == "JPK"); // ADR-076: bramka JPK MF, domyślnie TEST
+        Assert.Equal((RegistrySettings.JpkTest, RegistrySettings.JpkProduction), (jpk.TestUrl, jpk.ProductionUrl));
         var mf = rows.Single(x => x.Source == "MF");
         Assert.Equal(HttpStatusCode.Forbidden, (await regular.PutAsJsonAsync(Route + "/MF", Request(mf, "Production", true))).StatusCode);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");

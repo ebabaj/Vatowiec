@@ -82,3 +82,35 @@ public static class JpkGatewayRules
         _ => null
     };
 }
+
+// ADR-076: odpowiedź InitUploadSigned (spec. 5.8.0, rozdz. 2.2.1) — numer sesji, czas ważności adresów i adresy Put Blob.
+public sealed record JpkUploadTarget(string BlobName, string FileName, string Url, string Method, IReadOnlyList<KeyValuePair<string, string>> Headers);
+
+public sealed record JpkUploadSession(string ReferenceNumber, int TimeoutInSec, IReadOnlyList<JpkUploadTarget> Files);
+
+public static class JpkUploadRules
+{
+    // Adresy magazynów chmurowych bramki (spec. 5.8.0, rozdz. 2.2): taxdocumentstorageNN.blob.core.windows.net,
+    // na środowisku testowym z dopiskiem „tst”. Inny adres, metoda albo zapytanie bez podpisu SAS — odmowa wysłania.
+    public static bool IsStorageUrl(string? url, bool test)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0
+            || uri.Fragment.Length != 0 || uri.Query.Length < 2 || uri.AbsolutePath.Length < 2) return false;
+        var host = uri.Host;
+        const string suffix = ".blob.core.windows.net";
+        if (!host.EndsWith(suffix, StringComparison.Ordinal)) return false;
+        const string prefix = "taxdocumentstorage";
+        var account = host[..^suffix.Length];
+        var expected = prefix.Length + 2 + (test ? 3 : 0); // „taxdocumentstorage” + 2 cyfry + na TEST „tst”
+        return account.Length == expected && account.StartsWith(prefix, StringComparison.Ordinal)
+            && char.IsAsciiDigit(account[prefix.Length]) && char.IsAsciiDigit(account[prefix.Length + 1]) && (!test || account.EndsWith("tst", StringComparison.Ordinal));
+    }
+
+    // Nagłówki Put Blob z odpowiedzi InitUploadSigned: tylko Content-MD5 i x-ms-* (np. x-ms-blob-type: BlockBlob).
+    public static bool IsAllowedHeader(string name) =>
+        name.Equals("Content-MD5", StringComparison.OrdinalIgnoreCase) || name.StartsWith("x-ms-", StringComparison.OrdinalIgnoreCase);
+
+    // Kod 120 i dalsze (poza 300): sesja zamknięta poprawnie albo dokument przetwarzany/przetworzony — plik dotarł do MF.
+    // 100 i 101: sesja otwarta, pliki nieodebrane w całości — wysyłka nie została zakończona.
+    public static bool IsDelivered(int code) => code >= 120 && code != JpkGatewayRules.WrongReference;
+}

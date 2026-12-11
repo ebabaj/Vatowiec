@@ -9,7 +9,8 @@ namespace Vatowiec.Operations;
 
 // ADR-074: status wysyłki i UPO z bramki JPK. Co JpkGateway:Minutes (1–60, domyślnie 2) usługa przechodzi przez czynne
 // firmy i pyta metodą Status o deklaracje z numerem referencyjnym, bez UPO i bez kodu końcowego (po dobie od wysłania —
-// co godzinę). Środowisko bramki: JpkGateway:Environment (Production — numery referencyjne z prawdziwych wysyłek).
+// co godzinę). Środowisko bramki: zapisane przy wysyłce z Vatowca (ADR-076), dla numerów wpisanych ręcznie —
+// JpkGateway:Environment (Production — numery referencyjne z prawdziwych wysyłek).
 // Awaria bramki lub jednej firmy nie wstrzymuje pozostałych; w logu tylko identyfikatory, bez treści UPO.
 public sealed class JpkGatewaySyncService(SystemDbContext system, OperationsConnections connections, IJpkGatewayClient client,
     TimeProvider clock, IConfiguration configuration, ILogger<JpkGatewaySyncService> logger)
@@ -66,7 +67,7 @@ public sealed class JpkGatewaySyncService(SystemDbContext system, OperationsConn
         foreach (var declaration in pending)
         {
             JpkGatewayStatus status;
-            try { status = await client.Status(Environment, declaration.ReferenceNumber!, ct); }
+            try { status = await client.Status(declaration.GatewayEnvironment ?? Environment, declaration.ReferenceNumber!, ct); }
             catch (JpkGatewayException)
             {
                 // Bramka niedostępna — bez zapisu; kolejna próba w następnym obiegu.

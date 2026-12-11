@@ -10,7 +10,7 @@ public static class CompanyPermissionCatalog
         CompanyPermission.EditContractors or CompanyPermission.AcceptWarnings or CompanyPermission.VerifyRegistries or
             CompanyPermission.ManageContractorPesel => CompanyPermission.ViewProfile | CompanyPermission.ViewContractors,
         CompanyPermission.ManageCurrencies => CompanyPermission.ViewProfile | CompanyPermission.ViewExchangeRates,
-        CompanyPermission.EditDocuments => CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments,
+        CompanyPermission.EditDocuments or CompanyPermission.SubmitDeclarations => CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments,
         CompanyPermission.ViewProfile => CompanyPermission.None,
         _ => CompanyPermission.ViewProfile
     };
@@ -36,6 +36,7 @@ public static class CompanyPermissionCatalog
         CompanyPermission.ViewDocuments => ("Odczyt dokumentów", "Przeglądanie dokumentów, kartoteki towarów i słowników dokumentów."),
         CompanyPermission.EditDocuments => ("Edycja dokumentów", "Zapis i usuwanie dokumentów oraz edycja słowników i towarów; wymaga odczytu dokumentów."),
         CompanyPermission.ManageCompanyTaxSettings => ("Parametry podatkowe firmy", "Urzędy skarbowe (VAT, PIT/CIT) i rodzaj pliku JPK_VAT; zmienia je też administrator instalacji."),
+        CompanyPermission.SubmitDeclarations => ("Wysyłka deklaracji", "Wysyłka plików JPK do bramki MF i kwota przychodu do danych autoryzujących; wymaga odczytu dokumentów."),
         _ => (permission.ToString(), "Uprawnienie firmy z aktualnej wersji serwera.")
     };
 }

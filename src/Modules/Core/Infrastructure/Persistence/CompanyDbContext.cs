@@ -76,6 +76,9 @@ public sealed class CompanyDbContext(
     public DbSet<VatRegisterCoverage> VatRegisterCoverage => Set<VatRegisterCoverage>();
     public DbSet<Declaration> Declarations => Set<Declaration>();
     public DbSet<DeclarationEntry> DeclarationEntries => Set<DeclarationEntry>();
+    public DbSet<DeclarationSubmission> DeclarationSubmissions => Set<DeclarationSubmission>();
+    public DbSet<DeclarationSubmissionPart> DeclarationSubmissionParts => Set<DeclarationSubmissionPart>();
+    public DbSet<AuthorizationIncome> AuthorizationIncomes => Set<AuthorizationIncome>();
     public DbSet<FileStore> FileStores => Set<FileStore>();
 
     // ADR-053: integracja z FakturaXL.
@@ -217,6 +220,11 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new DeclarationEntryConfiguration());
         modelBuilder.ApplyConfiguration(new FileStoreConfiguration());
         Filter<Declaration>(modelBuilder); Filter<FileStore>(modelBuilder);
+        // ADR-076: wysyłka deklaracji przez bramkę JPK MF i kwota przychodu do danych autoryzujących.
+        modelBuilder.ApplyConfiguration(new DeclarationSubmissionConfiguration());
+        modelBuilder.ApplyConfiguration(new DeclarationSubmissionPartConfiguration());
+        modelBuilder.ApplyConfiguration(new AuthorizationIncomeConfiguration());
+        Filter<DeclarationSubmission>(modelBuilder); Filter<DeclarationSubmissionPart>(modelBuilder); Filter<AuthorizationIncome>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

@@ -30,7 +30,7 @@ public static class RegistryConfigurationEndpoints
     {
         try { await csrf.ValidateRequestAsync(http); }
         catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
-        if (source is not ("GUS" or "MF" or "VIES")) return Error(400, "registry_invalid", "Wybierz GUS, MF lub VIES.");
+        if (source is not ("GUS" or "MF" or "VIES" or "JPK")) return Error(400, "registry_invalid", "Wybierz GUS, MF, VIES albo bramkę JPK.");
         var errors = new Dictionary<string, string[]>();
         if (value.Environment is not ("Test" or "Production")) errors["Environment"] = ["Wybierz TEST lub PRODUKCJA."];
         foreach (var (field, url, mode, wl2) in new[] { ("TestUrl", value.TestUrl, "Test", false), ("ProductionUrl", value.ProductionUrl, "Production", false),
@@ -46,7 +46,9 @@ public static class RegistryConfigurationEndpoints
         if (version.Length != 8) errors["RowVersion"] = ["Odśwież ustawienia — brak prawidłowej wersji."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         if (value.Environment == "Production" && !value.ConfirmProduction)
-            return Error(400, "production_confirmation_required", "Potwierdź świadomy zapis ustawień PRODUKCJA. Zapytania będą wysyłane do rzeczywistego rejestru.");
+            return Error(400, "production_confirmation_required", source == "JPK"
+                ? "Potwierdź świadomy zapis ustawień PRODUKCJA. Deklaracje będą wysyłane do rzeczywistej bramki MF."
+                : "Potwierdź świadomy zapis ustawień PRODUKCJA. Zapytania będą wysyłane do rzeczywistego rejestru.");
         await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
         await system.Database.ExecuteSqlInterpolatedAsync($"DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource={"RegistryConfiguration:" + source}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r<0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
         var row = await system.RegistryConfigurations.SingleOrDefaultAsync(x => x.Source == source, http.RequestAborted);

@@ -30,6 +30,9 @@ public sealed class RegistrySettings(IConfiguration configuration, bool requireS
     public const string GusProduction = "https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc";
     public const string ViesTest = "https://ec.europa.eu/taxation_customs/vies/test-services/checkVatTestService";
     public const string ViesProduction = "https://ec.europa.eu/taxation_customs/vies/services/checkVatService";
+    // ADR-076: bramka JPK MF (specyfikacja interfejsów usług JPK 5.8.0, rozdz. 2.2).
+    public const string JpkTest = "https://test-e-dokumenty.mf.gov.pl/";
+    public const string JpkProduction = "https://e-dokumenty.mf.gov.pl/";
     public static RegistrySettings ReadDatabase(SystemDbContext system)
         => FromRows(system.RegistryConfigurations.AsNoTracking().ToArray());
     public static RegistrySettings FromRows(IEnumerable<Vatowiec.Core.Domain.RegistryConfiguration> rows)
@@ -73,6 +76,7 @@ public sealed class RegistrySettings(IConfiguration configuration, bool requireS
             "MF" => mode == "Production" ? MfProduction : MfTest,
             "GUS" => mode == "Production" ? GusProduction : GusTest,
             "VIES" => mode == "Production" ? ViesProduction : ViesTest,
+            "JPK" => mode == "Production" ? JpkProduction : JpkTest,
             _ => throw new InvalidOperationException()
         };
         if (wl2) expected = expected.Replace("/api/", "/api2/");
@@ -80,7 +84,7 @@ public sealed class RegistrySettings(IConfiguration configuration, bool requireS
     }
     public static bool IsAllowedUrl(string source, string mode, string? value, bool wl2 = false)
     {
-        if (source is not ("GUS" or "MF" or "VIES") || mode is not ("Test" or "Production" or "Mock") || (wl2 && source != "MF")) return false;
+        if (source is not ("GUS" or "MF" or "VIES" or "JPK") || mode is not ("Test" or "Production" or "Mock") || (wl2 && source != "MF")) return false;
         var expected = OfficialUrl(source, mode, wl2);
         return value?.Length <= 1024 && Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
             uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&

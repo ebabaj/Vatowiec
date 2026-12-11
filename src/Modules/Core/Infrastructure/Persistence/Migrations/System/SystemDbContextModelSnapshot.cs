@@ -317,7 +317,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
 
                     b.ToTable("CompanyAccess", "security", t =>
                         {
-                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 16383");
+                            t.HasCheckConstraint("CK_CompanyAccess_Permissions", "[Permissions] > 0 AND [Permissions] <= 32767");
                         });
                 });
 
@@ -2084,7 +2084,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         {
                             t.HasCheckConstraint("CK_RegistryConfigurations_Environment", "[Environment] IN ('Test','Production')");
 
-                            t.HasCheckConstraint("CK_RegistryConfigurations_Source", "[Source] IN ('GUS','MF','VIES')");
+                            t.HasCheckConstraint("CK_RegistryConfigurations_Source", "[Source] IN ('GUS','MF','VIES','JPK')");
 
                             t.HasCheckConstraint("CK_RegistryConfigurations_Wl2", "([Source]='MF' AND [TestWl2Url] IS NOT NULL AND [ProductionWl2Url] IS NOT NULL) OR ([Source]<>'MF' AND [TestWl2Url] IS NULL AND [ProductionWl2Url] IS NULL)");
                         });
@@ -2115,6 +2115,14 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                             ProductionUrl = "https://ec.europa.eu/taxation_customs/vies/services/checkVatService",
                             RowVersion = new byte[0],
                             TestUrl = "https://ec.europa.eu/taxation_customs/vies/test-services/checkVatTestService"
+                        },
+                        new
+                        {
+                            Source = "JPK",
+                            Environment = "Test",
+                            ProductionUrl = "https://e-dokumenty.mf.gov.pl/",
+                            RowVersion = new byte[0],
+                            TestUrl = "https://test-e-dokumenty.mf.gov.pl/"
                         });
                 });
 

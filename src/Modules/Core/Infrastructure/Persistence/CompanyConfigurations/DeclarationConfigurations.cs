@@ -15,6 +15,7 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
             t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR (" + VatRegisterModel.PeriodCheck + ")");
             t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
             t.HasCheckConstraint("CK_Declarations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+            t.HasCheckConstraint("CK_Declarations_GatewayEnvironment", "[GatewayEnvironment] IS NULL OR [GatewayEnvironment] IN ('Production', 'Test')");
             t.HasCheckConstraint("CK_Declarations_FileStore", "([FileSha256] IS NULL AND [UpoSha256] IS NULL AND [UpoPdfSha256] IS NULL) OR [FileStoreYear] IS NOT NULL");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
@@ -36,6 +37,7 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
         b.Property(x => x.SentAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.GatewayStatusText).HasMaxLength(1000);
         b.Property(x => x.GatewayCheckedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.GatewayEnvironment).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.UpoReceivedAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.UpoReceiptDate).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.UpoReferenceNumber).HasMaxLength(100);
@@ -95,5 +97,74 @@ internal sealed class FileStoreConfiguration : IEntityTypeConfiguration<FileStor
         b.Property(x => x.DeletedByName).HasMaxLength(256);
         DocumentModel.Tracked(b);
         b.HasIndex(x => x.DatabaseName).IsUnique();
+    }
+}
+
+// ADR-076: próby wysyłki deklaracji przez bramkę JPK MF. Usunięcie (niewysłanej) deklaracji usuwa jej próby.
+internal sealed class DeclarationSubmissionConfiguration : IEntityTypeConfiguration<DeclarationSubmission>
+{
+    public void Configure(EntityTypeBuilder<DeclarationSubmission> b)
+    {
+        b.ToTable("DeclarationSubmissions", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_DeclarationSubmissions_Environment", "[Environment] IN ('Production', 'Test')");
+            t.HasCheckConstraint("CK_DeclarationSubmissions_Method", "[Method] IN ('AuthData', 'Signature')");
+            t.HasCheckConstraint("CK_DeclarationSubmissions_Status", "[Status] IN ('ToSign', 'Ready', 'Sending', 'Sent', 'Failed', 'Cancelled')");
+            t.HasCheckConstraint("CK_DeclarationSubmissions_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Environment).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Method).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Status).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.InitUpload).HasColumnType("varbinary(max)");
+        b.Property(x => x.SignedInitUpload).HasColumnType("varbinary(max)");
+        b.Property(x => x.SignerName).HasMaxLength(256);
+        b.Property(x => x.SignatureForm).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SignedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.DocumentFileName).HasMaxLength(60);
+        b.Property(x => x.ReferenceNumber).HasMaxLength(100);
+        b.Property(x => x.BlobNames).HasMaxLength(4000);
+        b.Property(x => x.SessionExpiresAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.GatewayStatusText).HasMaxLength(1000);
+        b.Property(x => x.GatewayCheckedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.Error).HasMaxLength(2000);
+        b.Property(x => x.NextAttemptAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.SentAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.ActorName).HasMaxLength(256);
+        DocumentModel.Tracked(b);
+        b.HasOne<Declaration>().WithMany().HasForeignKey(x => x.DeclarationId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.DeclarationId, x.Id });
+        b.HasIndex(x => x.Status);
+    }
+}
+
+internal sealed class DeclarationSubmissionPartConfiguration : IEntityTypeConfiguration<DeclarationSubmissionPart>
+{
+    public void Configure(EntityTypeBuilder<DeclarationSubmissionPart> b)
+    {
+        b.ToTable("DeclarationSubmissionParts", "tax", t => t.HasCheckConstraint("CK_DeclarationSubmissionParts_OrdinalNumber", "[OrdinalNumber] > 0"));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.FileName).HasColumnType("varchar(60)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Md5Base64).HasColumnType("varchar(24)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Content).HasColumnType("varbinary(max)");
+        b.HasOne<DeclarationSubmission>().WithMany().HasForeignKey(x => x.SubmissionId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.SubmissionId, x.OrdinalNumber }).IsUnique();
+    }
+}
+
+// ADR-076 §4.1: kwota przychodu do danych autoryzujących — jeden wiersz na rok zeznania.
+internal sealed class AuthorizationIncomeConfiguration : IEntityTypeConfiguration<AuthorizationIncome>
+{
+    public void Configure(EntityTypeBuilder<AuthorizationIncome> b)
+    {
+        b.ToTable("AuthorizationIncomes", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_AuthorizationIncomes_Year", "[Year] BETWEEN 2000 AND 9999");
+            t.HasCheckConstraint("CK_AuthorizationIncomes_Amount", "[Amount] >= 0");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Amount).HasPrecision(18, 2);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => x.Year).IsUnique();
     }
 }

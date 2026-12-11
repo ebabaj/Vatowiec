@@ -23,6 +23,7 @@ public static class DeclarationEndpoints
         root.MapPost("/declarations/{id:int}/upo", AttachUpo);
         root.MapDelete("/declarations/{id:int}", Delete);
         root.MapGet("/declarations/{id:int}/files/{kind}", File);
+        DeclarationSubmissionEndpoints.Map(root);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, bool edit) =>
@@ -31,16 +32,16 @@ public static class DeclarationEndpoints
     private static DeclarationService Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock) =>
         new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock);
 
-    private static async Task<DeclarationActor?> Actor(HttpContext http, SystemDbContext system)
+    internal static async Task<DeclarationActor?> Actor(HttpContext http, SystemDbContext system)
     {
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
         var name = http.User.Identity?.Name;
         return issuer == Guid.Empty || string.IsNullOrWhiteSpace(name) ? null : new DeclarationActor(http.UserId(), issuer, name, http.TraceIdentifier);
     }
 
-    private static IResult NoActor() => Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+    internal static IResult NoActor() => Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
 
-    private static async Task<IResult> Run(Func<Task<IResult>> action)
+    internal static async Task<IResult> Run(Func<Task<IResult>> action)
     {
         try { return await action(); }
         catch (DeclarationException error) { return Error(error.Status, error.Code, error.Message); }

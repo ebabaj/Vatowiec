@@ -54,7 +54,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.Status, x.StatusChangedAtUtc, x.ReferenceNumber, x.SentAtUtc, x.GatewayStatusCode, x.GatewayStatusText, x.UpoReceivedAtUtc,
         x.UpoReceiptDate, x.UpoReferenceNumber, x.UpoDocumentHash, x.UpoTaxOfficeCode, x.UpoFileName, x.UpoPdfFileName, x.TaxDue,
         x.Surplus, x.CarryForward, x.PreviousSurplus, x.Notes,
-        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc);
+        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc, x.GatewayEnvironment);
 
     private static byte[] Content(string? base64, string what)
     {
@@ -177,6 +177,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             if (old is null) continue;
             if (DeclarationStatus.IsSent(old.Status))
                 throw Error(409, "declaration_sent", "Plik do zastąpienia został w tym czasie oznaczony jako wysłany. Odśwież okno.");
+            await NoActiveSubmission(id, ct);
             if (await db.Declarations.AnyAsync(x => x.CorrectsDeclarationId == id, ct))
                 throw Error(409, "declaration_corrected", "Plik do zastąpienia koryguje inny plik z tabeli — nie można go usunąć.");
             db.DocumentChanges.Add(new DocumentChange(RecordType, old.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, Snapshot(old), null));
@@ -279,7 +280,9 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
                 break;
             case DeclarationFields.ReferenceNumber:
                 var reference = Limit(text, 100);
-                if (reference != row.ReferenceNumber) (row.ReferenceNumber, row.GatewayStatusCode, row.GatewayStatusText, row.GatewayCheckedAtUtc) = (reference, null, null, null);
+                // ADR-076: numer wpisany ręcznie sprawdza się jak w ADR-074 (środowisko z konfiguracji usługi Operations).
+                if (reference != row.ReferenceNumber)
+                    (row.ReferenceNumber, row.GatewayStatusCode, row.GatewayStatusText, row.GatewayCheckedAtUtc, row.GatewayEnvironment) = (reference, null, null, null, null);
                 break;
             case DeclarationFields.SentAt: row.SentAtUtc = Date(text); break;
             case DeclarationFields.UpoReceiptDate: row.UpoReceiptDate = Date(text); break;
@@ -403,6 +406,14 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         return true;
     }
 
+    // ADR-076: deklaracji z wysyłką w toku (czeka na podpis, na wysłanie albo jest wysyłana) nie usuwa się.
+    private async Task NoActiveSubmission(int id, CancellationToken ct)
+    {
+        if (await db.DeclarationSubmissions.AnyAsync(x => x.DeclarationId == id && (x.Status == DeclarationSubmissionStatus.ToSign ||
+                x.Status == DeclarationSubmissionStatus.Ready || x.Status == DeclarationSubmissionStatus.Sending), ct))
+            throw Error(409, "declaration_submitting", "Wysyłka tej deklaracji do bramki MF jest w toku — najpierw ją anuluj (RAPORTY → Deklaracje → Wyślij do MF).");
+    }
+
     // Usunąć z tabeli można tylko deklarację niewysłaną (ADR-072 §2.1). Plik zostaje w bazie plików (niezmienny).
     public async Task Delete(int id, string? rowVersion, DeclarationActor actor, CancellationToken ct)
     {
@@ -413,6 +424,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę.");
         if (DeclarationStatus.IsSent(row.Status))
             throw Error(409, "declaration_sent", "Wysłanej deklaracji nie usuwa się z tabeli. Zmień jej status albo dopisz uwagę.");
+        await NoActiveSubmission(id, ct);
         if (await db.Declarations.AnyAsync(x => x.CorrectsDeclarationId == id, ct))
             throw Error(409, "declaration_corrected", "Tę deklarację koryguje inny plik z tabeli — nie można jej usunąć.");
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(row), null));
@@ -456,6 +468,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.Status,
         x.StatusChangedAtUtc,
         x.ReferenceNumber,
+        x.GatewayEnvironment,
         x.SentAtUtc,
         x.GatewayStatusCode,
         x.GatewayStatusText,

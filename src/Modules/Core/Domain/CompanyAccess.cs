@@ -19,7 +19,9 @@ public enum CompanyPermission
     ViewDocuments = 2048,
     EditDocuments = 4096,
     // ADR-067: parametry podatkowe firmy (urzędy skarbowe, plik JPK_VAT).
-    ManageCompanyTaxSettings = 8192
+    ManageCompanyTaxSettings = 8192,
+    // ADR-076: wysyłka deklaracji przez bramkę JPK MF; nienadawane automatycznie (decyzja właściciela 2026-12-11).
+    SubmitDeclarations = 16384
 }
 
 public sealed class CompanyAccess : ITrackedEntity
