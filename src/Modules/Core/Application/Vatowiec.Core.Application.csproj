@@ -9,5 +9,7 @@
     <EmbeddedResource Include="Schemas/FA3/*.xsd" LogicalName="Vatowiec.Schemas.FA3.%(Filename)%(Extension)" />
     <!-- ADR-067: oficjalny słownik kodów urzędów skarbowych MF (TKodUS) — źródło ref.TaxOffices w bazie systemowej. -->
     <EmbeddedResource Include="Schemas/KUS/*.xsd" LogicalName="Vatowiec.Schemas.KUS.%(Filename)%(Extension)" />
+    <!-- ADR-075: oficjalne schematy JPK_V7M(3)/JPK_V7K(3) MF z importami — walidacja wytwarzanych plików JPK_VAT. -->
+    <EmbeddedResource Include="Schemas/JPKV7/*.xsd" LogicalName="Vatowiec.Schemas.JPKV7.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
