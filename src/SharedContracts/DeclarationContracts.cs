@@ -39,7 +39,8 @@ public sealed record DeclarationResponse(
     decimal? PreviousSurplus,
     string? Notes,
     bool FileAvailable,
-    string RowVersion);
+    string RowVersion,
+    DateTimeOffset? GatewayCheckedAtUtc = null);
 
 // Dopisanie deklaracji z pliku XML (także wytworzonej i wysłanej poza Vatowcem, ADR-072 §2.4).
 public sealed record DeclarationAddRequest(

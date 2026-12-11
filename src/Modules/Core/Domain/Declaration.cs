@@ -47,6 +47,7 @@ public sealed class Declaration : ITrackedEntity
     public DateTimeOffset? SentAtUtc { get; set; }
     public int? GatewayStatusCode { get; set; }
     public string? GatewayStatusText { get; set; }
+    public DateTimeOffset? GatewayCheckedAtUtc { get; set; } // ADR-074: ostatnie zapytanie o status w bramce JPK
     public DateTimeOffset? UpoReceivedAtUtc { get; set; }
     public DateTimeOffset? UpoReceiptDate { get; set; }
     public string? UpoReferenceNumber { get; set; }

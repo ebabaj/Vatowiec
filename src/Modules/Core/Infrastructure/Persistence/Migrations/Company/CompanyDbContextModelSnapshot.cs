@@ -1956,6 +1956,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasColumnType("varchar(30)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<DateTimeOffset?>("GatewayCheckedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<int?>("GatewayStatusCode")
                         .HasColumnType("int");
 

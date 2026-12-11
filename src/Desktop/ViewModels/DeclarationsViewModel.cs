@@ -38,8 +38,14 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
         "SystemName" => Item.SystemName,
         "CreatedByName" => Item.CreatedByName,
         "Notes" => Item.Notes,
+        "Gateway" => Gateway,
+        "GatewayCheckedAtUtc" => Item.GatewayCheckedAtUtc,
         _ => null
     };
+
+    // ADR-074: kod i opis z bramki JPK; bez kodu — informacja, że program sprawdzi sam.
+    public string? Gateway => Item.GatewayStatusCode is { } code ? $"{code} — {Item.GatewayStatusText}"
+        : Item.ReferenceNumber is not null && Item.UpoFileName is null ? "czeka na sprawdzenie" : null;
 
     public string? Upo => (Item.UpoFileName, Item.UpoPdfFileName) switch
     {

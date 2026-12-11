@@ -114,6 +114,7 @@ kanałami** („bardzo mi zależy”). Propozycja:
   `Dokumenty\[Firma]\Raporty\JPK`, podgląd HTML przez JpkViewer, gdy jest zainstalowany), „Dołącz UPO…” (kopia
   `<nazwa>_UPO.xml/.pdf` obok pliku deklaracji), „Pokaż deklarację/UPO” (z dysku, a gdy pliku tu nie ma — z bazy),
   „Usuń niewysłaną”.
-- **Czego nie zrobiono:** dane z UPO są wpisywane ręcznie — formatu UPO nie zgadujemy (AGENTS §4); odczyt UPO XML
-  po dostarczeniu przykładu do `materiały/`. Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie
+- **UPO z bramki MF** (uzupełnienie 2026-12-11): status i UPO pobiera sama usługa Operations po numerze referencyjnym —
+  [ADR-074](ADR-074-status-i-upo-z-bramki-jpk.md).
+- **Czego nie zrobiono:** Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie
   JPK przez Vatowiec — osobne kroki.

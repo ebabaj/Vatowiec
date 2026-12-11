@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(28, system.Database.GetMigrations().Count());
         Assert.EndsWith("_FileStoreOperationsAdr073", system.Database.GetMigrations().Last());
-        Assert.Equal(23, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_DeclarationsAdr072", company.Database.GetMigrations().Last());
+        Assert.Equal(24, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DeclarationGatewayAdr074", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.

@@ -35,6 +35,7 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
         b.Property(x => x.ReferenceNumber).HasMaxLength(100);
         b.Property(x => x.SentAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.GatewayStatusText).HasMaxLength(1000);
+        b.Property(x => x.GatewayCheckedAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.UpoReceivedAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.UpoReceiptDate).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.UpoReferenceNumber).HasMaxLength(100);

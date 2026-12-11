@@ -112,7 +112,10 @@ public static class TableCatalog
         new("UpoReferenceNumber", "Nr ref. z UPO", "Text", 19, Width: 200), new("UpoDocumentHash", "Skrót z UPO", "Text", 20, Width: 200),
         new("UpoTaxOfficeCode", "Urząd z UPO", "Text", 21, Width: 90), new("TaxOfficeCode", "Urząd", "Text", 22, Width: 80),
         new("TaxId", "NIP", "Text", 23, Width: 110), new("SystemName", "Program", "Text", 24, Width: 160),
-        new("CreatedByName", "Dodał", "Text", 25, Width: 120), new("Notes", "Uwagi", "Text", 26, true, Width: 220)]);
+        new("CreatedByName", "Dodał", "Text", 25, Width: 120), new("Notes", "Uwagi", "Text", 26, true, Width: 220),
+        // ADR-074: odpowiedź bramki JPK (kod i opis metody Status), sprawdzana przez usługę Operations.
+        new("Gateway", "Bramka MF", "Text", 27, true, Width: 280),
+        new("GatewayCheckedAtUtc", "Sprawdzono w bramce", "DateTime", 28, Format: "dd.MM.yyyy HH:mm", Width: 140)]);
 
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).

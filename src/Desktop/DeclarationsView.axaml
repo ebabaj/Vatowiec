@@ -8,7 +8,7 @@
     <TextBlock Text="Deklaracje" FontSize="22" FontWeight="SemiBold"/>
     <StackPanel Grid.Row="1" Spacing="6">
       <TextBlock TextWrapping="Wrap" Opacity="0.75"
-                 Text="Tabela wytworzonych i wysłanych deklaracji. Deklarację wytworzoną albo wysłaną innym programem dodasz z pliku XML — program zapisze kopię w folderze raportów firmy i w bazie, a obok utworzy podgląd HTML. Status, numer referencyjny i dane z UPO wpisujesz w komórkach tabeli; pliki UPO (XML, PDF) dołączysz przyciskiem."/>
+                 Text="Tabela wytworzonych i wysłanych deklaracji. Deklarację wytworzoną albo wysłaną innym programem dodasz z pliku XML — program zapisze kopię w folderze raportów firmy i w bazie, a obok utworzy podgląd HTML. Wpisz numer referencyjny wysyłki — serwer sam sprawdzi jej status w bramce Ministerstwa Finansów i pobierze UPO (kolumny „Bramka MF” i „UPO”; odśwież listę). Status i dane UPO możesz też wpisać w komórkach, a plik UPO (np. PDF) dołączyć przyciskiem."/>
       <WrapPanel>
         <Button Content="Dodaj z pliku…" Click="AddClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationAdd"/>
         <Button Content="Dołącz UPO…" Click="AttachUpoClick" IsEnabled="{Binding CanAttachUpo}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationAttachUpo"/>

@@ -54,7 +54,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.Status, x.StatusChangedAtUtc, x.ReferenceNumber, x.SentAtUtc, x.GatewayStatusCode, x.GatewayStatusText, x.UpoReceivedAtUtc,
         x.UpoReceiptDate, x.UpoReferenceNumber, x.UpoDocumentHash, x.UpoTaxOfficeCode, x.UpoFileName, x.UpoPdfFileName, x.TaxDue,
         x.Surplus, x.CarryForward, x.PreviousSurplus, x.Notes,
-        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion));
+        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc);
 
     private static byte[] Content(string? base64, string what)
     {
@@ -207,7 +207,10 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
                 var status = DeclarationStatuses.FromLabel(text) ?? throw Error(400, "validation_failed", "Wybierz status: wytworzony, wysłany, przetwarzany, przyjęty albo odrzucony.");
                 if (status != row.Status) { row.Status = status; row.StatusChangedAtUtc = clock.GetUtcNow(); }
                 break;
-            case DeclarationFields.ReferenceNumber: row.ReferenceNumber = Limit(text, 100); break;
+            case DeclarationFields.ReferenceNumber:
+                var reference = Limit(text, 100);
+                if (reference != row.ReferenceNumber) (row.ReferenceNumber, row.GatewayStatusCode, row.GatewayStatusText, row.GatewayCheckedAtUtc) = (reference, null, null, null);
+                break;
             case DeclarationFields.SentAt: row.SentAtUtc = Date(text); break;
             case DeclarationFields.UpoReceiptDate: row.UpoReceiptDate = Date(text); break;
             case DeclarationFields.UpoReferenceNumber: row.UpoReferenceNumber = Limit(text, 100); break;
@@ -269,6 +272,62 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         return Response(tracked, await ActiveYears(ct));
     }
 
+    // ADR-074: deklaracje do sprawdzenia w bramce JPK — z numerem referencyjnym, bez UPO, bez kodu końcowego.
+    public static async Task<Declaration[]> GatewayPending(CompanyDbContext db, DateTimeOffset now, TimeSpan interval, CancellationToken ct)
+    {
+        var rows = await db.Declarations.AsNoTracking().Where(x => x.ReferenceNumber != null && x.UpoSha256 == null &&
+            (x.GatewayStatusCode == null || x.GatewayStatusCode < 200 || (x.GatewayStatusCode > 300 && x.GatewayStatusCode < 400))).ToArrayAsync(ct);
+        return [.. rows.Where(x => JpkGatewayRules.IsReference(x.ReferenceNumber) &&
+            JpkGatewayRules.IsDue(x.GatewayStatusCode, x.GatewayCheckedAtUtc, x.SentAtUtc ?? x.CreatedAtUtc, now, interval))];
+    }
+
+    // ADR-074: odpowiedź metody Status zapisana w deklaracji (usługa Operations). UPO trafia do bazy plików i wypełnia
+    // dane UPO tylko, gdy jego numer referencyjny i skrót dokumentu zgadzają się z deklaracją. Brak bazy plików roku
+    // (FileStorePendingException) — nic nie zapisujemy, sprawdzenie powtórzy się przy następnym obiegu.
+    public async Task<bool> ApplyGateway(int id, string reference, JpkGatewayStatus status, DeclarationActor actor, CancellationToken ct)
+    {
+        var seen = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (seen is null || seen.ReferenceNumber != reference || seen.UpoSha256 is not null) return false;
+        var upo = status.Code == JpkGatewayRules.Accepted ? JpkUpoReader.Read(status.Upo) : null;
+        var sameReference = upo is not null && string.Equals(upo.ReferenceNumber, reference, StringComparison.OrdinalIgnoreCase);
+        var matches = sameReference && (seen.FileSha256 is null || JpkUpoReader.Matches(upo!, seen.FileSha256));
+        var year = seen.FileStoreYear ?? (short)((seen.Period ?? clock.GetUtcNow().Year * 100) / 100);
+        var upoName = $"UPO_{reference}.xml";
+        var sha = matches ? await files.Put(year, Encoding.UTF8.GetBytes(status.Upo!), upoName, "application/xml", actor.File, ct) : null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var row = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null || row.ReferenceNumber != reference || row.UpoSha256 is not null) return false;
+        var before = Snapshot(row);
+        var now = clock.GetUtcNow();
+        row.GatewayCheckedAtUtc = now;
+        row.GatewayStatusCode = status.Code;
+        row.GatewayStatusText = Clean(status.Code != JpkGatewayRules.Accepted ? status.Description
+            : upo is null ? "Bramka zwróciła kod 200 bez czytelnego UPO. Sprawdź numer referencyjny."
+            : !sameReference ? "UPO dotyczy innego numeru referencyjnego. Sprawdź numer referencyjny."
+            : !matches ? "UPO dotyczy innego pliku (skrót dokumentu w UPO nie zgadza się z plikiem deklaracji). Sprawdź numer referencyjny."
+            : status.Description, 1000);
+        if (matches)
+        {
+            row.FileStoreYear ??= year;
+            (row.UpoSha256, row.UpoFileName, row.UpoReceivedAtUtc) = (sha, upoName, now);
+            row.UpoReceiptDate = upo!.ReceivedAt;
+            row.UpoReferenceNumber = upo.ReferenceNumber;
+            row.UpoDocumentHash = upo.DocumentHash;
+            row.UpoTaxOfficeCode = upo.TaxOfficeCode is { Length: 4 } code && code.All(char.IsAsciiDigit) ? code : row.UpoTaxOfficeCode;
+            row.SentAtUtc ??= upo.ReceivedAt;
+        }
+        if (JpkGatewayRules.StatusFor(status.Code, row.Status, matches && upo!.Accepted == true) is { } next && next != row.Status)
+            (row.Status, row.StatusChangedAtUtc) = (next, now);
+        var after = Snapshot(row);
+        if (after != before)
+            db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, before, after));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
     // Usunąć z tabeli można tylko deklarację niewysłaną (ADR-072 §2.1). Plik zostaje w bazie plików (niezmienny).
     public async Task Delete(int id, string? rowVersion, DeclarationActor actor, CancellationToken ct)
     {
@@ -321,6 +380,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.StatusChangedAtUtc,
         x.ReferenceNumber,
         x.SentAtUtc,
+        x.GatewayStatusCode,
+        x.GatewayStatusText,
         x.UpoReceiptDate,
         x.UpoReferenceNumber,
         x.UpoDocumentHash,

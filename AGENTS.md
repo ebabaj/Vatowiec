@@ -597,8 +597,13 @@ dla firm) — zakłada ją wyłącznie usługa Operations (operacja `FileStore`,
 w bazie firmy — bez transakcji między bazami. Kopia firmy zawiera **wszystkie** bazy plików (samodzielny komplet,
 świadome odstępstwo od „tylko zmienione”), odtworzenie zostawia istniejącą bazę plików firmy i odtwarza brakujące,
 usunięcie firmy usuwa jej bazy plików (tylko ze znacznikiem CompanyId). Nowe pliki firmy (skany, załączniki) — przez
-`CompanyFileStorage`, nie kolumny `varbinary` w bazie firmy. Danych z UPO nie odczytujemy automatycznie, dopóki nie
-ma przykładowego UPO w `materiały/` (formatu nie zgadujemy). Ekran: RAPORTY → Deklaracje.
+`CompanyFileStorage`, nie kolumny `varbinary` w bazie firmy. Ekran: RAPORTY → Deklaracje.
+**ADR-074 (polecenie właściciela 2026-12-11: „Jeżeli masz nr referencyjny deklaracji, to UPO sprawdzisz i pobierzesz
+sam”):** status i UPO pobiera **wyłącznie usługa Operations** metodą Status bramki JPK (specyfikacja MF 5.8.0 w
+`materiały/`; `JpkGateway:Environment` domyślnie Production, `JpkGateway:Minutes` 2) dla deklaracji z numerem
+referencyjnym, bez UPO i bez kodu końcowego (200, 300, 4xx). UPO przyjmujemy tylko, gdy numer i `SkrotDokumentu`
+(base64 SHA-256 pliku JPK — sprawdzone na danych właściciela) zgadzają się z deklaracją; UPO trafia do bazy plików roku.
+Prawdziwe odpowiedzi bramki (dane podatnika) tylko w `materiały/upo`; testy automatyczne wyłącznie na atrapach.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

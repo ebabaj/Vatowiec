@@ -54,6 +54,8 @@ public static class OperationsProgram
         // ADR-055: pobieranie faktur z KSeF do skrzynki firmy; klucz tokenów tylko w tej usłudze.
         builder.Services.AddKsef();
         builder.Services.AddKsefLighthouse(); // ADR-068: Latarnia KSeF (MF)
+        builder.Services.AddJpkGateway(); // ADR-074: status wysyłki i UPO z bramki JPK (MF)
+        builder.Services.AddScoped<JpkGatewaySyncService>();
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
         if (OperatingSystem.IsWindows())

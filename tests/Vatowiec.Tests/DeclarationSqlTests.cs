@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vatowiec.Core.Domain;
@@ -121,6 +122,101 @@ public sealed class DeclarationSqlTests
             await DropFileStore(fileStore, provision.CompanyId);
             await DropOwned(provision);
         }
+    }
+
+    // ADR-074: usługa Operations pyta bramkę JPK (atrapa) o deklaracje z numerem referencyjnym: najpierw „trwa weryfikacja”,
+    // potem UPO zgodne z plikiem → status „Przyjęty”, UPO w bazie plików, dane UPO w wierszu. UPO innego pliku nie jest przyjmowane.
+    [ProvisioningSqlFact]
+    public async Task GatewaySync_SavesMatchingUpo_AndRejectsUpoOfAnotherFile()
+    {
+        await using var tx = await PreservedSystemTransaction.Open(); using var app = App(tx);
+        using var scope = app.Services.CreateScope();
+        var admin = await Account(scope.ServiceProvider, true, "Fixture!1a-" + Guid.NewGuid().ToString("N"));
+        var clock = new MutableClock(DateTimeOffset.UtcNow);
+        CompanyOperation provision;
+        await using (var db = tx.Context())
+            (provision, _) = await new CompanyOperationRequests(db, clock).RequestProvision(new(admin.Id, admin.UserName!),
+                Guid.NewGuid(), "Firma fikcyjna bramki " + Guid.NewGuid().ToString("N")[..8], "LocalWindows", Server, default);
+        var fileStore = CompanyDatabaseNames.FileStore(provision.DatabaseName, 2026);
+        try
+        {
+            await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker").RunNext(default));
+            Vatowiec.Core.Infrastructure.Persistence.CompanyDbContext Company() => new(
+                new DbContextOptionsBuilder<Vatowiec.Core.Infrastructure.Persistence.CompanyDbContext>().UseSqlServer(Local + ";Database=" + provision.DatabaseName).Options,
+                new Vatowiec.Core.Application.CompanyContext(provision.CompanyId));
+            var actor = new Vatowiec.Core.Infrastructure.Persistence.DeclarationActor(admin.Id, Guid.NewGuid(), admin.UserName!, "test");
+            var xml = Encoding.UTF8.GetBytes(Jpk);
+            var other = Encoding.UTF8.GetBytes(Jpk.Replace("<tns:Miesiac>10</tns:Miesiac>", "<tns:Miesiac>11</tns:Miesiac>", StringComparison.Ordinal));
+            async Task<DeclarationResponse> Add(byte[] content, string reference)
+            {
+                await using var db = tx.Context();
+                await using var data = Company();
+                var service = new Vatowiec.Core.Infrastructure.Persistence.DeclarationService(data,
+                    new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, provision.CompanyId, clock), clock);
+                return (await service.Add(new DeclarationAddRequest(Guid.NewGuid(), "JPK.xml", Convert.ToBase64String(content), null, null, true, null, reference, null), actor, default)).Result;
+            }
+            await Assert.ThrowsAsync<Vatowiec.Core.Infrastructure.Persistence.Files.FileStorePendingException>(() => Add(xml, "ref1"));
+            await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker").RunNext(default));
+            var first = await Add(xml, "ref1");
+            var second = await Add(other, "ref2");
+
+            var replies = new Queue<Vatowiec.Core.Application.JpkGatewayStatus>([
+                new(120, "Sesja została poprawnie zakończona. Trwa weryfikacja dokumentu", "ref1", null, null),
+                new(200, "Przetwarzanie dokumentu zakończone poprawnie. Wygenerowano UPO", "ref2", null, JpkGatewayTests.Upo("ref2", xml)), // UPO innego pliku
+                new(200, "Przetwarzanie dokumentu zakończone poprawnie. Wygenerowano UPO", "ref1", null, JpkGatewayTests.Upo("ref1", xml))]);
+            var asked = new List<string>();
+            var gateway = new FakeGateway((reference) => { asked.Add(reference); return replies.Dequeue(); });
+            async Task<int> Sync()
+            {
+                await using var db = tx.Context();
+                var registration = await db.CompanyDatabases.AsNoTracking().SingleAsync(x => x.CompanyId == provision.CompanyId);
+                var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["OperationsConnections:LocalWindows"] = Local }).Build();
+                var service = new Vatowiec.Operations.JpkGatewaySyncService(db, new Vatowiec.Operations.OperationsConnections(configuration,
+                    new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Development" }), gateway, clock, configuration,
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Vatowiec.Operations.JpkGatewaySyncService>.Instance)
+                { CompanyFactory = _ => Company() };
+                return await service.RunCompany(registration, Guid.NewGuid(), default);
+            }
+
+            Assert.Equal(2, await Sync()); // ref1 → 120, ref2 → UPO innego pliku
+            Assert.Equal(["ref1", "ref2"], asked);
+            await using (var data = Company())
+            {
+                var a = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == first.Id);
+                Assert.Equal((DeclarationStatuses.Processing, 120, (byte[]?)null), (a.Status, a.GatewayStatusCode, a.UpoSha256));
+                var b = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == second.Id);
+                Assert.Equal((DeclarationStatuses.Sent, 200, (byte[]?)null), (b.Status, b.GatewayStatusCode, b.UpoSha256));
+                Assert.Contains("innego pliku", b.GatewayStatusText);
+            }
+            Assert.Equal(0, await Sync()); // za wcześnie na ponowienie; ref2 zakończone
+            clock.Advance(TimeSpan.FromMinutes(3));
+            Assert.Equal(1, await Sync());
+            Assert.Equal(["ref1", "ref2", "ref1"], asked);
+            await using (var data = Company())
+            {
+                var a = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == first.Id);
+                Assert.Equal((DeclarationStatuses.Accepted, 200, "ref1", "1271", "UPO_ref1.xml"), (a.Status, a.GatewayStatusCode, a.UpoReferenceNumber, a.UpoTaxOfficeCode, a.UpoFileName));
+                Assert.Equal(new DateTimeOffset(2026, 11, 24, 13, 40, 5, TimeSpan.FromHours(1)), a.UpoReceiptDate?.AddTicks(-(a.UpoReceiptDate.Value.Ticks % TimeSpan.TicksPerSecond)));
+                Assert.Equal(Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(xml)), a.UpoDocumentHash);
+                Assert.NotNull(a.UpoSha256);
+                Assert.True(await data.DocumentChanges.AnyAsync(x => x.RecordType == "Declaration" && x.RecordId == a.Id && x.ActorId == Vatowiec.Operations.JpkGatewaySyncService.ActorId));
+            }
+            Assert.Equal(3, await Scalar(fileStore, "SELECT COUNT(*) FROM files.Files")); // dwa pliki JPK i UPO
+            clock.Advance(TimeSpan.FromMinutes(3));
+            Assert.Equal(0, await Sync()); // wszystko zakończone — bramka nie jest pytana
+            Assert.Equal(3, asked.Count);
+        }
+        finally
+        {
+            await DropFileStore(fileStore, provision.CompanyId);
+            await DropOwned(provision);
+        }
+    }
+
+    private sealed class FakeGateway(Func<string, Vatowiec.Core.Application.JpkGatewayStatus> reply) : Vatowiec.Core.Infrastructure.Integrations.IJpkGatewayClient
+    {
+        public Task<Vatowiec.Core.Application.JpkGatewayStatus> Status(string environment, string referenceNumber, CancellationToken ct) =>
+            Task.FromResult(reply(referenceNumber));
     }
 
     [Fact]
