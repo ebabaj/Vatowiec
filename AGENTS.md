@@ -585,6 +585,9 @@ zapisujemy na komputerze użytkownika w `Dokumenty\[Firma]\Raporty\…` — JPK 
 w Desktop; nazwa katalogu = nazwa firmy z listy bez znaków niedozwolonych). Po wytworzeniu JPK od razu zapisujemy
 podgląd HTML programem właściciela **JpkViewer** (osobne repozytorium „Wizualizacja JPK”, MIT —
 `JpkViewer.exe /nie-otwieraj plik.xml`); repozytoriów nie łączymy.
+Właściciel (2026-12-11): **osobna tabela wytworzonych deklaracji** — numer i skrót pliku, ścieżka, status (wysłany,
+przetwarzany, jest UPO), podstawowe dane z UPO; pliki XML i PDF UPO w katalogu deklaracji. Projekt:
+[ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md) — PROPOZYCJA, migracja po akceptacji.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
