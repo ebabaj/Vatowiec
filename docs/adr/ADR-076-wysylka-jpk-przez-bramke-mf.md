@@ -42,7 +42,7 @@ schemat `InitUpload`, certyfikaty klucza publicznego MF (produkcja i test) i sch
 | Potrzeba | Wynik | Decyzja |
 |---|---|---|
 | Szyfrowanie, ZIP, RSA, MD5/SHA-256 | Wbudowane w .NET (`System.Security.Cryptography`, `System.IO.Compression`) | Bez nowych pakietów |
-| Podpis XAdES-BES w .NET | FirmaXadesNet / FirmaXadesNetCore — licencja GPL albo niejasna (projekt bazowy GPLv3), ostatnia wersja NuGet z 2018 r.; Chilkat — komercyjny | **Nie używamy.** Własna, mała implementacja XAdES-BES na `System.Security.Cryptography.Xml` (`SignedXml`, część .NET na licencji MIT): wymagane są tylko dwie referencje i `SignedProperties` |
+| Podpis XAdES-BES w .NET | FirmaXadesNet / FirmaXadesNetCore — licencja GPL albo niejasna (projekt bazowy GPLv3), ostatnia wersja NuGet z 2018 r.; Chilkat — komercyjny | **Nie używamy.** Najpierw podpis pliku metadanych poza programem (§4.2, jak FakturaXL); później własna, mała implementacja XAdES-BES na `System.Security.Cryptography.Xml` (`SignedXml`, część .NET na licencji MIT): wymagane są tylko dwie referencje i `SignedProperties` |
 | Klucz na karcie kwalifikowanej | Polskie karty (np. Certum, KIR Szafir) i podpis w chmurze (np. SimplySign) mają sterowniki Windows, dzięki którym certyfikat jest w magazynie certyfikatów bieżącego użytkownika; PIN pyta sterownik karty | Certyfikat z magazynu Windows (`X509Store CurrentUser\My`). PKCS#11 (`Pkcs11Interop`, Apache-2.0) — dopiero gdy trafi się karta bez sterownika Windows |
 | Podpis zaufany (profil zaufany) przez API | Węzeł Podpisu / TpSigning5 (Ministerstwo Cyfryzacji) — integracja wyłącznie dla systemów podmiotów publicznych, po procedurze integracji | **Brak drogi dla Vatowca.** Podpis zaufany ręcznie przez stronę gov.pl „Podpisz dokument elektronicznie” — §4.2 |
 | Gotowy klient bramki JPK w C# | Nie znaleziono otwartej biblioteki (są tylko przykłady komercyjnego Chilkat) | Własny klient na podstawie specyfikacji 5.8.0 (jak `JpkGatewayClient` z ADR-074) |
@@ -64,19 +64,31 @@ schemat `InitUpload`, certyfikaty klucza publicznego MF (produkcja i test) i sch
 - Błąd danych (kod bramki 419 i pokrewne) → komunikat po polsku, co sprawdzić (kolejność imienia i nazwiska, data,
   kwota z groszami).
 
-### 4.2. Podpis zaufany
+### 4.2. Podpis pliku metadanych poza programem (podpis zaufany albo kwalifikowany)
 
-Bez publicznego API dla firm (§3), więc ręcznie, w programie prowadzonym krok po kroku:
+Bez publicznego API podpisu zaufanego dla firm (§3), więc ręcznie, w programie prowadzonym krok po kroku — **tak samo
+robi FakturaXL** (uzupełnienie 2026-12-11: właściciel pokazał plik `metadane_jpk_do_podpisu_….xml` z FakturaXL —
+podpisuje się wyłącznie plik metadanych `InitUpload`, nie plik JPK; układ pliku zgodny ze specyfikacją 5.8.0):
 
-1. Program zapisuje plik metadanych `InitUpload_<deklaracja>.xml` w `Raporty\JPK` i otwiera stronę podpisu gov.pl.
-2. Użytkownik podpisuje go profilem zaufanym i zapisuje podpisany plik.
+1. Program zapisuje plik metadanych `metadane_jpk_do_podpisu_<deklaracja>.xml` w `Raporty\JPK` i otwiera stronę
+   podpisu gov.pl albo katalog z plikiem.
+2. Użytkownik podpisuje go profilem zaufanym (gov.pl) **albo podpisem kwalifikowanym we własnym programie dostawcy**
+   (np. Szafir, proCertum SmartSign) i zapisuje podpisany plik.
 3. W programie: „Wskaż podpisany plik” → program sprawdza, że to ten sam `InitUpload` (te same elementy co
-   przygotowane), z podpisem XAdES — i zleca wysyłkę.
+   przygotowane; w wersji Enveloped — `ds:Signature` w dokumencie, w Enveloping — dokument wewnątrz podpisu,
+   także w Base64) z podpisem XAdES — i zleca wysyłkę.
 
-Podpis zaufany ma najpewniej postać XAdES; bramka go przyjmuje (specyfikacja wymienia go wprost). Czy plik z gov.pl
-przechodzi bez zmian — sprawdzi właściciel na środowisku testowym MF.
+Plik metadanych nie zawiera danych podatnika (zaszyfrowany klucz, skróty, nazwy plików), więc może leżeć w katalogu
+raportów. Podpisany plik pasuje tylko do tej jednej paczki (klucz, IV, MD5 części) — dlatego Operations trzyma
+zaszyfrowane części do wysłania, a nowe przygotowanie paczki wymaga nowego podpisu.
 
-### 4.3. Podpis kwalifikowany
+Podpis zaufany ma postać XAdES; bramka go przyjmuje (specyfikacja wymienia go wprost). Czy plik z gov.pl i z programów
+dostawców przechodzi bez zmian — sprawdzi właściciel na środowisku testowym MF.
+
+### 4.3. Podpis kwalifikowany w programie (wygoda, krok późniejszy)
+
+Droga z §4.2 obsługuje podpis kwalifikowany bez kodu podpisu w Vatowcu. Podpis wprost w programie oszczędza
+zapisywanie i wskazywanie pliku:
 
 - Okno wyboru certyfikatu z magazynu Windows (tylko ważne certyfikaty z kluczem prywatnym i RSA — MF wymaga
   RSA-SHA256; certyfikat EC → komunikat). PIN — okno sterownika karty.
@@ -140,11 +152,13 @@ wystarczy `EditDocuments` (decyzja właściciela).
 
 1. Oficjalne pliki MF (schemat `InitUpload`, certyfikaty klucza publicznego produkcja/test, `SIG-2008_v2-0.xsd`),
    budowa paczki i `InitUpload` w `Core.Application` z testami (w tym przykład podpisanych metadanych z dokumentacji MF).
-2. XAdES-BES w programie (podpis i sprawdzenie podpisu) z testami na certyfikacie samopodpisanym.
+2. Sprawdzenie podpisanego pliku metadanych (Enveloped/Enveloping, ten sam `InitUpload`) z testami na certyfikacie
+   samopodpisanym.
 3. Migracja firmy (`tax.DeclarationSubmissions`), API i zlecenia `ops.CompanyOperations`.
 4. Klient bramki (`InitUploadSigned`, `Put Blob`, `FinishUpload`) w Operations, na atrapie.
-5. Okno wysyłki w programie: dane autoryzujące, podpis zaufany (krok po kroku), podpis kwalifikowany.
-6. Próba właściciela na środowisku testowym MF dla trzech sposobów, potem produkcja.
+5. Okno wysyłki w programie: dane autoryzujące i podpis pliku metadanych poza programem (§4.2).
+6. Próba właściciela na środowisku testowym MF, potem produkcja.
+7. Podpis kwalifikowany wprost w programie (§4.3) — po sprawdzeniu kroków 1–6.
 
 ## 10. Do decyzji właściciela
 
