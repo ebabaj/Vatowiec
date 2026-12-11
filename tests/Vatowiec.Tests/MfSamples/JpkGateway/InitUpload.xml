@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<InitUpload xmlns="http://e-dokumenty.mf.gov.pl">
+    <DocumentType>JPK</DocumentType>
+    <Version>01.02.01.20160617</Version>
+    <EncryptionKey algorithm="RSA" mode="ECB" padding="PKCS#1" encoding="Base64">RpBLkg/Y4O+iQV01AkszhFfMSyJlUQh1JYQq623AOPgNahGema1SqB1CRW+T0Mg06n7mMkbjTldR1m7X5wIKN1qcpmLIN2vrCQ9zOsP3pmmp9qs75eTMULsr6fLKoxP5kvyRSaHVU7kdw7wXh1+Jcc97WzWUwz+4AXiH87S5nORIXErwHQngwuzYNqTg5ysBRBS1wB6aF2uR1hCnJqzjpKRhQcKajZUGuGKErnMYcQfhPP5wUgzQrG2/r9GNhQPaQnLqlwGz/2Qu3GA6zDdAjsA6OUOqBxiAr+Aw6D4TAoHNIOWJMYuS5t8B+VplzbNsCj+AOCwZwgVUma3X614T7A==</EncryptionKey>
+    <DocumentList>
+        <Document>
+            <FormCode systemCode="JPK_VAT (2)" schemaVersion="1-0">JPK_VAT</FormCode>
+            <FileName>JPK-VAT-TEST-0001.xml</FileName>
+            <ContentLength>1204</ContentLength>
+            <HashValue algorithm="SHA-256" encoding="Base64">aftBgKWtITHRS9vprd9BH7nsK2nVSx2tO3GEvYpaZAU=</HashValue>
+            <FileSignatureList filesNumber="1">
+                <Packaging>
+                    <SplitZip type="split" mode="zip"/>
+                </Packaging>
+                <Encryption>
+                    <AES size="256" block="16" mode="CBC" padding="PKCS#7">
+                        <IV bytes="16" encoding="Base64">MTIzNDU2Nzg5MDEyMzQ1Ng==</IV>
+                    </AES>
+                </Encryption>
+                <FileSignature>
+                    <OrdinalNumber>1</OrdinalNumber>
+                    <FileName>JPK-VAT-TEST-0001.xml.zip.aes</FileName>
+                    <ContentLength>800</ContentLength>
+                    <HashValue algorithm="MD5" encoding="Base64">5YnivEH4gz5Wg5E8M2XwAQ==</HashValue>
+                </FileSignature>
+            </FileSignatureList>
+        </Document>
+    </DocumentList>
+</InitUpload>

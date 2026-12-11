@@ -10,3 +10,6 @@
 
 # Oficjalne schematy MF (ADR-065) przechowujemy bajt w bajt jak na crd.gov.pl (bez zmiany końców linii).
 src/Modules/Core/Application/Schemas/** -text
+
+# Przykłady MF do testów bramki JPK (ADR-076) — podpisane pliki muszą zostać bajt w bajt.
+tests/Vatowiec.Tests/MfSamples/** -text

@@ -24,4 +24,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ADR-076: przykład MF „JPK_VAT TEST 0001” (podpisany plik metadanych, klucz i wektor testowe). -->
+    <EmbeddedResource Include="MfSamples/JpkGateway/*" Exclude="MfSamples/JpkGateway/README.md" LogicalName="Vatowiec.Tests.MfSamples.JpkGateway.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
