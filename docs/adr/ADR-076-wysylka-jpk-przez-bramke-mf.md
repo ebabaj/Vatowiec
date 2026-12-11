@@ -1,6 +1,6 @@
 # ADR-076: Wysyłka plików JPK_V7 przez bramkę MF z podpisem
 
-Status: PROPOZYCJA (2026-12-11)
+Status: PRZYJĘTY (2026-12-11, „akceptuję, wdrażaj”) — wdrożone kroki 1–5 z §9 (§12); krok 6 (próby właściciela) i 7 przed nami
 Powiązane: ADR-072 (tabela deklaracji), ADR-073 (baza plików), ADR-074 (status i UPO z bramki), ADR-075 (generator
 JPK_V7), ADR-055 (klucz publiczny usługi Operations), ADR-046 (miejsce logiki).
 
@@ -194,3 +194,45 @@ nienadawane automatycznie — wysłanie deklaracji do urzędu to czynność praw
 
 Inne struktury niż JPK_V7(3) (JPK_FA, JPK_PKPIR — później tym samym mechanizmem), PKCS#11, znacznik czasu XAdES-T,
 integracja z Węzłem Podpisu, wysyłka KSeF.
+
+## 12. Wdrożenie (2026-12-11)
+
+Wdrożone kroki 1–5 z §9. Odstępstwa od propozycji — świadome, z uzasadnieniem:
+
+1. **Paczkę buduje API, nie Operations.** Budowa paczki to wyłącznie szyfrowanie (ZIP, AES-256, klucz RSA z wbudowanym
+   certyfikatem MF) — bez połączenia z MF, więc zasada „sieć zewnętrzną obsługuje Operations” zostaje zachowana. Dzięki
+   temu plik metadanych do podpisu jest dostępny od razu, bez zlecenia `ops.CompanyOperations` i bez ponawiania
+   `409 jpk_submission_pending` (§5). Wysyłkę (`InitUploadSigned`, `Put Blob`, `FinishUpload`) wykonuje tylko Operations.
+2. **Zaszyfrowane części w bazie firmy** (`tax.DeclarationSubmissionParts`), nie w katalogu `Operations:SubmissionRoot`
+   (§6). Zapis paczki jest transakcyjny razem z wysyłką i audytem; części są kasowane po wysłaniu, błędzie albo
+   anulowaniu. Kopia firmy może je zawierać tylko w czasie trwającej wysyłki (dane zaszyfrowane kluczem MF).
+3. **Bez kolejki w System:** Operations co `JpkGateway:SubmissionSeconds` (domyślnie 15 s, 5–300) przegląda czynne
+   firmy i wysyła wysyłki „Czeka na wysłanie” (`JpkSubmissionService`). Stany: `ToSign` → `Ready` → `Sending` →
+   `Sent` / `Failed`, oraz `Cancelled` (anulować można tylko przed `Sending`); bez osobnego stanu „przygotowanie”.
+4. **Sposoby (§6):** `AuthData` i `Signature` — profil zaufany i podpis kwalifikowany to ten sam przebieg (podpisany plik
+   metadanych), więc nie rozróżniamy ich w danych; kto podpisał, zapisujemy z certyfikatu podpisu.
+5. **Środowisko:** wysyłka zapisuje środowisko z Ustawień instalacji (`security.RegistryConfigurations`, źródło `JPK`)
+   w chwili zlecenia. Wysyłka na PRODUKCJĘ po `FinishUpload` przenosi numer referencyjny do deklaracji
+   (`Declarations.GatewayEnvironment` = `Production`, status „Wysłany”), dalej status i UPO pobiera ADR-074. Wysyłka na
+   TEST zapisuje kod i opis bramki w samej wysyłce, deklaracji nie zmienia. Numer wpisany ręcznie (wysyłka poza
+   Vatowcem) — `GatewayEnvironment` puste, status pytany według `JpkGateway:Environment` jak w ADR-074.
+6. **Bez podwójnej wysyłki (§7):** numer sesji zapisujemy zaraz po `InitUploadSigned`. Przerwana wysyłka z numerem
+   najpierw pyta `Status`: od kodu 120 (poza 300) plik dotarł — wysyłka „Wysłano” bez nowej sesji; przy 100/101 do
+   wygaśnięcia sesji (`TimeoutInSec`) próbujemy `FinishUpload`, potem nowa sesja; 300 — błąd. Najwyżej 5 prób, przerwa
+   2 min. Odrzucenie bramki (400, kody MF np. 120/130/136/170) kończy wysyłkę błędem z komunikatem MF. Zmiana roku przed
+   wysłaniem danych autoryzujących kończy wysyłkę błędem (inny rok zeznania).
+7. **Put Blob tylko do magazynu MF:** host `taxdocumentstorageNN.blob.core.windows.net` (na TEST `…NNtst…`), HTTPS,
+   metoda PUT, z nagłówków odpowiedzi tylko `Content-MD5` (musi równać się skrótowi części z paczki) i `x-ms-*`.
+8. **Rodzaj pliku:** paczka przyjmuje każdy plik JPK z `KodFormularza` (atrybuty `kodSystemowy`, `wersjaSchemy`) —
+   mechanizm jest wspólny dla przyszłych struktur (§11); na PRODUKCJĘ wysyła się deklarację „Wytworzony” albo „Odrzucony”.
+   Deklaracji z czynną wysyłką nie można usunąć ani zastąpić (409 `declaration_submitting`).
+
+Kod: `JpkGatewayPackage.cs`, `JpkSignedMetadata.cs`, `JpkGateway.cs` (`JpkUploadRules`) w `Core.Application`;
+`DeclarationSubmissionService` (API i część Operations), `JpkGatewayClient` (Infrastructure); `JpkSubmissionService`
+(Operations); `DeclarationSubmissionEndpoints` (API: `…/declarations/{id}/submission-options`, `…/submissions`,
+`…/declaration-submissions/{id}/init-upload|signed|cancel`); ekran RAPORTY → Deklaracje → „Wyślij do MF…”
+(`DeclarationSubmissionViewModel`) i Ustawienia instalacji → Integracje zewnętrzne → „Bramka JPK MF”. Migracje
+`SubmissionsAdr076` (firma: `tax.DeclarationSubmissions`, `tax.DeclarationSubmissionParts`, `tax.AuthorizationIncomes`,
+`Declarations.GatewayEnvironment`; System: wiersz `JPK` w `security.RegistryConfigurations` i prawo 16384).
+Testy wyłącznie na atrapie bramki: `JpkGatewayPackageTests` (paczka, przykłady MF), `JpkGatewayTests` (klient HTTP),
+`JpkSubmissionSqlTests` (cały przebieg w Operations), `DeclarationSubmissionDesktopTests` (panel).

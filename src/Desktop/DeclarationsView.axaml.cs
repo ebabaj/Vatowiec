@@ -53,4 +53,28 @@ public partial class DeclarationsView : UserControl
     private void DeleteClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Delete() ?? Task.CompletedTask);
     private void RefreshClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Refresh() ?? Task.CompletedTask);
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
+
+    // ADR-076: panel wysyłki do bramki MF.
+    private DeclarationSubmissionViewModel? Submission => Screen?.Submission;
+    private void SubmitClick(object? s, RoutedEventArgs e) => Run(() => Screen?.OpenSubmission() ?? Task.CompletedTask);
+    private void SubmissionCreateClick(object? s, RoutedEventArgs e) => Run(() => Submission?.Create() ?? Task.CompletedTask);
+    private void SubmissionSaveClick(object? s, RoutedEventArgs e) => Run(() => Submission?.SaveAgain() ?? Task.CompletedTask);
+    private void SubmissionGovClick(object? s, RoutedEventArgs e) => Submission?.OpenSigningPage();
+    private void SubmissionFolderClick(object? s, RoutedEventArgs e) => Submission?.OpenFolder();
+    private void SubmissionCancelClick(object? s, RoutedEventArgs e) => Run(() => Submission?.Cancel() ?? Task.CompletedTask);
+    private void SubmissionCloseClick(object? s, RoutedEventArgs e) => Screen?.CloseSubmission();
+    private void SubmissionRefreshClick(object? s, RoutedEventArgs e) => Run(async () =>
+    {
+        if (Submission is not { } submission) return;
+        await submission.Refresh();
+        if (Screen is { } screen) await screen.Refresh(); // status deklaracji po wysyłce na PRODUKCJĘ
+    });
+
+    // Podpisany plik metadanych: XML z podpisem XAdES (np. .xml, .xades, .xml.xades); bramka przyjmuje do 100 KB.
+    private void SubmissionSignedClick(object? s, RoutedEventArgs e) => Run(async () =>
+    {
+        if (Submission is not { } submission) return;
+        if (await Pick("Wskaż podpisany plik metadanych", new FilePickerFileType("Podpisany plik metadanych (XML, XAdES)") { Patterns = ["*.xml", "*.xades"] }) is not { } file) return;
+        await submission.Sign(file.Name, file.Content);
+    });
 }

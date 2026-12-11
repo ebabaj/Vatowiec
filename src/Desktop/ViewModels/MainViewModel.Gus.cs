@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
     }
     private void SelectRegistryEditor()
     {
-        var source = registryServiceIndex switch { 1 => "MF", 2 => "VIES", _ => "GUS" };
+        var source = registryServiceIndex switch { 1 => "MF", 2 => "VIES", 3 => "JPK", _ => "GUS" };
         var row = registryConfigurations.SingleOrDefault(x => x.Source == source);
         registrySettingsEditor = row == null ? null : new RegistryConfigurationEditor(row);
     }

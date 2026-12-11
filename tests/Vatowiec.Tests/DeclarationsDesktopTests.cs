@@ -223,7 +223,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.Contains("Nie udało się usunąć pliku JPK.html", messages[^1], StringComparison.Ordinal);
     }
 
-    private sealed class FakeApi : IVatowiecApiClient
+    internal sealed class FakeApi : IVatowiecApiClient
     {
         public readonly List<DeclarationResponse> Items = [];
         public readonly List<DeclarationAddRequest> Added = [];

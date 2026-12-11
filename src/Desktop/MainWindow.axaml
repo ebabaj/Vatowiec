@@ -301,7 +301,7 @@
           <Button Content="Firmy → Tworzenie nowej firmy" Click="CompanyOperationsClick" AutomationProperties.AutomationId="OpenCompanyOperations"/>
           <TextBlock Text="Ustawienia instalacji → Integracje zewnętrzne" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <ComboBox SelectedIndex="{Binding RegistryServiceIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="RegistryService">
-            <ComboBoxItem Content="GUS BIR1.2"/><ComboBoxItem Content="MF — wykaz VAT i WL2"/><ComboBoxItem Content="VIES"/>
+            <ComboBoxItem Content="GUS BIR1.2"/><ComboBoxItem Content="MF — wykaz VAT i WL2"/><ComboBoxItem Content="VIES"/><ComboBoxItem Content="Bramka JPK MF — wysyłka deklaracji"/>
           </ComboBox>
           <StackPanel DataContext="{Binding RegistrySettingsEditor}" x:DataType="vm:RegistryConfigurationEditor" Spacing="8">
             <TextBlock Text="{Binding Name}" FontSize="20"/>
@@ -314,7 +314,7 @@
               <TextBlock Text="Adres WL2 — PRODUKCJA"/><TextBox Text="{Binding ProductionWl2Url, Mode=TwoWay}" MaxLength="1024" AutomationProperties.AutomationId="RegistryProductionWl2Url"/>
             </StackPanel>
             <CheckBox IsVisible="{Binding IsProduction}" IsChecked="{Binding ConfirmProduction, Mode=TwoWay}" AutomationProperties.AutomationId="ConfirmRegistryProduction">
-              <TextBlock Text="Świadomie zatwierdzam PRODUKCJĘ. Kolejne zapytania tej usługi będą kierowane do rzeczywistego rejestru." TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding ProductionConfirmText}" TextWrapping="Wrap"/>
             </CheckBox>
           </StackPanel>
           <TextBlock Text="Dozwolone są wyłącznie oficjalne adresy HTTPS danej usługi i środowiska. Zapis nie odpytuje rejestru. Zmiana obowiązuje dla nowych żądań bez restartu API." TextWrapping="Wrap"/>

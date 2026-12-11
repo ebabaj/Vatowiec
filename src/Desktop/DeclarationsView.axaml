@@ -4,7 +4,7 @@
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DeclarationsView" x:DataType="vm:MainViewModel">
   <!-- ADR-072: RAPORTY → Deklaracje — wytworzone i wysłane deklaracje (pliki w Dokumenty\[Firma]\Raporty\JPK i w bazie plików roku). -->
-  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" DataContext="{Binding Declarations}" x:DataType="vm:DeclarationsViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10" DataContext="{Binding Declarations}" x:DataType="vm:DeclarationsViewModel">
     <TextBlock Text="Deklaracje" FontSize="22" FontWeight="SemiBold"/>
     <StackPanel Grid.Row="1" Spacing="6">
       <TextBlock TextWrapping="Wrap" Opacity="0.75"
@@ -14,6 +14,8 @@
         <Button Content="Dołącz UPO…" Click="AttachUpoClick" IsEnabled="{Binding CanAttachUpo}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationAttachUpo"/>
         <Button Content="Pokaż deklarację" Click="OpenFileClick" IsEnabled="{Binding CanOpenFile}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationOpen"/>
         <Button Content="Pokaż UPO" Click="OpenUpoClick" IsEnabled="{Binding CanOpenUpo}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationOpenUpo"/>
+        <Button Content="Wyślij do MF…" Click="SubmitClick" IsEnabled="{Binding CanOpenSubmission}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationSubmit"
+                ToolTip.Tip="Wysyłka deklaracji do bramki JPK Ministerstwa Finansów — podpisem (profil zaufany albo kwalifikowany) albo danymi autoryzującymi"/>
         <Button Content="Otwórz folder" Click="OpenFolderClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationFolder"/>
         <Button Content="Usuń niewysłaną" Click="DeleteClick" IsEnabled="{Binding CanDelete}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationDelete"/>
         <Button Content="Odśwież" Click="RefreshClick" Margin="0,0,8,4"/>
@@ -41,5 +43,59 @@
       </desktop:ConfigurableTable>
     </HeaderedContentControl>
     <SelectableTextBlock Grid.Row="3" Text="{Binding SelectedSummary}" TextWrapping="Wrap" Opacity="0.8" AutomationProperties.AutomationId="DeclarationSummary"/>
+    <!-- ADR-076: panel wysyłki zaznaczonej deklaracji do bramki JPK MF (wysyła usługa VATowiec Operations). -->
+    <Border Grid.Row="4" Classes="detailForm" IsVisible="{Binding IsLoaded, FallbackValue=False}" DataContext="{Binding Submission}" x:DataType="vm:DeclarationSubmissionViewModel"
+            AutomationProperties.AutomationId="DeclarationSubmissionPanel">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding Title}" Classes="cardSection"/>
+        <Border Classes="cardNotice" IsVisible="{Binding IsProduction}" Background="#FDECEA">
+          <TextBlock Text="{Binding EnvironmentText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        </Border>
+        <Border Classes="cardNotice" IsVisible="{Binding IsTest}">
+          <TextBlock Text="{Binding EnvironmentText}" TextWrapping="Wrap"/>
+        </Border>
+        <TextBlock Text="{Binding Blocking}" IsVisible="{Binding HasBlocking}" Classes="cardError" TextWrapping="Wrap"/>
+        <StackPanel Spacing="6" IsVisible="{Binding !HasBlocking}">
+          <RadioButton GroupName="SubmissionMethod" Content="Podpis pliku metadanych — profil zaufany (gov.pl) albo podpis kwalifikowany" IsChecked="{Binding UseSignature}"
+                       AutomationProperties.AutomationId="SubmissionSignature"/>
+          <RadioButton GroupName="SubmissionMethod" Content="Dane autoryzujące — kwota przychodu (tylko osoba fizyczna)" IsChecked="{Binding UseAuthData}"
+                       IsEnabled="{Binding AuthDataAvailable}" AutomationProperties.AutomationId="SubmissionAuthData"/>
+          <TextBlock Text="{Binding AuthDataProblems}" IsVisible="{Binding HasAuthDataProblems}" Classes="cardHint" TextWrapping="Wrap"/>
+          <StackPanel Spacing="4" IsVisible="{Binding UseAuthData}">
+            <TextBlock Text="{Binding AuthDataPerson}" Classes="cardHint"/>
+            <TextBlock Text="{Binding AmountLabel}"/>
+            <TextBox Text="{Binding Amount}" Width="200" HorizontalAlignment="Left" AutomationProperties.AutomationId="SubmissionAmount"/>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap"
+                       Text="Kwota przychodu z zeznania podatkowego złożonego za rok sprzed dwóch lat. Program zapamięta ją dla firmy i tego roku."/>
+          </StackPanel>
+          <CheckBox Content="Potwierdzam wysyłkę do bramki PRODUKCJA — deklaracja zostanie złożona w urzędzie skarbowym" IsChecked="{Binding ConfirmProduction}"
+                    IsVisible="{Binding IsProduction}" AutomationProperties.AutomationId="SubmissionConfirmProduction"/>
+          <WrapPanel>
+            <Button Content="Zleć wysyłkę" Click="SubmissionCreateClick" IsEnabled="{Binding CanCreate}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionCreate"/>
+          </WrapPanel>
+        </StackPanel>
+        <TextBlock Text="{Binding CurrentText}" TextWrapping="Wrap"/>
+        <WrapPanel>
+          <Button Content="Zapisz plik do podpisu" Click="SubmissionSaveClick" IsVisible="{Binding CanSign}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionSave"/>
+          <Button Content="Podpisz profilem zaufanym (gov.pl)" Click="SubmissionGovClick" IsVisible="{Binding CanSign}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionGov"/>
+          <Button Content="Wskaż podpisany plik…" Click="SubmissionSignedClick" IsVisible="{Binding CanSign}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionSigned"/>
+          <Button Content="Anuluj wysyłkę" Click="SubmissionCancelClick" IsVisible="{Binding CanCancel}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionCancel"/>
+          <Button Content="Otwórz folder" Click="SubmissionFolderClick" Margin="0,0,8,4"/>
+          <Button Content="Odśwież" Click="SubmissionRefreshClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionRefresh"/>
+          <Button Content="Zamknij" Click="SubmissionCloseClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionClose"/>
+        </WrapPanel>
+        <TextBlock Text="Wysyłki tej deklaracji" Classes="cardLabel" IsVisible="{Binding HasSubmissions}"/>
+        <ItemsControl ItemsSource="{Binding Submissions}" AutomationProperties.AutomationId="SubmissionHistory">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:DeclarationSubmissionRow">
+              <StackPanel Margin="0,0,0,4">
+                <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="cardError" TextWrapping="Wrap"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>

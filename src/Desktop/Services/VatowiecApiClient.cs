@@ -148,6 +148,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<DeclarationResponse> AttachDeclarationUpo(Guid companyId, int id, DeclarationUpoRequest value) => throw new NotSupportedException();
     Task DeleteDeclaration(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) => throw new NotSupportedException();
+    // ADR-076: wysyłka deklaracji do bramki JPK MF.
+    Task<DeclarationSubmissionOptionsResponse> DeclarationSubmissionOptions(Guid companyId, int id) => throw new NotSupportedException();
+    Task<DeclarationSubmissionResponse> CreateDeclarationSubmission(Guid companyId, int id, DeclarationSubmissionRequest value) => throw new NotSupportedException();
+    Task<DeclarationSubmissionFileResponse> DeclarationSubmissionInitUpload(Guid companyId, int submissionId) => throw new NotSupportedException();
+    Task<DeclarationSubmissionResponse> SignDeclarationSubmission(Guid companyId, int submissionId, DeclarationSignedRequest value) => throw new NotSupportedException();
+    Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -417,6 +423,17 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     }
     public Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) =>
         Get<DeclarationFileResponse>($"api/v1/companies/{companyId}/declarations/{id}/files/{Uri.EscapeDataString(kind)}");
+    // ADR-076: wysyłka deklaracji do bramki JPK MF.
+    public Task<DeclarationSubmissionOptionsResponse> DeclarationSubmissionOptions(Guid companyId, int id) =>
+        Get<DeclarationSubmissionOptionsResponse>($"api/v1/companies/{companyId}/declarations/{id}/submission-options");
+    public Task<DeclarationSubmissionResponse> CreateDeclarationSubmission(Guid companyId, int id, DeclarationSubmissionRequest value) =>
+        Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declarations/{id}/submissions", value);
+    public Task<DeclarationSubmissionFileResponse> DeclarationSubmissionInitUpload(Guid companyId, int submissionId) =>
+        Get<DeclarationSubmissionFileResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/init-upload");
+    public Task<DeclarationSubmissionResponse> SignDeclarationSubmission(Guid companyId, int submissionId, DeclarationSignedRequest value) =>
+        Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/signed", value);
+    public Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) =>
+        Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/cancel", value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
     public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => Post<JpkVatPreviewResponse>($"api/v1/companies/{companyId}/jpk-vat/preview", value);
     public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => Post<JpkVatGenerateResponse>($"api/v1/companies/{companyId}/jpk-vat", value);

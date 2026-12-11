@@ -92,16 +92,21 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private DeclarationRow[] all = [];
     private DeclarationRow[] rows = [];
     private DeclarationRow? selected;
+    private DeclarationSubmissionViewModel? submission;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool CanEdit => canEdit;
     public DeclarationRow[] Rows => rows;
-    public DeclarationRow? Selected { get => selected; set { selected = value; ChangedAll(); } }
+    public DeclarationRow? Selected { get => selected; set { selected = value; if (submission is not null && submission.Declaration.Id != value?.Item.Id) submission = null; ChangedAll(); } }
     public bool HasSelection => selected is not null;
     public bool CanAttachUpo => canEdit && selected is not null;
     public bool CanDelete => canEdit && selected is { IsSent: false };
     public bool CanOpenFile => selected?.Item.FileName is not null || selected?.Item.FileAvailable == true;
     public bool CanOpenUpo => selected?.Item.UpoPdfFileName is not null || selected?.Item.UpoFileName is not null;
+    // ADR-076: wysyłka do bramki MF — deklaracja z plikiem w bazie plików; prawo i blokady sprawdza serwer (panel je pokazuje).
+    public bool CanOpenSubmission => selected?.Item.FileAvailable == true;
+    public DeclarationSubmissionViewModel? Submission => submission;
+    public bool HasSubmission => submission is not null;
     public string Folder => ReportFolders.Jpk(companyName);
     public string Status => all.Length == 0 ? "Brak deklaracji." : rows.Length == all.Length ? $"Deklaracje: {all.Length}" : $"Deklaracje: {rows.Length} z {all.Length}";
     public string[] EditableColumns => !canEdit ? [] :
@@ -199,6 +204,16 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public Task OpenUpo() => selected?.Item is not { } x ? Task.CompletedTask : Open(x.UpoPdfFileName is not null ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml);
 
     public void OpenFolder() => Shell(ReportFolders.EnsureJpk(companyName));
+
+    public Task OpenSubmission()
+    {
+        if (selected is not { } row || !CanOpenSubmission) return Task.CompletedTask;
+        submission = new DeclarationSubmissionViewModel(api, companyId, companyName, row.Item, run, report);
+        ChangedAll();
+        return submission.Load();
+    }
+
+    public void CloseSubmission() { submission = null; ChangedAll(); }
 
     public Task Delete() => selected is not { } row || !CanDelete ? Task.CompletedTask : run(async () =>
     {

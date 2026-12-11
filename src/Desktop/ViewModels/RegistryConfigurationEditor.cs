@@ -8,7 +8,11 @@ public sealed class RegistryConfigurationEditor(RegistryConfigurationResponse va
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Source => value.Source;
-    public string Name => Source == "GUS" ? "GUS BIR1.2" : Source == "MF" ? "MF — wykaz VAT i WL2" : "VIES";
+    public string Name => Source switch { "GUS" => "GUS BIR1.2", "MF" => "MF — wykaz VAT i WL2", "JPK" => "Bramka JPK MF — wysyłka deklaracji", _ => "VIES" };
+    // ADR-076: PRODUKCJA bramki JPK oznacza składanie deklaracji w urzędzie skarbowym, nie zapytanie do rejestru.
+    public string ProductionConfirmText => Source == "JPK"
+        ? "Świadomie zatwierdzam PRODUKCJĘ. Zlecone wysyłki trafią do bramki produkcyjnej MF — deklaracje zostaną złożone w urzędzie skarbowym."
+        : "Świadomie zatwierdzam PRODUKCJĘ. Kolejne zapytania tej usługi będą kierowane do rzeczywistego rejestru.";
     public bool IsMf => Source == "MF";
     public bool IsGus => Source == "GUS";
     private int selectedEnvironment = value.Environment == "Production" ? 1 : 0;
