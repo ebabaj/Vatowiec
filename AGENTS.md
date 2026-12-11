@@ -587,7 +587,11 @@ podgląd HTML programem właściciela **JpkViewer** (osobne repozytorium „Wizu
 `JpkViewer.exe /nie-otwieraj plik.xml`); repozytoriów nie łączymy.
 Właściciel (2026-12-11): **osobna tabela wytworzonych deklaracji** — numer i skrót pliku, ścieżka, status (wysłany,
 przetwarzany, jest UPO), podstawowe dane z UPO; pliki XML i PDF UPO w katalogu deklaracji. Projekt:
-[ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md) — PROPOZYCJA, migracja po akceptacji.
+[ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md) — PROPOZYCJA, migracja po akceptacji. Decyzje: do czasu
+wysyłki z Vatowca status i numer referencyjny wpisuje użytkownik; **tabelę można uzupełnić deklaracjami wytworzonymi
+i wysłanymi poza Vatowcem** (z pliku XML i UPO, bez zmiany ewidencji); kopia pliku także w bazie — właściciel rozważa
+osobną bazę na pliki (usuwanie po 5 latach, rotacja, kopie): [ADR-073](docs/adr/ADR-073-magazyn-plikow-firmy.md),
+PROPOZYCJA (roczne bazy plików zakładane przez Operations, bez transakcji między bazami).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

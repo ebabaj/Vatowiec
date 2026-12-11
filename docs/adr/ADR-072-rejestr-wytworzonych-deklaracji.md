@@ -1,6 +1,6 @@
 # ADR-072: rejestr wytworzonych deklaracji (JPK_V7M/V7K), status wysyłki i UPO
 
-Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela; bez migracji).
+Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela; bez migracji). Decyzje właściciela — §3.
 
 Powiązane: ADR-067 (forma JPK, urzędy skarbowe, `Podmiot1`), ADR-069 (ewidencja VAT, Lp. przez `VatJpkOrder`,
 oznaczenia KSeF utrwalane przy złożeniu), AGENTS.md „Raporty i pliki JPK” (pliki w `Dokumenty\[Firma]\Raporty\JPK`,
@@ -66,9 +66,28 @@ miesięcy kwartału w tym samym katalogu — dlatego jeden katalog na firmę, be
 ### 2.3 Wysyłka
 
 Statusy Wysłany/Przetwarzany/Przyjęty zasila przyszły krok wysyłki (podpis, bramka MF, pobranie UPO) — osobny ADR.
-Do tego czasu użytkownik wysyła plik innym programem i może sam zmienić status oraz wpisać numer referencyjny.
+Do tego czasu użytkownik wysyła plik innym programem i sam zmienia status oraz wpisuje numer referencyjny
+(decyzja właściciela 2026-12-11).
 
-## 3. Otwarte pytania do właściciela
+### 2.4 Deklaracje wytworzone i wysłane poza Vatowcem
 
-1. Ścieżka do pliku dotyczy jednego komputera, a tabela jest wspólna dla wszystkich stanowisk firmy. Czy kopia pliku
-   XML (i UPO) ma być również w bazie firmy (dostęp z innych komputerów, kopia zapasowa firmy), czy tylko na dysku?
+Decyzja właściciela (2026-12-11): **tabelę można uzupełnić deklaracjami wytworzonymi wcześniej i wysłanymi innymi
+kanałami** („bardzo mi zależy”). Propozycja:
+
+- „Dodaj deklarację z pliku”: użytkownik wskazuje plik XML JPK_V7M/V7K (także starsze wzory) i opcjonalnie UPO
+  (XML, PDF). Program odczytuje z nagłówka formularz, wariant, okres, cel złożenia i datę wytworzenia, a z części
+  deklaracyjnej kwotę do wpłaty i nadwyżkę do przeniesienia — według XSD danego wzoru; z UPO jego podstawowe dane.
+  Pliki trafiają do magazynu plików (ADR-073) i do katalogu `Raporty\JPK`. Status i numer referencyjny — z UPO albo
+  ręcznie.
+- Taki wiersz ma znacznik „spoza Vatowca” i **nie zmienia ewidencji** (nie tworzy wierszy rejestru VAT). Ewidencję
+  z pliku JPK zasila istniejący import (ADR-051, krok 5 ADR-069); przy tym imporcie program może zaproponować
+  dopisanie pliku do tabeli deklaracji.
+- Ten sam plik (ten sam skrót SHA-256) nie trafia do tabeli drugi raz.
+
+## 3. Decyzje właściciela (2026-12-11)
+
+1. Statusy i numer referencyjny do czasu wysyłki z Vatowca — ręcznie (§2.3).
+2. Uzupełnianie tabeli deklaracjami spoza Vatowca (§2.4).
+3. Kopia pliku XML i UPO **także w bazie**, nie tylko na dysku; właściciel rozważa **osobną bazę na pliki** (łatwiejsze
+   usuwanie po 5 latach, rotacja baz przy dużym rozmiarze, kopie zapasowe) — propozycja w
+   [ADR-073](ADR-073-magazyn-plikow-firmy.md). Tabela `tax.Declarations` nie trzyma treści pliku, tylko jego skrót.
