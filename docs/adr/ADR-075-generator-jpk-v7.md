@@ -1,0 +1,169 @@
+# ADR-075: generator plików JPK_V7M(3) i JPK_V7K(3) — ewidencja i część deklaracyjna
+
+Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela).
+
+Powiązane: ADR-067 §4–5 (krok 3: część deklaracyjna i generator), ADR-069 (ewidencja VAT: wiersze, Lp., oznaczenia,
+łączenie części, oznaczenia KSeF utrwalane przy złożeniu), ADR-072/073 (tabela deklaracji i baza plików), ADR-074
+(status i UPO z bramki JPK), ADR-065 (wzorzec: oficjalny XSD wbudowany, walidacja bez sieci), SPECYFIKACJA VAT-005,
+VAT-006 i §8 (`JpkPackage` — zamrożone dane i rewizje). AGENTS.md §4: pól XML, dat i reguł nie zgadujemy; wyliczenie
+JPK jest oddzielone od podpisu, wysyłki i UPO.
+
+## 1. Polecenie właściciela (2026-12-11)
+
+> Dobrze, czas na generator plików jpk.
+
+Wcześniej (2026-12-11): wytworzone pliki zapisujemy w `Dokumenty\[Firma]\Raporty\JPK`, od razu z podglądem HTML
+programu JpkViewer, i dopisujemy do tabeli deklaracji (RAPORTY → Deklaracje).
+
+## 2. Źródła (sprawdzone 2026-12-11)
+
+- XSD **JPK_V7M(3)** `https://crd.gov.pl/wzor/2025/12/19/14090/schemat.xsd` i **JPK_V7K(3)**
+  `…/14089/schemat.xsd` (wersja schematu 1-0E, okresy od lutego 2026; deklaracje VAT-7 (23) i VAT-7K (17)); importy:
+  `StrukturyDanych_v12-0E.xsd` (2022/09/13, bez dalszych importów), `KodyKrajow_v13-0E.xsd` (2023/09/06),
+  `KodyUrzedowSkarbowych_v8-0E.xsd` (już w `Schemas/KUS`). Oba wzory różnią się tylko kodem deklaracji i elementem
+  `Deklaracja/Naglowek/Kwartal` w V7K. Kwoty ewidencji: `TKwotowy` (2 miejsca po przecinku); kwoty deklaracji:
+  `TKwotaC` (liczby całkowite, zł).
+- **Broszura MF** „JPK_VAT z deklaracją od 1 lutego 2026 r.” (85 s.): zakres pliku V7M/V7K (s. 4), formaty pól
+  i zaokrąglenia (s. 5–6), nagłówek (s. 8–9), `Podmiot1` (s. 10–11), ewidencja (s. 12 i dalej), deklaracja (s. 49–67),
+  przykłady złożenia, korekt i pliku „zerowego” (s. 69–75).
+- Wzory pól deklaracji z adnotacji XSD (`P_37`, `P_38`, `P_48`, `P_49`–`P_53`, `P_62`) i opisów elementów
+  `SprzedazCtrl`/`ZakupCtrl`.
+- Plik JPK_V7M(3) z innego programu księgowego za 10.2026 (dane właściciela, nieśledzone `materiały/`) — wzorzec
+  do porównania, nie źródło reguł.
+
+## 3. Co zawiera plik — zasady MF
+
+1. **JPK_V7M**: `Naglowek`, `Podmiot1`, `Deklaracja`, `Ewidencja` (broszura s. 4).
+2. **JPK_V7K**: za 1. i 2. miesiąc kwartału — `Naglowek`, `Podmiot1`, `Ewidencja`; za 3. miesiąc — także
+   `Deklaracja` **za cały kwartał** (`Kwartal`), a `Ewidencja` tylko za 3. miesiąc (s. 4, 51–52).
+3. **Korekta** (`CelZlozenia` = 2) obejmuje tylko korygowane części: ewidencję i deklarację, samą ewidencję albo samą
+   deklarację (s. 4, 71–74). Korygowana ewidencja jest **kompletna** — cały miesiąc, nie same zmiany (s. 12 pkt 1).
+   Korekta deklaracji V7K wskazuje w `Miesiac` 3. miesiąc kwartału (s. 74).
+4. **Plik „zerowy”**: `P_38` i `P_51` = 0, liczby wierszy 0, `PodatekNalezny`/`PodatekNaliczony` = 0.00 (s. 74);
+   te same zasady przy korekcie „do zera”.
+5. Pola obowiązkowe bez danych — `BRAK` (np. `NrKontrahenta`, `NazwaKontrahenta`, `DowodSprzedazy`); pola opcjonalne
+   bez danych — pomijane (s. 5); pola deklaracji „w przypadku braku — pole pozostaje puste”, poza `P_38` i `P_51`
+   (s. 53–67). Nie wypełniamy wszystkich pól zerami.
+
+## 4. Nagłówek i Podmiot1
+
+- `KodFormularza`/`WariantFormularza` według formy JPK firmy (`core.CompanyProfile.JpkVatForm`, ADR-067);
+  forma „nie dotyczy” albo brak — pliku nie wytwarzamy. Tylko okresy **od 02.2026** (wzór 3); wcześniejsze okresy
+  wymagają wzoru (2) — poza zakresem, komunikat zamiast pliku.
+- `CelZlozenia`: 1 — złożenie; 2 — korekta (§7). `KodUrzedu` — urząd skarbowy VAT z parametrów firmy (ADR-067);
+  brak = blokada. `DataWytworzeniaJPK` — czas UTC z „Z”. `NazwaSystemu` — „VATowiec” z numerem wersji programu.
+- `Podmiot1` (ADR-067 §3.4): forma działalności kontrahenta 0 = „Osoba fizyczna” → `OsobaFizyczna` (NIP kontrahenta 0,
+  `ImiePierwsze` — pierwsze słowo pola „Imię”, `Nazwisko`, `DataUrodzenia` z kontaktu „Właściciel”); inna forma →
+  `OsobaNiefizyczna` (NIP, `PelnaNazwa` — nazwa kontrahenta 0 na ostatni dzień okresu, ADR-050). `Email` (obowiązkowy)
+  i `Telefon` (opcjonalny, najwyżej 16 znaków) z kontaktu „Dla JPK”; telefon tak, jak zapisany w kartotece (E.164,
+  ADR-043). Brak e-maila, imienia, nazwiska albo daty urodzenia = blokada z listą braków.
+
+## 5. Ewidencja
+
+1. Wiersze `doc.VatRegisterEntries` miesiąca z `ExportToJpk = 1` (bez rejestrów 0%, OSS/ryczałtu i wyłączeń ręcznych,
+   ADR-069), strona sprzedaży → `SprzedazWiersz`, zakupu → `ZakupWiersz`. Wiersze z importu JPK (ADR-051) — tak samo.
+2. **Lp. i łączenie części** — wyłącznie `VatJpkOrder.Positions` i ustawienie firmy `JpkMergeEntryParts` (ADR-069
+   §7.6, §8): wiersze ewidencji o wspólnej Lp. tworzą jeden wiersz pliku — kwoty pól K zsumowane, oznaczenia
+   zebrane, `DataSprzedazy` — najpóźniejsza data części.
+3. **Kontrahent** — strona dokumentu na dzień wystawienia (ADR-050), jak w tabeli „Rejestry VAT”: `KodKrajuNadaniaTIN`
+   — kod kraju numeru (dla numeru VAT UE jego prefiks; brak numeru — pole pominięte), `NrKontrahenta`/`NrDostawcy` —
+   numer bez kodu kraju, tylko litery i cyfry, brak → `BRAK`; nazwa — brak → `BRAK` (broszura s. 14–15). Numer
+   dowodu — numer dokumentu, brak → `BRAK`.
+4. **Daty** — zapisane w wierszu ewidencji (ADR-069 §8): `DataWystawienia`/`DataZakupu` = data wystawienia;
+   `DataSprzedazy` — tylko gdy różna od daty wystawienia; `DataWplywu` — tylko gdy różna od daty zakupu (s. 15, 42).
+5. **`NrKSeF`/`OFF`/`BFK`/`DI`** — reguła ADR-069 §7.10 (oznaczenie utrwalone w wierszu → numer KSeF dokumentu →
+   oznaczenie ręczne → `JpkNoKsefMarker` rodzaju dokumentu; utrwalone `DI` zmienia się na numer KSeF). Wiersz bez
+   oznaczenia = blokada z listą wierszy.
+6. **Oznaczenia** (`GTU_*`, procedury, `TP`, `TypDokumentu`, `DokumentZakupu`, `IMP`) z `doc.VatRegisterMarkers`,
+   **kwoty** z `doc.VatRegisterAmounts` — w kolejności elementów XSD. Pola w parach XSD (`K_15`/`K_16`…`K_31`/`K_32`,
+   `K_40`/`K_41`, `K_42`/`K_43`) idą razem: brakujące z pary = 0.00. Pole z kwotą 0.00 spoza pary — pomijane.
+7. **Złe długi** (ADR-069 §7.11): wiersze `BadDebt` → `KorektaPodstawyOpodt` + `TerminPlatnosci`, `BadDebtPaid` →
+   `KorektaPodstawyOpodt` + `DataZaplaty`; wiersze dłużnika — kwoty `K_46`/`K_47` bez tych elementów.
+8. **Sumy kontrolne** — liczba wierszy pliku (po łączeniu, także `FP`); `PodatekNalezny` — suma `K_16`, `K_18`, `K_20`,
+   `K_24`, `K_26`, `K_28`, `K_30`, `K_32`, `K_33`, `K_34` minus `K_35`, `K_36`, `K_360`, **bez wierszy `FP`**;
+   `PodatekNaliczony` — suma `K_41`, `K_43`, `K_44`–`K_47` (opisy elementów w XSD).
+
+## 6. Część deklaracyjna
+
+1. **Okres**: V7M — miesiąc pliku; V7K — trzy miesiące kwartału (aktualny stan ewidencji wszystkich trzech miesięcy).
+2. **Pola z ewidencji**: `P_10`–`P_36`, `P_360`, `P_40`–`P_47` = suma pola K o tym samym numerze z wierszy okresu
+   wchodzących do pliku, **bez wierszy `FP`** (art. 109 ust. 3d, ADR-069 §7.10), każde pole osobno zaokrąglone do
+   pełnych złotych (art. 63 § 1 Ordynacji, broszura s. 6: poniżej 50 gr w dół, od 50 gr w górę). Pole bez wierszy
+   — puste; pary pól XSD razem.
+3. **Pola wyliczane wzorami z XSD**: `P_37`, `P_38`, `P_48`, `P_51`, `P_52`, `P_53`, `P_62` — z pól już
+   zaokrąglonych (tak też liczy wzorcowy plik z 10.2026).
+4. **`P_39`** (nadwyżka z poprzedniej deklaracji) — **podpowiedź**: `P_62` ostatniej przyjętej deklaracji za
+   poprzedni okres rozliczeniowy (miesiąc albo kwartał) z tabeli deklaracji (kolumna „Nadwyżka do przeniesienia”,
+   ADR-072 — także deklaracje dopisane spoza Vatowca); użytkownik może ją zmienić (np. kwota z decyzji urzędu).
+5. **`P_68`/`P_69`** — suma `K_15`/`K_17`/`K_19` i `K_16`/`K_18`/`K_20` z wierszy ulgi wierzyciela art. 89a ust. 1
+   (`BadDebt`); tylko wartości ≤ 0 (XSD).
+6. **Pola wpisywane przez użytkownika** w oknie generatora (§8): ulga na kasy rejestrujące do odliczenia w okresie
+   (program dzieli ją na `P_49` i `P_52` według wzorów XSD), `P_50` (zaniechanie poboru), zwrot — `P_54` i jeden
+   termin (`P_540`/`P_55`/`P_56`/`P_560`/`P_58`), zaliczenie zwrotu `P_59`–`P_61`, zaznaczenia `P_63`–`P_67`,
+   `P_ORDZU` (tylko korekta). **Podpowiedzi**: `P_63` przy oznaczeniu `MR_UZ`, `P_64` przy `MR_T`, `P_66` przy `TT_D`
+   w wierszach okresu; reszta pusta.
+7. **Pouczenia** = 1 — pole wyboru „Zapoznałem się z pouczeniami” w oknie, wymagane do wytworzenia pliku z deklaracją.
+8. Kontrole wzorów z adnotacji XSD (`P_49` ≤ `P_38` − `P_48` itd.) — program liczy pola tak, żeby były spełnione;
+   wpis użytkownika, który ich nie spełnia, blokuje plik z wyjaśnieniem.
+
+## 7. Złożenie i korekta
+
+- Brak przyjętej deklaracji za okres → **złożenie** (1). Jest deklaracja wysłana/przyjęta → **korekta** (2); zakres
+  podpowiada program, porównując nowy plik z ostatnim złożonym plikiem tego okresu (z bazy plików): różna
+  ewidencja → ewidencja; różna deklaracja → deklaracja; obie → obie. Użytkownik może zakres rozszerzyć.
+- Plik V7K za 3. miesiąc i korekta deklaracji V7K — deklaracja za kwartał; korekta ewidencji 1. lub 2. miesiąca —
+  sama ewidencja.
+- Nowy plik pamięta, którą deklarację koryguje (nowa kolumna `CorrectsDeclarationId` w `tax.Declarations`) — rewizje
+  z odsyłaczem do poprzedniej (SPECYFIKACJA §8).
+- Ponowne wytworzenie przed wysyłką: plik o statusie „Wytworzony” za ten sam okres i cel można zastąpić nowym (stary
+  wiersz zostaje usunięty jak „Usuń niewysłaną”) — po pytaniu.
+
+## 8. Ekran i zapis
+
+- **RAPORTY → „Plik JPK_VAT”**: miesiąc, forma (z parametrów firmy, tylko do odczytu), cel i zakres (§7), część
+  deklaracyjna — pola wyliczone (tylko do odczytu) i pola użytkownika (§6 pkt 4, 6, 7), lista uwag i blokad,
+  przycisk **„Wytwórz plik”**. Uwagi bez blokady (zasada „użytkownik wie, co robi”): dokumenty z okresu jeszcze nie
+  ujęte w ewidencji (lista „Dokumenty do ujęcia”), kontrahenci `BRAK`, wiersze z miesięcy kwartału zmienione po
+  wysłaniu ich pliku.
+- Plik buduje i sprawdza **API** (dane firmy są na serwerze): `JpkV7Writer` w `Core.Application` (bez EF; wejście —
+  gotowy model nagłówka, podmiotu, deklaracji i wierszy) + walidacja oficjalnym XSD wbudowanym w `Schemas/JPKV7`
+  (bajtowo jak u MF, SHA-256 w README) i kontrole §6 pkt 8. Plik niezgodny z XSD nie powstaje.
+- Wytworzony plik: wiersz `tax.Declarations` (status „Wytworzony”) z treścią w bazie plików roku (ADR-073); klient
+  zapisuje plik w `Dokumenty\[Firma]\Raporty\JPK\JPK_V7M_RRRRMM_<złożenie|korekta>_<data-czas>.xml` i od razu podgląd
+  HTML JpkViewer (jak „Dodaj z pliku”). Nazwa pliku i ścieżka trafiają do tabeli deklaracji.
+- **Lp. pliku** (ADR-069 §8): nowa tabela `tax.DeclarationEntries` (`DeclarationId`, `EntryId`, `Register`,
+  `LineNumber`, użyte oznaczenie KSeF) — które wiersze ewidencji weszły do pliku i z jaką Lp. Plik w bazie plików jest
+  zamrożoną treścią (kwoty, kontrahenci, oznaczenia) — nie liczymy go ponownie.
+- **Utrwalenie oznaczeń KSeF** (ADR-069 §7.10 pkt 2): gdy deklaracja dostaje status **„Przyjęty (jest UPO)”**
+  (bramka ADR-074 albo ręcznie dla pliku wysłanego poza Vatowcem), wiersze ewidencji z tego pliku bez utrwalonego
+  oznaczenia dostają oznaczenie użyte w pliku. Plik roboczy, odrzucony albo niewysłany niczego nie utrwala.
+- Prawa: wytworzenie — `EditDocuments` (jak ewidencja i tabela deklaracji), podgląd — `ViewDocuments`; zapis
+  z audytem `audit.DocumentChanges` (`RecordType` `Declaration`), jak w ADR-072.
+
+## 9. Czego ten ADR nie obejmuje
+
+- podpisu i wysyłki pliku do bramki MF (InitUploadSigned/Put Blob/FinishUpload) — osobny ADR; do tego czasu plik
+  wysyła się innym programem (e-mikrofirma, Klient JPK), a numer referencyjny wpisuje w tabeli deklaracji, skąd
+  status i UPO pobiera usługa Operations (ADR-074);
+- wzorów (1) i (2) dla okresów sprzed lutego 2026;
+- VAT-UE, VAT-8/9M, VAT-12, OSS;
+- zamykania okresów (temat właściciela, osobny ADR) i korekt odliczenia z art. 90a–91 (następny ADR po ADR-069).
+
+## 10. Kryteria akceptacji
+
+1. Pliki testowe (dane fikcyjne) zgodne z oficjalnym XSD: V7M; V7K za 1. i 3. miesiąc; korekty trzech zakresów;
+   plik „zerowy”; łączenie części włączone i wyłączone; złe długi; `FP`; marża; para pól z jedną kwotą.
+2. Wzory deklaracji sprawdzone testami na przykładach z broszury (nadwyżka, wpłata, kasy, zwrot).
+3. **Porównanie z plikiem wzorcowym** (ręcznie, na danych właściciela, poza repozytorium): import pliku za 10.2026
+   (ADR-051) do firmy developerskiej → wytworzenie pliku za 10.2026 → te same kwoty `P_10`–`P_53`, liczby wierszy
+   i sumy kontrolne (różnice tylko w pustych zamiast zerowych polach deklaracji).
+4. Wytworzony plik jest w tabeli deklaracji, w bazie plików i w `Raporty\JPK` z podglądem HTML; po dopisaniu numeru
+   referencyjnego usługa Operations pobiera UPO (ADR-074), a oznaczenia KSeF wierszy zostają utrwalone.
+
+## 11. Kroki wdrożenia
+
+1. XSD w `Schemas/JPKV7`, `JpkV7Writer` i wyliczenie deklaracji (`Core.Application`) z testami jednostkowymi.
+2. Migracja firmy (`tax.DeclarationEntries`, `tax.Declarations.CorrectsDeclarationId`), budowa danych z bazy i API
+   (podgląd i wytworzenie), utrwalanie oznaczeń KSeF przy UPO.
+3. Okno RAPORTY → „Plik JPK_VAT” w programie, zapis w `Raporty\JPK` z podglądem HTML.
+4. Porównanie z plikiem wzorcowym (§10 pkt 3), dokumentacja i AGENTS.md.

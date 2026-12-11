@@ -604,6 +604,12 @@ sam”):** status i UPO pobiera **wyłącznie usługa Operations** metodą Statu
 referencyjnym, bez UPO i bez kodu końcowego (200, 300, 4xx). UPO przyjmujemy tylko, gdy numer i `SkrotDokumentu`
 (base64 SHA-256 pliku JPK — sprawdzone na danych właściciela) zgadzają się z deklaracją; UPO trafia do bazy plików roku.
 Prawdziwe odpowiedzi bramki (dane podatnika) tylko w `materiały/upo`; testy automatyczne wyłącznie na atrapach.
+**ADR-075 (PROPOZYCJA 2026-12-11, polecenie właściciela „czas na generator plików jpk”) —
+[generator JPK_V7M(3)/V7K(3)](docs/adr/ADR-075-generator-jpk-v7.md):** ewidencja z `doc.VatRegisterEntries`
+(Lp. i łączenie wyłącznie `VatJpkOrder`), część deklaracyjna z sum pól K bez `FP` zaokrąglonych osobno, `P_39`
+podpowiadane z `P_62` poprzedniej deklaracji, pola kas/zwrotu/zaznaczeń wpisuje użytkownik; korekta tylko zmienionych
+części (broszura MF 01.2026); walidacja oficjalnym XSD wbudowanym; plik do tabeli deklaracji, bazy plików
+i `Raporty\JPK`; oznaczenia KSeF utrwalane przy UPO. Bez wysyłki (osobny ADR). Wdrożenie dopiero po akceptacji.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
