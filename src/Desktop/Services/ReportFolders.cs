@@ -1,0 +1,36 @@
+namespace Vatowiec.Desktop.Services;
+
+/// <summary>
+/// Katalogi raportów firmy na komputerze użytkownika: „Dokumenty\[Firma]\Raporty\…”
+/// (decyzja właściciela 2026-12-11). Pliki raportów zapisuje program na komputerze użytkownika.
+/// </summary>
+public static class ReportFolders
+{
+    // Wyłącznie dla testów: obowiązuje tylko w przebiegu (async) testu.
+    public static AsyncLocal<string?> DocumentsRootForTests { get; } = new();
+
+    public const string ReportsFolderName = "Raporty";
+    public const string JpkFolderName = "JPK";
+
+    public static string DocumentsRoot => DocumentsRootForTests.Value
+        ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+    /// <summary>Nazwa katalogu firmy: nazwa z listy firm bez znaków niedozwolonych w nazwie katalogu.</summary>
+    public static string CompanyFolderName(string companyName)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = (companyName ?? "").Trim().Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray();
+        var name = new string(chars).Trim().TrimEnd('.', ' ');
+        return name.Length == 0 ? "Firma" : name;
+    }
+
+    public static string Reports(string companyName) => Path.Combine(DocumentsRoot, CompanyFolderName(companyName), ReportsFolderName);
+
+    public static string Jpk(string companyName) => Path.Combine(Reports(companyName), JpkFolderName);
+
+    /// <summary>Tworzy (gdy trzeba) i zwraca katalog raportów firmy.</summary>
+    public static string EnsureReports(string companyName) => Directory.CreateDirectory(Reports(companyName)).FullName;
+
+    /// <summary>Tworzy (gdy trzeba) i zwraca katalog plików JPK firmy.</summary>
+    public static string EnsureJpk(string companyName) => Directory.CreateDirectory(Jpk(companyName)).FullName;
+}

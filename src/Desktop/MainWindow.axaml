@@ -30,6 +30,11 @@
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
       </MenuItem>
+      <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
+        <MenuItem Header="JPK_V7M / JPK_V7K" IsEnabled="False" ToolTip.Tip="W przygotowaniu — wytwarzanie pliku JPK z rejestrów VAT." AutomationProperties.AutomationId="MenuJpkV7"/>
+        <Separator/>
+        <MenuItem Header="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>
+      </MenuItem>
       <MenuItem Header="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
         <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
         <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>

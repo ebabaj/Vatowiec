@@ -580,6 +580,12 @@ Dz.U. 2019 poz. 1988 bez t.j., XSD JPK_V7M(3)/V7K(3), broszura MF 01.2026); nie 
 **Commity ADR-069 (polecenie właściciela 2026-12-11: „Rób commity i wdrażaj dalej”):** przy wdrażaniu ADR-069 agent sam
 wykonuje commity (po buildzie, testach i `dotnet format`), z tytułem `ADR-069: …`; **bez push**.
 
+**Raporty i pliki JPK (polecenie właściciela 2026-12-11):** menu **RAPORTY** (po DOKUMENTY). Wytworzone pliki
+zapisujemy na komputerze użytkownika w `Dokumenty\[Firma]\Raporty\…` — JPK w `…\Raporty\JPK` (`ReportFolders`
+w Desktop; nazwa katalogu = nazwa firmy z listy bez znaków niedozwolonych). Po wytworzeniu JPK od razu zapisujemy
+podgląd HTML programem właściciela **JpkViewer** (osobne repozytorium „Wizualizacja JPK”, MIT —
+`JpkViewer.exe /nie-otwieraj plik.xml`); repozytoriów nie łączymy.
+
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
 agent nie wykonuje Commit ani Push.

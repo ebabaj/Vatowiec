@@ -454,6 +454,13 @@ public partial class MainWindow : Window
     private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CancelKsefDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void VatRegistersClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatRegisters());
+    // RAPORTY: katalog „Dokumenty\[Firma]\Raporty” na tym komputerze (decyzja właściciela 2026-12-11).
+    private void OpenReportsFolderClick(object? sender, RoutedEventArgs e) => Run(() =>
+    {
+        var folder = Services.ReportFolders.EnsureReports(model.CurrentCompany);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        return Task.CompletedTask;
+    });
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
     private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTaxSettings());
     private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.ConfirmTaxSettings());
