@@ -1920,6 +1920,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("CorrectsDeclarationId")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -2061,6 +2064,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CorrectsDeclarationId");
+
                     b.HasIndex("FileSha256")
                         .IsUnique()
                         .HasFilter("[FileSha256] IS NOT NULL");
@@ -2078,6 +2083,47 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR ([Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12)");
 
                             t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DeclarationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("KsefMarker")
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Register")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryId");
+
+                    b.HasIndex("DeclarationId", "EntryId")
+                        .IsUnique();
+
+                    b.ToTable("DeclarationEntries", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeclarationEntries_LineNumber", "[LineNumber] > 0");
+
+                            t.HasCheckConstraint("CK_DeclarationEntries_Register", "[Register] IN ('Sale', 'Purchase')");
                         });
                 });
 
@@ -6570,6 +6616,23 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("PaymentMethodCode")
                         .HasPrincipalKey("Code")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.Declaration", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Declaration", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectsDeclarationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationEntry", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Declaration", null)
+                        .WithMany()
+                        .HasForeignKey("DeclarationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.Document", b =>

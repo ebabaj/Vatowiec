@@ -47,6 +47,12 @@ public static class JpkV7Rows
 
     private static string Clean(string? value) => new((value ?? "").Where(char.IsAsciiLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
 
+    // Wiersze do części deklaracyjnej (ADR-075 §6): kwoty i oznaczenia każdego wiersza ewidencji okresu — bez łączenia
+    // i bez kontroli danych wiersza pliku (V7K: także miesiące kwartału, których ewidencja jest w innych plikach).
+    public static IReadOnlyList<JpkV7Row> ForDeclaration(IEnumerable<JpkV7Entry> entries) => [.. entries.Select(x =>
+        new JpkV7Row(x.Register, 1, null, "", "", "", x.IssueDate ?? DateOnly.MinValue, null, "", x.Markers.ToHashSet(StringComparer.Ordinal),
+            x.Amounts, x.PaymentDueDate, x.PaidDate, [x.Id]))];
+
     // Wiersze pliku jednej strony (sprzedaż albo zakup) jednego miesiąca: Lp. i łączenie części wyłącznie przez VatJpkOrder.
     public static JpkV7RowsResult Build(IEnumerable<JpkV7Entry> entries, bool mergeParts)
     {

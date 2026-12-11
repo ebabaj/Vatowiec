@@ -45,7 +45,7 @@ public sealed class CompanyModelTests
         Assert.Null(system.Model.FindEntityType(typeof(ExternalVerification)));
         Assert.Null(company.Model.FindEntityType(typeof(TaxIdentifierScheme)));
         Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(CompanyProfile), typeof(CompanyProfileChange), typeof(ContactPosition), typeof(Contractor), typeof(ContractorAddress),
-                typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration),
+                typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration), typeof(DeclarationEntry),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
                 typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(28, system.Database.GetMigrations().Count());
         Assert.EndsWith("_FileStoreOperationsAdr073", system.Database.GetMigrations().Last());
-        Assert.Equal(24, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_DeclarationGatewayAdr074", company.Database.GetMigrations().Last());
+        Assert.Equal(25, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DeclarationEntriesAdr075", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.

@@ -231,7 +231,7 @@ public sealed class DeclarationSqlTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CompanyDatabaseNames.FileStore("Vatowiec_Tenjin", 1999));
     }
 
-    private static async Task DropFileStore(string database, Guid companyId)
+    internal static async Task DropFileStore(string database, Guid companyId)
     {
         if (!await DatabaseExists(database)) return;
         var marker = await Scalar<string>(database, "SELECT CONVERT(nvarchar(128), value) FROM sys.extended_properties WHERE class = 0 AND name = N'Vatowiec.CompanyId'");

@@ -61,10 +61,24 @@ public sealed class Declaration : ITrackedEntity
     public decimal? Surplus { get; set; }
     public decimal? CarryForward { get; set; }
     public decimal? PreviousSurplus { get; set; }
+    // ADR-075 §7: korekta wskazuje deklarację (plik), którą koryguje — rewizje z odsyłaczem do poprzedniej.
+    public int? CorrectsDeclarationId { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-075 §8 (ADR-069 §8): wiersze ewidencji, które weszły do wytworzonego pliku JPK — z Lp. pliku i użytym oznaczeniem KSeF
+// (utrwalanym w wierszu ewidencji, gdy deklaracja dostanie UPO). Bez FK do wiersza ewidencji: plik jest zamrożony, wiersz może się zmienić.
+public sealed class DeclarationEntry
+{
+    public int Id { get; private set; }
+    public int DeclarationId { get; set; }
+    public int EntryId { get; set; }
+    public string Register { get; set; } = VatRegisterKind.Sale;
+    public int LineNumber { get; set; }
+    public string? KsefMarker { get; set; }
 }
 
 // ADR-073: core.FileStores — katalog rocznych baz plików firmy. Wiersz dopisuje usługa Operations po założeniu bazy.

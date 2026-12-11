@@ -45,6 +45,7 @@ public static class CompanyEndpoints
         group.MapVatRegister();
         group.MapVatEntries();
         group.MapDeclarations();
+        group.MapJpkVat();
         group.MapFakturaXl();
         group.MapKsef();
     }

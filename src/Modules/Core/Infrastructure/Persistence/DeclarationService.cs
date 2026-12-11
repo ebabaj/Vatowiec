@@ -102,38 +102,11 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
         previous = await Previous(request.OperationId, actor, ct);
         if (previous is not null) return Replay(previous, hash);
-        var sameForm = await db.Declarations.CountAsync(x => x.FormCode == info.FormCode && x.Period == info.Period, ct);
         var now = clock.GetUtcNow();
-        var row = new Declaration
-        {
-            FormCode = info.FormCode,
-            FormVariant = Clean(info.FormVariant, 30),
-            Period = info.Period,
-            Purpose = info.Purpose,
-            DocumentNumber = $"{info.FormCode}/{info.Period / 100}/{info.Period % 100:00}/{sameForm + 1}",
-            TaxId = Clean(info.TaxId, 30),
-            TaxOfficeCode = Clean(info.TaxOfficeCode, 4),
-            SystemName = Clean(info.SystemName, 256),
-            IsExternal = request.IsExternal,
-            FileName = Clean(request.FileName, 260),
-            FilePath = Clean(request.FilePath, 1000),
-            ComputerName = Clean(request.ComputerName, 100),
-            FileSha256 = sha,
-            FileSize = content.LongLength,
-            FileStoreYear = year,
-            FileCreatedAt = info.CreatedAt,
-            ActorId = actor.Id,
-            ActorIssuerId = actor.Issuer,
-            ActorName = actor.Name,
-            Status = status,
-            StatusChangedAtUtc = now,
-            ReferenceNumber = Clean(request.ReferenceNumber, 100),
-            Notes = Clean(request.Notes, 2000),
-            TaxDue = info.TaxDue,
-            Surplus = info.Surplus,
-            CarryForward = info.CarryForward,
-            PreviousSurplus = info.PreviousSurplus
-        };
+        var row = await NewRow(info, sha, content.LongLength, year, actor, now, ct);
+        (row.IsExternal, row.FileName, row.FilePath, row.ComputerName, row.Status) =
+            (request.IsExternal, Clean(request.FileName, 260), Clean(request.FilePath, 1000), Clean(request.ComputerName, 100), status);
+        (row.ReferenceNumber, row.Notes) = (Clean(request.ReferenceNumber, 100), Clean(request.Notes, 2000));
         db.Declarations.Add(row);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
@@ -149,6 +122,100 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (result, false);
+    }
+
+    private async Task<Declaration> NewRow(JpkDeclarationInfo info, byte[] sha, long size, short year, DeclarationActor actor, DateTimeOffset now, CancellationToken ct)
+    {
+        var sameForm = await db.Declarations.CountAsync(x => x.FormCode == info.FormCode && x.Period == info.Period, ct);
+        return new Declaration
+        {
+            FormCode = info.FormCode,
+            FormVariant = Clean(info.FormVariant, 30),
+            Period = info.Period,
+            Purpose = info.Purpose,
+            DocumentNumber = $"{info.FormCode}/{info.Period / 100}/{info.Period % 100:00}/{sameForm + 1}",
+            TaxId = Clean(info.TaxId, 30),
+            TaxOfficeCode = Clean(info.TaxOfficeCode, 4),
+            SystemName = Clean(info.SystemName, 256),
+            FileSha256 = sha,
+            FileSize = size,
+            FileStoreYear = year,
+            FileCreatedAt = info.CreatedAt,
+            ActorId = actor.Id,
+            ActorIssuerId = actor.Issuer,
+            ActorName = actor.Name,
+            Status = DeclarationStatus.Created,
+            StatusChangedAtUtc = now,
+            TaxDue = info.TaxDue,
+            Surplus = info.Surplus,
+            CarryForward = info.CarryForward,
+            PreviousSurplus = info.PreviousSurplus
+        };
+    }
+
+    // ADR-075 §8: plik JPK wytworzony w Vatowcu — status „Wytworzony”, plik w bazie plików roku, wiersze ewidencji z Lp.
+    // pliku (tax.DeclarationEntries), odsyłacz do korygowanej deklaracji. ReplaceIds — niewysłane pliki tego okresu
+    // usuwane w tej samej transakcji (ADR-075 §7). Ponowienie tej samej operacji zwraca zapisany wynik.
+    public async Task<(DeclarationResponse Result, bool Replay)> AddGenerated(Guid operationId, byte[] content, string fileName, string? computerName,
+        int? correctsId, IReadOnlyCollection<DeclarationEntry> entries, IReadOnlyCollection<int> replaceIds, DeclarationActor actor, CancellationToken ct)
+    {
+        if (operationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
+        if (await Previous(operationId, actor, ct) is { } done) return (JsonSerializer.Deserialize<DeclarationResponse>(done.ResponseJson, Json)!, true);
+        var read = JpkDeclarationReader.Read(content);
+        if (read.Info is not { } info) throw Error(400, "declaration_file_invalid", string.Join(" ", read.Errors));
+        var sha = CompanyFileStorage.Sha256(content);
+        var year = (short)(info.Period!.Value / 100);
+        await files.Put(year, content, Clean(fileName, 260), "application/xml", actor.File, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        if (await Previous(operationId, actor, ct) is { } again) return (JsonSerializer.Deserialize<DeclarationResponse>(again.ResponseJson, Json)!, true);
+        var now = clock.GetUtcNow();
+        foreach (var id in replaceIds)
+        {
+            var old = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (old is null) continue;
+            if (DeclarationStatus.IsSent(old.Status))
+                throw Error(409, "declaration_sent", "Plik do zastąpienia został w tym czasie oznaczony jako wysłany. Odśwież okno.");
+            if (await db.Declarations.AnyAsync(x => x.CorrectsDeclarationId == id, ct))
+                throw Error(409, "declaration_corrected", "Plik do zastąpienia koryguje inny plik z tabeli — nie można go usunąć.");
+            db.DocumentChanges.Add(new DocumentChange(RecordType, old.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, Snapshot(old), null));
+            db.Declarations.Remove(old);
+        }
+        await db.SaveChangesAsync(ct);
+        var row = await NewRow(info, sha, content.LongLength, year, actor, now, ct);
+        (row.FileName, row.ComputerName, row.CorrectsDeclarationId) = (Clean(fileName, 260), Clean(computerName, 100), correctsId);
+        db.Declarations.Add(row);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            throw Error(409, "declaration_duplicate", "Ten plik jest już w tabeli deklaracji.");
+        }
+        foreach (var entry in entries) entry.DeclarationId = row.Id;
+        db.DeclarationEntries.AddRange(entries);
+        db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
+        await db.SaveChangesAsync(ct);
+        var result = Response(row, await ActiveYears(ct));
+        db.ContractorCreateOperations.Add(new ContractorCreateOperation(operationId, actor.Id, actor.Issuer, "generated", null,
+            JsonSerializer.Serialize(result, Json), OperationKind));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    // ADR-069 §7.10 pkt 2, ADR-075 §8: złożenie ewidencji (deklaracja z UPO) utrwala w wierszach ewidencji oznaczenie KSeF
+    // użyte w pliku — wiersze bez utrwalonego oznaczenia; utrwalone DI zmienia się na numer KSeF. Wywołanie w transakcji zmiany statusu.
+    private async Task PersistKsefMarkers(int declarationId, CancellationToken ct)
+    {
+        var used = await db.DeclarationEntries.AsNoTracking().Where(x => x.DeclarationId == declarationId && x.KsefMarker != null)
+            .Select(x => new { x.EntryId, x.KsefMarker }).ToListAsync(ct);
+        foreach (var group in used.GroupBy(x => x.KsefMarker!))
+        {
+            var ids = group.Select(x => x.EntryId).ToList();
+            var marker = group.Key;
+            await db.VatRegisterEntries.Where(e => ids.Contains(e.Id) && (e.KsefMarker == null || (e.KsefMarker == "DI" && marker != "DI" && marker != "OFF" && marker != "BFK")))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.KsefMarker, marker), ct);
+        }
     }
 
     private Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
@@ -174,6 +241,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         if (FieldText(row, request.Field) == current) return Response(row, await ActiveYears(ct));
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(row)));
         await db.SaveChangesAsync(ct);
+        if (accepted) await PersistKsefMarkers(row.Id, ct);
         await transaction.CommitAsync(ct);
         return Response(row, await ActiveYears(ct));
     }
@@ -198,6 +266,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         _ => null
     };
 
+    private bool accepted;
+
     private void Apply(Declaration row, string field, string? value)
     {
         var text = value?.Trim() is { Length: > 0 } t ? t : null;
@@ -205,7 +275,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         {
             case DeclarationFields.Status:
                 var status = DeclarationStatuses.FromLabel(text) ?? throw Error(400, "validation_failed", "Wybierz status: wytworzony, wysłany, przetwarzany, przyjęty albo odrzucony.");
-                if (status != row.Status) { row.Status = status; row.StatusChangedAtUtc = clock.GetUtcNow(); }
+                if (status != row.Status) { row.Status = status; row.StatusChangedAtUtc = clock.GetUtcNow(); accepted = status == DeclarationStatus.Accepted; }
                 break;
             case DeclarationFields.ReferenceNumber:
                 var reference = Limit(text, 100);
@@ -318,12 +388,17 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             row.UpoTaxOfficeCode = upo.TaxOfficeCode is { Length: 4 } code && code.All(char.IsAsciiDigit) ? code : row.UpoTaxOfficeCode;
             row.SentAtUtc ??= upo.ReceivedAt;
         }
+        var nowAccepted = false;
         if (JpkGatewayRules.StatusFor(status.Code, row.Status, matches && upo!.Accepted == true) is { } next && next != row.Status)
+        {
             (row.Status, row.StatusChangedAtUtc) = (next, now);
+            nowAccepted = next == DeclarationStatus.Accepted;
+        }
         var after = Snapshot(row);
         if (after != before)
             db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, before, after));
         await db.SaveChangesAsync(ct);
+        if (nowAccepted) await PersistKsefMarkers(row.Id, ct);
         await transaction.CommitAsync(ct);
         return true;
     }
@@ -338,6 +413,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę.");
         if (DeclarationStatus.IsSent(row.Status))
             throw Error(409, "declaration_sent", "Wysłanej deklaracji nie usuwa się z tabeli. Zmień jej status albo dopisz uwagę.");
+        if (await db.Declarations.AnyAsync(x => x.CorrectsDeclarationId == id, ct))
+            throw Error(409, "declaration_corrected", "Tę deklarację koryguje inny plik z tabeli — nie można jej usunąć.");
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(row), null));
         db.Declarations.Remove(row);
         await db.SaveChangesAsync(ct);
@@ -394,6 +471,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.Surplus,
         x.CarryForward,
         x.PreviousSurplus,
+        x.CorrectsDeclarationId,
         x.Notes
     }, Json);
 }

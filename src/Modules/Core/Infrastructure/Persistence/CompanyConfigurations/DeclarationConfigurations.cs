@@ -53,7 +53,27 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
         DocumentModel.Tracked(b);
         // Ten sam plik (skrót) nie trafia do tabeli drugi raz (ADR-072 §2.4).
         b.HasIndex(x => x.FileSha256).IsUnique().HasFilter("[FileSha256] IS NOT NULL");
+        b.HasOne<Declaration>().WithMany().HasForeignKey(x => x.CorrectsDeclarationId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.Period, x.Id });
+    }
+}
+
+// ADR-075 §8: wiersze ewidencji w wytworzonym pliku JPK (Lp. pliku). Usunięcie niewysłanej deklaracji usuwa jej wiersze.
+internal sealed class DeclarationEntryConfiguration : IEntityTypeConfiguration<DeclarationEntry>
+{
+    public void Configure(EntityTypeBuilder<DeclarationEntry> b)
+    {
+        b.ToTable("DeclarationEntries", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_DeclarationEntries_Register", "[Register] IN ('Sale', 'Purchase')");
+            t.HasCheckConstraint("CK_DeclarationEntries_LineNumber", "[LineNumber] > 0");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Register).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.KsefMarker).HasColumnType("varchar(64)").UseCollation(DocumentModel.Bin2);
+        b.HasOne<Declaration>().WithMany().HasForeignKey(x => x.DeclarationId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.DeclarationId, x.EntryId }).IsUnique();
+        b.HasIndex(x => x.EntryId);
     }
 }
 
