@@ -93,6 +93,27 @@ public static class TableCatalog
         new("ContractorsCreated", "Nowi kontrahenci", "Integer", 10, true, Width: 120), new("Gus", "GUS", "Text", 11, true, Width: 130),
         new("ReplacedByImportId", "Zastąpiony importem", "Integer", 12, Width: 130)]);
 
+    // ADR-072: RAPORTY → Deklaracje — tabela wytworzonych deklaracji (cała w pamięci, sortowanie i autofiltr lokalnie).
+    public static readonly TableDefinition Declarations = new("Declarations", "ViewDocuments", [
+        new("DocumentNumber", "Numer", "Text", 0, true, Width: 170), new("FormCode", "Formularz", "Text", 1, true, Width: 100),
+        new("Period", "Okres", "Text", 2, true, Width: 90), new("Purpose", "Cel", "Text", 3, true, Width: 90),
+        new("Status", "Status", "Text", 4, true, Width: 150), new("ReferenceNumber", "Nr referencyjny", "Text", 5, true, Width: 200),
+        new("SentAtUtc", "Wysłano", "DateTime", 6, true, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("UpoReceiptDate", "Data wpływu (UPO)", "DateTime", 7, true, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("Upo", "UPO", "Text", 8, true, Width: 90),
+        new("TaxDue", "Do wpłaty", "Decimal", 9, true, Format: "#,##0.00", Width: 110),
+        new("CarryForward", "Do przeniesienia", "Decimal", 10, true, Format: "#,##0.00", Width: 120),
+        new("Surplus", "Nadwyżka", "Decimal", 11, Format: "#,##0.00", Width: 110),
+        new("PreviousSurplus", "Nadwyżka z poprzedniej", "Decimal", 12, Format: "#,##0.00", Width: 130),
+        new("FileName", "Plik", "Text", 13, true, Width: 220), new("FilePath", "Ścieżka pliku", "Text", 14, Width: 300),
+        new("ComputerName", "Komputer", "Text", 15, Width: 120), new("FileSha256", "Skrót pliku (SHA-256)", "Text", 16, Width: 200),
+        new("FileCreatedAt", "Wytworzono", "DateTime", 17, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("IsExternal", "Spoza Vatowca", "Boolean", 18, true, Format: "YesNo", Width: 100),
+        new("UpoReferenceNumber", "Nr ref. z UPO", "Text", 19, Width: 200), new("UpoDocumentHash", "Skrót z UPO", "Text", 20, Width: 200),
+        new("UpoTaxOfficeCode", "Urząd z UPO", "Text", 21, Width: 90), new("TaxOfficeCode", "Urząd", "Text", 22, Width: 80),
+        new("TaxId", "NIP", "Text", 23, Width: 110), new("SystemName", "Program", "Text", 24, Width: 160),
+        new("CreatedByName", "Dodał", "Text", 25, Width: 120), new("Notes", "Uwagi", "Text", 26, true, Width: 220)]);
+
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
     public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
@@ -182,6 +203,7 @@ public static class TableCatalog
         "KsefInvoices" => KsefInvoices,
         "Users" => Users,
         "VatImports" => VatImports,
+        "Declarations" => Declarations,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,

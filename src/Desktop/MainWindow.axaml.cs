@@ -38,6 +38,7 @@ public partial class MainWindow : Window
             if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text));
             else if (e.Row is DetailTableRow detail) Run(() => model.WriteDetailCell(detail, e.Column.Id, e.Text)); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
+            else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
         AddHandler(TableCells.CellLockedEvent, (_, e) => model.ReportLockedCell(e.Message));
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
         WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable);
+        WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
         NewContractorStartPanel.PropertyChanged += (_, e) =>
         {
@@ -289,6 +291,7 @@ public partial class MainWindow : Window
     private void DocumentsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocuments());
     private void DocumentDictionariesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries());
     private void VatImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatImport());
+    private void DeclarationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDeclarations()); // ADR-072
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void ContractorColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Contractors"));
     private void CurrencyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Currencies"));

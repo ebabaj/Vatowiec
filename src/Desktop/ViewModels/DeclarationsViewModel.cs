@@ -1,0 +1,264 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-072: wiersz tabeli deklaracji (TableCatalog.Declarations).
+public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
+{
+    public object? Cell(string column) => column switch
+    {
+        "DocumentNumber" => Item.DocumentNumber,
+        "FormCode" => Item.FormCode,
+        "Period" => Item.Period is { } p ? VatRegisterText.Period(p) : null,
+        "Purpose" => Item.Purpose is null ? null : VatRegisterText.Purpose(Item.Purpose),
+        "Status" => DeclarationStatuses.Label(Item.Status),
+        "ReferenceNumber" => Item.ReferenceNumber,
+        "SentAtUtc" => Item.SentAtUtc,
+        "UpoReceiptDate" => Item.UpoReceiptDate,
+        "Upo" => Upo,
+        "TaxDue" => Item.TaxDue,
+        "CarryForward" => Item.CarryForward,
+        "Surplus" => Item.Surplus,
+        "PreviousSurplus" => Item.PreviousSurplus,
+        "FileName" => Item.FileName,
+        "FilePath" => Item.FilePath,
+        "ComputerName" => Item.ComputerName,
+        "FileSha256" => Item.FileSha256,
+        "FileCreatedAt" => Item.FileCreatedAt,
+        "IsExternal" => Item.IsExternal,
+        "UpoReferenceNumber" => Item.UpoReferenceNumber,
+        "UpoDocumentHash" => Item.UpoDocumentHash,
+        "UpoTaxOfficeCode" => Item.UpoTaxOfficeCode,
+        "TaxOfficeCode" => Item.TaxOfficeCode,
+        "TaxId" => Item.TaxId,
+        "SystemName" => Item.SystemName,
+        "CreatedByName" => Item.CreatedByName,
+        "Notes" => Item.Notes,
+        _ => null
+    };
+
+    public string? Upo => (Item.UpoFileName, Item.UpoPdfFileName) switch
+    {
+        (not null, not null) => "XML, PDF",
+        (not null, null) => "XML",
+        (null, not null) => "PDF",
+        _ => null
+    };
+
+    // Wartość pola tak, jak porównuje ją serwer (DeclarationService.FieldText): kody statusu, daty ISO 8601.
+    public string? Seen(string field) => field switch
+    {
+        DeclarationFields.Status => Item.Status,
+        DeclarationFields.ReferenceNumber => Item.ReferenceNumber,
+        DeclarationFields.SentAt => Item.SentAtUtc?.ToString("O", CultureInfo.InvariantCulture),
+        DeclarationFields.UpoReceiptDate => Item.UpoReceiptDate?.ToString("O", CultureInfo.InvariantCulture),
+        DeclarationFields.UpoReferenceNumber => Item.UpoReferenceNumber,
+        DeclarationFields.UpoDocumentHash => Item.UpoDocumentHash,
+        DeclarationFields.UpoTaxOfficeCode => Item.UpoTaxOfficeCode,
+        DeclarationFields.DocumentNumber => Item.DocumentNumber,
+        DeclarationFields.Notes => Item.Notes,
+        DeclarationFields.FilePath => Item.FilePath,
+        DeclarationFields.ComputerName => Item.ComputerName,
+        _ => null
+    };
+
+    public bool IsSent => Item.Status != DeclarationStatuses.Created;
+    public override string ToString() => Item.DocumentNumber ?? Item.FileName ?? $"Deklaracja {Item.Id}";
+}
+
+// ADR-072/073: RAPORTY → Deklaracje. Pliki deklaracji zapisuje program w Dokumenty\[Firma]\Raporty\JPK (ReportFolders),
+// kopię trzyma baza plików roku na serwerze. Podgląd HTML — JpkViewer (osobny program właściciela).
+public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId, string companyName, bool canEdit,
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
+{
+    public const string TableId = "Declarations";
+    // Baza plików roku powstaje w usłudze Operations zwykle w kilka sekund: tyle prób z przerwą.
+    public static TimeSpan PendingDelay { get; set; } = TimeSpan.FromSeconds(3);
+    public const int PendingAttempts = 20;
+
+    private DeclarationRow[] all = [];
+    private DeclarationRow[] rows = [];
+    private DeclarationRow? selected;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public bool CanEdit => canEdit;
+    public DeclarationRow[] Rows => rows;
+    public DeclarationRow? Selected { get => selected; set { selected = value; ChangedAll(); } }
+    public bool HasSelection => selected is not null;
+    public bool CanAttachUpo => canEdit && selected is not null;
+    public bool CanDelete => canEdit && selected is { IsSent: false };
+    public bool CanOpenFile => selected?.Item.FileName is not null || selected?.Item.FileAvailable == true;
+    public bool CanOpenUpo => selected?.Item.UpoPdfFileName is not null || selected?.Item.UpoFileName is not null;
+    public string Folder => ReportFolders.Jpk(companyName);
+    public string Status => all.Length == 0 ? "Brak deklaracji." : rows.Length == all.Length ? $"Deklaracje: {all.Length}" : $"Deklaracje: {rows.Length} z {all.Length}";
+    public string[] EditableColumns => !canEdit ? [] :
+        ["DocumentNumber", "Status", "ReferenceNumber", "SentAtUtc", "UpoReceiptDate", "UpoReferenceNumber", "UpoDocumentHash",
+         "UpoTaxOfficeCode", "FilePath", "ComputerName", "Notes"];
+    public string SelectedSummary => selected?.Item is not { } x ? "" : string.Join(" · ", new[]
+    {
+        x.DocumentNumber, x.FormCode + (x.FormVariant is { } v ? $" ({v})" : ""), x.Period is { } p ? VatRegisterText.Period(p) : null,
+        DeclarationStatuses.Label(x.Status), x.FilePath ?? x.FileName, x.FileSha256 is { } sha ? "SHA-256 " + sha : null
+    }.Where(s => !string.IsNullOrEmpty(s)));
+
+    public Task Load() => run(Read);
+    public Task Refresh() => run(Read);
+
+    private async Task Read() => Accept(await api.Declarations(companyId));
+
+    private void Accept(IEnumerable<DeclarationResponse> items)
+    {
+        var id = selected?.Item.Id;
+        all = [.. items.Select(x => new DeclarationRow(x))];
+        rows = LocalTable.Apply(all, TableCatalog.Declarations, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
+        selected = all.FirstOrDefault(x => x.Item.Id == id);
+        ChangedAll();
+    }
+
+    private void Replace(DeclarationResponse item)
+    {
+        all = [.. all.Where(x => x.Item.Id != item.Id), new DeclarationRow(item)];
+        rows = LocalTable.Apply(all, TableCatalog.Declarations, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
+        selected = all.First(x => x.Item.Id == item.Id);
+        ChangedAll();
+    }
+
+    public Task Arrange()
+    {
+        rows = LocalTable.Apply(all, TableCatalog.Declarations, sort?.Invoke() ?? [], filters?.Invoke() ?? [], (row, column) => row.Cell(column));
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(all, TableCatalog.Declarations, column, others, search, (row, id) => row.Cell(id));
+
+    // ADR-072 §2.4: deklaracja z pliku XML — kopia w Raporty\JPK (gdy plik leży gdzie indziej), zapis w bazie, podgląd HTML.
+    public Task AddFromFile(string fileName, byte[] content, string? sourcePath, bool isExternal) => !canEdit ? Task.CompletedTask : run(async () =>
+    {
+        var path = Place(fileName, content, sourcePath);
+        var request = new DeclarationAddRequest(Guid.NewGuid(), Path.GetFileName(path), Convert.ToBase64String(content), path,
+            Environment.MachineName, isExternal, null, null, null);
+        var added = await Pending(() => api.AddDeclaration(companyId, request));
+        var html = await JpkViewerRunner.Render(path);
+        await Read();
+        selected = all.FirstOrDefault(x => x.Item.Id == added.Id);
+        ChangedAll();
+        report($"Dodano deklarację {added.DocumentNumber} ({path})." + (html is null
+            ? JpkViewerRunner.Executable() is null ? " Podglądu HTML nie utworzono: brak programu JpkViewer." : " Podglądu HTML nie udało się utworzyć."
+            : " Zapisano też podgląd HTML."));
+    });
+
+    // Dołączenie UPO (XML albo PDF): kopia obok pliku deklaracji jako <nazwa>_UPO.xml/.pdf i zapis w bazie plików.
+    public Task AttachUpo(string fileName, byte[] content) => selected is not { } row || !canEdit ? Task.CompletedTask : run(async () =>
+    {
+        var pdf = string.Equals(Path.GetExtension(fileName), ".pdf", StringComparison.OrdinalIgnoreCase);
+        var target = UpoPath(row.Item, pdf);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        target = Unique(target, content);
+        if (!File.Exists(target)) await File.WriteAllBytesAsync(target, content);
+        var updated = await Pending(() => api.AttachDeclarationUpo(companyId, row.Item.Id,
+            new DeclarationUpoRequest(pdf ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml, Path.GetFileName(target), Convert.ToBase64String(content), row.Item.RowVersion)));
+        Replace(updated);
+        report($"Dołączono UPO ({(pdf ? "PDF" : "XML")}) do deklaracji {updated.DocumentNumber}: {target}.");
+    });
+
+    // Otwarcie pliku deklaracji albo UPO: z dysku, a gdy go tu nie ma — z bazy plików do katalogu Raporty\JPK.
+    public Task Open(string kind) => selected is not { } row ? Task.CompletedTask : run(async () =>
+    {
+        var local = kind switch
+        {
+            DeclarationFileKinds.Xml => row.Item.FilePath is { } p && File.Exists(p) ? p : Path.Combine(Folder, row.Item.FileName ?? $"{row.Item.Id}.xml"),
+            DeclarationFileKinds.UpoPdf => UpoPath(row.Item, true),
+            _ => UpoPath(row.Item, false)
+        };
+        if (!File.Exists(local))
+        {
+            var file = await api.DeclarationFile(companyId, row.Item.Id, kind);
+            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+            await File.WriteAllBytesAsync(local, Convert.FromBase64String(file.ContentBase64));
+            report($"Pobrano plik z bazy: {local}.");
+        }
+        if (kind == DeclarationFileKinds.Xml && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
+            Shell(html);
+        else Shell(local);
+    });
+
+    public Task OpenUpo() => selected?.Item is not { } x ? Task.CompletedTask : Open(x.UpoPdfFileName is not null ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml);
+
+    public void OpenFolder() => Shell(ReportFolders.EnsureJpk(companyName));
+
+    public Task Delete() => selected is not { } row || !CanDelete ? Task.CompletedTask : run(async () =>
+    {
+        await api.DeleteDeclaration(companyId, row.Item.Id, row.Item.RowVersion);
+        selected = null;
+        await Read();
+        report($"Usunięto z tabeli niewysłaną deklarację {row.Item.DocumentNumber}. Plik na dysku i w bazie plików został.");
+    });
+
+    // Edycja w komórce (ADR-057): zapis jednego pola; konflikt tylko, gdy ktoś zmienił to samo pole.
+    public Task WriteCell(DeclarationRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask : run(async () =>
+    {
+        var before = TableFilters.Canonical(row.Cell(column)) ?? "";
+        if ((text ?? "").Trim() == before) return;
+        var updated = await api.WriteDeclarationField(companyId, row.Item.Id, new DeclarationFieldRequest(column, text, row.Seen(column)));
+        Replace(updated);
+    });
+
+    private async Task<T> Pending<T>(Func<Task<T>> call)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await call(); }
+            catch (ApiException error) when (error.Code == "file_store_pending" && attempt < PendingAttempts)
+            {
+                report(error.Message);
+                await Task.Delay(PendingDelay);
+            }
+        }
+    }
+
+    // Plik spoza katalogu raportów trafia do Raporty\JPK (bez nadpisywania innego pliku o tej samej nazwie).
+    private string Place(string fileName, byte[] content, string? sourcePath)
+    {
+        var folder = ReportFolders.EnsureJpk(companyName);
+        if (sourcePath is not null && string.Equals(Path.GetFullPath(Path.GetDirectoryName(sourcePath)!).TrimEnd('\\'),
+                Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            return Path.GetFullPath(sourcePath);
+        var target = Unique(Path.Combine(folder, Path.GetFileName(fileName)), content);
+        if (!File.Exists(target)) File.WriteAllBytes(target, content);
+        return target;
+    }
+
+    private static string Unique(string path, byte[] content)
+    {
+        var candidate = path;
+        for (var n = 2; File.Exists(candidate) && !File.ReadAllBytes(candidate).AsSpan().SequenceEqual(content); n++)
+            candidate = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
+        return candidate;
+    }
+
+    private string UpoPath(DeclarationResponse item, bool pdf)
+    {
+        var name = pdf ? item.UpoPdfFileName : item.UpoFileName;
+        var baseName = Path.GetFileNameWithoutExtension(item.FilePath ?? item.FileName ?? $"deklaracja_{item.Id}");
+        var directory = item.FilePath is { } p && Path.GetDirectoryName(p) is { Length: > 0 } d && Directory.Exists(d) ? d : Folder;
+        return Path.Combine(directory, name ?? $"{baseName}_UPO{(pdf ? ".pdf" : ".xml")}");
+    }
+
+    // Testy podmieniają otwieranie plików (bez uruchamiania przeglądarki).
+    public static readonly AsyncLocal<Action<string>?> LauncherForTests = new();
+
+    private static void Shell(string path)
+    {
+        if (LauncherForTests.Value is { } launch) { launch(path); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void ChangedAll() => Changed(string.Empty);
+}

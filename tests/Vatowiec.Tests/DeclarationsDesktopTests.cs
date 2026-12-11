@@ -1,0 +1,221 @@
+using System.Text;
+using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-072: ekran RAPORTY → Deklaracje — dodanie z pliku (kopia w Raporty\JPK, ponowienie przy zakładanej bazie plików),
+// edycja w komórce z wartością widzianą, UPO obok pliku, pobranie pliku z bazy, usuwanie tylko niewysłanej. Atrapa API.
+public sealed class DeclarationsDesktopTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "VatowiecDeclarationsTest", Guid.NewGuid().ToString("N"));
+    private readonly List<string> opened = [];
+    private readonly List<string> messages = [];
+    private readonly FakeApi api = new();
+
+    public DeclarationsDesktopTests()
+    {
+        DeclarationsViewModel.PendingDelay = TimeSpan.Zero;
+    }
+
+    public void Dispose()
+    {
+        ReportFolders.DocumentsRootForTests.Value = null;
+        JpkViewerRunner.ExecutableForTests.Value = null;
+        DeclarationsViewModel.LauncherForTests.Value = null;
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
+    private DeclarationsViewModel Screen(bool canEdit = true)
+    {
+        ReportFolders.DocumentsRootForTests.Value = Path.Combine(root, "Dokumenty");
+        JpkViewerRunner.ExecutableForTests.Value = Path.Combine(root, "brak", "JpkViewer.exe");
+        DeclarationsViewModel.LauncherForTests.Value = opened.Add;
+        return new DeclarationsViewModel(api, Guid.NewGuid(), "Firma: Test", canEdit, f => f(), messages.Add);
+    }
+
+    [Fact]
+    public async Task AddFromFile_CopiesIntoReportsFolder_RetriesWhileFileStoreIsCreated()
+    {
+        var screen = Screen();
+        await screen.Load();
+        Assert.Equal("Brak deklaracji.", screen.Status);
+        var source = Path.Combine(root, "inne", "JPK_V7M_2026_11.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllTextAsync(source, "<JPK/>");
+        api.PendingBeforeAdd = 2;
+
+        await screen.AddFromFile("JPK_V7M_2026_11.xml", Encoding.UTF8.GetBytes("<JPK/>"), source, isExternal: true);
+
+        var target = Path.Combine(root, "Dokumenty", "Firma_ Test", "Raporty", "JPK", "JPK_V7M_2026_11.xml");
+        Assert.True(File.Exists(target));
+        Assert.Equal(3, api.Added.Count);
+        Assert.Single(api.Added.Select(x => x.OperationId).Distinct());
+        var sent = api.Added[^1];
+        Assert.Equal(target, sent.FilePath);
+        Assert.True(sent.IsExternal);
+        Assert.Equal(Environment.MachineName, sent.ComputerName);
+        Assert.Equal("<JPK/>", Encoding.UTF8.GetString(Convert.FromBase64String(sent.ContentBase64!)));
+        Assert.Contains(messages, m => m.Contains("bazę plików", StringComparison.Ordinal));
+        Assert.Contains("brak programu JpkViewer", messages[^1], StringComparison.Ordinal);
+        var row = Assert.Single(screen.Rows);
+        Assert.Same(row, screen.Selected);
+        Assert.Equal("Wytworzony", row.Cell("Status"));
+        Assert.Equal("2026-11", row.Cell("Period"));
+        Assert.True(screen.CanDelete);
+    }
+
+    [Fact]
+    public async Task AddFromFile_SameNameOtherContent_GetsNumberedCopy_AndFileInReportsFolderStaysInPlace()
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var existing = Path.Combine(folder, "JPK.xml");
+        await File.WriteAllTextAsync(existing, "<inny/>");
+
+        await screen.AddFromFile("JPK.xml", Encoding.UTF8.GetBytes("<JPK/>"), Path.Combine(root, "JPK.xml"), true);
+        Assert.Equal(Path.Combine(folder, "JPK (2).xml"), api.Added[^1].FilePath);
+        Assert.Equal("<inny/>", await File.ReadAllTextAsync(existing));
+
+        await screen.AddFromFile("JPK.xml", Encoding.UTF8.GetBytes("<inny/>"), existing, true);
+        Assert.Equal(existing, api.Added[^1].FilePath);
+    }
+
+    [Fact]
+    public async Task WriteCell_SendsSeenServerValue_AndSkipsUnchangedText()
+    {
+        var screen = Screen();
+        api.Items.Add(FakeApi.Item(7, null) with { SentAtUtc = new DateTimeOffset(2026, 12, 20, 9, 30, 0, TimeSpan.Zero) });
+        await screen.Load();
+        var row = Assert.Single(screen.Rows);
+        Assert.Contains("Status", screen.EditableColumns);
+
+        await screen.WriteCell(row, "Status", "Wytworzony");
+        Assert.Empty(api.Fields);
+
+        await screen.WriteCell(row, "Status", "wysł");
+        var (id, request) = Assert.Single(api.Fields);
+        Assert.Equal(7, id);
+        Assert.Equal(new DeclarationFieldRequest("Status", "wysł", DeclarationStatuses.Created), request);
+        Assert.Equal("Wysłany", screen.Rows[0].Cell("Status"));
+
+        await screen.WriteCell(screen.Rows[0], "SentAtUtc", "2026-12-21 10:00");
+        Assert.Equal("2026-12-20T09:30:00.0000000+00:00", api.Fields[^1].Value.Seen);
+        Assert.False(screen.CanDelete);
+
+        var readOnly = Screen(canEdit: false);
+        await readOnly.Load();
+        Assert.Empty(readOnly.EditableColumns);
+        await readOnly.WriteCell(readOnly.Rows[0], "Notes", "x");
+        Assert.Equal(2, api.Fields.Count);
+    }
+
+    [Fact]
+    public async Task AttachUpo_SavesNextToDeclaration_AndOpenDownloadsMissingFileFromDatabase()
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        api.Items.Add(FakeApi.Item(3, Path.Combine(folder, "JPK_V7K.xml")));
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        Assert.True(screen.CanAttachUpo);
+
+        await screen.AttachUpo("upo z bramki.pdf", [1, 2, 3]);
+        var upo = Path.Combine(folder, "JPK_V7K_UPO.pdf");
+        Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(upo));
+        var (_, request) = Assert.Single(api.Upos);
+        Assert.Equal(DeclarationFileKinds.UpoPdf, request.Kind);
+        Assert.Equal("JPK_V7K_UPO.pdf", request.FileName);
+        Assert.Equal("PDF", screen.Rows[0].Upo);
+        Assert.True(screen.CanOpenUpo);
+
+        // Pliku deklaracji nie ma na tym komputerze — program pobiera go z bazy, a bez JpkViewer otwiera XML.
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal("<pobrany/>", await File.ReadAllTextAsync(Path.Combine(folder, "JPK_V7K.xml")));
+        Assert.Equal(Path.Combine(folder, "JPK_V7K.xml"), opened[^1]);
+
+        await screen.OpenUpo();
+        Assert.Equal(upo, opened[^1]);
+        Assert.Equal(1, api.Downloads);
+    }
+
+    [Fact]
+    public async Task Delete_OnlyNotSentDeclaration()
+    {
+        var screen = Screen();
+        api.Items.Add(FakeApi.Item(1, null));
+        api.Items.Add(FakeApi.Item(2, null) with { Status = DeclarationStatuses.Accepted });
+        await screen.Load();
+
+        screen.Selected = screen.Rows.Single(x => x.Item.Id == 2);
+        Assert.False(screen.CanDelete);
+        await screen.Delete();
+        Assert.Empty(api.Deleted);
+
+        screen.Selected = screen.Rows.Single(x => x.Item.Id == 1);
+        await screen.Delete();
+        Assert.Equal([1], api.Deleted);
+        Assert.Equal("Deklaracje: 1", screen.Status);
+        Assert.Null(screen.Selected);
+    }
+
+    private sealed class FakeApi : IVatowiecApiClient
+    {
+        public readonly List<DeclarationResponse> Items = [];
+        public readonly List<DeclarationAddRequest> Added = [];
+        public readonly List<(int Id, DeclarationFieldRequest Value)> Fields = [];
+        public readonly List<(int Id, DeclarationUpoRequest Value)> Upos = [];
+        public readonly List<int> Deleted = [];
+        public int PendingBeforeAdd;
+        public int Downloads;
+
+        public static DeclarationResponse Item(int id, string? path) => new(id, "JPK_V7M", "3", 202611, 1, $"JPK_V7M/2026/11/{id}", "5260250995", "1471",
+            "Test", true, path is null ? "JPK.xml" : Path.GetFileName(path), path, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow,
+            DeclarationStatuses.Created, null, null, null, null, null, null, null, null, null, null, null, null, 100m, null, null, null, null, true, "AAAAAAAAAAE=");
+
+        public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult(Items.ToArray());
+        public Task<DeclarationResponse> AddDeclaration(Guid companyId, DeclarationAddRequest value)
+        {
+            Added.Add(value);
+            if (PendingBeforeAdd-- > 0) throw new ApiException(409, "Przygotowuję bazę plików za rok 2026 — spróbuj za chwilę.") { Code = "file_store_pending" };
+            var item = Item(Items.Count + 1, value.FilePath) with { FileName = value.FileName };
+            Items.Add(item);
+            return Task.FromResult(item);
+        }
+        public Task<DeclarationResponse> WriteDeclarationField(Guid companyId, int id, DeclarationFieldRequest value)
+        {
+            Fields.Add((id, value));
+            var index = Items.FindIndex(x => x.Id == id);
+            Items[index] = value.Field == "Status" ? Items[index] with { Status = DeclarationStatuses.FromLabel(value.Value)! } : Items[index];
+            return Task.FromResult(Items[index]);
+        }
+        public Task<DeclarationResponse> AttachDeclarationUpo(Guid companyId, int id, DeclarationUpoRequest value)
+        {
+            Upos.Add((id, value));
+            var index = Items.FindIndex(x => x.Id == id);
+            Items[index] = Items[index] with { UpoPdfFileName = value.FileName };
+            return Task.FromResult(Items[index]);
+        }
+        public Task DeleteDeclaration(Guid companyId, int id, string rowVersion)
+        {
+            Deleted.Add(id);
+            Items.RemoveAll(x => x.Id == id);
+            return Task.CompletedTask;
+        }
+        public Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind)
+        {
+            Downloads++;
+            return Task.FromResult(new DeclarationFileResponse("JPK_V7K.xml", "application/xml", Convert.ToBase64String(Encoding.UTF8.GetBytes("<pobrany/>"))));
+        }
+
+        public void Dispose() { }
+        public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
+        public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
+        public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
+        public Task<ContractorResponse> Contractor(Guid companyId, int id) => throw new NotSupportedException();
+        public Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew) => throw new NotSupportedException();
+        public Task Logout() => throw new NotSupportedException();
+        public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) => throw new NotSupportedException();
+    }
+}

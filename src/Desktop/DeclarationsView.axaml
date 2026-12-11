@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.DeclarationsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-072: RAPORTY → Deklaracje — wytworzone i wysłane deklaracje (pliki w Dokumenty\[Firma]\Raporty\JPK i w bazie plików roku). -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" DataContext="{Binding Declarations}" x:DataType="vm:DeclarationsViewModel">
+    <TextBlock Text="Deklaracje" FontSize="22" FontWeight="SemiBold"/>
+    <StackPanel Grid.Row="1" Spacing="6">
+      <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                 Text="Tabela wytworzonych i wysłanych deklaracji. Deklarację wytworzoną albo wysłaną innym programem dodasz z pliku XML — program zapisze kopię w folderze raportów firmy i w bazie, a obok utworzy podgląd HTML. Status, numer referencyjny i dane z UPO wpisujesz w komórkach tabeli; pliki UPO (XML, PDF) dołączysz przyciskiem."/>
+      <WrapPanel>
+        <Button Content="Dodaj z pliku…" Click="AddClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationAdd"/>
+        <Button Content="Dołącz UPO…" Click="AttachUpoClick" IsEnabled="{Binding CanAttachUpo}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationAttachUpo"/>
+        <Button Content="Pokaż deklarację" Click="OpenFileClick" IsEnabled="{Binding CanOpenFile}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationOpen"/>
+        <Button Content="Pokaż UPO" Click="OpenUpoClick" IsEnabled="{Binding CanOpenUpo}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationOpenUpo"/>
+        <Button Content="Otwórz folder" Click="OpenFolderClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationFolder"/>
+        <Button Content="Usuń niewysłaną" Click="DeleteClick" IsEnabled="{Binding CanDelete}" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationDelete"/>
+        <Button Content="Odśwież" Click="RefreshClick" Margin="0,0,8,4"/>
+        <Button Content="Wróć" Click="BackClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DeclarationsClose"/>
+      </WrapPanel>
+      <TextBlock Text="Dodawanie i zmiany wymagają prawa do edycji dokumentów." IsVisible="{Binding !CanEdit}" Opacity="0.75"/>
+    </StackPanel>
+    <HeaderedContentControl Grid.Row="2" Classes="tableSection" Header="{Binding Status}">
+      <desktop:ConfigurableTable Name="DeclarationTable" TableId="Declarations"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="DeclarationColumns" SettingsLabel="Konfiguracja kolumn tabeli deklaracji">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="Declarations"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DeclarationRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationColumns}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Declarations.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+    </HeaderedContentControl>
+    <SelectableTextBlock Grid.Row="3" Text="{Binding SelectedSummary}" TextWrapping="Wrap" Opacity="0.8" AutomationProperties.AutomationId="DeclarationSummary"/>
+  </Grid>
+</UserControl>

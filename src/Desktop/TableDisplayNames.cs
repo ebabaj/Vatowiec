@@ -12,6 +12,7 @@ public static class TableDisplayNames
         "KsefInvoices" => "Faktury z KSeF",
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",
+        "Declarations" => "Deklaracje",
         "VatSaleEntries" => "Ewidencja VAT sprzedaży",
         "VatPurchaseEntries" => "Ewidencja VAT zakupu",
         "VatPendingDocuments" => "Dokumenty do ujęcia w ewidencji VAT",

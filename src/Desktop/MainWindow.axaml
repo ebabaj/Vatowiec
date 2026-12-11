@@ -31,6 +31,7 @@
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
       </MenuItem>
       <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
+        <MenuItem Header="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations"/>
         <MenuItem Header="JPK_V7M / JPK_V7K" IsEnabled="False" ToolTip.Tip="W przygotowaniu — wytwarzanie pliku JPK z rejestrów VAT." AutomationProperties.AutomationId="MenuJpkV7"/>
         <Separator/>
         <MenuItem Header="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>
@@ -356,6 +357,7 @@
     <desktop:FakturaXlView IsVisible="{Binding IsFakturaXlScreen}"/>
     <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>
     <desktop:VatRegistersView Name="VatRegistersScreen" IsVisible="{Binding IsVatRegistersScreen}"/>
+    <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>

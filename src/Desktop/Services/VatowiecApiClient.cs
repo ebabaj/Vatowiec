@@ -141,6 +141,13 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableColumnValuesResponse> VatEntryColumnValues(Guid companyId, VatEntryColumnValuesRequest value) => throw new NotSupportedException();
     Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
     Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
+    // ADR-072: tabela wytworzonych deklaracji.
+    Task<DeclarationResponse[]> Declarations(Guid companyId) => throw new NotSupportedException();
+    Task<DeclarationResponse> AddDeclaration(Guid companyId, DeclarationAddRequest value) => throw new NotSupportedException();
+    Task<DeclarationResponse> WriteDeclarationField(Guid companyId, int id, DeclarationFieldRequest value) => throw new NotSupportedException();
+    Task<DeclarationResponse> AttachDeclarationUpo(Guid companyId, int id, DeclarationUpoRequest value) => throw new NotSupportedException();
+    Task DeleteDeclaration(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
@@ -386,6 +393,28 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/vat-register/entries/column-values", value);
     public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) =>
         Post<VatPendingDocument[]>($"api/v1/companies/{companyId}/vat-register/pending", value);
+    // ADR-072: tabela wytworzonych deklaracji.
+    public Task<DeclarationResponse[]> Declarations(Guid companyId) => Get<DeclarationResponse[]>($"api/v1/companies/{companyId}/declarations");
+    public Task<DeclarationResponse> AddDeclaration(Guid companyId, DeclarationAddRequest value) => Post<DeclarationResponse>($"api/v1/companies/{companyId}/declarations", value);
+    public async Task<DeclarationResponse> WriteDeclarationField(Guid companyId, int id, DeclarationFieldRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"api/v1/companies/{companyId}/declarations/{id}/fields") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<DeclarationResponse>(request);
+    }
+    public Task<DeclarationResponse> AttachDeclarationUpo(Guid companyId, int id, DeclarationUpoRequest value) =>
+        Post<DeclarationResponse>($"api/v1/companies/{companyId}/declarations/{id}/upo", value);
+    public async Task DeleteDeclaration(Guid companyId, int id, string rowVersion)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/declarations/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
+    public Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) =>
+        Get<DeclarationFileResponse>($"api/v1/companies/{companyId}/declarations/{id}/files/{Uri.EscapeDataString(kind)}");
     public Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) =>
         Post<VatBadDebtCandidate[]>($"api/v1/companies/{companyId}/vat-register/bad-debt/candidates", value);
     private async Task<T> Remove<T>(string path)
@@ -665,6 +694,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.ServiceUnavailable when userAdministration => "Zarządzanie użytkownikami jest chwilowo niedostępne. Nie potwierdzono operacji; odśwież stan przed ponowieniem.",
             _ when error?.Code?.StartsWith("currency_", StringComparison.Ordinal) == true => error.Message ?? "Sprawdź ustawienia, daty i aktualną wersję danych walutowych.",
             _ when error?.Code?.StartsWith("vat_import_", StringComparison.Ordinal) == true => error.Message ?? "Nie zaimportowano pliku JPK.",
+            // ADR-072/073: deklaracje i baza plików roku.
+            _ when error?.Code?.StartsWith("declaration", StringComparison.Ordinal) == true || error?.Code?.StartsWith("file_store_", StringComparison.Ordinal) == true =>
+                error.Message ?? "Nie wykonano operacji na tabeli deklaracji.",
             _ when error?.Code == "gus_threshold_invalid" => error.Message ?? "Próg zgodności nazwy: liczba od 1 do 100.",
             _ when error?.Code?.StartsWith("fakturaxl_", StringComparison.Ordinal) == true => error.Message ?? "FakturaXL odrzucił operację.",
             _ when error?.Code?.StartsWith("ksef_", StringComparison.Ordinal) == true => error.Message ?? "Nie wykonano operacji na skrzynce KSeF.",
