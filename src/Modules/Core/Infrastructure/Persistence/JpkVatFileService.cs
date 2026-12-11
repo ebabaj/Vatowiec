@@ -243,7 +243,9 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             try
             {
                 var months = context.FileMonths;
-                var count = (await pending.Pending(new VatPendingRequest(side, months.Min(), months.Max()), ct)).Length;
+                // Tylko dokumenty bez wiersza albo ujęte częściowo — wiersze z importu JPK mają stan „nie ustalono” (ADR-069 §13.2) i nie są brakiem.
+                var count = (await pending.Pending(new VatPendingRequest(side, months.Min(), months.Max()), ct))
+                    .Count(x => x.State is VatCoverageStates.None or VatCoverageStates.Partial);
                 if (count > 0) warnings.Add($"Dokumenty {label} z tego miesiąca jeszcze nieujęte (albo ujęte częściowo) w ewidencji: {count}. Zobacz DOKUMENTY → Rejestry VAT → „Dokumenty do ujęcia”.");
             }
             catch (VatEntryException error) { warnings.Add(error.Message); }

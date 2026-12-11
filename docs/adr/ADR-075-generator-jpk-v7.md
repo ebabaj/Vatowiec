@@ -1,6 +1,6 @@
 # ADR-075: generator plików JPK_V7M(3) i JPK_V7K(3) — ewidencja i część deklaracyjna
 
-Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela).
+Data: 2026-12-11. **Status: PRZYJĘTY i WDROŻONY** (akceptacja właściciela 2026-12-11: „Akceptuję wdrażaj”; wdrożenie — §12).
 
 Powiązane: ADR-067 §4–5 (krok 3: część deklaracyjna i generator), ADR-069 (ewidencja VAT: wiersze, Lp., oznaczenia,
 łączenie części, oznaczenia KSeF utrwalane przy złożeniu), ADR-072/073 (tabela deklaracji i baza plików), ADR-074
@@ -167,3 +167,43 @@ programu JpkViewer, i dopisujemy do tabeli deklaracji (RAPORTY → Deklaracje).
    (podgląd i wytworzenie), utrwalanie oznaczeń KSeF przy UPO.
 3. Okno RAPORTY → „Plik JPK_VAT” w programie, zapis w `Raporty\JPK` z podglądem HTML.
 4. Porównanie z plikiem wzorcowym (§10 pkt 3), dokumentacja i AGENTS.md.
+
+## 12. Wdrożenie (2026-12-11)
+
+Kroki §11 wdrożone w czterech commitach `ADR-075: …`.
+
+1. **Core.Application** — `JpkV7Schema` (XSD w `Schemas/JPKV7`, SHA-256 w README, walidacja bez sieci), `JpkV7Writer`
+   (kontrole danych → XML → walidacja XSD; plik niezgodny nie powstaje), `JpkV7DeclarationCalculator` (wzory §6),
+   `JpkV7Rows` (oznaczenie KSeF, kontrahent, łączenie części przez `VatJpkOrder`; `ForDeclaration` — kwoty wszystkich
+   miesięcy deklaracji bez łączenia), `JpkV7Compare` (kanoniczna postać ewidencji i deklaracji do porównania plików
+   i odczyt pól użytkownika z pliku). Podmiot1 osoby fizycznej: `etd:NIP`, `etd:ImiePierwsze`, `etd:Nazwisko`,
+   `etd:DataUrodzenia` są w przestrzeni nazw typów MF, `Email`/`Telefon` — wzoru (sprawdzone z XSD).
+2. **Baza firmy** — migracja `DeclarationEntriesAdr075`: `tax.DeclarationEntries` (`DeclarationId` z kaskadą,
+   `EntryId` **bez FK** do `doc.VatRegisterEntries` — plik jest zamrożoną treścią, wycofanie wiersza ewidencji go nie
+   zmienia; `Register`, `LineNumber`, `KsefMarker`) i `tax.Declarations.CorrectsDeclarationId` (FK do tej samej tabeli,
+   bez kaskady; deklaracji, którą koryguje inny plik, nie usuwa się — 409 `declaration_corrected`).
+3. **API** — `JpkVatFileService` (Infrastructure) i `POST …/jpk-vat/preview` (`ViewDocuments`), `POST …/jpk-vat`
+   (`EditDocuments`), oba z CSRF. Cel 2, gdy za ten okres i formę jest plik wysłany/przetwarzany/przyjęty (odsyłacz —
+   najnowszy z nich); zakres korekty podpowiada porównanie kanonicznych części z ostatnim złożonym plikiem okresu z bazy
+   plików; pola użytkownika — z ostatniego pliku okresu z deklaracją, bez niego `P_39` = „nadwyżka do przeniesienia”
+   ostatniej złożonej deklaracji poprzedniego okresu rozliczeniowego. Pierwszy plik okresu (cel 1) zawsze z ewidencją
+   i — gdy wzór ją przewiduje — deklaracją. Deklaracja wymaga pouczeń (400 `jpk_vat_instructions`). Niewysłany plik za
+   okres → 409 `jpk_vat_unsent_exists`; `ReplaceUnsent` usuwa go w tej samej transakcji (`DeclarationService.AddGenerated`,
+   blokada „Declarations”, idempotencja `OperationKind` „Declaration”). Uwagi: dokumenty bez wiersza ewidencji albo
+   ujęte częściowo (stan „nie ustalono” wierszy z importu JPK nie jest brakiem), kontrahenci `BRAK`, w V7K — brak
+   złożonego pliku albo zmieniona ewidencja wcześniejszych miesięcy kwartału.
+4. **Utrwalenie oznaczeń KSeF** — status „Przyjęty” (ręcznie w tabeli deklaracji albo z bramki, ADR-074) zapisuje
+   w wierszach ewidencji oznaczenie użyte w pliku (`tax.DeclarationEntries.KsefMarker`): wiersze bez oznaczenia,
+   a utrwalone `DI` zmienia się na numer KSeF; `OFF`/`BFK` zostają.
+5. **Program** — RAPORTY → „Plik JPK_VAT” (`JpkVatFileView`/`JpkVatFileViewModel`): miesiąc (domyślnie poprzedni), cel,
+   zakres korekty, pola wyliczone i wpisywane, pouczenia, blokady i uwagi; „Wytwórz plik” zapisuje plik
+   `JPK_V7M_RRRRMM_zlozenie|korekta_<data-czas>.xml` w `Dokumenty\[Firma]\Raporty\JPK`, tworzy podgląd HTML JpkViewer
+   i wpisuje ścieżkę w tabeli deklaracji; niewysłany plik za okres — pytanie „Zastąpić?”.
+6. **Porównanie z plikiem wzorcowym** (§10 pkt 3, 2026-12-11, tymczasowy test poza repozytorium, fikcyjna firma
+   developerska usunięta po teście): import pliku właściciela za 10.2026 (3084 wiersze) → wytworzenie przez API →
+   **część deklaracyjna identyczna**, **ewidencja: te same 3084 wiersze z tymi samymi danymi**, liczby wierszy i sumy
+   kontrolne zgodne; różni się tylko kolejność (Lp.) — Vatowiec numeruje według ADR-069 §8 (data sprzedaży/wpływu),
+   program źródłowy inaczej. Plik zgodny z XSD JPK_V7M(3).
+
+Testy: `JpkV7Tests` (jednostkowe, dane fikcyjne), `JpkVatFileSqlTests` (cały przebieg na fikcyjnej firmie, wymaga
+`VATOWIEC_PROVISIONING_SQL=1`), `JpkVatDesktopTests` (ekran na atrapie API).
