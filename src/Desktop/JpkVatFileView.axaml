@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.JpkVatFileView" x:DataType="vm:MainViewModel">
+  <!-- ADR-075: RAPORTY → „Plik JPK_VAT” — plik JPK_V7M(3)/V7K(3) z rejestrów VAT; działania w kolumnie po prawej. -->
+  <Grid DataContext="{Binding JpkVat}" x:DataType="vm:JpkVatFileViewModel" ColumnDefinitions="*,Auto">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="10" Margin="0,0,16,8" MaxWidth="900" HorizontalAlignment="Left">
+        <TextBlock Text="Plik JPK_VAT" FontSize="22" FontWeight="SemiBold"/>
+        <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                   Text="Program buduje plik z wierszy ewidencji (DOKUMENTY → Rejestry VAT) i sprawdza go oficjalnym schematem MF. Plik trafia do katalogu Dokumenty\[Firma]\Raporty\JPK i do tabeli RAPORTY → Deklaracje. Wysyłka — innym programem; numer referencyjny wpisz w tabeli deklaracji, a status i UPO program pobierze sam."/>
+        <WrapPanel>
+          <TextBlock Text="Miesiąc (RRRR-MM)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBox Text="{Binding Month, Mode=TwoWay}" Width="100" MaxLength="7" AutomationProperties.AutomationId="JpkVatMonth"/>
+        </WrapPanel>
+        <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkVatHeader"/>
+        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkVatSummary"/>
+
+        <Border Classes="cardNotice" IsVisible="{Binding HasErrors}">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Plik nie powstanie — popraw dane:" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding Errors}" AutomationProperties.AutomationId="JpkVatErrors">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <StackPanel IsVisible="{Binding HasWarnings}" Spacing="2">
+          <TextBlock Text="Uwagi (nie blokują pliku):" FontWeight="SemiBold"/>
+          <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.AutomationId="JpkVatWarnings">
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding CanChooseParts}" Spacing="4">
+          <TextBlock Classes="cardSection" Text="Zakres korekty"/>
+          <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="Korekta zawiera tylko poprawiane części (broszura MF). Program zaznaczył części różne od ostatniego złożonego pliku za ten okres."/>
+          <CheckBox Content="Ewidencja" IsChecked="{Binding IncludeRecords, Mode=TwoWay}" AutomationProperties.AutomationId="JpkVatIncludeRecords"/>
+          <CheckBox Content="Deklaracja" IsChecked="{Binding IncludeDeclaration, Mode=TwoWay}" IsEnabled="{Binding DeclarationAllowed}" AutomationProperties.AutomationId="JpkVatIncludeDeclaration"/>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding ShowDeclaration}" Spacing="6">
+          <TextBlock Classes="cardSection" Text="Deklaracja — pola wyliczone"/>
+          <ItemsControl ItemsSource="{Binding Amounts}" AutomationProperties.AutomationId="JpkVatAmounts">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:JpkVatAmountRow">
+                <Grid ColumnDefinitions="60,420,140" Margin="0,1">
+                  <TextBlock Classes="cardLabel" Text="{Binding Field}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Grid.Column="2" Text="{Binding Amount}" TextAlignment="Right" FontWeight="SemiBold"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Classes="cardSection" Text="Deklaracja — pola wpisywane"/>
+          <TextBlock Classes="cardHint" Text="{Binding SuggestionSource}" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="360,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Classes="cardLabel" Text="Nadwyżka z poprzedniej deklaracji (P_39)" VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding PreviousSurplus, Mode=TwoWay}" AutomationProperties.AutomationId="JpkVatP39"/>
+            <TextBlock Grid.Row="1" Classes="cardLabel" Text="Ulga na kasy rejestrujące w tym okresie" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding CashRegisterRelief, Mode=TwoWay}"/>
+            <TextBlock Grid.Row="2" Classes="cardLabel" Text="Podatek objęty zaniechaniem poboru (P_50)" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding Abandoned, Mode=TwoWay}"/>
+            <TextBlock Grid.Row="3" Classes="cardLabel" Text="Nadwyżka do zwrotu (P_54)" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="3" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding Refund, Mode=TwoWay}" AutomationProperties.AutomationId="JpkVatP54"/>
+            <TextBlock Grid.Row="4" Classes="cardLabel" Text="Termin zwrotu" VerticalAlignment="Center"/>
+            <ComboBox Grid.Row="4" Grid.Column="1" Width="360" ItemsSource="{x:Static vm:JpkVatFileViewModel.RefundTerms}" SelectedItem="{Binding RefundTerm, Mode=TwoWay}"/>
+            <TextBlock Grid.Row="5" Classes="cardLabel" Text="Zwrot zaliczony na poczet zobowiązań (P_60)" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="5" Grid.Column="1" Classes="cardNumber" Width="140" Text="{Binding RefundOffset, Mode=TwoWay}"/>
+            <TextBlock Grid.Row="6" Classes="cardLabel" Text="Rodzaj zobowiązania podatkowego (P_61)" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="6" Grid.Column="1" Width="360" MaxLength="240" Text="{Binding RefundOffsetTaxKind, Mode=TwoWay}"/>
+            <TextBlock Grid.Row="7" Classes="cardLabel" Text="Uzasadnienie korekty (P_ORDZU)" VerticalAlignment="Center" IsVisible="{Binding IsCorrection}"/>
+            <TextBox Grid.Row="7" Grid.Column="1" Width="360" MaxLength="3500" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="48"
+                     Text="{Binding Justification, Mode=TwoWay}" IsVisible="{Binding IsCorrection}"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Flags}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:JpkVatFlagOption"><CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked, Mode=TwoWay}"/></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <CheckBox Content="Zapoznałem się z pouczeniami (art. 99 ust. 1, art. 104 Ordynacji podatkowej — pole Pouczenia)" IsChecked="{Binding InstructionsAccepted, Mode=TwoWay}"
+                    AutomationProperties.AutomationId="JpkVatInstructions"/>
+        </StackPanel>
+
+        <Border Classes="cardNotice" IsVisible="{Binding ConfirmReplace}">
+          <StackPanel Spacing="6">
+            <TextBlock TextWrapping="Wrap" Text="W tabeli deklaracji jest niewysłany plik za ten okres (status „Wytworzony”). Zastąpić go nowym? Stary wiersz zostanie usunięty z tabeli; plik na dysku zostaje."/>
+            <WrapPanel>
+              <Button Content="Zastąp" Click="ReplaceClick" Margin="0,0,8,0" AutomationProperties.AutomationId="JpkVatReplace"/>
+              <Button Content="Anuluj" Click="CancelReplaceClick"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <SelectableTextBlock Text="{Binding ResultText}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="JpkVatResult"/>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Column="1" Spacing="6" Width="180">
+      <Button Classes="operation" Content="Przelicz od nowa" Click="LoadClick" AutomationProperties.AutomationId="JpkVatLoad"
+              ToolTip.Tip="Liczy plik od nowa z podpowiedziami programu (cel, zakres korekty, pola deklaracji)."/>
+      <Button Classes="operation" Content="Przelicz" Click="RecalculateClick" IsEnabled="{Binding HasPreview}" AutomationProperties.AutomationId="JpkVatRecalculate"
+              ToolTip.Tip="Liczy deklarację z wpisanymi polami i wybranym zakresem."/>
+      <Button Classes="operation" Content="Wytwórz plik" Click="GenerateClick" IsEnabled="{Binding CanGenerate}" AutomationProperties.AutomationId="JpkVatGenerate"/>
+      <Button Classes="operation" Content="Pokaż podgląd HTML" Click="HtmlClick" IsEnabled="{Binding HasHtml}"/>
+      <Button Classes="operation" Content="Otwórz folder JPK" Click="FolderClick"/>
+      <Button Classes="operation operationGap" Content="Zamknij" Click="BackClick" AutomationProperties.AutomationId="JpkVatClose"/>
+    </StackPanel>
+  </Grid>
+</UserControl>

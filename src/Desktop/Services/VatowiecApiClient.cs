@@ -148,6 +148,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<DeclarationResponse> AttachDeclarationUpo(Guid companyId, int id, DeclarationUpoRequest value) => throw new NotSupportedException();
     Task DeleteDeclaration(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) => throw new NotSupportedException();
+    Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
+    Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
@@ -415,6 +417,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     }
     public Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind) =>
         Get<DeclarationFileResponse>($"api/v1/companies/{companyId}/declarations/{id}/files/{Uri.EscapeDataString(kind)}");
+    // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
+    public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => Post<JpkVatPreviewResponse>($"api/v1/companies/{companyId}/jpk-vat/preview", value);
+    public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => Post<JpkVatGenerateResponse>($"api/v1/companies/{companyId}/jpk-vat", value);
     public Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) =>
         Post<VatBadDebtCandidate[]>($"api/v1/companies/{companyId}/vat-register/bad-debt/candidates", value);
     private async Task<T> Remove<T>(string path)

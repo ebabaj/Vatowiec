@@ -292,6 +292,7 @@ public partial class MainWindow : Window
     private void DocumentDictionariesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries());
     private void VatImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatImport());
     private void DeclarationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDeclarations()); // ADR-072
+    private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void ContractorColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Contractors"));
     private void CurrencyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Currencies"));

@@ -1,0 +1,145 @@
+using System.Text;
+using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-075: ekran RAPORTY → „Plik JPK_VAT” — podpowiedzi z podglądu, pola deklaracji w żądaniu, pouczenia, zapis pliku
+// w Raporty\JPK ze ścieżką w tabeli deklaracji, pytanie o zastąpienie niewysłanego pliku (ta sama operacja). Atrapa API.
+public sealed class JpkVatDesktopTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "VatowiecJpkVatTest", Guid.NewGuid().ToString("N"));
+    private readonly List<string> messages = [];
+    private readonly FakeApi api = new();
+
+    public JpkVatDesktopTests() => DeclarationsViewModel.PendingDelay = TimeSpan.Zero;
+
+    public void Dispose()
+    {
+        ReportFolders.DocumentsRootForTests.Value = null;
+        JpkViewerRunner.ExecutableForTests.Value = null;
+        DeclarationsViewModel.LauncherForTests.Value = null;
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+
+    private JpkVatFileViewModel Screen(bool canEdit = true)
+    {
+        ReportFolders.DocumentsRootForTests.Value = Path.Combine(root, "Dokumenty");
+        JpkViewerRunner.ExecutableForTests.Value = Path.Combine(root, "brak", "JpkViewer.exe");
+        DeclarationsViewModel.LauncherForTests.Value = _ => { };
+        return new JpkVatFileViewModel(api, Guid.NewGuid(), "Firma: Test", canEdit, f => f(), messages.Add, new DateOnly(2026, 11, 20));
+    }
+
+    [Fact]
+    public async Task Load_UsesSuggestions_AndGenerateSavesFileWithPathInDeclarations()
+    {
+        var screen = Screen();
+        Assert.Equal("2026-10", screen.Month); // poprzedni miesiąc
+        await screen.Load();
+        Assert.Equal(202610, api.Previews[0].Period);
+        Assert.Null(api.Previews[0].Input);
+        Assert.Equal("120", screen.PreviousSurplus);
+        Assert.True(screen.Flags.Single(x => x.Code == "P_64").IsChecked);
+        Assert.Equal(["P_19", "P_20", "P_51"], screen.Amounts.Select(x => x.Field));
+        Assert.False(screen.CanGenerate); // bez pouczeń
+
+        screen.PreviousSurplus = "1 000";
+        screen.InstructionsAccepted = true;
+        api.PendingBeforeGenerate = 1;
+        await screen.Generate();
+
+        Assert.Equal(2, api.Generated.Count);
+        Assert.Single(api.Generated.Select(x => x.OperationId).Distinct());
+        var sent = api.Generated[^1];
+        Assert.Equal((202610, true, true, 1000L, true, false), (sent.Period, sent.IncludeRecords, sent.IncludeDeclaration, sent.Input!.PreviousSurplus,
+            sent.InstructionsAccepted, sent.ReplaceUnsent));
+        Assert.Equal(["P_64"], sent.Input.Flags!);
+        var path = Path.Combine(root, "Dokumenty", "Firma_ Test", "Raporty", "JPK", "JPK_V7M_202610_zlozenie_20261120-101500.xml");
+        Assert.Equal("<JPK/>", await File.ReadAllTextAsync(path));
+        var field = Assert.Single(api.Fields);
+        Assert.Equal((7, DeclarationFields.FilePath, path), (field.Id, field.Value.Field, field.Value.Value));
+        Assert.Contains("JPK_V7M/2026/10/1", screen.ResultText, StringComparison.Ordinal);
+        Assert.Contains("brak programu JpkViewer", screen.ResultText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Generate_WithUnsentFile_AsksThenReplacesWithSameOperation()
+    {
+        var screen = Screen();
+        await screen.Load();
+        screen.InstructionsAccepted = true;
+        api.UnsentExists = true;
+        await screen.Generate();
+        Assert.True(screen.ConfirmReplace);
+        Assert.Empty(api.Fields);
+
+        await screen.Replace();
+        Assert.False(screen.ConfirmReplace);
+        Assert.Equal(2, api.Generated.Count);
+        Assert.Equal(api.Generated[0].OperationId, api.Generated[1].OperationId);
+        Assert.True(api.Generated[1].ReplaceUnsent);
+        Assert.Single(api.Fields);
+    }
+
+    [Fact]
+    public async Task Correction_ChoosesSuggestedParts_AndBadAmountStopsBeforeApi()
+    {
+        api.Purpose = 2;
+        var screen = Screen();
+        await screen.Load();
+        Assert.True(screen.IsCorrection);
+        Assert.True(screen.IncludeRecords);
+        Assert.False(screen.IncludeDeclaration);
+        Assert.True(screen.CanGenerate); // sama ewidencja — bez pouczeń
+
+        screen.Refund = "12,50";
+        await screen.Recalculate();
+        Assert.Single(api.Previews);
+        Assert.Contains("pełnych złotych", messages[^1], StringComparison.Ordinal);
+    }
+
+    private sealed class FakeApi : IVatowiecApiClient
+    {
+        public readonly List<JpkVatFileRequest> Previews = [];
+        public readonly List<JpkVatFileRequest> Generated = [];
+        public readonly List<(int Id, DeclarationFieldRequest Value)> Fields = [];
+        public int PendingBeforeGenerate;
+        public bool UnsentExists;
+        public byte Purpose = 1;
+
+        public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value)
+        {
+            Previews.Add(value);
+            return Task.FromResult(new JpkVatPreviewResponse("JPK_V7M", value.Period, Purpose, true, true, Purpose == 1, Purpose == 2 ? 3 : null,
+                Purpose == 2 ? "JPK_V7M/2026/10/1" : null, new JpkVatDeclarationInput(PreviousSurplus: 120, Flags: ["P_64"]), "nadwyżka z deklaracji",
+                [new("P_19", 100), new("P_20", 23), new("P_51", 23)], [], 1, 0, 23m, 0m, 0, [], []));
+        }
+
+        public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value)
+        {
+            Generated.Add(value);
+            if (PendingBeforeGenerate-- > 0) throw new ApiException(409, "Przygotowuję bazę plików za rok 2026.") { Code = "file_store_pending" };
+            if (UnsentExists && !value.ReplaceUnsent) throw new ApiException(409, "Jest niewysłany plik. Zastąpić go nowym?") { Code = "jpk_vat_unsent_exists" };
+            var declaration = new DeclarationResponse(7, "JPK_V7M", "3", 202610, 1, "JPK_V7M/2026/10/1", "1234563218", "1271", "VATowiec", false,
+                "JPK_V7M_202610_zlozenie_20261120-101500.xml", null, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow, DeclarationStatuses.Created,
+                null, null, null, null, null, null, null, null, null, null, null, null, 23m, null, null, null, null, true, "AAAAAAAAAAE=");
+            return Task.FromResult(new JpkVatGenerateResponse(declaration, declaration.FileName!, Convert.ToBase64String(Encoding.UTF8.GetBytes("<JPK/>")), []));
+        }
+
+        public Task<DeclarationResponse> WriteDeclarationField(Guid companyId, int id, DeclarationFieldRequest value)
+        {
+            Fields.Add((id, value));
+            return Task.FromResult<DeclarationResponse>(null!);
+        }
+
+        public void Dispose() { }
+        public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
+        public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
+        public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
+        public Task<ContractorResponse> Contractor(Guid companyId, int id) => throw new NotSupportedException();
+        public Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew) => throw new NotSupportedException();
+        public Task Logout() => throw new NotSupportedException();
+        public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) => throw new NotSupportedException();
+    }
+}
