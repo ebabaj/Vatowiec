@@ -43,9 +43,11 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.True(screen.Flags.Single(x => x.Code == "P_64").IsChecked);
         Assert.Equal(["P_19", "P_20", "P_51"], screen.Amounts.Select(x => x.Field));
         Assert.False(screen.CanGenerate); // bez pouczeń
+        Assert.Contains("pouczeniami", screen.GenerateHint, StringComparison.Ordinal);
 
         screen.PreviousSurplus = "1 000";
         screen.InstructionsAccepted = true;
+        Assert.Null(screen.GenerateHint);
         api.PendingBeforeGenerate = 1;
         await screen.Generate();
 
@@ -80,6 +82,15 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.Equal(api.Generated[0].OperationId, api.Generated[1].OperationId);
         Assert.True(api.Generated[1].ReplaceUnsent);
         Assert.Single(api.Fields);
+    }
+
+    [Fact]
+    public async Task WithoutEditRights_HintExplainsDisabledButton()
+    {
+        var screen = Screen(canEdit: false);
+        await screen.Load();
+        Assert.False(screen.CanGenerate);
+        Assert.Contains("prawa do edycji", screen.GenerateHint, StringComparison.Ordinal);
     }
 
     [Fact]

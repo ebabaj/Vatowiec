@@ -71,8 +71,15 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     public bool DeclarationAllowed => preview?.DeclarationAllowed == true;
     public bool ShowDeclaration => DeclarationAllowed && IncludeDeclaration;
     public bool CanChooseParts => IsCorrection;
-    public bool CanGenerate => canEdit && preview is not null && preview.Errors.Length == 0 && (IncludeRecords || IncludeDeclaration) &&
-        (!IncludeDeclaration || InstructionsAccepted);
+    public bool CanGenerate => GenerateHint is null && preview is not null;
+    // Powód nieaktywnego „Wytwórz plik” — widoczny pod przyciskiem (pouczenia są na dole okna i łatwo ich nie zauważyć).
+    public string? GenerateHint => !canEdit ? "Wytworzenie pliku wymaga prawa do edycji dokumentów."
+        : preview is null ? null
+        : preview.Errors.Length > 0 ? "Plik nie powstanie — popraw błędy wypisane w oknie."
+        : !IncludeRecords && !(IncludeDeclaration && DeclarationAllowed) ? "Zaznacz część pliku: ewidencję albo deklarację."
+        : IncludeDeclaration && DeclarationAllowed && !InstructionsAccepted ? "Zaznacz „Zapoznałem się z pouczeniami” — na dole okna, pod polami deklaracji."
+        : null;
+    public bool HasGenerateHint => GenerateHint is not null;
     public bool ConfirmReplace => confirmReplace;
     public string Header => preview is not { } x ? "Wybierz miesiąc i kliknij „Przelicz”." :
         $"{x.Form ?? "Forma JPK nie ustawiona"} · {VatRegisterText.Period(x.Period)} · " +

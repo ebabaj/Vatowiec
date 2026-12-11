@@ -100,6 +100,7 @@
       <Button Classes="operation" Content="Przelicz" Click="RecalculateClick" IsEnabled="{Binding HasPreview}" AutomationProperties.AutomationId="JpkVatRecalculate"
               ToolTip.Tip="Liczy deklarację z wpisanymi polami i wybranym zakresem."/>
       <Button Classes="operation" Content="Wytwórz plik" Click="GenerateClick" IsEnabled="{Binding CanGenerate}" AutomationProperties.AutomationId="JpkVatGenerate"/>
+      <TextBlock Classes="cardHint" Text="{Binding GenerateHint}" IsVisible="{Binding HasGenerateHint}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkVatGenerateHint"/>
       <Button Classes="operation" Content="Pokaż podgląd HTML" Click="HtmlClick" IsEnabled="{Binding HasHtml}"/>
       <Button Classes="operation" Content="Otwórz folder JPK" Click="FolderClick"/>
       <Button Classes="operation operationGap" Content="Zamknij" Click="BackClick" AutomationProperties.AutomationId="JpkVatClose"/>
