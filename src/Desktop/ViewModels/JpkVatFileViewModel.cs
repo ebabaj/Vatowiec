@@ -180,6 +180,10 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         operation ??= Guid.NewGuid();
         var request = new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted,
             operation, Environment.MachineName, replace);
+        // Zastępowane niewysłane pliki tej formy za okres — po zapisie ich pliki XML i HTML znikają z dysku (jak przy usuwaniu).
+        var replaced = replace
+            ? (await api.Declarations(companyId)).Where(x => x.Status == DeclarationStatuses.Created && x.Period == period && x.FormCode == preview?.Form).ToArray()
+            : [];
         JpkVatGenerateResponse result;
         try { result = await Pending(() => api.GenerateJpkVat(companyId, request)); }
         catch (ApiException error) when (error.Code == "jpk_vat_unsent_exists")
@@ -192,6 +196,14 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         catch (ApiException) { operation = null; throw; }
         operation = null;
         confirmReplace = false;
+        var removedFiles = "";
+        if (replaced.Length > 0)
+        {
+            // Pliki usuwamy tylko dla deklaracji, których po zapisie już nie ma w tabeli.
+            var remaining = (await api.Declarations(companyId)).Select(x => x.Id).ToHashSet();
+            removedFiles = string.Concat(replaced.Where(x => !remaining.Contains(x.Id))
+                .Select(x => DeclarationsViewModel.FilesText(DeclarationsViewModel.RemoveLocalFiles(x, companyName))));
+        }
         var folder = ReportFolders.EnsureJpk(companyName);
         var path = Path.Combine(folder, result.FileName);
         var content = Convert.FromBase64String(result.ContentBase64);
@@ -202,6 +214,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         resultText = $"Wytworzono {result.Declaration.DocumentNumber}: {path}" + (htmlPath is null
             ? JpkViewerRunner.Executable() is null ? " (podglądu HTML nie utworzono: brak programu JpkViewer)." : " (podglądu HTML nie udało się utworzyć)."
             : $" i podgląd {Path.GetFileName(htmlPath)}.") + " Plik jest w tabeli RAPORTY → Deklaracje ze statusem „Wytworzony”.";
+        resultText += removedFiles;
         report(resultText);
         preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted));
         ChangedAll();

@@ -160,6 +160,69 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.Null(screen.Selected);
     }
 
+    internal static string Sha(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public async Task Delete_RemovesXmlAndHtmlFromReportsFolder_OnlyForSameContent()
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var xml = Path.Combine(folder, "JPK_V7M_202611_zlozenie.xml");
+        await File.WriteAllTextAsync(xml, "<JPK/>");
+        await File.WriteAllTextAsync(Path.ChangeExtension(xml, ".html"), "<html/>");
+        var changed = Path.Combine(folder, "JPK_V7M_202611_inny.xml"); // plik o tej nazwie, ale innej treści niż deklaracja
+        await File.WriteAllTextAsync(changed, "<zmieniony/>");
+        await File.WriteAllTextAsync(Path.ChangeExtension(changed, ".html"), "<html/>");
+        api.Items.Add(FakeApi.Item(1, xml) with { FileSha256 = Sha("<JPK/>") });
+        api.Items.Add(FakeApi.Item(2, changed) with { FileSha256 = Sha("<JPK/>") });
+        await screen.Load();
+
+        screen.Selected = screen.Rows.Single(x => x.Item.Id == 1);
+        await screen.Delete();
+        Assert.False(File.Exists(xml));
+        Assert.False(File.Exists(Path.ChangeExtension(xml, ".html")));
+        Assert.Contains("JPK_V7M_202611_zlozenie.xml, JPK_V7M_202611_zlozenie.html", messages[^1], StringComparison.Ordinal);
+
+        screen.Selected = screen.Rows.Single(x => x.Item.Id == 2);
+        await screen.Delete();
+        Assert.Equal([1, 2], api.Deleted);
+        Assert.True(File.Exists(changed));
+        Assert.True(File.Exists(Path.ChangeExtension(changed, ".html")));
+        Assert.DoesNotContain("Usunięto z dysku", messages[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Delete_LeavesFilesOutsideReportsFolder()
+    {
+        var screen = Screen();
+        var outside = Path.Combine(root, "inne", "JPK.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(outside)!);
+        await File.WriteAllTextAsync(outside, "<JPK/>");
+        await File.WriteAllTextAsync(Path.ChangeExtension(outside, ".html"), "<html/>");
+        api.Items.Add(FakeApi.Item(1, outside) with { FileSha256 = Sha("<JPK/>") });
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        await screen.Delete();
+        Assert.Equal([1], api.Deleted);
+        Assert.True(File.Exists(outside));
+        Assert.True(File.Exists(Path.ChangeExtension(outside, ".html")));
+    }
+
+    [Fact]
+    public async Task Delete_FileOpenElsewhere_ReportsIt()
+    {
+        var screen = Screen();
+        var xml = Path.Combine(ReportFolders.EnsureJpk("Firma: Test"), "JPK.xml");
+        await File.WriteAllTextAsync(xml, "<JPK/>");
+        api.Items.Add(FakeApi.Item(1, xml) with { FileSha256 = Sha("<JPK/>") });
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        using (new FileStream(Path.ChangeExtension(xml, ".html"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            await screen.Delete();
+        Assert.False(File.Exists(xml));
+        Assert.Contains("Nie udało się usunąć pliku JPK.html", messages[^1], StringComparison.Ordinal);
+    }
+
     private sealed class FakeApi : IVatowiecApiClient
     {
         public readonly List<DeclarationResponse> Items = [];

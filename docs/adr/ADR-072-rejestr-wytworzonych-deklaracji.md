@@ -114,6 +114,12 @@ kanałami** („bardzo mi zależy”). Propozycja:
   `Dokumenty\[Firma]\Raporty\JPK`, podgląd HTML przez JpkViewer, gdy jest zainstalowany), „Dołącz UPO…” (kopia
   `<nazwa>_UPO.xml/.pdf` obok pliku deklaracji), „Pokaż deklarację/UPO” (z dysku, a gdy pliku tu nie ma — z bazy),
   „Usuń niewysłaną”.
+- **Usunięcie niewysłanej kasuje jej pliki na dysku** (polecenie właściciela 2026-12-11): plik XML i podgląd HTML
+  (ta sama nazwa, `.html`) — wyłącznie w katalogu `Dokumenty\[Firma]\Raporty\JPK` i wyłącznie plik o skrócie SHA-256
+  tej deklaracji; plik spoza katalogu albo o innej treści zostaje, podgląd HTML — razem z plikiem albo gdy XML już nie
+  ma. Tak samo przy zastąpieniu niewysłanego pliku w oknie „Plik JPK_VAT” (ADR-075) — tylko dla deklaracji, których po
+  zapisie nie ma już w tabeli. Kopia w bazie plików na serwerze zostaje (ADR-073, pliki niezmienne).
+  `DeclarationsViewModel.RemoveLocalFiles`.
 - **UPO z bramki MF** (uzupełnienie 2026-12-11): status i UPO pobiera sama usługa Operations po numerze referencyjnym —
   [ADR-074](ADR-074-status-i-upo-z-bramki-jpk.md).
 - **Czego nie zrobiono:** Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie

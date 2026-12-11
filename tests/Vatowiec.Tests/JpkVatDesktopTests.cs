@@ -72,9 +72,17 @@ public sealed class JpkVatDesktopTests : IDisposable
         await screen.Load();
         screen.InstructionsAccepted = true;
         api.UnsentExists = true;
+        // Zastępowany niewysłany plik leży w Raporty\JPK razem z podglądem HTML; plik innego okresu zostaje.
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var old = Path.Combine(folder, "JPK_V7M_202610_zlozenie_20261119-090000.xml");
+        var other = Path.Combine(folder, "JPK_V7M_202609_zlozenie_20261019-090000.xml");
+        foreach (var file in new[] { old, other }) { await File.WriteAllTextAsync(file, "<stary/>"); await File.WriteAllTextAsync(Path.ChangeExtension(file, ".html"), "<html/>"); }
+        api.Declarations.Add(FakeApi.Declaration(5, old, 202610, DeclarationsDesktopTests.Sha("<stary/>")));
+        api.Declarations.Add(FakeApi.Declaration(6, other, 202609, DeclarationsDesktopTests.Sha("<stary/>")));
         await screen.Generate();
         Assert.True(screen.ConfirmReplace);
         Assert.Empty(api.Fields);
+        Assert.True(File.Exists(old));
 
         await screen.Replace();
         Assert.False(screen.ConfirmReplace);
@@ -82,6 +90,11 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.Equal(api.Generated[0].OperationId, api.Generated[1].OperationId);
         Assert.True(api.Generated[1].ReplaceUnsent);
         Assert.Single(api.Fields);
+        Assert.False(File.Exists(old));
+        Assert.False(File.Exists(Path.ChangeExtension(old, ".html")));
+        Assert.True(File.Exists(other));
+        Assert.True(File.Exists(Path.ChangeExtension(other, ".html")));
+        Assert.Contains("Usunięto z dysku", screen.ResultText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,6 +131,13 @@ public sealed class JpkVatDesktopTests : IDisposable
         public int PendingBeforeGenerate;
         public bool UnsentExists;
         public byte Purpose = 1;
+        public readonly List<DeclarationResponse> Declarations = [];
+
+        public static DeclarationResponse Declaration(int id, string path, int period, string sha) => new(id, "JPK_V7M", "3", period, 1, $"JPK_V7M/{id}",
+            "1234563218", "1271", "VATowiec", false, Path.GetFileName(path), path, "PC", sha, 10, null, "Tester", DateTimeOffset.UtcNow, DeclarationStatuses.Created,
+            null, null, null, null, null, null, null, null, null, null, null, null, 23m, null, null, null, null, true, "AAAAAAAAAAE=");
+
+        Task<DeclarationResponse[]> IVatowiecApiClient.Declarations(Guid companyId) => Task.FromResult(Declarations.ToArray());
 
         public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value)
         {
@@ -132,6 +152,7 @@ public sealed class JpkVatDesktopTests : IDisposable
             Generated.Add(value);
             if (PendingBeforeGenerate-- > 0) throw new ApiException(409, "Przygotowuję bazę plików za rok 2026.") { Code = "file_store_pending" };
             if (UnsentExists && !value.ReplaceUnsent) throw new ApiException(409, "Jest niewysłany plik. Zastąpić go nowym?") { Code = "jpk_vat_unsent_exists" };
+            if (value.ReplaceUnsent) Declarations.RemoveAll(x => x.Period == value.Period && x.Status == DeclarationStatuses.Created);
             var declaration = new DeclarationResponse(7, "JPK_V7M", "3", 202610, 1, "JPK_V7M/2026/10/1", "1234563218", "1271", "VATowiec", false,
                 "JPK_V7M_202610_zlozenie_20261120-101500.xml", null, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow, DeclarationStatuses.Created,
                 null, null, null, null, null, null, null, null, null, null, null, null, 23m, null, null, null, null, true, "AAAAAAAAAAE=");

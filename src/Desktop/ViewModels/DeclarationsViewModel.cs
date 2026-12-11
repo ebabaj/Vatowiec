@@ -76,6 +76,9 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
     public override string ToString() => Item.DocumentNumber ?? Item.FileName ?? $"Deklaracja {Item.Id}";
 }
 
+// Wynik usunięcia plików niewysłanej deklaracji z dysku: usunięte ścieżki i nazwa pliku, którego nie udało się usunąć.
+public sealed record LocalFilesRemoval(IReadOnlyList<string> Removed, string? Failed);
+
 // ADR-072/073: RAPORTY → Deklaracje. Pliki deklaracji zapisuje program w Dokumenty\[Firma]\Raporty\JPK (ReportFolders),
 // kopię trzyma baza plików roku na serwerze. Podgląd HTML — JpkViewer (osobny program właściciela).
 public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId, string companyName, bool canEdit,
@@ -200,10 +203,52 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public Task Delete() => selected is not { } row || !CanDelete ? Task.CompletedTask : run(async () =>
     {
         await api.DeleteDeclaration(companyId, row.Item.Id, row.Item.RowVersion);
+        var files = RemoveLocalFiles(row.Item, companyName);
         selected = null;
         await Read();
-        report($"Usunięto z tabeli niewysłaną deklarację {row.Item.DocumentNumber}. Plik na dysku i w bazie plików został.");
+        report($"Usunięto niewysłaną deklarację {row.Item.DocumentNumber}." + FilesText(files));
     });
+
+    public static string FilesText(LocalFilesRemoval files) =>
+        (files.Removed.Count == 0 ? "" : $" Usunięto z dysku: {string.Join(", ", files.Removed.Select(Path.GetFileName))}.")
+        + (files.Failed is { } failed ? $" Nie udało się usunąć pliku {failed} (może jest otwarty w innym programie)." : "");
+
+    // Usunięcie niewysłanej deklaracji kasuje jej plik XML i podgląd HTML (JpkViewer, ta sama nazwa) — wyłącznie
+    // w katalogu raportów firmy (Dokumenty\[Firma]\Raporty\JPK) i wyłącznie plik o skrócie SHA-256 tej deklaracji;
+    // plik spoza katalogu albo o innej treści zostaje. Kopia w bazie plików na serwerze jest niezmienna (ADR-073).
+    public static LocalFilesRemoval RemoveLocalFiles(DeclarationResponse item, string companyName)
+    {
+        var folder = Path.GetFullPath(ReportFolders.Jpk(companyName)).TrimEnd('\\');
+        var xml = Path.GetFullPath(item.FilePath ?? Path.Combine(folder, item.FileName ?? ""));
+        if (!string.Equals(Path.GetDirectoryName(xml)?.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetExtension(xml), ".xml", StringComparison.OrdinalIgnoreCase))
+            return new([], null);
+        var removed = new List<string>();
+        var current = xml;
+        try
+        {
+            var exists = File.Exists(xml);
+            if (exists && item.FileSha256 is { } sha
+                && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(xml))), sha, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(xml);
+                removed.Add(xml);
+                exists = false;
+            }
+            // Podgląd HTML usuwamy razem z plikiem albo gdy pliku XML już nie ma; przy innym pliku o tej nazwie — zostaje.
+            current = Path.ChangeExtension(xml, ".html");
+            if (!exists && File.Exists(current))
+            {
+                File.Delete(current);
+                removed.Add(current);
+            }
+            return new(removed, null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new(removed, Path.GetFileName(current));
+        }
+    }
 
     // Edycja w komórce (ADR-057): zapis jednego pola; konflikt tylko, gdy ktoś zmienił to samo pole.
     public Task WriteCell(DeclarationRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask : run(async () =>
