@@ -18,7 +18,7 @@ public sealed partial class CompanyOperationExecutor
     // Kind: Regular (kopia z rotacją) albo Archive (kopia przed usunięciem firmy, poza rotacją).
     internal sealed record BackupManifest(string Format, string Kind, Guid InstallationId, Guid CompanyId, string CompanyName, string DatabaseName,
         Guid OperationId, DateTimeOffset CreatedAtUtc, string RequestedBy, bool Automatic, long SizeBytes, string Sha256,
-        string[] Migrations, string Application);
+        string[] Migrations, string Application, CompanyOperationExecutor.FileStoreBackup[]? FileStores = null);
 
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -37,6 +37,7 @@ public sealed partial class CompanyOperationExecutor
     private async Task<(long Size, string Sha, DateTimeOffset CreatedAt)> WriteVerifiedBackup(CompanyOperation operation, string path,
         string writtenStage, string verifiedStage, string kind, string[] migrations, CancellationToken ct)
     {
+        FileStoreBackup[] fileStores;
         if (!HasReached(operation, verifiedStage))
         {
             if (!HasReached(operation, writtenStage) || !File.Exists(path))
@@ -48,13 +49,15 @@ public sealed partial class CompanyOperationExecutor
             }
             await Checkpoint(operation, writtenStage, ct);
             await ExecuteMaster(operation, "RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM;", path, ct);
+            fileStores = await BackupFileStores(operation, path, ct); // ADR-073: komplet z bazami plików firmy.
         }
         else if (!File.Exists(path)) throw new OperationFailure("backup_file_missing", reconcile: true);
+        else fileStores = await FileStoresFromManifest(path, ct);
         var (size, sha) = await Hash(path, ct);
         var createdAt = clock.GetUtcNow();
         var manifest = new BackupManifest(ManifestFormat, kind, operation.ActorIssuerId, operation.CompanyId, operation.CompanyName,
             operation.DatabaseName, operation.Id, createdAt, operation.RequestedByName, operation.RequestedById is null, size, sha, migrations,
-            typeof(CompanyOperationExecutor).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown");
+            typeof(CompanyOperationExecutor).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown", fileStores);
         await File.WriteAllTextAsync(BackupStorage.ManifestPath(path), JsonSerializer.Serialize(manifest, ManifestJson), ct);
         await Checkpoint(operation, verifiedStage, ct);
         return (size, sha, createdAt);
@@ -148,6 +151,9 @@ public sealed partial class CompanyOperationExecutor
             return BackupFiles.NotOwned;
         }
         if (File.Exists(path)) File.Delete(path);
+        // ADR-073: kopie baz plików z kompletu (tylko nazwy z manifestu, w katalogu kopii firmy).
+        foreach (var store in manifest.FileStores ?? [])
+            if (Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileName(store.FileName)) is var storePath && File.Exists(storePath)) File.Delete(storePath);
         File.Delete(manifestPath);
         return BackupFiles.Deleted;
     }

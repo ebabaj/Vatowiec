@@ -23,7 +23,8 @@ Decyzje: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md) (decyzje właści
    Historia z pliku `.history.json` usuniętej firmy nie jest wczytywana z powrotem.
 4. Postęp i błędy — na liście zleceń.
 
-Przeniesienie z innej instalacji: skopiuj plik `.bak` **razem z** `.manifest.json` do
+Przeniesienie z innej instalacji: skopiuj plik `.bak` **razem z** `.manifest.json` i plikami baz plików
+firmy `…_Pliki_RRRR.bak` wymienionymi w manifeście (ADR-073) do
 podkatalogu `_import` katalogu kopii serwera. Usługa odczyta manifest w ciągu kilku minut
 (razem z harmonogramem kopii) i plik pojawi się na liście.
 
@@ -50,6 +51,13 @@ podkatalogu `_import` katalogu kopii serwera. Usługa odczyta manifest w ciągu 
 Każde wykonanie sprawdza rzeczywisty stan baz (nazwy, znaczniki, profil). Niezgodność →
 „wymaga sprawdzenia” bez usuwania czegokolwiek. Uszkodzony plik jest odrzucany, zanim
 firma zostanie zablokowana.
+
+## Bazy plików firmy (ADR-073)
+
+Przed przełączeniem nazw usługa zajmuje się rocznymi bazami plików z kompletu kopii: baza plików tej firmy, która
+już istnieje, zostaje (pliki są niezmienne); brakująca jest odtwarzana do bazy roboczej, sprawdzana (`DBCC CHECKDB`,
+znaczniki firmy i roku, `files.Store`, migracje) i dostaje nazwę `{baza firmy}_Pliki_{rok}`. Kopie sprzed ADR-073 nie
+mają baz plików. Szczegóły: [ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
 
 ## Odtworzenie bazy System (procedura ręczna)
 

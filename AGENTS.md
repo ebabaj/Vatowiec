@@ -587,11 +587,18 @@ podgląd HTML programem właściciela **JpkViewer** (osobne repozytorium „Wizu
 `JpkViewer.exe /nie-otwieraj plik.xml`); repozytoriów nie łączymy.
 Właściciel (2026-12-11): **osobna tabela wytworzonych deklaracji** — numer i skrót pliku, ścieżka, status (wysłany,
 przetwarzany, jest UPO), podstawowe dane z UPO; pliki XML i PDF UPO w katalogu deklaracji. Projekt:
-[ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md) — PROPOZYCJA, migracja po akceptacji. Decyzje: do czasu
+[ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md). Decyzje: do czasu
 wysyłki z Vatowca status i numer referencyjny wpisuje użytkownik; **tabelę można uzupełnić deklaracjami wytworzonymi
-i wysłanymi poza Vatowcem** (z pliku XML i UPO, bez zmiany ewidencji); kopia pliku także w bazie — właściciel rozważa
-osobną bazę na pliki (usuwanie po 5 latach, rotacja, kopie): [ADR-073](docs/adr/ADR-073-magazyn-plikow-firmy.md),
-PROPOZYCJA (roczne bazy plików zakładane przez Operations, bez transakcji między bazami).
+i wysłanymi poza Vatowcem** (z pliku XML i UPO, bez zmiany ewidencji); kopia pliku także w osobnej bazie plików:
+[ADR-073](docs/adr/ADR-073-magazyn-plikow-firmy.md). **Właściciel 2026-12-11: „Według roku akceptuję, wdrażaj.”** —
+ADR-072 i ADR-073 przyjęte i wdrożone (§4 i §5 ADR). Roczna baza plików `<baza firmy>_Pliki_<RRRR>` (kształt zastrzeżony
+dla firm) — zakłada ją wyłącznie usługa Operations (operacja `FileStore`, zlecana przez API przy pierwszym pliku roku,
+409 `file_store_pending` → klient ponawia); plik najpierw do `files.Files` (niezmienny, klucz SHA-256), potem wiersz
+w bazie firmy — bez transakcji między bazami. Kopia firmy zawiera **wszystkie** bazy plików (samodzielny komplet,
+świadome odstępstwo od „tylko zmienione”), odtworzenie zostawia istniejącą bazę plików firmy i odtwarza brakujące,
+usunięcie firmy usuwa jej bazy plików (tylko ze znacznikiem CompanyId). Nowe pliki firmy (skany, załączniki) — przez
+`CompanyFileStorage`, nie kolumny `varbinary` w bazie firmy. Danych z UPO nie odczytujemy automatycznie, dopóki nie
+ma przykładowego UPO w `materiały/` (formatu nie zgadujemy). Ekran: RAPORTY → Deklaracje.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

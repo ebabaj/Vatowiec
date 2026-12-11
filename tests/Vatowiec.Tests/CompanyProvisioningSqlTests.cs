@@ -244,7 +244,10 @@ public sealed class CompanyProvisioningSqlTests
 
     internal static async Task Drop(string database)
     {
-        if (!CompanyDatabaseNames.IsCompanyDatabase(database)) throw new InvalidOperationException("Odmowa usunięcia bazy spoza wzorca testu.");
+        // Bazy firm testu i ich roczne bazy plików (ADR-073); nic innego.
+        if (!CompanyDatabaseNames.IsCompanyDatabase(database) &&
+            !(CompanyDatabaseNames.IsProjectDatabase(database) && database.Contains(CompanyDatabaseNames.FileStoreSuffix, StringComparison.Ordinal)))
+            throw new InvalidOperationException("Odmowa usunięcia bazy spoza wzorca testu.");
         SqlConnection.ClearAllPools();
         await Execute("master", $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}];");
     }

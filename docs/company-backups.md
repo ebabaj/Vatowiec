@@ -66,6 +66,13 @@ icacls C:\ProgramData\Vatowiec\Backups /grant 'NT Service\MSSQL$SQLEXPRESS:(OI)(
 Domyślny katalog kopii instancji SQL (`InstanceDefaultBackupPath`) zwykle nie jest dostępny
 dla innych kont, dlatego nie jest używany.
 
+## Bazy plików firmy (ADR-073)
+
+Kopia firmy obejmuje także wszystkie jej roczne bazy plików (`Vatowiec_<Firma>_Pliki_<RRRR>`): pliki
+`{kopia}_Pliki_{rok}.bak` obok kopii bazy firmy, sprawdzone `RESTORE VERIFYONLY` i opisane w manifeście (`fileStores`:
+rok, nazwa bazy, plik, rozmiar, SHA-256). Rotacja usuwa komplet razem. Szczegóły:
+[ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
+
 ## Granice
 
 - Brak pobierania kopii przez aplikację, szyfrowania plików kopii, kopii poza serwerem,

@@ -1,6 +1,6 @@
 # ADR-073: magazyn plików firmy w osobnych bazach rocznych
 
-Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela; bez migracji).
+Data: 2026-12-11. **Status: PRZYJĘTY i wdrożony** (właściciel: „Według roku akceptuję, wdrażaj.”, 2026-12-11; §5).
 
 Powiązane: ADR-044/045 (provisioning, kopia, odtworzenie i usuwanie firmy — wykonuje usługa Operations), ADR-055
 (oryginały XML z KSeF w `ksef.Invoices`), ADR-072 (tabela deklaracji), AGENTS.md §3 pkt 10–12, SPECYFIKACJA.md
@@ -49,6 +49,41 @@ w §3.
 6. **Zakres na start:** pliki deklaracji i UPO (ADR-072). Przeniesienie oryginałów XML z KSeF (`ksef.Invoices`)
    i przyszłych załączników do magazynu — osobna decyzja, nie w tym kroku.
 
-## 4. Otwarte pytania do właściciela
+## 4. Decyzja właściciela (2026-12-11)
 
-1. Podział: osobna baza plików na każdy rok (propozycja), czy jedna baza plików na firmę, a nowa dopiero gdy urośnie?
+Podział: **osobna baza plików na każdy rok** — „Według roku akceptuję, wdrażaj.”
+
+## 5. Wdrożenie (2026-12-11)
+
+- **Nazwy:** `CompanyDatabaseNames.FileStore(bazaFirmy, rok)` = `<baza firmy>_Pliki_<RRRR>`; kształt `…_Pliki_RRRR` jest
+  zastrzeżony — żadna firma nie dostanie takiej nazwy bazy (`IsCompanyDatabase`).
+- **Zakładanie:** rodzaj operacji `FileStore` w `ops.CompanyOperations` (migracja System `FileStoreOperationsAdr073`,
+  najwyżej jedna aktywna na bazę). Zleca ją API przy pierwszym zapisie pliku roku (`CompanyFileStorage`), wykonuje
+  usługa Operations: `CREATE DATABASE` ze znacznikami `Vatowiec.CompanyId`, `Vatowiec.FileStoreYear`,
+  `Vatowiec.InstallationId`, migracje kontekstu `CompanyFilesDbContext` (`FileStoreInitialAdr073`), wiersz tożsamości
+  `files.Store`, wpis w `core.FileStores` firmy. Istniejąca baza o tych samych znacznikach firmy i roku jest przyjmowana,
+  inna — nigdy.
+- **Pliki:** `files.Files` (klucz SHA-256, treść, rozmiar, typ, nazwa, aktor), wyzwalacze odrzucają zmianę pliku
+  i tożsamości bazy. Limit 20 MB na plik. API otwiera bazę plików połączeniem bazy firmy z inną nazwą bazy — tylko
+  nazwą zgodną z `IsFileStore` i po sprawdzeniu `files.Store`.
+- **Kopia firmy** (zwykła i archiwalna przed usunięciem) obejmuje **wszystkie** aktywne bazy plików firmy: pliki
+  `{kopia}_Pliki_{rok}.bak` obok kopii bazy firmy, każdy z `RESTORE VERIFYONLY` i SHA-256 w manifeście kopii
+  (`fileStores`). Odstępstwo od §3 pkt 5 („tylko zmienione od ostatniej kopii”): komplet jest samodzielny, więc rotacja
+  może usuwać kopie w całości, a odtworzenie nie zależy od innych kopii. Pomijanie niezmienionych lat — gdy rozmiar
+  baz plików zacznie mieć znaczenie (podział na lata to umożliwia).
+- **Rotacja i usuwanie kopii** usuwają kopie baz plików wymienione w manifeście (tylko w katalogu kopii firmy).
+- **Odtworzenie:** baza plików tej firmy, która już istnieje, zostaje (pliki są niezmienne, więc ma wszystko, co
+  kopia); brakującą usługa odtwarza z kompletu do bazy roboczej, sprawdza (`DBCC CHECKDB`, znaczniki, `files.Store`,
+  historia migracji — starsze schematy są migrowane), potem nadaje właściwą nazwę. Nazwa wynika z nazwy bazy firmy po
+  odtworzeniu, a `core.FileStores` w odtwarzanej bazie dostaje tę nazwę. Plik z `_import` (inna instalacja) wymaga
+  skopiowania także plików `…_Pliki_RRRR.bak` z manifestu. Kopie sprzed ADR-073 nie mają `fileStores` — odtwarza się
+  sama baza firmy.
+- **Usunięcie firmy** usuwa jej bazy plików i robocze bazy plików z odtwarzania — wyłącznie ze znacznikiem CompanyId
+  usuwanej firmy.
+- **Wdrożenie produkcyjne:** konto SQL API potrzebuje w bazach plików tych samych praw do odczytu i zapisu co w bazie
+  firmy (zakłada je usługa Operations; w środowisku developerskim — uwierzytelnienie Windows).
+- **Nie zrobiono:** usuwanie roku plików po terminie (stan „usunięta” w `core.FileStores` jest przygotowany),
+  przeniesienie XML z KSeF do magazynu (§3 pkt 6).
+- **Testy:** `DeclarationSqlTests` (zakładanie bazy roku przez Operations, deklaracja, UPO, niezmienność),
+  `CompanyRestoreSqlTests.FileStore_IsPartOfTheBackupSet_DroppedWithTheCompany_AndRestoredFromArchive` (kopia z bazą
+  plików, usunięcie firmy z archiwum, odtworzenie i odczyt pliku) — `VATOWIEC_PROVISIONING_SQL=1`.

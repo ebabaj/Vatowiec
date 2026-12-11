@@ -1,0 +1,187 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Infrastructure.Persistence.Files;
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Operations;
+
+// ADR-073 §5: roczne bazy plików w kopii, odtworzeniu i usunięciu firmy.
+// - Kopia (zwykła i archiwalna) obejmuje bazę firmy i wszystkie jej aktywne bazy plików: pliki .bak obok kopii firmy
+//   ({kopia}_Pliki_{rok}.bak), wpisane do manifestu kopii firmy z rozmiarem i SHA-256. Komplet jest samodzielny —
+//   rotacja usuwa go w całości, a odtworzenie nie potrzebuje innych kopii.
+// - Odtworzenie: istniejąca baza plików tej firmy zostaje (pliki są niezmienne, więc zawiera wszystko, co kopia);
+//   brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy, a core.FileStores dostaje tę nazwę.
+// - Usunięcie firmy usuwa jej bazy plików (także robocze z odtwarzania) po potwierdzeniu znacznika CompanyId.
+public sealed partial class CompanyOperationExecutor
+{
+    internal sealed record FileStoreBackup(short Year, string DatabaseName, string FileName, long SizeBytes, string Sha256);
+
+    internal static string FileStoreBackupPath(string companyBackupPath, short year) => Path.Combine(Path.GetDirectoryName(companyBackupPath)!,
+        Path.GetFileNameWithoutExtension(companyBackupPath) + CompanyDatabaseNames.FileStoreSuffix + year.ToString("0000", CultureInfo.InvariantCulture) + ".bak");
+
+    // Aktywne bazy plików zapisane w bazie firmy; baza o schemacie sprzed ADR-073 nie ma tabeli — wtedy żadnych.
+    private async Task<(short Year, string Database)[]> FileStoresOf(CompanyOperation operation, string companyDatabase, CancellationToken ct)
+    {
+        await using var connection = new SqlConnection(connections.Database(operation, companyDatabase));
+        await connection.OpenAsync(ct);
+        await using var command = new SqlCommand("""
+            IF OBJECT_ID(N'core.FileStores', N'U') IS NOT NULL
+                EXEC sys.sp_executesql N'SELECT [Year], [DatabaseName] FROM core.FileStores WHERE [State] = ''Active'' ORDER BY [Year]';
+            """, connection);
+        var stores = new List<(short, string)>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) stores.Add((reader.GetInt16(0), reader.GetString(1)));
+        return [.. stores];
+    }
+
+    // Znaczniki bazy plików (CompanyId, rok); null, gdy bazy nie da się otworzyć albo nie ma znaczników.
+    private async Task<(Guid CompanyId, short Year)?> FileStoreOwner(CompanyOperation operation, string database, CancellationToken ct)
+    {
+        try
+        {
+            await using var connection = new SqlConnection(connections.Database(operation, database));
+            await connection.OpenAsync(ct);
+            await using var command = new SqlCommand(
+                "SELECT name, CONVERT(nvarchar(128), value) FROM sys.extended_properties WHERE class = 0 AND name IN (@company, @year)", connection);
+            command.Parameters.AddWithValue("@company", CompanyMarker);
+            command.Parameters.AddWithValue("@year", FileStoreYearMarker);
+            string? company = null, year = null;
+            await using (var reader = await command.ExecuteReaderAsync(ct))
+                while (await reader.ReadAsync(ct))
+                    if (reader.GetString(0) == CompanyMarker) company = reader.IsDBNull(1) ? null : reader.GetString(1); else year = reader.IsDBNull(1) ? null : reader.GetString(1);
+            return Guid.TryParse(company, out var id) && short.TryParse(year, CultureInfo.InvariantCulture, out var y) ? (id, y) : null;
+        }
+        catch (SqlException) { return null; }
+    }
+
+    // Kopia baz plików razem z kopią firmy (po weryfikacji kopii bazy firmy, przed manifestem).
+    private async Task<FileStoreBackup[]> BackupFileStores(CompanyOperation operation, string companyBackupPath, CancellationToken ct)
+    {
+        var result = new List<FileStoreBackup>();
+        foreach (var (year, database) in await FileStoresOf(operation, operation.DatabaseName, ct))
+        {
+            if (!CompanyDatabaseNames.IsFileStore(database, operation.DatabaseName)) throw new OperationFailure("file_store_name_invalid", reconcile: true);
+            if (await FileStoreOwner(operation, database, ct) != (operation.CompanyId, year)) throw new OperationFailure("file_store_not_owned", reconcile: true);
+            await Renew(operation, LongLease, ct);
+            var path = FileStoreBackupPath(companyBackupPath, year);
+            await ExecuteMasterFor(database, operation, $"BACKUP DATABASE [{database}] TO DISK = @path WITH COPY_ONLY, CHECKSUM, INIT, FORMAT;", path, ct);
+            await ExecuteMasterFor(database, operation, "RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM;", path, ct);
+            var (size, sha) = await Hash(path, ct);
+            result.Add(new FileStoreBackup(year, database, Path.GetFileName(path), size, sha));
+        }
+        return [.. result];
+    }
+
+    // Ponowienie po zapisanym manifeście: komplet baz plików z manifestu musi nadal być na dysku.
+    private static async Task<FileStoreBackup[]> FileStoresFromManifest(string companyBackupPath, CancellationToken ct)
+    {
+        var manifestPath = BackupStorage.ManifestPath(companyBackupPath);
+        if (!File.Exists(manifestPath)) throw new OperationFailure("backup_manifest_missing", reconcile: true);
+        var manifest = JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(manifestPath, ct), ManifestJson);
+        var stores = manifest?.FileStores ?? [];
+        if (stores.Any(x => !File.Exists(Path.Combine(Path.GetDirectoryName(companyBackupPath)!, Path.GetFileName(x.FileName)))))
+            throw new OperationFailure("backup_file_missing", reconcile: true);
+        return stores;
+    }
+
+    // Odtworzenie baz plików z kompletu (w bazie roboczej firmy, przed przełączeniem nazw).
+    private async Task RestoreFileStores(CompanyOperation operation, string source, string working, string target, CancellationToken ct)
+    {
+        var manifest = JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(BackupStorage.ManifestPath(source), ct), ManifestJson);
+        foreach (var entry in manifest?.FileStores ?? [])
+        {
+            var name = CompanyDatabaseNames.FileStore(target, entry.Year);
+            if (await DatabaseExists(operation, name, ct))
+            {
+                // Istniejąca baza plików tej firmy zawiera wszystkie pliki z kopii (pliki są niezmienne) — zostaje.
+                if (await FileStoreOwner(operation, name, ct) != (operation.CompanyId, entry.Year))
+                    throw new OperationFailure("file_store_name_taken", reconcile: true);
+            }
+            else await RestoreFileStore(operation, source, entry, name, ct);
+            await ExecuteOn(operation, working, $"""
+                UPDATE core.FileStores SET DatabaseName = N'{name}' WHERE [Year] = {entry.Year} AND DatabaseName <> N'{name}';
+                """, ct);
+        }
+    }
+
+    private async Task RestoreFileStore(CompanyOperation operation, string source, FileStoreBackup entry, string name, CancellationToken ct)
+    {
+        var backup = Path.Combine(Path.GetDirectoryName(source)!, Path.GetFileName(entry.FileName));
+        if (!File.Exists(backup)) throw new OperationFailure("file_store_backup_missing", reconcile: true);
+        var (_, sha) = await Hash(backup, ct);
+        if (!string.Equals(sha, entry.Sha256, StringComparison.OrdinalIgnoreCase)) throw new OperationFailure("backup_checksum_mismatch", reconcile: true);
+        var work = CompanyDatabaseNames.Working(name, operation.Id);
+        await Renew(operation, LongLease, ct);
+        if (await DatabaseState(operation, work, ct) is { } state)
+        {
+            // Robocza baza tej operacji (nazwa z jej identyfikatorem): przerwane odtwarzanie — od nowa.
+            if (state != "ONLINE") await DropDatabase(operation, work, ct);
+            else if (await Marker(operation, work, RestoreMarker, ct) != operation.Id.ToString("D")) throw new OperationFailure("working_database_not_owned", reconcile: true);
+        }
+        if (await DatabaseState(operation, work, ct) is null)
+        {
+            await ExecuteMasterFor(work, operation, "RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM;", backup, ct);
+            await RestoreToWorking(operation, backup, work, ct);
+        }
+        try { await ExecuteOn(operation, work, $"DBCC CHECKDB([{work}]) WITH NO_INFOMSGS, ALL_ERRORMSGS;", ct); }
+        catch (SqlException) { throw new OperationFailure("restore_database_corrupt", reconcile: true); }
+        if (await FileStoreOwner(operation, work, ct) != (operation.CompanyId, entry.Year)) throw new OperationFailure("company_identity_mismatch", reconcile: true);
+        await using (var files = new CompanyFilesDbContext(new DbContextOptionsBuilder<CompanyFilesDbContext>().UseSqlServer(connections.Database(operation, work)).Options))
+        {
+            var applied = (await files.Database.GetAppliedMigrationsAsync(ct)).ToArray();
+            var known = files.Database.GetMigrations().ToArray();
+            if (applied.Length == 0 || !applied.SequenceEqual(known.Take(applied.Length))) throw new OperationFailure("restore_schema_unknown", reconcile: true);
+            await files.Database.MigrateAsync(ct);
+            var identity = await files.Identity.AsNoTracking().SingleOrDefaultAsync(ct);
+            if (identity is null || identity.CompanyId != operation.CompanyId || identity.Year != entry.Year)
+                throw new OperationFailure("company_identity_mismatch", reconcile: true);
+        }
+        await Rename(operation, work, name, ct);
+    }
+
+    // Usunięcie firmy: jej bazy plików i robocze bazy plików z odtwarzania — tylko ze znacznikiem tej firmy.
+    private async Task DropFileStores(CompanyOperation operation, CancellationToken ct)
+    {
+        var prefix = operation.DatabaseName + CompanyDatabaseNames.FileStoreSuffix;
+        var candidates = new List<string>();
+        await using (var master = new SqlConnection(connections.Master(operation)))
+        {
+            await master.OpenAsync(ct);
+            await using var list = new SqlCommand("SELECT name FROM sys.databases WHERE LEFT(name, LEN(@prefix)) = @prefix", master);
+            list.Parameters.AddWithValue("@prefix", prefix);
+            await using var reader = await list.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) candidates.Add(reader.GetString(0));
+        }
+        foreach (var database in candidates.Where(x => CompanyDatabaseNames.IsProjectDatabase(x) &&
+                     (CompanyDatabaseNames.IsFileStore(x, operation.DatabaseName) || x.Contains("_odtwarzanie_", StringComparison.Ordinal))))
+        {
+            if (await FileStoreOwner(operation, database, ct) is not { } owner || owner.CompanyId != operation.CompanyId) continue;
+            await DropDatabase(operation, database, ct);
+            logger.LogInformation("Company operation {OperationId} dropped a file store database of the company", operation.Id);
+        }
+    }
+
+    private async Task<string?> DatabaseState(CompanyOperation operation, string database, CancellationToken ct)
+    {
+        await using var master = new SqlConnection(connections.Master(operation));
+        await master.OpenAsync(ct);
+        await using var command = new SqlCommand("SELECT state_desc FROM sys.databases WHERE name = @name", master);
+        command.Parameters.AddWithValue("@name", database);
+        return await command.ExecuteScalarAsync(ct) as string;
+    }
+
+    private async Task DropDatabase(CompanyOperation operation, string database, CancellationToken ct)
+    {
+        if (!CompanyDatabaseNames.IsProjectDatabase(database)) throw new OperationFailure("database_name_invalid", reconcile: true);
+        SqlConnection.ClearAllPools();
+        await using var master = new SqlConnection(connections.Master(operation));
+        await master.OpenAsync(ct);
+        var online = await DatabaseState(operation, database, ct) == "ONLINE";
+        await using var drop = new SqlCommand((online ? $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " : "") + $"DROP DATABASE [{database}];", master)
+        { CommandTimeout = 300 };
+        await drop.ExecuteNonQueryAsync(ct);
+    }
+}

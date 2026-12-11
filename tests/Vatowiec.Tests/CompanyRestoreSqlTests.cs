@@ -181,6 +181,59 @@ public sealed class CompanyRestoreSqlTests
         }
     }
 
+    // ADR-073 §5: roczna baza plików jedzie w komplecie kopii — usunięcie firmy usuwa ją razem z kopią, odtworzenie
+    // z archiwum zakłada ją z powrotem i plik daje się odczytać.
+    [ProvisioningSqlFact]
+    public async Task FileStore_IsPartOfTheBackupSet_DroppedWithTheCompany_AndRestoredFromArchive()
+    {
+        await using var s = await Start();
+        var provisioned = await Provision(s, "Pliki " + Guid.NewGuid().ToString("N")[..8]);
+        var company = provisioned.CompanyId;
+        var store = CompanyDatabaseNames.FileStore(provisioned.DatabaseName, 2026);
+        var content = System.Text.Encoding.UTF8.GetBytes("<fikcyjny-plik/>");
+        var actor = new Vatowiec.Core.Infrastructure.Persistence.Files.FileActor(s.Admin.Id, Guid.NewGuid(), s.Admin.UserName!);
+        await using (var db = s.Tx.Context())
+        await using (var data = Company(provisioned.DatabaseName, company))
+            await Assert.ThrowsAsync<Vatowiec.Core.Infrastructure.Persistence.Files.FileStorePendingException>(() =>
+                new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, company, s.Clock).Put(2026, content, "a.xml", "application/xml", actor, default));
+        await using (var db = s.Tx.Context()) Assert.True(await s.Executor(db).RunNext(default));
+        byte[] sha;
+        await using (var db = s.Tx.Context())
+        await using (var data = Company(provisioned.DatabaseName, company))
+            sha = await new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, company, s.Clock).Put(2026, content, "a.xml", "application/xml", actor, default);
+
+        var backup = await Backup(s, company);
+        string backupFile;
+        await using (var db = s.Tx.Context()) backupFile = Path.Combine(s.Root, (await db.CompanyBackups.SingleAsync(x => x.Id == backup)).FileName);
+        var stores = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(BackupStorage.ManifestPath(backupFile))).RootElement.GetProperty("fileStores");
+        var entry = Assert.Single(stores.EnumerateArray());
+        Assert.Equal((2026, store), (entry.GetProperty("year").GetInt16(), entry.GetProperty("databaseName").GetString()));
+        var storeBackup = Path.Combine(Path.GetDirectoryName(backupFile)!, entry.GetProperty("fileName").GetString()!);
+        Assert.True(File.Exists(storeBackup));
+
+        Guid deletion;
+        await using (var db = s.Tx.Context())
+            deletion = (await new CompanyOperationRequests(db, s.Clock).RequestDelete(s.Requester, Guid.NewGuid(), company, true, false, default)).Operation.Id;
+        await using (var db = s.Tx.Context()) Assert.True(await s.Executor(db).RunNext(default));
+        Assert.False(await DatabaseExists(store)); // Baza plików usunięta razem z firmą.
+        Assert.False(File.Exists(storeBackup)); // Zwykła kopia usunięta w całości, z kopią bazy plików.
+
+        CompanyOperation back;
+        await using (var db = s.Tx.Context())
+            (back, _) = await new CompanyOperationRequests(db, s.Clock).RequestRestore(s.Requester,
+                new RestoreCompanyRequest(Guid.NewGuid(), "Deleted", null, company, null, false), Server, "LocalWindows", default);
+        back = await Run(s, back.Id);
+        Assert.Equal((CompanyOperationStatuses.Completed, (string?)null), (back.Status, back.LastErrorCode));
+        Assert.True(await DatabaseExists(store));
+        Assert.False((await Databases(CompanyDatabaseNames.Working(store, back.Id))).Any());
+        await using (var db = s.Tx.Context())
+        await using (var data = Company(provisioned.DatabaseName, company))
+        {
+            var file = await new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, company, s.Clock).Get(2026, sha, default);
+            Assert.Equal(content, file!.Content);
+        }
+    }
+
     [ProvisioningSqlFact]
     public async Task Import_FromAnotherInstallationWithOlderSchema_IsMigratedAndRegisteredWithTheSameCompanyId()
     {

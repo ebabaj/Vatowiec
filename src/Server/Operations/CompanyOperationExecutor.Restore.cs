@@ -55,6 +55,7 @@ public sealed partial class CompanyOperationExecutor
         {
             // Starsza wersja programu: brakujące migracje w bazie roboczej, przed przełączeniem.
             await using (var company = CompanyContextFor(operation, working)) await company.Database.MigrateAsync(ct);
+            await RestoreFileStores(operation, source, working, target, ct); // ADR-073: bazy plików z kompletu kopii.
             await Checkpoint(operation, CompanyOperationStages.SchemaUpgraded, ct);
         }
         if (!HasReached(operation, CompanyOperationStages.Switched))

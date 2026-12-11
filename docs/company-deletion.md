@@ -45,6 +45,12 @@ Przywrócenie usuniętej firmy z kopii archiwalnej to ADR-044 krok 3 (jeszcze ni
 Usunięte zostają też dane klienta przechowywane w samej bazie firmy (kontrahenci, kursy,
 historia zmian) — razem z bazą. Przy usuwaniu z archiwum zawiera je kopia `.bak`.
 
+## Bazy plików firmy (ADR-073)
+
+Archiwum obejmuje także roczne bazy plików firmy (`…_Pliki_RRRR.bak` obok kopii, w manifeście). Po usunięciu bazy
+firmy usługa usuwa jej bazy plików i robocze bazy plików z odtwarzania — wyłącznie ze znacznikiem `Vatowiec.CompanyId`
+usuwanej firmy.
+
 ## Rejestr usuniętych firm
 
 `ops.DeletedCompanies`: `CompanyId`, nazwa firmy, NIP i REGON z profilu, data, kto usunął,

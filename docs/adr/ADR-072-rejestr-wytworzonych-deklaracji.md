@@ -1,6 +1,7 @@
 # ADR-072: rejestr wytworzonych deklaracji (JPK_V7M/V7K), status wysyłki i UPO
 
-Data: 2026-12-11. **Status: PROPOZYCJA** (do akceptacji właściciela; bez migracji). Decyzje właściciela — §3.
+Data: 2026-12-11. **Status: PRZYJĘTY i wdrożony** (właściciel: „Według roku akceptuję, wdrażaj.”, 2026-12-11).
+Decyzje właściciela — §3, wdrożenie — §4.
 
 Powiązane: ADR-067 (forma JPK, urzędy skarbowe, `Podmiot1`), ADR-069 (ewidencja VAT, Lp. przez `VatJpkOrder`,
 oznaczenia KSeF utrwalane przy złożeniu), AGENTS.md „Raporty i pliki JPK” (pliki w `Dokumenty\[Firma]\Raporty\JPK`,
@@ -91,3 +92,28 @@ kanałami** („bardzo mi zależy”). Propozycja:
 3. Kopia pliku XML i UPO **także w bazie**, nie tylko na dysku; właściciel rozważa **osobną bazę na pliki** (łatwiejsze
    usuwanie po 5 latach, rotacja baz przy dużym rozmiarze, kopie zapasowe) — propozycja w
    [ADR-073](ADR-073-magazyn-plikow-firmy.md). Tabela `tax.Declarations` nie trzyma treści pliku, tylko jego skrót.
+4. Akceptacja i polecenie wdrożenia razem z ADR-073 (podział baz plików według roku) — „Według roku akceptuję,
+   wdrażaj.”
+
+## 4. Wdrożenie (2026-12-11)
+
+- **Baza firmy:** migracja `DeclarationsAdr072` — `tax.Declarations` (kolumny §2.1 oraz rok bazy plików, skróty plików
+  UPO, nadwyżka, znacznik „spoza Vatowca”, NIP, kod urzędu, nazwa programu z nagłówka), unikalny skrót pliku
+  (filtrowany indeks), audyt w `audit.DocumentChanges` (`RecordType` `Declaration`). Status zapisany kodem tekstowym
+  (`Created`, `Sent`, `Processing`, `Accepted`, `Rejected`, CHECK), nie `tinyint` z tabeli §2.1 — czytelny w SQL i audycie.
+- **Odczyt pliku JPK:** `JpkDeclarationReader` (Core.Application) — nagłówek, `Podmiot1/NIP`, `P_39`, `P_51`, `P_53`,
+  `P_62`; błędy po polsku. Numer w tabeli: `{formularz}/{rok}/{miesiąc}/{kolejny}` (do zmiany w komórce).
+- **API** (`DeclarationEndpoints`, prawa jak dokumenty — `ViewDocuments`, zapis `EditDocuments`, CSRF): lista, dodanie
+  z pliku (idempotentne, `OperationKind` `Declaration`, ten sam skrót → 409 `declaration_duplicate`), zmiana pola
+  w komórce z wartością widzianą (409 `declaration_field_conflict`), dołączenie UPO (XML/PDF, z wersją wiersza),
+  usunięcie tylko niewysłanej (409 `declaration_sent`), pobranie pliku. Plik najpierw trafia do bazy plików roku
+  (ADR-073), potem wiersz do bazy firmy. Brak bazy plików roku → API zleca jej założenie usłudze Operations
+  i odpowiada 409 `file_store_pending` — klient ponawia.
+- **Program:** RAPORTY → Deklaracje (`DeclarationsView`/`DeclarationsViewModel`) — wspólna tabela z edycją w komórkach
+  (status, numer referencyjny, daty, dane UPO, ścieżka, komputer, uwagi), „Dodaj z pliku…” (kopia w
+  `Dokumenty\[Firma]\Raporty\JPK`, podgląd HTML przez JpkViewer, gdy jest zainstalowany), „Dołącz UPO…” (kopia
+  `<nazwa>_UPO.xml/.pdf` obok pliku deklaracji), „Pokaż deklarację/UPO” (z dysku, a gdy pliku tu nie ma — z bazy),
+  „Usuń niewysłaną”.
+- **Czego nie zrobiono:** dane z UPO są wpisywane ręcznie — formatu UPO nie zgadujemy (AGENTS §4); odczyt UPO XML
+  po dostarczeniu przykładu do `materiały/`. Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie
+  JPK przez Vatowiec — osobne kroki.

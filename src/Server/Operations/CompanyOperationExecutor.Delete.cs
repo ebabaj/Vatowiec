@@ -73,6 +73,7 @@ public sealed partial class CompanyOperationExecutor
         }
         await Checkpoint(operation, CompanyOperationStages.DatabaseDropped, ct);
         await DropPreviousDatabases(operation, ct);
+        await DropFileStores(operation, ct); // ADR-073
 
         // Zwykłe kopie firmy są danymi klienta: usuwamy pliki potwierdzone manifestem. Archiwum zostaje.
         foreach (var backup in await system.CompanyBackups.AsNoTracking().Where(x => x.CompanyId == operation.CompanyId && x.RemovedAtUtc == null).ToArrayAsync(ct))
@@ -104,11 +105,14 @@ public sealed partial class CompanyOperationExecutor
         }
         foreach (var database in candidates.Where(CompanyDatabaseNames.IsProjectDatabase))
         {
-            await using (var company = CompanyContextFor(operation, database))
+            // Baza bez profilu firmy (np. robocza baza plików z odtwarzania, ADR-073) — nie jest bazą firmy; pomijamy.
+            try
             {
+                await using var company = CompanyContextFor(operation, database);
                 var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId }).SingleOrDefaultAsync(ct);
                 if (profile?.CompanyId != operation.CompanyId) continue;
             }
+            catch (SqlException) { continue; }
             SqlConnection.ClearAllPools();
             await using var master = new SqlConnection(connections.Master(operation));
             await master.OpenAsync(ct);
