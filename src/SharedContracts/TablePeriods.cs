@@ -12,14 +12,21 @@ public static class TablePeriods
     public const string Issue = "Issue", Operation = "Operation", Received = "Received";
     public static readonly string[] DateKinds = [Issue, Operation, Received];
     public const int MaxMonths = 120;
+    // ADR-069 §8: ewidencja VAT dzieli się według miesiąca wiersza (okres VAT), nie daty dokumentu. Osobny rodzaj —
+    // nie należy do DateKinds list dokumentów.
+    public const string VatPeriod = "VatPeriod";
 
     public static string KindLabel(string kind) => kind switch
     {
         Issue => "data wystawienia",
         Operation => "data operacji",
         Received => "data wpływu",
+        VatPeriod => "miesiąc ewidencji",
         _ => kind
     };
+
+    public static bool ValidVat(TablePeriod? period) => period is not null && period.DateKind == VatPeriod &&
+        ValidMonth(period.From) && ValidMonth(period.To) && period.From <= period.To && Months(period.From, period.To) <= MaxMonths;
 
     public static bool ValidMonth(int month) => month / 100 is >= 2000 and <= 9999 && month % 100 is >= 1 and <= 12;
 

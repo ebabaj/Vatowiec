@@ -79,7 +79,7 @@ public sealed class DocumentApiSqlTests
         var lookups = (await read.GetFromJsonAsync<DocumentLookups>(root + "/document-lookups", Web))!;
         Assert.True(lookups.Kinds.Length >= 29); Assert.Contains(lookups.PaymentMethods, x => x.Code == "MOBILE" && x.FaPaymentForm == 7);
         var definitions = (await read.GetFromJsonAsync<DocumentDictionaryDefinition[]>(root + "/document-dictionaries", Web))!;
-        Assert.Equal(14, definitions.Length);
+        Assert.Equal(15, definitions.Length);
         Assert.Equal(HttpStatusCode.NotFound, (await read.GetAsync(root + "/document-dictionaries/Nieznany")).StatusCode);
         var series = new DocumentDictionaryWriteRequest(new()
         {

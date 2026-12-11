@@ -71,6 +71,16 @@ internal sealed class DocumentKindConfiguration : IEntityTypeConfiguration<Docum
         b.HasIndex(x => x.Symbol).IsUnique();
         b.HasOne<DocumentKind>().WithMany().HasForeignKey(x => x.CorrectionKindId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<NumberingSeries>().WithMany().HasForeignKey(x => x.NumberingSeriesId).OnDelete(DeleteBehavior.NoAction);
+        // ADR-069 §5, §9 pkt 4 i 12. Zgodność rodzaju rejestru (Sale/Purchase) pilnuje API słowników.
+        b.HasOne<VatRegister>().WithMany().HasForeignKey(x => x.DefaultSaleVatRegisterId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<VatRegister>().WithMany().HasForeignKey(x => x.DefaultPurchaseVatRegisterId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.JpkProofCode).HasColumnType("varchar(8)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.JpkNoKsefMarker).HasColumnType("varchar(8)").UseCollation(DocumentModel.Bin2);
+        b.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_DocumentKinds_JpkProofCode", "[JpkProofCode] IS NULL OR [JpkProofCode] IN ('RO','WEW','VAT_RR')");
+            t.HasCheckConstraint("CK_DocumentKinds_JpkNoKsefMarker", "[JpkNoKsefMarker] IS NULL OR [JpkNoKsefMarker] IN ('BFK','DI')");
+        });
         b.HasData(DocumentSeed.Kinds());
     }
 }
@@ -372,6 +382,11 @@ internal sealed class VatFaMappingConfiguration : IEntityTypeConfiguration<VatFa
         b.Property(x => x.VatPlnField).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.LineRateCode).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.AnnotationField).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        // ADR-069 §7.5: pola JPK_V7(3) — „w tym”, strona nabywcy i sprzedaż poza JPK_V7 (OSS, ryczałt taksówkowy).
+        b.Property(x => x.NetSubsetField).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.BuyerNetField).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.BuyerVatField).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.OutsideJpk).HasDefaultValue(false);
         DocumentModel.Tracked(b);
         b.HasOne<VatCategory>().WithMany().HasForeignKey(x => x.VatCategoryId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatRate>().WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.NoAction);

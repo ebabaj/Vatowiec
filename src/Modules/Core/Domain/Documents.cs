@@ -56,6 +56,11 @@ public sealed class DocumentKind : ITrackedEntity
     public int? CorrectionKindId { get; set; }
     public int? NumberingSeriesId { get; set; }
     public bool IsActive { get; set; } = true;
+    // ADR-069 §5, §9 pkt 12: podpowiedź rejestrów VAT i oznaczenia JPK rodzaju dokumentu.
+    public int? DefaultSaleVatRegisterId { get; set; }
+    public int? DefaultPurchaseVatRegisterId { get; set; }
+    public string? JpkProofCode { get; set; }
+    public string? JpkNoKsefMarker { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -289,6 +294,11 @@ public sealed class VatFaMapping : ITrackedEntity
     public string? VatPlnField { get; set; }
     public string? LineRateCode { get; set; }
     public string? AnnotationField { get; set; }
+    // ADR-069 §7.5: wiersze wzoru JPK_V7(3) — pole „w tym”, pola strony nabywcy i sprzedaż poza JPK_V7.
+    public string? NetSubsetField { get; set; }
+    public string? BuyerNetField { get; set; }
+    public string? BuyerVatField { get; set; }
+    public bool OutsideJpk { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

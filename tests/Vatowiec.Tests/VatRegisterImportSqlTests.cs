@@ -189,10 +189,20 @@ public sealed class VatRegisterImportSqlTests
         var list = (await read.GetFromJsonAsync<VatImportItem[]>(root, Web))!;
         Assert.Equal(second.Id, list[0].Id); Assert.Equal((2, 0), (list.Single(x => x.Id == import.Id).Gus.Done, list.Single(x => x.Id == import.Id).Gus.Choice));
 
-        // Usunięcie dokumentu usuwa jego wiersze rejestru.
+        // ADR-069: wiersz z importu ma rejestr ze słownika, datę sprzedaży, daty dokumentu i rodzaj zdarzenia.
+        var saleEntry = await db.VatRegisterEntries.AsNoTracking().SingleAsync(x => x.DocumentId == sale.Id);
+        Assert.Equal((VatRegister.SaleId, new DateOnly(2099, 10, 4), sale.IssueDate, VatEntryEventKind.Regular, true),
+            (saleEntry.VatRegisterId, saleEntry.SaleDate, saleEntry.IssueDate, saleEntry.EventKind, saleEntry.ExportToJpk));
+        var serviceEntries = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == service.Id).OrderBy(x => x.Register).ToListAsync();
+        Assert.Equal(new[] { VatRegister.PurchaseId, VatRegister.SaleId }, serviceEntries.Select(x => x.VatRegisterId));
+        Assert.All(serviceEntries, x => Assert.Equal(service.IssueDate, x.SaleDate));
+
+        // ADR-069: dokumentu ujętego w ewidencji nie usuwa się — najpierw wycofanie z ewidencji.
         var version = Uri.EscapeDataString(Convert.ToBase64String((await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale.Id)).RowVersion));
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/companies/{A}/documents/{sale.Id}?rowVersion={version}")).StatusCode);
-        Assert.False(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == sale.Id));
+        using var refused = await admin.DeleteAsync($"/api/v1/companies/{A}/documents/{sale.Id}?rowVersion={version}");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("document_in_vat_register", await refused.Content.ReadAsStringAsync());
+        Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == sale.Id));
     }
 
     // Lokalna próba wydajności na prawdziwym pliku właściciela (poza repozytorium), wycofywana:

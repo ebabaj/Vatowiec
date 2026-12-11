@@ -31,6 +31,8 @@ public sealed partial class MainViewModel
             "KsefInvoices" => nameof(KsefColumns),
             "Users" => nameof(UserColumns),
             "VatImports" => nameof(VatImportColumns),
+            VatRegistersViewModel.PendingTableId => nameof(VatPendingColumns),
+            _ when IsVatEntryTable(tableId) => nameof(VatEntryColumns),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryColumns),
             "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailColumns),
             _ => nameof(RateColumns)
@@ -43,6 +45,8 @@ public sealed partial class MainViewModel
             "KsefInvoices" => nameof(KsefTable),
             "Users" => nameof(UserTable),
             "VatImports" => nameof(VatImportTable),
+            VatRegistersViewModel.PendingTableId => nameof(VatPendingTable),
+            _ when IsVatEntryTable(tableId) => nameof(VatEntryTableView),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryTable),
             "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailTable),
             _ => nameof(RateTable)

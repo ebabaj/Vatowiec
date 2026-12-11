@@ -1,0 +1,202 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Persistence;
+
+public sealed class VatEntryTableRow
+{
+    public VatRegisterEntry Entry { get; init; } = null!;
+    public string? RegisterName { get; init; }
+    public string? KindSymbol { get; init; }
+    public string? DocumentNumber { get; init; }
+    public int? CounterpartyId { get; init; }
+    public string? CounterpartyName { get; init; }
+    public string? CounterpartyTaxId { get; init; }
+}
+
+// ADR-069 §8: DOKUMENTY → Rejestry VAT. Tabela wierszy ewidencji jednej strony (sprzedaż albo zakup), miesiące
+// ewidencji, sortowanie i autofiltr na serwerze (kwoty pól K — podzapytania po kodzie pola), sumy całego wyniku
+// filtrowania i Lp. JPK robocza (VatJpkOrder). Numer dokumentu i kontrahent — z bieżącego dokumentu (§8), daty —
+// zapisane w wierszu.
+public sealed class VatEntryTableQuery(CompanyDbContext db)
+{
+    private const string JpkDate = "JpkDate";
+
+    public IQueryable<VatEntryTableRow> Rows() =>
+        from e in db.VatRegisterEntries.AsNoTracking()
+        join d in db.Documents.AsNoTracking() on e.DocumentId equals d.Id
+        join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+        join r in db.VatRegisters.AsNoTracking() on e.VatRegisterId equals r.Id
+        let party = (from p in db.DocumentParties
+                     join role in db.DocumentPartyRoles on p.PartyRoleId equals role.Id
+                     where p.DocumentId == d.Id && role.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
+                     orderby p.Id
+                     select (int?)p.ContractorId).FirstOrDefault()
+        select new VatEntryTableRow
+        {
+            Entry = e,
+            // Kod rejestru ma kolację BIN2, nazwa — domyślną bazy; bez COLLATE SQL Server odrzuca ich połączenie.
+            RegisterName = r.Name ?? EF.Functions.Collate(r.Code, "DATABASE_DEFAULT"),
+            KindSymbol = k.Symbol,
+            DocumentNumber = d.Number ?? d.InternalNumber,
+            CounterpartyId = party,
+            CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
+            CounterpartyTaxId = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault()
+        };
+
+    public static bool Valid(VatEntrySearchRequest? value)
+    {
+        if (value is null || value.Register is not (VatRegisterKind.Sale or VatRegisterKind.Purchase) || !TablePeriods.ValidVat(value.Period) ||
+            value.Offset is < 0 or > 1_000_000 || value.Limit is < 1 or > 201) return false;
+        var columns = Table(value.Register).Columns;
+        return TableSorts.Valid(value.Sort, columns.Select(c => c.Id)) && TableFilters.Valid(value.Filters, columns);
+    }
+
+    public static TableDefinition Table(string register) => register == VatRegisterKind.Purchase ? TableCatalog.VatPurchaseEntries : TableCatalog.VatSaleEntries;
+
+    // Kryteria (bez sortowania). skipFilter — kolumna, dla której liczymy listę wartości.
+    public IQueryable<VatEntryTableRow> Search(VatEntrySearchRequest value, string? skipFilter)
+    {
+        var (side, from, to) = (value.Register, value.Period.From, value.Period.To);
+        var query = Rows().Where(x => x.Entry.Register == side && x.Entry.Period >= from && x.Entry.Period <= to);
+        if (value.VatRegisterId is { } register) query = query.Where(x => x.Entry.VatRegisterId == register);
+        if (value.OnlyJpk) query = query.Where(x => x.Entry.ExportToJpk);
+        return TableFiltering.Apply(query, value.Filters?.Where(f => f.Column != skipFilter).ToArray(), id => SortKey(id, side));
+    }
+
+    public LambdaExpression SortKey(string id, string side)
+    {
+        if (JpkV7Fields.SaleAmounts.Contains(id) || JpkV7Fields.PurchaseAmounts.Contains(id)) return Amount(id);
+        return id switch
+        {
+            "Period" => Key(x => x.Entry.Period),
+            "RegisterName" => Key(x => x.RegisterName),
+            "KindSymbol" => Key(x => x.KindSymbol),
+            "DocumentNumber" => Key(x => x.DocumentNumber),
+            "SaleDate" => Key(x => x.Entry.SaleDate),
+            "ReceivedDate" => Key(x => x.Entry.ReceivedDate),
+            "IssueDate" => Key(x => x.Entry.IssueDate),
+            "CounterpartyName" => Key(x => x.CounterpartyName),
+            "CounterpartyTaxId" => Key(x => x.CounterpartyTaxId),
+            // Etykieta jak w komórce (VatEntryEventKinds.Label) — autofiltr pokazuje i porównuje te same teksty.
+            "EventKind" => Key(x => x.Entry.EventKind == VatEntryEventKind.Correction ? "korekta"
+                : x.Entry.EventKind == VatEntryEventKind.BadDebt ? "ulga na złe długi"
+                : x.Entry.EventKind == VatEntryEventKind.BadDebtPaid ? "zapłata po uldze"
+                : x.Entry.EventKind == VatEntryEventKind.DebtorCorr ? "korekta niezapłaconego zakupu"
+                : x.Entry.EventKind == VatEntryEventKind.DebtorPaid ? "zapłata po korekcie"
+                : x.Entry.EventKind == VatEntryEventKind.Imported ? "z importu JPK" : "zwykły"),
+            "ExportToJpk" => Key(x => x.Entry.ExportToJpk),
+            "ManualChanged" => Key(x => x.Entry.ManualChangedAtUtc != null),
+            "ImportLineNumber" => Key(x => x.Entry.LineNumber),
+            "Notes" => Key(x => x.Entry.Notes),
+            VatEntryTable.Markers => Key(x => db.VatRegisterMarkers.Where(m => m.EntryId == x.Entry.Id).Min(m => m.Code)),
+            VatEntryTable.TaxTotal => Tax(side),
+            JpkDate => side == VatRegisterKind.Purchase ? Key(x => x.Entry.ReceivedDate ?? x.Entry.IssueDate) : Key(x => x.Entry.SaleDate ?? x.Entry.IssueDate),
+            _ => throw new ArgumentException("Nieznana kolumna tabeli ewidencji VAT.")
+        };
+    }
+
+    public static readonly LambdaExpression UniqueKey = Key(x => x.Entry.Id);
+
+    private LambdaExpression Amount(string field) =>
+        Key(x => db.VatRegisterAmounts.Where(a => a.EntryId == x.Entry.Id && a.Field == field).Sum(a => (decimal?)a.Amount));
+
+    private LambdaExpression Tax(string side)
+    {
+        var plus = (side == VatRegisterKind.Purchase ? JpkV7Fields.PurchaseTax : JpkV7Fields.SaleTaxPlus).ToList();
+        var minus = side == VatRegisterKind.Purchase ? new List<string>() : JpkV7Fields.SaleTaxMinus.ToList();
+        return Key(x => (db.VatRegisterAmounts.Where(a => a.EntryId == x.Entry.Id && plus.Contains(a.Field)).Sum(a => (decimal?)a.Amount) ?? 0) -
+            (db.VatRegisterAmounts.Where(a => a.EntryId == x.Entry.Id && minus.Contains(a.Field)).Sum(a => (decimal?)a.Amount) ?? 0));
+    }
+
+    private static LambdaExpression Key<TKey>(Expression<Func<VatEntryTableRow, TKey>> key) => key;
+
+    public static decimal TaxOf(string side, IEnumerable<VatRegisterAmountItem> amounts)
+    {
+        var list = amounts.ToList();
+        decimal Sum(IEnumerable<string> fields) => list.Where(a => fields.Contains(a.Field)).Sum(a => a.Amount);
+        return side == VatRegisterKind.Purchase ? Sum(JpkV7Fields.PurchaseTax) : Sum(JpkV7Fields.SaleTaxPlus) - Sum(JpkV7Fields.SaleTaxMinus);
+    }
+
+    // Wiersze do kolejności JPK całych miesięcy strony (wszystkie rejestry, niezależnie od filtrów widoku).
+    private async Task<List<VatJpkOrderRow>> OrderRows(IQueryable<VatRegisterEntry> entries, string side, CancellationToken ct)
+    {
+        var proof = VatJpkOrder.ProofMarkers(side).ToList();
+        var purchase = side == VatRegisterKind.Purchase;
+        var rows = await entries.Select(e => new
+        {
+            e.Id,
+            e.DocumentId,
+            e.Period,
+            Date = purchase ? e.ReceivedDate ?? e.IssueDate : e.SaleDate ?? e.IssueDate,
+            e.EventKind,
+            e.ExportToJpk,
+            e.KsefMarker,
+            Proof = db.VatRegisterMarkers.Where(m => m.EntryId == e.Id && proof.Contains(m.Code)).Min(m => m.Code)
+        }).ToListAsync(ct);
+        return [.. rows.Select(x => new VatJpkOrderRow(x.Id, x.DocumentId, x.Period, x.Date, x.EventKind, x.ExportToJpk, x.Proof, x.KsefMarker))];
+    }
+
+    private async Task<(List<VatJpkOrderRow> All, Dictionary<int, VatJpkPosition> Positions)> Order(VatEntrySearchRequest value, CancellationToken ct)
+    {
+        var (side, from, to) = (value.Register, value.Period.From, value.Period.To);
+        var merge = await db.CompanyProfiles.AsNoTracking().Select(x => (bool?)x.JpkMergeEntryParts).SingleOrDefaultAsync(ct) ?? true;
+        var all = await OrderRows(db.VatRegisterEntries.AsNoTracking().Where(e => e.Register == side && e.Period >= from && e.Period <= to), side, ct);
+        return (all, VatJpkOrder.Positions(all, merge));
+    }
+
+    // Porcja wierszy w kolejności użytkownika; bez sortowania (albo sortowanie po Lp. JPK) — kolejność pliku JPK.
+    public async Task<VatEntryTableItem[]> Page(VatEntrySearchRequest value, CancellationToken ct)
+    {
+        var side = value.Register;
+        var (all, positions) = await Order(value, ct);
+        var filtered = Search(value, null);
+        var sort = value.Sort ?? [];
+        List<VatEntryTableRow> rows;
+        if (sort.Length == 0 || sort[0].Column == VatEntryTable.JpkLp)
+        {
+            var ids = (await filtered.Select(x => x.Entry.Id).ToListAsync(ct)).ToHashSet();
+            var page = VatJpkOrder.Ordered(all.Where(x => ids.Contains(x.Id)), positions, sort.Length > 0 && sort[0].Descending)
+                .Skip(value.Offset).Take(value.Limit).ToList();
+            var loaded = await Rows().Where(x => page.Contains(x.Entry.Id)).ToListAsync(ct);
+            rows = [.. page.Select(id => loaded.First(x => x.Entry.Id == id))];
+        }
+        else
+        {
+            // Lp. JPK na dalszym poziomie sortowania — kolejność miesiąca i daty klucza.
+            var expanded = sort.SelectMany(s => s.Column == VatEntryTable.JpkLp
+                ? new[] { new TableSort("Period", s.Descending), new TableSort(JpkDate, s.Descending) } : new[] { s }).ToArray();
+            rows = await TableSorting.Apply(filtered, expanded, id => SortKey(id, side), UniqueKey).Skip(value.Offset).Take(value.Limit).ToListAsync(ct);
+        }
+        var pageIds = rows.Select(x => x.Entry.Id).ToList();
+        var amounts = await db.VatRegisterAmounts.AsNoTracking().Where(a => pageIds.Contains(a.EntryId)).ToListAsync(ct);
+        var markers = await db.VatRegisterMarkers.AsNoTracking().Where(m => pageIds.Contains(m.EntryId)).ToListAsync(ct);
+        return [.. rows.Select(x =>
+        {
+            var e = x.Entry;
+            VatRegisterAmountItem[] own = [.. amounts.Where(a => a.EntryId == e.Id).OrderBy(a => JpkV7Fields.Order(a.Field)).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))];
+            return new VatEntryTableItem(e.Id, e.DocumentId, e.Register, e.VatRegisterId, x.RegisterName, e.Period,
+                positions.TryGetValue(e.Id, out var p) ? p.Lp : null, e.LineNumber, x.KindSymbol, x.DocumentNumber, e.IssueDate, e.SaleDate, e.ReceivedDate,
+                x.CounterpartyName, x.CounterpartyTaxId, e.EventKind, e.ExportToJpk, e.ExclusionReason, e.ManualChangedAtUtc is not null, e.Notes,
+                Convert.ToBase64String(e.RowVersion), own,
+                [.. markers.Where(m => m.EntryId == e.Id).Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own));
+        })];
+    }
+
+    // Sumy całego wyniku filtrowania (§8). Kwoty bez wierszy FP (§7.10: FP w liczbie wierszy, poza sumami).
+    public async Task<VatEntryTotals> Totals(VatEntrySearchRequest value, CancellationToken ct)
+    {
+        var (_, positions) = await Order(value, ct);
+        var ids = await Search(value, null).Select(x => x.Entry.Id).ToListAsync(ct);
+        var withFp = await db.VatRegisterMarkers.AsNoTracking().Where(m => m.Code == "FP" && ids.Contains(m.EntryId)).Select(m => m.EntryId).ToListAsync(ct);
+        var counted = ids.Except(withFp).ToList();
+        var sums = await db.VatRegisterAmounts.AsNoTracking().Where(a => counted.Contains(a.EntryId))
+            .GroupBy(a => a.Field).Select(g => new { Field = g.Key, Amount = g.Sum(a => a.Amount) }).ToListAsync(ct);
+        VatRegisterAmountItem[] amounts = [.. sums.OrderBy(x => JpkV7Fields.Order(x.Field)).Select(x => new VatRegisterAmountItem(x.Field, x.Amount))];
+        var jpkRows = ids.Where(positions.ContainsKey).Select(id => (positions[id].Period, positions[id].Lp)).Distinct().Count();
+        return new(ids.Count, jpkRows, amounts, TaxOf(value.Register, amounts));
+    }
+}

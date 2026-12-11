@@ -214,6 +214,32 @@ internal static class DocumentSeed
         Map(18, 15, null, "P_13_11", null, null, null, "P_PMarzy_3_3"),
     ];
 
+    private static object Register(int id, string code, string name, string kind, decimal? deduction) =>
+        new
+        {
+            Id = id,
+            Code = code,
+            Name = name,
+            Kind = kind,
+            DeductionPercent = deduction,
+            FixedAssets = false,
+            ApplyProportion = false,
+            ReduceNetAmount = true,
+            MarginPurchases = false,
+            IsActive = true,
+            CreatedAtUtc = At,
+            UpdatedAtUtc = At
+        };
+
+    // ADR-069 §4: cztery rejestry startowe (decyzja właściciela 2026-12-08).
+    public static object[] VatRegisters() =>
+    [
+        Register(1, "SPRZEDAZ", "Sprzedaż", "Sale", null),
+        Register(2, "ZAKUP", "Zakup", "Purchase", 100m),
+        Register(3, "SAMOCHOD", "Samochód", "Purchase", 50m),
+        Register(4, "BEZ_ODLICZENIA", "Bez prawa do odliczenia", "Purchase", 0m),
+    ];
+
     private const string Regulation = " rozporządzenia w sprawie szczegółowego zakresu danych zawartych w deklaracjach podatkowych i w ewidencji w zakresie podatku od towarów i usług";
 
     public static object[] GtuCodes() =>

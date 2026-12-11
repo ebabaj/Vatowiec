@@ -25,6 +25,8 @@ public sealed class TablePeriodState : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public TextChoice[] Kinds { get; }
+    // Jeden rodzaj daty (np. miesiąc ewidencji VAT) — bez wyboru „według:”.
+    public bool HasKindChoice => Kinds.Length > 1;
     public TablePeriod Value => new(kind.Code!, from, isRange ? to : from);
     public string FromLabel => TablePeriods.MonthLabel(from);
     public string ToLabel => TablePeriods.MonthLabel(isRange ? to : from);

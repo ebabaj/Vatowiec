@@ -169,9 +169,20 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         await LoadVatRegister(editor, id);
     });
 
-    // ADR-051: wiersze rejestru VAT; brak odpowiedzi nie blokuje formularza dokumentu.
+    // ADR-051/069: wiersze rejestru VAT z działaniami ewidencji; brak odpowiedzi nie blokuje formularza dokumentu.
     private async Task LoadVatRegister(DocumentEditor target, int id)
     {
+        try
+        {
+            var state = await api.VatEntryState(companyId, id);
+            var panel = new DocumentVatRegisterViewModel(api, companyId, id, CanEdit, run, report, x => target.SetVatRegister(x.Entries));
+            panel.Apply(state);
+            target.VatPanel = panel;
+            await panel.LoadRegisters();
+            return;
+        }
+        catch (ApiException) { }
+        catch (NotSupportedException) { }
         try { target.SetVatRegister(await api.DocumentVatRegister(companyId, id)); }
         catch (ApiException) { }
         catch (NotSupportedException) { }

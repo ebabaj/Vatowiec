@@ -67,6 +67,14 @@ public sealed class CompanyDbContext(
     public DbSet<VatRegisterMarker> VatRegisterMarkers => Set<VatRegisterMarker>();
     public DbSet<VatRegisterImportContractor> VatRegisterImportContractors => Set<VatRegisterImportContractor>();
 
+    // ADR-069: ewidencja VAT z dokumentów i rejestry VAT.
+    public DbSet<VatRegister> VatRegisters => Set<VatRegister>();
+    public DbSet<VatDeductionProportion> VatDeductionProportions => Set<VatDeductionProportion>();
+    public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
+    public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
+    public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
+    public DbSet<VatRegisterCoverage> VatRegisterCoverage => Set<VatRegisterCoverage>();
+
     // ADR-053: integracja z FakturaXL.
     public DbSet<FakturaXlConfiguration> FakturaXlConfigurations => Set<FakturaXlConfiguration>();
     public DbSet<FakturaXlFetch> FakturaXlFetches => Set<FakturaXlFetch>();
@@ -182,6 +190,15 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new VatRegisterImportContractorConfiguration());
         Filter<VatRegisterImport>(modelBuilder); Filter<VatRegisterEntry>(modelBuilder); Filter<VatRegisterAmount>(modelBuilder);
         Filter<VatRegisterMarker>(modelBuilder); Filter<VatRegisterImportContractor>(modelBuilder);
+        // ADR-069: rejestry VAT, współczynnik z art. 90 i ewidencja z dokumentów.
+        modelBuilder.ApplyConfiguration(new VatRegisterConfiguration());
+        modelBuilder.ApplyConfiguration(new VatDeductionProportionConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterEntryLineConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterEntryBaseConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterEntryMarginSourceConfiguration());
+        modelBuilder.ApplyConfiguration(new VatRegisterCoverageConfiguration());
+        Filter<VatRegister>(modelBuilder); Filter<VatDeductionProportion>(modelBuilder); Filter<VatRegisterEntryLine>(modelBuilder);
+        Filter<VatRegisterEntryBase>(modelBuilder); Filter<VatRegisterEntryMarginSource>(modelBuilder); Filter<VatRegisterCoverage>(modelBuilder);
         modelBuilder.ApplyConfiguration(new FakturaXlConfigurationMapping());
         modelBuilder.ApplyConfiguration(new FakturaXlFetchConfiguration());
         modelBuilder.ApplyConfiguration(new FakturaXlFetchDocumentConfiguration());

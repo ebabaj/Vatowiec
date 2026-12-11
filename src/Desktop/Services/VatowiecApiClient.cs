@@ -56,6 +56,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<TaxOfficeResponse[]> TaxOffices() => Task.FromResult<TaxOfficeResponse[]>([]);
     Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) => throw new NotSupportedException();
+    Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
     Task<KsefLighthouseResponse> KsefLighthouse() => throw new NotSupportedException();
     // ADR-050: historia nazwy kontrahenta.
@@ -125,6 +126,20 @@ public interface IVatowiecApiClient : IDisposable
     Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => throw new NotSupportedException();
     Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => throw new NotSupportedException();
     Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => throw new NotSupportedException();
+    // ADR-069: „Do ewidencji” i działania na wierszach ewidencji dokumentu.
+    Task<VatDocumentRegister> VatEntryState(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<VatEntryProposal> VatEntryPropose(Guid companyId, int documentId, VatEntryProposalRequest value) => throw new NotSupportedException();
+    Task<VatEntryProposal> VatBadDebtPropose(Guid companyId, int documentId, VatBadDebtRequest value) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatEntrySave(Guid companyId, int documentId, VatEntrySaveRequest value) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatCoverageReview(Guid companyId, int documentId, string register, VatCoverageRequest value) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatCoverageUnreview(Guid companyId, int documentId, string register, string rowVersion) => throw new NotSupportedException();
+    // ADR-069 §8: ekran DOKUMENTY → Rejestry VAT.
+    Task<VatEntryTableItem[]> SearchVatEntries(Guid companyId, VatEntrySearchRequest value) => throw new NotSupportedException();
+    Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => throw new NotSupportedException();
+    Task<TableColumnValuesResponse> VatEntryColumnValues(Guid companyId, VatEntryColumnValuesRequest value) => throw new NotSupportedException();
+    Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
@@ -346,6 +361,37 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<VatImportItem> ImportVatRegister(Guid companyId, VatImportRequest value) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports", value, false);
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) => Write<VatImportItem>($"api/v1/companies/{companyId}/vat-register/imports/{importId}/gus", new { }, false);
     public Task<VatRegisterEntryItem[]> DocumentVatRegister(Guid companyId, int documentId) => Get<VatRegisterEntryItem[]>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register");
+    public Task<VatDocumentRegister> VatEntryState(Guid companyId, int documentId) =>
+        Get<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/state");
+    public Task<VatEntryProposal> VatEntryPropose(Guid companyId, int documentId, VatEntryProposalRequest value) =>
+        Post<VatEntryProposal>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/proposal", value);
+    public Task<VatEntryProposal> VatBadDebtPropose(Guid companyId, int documentId, VatBadDebtRequest value) =>
+        Post<VatEntryProposal>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/bad-debt/proposal", value);
+    public Task<VatDocumentRegister> VatEntrySave(Guid companyId, int documentId, VatEntrySaveRequest value) =>
+        Post<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register", value);
+    public Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value) =>
+        Write<VatDocumentRegister>($"api/v1/companies/{companyId}/vat-register/entries/{entryId}", value, true);
+    public Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion) =>
+        Remove<VatDocumentRegister>($"api/v1/companies/{companyId}/vat-register/entries/{entryId}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<VatDocumentRegister> VatCoverageReview(Guid companyId, int documentId, string register, VatCoverageRequest value) =>
+        Write<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/coverage/{register}", value, true);
+    public Task<VatDocumentRegister> VatCoverageUnreview(Guid companyId, int documentId, string register, string rowVersion) =>
+        Remove<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/coverage/{register}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<VatEntryTableItem[]> SearchVatEntries(Guid companyId, VatEntrySearchRequest value) =>
+        Post<VatEntryTableItem[]>($"api/v1/companies/{companyId}/vat-register/entries/search", value);
+    public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) =>
+        Post<VatEntryTotals>($"api/v1/companies/{companyId}/vat-register/entries/totals", value);
+    public Task<TableColumnValuesResponse> VatEntryColumnValues(Guid companyId, VatEntryColumnValuesRequest value) =>
+        Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/vat-register/entries/column-values", value);
+    public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) =>
+        Post<VatPendingDocument[]>($"api/v1/companies/{companyId}/vat-register/pending", value);
+    private async Task<T> Remove<T>(string path)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, path);
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<T>(request);
+    }
     public Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => Get<VatImportProblem[]>($"api/v1/companies/{companyId}/vat-register/imports/{importId}/problems");
     public async Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon)
     {
@@ -530,6 +576,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<KsefLighthouseResponse> KsefLighthouse() => Get<KsefLighthouseResponse>("api/v1/ksef-lighthouse");
     public Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) =>
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings", value, true);
+    public Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) =>
+        Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/proportions/{year}", value, true);
     public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
         Get<ContractorNameItem[]>($"api/v1/companies/{companyId}/contractors/{contractorId}/names");
     public Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) =>

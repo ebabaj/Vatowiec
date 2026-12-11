@@ -1,7 +1,7 @@
 # ADR-069: ewidencja VAT sprzedaży i zakupu z dokumentów oraz rejestry VAT
 
-Data: 2026-12-08. **Status: PROPOZYCJA** — do przeczytania przez właściciela. Bez migracji i kodu do czasu akceptacji.
-Poprawiony 2026-12-08 po przeglądzie Codexa ([ADR-069-raport-analizy.md](ADR-069-raport-analizy.md)); co zmieniono
+Data: 2026-12-08. **Status: PRZYJĘTY, wdrażany krokami** — polecenie właściciela „wdrażamy ADR-069” (2026-12-11).
+Kroki wdrożenia — §14. Wcześniej PROPOZYCJA; poprawiony 2026-12-08 po przeglądzie Codexa ([ADR-069-raport-analizy.md](ADR-069-raport-analizy.md)); co zmieniono
 i dlaczego — §13. Poprawiony ponownie 2026-12-08 po raporcie uzupełniającym
 ([ADR-069-raport-analizy-uzupelnienie-1.md](ADR-069-raport-analizy-uzupelnienie-1.md)) — §13.2.
 
@@ -1183,3 +1183,144 @@ sprawdzone w ustawie (t.j. Dz.U. 2026 poz. 1263), XSD FA(3) i JPK_V7M(3), interp
 | §3 pkt 1 art. 90 ust. 8 i 10 | **trafna** — „mniejsza niż 10 000 zł”; termin zawiadomienia dokładnie | §6.2, §11 pkt 7 |
 | §3 pkt 2 starsze wzory JPK | **trafna** — wzór (2) od stycznia 2022 do stycznia 2026 | §7.5 |
 | §3 pkt 3 ręczna zmiana pól K | trafna — część N-06 | §7.1 |
+
+## 14. Wdrożenie (od 2026-12-11)
+
+Kolejność kroków (jak ADR-044): (1) baza i słowniki, (2) silnik „Do ewidencji” i API wierszy, (3) ekran
+DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” dokumentu, (4) korekty (§7.12), ulga na złe długi
+(§7.11) i marża (§7.7), (5) konflikty ponownego importu (§9 „konflikt”).
+
+### 14.1. Krok 1 — baza i słowniki (wdrożony 2026-12-11)
+
+- Migracja firmy `VatRegisterAdr069` — cały §9 (pkt 1–16), wykonana jawnie na developerskich bazach firm.
+  Wiersze z importów: rejestr `SPRZEDAZ`/`ZAKUP` według `Register`, `SaleDate` = data sprzedaży dokumentu (bez niej
+  — data wystawienia), daty wystawienia i wpływu z dokumentu, `EventKind` według klasyfikacji N-07 (§9).
+- Dane startowe tylko tam, gdzie pozycja startowa ma niezmieniony `Id` i kod (słowniki są edytowalne): domyślne
+  rejestry rodzajów faktur (sprzedaż → `SPRZEDAZ`, zakup → `ZAKUP`; rodzaje z dwiema stronami, np. FZ, SAD — oba),
+  `JpkProofCode` (RF → `RO`, DW → `WEW`, FRR/FKRR → `VAT_RR`), `JpkNoKsefMarker` = `BFK` dla rodzajów faktur.
+- Mapa `JPK_V7(3)`: wiersz mapy **bez stawki** dotyczy każdej stawki kategorii, która nie ma własnego wiersza
+  (WNT, IM_SERV, IM_SERV_EU, IM_33A, IM, RC, marża, OSS) — decyzja wdrożeniowa, bo stawka polska przy nabyciu jest
+  wybierana dopiero w oknie „Do ewidencji” (§7.3a). Słownik sprawdza kody pól po stronie sprzedawcy i nabywcy
+  według XSD (`JpkV7Fields` w SharedContracts); pola mapy JPK są niedostępne w wierszach FA(3) i odwrotnie.
+- Słownik „Rejestry VAT” w ogólnym API słowników: zmiana rodzaju rejestru z wierszami — 409
+  `vat_register_kind_locked`; domyślny rejestr rodzaju dokumentu musi mieć zgodny rodzaj.
+- Ustawienia firmy → Podatki: sekcja „Faktura z kilkoma datami sprzedaży” — „W pliku JPK pokazuj taką fakturę
+  jednym wierszem w miesiącu (z sumą kwot)” (domyślnie tak, z przykładem pod polem) i sekcja „Częściowe odliczenie
+  VAT — współczynnik z art. 90” z latami współczynnika (`PUT …/tax-settings/proportions/{rok}`, wersja wiersza, audyt `CompanyProfileChanges`).
+- Usunięcie dokumentu z wierszami ewidencji albo wskazanego jako źródło marży — 409 `document_in_vat_register`
+  („najpierw wycofaj z ewidencji”); wcześniejsze kaskadowe usuwanie wierszy importu (ADR-051) usunięto.
+- Import JPK (ADR-051) zapisuje nowe kolumny wiersza (rejestr, daty, rodzaj zdarzenia).
+
+### 14.2. Krok 2 — silnik „Do ewidencji” i API wierszy (wdrożony 2026-12-11)
+
+- Wyliczenia bez bazy (ADR-046): `VatEntryCalculator` i `VatEntryRules` w `Core.Application` (projekt korzysta
+  z `SharedContracts`, żeby kody pól JPK były w jednym miejscu — `JpkV7Fields`). Zapis: `VatEntryService`
+  (Infrastructure), endpointy HTTP: `VatEntryEndpoints`.
+- API (odczyt `ViewDocuments`, zapis `EditDocuments`, CSRF): `GET …/documents/{id}/vat-register/state` (wiersze
+  i kompletność), `POST …/documents/{id}/vat-register/proposal` (propozycja, nic nie zapisuje),
+  `POST …/documents/{id}/vat-register` (wpis; klucz operacji `VatEntry`, wersja dokumentu z chwili propozycji),
+  `PUT|DELETE …/vat-register/entries/{id}` (zmiana z wersją wiersza, wycofanie),
+  `PUT|DELETE …/documents/{id}/vat-register/coverage/{Sale|Purchase}` („rozpatrzono w całości”).
+- Blokada: jeden zasób `sp_getapplock` „VatRegister” dla całej ewidencji firmy (ten sam posłuży importowi w kroku 5);
+  pod nią kontrola „pozycja najwyżej raz po danej stronie” (tylko przypisania dopasowane, §9 pkt 8).
+- Propozycja: sprzedaż — wiersz na każdą datę (data do ewidencji pozycji → `LineSaleDate` → data sprzedaży →
+  data wystawienia); jedna część obejmująca całą grupę stopki bierze kwoty ze stopki; przy kilku częściach różnica
+  zaokrąglenia (do 1 gr na część) trafia do najpóźniejszej części, większa — ostrzeżenie. Zakup — jeden wiersz,
+  miesiąc §7.3 (KSeF: data nadania numeru według czasu polskiego), odliczenie: procent rejestru × współczynnik roku
+  prawa, jedno zaokrąglenie; okno bieżącego odliczenia — tylko ostrzeżenie. (Ostrzeżenie „okres już rozliczony”
+  liczone z terminu złożenia JPK usunięto 2026-12-11 — decyzja właściciela: o zamknięciu okresu decyduje użytkownik;
+  wróci z tabelą zamkniętych okresów, osobny temat poza tym ADR.) Nabycia
+  z polami nabywcy — dodatkowy wiersz sprzedaży; stawka VAT należnego: wybrana w oknie, inaczej stawka grupy,
+  inaczej 23% z ostrzeżeniem. Dla okresów przed lutym 2026 kwoty nie są wyliczane. FP — miesiąc wystawienia.
+- Strona z wierszem bez przypisanych pozycji (np. import JPK) — propozycja nie obejmuje jej pozycji (ochrona przed
+  podwójnym ujęciem); użytkownik najpierw wycofuje tamte wiersze albo dopisuje kwoty ręcznie.
+- Ręczna zmiana kwot wiersza z objętą częścią stopki bez nowej podstawy — znacznik `ManualChangedAtUtc` i stan
+  „do sprawdzenia”; każda ręczna zmiana wiersza z importu też go ustawia (§9 „konflikt”).
+
+### 14.3. Krok 3 — ekrany (wdrożony 2026-12-11)
+
+- Zakładka „Rejestr VAT” dokumentu (`DocumentVatRegisterViewModel`): wiersze z rejestrem, datą i stanem, kompletność
+  stron, „Zmień miesiąc”, „Wycofaj z ewidencji”, „Rozpatrzono w całości” z uwagą, okno „Do ewidencji” z wyborem
+  rejestrów i miesięcy oraz kolumną „Data do ewidencji” pozycji („Przelicz”, „Zapisz w ewidencji”). Ponowienie zapisu
+  po utracie odpowiedzi używa tego samego klucza operacji.
+- Ekran DOKUMENTY → „Rejestry VAT” (`VatRegistersView`/`VatRegistersViewModel`, `MainViewModel.VatRegisters.cs`):
+  wybór „Cała sprzedaż” / „Cały zakup” albo jednego rejestru ze słownika (zapamiętany lokalnie dla API/loginu),
+  zakres miesięcy (`TablePeriods.VatPeriod`, najwyżej 120 miesięcy; na start poprzedni miesiąc), „Tylko wiersze do
+  pliku JPK”. Dwie wspólne tabele ADR-057 (`VatSaleEntries`, `VatPurchaseEntries` — inne pola K po każdej stronie),
+  porcje po 100, sortowanie i autofiltr na serwerze (także po kwocie pola K, podzapytaniem po kodzie pola), sumy
+  całego wyniku z serwera pod tabelą (bez wierszy FP). API (odczyt `ViewDocuments`, CSRF):
+  `POST …/vat-register/entries/search|totals|column-values`, `POST …/vat-register/pending`; zapytania
+  `VatEntryTableQuery`.
+- Lp. JPK (§8) liczy `VatJpkOrder` (Core.Application, bez bazy): w każdym miesiącu osobno dla strony, tylko wiersze
+  do pliku, klucz: data sprzedaży / wpływu (bez nich — wystawienia), potem `Id`. Przy ustawieniu łączenia części
+  (§7.6) zwykłe wiersze jednego dokumentu w miesiącu z tym samym oznaczeniem dowodu (sprzedaż RO/WEW/FP, zakup
+  MK/VAT_RR/WEW) i tym samym oznaczeniem KSeF mają wspólną Lp., a miejsce według najpóźniejszej daty części. Lp. jest
+  robocza (liczona przy odczycie); zapis w `LineNumber` — przy wytworzeniu pliku JPK. Sortowanie po Lp. albo bez
+  sortowania pokazuje kolejność pliku; autofiltru po Lp. i po oznaczeniach nie ma (kolumny `Searchable: false`
+  odrzuca też serwer).
+- Lista „Dokumenty do ujęcia” (przełącznik na tym samym ekranie, tabela `VatPendingDocuments`, sortowanie i filtr
+  w pamięci): dokumenty strony bez wierszy, ujęte częściowo, „nie ustalono” i „do sprawdzenia” (stan z
+  `VatEntryRules.Coverage`), z brakującym netto i VAT; pomija dokumenty „rozpatrzone w całości”. Dobór po miesiącu:
+  sprzedaż — data sprzedaży, inaczej wystawienia; zakup — data wpływu, inaczej wystawienia; dokumenty bez dat zawsze;
+  najwyżej 5000 dokumentów naraz (więcej — komunikat, zawęź miesiące).
+- „Do ewidencji (zaznaczone)”: dla każdego zaznaczonego dokumentu propozycja programu i zapis bez zmian. Dokument
+  jest pomijany (powód w kolumnie „Stan”), gdy propozycja ma uwagi wymagające decyzji (`VatEntryProposal.Blocking`:
+  brak rejestru lub dat, pozycja bez kategorii pominięta obok pozycji z kategorią, brak mapy pól, różnice zaokrągleń,
+  brak kursu lub współczynnika, domyślna stawka 23% VAT należnego, termin odliczenia). Uwagi informacyjne (miesiąc
+  według zasad ogólnych, kwoty ze stopki przy pozycjach bez kategorii, FP, procedura poza JPK, rejestr 0%, przyjęte
+  oznaczenie MK) wpisu nie wstrzymują i trafiają do kolumny „Stan” razem z wynikiem. Zgłoszenie właściciela
+  2026-12-11 (Madline, październik: „daję do ewidencji i nic”): uwaga „okres już rozliczony” (liczona z terminu JPK)
+  wstrzymywała każdy dokument z minionych okresów. Decyzja właściciela: „to ja decyduję” — program nie uznaje okresu
+  za rozliczony sam; uwagę usunięto (zamknięte okresy — osobna tabela w przyszłości, poza ADR-069).
+  „Rozpatrzono w całości (zaznaczone)” — ta sama decyzja co w zakładce dokumentu, dla wielu dokumentów (np. ujętych
+  importem JPK, których propozycja nie obejmuje).
+- Edycja w komórkach (prawo `EditDocuments`): miesiąc, uwagi i kwoty pól K — przez istniejący
+  `PUT …/vat-register/entries/{id}` z wersją wiersza; ręczna zmiana kwot ustawia znacznik zmiany ręcznej (§14.2).
+  „Pokaż dokument” / podwójne kliknięcie otwiera dokument na ekranie DOKUMENTY.
+- **Nie zrobiono w kroku 3 (do decyzji):** zmiana rejestru w komórce (wymaga pytania „zachować kwoty / przeliczyć”)
+  i edycja oznaczeń JPK wiersza (API `PUT …/entries/{id}` je przyjmuje, ekranu jeszcze nie ma; oznaczenia wylicza
+  propozycja przy „Do ewidencji”).
+
+### 14.4. Krok 4 — korekty, marża, złe długi (wdrożony 2026-12-11)
+
+- **Faktury korygujące (§7.12)** — rodzaj faktury z rodzaju dokumentu (`KOR`, `KOR_ZAL`, `KOR_ROZ`). Korekta daje
+  jeden wiersz „Korekta” (`EventKind` `Correction`, bez podziału po datach pozycji, bez FP) z kwotą skutku (pozycje
+  „stan przed” ze znakiem przeciwnym). Miesiąc podpowiada `VatEntryCalculator` (Core.Application), wyłącznie
+  podpowiedź do zmiany przez użytkownika:
+  - sprzedaż, zmniejszenie: faktura w KSeF — miesiąc nadania numeru KSeF (czas polski); poza KSeF — uwaga
+    wstrzymująca (potwierdzenie otrzymania korekty, art. 29a ust. 13 i 13a) — miesiąc wybiera użytkownik;
+  - sprzedaż, zwiększenie: skutek 1 (`TypKorekty`) i jeden okres VAT faktury pierwotnej — ten okres; kilka okresów
+    albo brak wierszy faktury pierwotnej — uwaga wstrzymująca; skutek 2 — miesiąc wystawienia korekty; pozostałe —
+    uwaga „według przyczyny” (wstrzymuje);
+  - zakup, zmniejszenie: miesiąc daty KSeF, inaczej wpływu, inaczej wystawienia — chyba że faktura pierwotna jest
+    w późniejszym miesiącu (art. 86 ust. 19a); bez kontroli terminu odliczenia;
+  - nabycia z VAT należnym nabywcy (WNT, import usług, RC): zmniejszenie wstrzymane do decyzji użytkownika (oba skutki
+    w okresie przyczyny — art. 30a ust. 1a, 29a ust. 15a, 86 ust. 19c).
+  Powiązanie z fakturą pierwotną — `doc.DocumentRelations` (skutek, okres korygowany) i okresy jej wierszy
+  `Regular`/`Imported`. Wiersz „Korekta” liczy się do kompletności własnego dokumentu.
+- **Marża (§7.7)** — pole „Wartość nabycia (brutto)” i stawka (domyślnie 23%) w zakładce dokumentu, gdy propozycja
+  ma `SprzedazVAT_Marza`. Marża = brutto − nabycie; VAT = marża × p/(100+p), zaokrąglony; podstawa = marża − VAT;
+  marża ujemna — podstawa ujemna, VAT 0,00. Pola stawki z mapy kategorii `KR` (np. `K_19`/`K_20`), oznaczenie
+  `MR_T`/`MR_UZ` z mapy. Pusta wartość nabycia — wiersz tylko z brutto i uwaga wstrzymująca (suma marż wpisywana
+  ręcznie na dowodzie WEW), więc wpis zbiorczy takich dokumentów pomija. Wartość nabycia i opis kalkulacji są w wierszu
+  (`MarginPurchaseValue`, `MarginNote`). Kilka kwot marży na jednym dokumencie — uwaga wstrzymująca.
+- **Ulga na złe długi (§7.11)** — `VatBadDebtCalculator` (Core.Application) proponuje jeden wiersz korekty tej samej
+  faktury; podstawą są wiersze ewidencji dokumentu (`Regular`, `Correction`, `Imported`), kwota brutto rozkładana
+  proporcjonalnie na stawki (różnica groszowa w netto ostatniej stawki):
+  - wierzyciel (`BadDebt`): pola `K_15`–`K_20` na minus, oznaczenie `KorektaPodstawyOpodt`, termin płatności
+    w wierszu; miesiąc 90. dnia od terminu (termin + 90 dni). Termin z dokumentu (`DocumentPayments`, rodzaj `DUE`);
+    kilka rat bez wskazanej, brak terminu, 90. dzień w przyszłości, 3 lata od końca roku wystawienia — uwagi
+    wstrzymujące; inny miesiąc niż miesiąc 90. dnia — uwaga informacyjna (spóźniona ulga = korekta JPK za miesiąc
+    90. dnia, KIS 0112-KDIL1-1.4012.147.2025.2.AR); warunków art. 89a ust. 2 program nie sprawdza (uwaga);
+  - zapłata po uldze (`BadDebtPaid`): te pola na plus, data zapłaty, miesiąc zapłaty, `RelatedEntryId` = wiersz ulgi;
+    kwota domyślnie pozostała, zwiększenia ponad zmniejszenie — uwaga wstrzymująca;
+  - dłużnik (`DebtorCorr`): `K_46` na minus z odliczonego VAT (`K_41` + `K_43`, czyli po procencie rejestru), miesiąc
+    90. dnia; po zapłacie (`DebtorPaid`) `K_47`; tylko faktury krajowe (bez VAT należnego nabywcy).
+  API: `POST …/documents/{id}/vat-register/bad-debt/proposal` (odczyt `ViewDocuments`, CSRF, nic nie zapisuje), zapis
+  wspólnym `POST …/documents/{id}/vat-register`; serwer sprawdza, że zapłata wskazuje zmniejszenie tego samego dokumentu
+  i strony, a wycofanie zmniejszenia z powiązaną zapłatą zwraca 409 `vat_entry_related`. Wiersze ulgi nie zmieniają
+  kompletności dokumentu. Zakładka „Rejestr VAT” dokumentu: „Złe długi (art. 89a, 89b)” — rodzaj (zapłata dopiero po
+  zapisanym zmniejszeniu), której korekty dotyczy, termin albo data zapłaty, kwota, miesiąc, „Przygotuj korektę”;
+  zapis — „Zapisz w ewidencji”.
+- **Nie zrobiono w kroku 4:** lista podpowiedzi faktur, których 90. dzień przypada w miesiącu (ekran Rejestry VAT) —
+  ulgę dodaje się na razie z dokumentu; korekty WNT/importu usług wyliczane automatycznie w okresie przyczyny.

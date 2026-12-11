@@ -63,6 +63,30 @@ public partial class DocumentsView : UserControl
     private void AddRelationClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Relations.Add(new RelationRow(x.Choices)); }
     private void AddRateClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.ExchangeRates.Add(new RateRow(x.Choices)); }
 
+    // ADR-069: działania zakładki „Rejestr VAT”.
+    private DocumentVatRegisterViewModel? VatPanel => Screen?.Editor?.VatPanel;
+    private void VatProposeClick(object? s, RoutedEventArgs e) { if (VatPanel is { } p) Run(p.Propose); }
+    private void VatRecalculateClick(object? s, RoutedEventArgs e) { if (VatPanel is { } p) Run(p.Recalculate); }
+    private void VatBadDebtClick(object? s, RoutedEventArgs e) { if (VatPanel is { } p) Run(p.ProposeBadDebt); }
+    private void VatSaveProposalClick(object? s, RoutedEventArgs e) { if (VatPanel is { } p) Run(p.SaveProposal); }
+    private void VatCancelProposalClick(object? s, RoutedEventArgs e) => VatPanel?.CancelProposal();
+    private void VatChangePeriodClick(object? s, RoutedEventArgs e)
+    {
+        if (VatPanel is { } p && (s as Control)?.DataContext is VatEntryRow row) Run(() => p.ChangePeriod(row));
+    }
+    private void VatWithdrawClick(object? s, RoutedEventArgs e)
+    {
+        if (VatPanel is { } p && (s as Control)?.DataContext is VatEntryRow row) Run(() => p.Withdraw(row));
+    }
+    private void VatReviewClick(object? s, RoutedEventArgs e)
+    {
+        if (VatPanel is { } p && (s as Control)?.DataContext is VatCoverageRow row) Run(() => p.Review(row));
+    }
+    private void VatUnreviewClick(object? s, RoutedEventArgs e)
+    {
+        if (VatPanel is { } p && (s as Control)?.DataContext is VatCoverageRow row) Run(() => p.Unreview(row));
+    }
+
     // Wiersze bez zależności indeksowych usuwamy z właściwej kolekcji edytora.
     private void RemoveRowClick(object? s, RoutedEventArgs e)
     {

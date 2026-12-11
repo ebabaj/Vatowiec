@@ -10,6 +10,27 @@ public sealed record JpkVatFormChoice(string? Code)
     public override string ToString() => JpkVatForms.Label(Code);
 }
 
+// ADR-069 §6.2: wiersz tabeli współczynników z art. 90 — rok, wstępny, ostateczny, uwagi. Nowy rok ma pustą wersję.
+public sealed class VatDeductionProportionRow : EditorRow
+{
+    private string year = "", preliminary = "", final = "", notes = "";
+    public VatDeductionProportionRow(VatDeductionProportionResponse? value)
+    {
+        if (value is null) return;
+        year = value.Year.ToString(CultureInfo.InvariantCulture);
+        preliminary = DocumentText.Format(value.PreliminaryPercent);
+        final = DocumentText.Format(value.FinalPercent);
+        notes = value.Notes ?? "";
+        RowVersion = value.RowVersion;
+    }
+    public string? RowVersion { get; }
+    public bool IsNew => RowVersion is null;
+    public string Year { get => year; set => Set(ref year, value ?? ""); }
+    public string Preliminary { get => preliminary; set => Set(ref preliminary, value ?? ""); }
+    public string Final { get => final; set => Set(ref final, value ?? ""); }
+    public string Notes { get => notes; set => Set(ref notes, value ?? ""); }
+}
+
 // ADR-067 §3.3: Ustawienia firmy → Podatki. Urzędy skarbowe (VAT, PIT/CIT) wybierane ze słownika MF po nazwie
 // albo kodzie, rodzaj pliku JPK_VAT. Zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator
 // instalacji; historia zmian tylko w audycie (bez okresów obowiązywania).
@@ -23,6 +44,38 @@ public sealed partial class MainViewModel
     private JpkVatFormChoice jpkVatForm = JpkVatFormChoices[0];
     private string vatTaxOfficeSearch = "", incomeTaxOfficeSearch = "";
     private bool confirmInactiveTaxOffice;
+    private bool jpkMergeEntryParts = true;
+
+    // ADR-069 §7.6: łączenie zwykłych wierszy ewidencji jednego dokumentu w miesiącu w jeden wiersz pliku JPK.
+    public bool JpkMergeEntryParts
+    {
+        get => jpkMergeEntryParts;
+        set { jpkMergeEntryParts = value; Changed(); }
+    }
+
+    // ADR-069 §6.2: współczynniki z art. 90 — wpis ręczny, każdy rok zapisywany osobno (wersja wiersza, historia zmian).
+    public System.Collections.ObjectModel.ObservableCollection<VatDeductionProportionRow> VatDeductionProportions { get; } = [];
+
+    public void AddVatDeductionProportionYear()
+    {
+        if (!CanEditTaxSettings) return;
+        var next = VatDeductionProportions.Select(x => int.TryParse(x.Year, out var y) ? y : 0).DefaultIfEmpty(DateTime.Today.Year - 1).Max() + 1;
+        VatDeductionProportions.Insert(0, new VatDeductionProportionRow(null) { Year = next.ToString(CultureInfo.InvariantCulture) });
+    }
+
+    public Task SaveVatDeductionProportion(VatDeductionProportionRow row)
+    {
+        if (!CanEditTaxSettings) return Task.CompletedTask;
+        return Run(async () =>
+        {
+            if (!int.TryParse(row.Year.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var year) || year is < 2000 or > 9999)
+                throw new ArgumentException("Rok: wpisz rok, np. 2026.");
+            var request = new VatDeductionProportionRequest(DocumentText.Decimal(row.Preliminary, "Współczynnik wstępny"),
+                DocumentText.Decimal(row.Final, "Współczynnik ostateczny"), DocumentText.Text(row.Notes), row.RowVersion);
+            AcceptTaxSettings(await api!.SaveVatDeductionProportion(profile!.CompanyId, year, request));
+            message = $"Zapisano współczynnik z art. 90 na rok {year}.";
+        });
+    }
 
     public bool HasTaxSettings => IsDataPortSettings && taxSettings is not null;
     public bool CanEditTaxSettings => HasTaxSettings && !busy && taxSettings!.CanEdit;
@@ -103,6 +156,9 @@ public sealed partial class MainViewModel
         vatTaxOffice = Office(value.VatTaxOfficeCode, value.VatTaxOfficeName);
         incomeTaxOffice = Office(value.IncomeTaxOfficeCode, value.IncomeTaxOfficeName);
         jpkVatForm = JpkVatFormChoices.FirstOrDefault(x => x.Code == value.JpkVatForm) ?? JpkVatFormChoices[0];
+        jpkMergeEntryParts = value.JpkMergeEntryParts;
+        VatDeductionProportions.Clear();
+        foreach (var row in value.Proportions) VatDeductionProportions.Add(new VatDeductionProportionRow(row));
         vatTaxOfficeSearch = incomeTaxOfficeSearch = "";
     }
 
@@ -115,7 +171,7 @@ public sealed partial class MainViewModel
         return Run(async () =>
         {
             var request = new CompanyTaxSettingsRequest(Blank(vatTaxOffice?.Code), Blank(incomeTaxOffice?.Code), jpkVatForm.Code,
-                taxSettings!.RowVersion, acceptWarning);
+                taxSettings!.RowVersion, acceptWarning, jpkMergeEntryParts);
             try
             {
                 AcceptTaxSettings(await api!.SaveTaxSettings(profile!.CompanyId, request));
@@ -132,5 +188,9 @@ public sealed partial class MainViewModel
 
     public void CancelInactiveTaxOffice() { confirmInactiveTaxOffice = false; ChangedAll(); }
 
-    private void ResetTaxSettings() { taxSettings = null; confirmInactiveTaxOffice = false; vatTaxOfficeSearch = incomeTaxOfficeSearch = ""; }
+    private void ResetTaxSettings()
+    {
+        taxSettings = null; confirmInactiveTaxOffice = false; vatTaxOfficeSearch = incomeTaxOfficeSearch = "";
+        jpkMergeEntryParts = true; VatDeductionProportions.Clear();
+    }
 }

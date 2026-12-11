@@ -31,8 +31,11 @@ public sealed class TablePeriodBar : WrapPanel
         start.Children.Add(previous); start.Children.Add(from); start.Children.Add(next);
         end.Children.Add(previousTo); end.Children.Add(to); end.Children.Add(nextTo);
         Children.Add(start); Children.Add(range); Children.Add(end);
-        Children.Add(new TextBlock { Text = "według:", Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 });
+        var by = new TextBlock { Text = "według:", Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
+        Children.Add(by);
         Children.Add(kind);
+        by.Bind(IsVisibleProperty, new Binding(nameof(TablePeriodState.HasKindChoice)));
+        kind.Bind(IsVisibleProperty, new Binding(nameof(TablePeriodState.HasKindChoice)));
 
         from.Bind(TextBlock.TextProperty, new Binding(nameof(TablePeriodState.FromLabel)));
         to.Bind(TextBlock.TextProperty, new Binding(nameof(TablePeriodState.ToLabel)));

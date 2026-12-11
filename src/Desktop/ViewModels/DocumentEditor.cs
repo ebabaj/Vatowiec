@@ -689,11 +689,21 @@ public sealed class DocumentEditor : EditorRow
         Notify(nameof(VatRegister)); Notify(nameof(HasVatRegister));
     }
 
+    // ADR-069: zakładka „Rejestr VAT” z działaniami (gdy API je udostępnia).
+    private DocumentVatRegisterViewModel? vatPanel;
+    public DocumentVatRegisterViewModel? VatPanel { get => vatPanel; set { vatPanel = value; Notify(nameof(VatPanel)); Notify(nameof(HasVatPanel)); } }
+    public bool HasVatPanel => vatPanel is not null;
+
     internal static string Describe(VatRegisterEntryItem x) =>
         $"{VatRegisterText.Register(x.Register)} · okres {VatRegisterText.Period(x.Period)}" +
+        (x.EventKind is VatEntryEventKinds.Regular or VatEntryEventKinds.Imported ? "" : $" · {VatEntryEventKinds.Label(x.EventKind)}") +
         (x.LineNumber is { } lp ? $" · wiersz {lp}" + (x.ImportId is { } i ? $" importu nr {i}" : "") : x.ImportId is { } j ? $" · import nr {j}" : " · wpis ręczny") +
+        (x.VatRegisterName is { } name ? $" · rejestr {name}" : "") + (x.SaleDate is { } sale ? $" · data {DocumentText.Date(sale, "")}" : "") +
+        (x.ExportToJpk ? "" : " · poza JPK (" + VatEntryText.Exclusion(x.ExclusionReason) + ")") +
+        (x.ManualChangedAtUtc is null ? "" : " · zmieniony ręcznie") + (x.UnmatchedLines > 0 ? $" · ewidencja różni się od dokumentu ({x.UnmatchedLines} poz.)" : "") +
         Environment.NewLine + (x.Amounts.Length == 0 ? "bez kwot" : string.Join("   ", x.Amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"))) +
         (x.Markers.Length == 0 ? "" : Environment.NewLine + "Oznaczenia: " + string.Join(", ", x.Markers)) +
         (x.PaymentDueDate is { } due ? $"{Environment.NewLine}Termin płatności: {DocumentText.Date(due, "")}" : "") +
-        (x.PaidDate is { } paid ? $"{Environment.NewLine}Data zapłaty: {DocumentText.Date(paid, "")}" : "");
+        (x.PaidDate is { } paid ? $"{Environment.NewLine}Data zapłaty: {DocumentText.Date(paid, "")}" : "") +
+        (x.MarginPurchaseValue is { } bought ? $"{Environment.NewLine}Wartość nabycia (marża): {DocumentText.Amount(bought)}" + (x.MarginNote is { } how ? $" — {how}" : "") : "");
 }

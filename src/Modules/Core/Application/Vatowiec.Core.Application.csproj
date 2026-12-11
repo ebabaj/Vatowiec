@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Domain/Vatowiec.Core.Domain.csproj" />
+    <!-- ADR-069: kody pól JPK (JpkV7Fields) i kontrakty ewidencji VAT — jedno źródło dla silnika i API. -->
+    <ProjectReference Include="../../../SharedContracts/Vatowiec.SharedContracts.csproj" />
   </ItemGroup>
   <!-- ADR-065: oficjalny schemat FA(3) MF z importami — walidacja pliku budowanego z tabel dokumentów, bez pobierania z sieci. -->
   <ItemGroup>

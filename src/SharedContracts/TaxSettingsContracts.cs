@@ -26,7 +26,19 @@ public static class JpkVatForms
 // RowVersion — wersja parametrów firmy (core.CompanyProfile); CanEdit — prawo ManageCompanyTaxSettings
 // albo rola administratora instalacji (z dostępem do firmy).
 public sealed record CompanyTaxSettingsResponse(Guid CompanyId, string? VatTaxOfficeCode, string? VatTaxOfficeName,
-    string? IncomeTaxOfficeCode, string? IncomeTaxOfficeName, string? JpkVatForm, string RowVersion, bool CanEdit);
+    string? IncomeTaxOfficeCode, string? IncomeTaxOfficeName, string? JpkVatForm, string RowVersion, bool CanEdit)
+{
+    // ADR-069 §7.6: łączenie części dokumentu w pliku JPK; §6.2: współczynniki z art. 90 (rok malejąco).
+    public bool JpkMergeEntryParts { get; init; } = true;
+    public VatDeductionProportionResponse[] Proportions { get; init; } = [];
+}
 
+// JpkMergeEntryParts null — bez zmiany (zgodność ze starszym klientem).
 public sealed record CompanyTaxSettingsRequest(string? VatTaxOfficeCode, string? IncomeTaxOfficeCode, string? JpkVatForm,
-    string RowVersion, bool AcceptWarning = false);
+    string RowVersion, bool AcceptWarning = false, bool? JpkMergeEntryParts = null);
+
+// ADR-069 §6.2: współczynnik z art. 90 na rok — wstępny (w ciągu roku) i ostateczny (po roku), wpisywany ręcznie.
+public sealed record VatDeductionProportionResponse(int Year, decimal? PreliminaryPercent, decimal? FinalPercent, string? Notes, string RowVersion);
+
+// RowVersion null — nowy rok; inaczej wersja wiersza do kontroli konfliktu.
+public sealed record VatDeductionProportionRequest(decimal? PreliminaryPercent, decimal? FinalPercent, string? Notes, string? RowVersion = null);

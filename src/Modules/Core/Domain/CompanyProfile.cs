@@ -27,8 +27,12 @@ public sealed class CompanyProfile : ICompanyEntity
     public string? VatTaxOfficeCode { get; private set; }
     public string? IncomeTaxOfficeCode { get; private set; }
     public JpkVatForm? JpkVatForm { get; private set; }
+    // ADR-069 §7.6: łączenie zwykłych wierszy ewidencji jednego dokumentu w miesiącu w jeden wiersz pliku JPK.
+    public bool JpkMergeEntryParts { get; private set; } = true;
 
     public void Rename(string name) => Name = EntityText.Required(name, 256, nameof(name));
+
+    public void SetJpkMergeEntryParts(bool value) => JpkMergeEntryParts = value;
 
     public void SetTaxSettings(string? vatTaxOfficeCode, string? incomeTaxOfficeCode, JpkVatForm? jpkVatForm)
     {

@@ -1,0 +1,164 @@
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Application;
+
+// Zapisany wiersz ewidencji dokumentu w postaci potrzebnej do korekt §7.11. BuyerSide — wiersz sprzedaży z VAT należnym
+// nabywcy na dokumencie zakupu (WNT, import usług, odwrotne obciążenie).
+public sealed record VatAdjustmentEntry(int Id, string Register, string EventKind, int VatRegisterId, int Period, int? RelatedEntryId,
+    IReadOnlyList<VatRegisterAmountItem> Amounts, bool BuyerSide);
+
+// ADR-069 §7.11 — ulga na złe długi (art. 89a i 89b): propozycja jednego wiersza korekty tej samej faktury. Podstawą są
+// wiersze ewidencji dokumentu (to, co ujęto i odliczono), nie sama stopka; kwotę brutto program rozkłada na stawki
+// proporcjonalnie, z różnicą groszową w ostatniej stawce. Nic nie zapisuje.
+public static class VatBadDebtCalculator
+{
+    private const string Sale = VatRegisterKind.Sale, Purchase = VatRegisterKind.Purchase;
+    private const string BasisMarker = "KorektaPodstawyOpodt";
+    private static readonly (string Net, string Vat)[] SalePairs = [("K_15", "K_16"), ("K_17", "K_18"), ("K_19", "K_20")];
+    private static readonly string[] Deducted = ["K_41", "K_43"];
+
+    public static readonly IReadOnlySet<string> Kinds = new HashSet<string>(StringComparer.Ordinal)
+        { VatEntryEventKind.BadDebt, VatEntryEventKind.BadDebtPaid, VatEntryEventKind.DebtorCorr, VatEntryEventKind.DebtorPaid };
+
+    // 90. dzień od upływu terminu płatności (art. 89a ust. 1a, art. 89b ust. 1).
+    public static DateOnly Day90(DateOnly due) => due.AddDays(90);
+
+    public static VatEntryCalculation Propose(VatEntrySource doc, IReadOnlyList<VatAdjustmentEntry> entries, VatBadDebtRequest request,
+        IReadOnlyList<DateOnly> dueDates, DateOnly today)
+    {
+        var warnings = new List<string>();
+        var blocking = new List<string>();
+        void Note(string text) => warnings.Add(text);
+        void Block(string text) { warnings.Add(text); blocking.Add(text); }
+        VatEntryCalculation Result(VatEntryDraft? draft = null) => new(draft is null ? [] : [draft], [], [.. warnings], [.. blocking]);
+
+        if (!Kinds.Contains(request.Kind)) { Block("Nieznany rodzaj korekty."); return Result(); }
+        var sale = request.Kind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid;
+        var reduction = request.Kind is VatEntryEventKind.BadDebt or VatEntryEventKind.DebtorCorr;
+        var side = sale ? Sale : Purchase;
+        if (sale && doc.Direction == DocumentDirection.Purchase)
+        {
+            Block("Ulga na złe długi (art. 89a) dotyczy faktur sprzedaży.");
+            return Result();
+        }
+        if (!sale && entries.Any(x => x.BuyerSide))
+        {
+            Block("Korekta dłużnika (art. 89b) dotyczy tylko faktur krajowych z VAT od sprzedawcy — nie WNT, importu usług ani odwrotnego obciążenia.");
+            return Result();
+        }
+        var basis = entries.Where(x => x.Register == side && !x.BuyerSide &&
+            x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction or VatEntryEventKind.Imported).ToList();
+        if (basis.Count == 0)
+        {
+            Block($"Dokument nie ma wierszy w ewidencji {(sale ? "sprzedaży" : "zakupu")} — najpierw ujmij go w ewidencji.");
+            return Result();
+        }
+        decimal Sum(IEnumerable<VatAdjustmentEntry> rows, string field) => rows.SelectMany(x => x.Amounts).Where(x => x.Field == field).Sum(x => x.Amount);
+        var basisTax = sale ? SalePairs.Sum(p => Sum(basis, p.Vat)) : Deducted.Sum(f => Sum(basis, f));
+        if (basisTax == 0)
+        {
+            Block(sale ? "W ewidencji faktura nie ma VAT według stawek (K_16, K_18, K_20) — ulga jej nie dotyczy."
+                : "Z faktury nie odliczono VAT (K_41, K_43) — korekty nie ma z czego zrobić.");
+            return Result();
+        }
+        var summaries = doc.Summaries.Count > 0 ? doc.Summaries.Select(x => (x.Net ?? 0) + (x.Vat ?? 0))
+            : doc.Lines.Where(x => x.CategoryId is not null).Select(x => (x.IsBeforeCorrection ? -1 : 1) * ((x.Net ?? 0) + (x.Vat ?? 0)));
+        var gross = summaries.Sum();
+        if (gross <= 0) { Block("Dokument nie ma dodatniej kwoty brutto — kwoty korekty wpisz ręcznie."); return Result(); }
+
+        // Zapłata dotyczy wcześniejszego zmniejszenia; zwiększenia są ograniczone pozostałą kwotą (§7.11).
+        VatAdjustmentEntry? related = null;
+        var remaining = new Dictionary<string, decimal>();
+        if (!reduction)
+        {
+            var reductionKind = sale ? VatEntryEventKind.BadDebt : VatEntryEventKind.DebtorCorr;
+            var reductions = entries.Where(x => x.EventKind == reductionKind).ToList();
+            related = request.RelatedEntryId is { } id ? reductions.FirstOrDefault(x => x.Id == id) : reductions.Count == 1 ? reductions[0] : null;
+            if (related is null)
+            {
+                Block(reductions.Count == 0 ? $"Nie ma wiersza {(sale ? "ulgi na złe długi" : "korekty niezapłaconego zakupu")} — zapłata nie ma czego zwiększyć."
+                    : "Dokument ma kilka korekt — wskaż, której dotyczy zapłata.");
+                return Result();
+            }
+            var increases = entries.Where(x => x.RelatedEntryId == related.Id).ToList();
+            foreach (var amount in related.Amounts)
+            {
+                var up = sale ? amount.Field : "K_47";
+                remaining[up] = -amount.Amount - Sum(increases, up);
+            }
+        }
+
+        var remainingTax = sale ? SalePairs.Sum(p => remaining.GetValueOrDefault(p.Vat)) : remaining.GetValueOrDefault("K_47");
+        var value = request.Amount ?? (reduction ? gross : VatEntryCalculator.Round(gross * remainingTax / basisTax));
+        if (value <= 0) { Block("Kwota korekty musi być większa od zera."); return Result(); }
+        if (value > gross) Block($"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}.");
+        var factor = value / gross;
+        var sign = reduction ? -1 : 1;
+
+        var amounts = new List<VatRegisterAmountItem>();
+        if (sale)
+        {
+            var parts = SalePairs.Select(p => (NetField: p.Net, VatField: p.Vat, Net: Sum(basis, p.Net), Vat: Sum(basis, p.Vat)))
+                .Where(x => x.Net != 0 || x.Vat != 0).ToList();
+            var computed = parts.Select(x => (x.NetField, x.VatField, NetAmount: VatEntryCalculator.Round(x.Net * factor),
+                VatAmount: VatEntryCalculator.Round(x.Vat * factor))).ToList();
+            var target = VatEntryCalculator.Round(parts.Sum(x => x.Net + x.Vat) * factor);
+            var difference = target - computed.Sum(x => x.NetAmount + x.VatAmount);
+            if (difference != 0 && computed.Count > 0) computed[^1] = computed[^1] with { NetAmount = computed[^1].NetAmount + difference };
+            foreach (var x in computed)
+            {
+                amounts.Add(new(x.NetField, sign * x.NetAmount));
+                amounts.Add(new(x.VatField, sign * x.VatAmount));
+            }
+        }
+        else amounts.Add(new(reduction ? "K_46" : "K_47", sign * VatEntryCalculator.Round(basisTax * factor)));
+        amounts = [.. amounts.Where(x => x.Amount != 0)];
+        if (!reduction)
+        {
+            var excess = amounts.Sum(x => Math.Max(0, x.Amount - remaining.GetValueOrDefault(x.Field)));
+            if (excess > 0) Block($"Zwiększenie przekracza pozostałą kwotę zmniejszenia o {excess:0.00} — sprawdź kwotę zapłaty.");
+        }
+
+        int period;
+        DateOnly? due = null, paid = null;
+        if (reduction)
+        {
+            due = request.PaymentDueDate;
+            if (due is null && dueDates.Count > 1) Block("Faktura ma kilka terminów płatności (raty) — wskaż termin raty, której dotyczy korekta.");
+            due ??= dueDates.Count > 0 ? dueDates.Min() : null;
+            if (due is null)
+            {
+                Block("Podaj termin płatności — korekta przysługuje po 90 dniach od jego upływu (art. 89a ust. 1a, art. 89b ust. 1).");
+                period = request.Period ?? VatEntryCalculator.Period(today);
+            }
+            else
+            {
+                var day90 = Day90(due.Value);
+                var suggested = VatEntryCalculator.Period(day90);
+                if (today < day90) Block($"90. dzień od terminu płatności mija {day90:dd.MM.yyyy} — korekta jeszcze nie przysługuje.");
+                period = request.Period ?? suggested;
+                if (period != suggested)
+                    Note(sale ? $"Ulgę ujmuje się wyłącznie w miesiącu 90. dnia ({VatRegisterText.Period(suggested)}); późniejsza ulga to korekta pliku JPK za ten miesiąc (KIS 0112-KDIL1-1.4012.147.2025.2.AR)."
+                        : $"Korekta dłużnika należy do miesiąca 90. dnia ({VatRegisterText.Period(suggested)}, art. 89b ust. 1).");
+            }
+            if (sale && doc.IssueDate is { } issued && period / 100 > issued.Year + 3)
+                Block("Minęły 3 lata od końca roku wystawienia faktury — ulga nie przysługuje (art. 89a ust. 2 pkt 5).");
+            if (sale)
+                Note("Ulga przysługuje przy warunkach art. 89a ust. 2, 2a i 3 (m.in. należność niezapłacona i niezbyta do dnia złożenia JPK) — program ich nie sprawdza.");
+            else Note("Nie koryguj, jeśli faktura została zapłacona do końca miesiąca 90. dnia (art. 89b ust. 1a); przy zapłacie części — kwota niezapłacona.");
+        }
+        else
+        {
+            paid = request.PaidDate;
+            if (paid is null) Block("Podaj datę zapłaty — zwiększenie ujmuje się w miesiącu zapłaty (art. 89a ust. 4, art. 89b ust. 4).");
+            period = request.Period ?? (paid is { } p ? VatEntryCalculator.Period(p) : VatEntryCalculator.Period(today));
+        }
+
+        var draft = new VatEntryDraft(side, basis[0].VatRegisterId, period, doc.SaleDate ?? doc.IssueDate, doc.IssueDate, doc.ReceivedDate, false,
+            [.. amounts.OrderBy(x => JpkV7Fields.Order(x.Field))], sale ? [BasisMarker] : [], [], [],
+            EventKind: request.Kind, RelatedEntryId: related?.Id, PaymentDueDate: due, PaidDate: paid,
+            Notes: $"Kwota {(reduction ? "niezapłacona" : "zapłacona")}: {value:0.00} z {gross:0.00} brutto.");
+        return Result(draft);
+    }
+}

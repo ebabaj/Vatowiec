@@ -290,7 +290,10 @@ public static class DocumentDictionaries
         [
             Text("Symbol", "Symbol", 16, true), Text("Name", "Nazwa", 100), Choice("Direction", "Kierunek", true, "Sale", "Purchase", "Internal"),
             Text("InvoiceKind", "Rodzaj faktury FA(3)", 16), Ref("CorrectionKindId", "Rodzaj korekty", "DocumentKinds"),
-            Ref("NumberingSeriesId", "Seria numeracji", "NumberingSeries"), Active
+            Ref("NumberingSeriesId", "Seria numeracji", "NumberingSeries"),
+            Ref("DefaultSaleVatRegisterId", "Rejestr VAT sprzedaży", "VatRegisters"), Ref("DefaultPurchaseVatRegisterId", "Rejestr VAT zakupu", "VatRegisters"),
+            Choice("JpkProofCode", "Oznaczenie dowodu JPK", false, "RO", "WEW", "VAT_RR"),
+            Choice("JpkNoKsefMarker", "Bez numeru KSeF", false, "BFK", "DI"), Active
         ]),
         new("NumberingSeries", "Serie numeracji",
         [
@@ -308,11 +311,22 @@ public static class DocumentDictionaries
         new("ExchangeRateKinds", "Rodzaje kursów", [Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 100), Active]),
         new("VatRates", "Stawki VAT", [Text("Code", "Kod", 16, true), new("Rate", "Stawka %", "decimal", Precision: 5, Scale: 2), Text("Name", "Nazwa", 100), Active]),
         new("VatCategories", "Kategorie VAT", [Text("Code", "Kod", 16, true), Text("Name", "Nazwa", 100), Bool("RequiresVatEu", "Wymaga VAT UE"), Active]),
-        new("VatFaMappings", "Przypisanie VAT do pól FA(3)",
+        // ADR-069 §7.5: ten sam słownik mapuje pola FA(3) i pola K JPK_V7(3) (wersja wzoru „JPK_V7(3)”).
+        new("VatFaMappings", "Mapa pól FA i JPK",
         [
             Ref("VatCategoryId", "Kategoria VAT", "VatCategories", true), Ref("VatRateId", "Stawka", "VatRates"),
             Text("SchemaVersion", "Wersja wzoru", 16), Text("NetField", "Pole netto", 32), Text("VatField", "Pole VAT", 32),
-            Text("VatPlnField", "Pole VAT w zł", 32), Text("LineRateCode", "Kod P_12", 16), Text("AnnotationField", "Pole adnotacji", 32)
+            Text("VatPlnField", "Pole VAT w zł", 32), Text("LineRateCode", "Kod P_12", 16), Text("AnnotationField", "Pole adnotacji / oznaczenie JPK", 32),
+            Text("NetSubsetField", "Pole „w tym”", 32), Text("BuyerNetField", "Pole netto nabywcy", 32), Text("BuyerVatField", "Pole VAT nabywcy", 32),
+            Bool("OutsideJpk", "Sprzedaż poza JPK_V7")
+        ]),
+        // ADR-069 §4: rejestry VAT (bez usuwania; rodzaju nie zmienia się, gdy rejestr ma wiersze ewidencji).
+        new("VatRegisters", "Rejestry VAT",
+        [
+            Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Choice("Kind", "Rodzaj", true, "Sale", "Purchase"),
+            new("DeductionPercent", "Odliczenie %", "decimal", Precision: 5, Scale: 2), Bool("FixedAssets", "Środki trwałe"),
+            Bool("ApplyProportion", "Proporcja z art. 90"), Bool("ReduceNetAmount", "Netto pomniejszone"),
+            Bool("MarginPurchases", "Zakupy do marży"), Active
         ]),
         new("GtuCodes", "Oznaczenia GTU", [Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Active]),
         new("ProcedureCodes", "Oznaczenia procedur", [Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Active]),
@@ -348,7 +362,12 @@ public static class DocumentDictionaries
         ["Month"] = "Co miesiąc",
         ["IssueDate"] = "Data wystawienia",
         ["ReceivedDate"] = "Data otrzymania",
-        ["SaleDate"] = "Data dostawy / usługi"
+        ["SaleDate"] = "Data dostawy / usługi",
+        ["RO"] = "RO — raport z kas",
+        ["WEW"] = "WEW — dowód wewnętrzny",
+        ["VAT_RR"] = "VAT_RR — faktura VAT RR",
+        ["BFK"] = "BFK — faktura poza KSeF",
+        ["DI"] = "DI — inny dowód"
     };
     public static string? ChoiceLabel(string? code) => code is null ? null : ChoiceLabels.GetValueOrDefault(code, code);
 
@@ -388,6 +407,87 @@ public static class DocumentDictionaries
                 _ => "Nieprawidłowa liczba (separator dziesiętny: kropka)."
             }];
         }
+        CrossCheck(definition.Name, values, errors);
         return errors;
     }
+
+    // ADR-069: zależności między kolumnami jednego wpisu (bez odczytu bazy — te sprawdza API).
+    private static void CrossCheck(string name, IReadOnlyDictionary<string, string?> values, Dictionary<string, string[]> errors)
+    {
+        string? V(string column) => values.TryGetValue(column, out var raw) && !string.IsNullOrWhiteSpace(raw) ? raw.Trim() : null;
+        void Field(string column, IReadOnlySet<string> allowed, string what)
+        {
+            if (errors.ContainsKey(column) || V(column) is not { } value || allowed.Contains(value)) return;
+            errors[column] = [$"{what}: dozwolone {string.Join(", ", allowed)}."];
+        }
+        if (name == "VatFaMappings" && V("SchemaVersion") == JpkV7Fields.SchemaVersion)
+        {
+            // §7.5: słownik pilnuje poprawności mapy JPK — tylko kody pól kwotowych danej strony z XSD JPK_V7M(3).
+            Field("NetField", JpkV7Fields.SellerNet, "Pole netto sprzedawcy");
+            Field("VatField", JpkV7Fields.SellerVat, "Pole VAT sprzedawcy");
+            Field("NetSubsetField", JpkV7Fields.NetSubset, "Pole „w tym”");
+            Field("BuyerNetField", JpkV7Fields.BuyerNet, "Pole netto nabywcy");
+            Field("BuyerVatField", JpkV7Fields.BuyerVat, "Pole VAT nabywcy");
+            Field("AnnotationField", JpkV7Fields.MapAnnotations, "Oznaczenie JPK");
+            foreach (var column in new[] { "VatPlnField", "LineRateCode" })
+                if (V(column) is not null && !errors.ContainsKey(column)) errors[column] = ["Pole dotyczy tylko mapy FA(3)."];
+            if (V("NetSubsetField") is not null && V("NetField") is null && !errors.ContainsKey("NetSubsetField"))
+                errors["NetSubsetField"] = ["Pole „w tym” wymaga pola netto sprzedawcy."];
+        }
+        else if (name == "VatFaMappings")
+            foreach (var column in new[] { "NetSubsetField", "BuyerNetField", "BuyerVatField" })
+                if (V(column) is not null && !errors.ContainsKey(column)) errors[column] = [$"Pole dotyczy tylko mapy wzoru {JpkV7Fields.SchemaVersion}."];
+        if (name == "VatRegisters" && V("Kind") == "Sale")
+            // §4: procent, środki trwałe, proporcja i zakupy do marży dotyczą tylko rejestru zakupu.
+            foreach (var column in new[] { "DeductionPercent", "FixedAssets", "ApplyProportion", "MarginPurchases" })
+                if (V(column) is { } value && value != "false" && !errors.ContainsKey(column)) errors[column] = ["Dotyczy tylko rejestru zakupu."];
+        if (name == "DocumentKinds" && V("JpkProofCode") is { } proof && !errors.ContainsKey("JpkProofCode"))
+        {
+            var direction = V("Direction");
+            if ((proof == "RO" && direction == "Purchase") || (proof == "VAT_RR" && direction == "Sale"))
+                errors["JpkProofCode"] = [proof == "RO" ? "RO dotyczy tylko sprzedaży." : "VAT_RR dotyczy tylko zakupu."];
+        }
+    }
+}
+
+// ADR-069 §7.5, §7.10: kody pól i oznaczeń JPK_V7M(3)/JPK_V7K(3) (XSD crd.gov.pl/wzor/2025/12/19/14090 i …/14089,
+// broszura MF 01.2026). Pola zakupu K_40–K_47 wynikają z rejestru, nie z mapy kategorii.
+public static class JpkV7Fields
+{
+    public const string SchemaVersion = "JPK_V7(3)";
+    // Pierwszy okres wzoru (3); wcześniejszych okresów „Do ewidencji” nie wylicza (§7.5).
+    public const int FirstPeriod = 202602;
+    public const string SaleMargin = "SprzedazVAT_Marza", PurchaseMargin = "ZakupVAT_Marza";
+
+    public static readonly IReadOnlySet<string> SellerNet = new HashSet<string>(StringComparer.Ordinal)
+        { "K_10", "K_11", "K_13", "K_14", "K_15", "K_17", "K_19", "K_21", "K_22", SaleMargin };
+    public static readonly IReadOnlySet<string> SellerVat = new HashSet<string>(StringComparer.Ordinal) { "K_16", "K_18", "K_20" };
+    public static readonly IReadOnlySet<string> NetSubset = new HashSet<string>(StringComparer.Ordinal) { "K_12" };
+    public static readonly IReadOnlySet<string> BuyerNet = new HashSet<string>(StringComparer.Ordinal) { "K_23", "K_25", "K_27", "K_29", "K_31" };
+    public static readonly IReadOnlySet<string> BuyerVat = new HashSet<string>(StringComparer.Ordinal) { "K_24", "K_26", "K_28", "K_30", "K_32" };
+    public static readonly IReadOnlySet<string> MapAnnotations = new HashSet<string>(StringComparer.Ordinal)
+        { "MR_T", "MR_UZ", "IMP", "WSTO_EE", "IED", "TT_D", "TT_WNT", "I_42", "I_63", "B_SPV", "B_SPV_DOSTAWA", "B_MPV_PROWIZJA" };
+
+    // Wszystkie pola kwotowe wiersza ewidencji (do ręcznej poprawki kwot).
+    public static readonly IReadOnlyList<string> SaleAmounts =
+        ["K_10", "K_11", "K_12", "K_13", "K_14", "K_15", "K_16", "K_17", "K_18", "K_19", "K_20", "K_21", "K_22", "K_23", "K_24",
+         "K_25", "K_26", "K_27", "K_28", "K_29", "K_30", "K_31", "K_32", "K_33", "K_34", "K_35", "K_36", "K_360", SaleMargin];
+    public static readonly IReadOnlyList<string> PurchaseAmounts = ["K_40", "K_41", "K_42", "K_43", "K_44", "K_45", "K_46", "K_47", PurchaseMargin];
+
+    // Podatek z wiersza do sum kontrolnych (opisy PodatekNalezny / PodatekNaliczony w XSD).
+    public static readonly IReadOnlyList<string> SaleTaxPlus = ["K_16", "K_18", "K_20", "K_24", "K_26", "K_28", "K_30", "K_32", "K_33", "K_34"];
+    public static readonly IReadOnlyList<string> SaleTaxMinus = ["K_35", "K_36", "K_360"];
+    public static readonly IReadOnlyList<string> PurchaseTax = ["K_41", "K_43", "K_44", "K_45", "K_46", "K_47"];
+
+    // Oznaczenia wiersza sprzedaży i zakupu (§7.10) — do ręcznego dodawania i kontroli.
+    public static readonly IReadOnlyList<string> SaleMarkers =
+        ["GTU_01", "GTU_02", "GTU_03", "GTU_04", "GTU_05", "GTU_06", "GTU_07", "GTU_08", "GTU_09", "GTU_10", "GTU_11", "GTU_12", "GTU_13",
+         "WSTO_EE", "IED", "TT_D", "TT_WNT", "I_42", "I_63", "B_SPV", "B_SPV_DOSTAWA", "B_MPV_PROWIZJA", "TP", "MR_T", "MR_UZ",
+         "KorektaPodstawyOpodt", "RO", "WEW", "FP"];
+    public static readonly IReadOnlyList<string> PurchaseMarkers = ["IMP", "MK", "VAT_RR", "WEW"];
+    public static readonly IReadOnlySet<string> KsefMarkers = new HashSet<string>(StringComparer.Ordinal) { "OFF", "BFK", "DI" };
+
+    public static int Order(string field) =>
+        field.StartsWith("K_", StringComparison.Ordinal) && int.TryParse(field[2..], out var n) ? n == 360 ? 365 : n * 10
+            : field == SaleMargin ? 395 : field == PurchaseMargin ? 480 : int.MaxValue;
 }

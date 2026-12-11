@@ -191,4 +191,19 @@ public static class JpkVatMapping
         net != 0 && Math.Abs(vat / net * 100m - other) < Math.Abs(vat / net * 100m - main) ? other.ToString(CultureInfo.InvariantCulture) : main.ToString(CultureInfo.InvariantCulture);
 
     public static string Normalize(string? number) => (number ?? "").Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+
+    // ADR-069 §9 „klasyfikacja” (N-07): rodzaj zdarzenia wiersza z importu wyłącznie z danych pliku — oznaczenie
+    // KorektaPodstawyOpodt, TerminPlatnosci, DataZaplaty i pola K_44–K_47 — bez zgadywania po znaku kwoty.
+    // Ta sama reguła co SQL migracji VatRegisterAdr069 dla wierszy zaimportowanych wcześniej.
+    public static string EventKind(JpkVatRow row)
+    {
+        var marked = row.Markers.Contains("KorektaPodstawyOpodt");
+        var fields = row.Amounts.Where(x => x.Value != 0).Select(x => x.Key).ToList();
+        if (row.Register == "Sale" && marked && row.PaymentDueDate is not null && row.PaidDate is null) return "BadDebt";
+        if (row.Register == "Sale" && marked && row.PaidDate is not null && row.PaymentDueDate is null) return "BadDebtPaid";
+        if (row.Register == "Purchase" && fields.Count > 0 && fields.All(x => x == "K_46")) return "DebtorCorr";
+        if (row.Register == "Purchase" && fields.Count > 0 && fields.All(x => x == "K_47")) return "DebtorPaid";
+        if (!marked && !fields.Any(x => x is "K_44" or "K_45" or "K_46" or "K_47")) return "Regular";
+        return "Imported";
+    }
 }

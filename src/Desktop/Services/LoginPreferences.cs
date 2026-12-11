@@ -29,7 +29,7 @@ public sealed class LoginTarget
 
 public sealed record LoginProfilePreferences(string ApiAddress, string UserName, bool RememberCredentials = false,
     bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null,
-    string? DocumentDateKind = null, string? KsefDateKind = null)
+    string? DocumentDateKind = null, string? KsefDateKind = null, string? VatRegisterChoice = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
 }
@@ -102,7 +102,9 @@ public sealed class FileLoginPreferencesStore(string? filePath = null) : ILoginP
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length ||
             (value.Profiles ?? []).Any(x => x.AutomaticLogin && !x.RememberCredentials) ||
             (value.Profiles ?? []).Any(x => x.TableZoom is { } zoom && !TableZoomLevels.Valid(zoom)) ||
-            (value.Profiles ?? []).Any(x => !ValidDateKind(x.DocumentDateKind) || !ValidDateKind(x.KsefDateKind))) throw new JsonException();
+            (value.Profiles ?? []).Any(x => !ValidDateKind(x.DocumentDateKind) || !ValidDateKind(x.KsefDateKind)) ||
+            // ADR-069 §8: wybór na ekranie Rejestry VAT („Sale”, „Purchase” albo „Code:<kod rejestru>”).
+            (value.Profiles ?? []).Any(x => x.VatRegisterChoice?.Length > 128)) throw new JsonException();
     }
     public LoginPreferences Load()
     {

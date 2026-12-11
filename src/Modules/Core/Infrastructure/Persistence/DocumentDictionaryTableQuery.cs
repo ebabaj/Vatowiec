@@ -22,6 +22,7 @@ public static class DocumentDictionaryTableQuery
         ["VatRates"] = typeof(VatRate),
         ["VatCategories"] = typeof(VatCategory),
         ["VatFaMappings"] = typeof(VatFaMapping),
+        ["VatRegisters"] = typeof(VatRegister),
         ["GtuCodes"] = typeof(GtuCode),
         ["ProcedureCodes"] = typeof(ProcedureCode),
         ["AccountingCategories"] = typeof(AccountingCategory),

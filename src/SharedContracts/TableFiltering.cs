@@ -36,7 +36,8 @@ public static class TableFilters
         if (filters.Select(f => f?.Column).Distinct(StringComparer.Ordinal).Count() != filters.Length) return false;
         foreach (var filter in filters)
         {
-            if (filter == null || !byId.TryGetValue(filter.Column, out var column)) return false;
+            // Searchable = false: kolumna bez autofiltru (np. wartość liczona poza SQL, jak Lp. JPK).
+            if (filter == null || !byId.TryGetValue(filter.Column, out var column) || !column.Searchable) return false;
             if (filter.Values == null && !filter.Empty && filter.From == null && filter.To == null) return false;
             if (filter.Values != null && (!HasValueList(column) || filter.Values.Length > MaxValues ||
                 filter.Values.Any(v => v == null || v.Length > 200 || !ValidValue(column, v)))) return false;

@@ -433,7 +433,7 @@ pokazał** (data lokalnie w `ksef-notices.json`; bez kalendarza dni roboczych i 
 przez MF są usuwane). `GET /api/v1/ksef-lighthouse` dla każdego zalogowanego jest **bierny**: nie przedłuża sesji
 (`ApiSecurity.IsPassive`) — każde nowe żądanie wysyłane przez program w tle też musi być dopisane do `IsPassive`,
 inaczej bezczynny program nigdy się nie wyloguje (ADR-054). Testy wyłącznie na atrapie Latarni.
-**Ewidencja VAT z dokumentów (omówienie z właścicielem 2026-12-08, [ADR-069](docs/adr/ADR-069-ewidencja-vat-z-dokumentow.md) — PROPOZYCJA; krok 2 z ADR-067 §5):**
+**Ewidencja VAT z dokumentów (omówienie z właścicielem 2026-12-08, [ADR-069](docs/adr/ADR-069-ewidencja-vat-z-dokumentow.md) — PRZYJĘTY, wdrażany krokami od 2026-12-11, §14 ADR; krok 2 z ADR-067 §5):**
 wzorem ewidencji jest część ewidencyjna JPK_V7M/V7K (`SprzedazWiersz`/`ZakupWiersz`). Wiersz ewidencji to wiersz
 istniejących `doc.VatRegister*` (te same tabele co import ADR-051): **zwykle jeden wiersz na dokument, rejestr
 i okres**, z własnymi kwotami pól K zebranymi z całej stopki VAT (bez FK do wiersza stopki); kilka wierszy jednego
@@ -543,8 +543,38 @@ Współczynnik z art. 90 (polecenie właściciela 2026-12-08, ADR-069 §6): osob
 (rok, współczynnik wstępny i ostateczny), wpisywana **ręcznie** w Ustawieniach firmy → Podatki; rejestr zakupu ze
 znacznikiem `ApplyProportion` liczy odliczenie według współczynnika **roku powstania prawa do odliczenia** (art. 86
 ust. 14), nie roku miesiąca ewidencji. Wyliczanie z danych historycznych — później (zasady sprawdzone, ADR-069 §11).
+**Wdrożenie ADR-069 (polecenie właściciela „wdrażamy ADR-069”, 2026-12-11; ADR §14):** kroki (1) baza i słowniki,
+(2) silnik „Do ewidencji” i API wierszy, (3) ekran „Rejestry VAT”, (4) korekty, złe długi, marża, (5) konflikty
+ponownego importu. Krok 1 wdrożony: migracja firmy `VatRegisterAdr069`; dane startowe migracja dopina tylko do pozycji
+słowników z niezmienionym `Id` i kodem (bez nadpisywania zmian użytkownika). Wiersz mapy `JPK_V7(3)` bez stawki =
+każda stawka kategorii bez własnego wiersza. Kody pól JPK — `JpkV7Fields` (SharedContracts), nie rozpraszaj ich po
+kodzie. Dokumentu z wierszami ewidencji nie usuwa się (409 `document_in_vat_register`) — nie przywracaj kaskady.
+Krok 2 wdrożony (2026-12-11): wyliczenia „Do ewidencji” wyłącznie w `VatEntryCalculator`/`VatEntryRules`
+(Core.Application, bez EF), zapis w `VatEntryService` pod blokadą `sp_getapplock` „VatRegister” (cała ewidencja
+firmy — import JPK w kroku 5 ma używać tego samego zasobu), idempotencja `OperationKind` `VatEntry`, audyt
+`RecordType` `VatRegisterEntry`/`VatRegisterCoverage`. Propozycja niczego nie zapisuje; nie dodawaj automatycznego
+wpisu przy zapisie dokumentu (§7.1). Krok 3 wdrożony (2026-12-11, ADR §14.3): zakładka „Rejestr VAT” dokumentu
+i ekran DOKUMENTY → „Rejestry VAT” (tabele `VatSaleEntries`/`VatPurchaseEntries`, lista „Dokumenty do ujęcia”,
+wpis zbiorczy, edycja miesiąca, uwag i kwot w komórkach). Lp. JPK liczy wyłącznie `VatJpkOrder` (Core.Application)
+— nie licz jej osobno w innych miejscach (generator JPK też ma go użyć). Wpis zbiorczy pomija tylko dokumenty
+z `VatEntryProposal.Blocking`; uwagę informacyjną kalkulator oznacza przedrostkiem `Info` — nowa uwaga bez niego
+wstrzymuje wpis zbiorczy. Właściciel (2026-12-11): wpis zbiorczy ma działać dla setek dokumentów naraz — nie dodawaj
+blokad za uwagi, które są tylko przypomnieniem; sprawdzaj na danych firm developerskich. Łączenie kodu rejestru (BIN2)
+z nazwą (kolacja bazy) w SQL wymaga `COLLATE DATABASE_DEFAULT`.
+Krok 4 wdrożony (2026-12-11, ADR §14.4): korekty (jeden wiersz `Correction`, miesiąc tylko podpowiadany — sprzedaż
+zmniejszenie: KSeF albo decyzja użytkownika; zwiększenie: skutek z `TypKorekty`), marża z „Wartości nabycia” (pusta =
+uwaga wstrzymująca, WEW ręcznie) i ulga na złe długi w `VatBadDebtCalculator` (Core.Application): wiersz korekty tej
+samej faktury z wierszy ewidencji, miesiąc 90. dnia (termin + 90 dni), zapłata wskazuje zmniejszenie (`RelatedEntryId`,
+sprawdza serwer). Propozycja ulgi: `POST …/vat-register/bad-debt/proposal`, zapis wspólnym zapisem wierszy. Lista
+podpowiedzi faktur z 90. dniem w miesiącu — jeszcze nie ma (ulga z zakładki dokumentu).
+**Zamknięte okresy (decyzja właściciela 2026-12-11: „to ja decyduję!”):** program nie uznaje sam okresu VAT za
+rozliczony (np. z terminu złożenia JPK) — tę uwagę usunięto. Docelowo tabela zamkniętych okresów (miesiące/lata)
+prowadzona przez użytkownika — osobny temat/ADR, nie w ADR-069; nie wracaj do zgadywania z kalendarza.
 Źródła ewidencji sprawdzone 2026-12-08 (ADR-069 §11: ustawa o VAT t.j. Dz.U. 2026 poz. 1263, rozporządzenie
 Dz.U. 2019 poz. 1988 bez t.j., XSD JPK_V7M(3)/V7K(3), broszura MF 01.2026); nie powtarzaj tego bez potrzeby.
+
+**Commity ADR-069 (polecenie właściciela 2026-12-11: „Rób commity i wdrażaj dalej”):** przy wdrażaniu ADR-069 agent sam
+wykonuje commity (po buildzie, testach i `dotnet format`), z tytułem `ADR-069: …`; **bez push**.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

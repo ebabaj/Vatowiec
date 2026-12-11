@@ -328,15 +328,110 @@
 
             <TabItem Header="Rejestr VAT" AutomationProperties.AutomationId="DocumentVatRegisterTab">
               <StackPanel Spacing="6">
-                <TextBlock Text="Wiersze rejestru VAT tego dokumentu (z importu JPK). Tylko do odczytu." Opacity="0.75" TextWrapping="Wrap"/>
-                <TextBlock Text="Dokument nie ma wierszy rejestru VAT." IsVisible="{Binding !HasVatRegister}" Opacity="0.75"/>
-                <ItemsControl ItemsSource="{Binding VatRegister}" AutomationProperties.AutomationId="DocumentVatRegister">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                      <Border Classes="row"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!-- ADR-051: odczyt bez działań, gdy API nie udostępnia ewidencji (starszy serwer). -->
+                <StackPanel Spacing="6" IsVisible="{Binding !HasVatPanel}">
+                  <TextBlock Text="Dokument nie ma wierszy rejestru VAT." IsVisible="{Binding !HasVatRegister}" Opacity="0.75"/>
+                  <ItemsControl ItemsSource="{Binding VatRegister}" AutomationProperties.AutomationId="DocumentVatRegister">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Border Classes="row"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <!-- ADR-069 §7.1: wiersze ewidencji z działaniami, kompletność i okno „Do ewidencji”. -->
+                <StackPanel Spacing="8" DataContext="{Binding VatPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentEditor)DataContext).HasVatPanel}"
+                            x:DataType="vm:DocumentVatRegisterViewModel" AutomationProperties.AutomationId="DocumentVatPanel">
+                  <SelectableTextBlock Text="{Binding CoverageText}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding Coverage}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:VatCoverageRow">
+                        <WrapPanel IsVisible="{Binding $parent[ItemsControl].((vm:DocumentVatRegisterViewModel)DataContext).CanEdit}">
+                          <TextBox Text="{Binding Note, Mode=TwoWay}" Width="320" MaxLength="500" PlaceholderText="Uwaga do decyzji (opcjonalnie)" IsVisible="{Binding CanReview}" Margin="0,0,8,0"/>
+                          <Button Content="{Binding Text, StringFormat='Rozpatrzono w całości — {0}'}" Click="VatReviewClick" IsVisible="{Binding CanReview}"/>
+                          <Button Content="Wycofaj decyzję „rozpatrzono w całości”" Click="VatUnreviewClick" IsVisible="{Binding IsReviewed}"/>
+                        </WrapPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="Dokument nie ma wierszy ewidencji VAT. Nic nie wchodzi do ewidencji samo — użyj „Do ewidencji”." IsVisible="{Binding !HasEntries}" Opacity="0.75" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding Entries}" AutomationProperties.AutomationId="DocumentVatEntries">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:VatEntryRow">
+                        <Border Classes="row"><StackPanel Spacing="4">
+                          <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                          <WrapPanel IsVisible="{Binding $parent[ItemsControl].((vm:DocumentVatRegisterViewModel)DataContext).CanEdit}">
+                            <TextBox Text="{Binding PeriodText, Mode=TwoWay}" Width="100" MaxLength="7" Margin="0,0,6,0"/>
+                            <Button Content="Zmień miesiąc" Click="VatChangePeriodClick" Margin="0,0,12,0"/>
+                            <Button Content="Wycofaj z ewidencji" Click="VatWithdrawClick"/>
+                          </WrapPanel>
+                        </StackPanel></Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <WrapPanel IsVisible="{Binding CanEdit}">
+                    <StackPanel Classes="field"><TextBlock Text="Rejestr sprzedaży"/><ComboBox ItemsSource="{Binding SaleRegisters}" SelectedItem="{Binding SaleRegister, Mode=TwoWay}"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Rejestr zakupu"/><ComboBox ItemsSource="{Binding PurchaseRegisters}" SelectedItem="{Binding PurchaseRegister, Mode=TwoWay}"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Miesiąc sprzedaży (RRRR-MM)"/><TextBox Text="{Binding SalePeriod, Mode=TwoWay}" MaxLength="7" PlaceholderText="podpowiedź programu"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Miesiąc zakupu (RRRR-MM)"/><TextBox Text="{Binding PurchasePeriod, Mode=TwoWay}" MaxLength="7" PlaceholderText="podpowiedź programu"/></StackPanel>
+                    <Button Content="Do ewidencji" Click="VatProposeClick" VerticalAlignment="Bottom" Margin="0,0,8,8" AutomationProperties.AutomationId="DocumentVatPropose"/>
+                  </WrapPanel>
+                  <!-- ADR-069 §7.11: ulga na złe długi i korekta niezapłaconego zakupu — wiersz korekty tej samej faktury. -->
+                  <WrapPanel IsVisible="{Binding HasBadDebt}" AutomationProperties.AutomationId="DocumentVatBadDebt">
+                    <StackPanel Classes="field"><TextBlock Text="Złe długi (art. 89a, 89b)"/>
+                      <ComboBox ItemsSource="{Binding BadDebtKinds}" SelectedItem="{Binding BadDebtKind, Mode=TwoWay}"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding BadDebtIsPayment}"><TextBlock Text="Której korekty dotyczy"/>
+                      <ComboBox ItemsSource="{Binding BadDebtReductions}" SelectedItem="{Binding BadDebtRelated, Mode=TwoWay}"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding !BadDebtIsPayment}"><TextBlock Text="Termin płatności (dd.mm.rrrr)"/>
+                      <TextBox Text="{Binding BadDebtDue, Mode=TwoWay}" MaxLength="10" PlaceholderText="z dokumentu"/></StackPanel>
+                    <StackPanel Classes="field" IsVisible="{Binding BadDebtIsPayment}"><TextBlock Text="Data zapłaty (dd.mm.rrrr)"/>
+                      <TextBox Text="{Binding BadDebtPaid, Mode=TwoWay}" MaxLength="10"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Kwota brutto (zł)"/>
+                      <TextBox Text="{Binding BadDebtAmount, Mode=TwoWay}" PlaceholderText="cała (pozostała) kwota"/></StackPanel>
+                    <StackPanel Classes="field"><TextBlock Text="Miesiąc (RRRR-MM)"/>
+                      <TextBox Text="{Binding BadDebtPeriod, Mode=TwoWay}" MaxLength="7" PlaceholderText="podpowiedź programu"/></StackPanel>
+                    <Button Content="Przygotuj korektę" Click="VatBadDebtClick" VerticalAlignment="Bottom" Margin="0,0,8,8"
+                            ToolTip.Tip="Propozycja wiersza korekty tej faktury — nic nie zapisuje. Zapis: „Zapisz w ewidencji”."
+                            AutomationProperties.AutomationId="DocumentVatBadDebtPropose"/>
+                  </WrapPanel>
+                  <StackPanel Spacing="6" IsVisible="{Binding HasProposal}">
+                    <TextBlock Text="Propozycja wierszy ewidencji (nic nie jest jeszcze zapisane)" FontWeight="SemiBold"/>
+                    <SelectableTextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#B35C00" TextWrapping="Wrap"/>
+                    <WrapPanel IsVisible="{Binding HasMargin}">
+                      <StackPanel Classes="field"><TextBlock Text="Wartość nabycia (brutto, zł)"/>
+                        <TextBox Text="{Binding MarginValue, Mode=TwoWay}" Width="140" PlaceholderText="puste — suma marż (WEW)"
+                                 AutomationProperties.AutomationId="DocumentVatMarginValue"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Stawka VAT od marży"/>
+                        <ComboBox ItemsSource="{Binding MarginRates}" SelectedItem="{Binding MarginRate, Mode=TwoWay}"/></StackPanel>
+                      <StackPanel Classes="field"><TextBlock Text="Opis kalkulacji marży"/>
+                        <TextBox Text="{Binding MarginNote, Mode=TwoWay}" Width="280" MaxLength="500" PlaceholderText="np. rower — umowa kupna 12/2026"/></StackPanel>
+                      <TextBlock Text="Po wpisaniu wartości nabycia użyj „Przelicz”." Opacity="0.75" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
+                    </WrapPanel>
+                    <ItemsControl ItemsSource="{Binding ProposalEntries}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:VatProposalEntryRow">
+                          <Border Classes="row"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"/></Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Pozycje — „Data do ewidencji” (dokument się nie zmienia; po zmianie dat użyj „Przelicz”)" Opacity="0.75" IsVisible="{Binding ProposalLines.Count}"/>
+                    <ItemsControl ItemsSource="{Binding ProposalLines}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:VatProposalLineRow">
+                          <DockPanel Margin="0,0,0,4">
+                            <TextBox DockPanel.Dock="Left" Text="{Binding DateText, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                          </DockPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel>
+                      <Button Content="Przelicz" Click="VatRecalculateClick" Margin="0,0,8,0"/>
+                      <Button Content="Zapisz w ewidencji" Click="VatSaveProposalClick" IsEnabled="{Binding CanSaveProposal}" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentVatSave"/>
+                      <Button Content="Anuluj propozycję" Click="VatCancelProposalClick"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
             </TabItem>
           </TabControl>

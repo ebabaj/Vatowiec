@@ -29,6 +29,9 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(x => x.VatTaxOfficeCode).HasColumnType("char(4)").UseCollation("Latin1_General_100_BIN2");
         builder.Property(x => x.IncomeTaxOfficeCode).HasColumnType("char(4)").UseCollation("Latin1_General_100_BIN2");
         builder.Property(x => x.JpkVatForm).HasConversion<byte?>();
+        // ADR-069 §7.6: domyślnie włączone; wartość domyślna kolumny (1) tylko w migracji dla istniejących profili,
+        // bez HasDefaultValue — inaczej EF pomijałby jawne „false” przy wstawianiu profilu.
+        builder.Property(x => x.JpkMergeEntryParts);
     }
 }
 

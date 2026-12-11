@@ -93,6 +93,22 @@ public static class TableCatalog
         new("ContractorsCreated", "Nowi kontrahenci", "Integer", 10, true, Width: 120), new("Gus", "GUS", "Text", 11, true, Width: 130),
         new("ReplacedByImportId", "Zastąpiony importem", "Integer", 12, Width: 130)]);
 
+    // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
+    // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
+    public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
+    public static readonly TableDefinition VatPurchaseEntries = VatEntryTable.Definition(VatEntryTable.PurchaseTableId, false);
+    // Lista pomocnicza: dokumenty poza ewidencją i ujęte częściowo (wczytywana w całości, sortowanie i filtr w pamięci).
+    public static readonly TableDefinition VatPendingDocuments = new("VatPendingDocuments", "ViewDocuments", [
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer dokumentu", "Text", 1, true, Width: 180),
+        new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),
+        new("PeriodDate", "Data sprzedaży / wpływu", "Date", 3, true, Format: "dd.MM.yyyy", Width: 140),
+        new("CounterpartyName", "Kontrahent", "Text", 4, true, Width: 240),
+        new("TotalAmount", "Kwota ogółem", "Decimal", 5, true, Format: "N2", Width: 120),
+        new("CurrencyCode", "Waluta", "Text", 6, true, Width: 70),
+        new("State", "Stan", "Text", 7, true, Width: 170),
+        new("MissingNet", "Nieujęte netto", "Decimal", 8, true, Format: "N2", Width: 120),
+        new("MissingVat", "Nieujęty VAT", "Decimal", 9, true, Format: "N2", Width: 120)]);
+
     // ADR-060: pozycje karty kontrahenta (adresy, kontakty, rachunki) — lista wczytywana w całości,
     // sortowanie i autofiltr w pamięci, edycja w komórce. Identyfikatory kolumn = pola DetailValues.
     public static readonly TableDefinition ContractorAddresses = new("ContractorAddresses", "ViewContractors", [
@@ -154,6 +170,9 @@ public static class TableCatalog
         "KsefInvoices" => KsefInvoices,
         "Users" => Users,
         "VatImports" => VatImports,
+        VatEntryTable.SaleTableId => VatSaleEntries,
+        VatEntryTable.PurchaseTableId => VatPurchaseEntries,
+        "VatPendingDocuments" => VatPendingDocuments,
         "ContractorAddresses" => ContractorAddresses,
         "ContractorContacts" => ContractorContacts,
         "ContractorBankAccounts" => ContractorBankAccounts,

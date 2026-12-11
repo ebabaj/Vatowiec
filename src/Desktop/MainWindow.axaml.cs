@@ -37,12 +37,14 @@ public partial class MainWindow : Window
         {
             if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text));
             else if (e.Row is DetailTableRow detail) Run(() => model.WriteDetailCell(detail, e.Column.Id, e.Text)); // ADR-060
+            else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
         AddHandler(TableCells.CellLockedEvent, (_, e) => model.ReportLockedCell(e.Message));
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
+        WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable);
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
         NewContractorStartPanel.PropertyChanged += (_, e) =>
         {
@@ -326,6 +328,7 @@ public partial class MainWindow : Window
         "CurrencyRates" => model.LoadMoreRates(),
         "Documents" => model.Documents?.LoadMore() ?? Task.CompletedTask,
         "KsefInvoices" => model.Ksef?.LoadMore() ?? Task.CompletedTask,
+        VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId => model.VatRegisters?.LoadMore() ?? Task.CompletedTask,
         { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     });
@@ -450,9 +453,15 @@ public partial class MainWindow : Window
     private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteKsefToken());
     private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CancelKsefDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
+    private void VatRegistersClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatRegisters());
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
     private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTaxSettings());
     private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.ConfirmTaxSettings());
+    private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.AddVatDeductionProportionYear();
+    private void SaveVatDeductionProportionClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ViewModels.VatDeductionProportionRow row) Run(() => model.SaveVatDeductionProportion(row));
+    }
     private void CancelInactiveTaxOfficeClick(object? sender, RoutedEventArgs e) => model.CancelInactiveTaxOffice();
     private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
     {

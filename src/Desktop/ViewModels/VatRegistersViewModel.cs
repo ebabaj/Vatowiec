@@ -1,0 +1,359 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// Wiersz tabeli ewidencji: wartości komórek z kodów pól JPK (kolumny kwot zależą od strony).
+public sealed record VatEntryTableRowView(VatEntryTableItem Item) : ITableRowValues
+{
+    public object? Cell(string column) => column switch
+    {
+        VatEntryTable.JpkLp => Item.JpkLp,
+        "Period" => Item.Period,
+        "RegisterName" => Item.VatRegisterName,
+        "KindSymbol" => Item.KindSymbol,
+        "DocumentNumber" => Item.DocumentNumber,
+        "SaleDate" => Item.SaleDate,
+        "ReceivedDate" => Item.ReceivedDate,
+        "IssueDate" => Item.IssueDate,
+        "CounterpartyName" => Item.CounterpartyName,
+        "CounterpartyTaxId" => Item.CounterpartyTaxId,
+        VatEntryTable.TaxTotal => Item.TaxTotal,
+        VatEntryTable.Markers => string.Join(" ", Item.Markers),
+        "EventKind" => VatEntryEventKinds.Label(Item.EventKind),
+        "ExportToJpk" => Item.ExportToJpk,
+        "ManualChanged" => Item.ManualChanged,
+        "ImportLineNumber" => Item.ImportLineNumber,
+        "Notes" => Item.Notes,
+        _ => Item.Amounts.Where(a => a.Field == column).Select(a => (decimal?)a.Amount).FirstOrDefault()
+    };
+}
+
+// Dokument listy pomocniczej (poza ewidencją / ujęty częściowo) z zaznaczeniem do „Do ewidencji”.
+public sealed class VatPendingRow(VatPendingDocument item) : EditorRow, ITableRowValues
+{
+    private bool selected;
+    private string? result;
+    public VatPendingDocument Item { get; } = item;
+    public bool Selected { get => selected; set => Set(ref selected, value); }
+    public string Name => Item.Number ?? $"dokument {Item.DocumentId}";
+    // Wynik „Do ewidencji” dla wielu dokumentów (zapisano / pominięto z powodem).
+    public string? Result { get => result; set => Set(ref result, value); }
+    public object? Cell(string column) => column switch
+    {
+        "KindSymbol" => Item.KindSymbol,
+        "Number" => Item.Number,
+        "IssueDate" => Item.IssueDate,
+        "PeriodDate" => Item.PeriodDate,
+        "CounterpartyName" => Item.CounterpartyName,
+        "TotalAmount" => Item.TotalAmount,
+        "CurrencyCode" => Item.CurrencyCode,
+        "State" => result ?? VatCoverageStates.Label(Item.State),
+        "MissingNet" => Item.MissingNet,
+        "MissingVat" => Item.MissingVat,
+        _ => null
+    };
+}
+
+// ADR-069 §8: DOKUMENTY → Rejestry VAT. Wybór rejestru („Cała sprzedaż”, „Cały zakup” albo jeden rejestr), miesiące
+// ewidencji, wspólna tabela (sortowanie i autofiltr na serwerze, porcje przy przewijaniu), sumy całego wyniku z serwera,
+// Lp. JPK robocza. Edycja w komórkach: miesiąc, kwoty pól K i uwagi (zapis wiersza z wersją; ręczna zmiana kwot
+// oznacza wiersz „do sprawdzenia”, §7.1). Lista pomocnicza: dokumenty poza ewidencją i ujęte częściowo z „Do ewidencji”
+// dla zaznaczonych (propozycja programu bez zmian — dokumenty z uwagami programu są pomijane do decyzji w dokumencie).
+public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
+    string? choice = null, Action<string>? choiceSaved = null, Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null,
+    DateOnly? today = null) : INotifyPropertyChanged
+{
+    public const int Chunk = MainViewModel.TableChunk;
+    public const string PendingTableId = "VatPendingDocuments";
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    private static readonly TextChoice WholeSale = new("Sale", "Cała sprzedaż"), WholePurchase = new("Purchase", "Cały zakup");
+    private TextChoice[] registers = [WholeSale, WholePurchase];
+    private Dictionary<string, string> codes = [];
+    private TextChoice register = WholeSale;
+    private TablePeriodState? period;
+    private VatEntryTableRowView? current;
+    private VatEntryTotals? totals;
+    private VatPendingRow[] pendingAll = [];
+    private bool onlyJpk, hasMore, showPending;
+    private string? loadedKey;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public bool CanEdit { get; } = canEdit;
+    public TextChoice[] Registers => registers;
+    public TextChoice Register
+    {
+        get => register;
+        set
+        {
+            if (value is null || value.Code == register.Code) return;
+            var sideChanged = Side(value) != Side(register);
+            register = value; Changed(); Changed(nameof(TableId)); Changed(nameof(IsSale)); Changed(nameof(IsPurchase));
+            if (codes.TryGetValue(value.Code!, out var saved)) choiceSaved?.Invoke(saved);
+            _ = sideChanged ? Reload() : Show();
+        }
+    }
+    public bool IsSale => Side(register) == "Sale";
+    public bool IsPurchase => !IsSale;
+    public string TableId => VatEntryTable.TableId(Side(register));
+    public TablePeriodState Period => period ??= new TablePeriodState([TablePeriods.VatPeriod], TablePeriods.VatPeriod, Reload, _ => { },
+        (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
+    public bool OnlyJpk { get => onlyJpk; set { if (onlyJpk == value) return; onlyJpk = value; Changed(); _ = Show(); } }
+    public ObservableCollection<VatEntryTableRowView> Rows { get; } = [];
+    public VatEntryTableRowView? Current { get => current; set { current = value; Changed(); Changed(nameof(HasCurrent)); Changed(nameof(CanWithdraw)); Changed(nameof(CanOpenDocument)); } }
+    public bool HasCurrent => current is not null;
+    public bool CanWithdraw => CanEdit && current is not null;
+    public bool HasMore => hasMore;
+    public string ListStatus => Rows.Count == 0 ? $"Brak wierszy ewidencji ({Period.Label})." : hasMore ? $"Wczytano {Rows.Count} wierszy — kolejne po przewinięciu" : $"Wierszy: {Rows.Count}";
+    public string TotalsText
+    {
+        get
+        {
+            if (totals is not { } t) return "";
+            var parts = new List<string> { $"Wierszy ewidencji: {t.Rows}", $"wierszy w pliku JPK: {t.JpkRows}" };
+            parts.AddRange(t.Amounts.Where(a => a.Amount != 0).Select(a => $"{a.Field}: {a.Amount.ToString("N2", Polish)}"));
+            parts.Add($"{(IsSale ? "VAT należny" : "VAT naliczony")}: {t.TaxTotal.ToString("N2", Polish)}");
+            return string.Join(" · ", parts);
+        }
+    }
+
+    // Lista pomocnicza zamiast tabeli wierszy.
+    public bool ShowPending { get => showPending; set { if (showPending == value) return; showPending = value; Changed(); Changed(nameof(ShowEntries)); _ = value ? LoadPending() : Show(); } }
+    public bool ShowEntries => !showPending;
+    public VatPendingRow[] PendingRows { get; private set; } = [];
+    private VatPendingRow? currentPending;
+    public VatPendingRow? CurrentPending { get => currentPending; set { currentPending = value; Changed(); Changed(nameof(CanOpenDocument)); } }
+    // „Pokaż dokument”: wskazany wiersz ewidencji albo dokument z listy pomocniczej.
+    public int? DocumentToOpen => showPending ? currentPending?.Item.DocumentId : current?.Item.DocumentId;
+    public bool CanOpenDocument => DocumentToOpen is not null;
+    public bool CanRegisterSelected => CanEdit && pendingAll.Any(x => x.Selected);
+    public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone."
+        : $"Dokumenty do ujęcia ({(IsSale ? "sprzedaż" : "zakup")}): {pendingAll.Length}" + (pendingAll.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "");
+
+    private static string Side(TextChoice choice) => choice.Code!.StartsWith("Purchase", StringComparison.Ordinal) ? "Purchase" : "Sale";
+    private static int? RegisterId(TextChoice choice) => choice.Code!.Split(':') is [_, var id] && int.TryParse(id, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    public Task Load() => run(async () =>
+    {
+        try
+        {
+            var rows = await api.DocumentDictionaryRows(companyId, "VatRegisters");
+            var list = new List<TextChoice> { WholeSale, WholePurchase };
+            codes = new() { [WholeSale.Code!] = WholeSale.Code!, [WholePurchase.Code!] = WholePurchase.Code! };
+            foreach (var row in rows.Where(x => x.Values.GetValueOrDefault("Kind") is "Sale" or "Purchase")
+                         .OrderBy(x => x.Values.GetValueOrDefault("Kind") == "Purchase").ThenBy(x => x.Id))
+            {
+                var kind = row.Values["Kind"]!;
+                var code = $"{kind}:{row.Id}";
+                var name = row.Values.GetValueOrDefault("Name") ?? row.Values.GetValueOrDefault("Code") ?? $"#{row.Id}";
+                list.Add(new(code, (kind == "Sale" ? "Sprzedaż — " : "Zakup — ") + name + (row.Values.GetValueOrDefault("IsActive") == "false" ? " (nieaktywny)" : "")));
+                if (row.Values.GetValueOrDefault("Code") is { } registerCode) codes[code] = "Code:" + registerCode;
+            }
+            registers = [.. list];
+            var remembered = choice is null ? null : codes.FirstOrDefault(x => x.Value == choice).Key;
+            register = registers.FirstOrDefault(x => x.Code == remembered) ?? WholeSale;
+        }
+        catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { }
+        catch (NotSupportedException) { }
+        ChangedAll();
+        await ReadRows(0);
+        ChangedAll();
+    });
+
+    public Task Show() => showPending ? LoadPending() : run(async () => { await ReadRows(0); ChangedAll(); });
+    private Task Reload() => showPending ? LoadPending() : Show();
+    public Task LoadMore() => hasMore && !showPending ? run(async () => { await ReadRows(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
+
+    public VatEntrySearchRequest Request(TableFilter[]? others = null, bool forValues = false)
+    {
+        var columnFilters = forValues ? others : filters?.Invoke(TableId);
+        var order = sort?.Invoke(TableId);
+        return new(Side(register), RegisterId(register), Period.Value, onlyJpk, order is { Length: > 0 } ? order : null,
+            columnFilters is { Length: > 0 } ? columnFilters : null);
+    }
+
+    public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
+        api.VatEntryColumnValues(companyId, new(Request(others, true), column, search));
+
+    private async Task ReadRows(int start)
+    {
+        var request = Request();
+        var key = JsonSerializer.Serialize(request);
+        if (key != loadedKey || start != Rows.Count) start = 0;
+        var found = await api.SearchVatEntries(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        if (start == 0)
+        {
+            Rows.Clear(); current = null;
+            totals = await api.VatEntryTotals(companyId, request);
+        }
+        foreach (var item in found.Take(Chunk)) Rows.Add(new VatEntryTableRowView(item));
+        hasMore = found.Length > Chunk; loadedKey = key;
+    }
+
+    private async Task ReadTotals() { totals = await api.VatEntryTotals(companyId, Request()); Changed(nameof(TotalsText)); }
+
+    // ---- Edycja w komórkach ----
+    public string[] EditableColumns => !CanEdit ? [] : ["Period", "Notes", .. VatEntryTable.Fields(IsSale)];
+
+    public Task WriteCell(VatEntryTableRowView row, string column, string? text) => !CanEdit ? Task.CompletedTask : run(async () =>
+    {
+        var e = row.Item;
+        var before = TableFilters.Canonical(row.Cell(column)) ?? "";
+        if ((text ?? "").Trim() == before) return;
+        var period = e.Period;
+        var amounts = e.Amounts.ToList();
+        var notes = e.Notes;
+        if (column == "Period")
+            period = DocumentVatRegisterViewModel.ParsePeriod(text) ?? throw new ArgumentException("Miesiąc: wpisz RRRR-MM, np. 2026-11.");
+        else if (column == "Notes") notes = DocumentText.Text(text);
+        else
+        {
+            var value = DocumentText.Decimal(text, column);
+            amounts.RemoveAll(a => a.Field == column);
+            if (value is { } amount && amount != 0) amounts.Add(new VatRegisterAmountItem(column, amount));
+        }
+        var saved = await api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate,
+            [.. amounts.OrderBy(a => JpkV7Fields.Order(a.Field))], e.Markers, e.ExportToJpk, e.ExclusionReason, notes));
+        var manual = false;
+        if (saved.Entries.FirstOrDefault(x => x.Id == e.Id) is { } updated)
+        {
+            manual = updated.ManualChangedAtUtc is not null;
+            var item = e with
+            {
+                Period = updated.Period,
+                Amounts = updated.Amounts,
+                Notes = updated.Notes,
+                ManualChanged = updated.ManualChangedAtUtc is not null,
+                RowVersion = updated.RowVersion ?? e.RowVersion,
+                TaxTotal = Tax(IsSale, updated.Amounts)
+            };
+            var index = Rows.IndexOf(row);
+            var replaced = new VatEntryTableRowView(item);
+            if (index >= 0) Rows[index] = replaced;
+            if (current == row) Current = replaced;
+        }
+        await ReadTotals();
+        report(column == "Period" ? $"Wiersz przeniesiony do miesiąca {VatRegisterText.Period(period)}. Lp. JPK przeliczy się po odświeżeniu."
+            : column == "Notes" ? "Zapisano uwagę wiersza."
+            : manual ? "Zapisano kwotę wiersza. Wiersz jest oznaczony jako zmieniony ręcznie — dokument jest „do sprawdzenia”." : "Zapisano kwotę wiersza.");
+    });
+
+    private static decimal Tax(bool sale, IEnumerable<VatRegisterAmountItem> amounts)
+    {
+        var list = amounts.ToList();
+        decimal Sum(IEnumerable<string> fields) => list.Where(a => fields.Contains(a.Field)).Sum(a => a.Amount);
+        return sale ? Sum(JpkV7Fields.SaleTaxPlus) - Sum(JpkV7Fields.SaleTaxMinus) : Sum(JpkV7Fields.PurchaseTax);
+    }
+
+    public Task Withdraw() => current is not { } row || !CanEdit ? Task.CompletedTask : run(async () =>
+    {
+        await api.VatEntryWithdraw(companyId, row.Item.Id, row.Item.RowVersion);
+        report($"Wiersz dokumentu {row.Item.DocumentNumber} wycofano z ewidencji. Dokument zostaje; zmiana jest w historii.");
+        await ReadRows(0);
+        ChangedAll();
+    });
+
+    // ---- Lista pomocnicza i „Do ewidencji” dla wielu dokumentów ----
+    public Task LoadPending() => run(async () =>
+    {
+        var value = Period.Value;
+        pendingAll = [.. (await api.VatPending(companyId, new(Side(register), value.From, value.To))).Select(x => Wrap(x, null))];
+        currentPending = null;
+        await ArrangePending();
+    });
+
+    private VatPendingRow Wrap(VatPendingDocument item, string? result)
+    {
+        var row = new VatPendingRow(item) { Result = result };
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatPendingRow.Selected)) { Changed(nameof(CanRegisterSelected)); Changed(nameof(PendingStatus)); } };
+        return row;
+    }
+
+    public Task ArrangePending()
+    {
+        PendingRows = LocalTable.Apply(pendingAll, TableCatalog.VatPendingDocuments, sort?.Invoke(PendingTableId) ?? [], filters?.Invoke(PendingTableId) ?? [],
+            (row, column) => row.Cell(column));
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    public TableColumnValuesResponse PendingColumnValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(pendingAll, TableCatalog.VatPendingDocuments, column, others, search, (row, id) => row.Cell(id));
+
+    public void SelectAllPending(bool value)
+    {
+        foreach (var row in PendingRows) row.Selected = value;
+        ChangedAll();
+    }
+
+    // Propozycja programu dla każdego zaznaczonego dokumentu (rejestr z rodzaju dokumentu, miesiąc podpowiedziany) —
+    // zapis tylko po tej stronie listy. Pomijany jest tylko dokument bez wierszy albo z uwagą wymagającą decyzji
+    // (VatEntryProposal.Blocking); uwagi informacyjne (np. miesiąc według zasad ogólnych) trafiają do kolumny „Stan”.
+    public Task RegisterSelected() => !CanRegisterSelected ? Task.CompletedTask : run(async () =>
+    {
+        var side = Side(register);
+        var selected = pendingAll.Where(x => x.Selected).ToList();
+        int saved = 0, skipped = 0, done = 0;
+        foreach (var row in selected)
+        {
+            if (++done % 20 == 0) report($"Do ewidencji: {done} z {selected.Count}…");
+            try
+            {
+                var proposal = await api.VatEntryPropose(companyId, row.Item.DocumentId, new VatEntryProposalRequest());
+                var entries = proposal.Entries.Where(x => x.Register == side).ToArray();
+                if (entries.Length == 0)
+                {
+                    row.Result = row.Item.State == VatCoverageStates.Unknown
+                        ? "pominięty — dokument jest już w ewidencji (wiersze z importu JPK); jeśli to cały dokument, użyj „Rozpatrzono w całości”"
+                        : "pominięty — program nie ma czego wpisać: " + string.Join(" ", proposal.Warnings);
+                    skipped++; continue;
+                }
+                var blocking = proposal.Blocking ?? proposal.Warnings;
+                if (blocking.Length > 0) { row.Result = "pominięty — wymaga decyzji: " + string.Join(" ", blocking); skipped++; continue; }
+                await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries));
+                row.Result = $"zapisano ({entries.Length} {(entries.Length == 1 ? "wiersz" : "wierszy")})" +
+                    (proposal.Warnings.Length > 0 ? "; uwagi: " + string.Join(" ", proposal.Warnings) : "");
+                row.Selected = false; saved++;
+            }
+            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
+        }
+        report($"Do ewidencji: zapisano dokumentów {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+        await ShowResults();
+    });
+
+    // „Rozpatrzono w całości” dla zaznaczonych dokumentów po stronie listy — ta sama decyzja co w zakładce dokumentu.
+    public Task ReviewSelected() => !CanRegisterSelected ? Task.CompletedTask : run(async () =>
+    {
+        var side = Side(register);
+        var selected = pendingAll.Where(x => x.Selected).ToList();
+        int saved = 0, skipped = 0, done = 0;
+        foreach (var row in selected)
+        {
+            if (++done % 20 == 0) report($"Rozpatrzono w całości: {done} z {selected.Count}…");
+            try
+            {
+                await api.VatCoverageReview(companyId, row.Item.DocumentId, side, new VatCoverageRequest("Rozpatrzono zbiorczo (ekran Rejestry VAT)."));
+                row.Result = "rozpatrzono w całości"; row.Selected = false; saved++;
+            }
+            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
+        }
+        report($"Rozpatrzono w całości: dokumentów {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+        await ShowResults();
+    });
+
+    // Nowe obiekty wierszy — komórka „Stan” pokazuje wynik (tabela przebudowuje wiersz po zmianie wartości).
+    private Task ShowResults()
+    {
+        pendingAll = [.. pendingAll.Select(x => { var row = Wrap(x.Item, x.Result); row.Selected = x.Selected; return row; })];
+        currentPending = null;
+        return ArrangePending();
+    }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void ChangedAll() => Changed(string.Empty);
+}

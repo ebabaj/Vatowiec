@@ -1,0 +1,178 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+using static Vatowiec.Api.Endpoints.EndpointResults;
+
+namespace Vatowiec.Api.Endpoints;
+
+// ADR-069 §7.1: „Do ewidencji” i działania na wierszach ewidencji dokumentu. Endpointy odpowiadają tylko za HTTP
+// (prawa, CSRF, kody błędów); wyliczenia i zapis — VatEntryService (ADR-046). Odczyt ViewDocuments, zapis EditDocuments.
+public static class VatEntryEndpoints
+{
+    public static void MapVatEntries(this RouteGroupBuilder companies)
+    {
+        var root = companies.MapGroup("/{companyId:guid}").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        root.MapGet("/documents/{documentId:int}/vat-register/state", State);
+        root.MapPost("/documents/{documentId:int}/vat-register/proposal", Propose);
+        root.MapPost("/documents/{documentId:int}/vat-register/bad-debt/proposal", BadDebtProposal);
+        root.MapPost("/documents/{documentId:int}/vat-register", Save);
+        root.MapPut("/vat-register/entries/{entryId:int}", Update);
+        root.MapDelete("/vat-register/entries/{entryId:int}", Withdraw);
+        root.MapPut("/documents/{documentId:int}/vat-register/coverage/{register}", Review);
+        root.MapDelete("/documents/{documentId:int}/vat-register/coverage/{register}", Unreview);
+        // §8: ekran DOKUMENTY → Rejestry VAT (POST z CSRF — filtry nie trafiają do adresu, jak lista dokumentów).
+        root.MapPost("/vat-register/entries/search", Search);
+        root.MapPost("/vat-register/entries/column-values", ColumnValues);
+        root.MapPost("/vat-register/entries/totals", Totals);
+        root.MapPost("/vat-register/pending", Pending);
+    }
+
+    private static IResult InvalidSearch() =>
+        Error(400, "vat_entry_search_invalid", "Nieprawidłowa strona, rejestr, miesiące, sortowanie, filtr lub porcja ewidencji VAT.");
+
+    private static async Task<IResult> Search(Guid companyId, VatEntrySearchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
+        return Results.Ok(await new VatEntryTableQuery(access.Context).Page(value!, http.RequestAborted));
+    }
+
+    private static async Task<IResult> Totals(Guid companyId, VatEntrySearchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
+        return Results.Ok(await new VatEntryTableQuery(access.Context).Totals(value!, http.RequestAborted));
+    }
+
+    private static async Task<IResult> ColumnValues(Guid companyId, VatEntryColumnValuesRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (value is null || !VatEntryTableQuery.Valid(value.Table) || value.Search?.Length > 200 ||
+            VatEntryTableQuery.Table(value.Table.Register).Columns.FirstOrDefault(c => c.Id == value.Column) is not { Searchable: true } column ||
+            !TableFilters.HasValueList(column))
+            return InvalidSearch();
+        var query = new VatEntryTableQuery(access.Context);
+        return Results.Ok(await TableFiltering.Values(query.Search(value.Table, value.Column), value.Column,
+            query.SortKey(value.Column, value.Table.Register), value.Search, http.RequestAborted));
+    }
+
+    private static async Task<IResult> Pending(Guid companyId, VatPendingRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Pending(value, http.RequestAborted)));
+    }
+
+    private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, bool edit) =>
+        DocumentEndpoints.Resolve(companyId, http, resolver, env, edit);
+
+    private static IResult Failed(VatEntryException error) => error.Errors is { } errors
+        ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status)
+        : Error(error.Status, error.Code, error.Message);
+
+    private static async Task<VatEntryActor?> Actor(HttpContext http, SystemDbContext system)
+    {
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var name = http.User.Identity?.Name;
+        return issuer == Guid.Empty || string.IsNullOrWhiteSpace(name) ? null : new VatEntryActor(http.UserId(), issuer, name, http.TraceIdentifier);
+    }
+
+    private static IResult NoActor() => Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+
+    private static async Task<IResult> Run(Func<Task<IResult>> action)
+    {
+        try { return await action(); }
+        catch (VatEntryException error) { return Failed(error); }
+        catch (DbUpdateConcurrencyException) { return Error(409, "vat_entry_conflict", "Ktoś zmienił ewidencję dokumentu w tym samym czasie. Odśwież ją i ponów zmianę."); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException)
+        {
+            return Error(409, "vat_entry_rejected", "Baza odrzuciła zapis ewidencji (np. słownik zmieniony w tym czasie). Odśwież dane i ponów.");
+        }
+        catch (SqlException error) when (error.Number == 51002) { return Error(409, "vat_register_busy", "Ewidencję zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
+    }
+
+    private static async Task<IResult> State(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Read(documentId, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Propose(Guid companyId, int documentId, VatEntryProposalRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Propose(documentId, value, http.RequestAborted)));
+    }
+
+    // §7.11: propozycja ulgi na złe długi / korekty dłużnika i zwiększeń po zapłacie — odczyt, jak zwykła propozycja.
+    private static async Task<IResult> BadDebtProposal(Guid companyId, int documentId, VatBadDebtRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).BadDebtProposal(documentId, value, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Save(Guid companyId, int documentId, VatEntrySaveRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await Actor(http, system) is not { } actor) return NoActor();
+        return await Run(async () =>
+        {
+            var (result, replay) = await new VatEntryService(access.Context, clock).Save(documentId, value, actor, http.RequestAborted);
+            return Results.Json(result, statusCode: replay ? 200 : 201);
+        });
+    }
+
+    private static async Task<IResult> Update(Guid companyId, int entryId, VatEntryUpdateRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await Actor(http, system) is not { } actor) return NoActor();
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Update(entryId, value, actor, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Withdraw(Guid companyId, int entryId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await Actor(http, system) is not { } actor) return NoActor();
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Withdraw(entryId, rowVersion, actor, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Review(Guid companyId, int documentId, string register, VatCoverageRequest? value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await Actor(http, system) is not { } actor) return NoActor();
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Review(documentId, register, value, false, actor, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Unreview(Guid companyId, int documentId, string register, string? rowVersion, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await Actor(http, system) is not { } actor) return NoActor();
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock)
+            .Review(documentId, register, new VatCoverageRequest(null, rowVersion), true, actor, http.RequestAborted)));
+    }
+}

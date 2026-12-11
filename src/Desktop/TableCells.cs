@@ -143,7 +143,7 @@ public sealed class TableCells : StackPanel
             {
                 // ADR-057: nagłówek — nazwa, znacznik sortowania (▲/▼) i lejek autofiltru po prawej.
                 var panel = new DockPanel();
-                if (Filterable)
+                if (Filterable && column.Searchable)
                 {
                     var active = Filters?.Any(f => f.Column == column.Id) == true;
                     var funnel = new Button

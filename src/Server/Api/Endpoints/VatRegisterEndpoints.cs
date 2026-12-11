@@ -224,20 +224,11 @@ public static class VatRegisterEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> Entries(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    // ADR-069: wiersze dokumentu z rejestrem, datami, sposobem wyliczenia i przypisanymi pozycjami.
+    private static async Task<IResult> Entries(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
-        var db = access.Context; var ct = http.RequestAborted;
-        if (!await db.Documents.AnyAsync(x => x.Id == documentId, ct)) return Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
-        var entries = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == documentId)
-            .OrderBy(x => x.Period).ThenBy(x => x.Register).ThenBy(x => x.Id).ToListAsync(ct);
-        var ids = entries.Select(x => x.Id).ToList();
-        var amounts = await db.VatRegisterAmounts.AsNoTracking().Where(x => ids.Contains(x.EntryId)).ToListAsync(ct);
-        var markers = await db.VatRegisterMarkers.AsNoTracking().Where(x => ids.Contains(x.EntryId)).ToListAsync(ct);
-        return Results.Json(entries.Select(x => new VatRegisterEntryItem(x.Id, x.Register, x.Period, x.ImportId, x.LineNumber, x.PaymentDueDate, x.PaidDate,
-            [.. amounts.Where(a => a.EntryId == x.Id).OrderBy(a => FieldOrder(a.Field)).ThenBy(a => a.Field, StringComparer.Ordinal).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))],
-            [.. markers.Where(m => m.EntryId == x.Id).Select(m => m.Code).Order(StringComparer.Ordinal)])).ToArray(), Json);
+        try { return Results.Json((await new VatEntryService(access.Context, clock).Read(documentId, http.RequestAborted)).Entries, Json); }
+        catch (VatEntryException error) { return Error(error.Status, error.Code, "Nie znaleziono dokumentu w tej firmie."); }
     }
-
-    private static int FieldOrder(string field) => field.StartsWith("K_", StringComparison.Ordinal) && int.TryParse(field[2..], out var n) ? n : int.MaxValue;
 }

@@ -440,6 +440,12 @@ public static class DocumentEndpoints
             if (!document.RowVersion.SequenceEqual(version)) return Conflict(await Load(db, companyId, documentId, ct));
             if (await db.DocumentRelations.AnyAsync(x => x.RelatedDocumentId == documentId, ct))
                 return Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta). Najpierw usuń albo zmień tamto powiązanie.");
+            // ADR-069 §9 pkt 8: dokumentu ujętego w ewidencji VAT nie usuwamy razem z ewidencją (dawniej ADR-051 kasował
+            // wiersze z dokumentem) — najpierw „Wycofaj z ewidencji”, żeby zmiana ewidencji miała własny ślad w historii.
+            if (await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == documentId, ct))
+                return Error(409, "document_in_vat_register", "Dokument jest w ewidencji VAT. Najpierw wycofaj go z ewidencji (zakładka „Rejestr VAT”), potem usuń dokument.");
+            if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == documentId, ct))
+                return Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
             var before = JsonSerializer.Serialize((await Load(db, companyId, documentId, ct))!.Data, Json);
             await db.DocumentDescriptions.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             await db.DocumentExchangeRates.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
@@ -450,11 +456,8 @@ public static class DocumentEndpoints
             await db.DocumentRelations.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             await db.DocumentBankAccounts.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             await db.DocumentSettlements.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
-            // ADR-051: wiersze rejestru VAT nie mają sensu bez dokumentu — usuwamy je razem z nim.
-            var entries = db.VatRegisterEntries.Where(x => x.DocumentId == documentId).Select(x => x.Id);
-            await db.VatRegisterAmounts.Where(x => entries.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
-            await db.VatRegisterMarkers.Where(x => entries.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
-            await db.VatRegisterEntries.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
+            // ADR-069 §9 pkt 16: decyzja „rozpatrzono w całości” dotyczy tylko tego dokumentu.
+            await db.VatRegisterCoverage.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             // ADR-053: powiązanie z FakturaXL — kolejne pobranie miesiąca założy dokument od nowa.
             await db.FakturaXlDocumentLinks.Where(x => x.DocumentId == documentId).ExecuteDeleteAsync(ct);
             // ADR-055: faktura zostaje w skrzynce KSeF, traci tylko powiązanie z dokumentem.

@@ -38,6 +38,8 @@ public sealed partial class MainViewModel
         "KsefInvoices" => KsefColumns,
         "Users" => UserColumns,
         "VatImports" => VatImportColumns,
+        VatRegistersViewModel.PendingTableId => VatPendingColumns,
+        _ when IsVatEntryTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && IsDetailTab => DetailColumns,
         _ => []
@@ -53,6 +55,8 @@ public sealed partial class MainViewModel
         "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
         "Users" => ArrangeAdminUsers(),
         "VatImports" => vatImport?.Arrange() ?? Task.CompletedTask,
+        VatRegistersViewModel.PendingTableId => vatRegisters?.ArrangePending() ?? Task.CompletedTask,
+        _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ when tableId == DetailTableId && IsDetailTab => ArrangeDetails(),
         _ => Task.CompletedTask
@@ -62,7 +66,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
-            nameof(DetailFilters) })
+            nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters) })
             Changed(name);
     }
 
@@ -119,6 +123,8 @@ public sealed partial class MainViewModel
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
             "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
             "VatImports" when vatImport != null => vatImport.ColumnValues(columnId, search, others),
+            VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),
+            _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),
             _ when tableId == DetailTableId && IsDetailTab => DetailColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" => LocalCurrencyValues(columnId, others, search),

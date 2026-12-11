@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.VatRegistersView" x:DataType="vm:MainViewModel">
+  <!-- ADR-069 §8: DOKUMENTY → Rejestry VAT -->
+  <Grid DataContext="{Binding VatRegisters}" x:DataType="vm:VatRegistersViewModel" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" Margin="0,0,16,8">
+    <TextBlock Text="Rejestry VAT" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock Grid.Row="1" TextWrapping="Wrap" Opacity="0.75"
+               Text="Ewidencja VAT według miesięcy. Wiersz trafia do ewidencji tylko po „Do ewidencji” (w dokumencie albo na liście „Dokumenty do ujęcia”). Lp. JPK to numer wiersza w przyszłym pliku JPK za miesiąc — liczony dla całej sprzedaży albo całego zakupu."/>
+    <WrapPanel Grid.Row="2">
+      <ComboBox ItemsSource="{Binding Registers}" SelectedItem="{Binding Register, Mode=TwoWay}" Width="260" Margin="0,0,16,0" VerticalAlignment="Center"
+                AutomationProperties.AutomationId="VatRegisterChoice"/>
+      <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="VatRegister" Margin="0,0,16,0"/>
+      <CheckBox Content="Tylko wiersze do pliku JPK" IsChecked="{Binding OnlyJpk, Mode=TwoWay}" IsVisible="{Binding ShowEntries}" Margin="0,0,16,0"
+                AutomationProperties.AutomationId="VatRegisterOnlyJpk"/>
+      <ToggleButton Content="Dokumenty do ujęcia" IsChecked="{Binding ShowPending, Mode=TwoWay}" Margin="0,0,8,0"
+                    ToolTip.Tip="Dokumenty poza ewidencją, ujęte częściowo, „nie ustalono” (import) i „do sprawdzenia” — po wybranej stronie (sprzedaż / zakup)"
+                    AutomationProperties.AutomationId="VatRegisterPending"/>
+      <Button Content="Odśwież" Click="ShowClick" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterShow"/>
+      <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="VatRegisterClose"/>
+    </WrapPanel>
+
+    <!-- Wiersze ewidencji -->
+    <Grid Grid.Row="3" IsVisible="{Binding ShowEntries}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+      <WrapPanel>
+        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterOpenDocument"/>
+        <Button Content="Wycofaj z ewidencji" Click="WithdrawClick" IsEnabled="{Binding CanWithdraw}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterWithdraw"/>
+        <TextBlock Text="Miesiąc, kwoty i uwagi wiersza można poprawić w komórce (F2 albo dwukrotne kliknięcie)." IsVisible="{Binding CanEdit}"
+                   VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap"/>
+      </WrapPanel>
+      <TextBlock Grid.Row="1" Text="{Binding ListStatus}" FontWeight="SemiBold" AutomationProperties.AutomationId="VatRegisterListStatus"/>
+      <desktop:ConfigurableTable Grid.Row="2" Name="EntryTable" TableId="{Binding TableId}" MinHeight="220"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntrySort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="VatEntryColumns" SettingsLabel="Konfiguracja kolumn ewidencji VAT">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="EntryDoubleTapped"
+                 AutomationProperties.AutomationId="VatRegisterRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:VatEntryTableRowView">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <SelectableTextBlock Grid.Row="3" Text="{Binding TotalsText}" TextWrapping="Wrap" AutomationProperties.AutomationId="VatRegisterTotals"
+                           ToolTip.Tip="Sumy całego wyniku (wszystkie wiersze wybranych miesięcy i filtrów, nie tylko wczytane). Wiersze FP są w liczbie wierszy, ale nie w kwotach."/>
+    </Grid>
+
+    <!-- Dokumenty do ujęcia (§7.1) -->
+    <Grid Grid.Row="3" IsVisible="{Binding ShowPending}" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <WrapPanel>
+        <Button Content="Zaznacz wszystkie" Click="SelectAllClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatPendingSelectAll"/>
+        <Button Content="Odznacz" Click="SelectNoneClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatPendingSelectNone"/>
+        <Button Content="Do ewidencji (zaznaczone)" Click="RegisterSelectedClick" IsEnabled="{Binding CanRegisterSelected}" Margin="0,0,8,0"
+                ToolTip.Tip="Zapisuje propozycję programu (rejestr z rodzaju dokumentu, podpowiedziany miesiąc). Pomija tylko dokumenty, przy których program potrzebuje Twojej decyzji (np. brak rejestru, kursu albo mapy pól) — powód widać w kolumnie „Stan”."
+                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatPendingRegister"/>
+        <Button Content="Rozpatrzono w całości (zaznaczone)" Click="ReviewSelectedClick" IsEnabled="{Binding CanRegisterSelected}" Margin="0,0,8,0"
+                ToolTip.Tip="Dla dokumentów, które są już w ewidencji (np. z importu JPK) albo świadomie nie trafiają do ewidencji: zdejmuje je z listy „do ujęcia”. Niczego nie dopisuje do ewidencji."
+                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatPendingReview"/>
+        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" AutomationProperties.AutomationId="VatPendingOpenDocument"/>
+      </WrapPanel>
+      <TextBlock Grid.Row="1" Text="{Binding PendingStatus}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="VatPendingStatus"/>
+      <desktop:ConfigurableTable Grid.Row="2" Name="PendingTable" TableId="VatPendingDocuments" HeaderInset="28" MinHeight="220"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="VatPendingColumns" SettingsLabel="Konfiguracja kolumn listy dokumentów do ujęcia">
+        <ListBox ItemsSource="{Binding PendingRows}" SelectedItem="{Binding CurrentPending, Mode=TwoWay}" DoubleTapped="PendingDoubleTapped"
+                 AutomationProperties.AutomationId="VatPendingRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:VatPendingRow">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox Width="20" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CanEdit, FallbackValue=False}"
+                          AutomationProperties.AutomationId="VatPendingRowCheck" AutomationProperties.Name="{Binding Name}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingColumns}"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+    </Grid>
+  </Grid>
+</UserControl>

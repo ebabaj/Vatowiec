@@ -69,6 +69,8 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         var plan = new Plan { File = file, Hash = Convert.ToHexString(SHA256.HashData(bytes)) };
         if (await CheckCompany(db, file.TaxId, plan.Warnings, ct) is { } wrong) return (null, [wrong]);
         if (await MissingKinds(db, ["FS", "FZ"], ct) is { } missing) return (null, [missing]);
+        foreach (var (kind, label) in new[] { (VatRegisterKind.Sale, "sprzedaży"), (VatRegisterKind.Purchase, "zakupu") })
+            if (!await db.VatRegisters.AnyAsync(x => x.Kind == kind, ct)) return (null, [$"Brak rejestru VAT {label} w słowniku rejestrów VAT."]);
         var index = await ContractorIndex.Load(db, ct);
         PlannedContractor? ContractorFor(JpkVatRow row) => index.For(JpkVatMapping.Contractor(row), row.ContractorName, row.IssueDate);
 
@@ -221,15 +223,28 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
             await db.VatRegisterImports.Where(x => previous.Contains(x.Id))
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.ReplacedByImportId, import.Id).SetProperty(y => y.UpdatedAtUtc, now), ct);
         }
+        var registers = await db.VatRegisters.AsNoTracking().ToListAsync(ct);
+        int RegisterFor(string kind, string code) => (registers.FirstOrDefault(r => r.Code == code && r.Kind == kind)
+            ?? registers.Where(r => r.Kind == kind).OrderBy(r => r.Id).First()).Id;
+        var saleRegister = RegisterFor(VatRegisterKind.Sale, "SPRZEDAZ");
+        var purchaseRegister = RegisterFor(VatRegisterKind.Purchase, "ZAKUP");
+        // ADR-069 §9: plik nie mówi, który zakup był np. samochodowy — rejestry startowe SPRZEDAZ/ZAKUP, kwoty
+        // bez przeliczania; daty wiersza z pliku (DataSprzedazy — przy jej braku równa dacie wystawienia, zasada XSD).
         var entries = plan.Rows.Select(x => (x.Row, Entry: new VatRegisterEntry
         {
             DocumentId = x.Document.Id,
             Register = x.Row.Register,
+            VatRegisterId = x.Row.Register == VatRegisterKind.Sale ? saleRegister : purchaseRegister,
             Period = file.Period,
             ImportId = import.Id,
             LineNumber = x.Row.LineNumber,
             PaymentDueDate = x.Row.PaymentDueDate,
-            PaidDate = x.Row.PaidDate
+            PaidDate = x.Row.PaidDate,
+            SaleDate = x.Row.SaleDate ?? x.Row.IssueDate,
+            IssueDate = x.Row.IssueDate,
+            ReceivedDate = x.Row.ReceivedDate,
+            EventKind = JpkVatMapping.EventKind(x.Row),
+            ExportToJpk = true
         })).ToList();
         db.VatRegisterEntries.AddRange(entries.Select(x => x.Entry));
         await db.SaveChangesAsync(ct);

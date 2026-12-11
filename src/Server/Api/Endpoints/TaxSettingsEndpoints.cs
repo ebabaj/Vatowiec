@@ -26,13 +26,14 @@ public static class TaxSettingsEndpoints
         var group = companies.MapGroup("/{companyId:guid}/tax-settings").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         group.MapGet("", Read);
         group.MapPut("", Save);
+        group.MapPut("/proportions/{year:int}", SaveProportion);
     }
 
     private static async Task<IResult> Read(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), http.RequestAborted);
         var profile = await access.Context.CompanyProfiles.AsNoTracking().SingleAsync(http.RequestAborted);
-        return Results.Ok(await Response(profile, system, await CanEdit(access, system, http), http.RequestAborted));
+        return Results.Ok(await Response(access.Context, profile, system, await CanEdit(access, system, http), http.RequestAborted));
     }
 
     private static async Task<IResult> Save(Guid companyId, CompanyTaxSettingsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -74,6 +75,7 @@ public static class TaxSettingsEndpoints
                 return Error(409, "tax_settings_stale", "Ktoś zmienił parametry podatkowe firmy. Odśwież je i ponów zmianę.");
             var before = Snapshot(profile);
             profile.SetTaxSettings(vat, income, form);
+            if (value.JpkMergeEntryParts is { } merge) profile.SetJpkMergeEntryParts(merge);
             var after = Snapshot(profile);
             if (before != after)
             {
@@ -81,11 +83,65 @@ public static class TaxSettingsEndpoints
                 await db.SaveChangesAsync(http.RequestAborted);
                 await transaction.CommitAsync(http.RequestAborted);
             }
-            return Results.Ok(await Response(profile, system, true, http.RequestAborted));
+            return Results.Ok(await Response(db, profile, system, true, http.RequestAborted));
         }
         catch (DbUpdateConcurrencyException) { return Error(409, "tax_settings_stale", "Ktoś zmienił parametry podatkowe firmy. Odśwież je i ponów zmianę."); }
         catch (DbUpdateException) { return Error(503, "tax_settings_save_failed", "Nie zapisano parametrów ani audytu. Ponów operację."); }
     }
+
+    // ADR-069 §6.2: współczynnik z art. 90 na rok (wstępny i ostateczny) — ręczny wpis, wersja wiersza i audyt
+    // w audit.CompanyProfileChanges. Zakres 0–100 to tylko ochrona techniczna: program nie zaokrągla ani nie
+    // stosuje progów z art. 90 ust. 4 i 10 — robi to wpisujący.
+    private static async Task<IResult> SaveProportion(Guid companyId, int year, VatDeductionProportionRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        try { await csrf.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await CanEdit(access, system, http))
+            return Error(403, "tax_settings_permission_denied", "Współczynnik zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        var errors = new Dictionary<string, string[]>();
+        if (year is < 2000 or > 9999) errors["Year"] = ["Rok 2000–9999."];
+        foreach (var (key, percent) in new[] { ("PreliminaryPercent", value?.PreliminaryPercent), ("FinalPercent", value?.FinalPercent) })
+            if (percent is { } p && (p < 0 || p > 100 || decimal.Round(p, 2) != p)) errors[key] = ["Współczynnik 0–100 z dokładnością do 0,01."];
+        if (value?.Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
+        if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
+        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+            var row = await db.VatDeductionProportions.SingleOrDefaultAsync(x => x.Year == year, ct);
+            if (row is null ? value!.RowVersion is not null : Convert.ToBase64String(row.RowVersion) != value!.RowVersion)
+                return Error(409, "proportion_stale", row is null ? "Tego roku już nie ma. Odśwież parametry." : "Ktoś zmienił współczynnik tego roku. Odśwież parametry i ponów zmianę.");
+            var before = row is null ? "{}" : ProportionSnapshot(row);
+            if (row is null) { row = new VatDeductionProportion { Year = (short)year }; db.VatDeductionProportions.Add(row); }
+            row.PreliminaryPercent = value.PreliminaryPercent;
+            row.FinalPercent = value.FinalPercent;
+            row.Notes = string.IsNullOrWhiteSpace(value.Notes) ? null : value.Notes.Trim();
+            var after = ProportionSnapshot(row);
+            if (before != after)
+            {
+                db.CompanyProfileChanges.Add(new CompanyProfileChange(http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, after));
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            var profile = await db.CompanyProfiles.AsNoTracking().SingleAsync(ct);
+            return Results.Ok(await Response(db, profile, system, true, ct));
+        }
+        catch (DbUpdateConcurrencyException) { return Error(409, "proportion_stale", "Ktoś zmienił współczynnik tego roku. Odśwież parametry i ponów zmianę."); }
+        catch (DbUpdateException) { return Error(409, "proportion_stale", "Nie zapisano współczynnika (rok mógł zostać dodany w tym czasie). Odśwież parametry."); }
+    }
+
+    private static string ProportionSnapshot(VatDeductionProportion row) => JsonSerializer.Serialize(new
+    {
+        VatDeductionProportion = new { row.Year, row.PreliminaryPercent, row.FinalPercent, row.Notes }
+    });
 
     private static async Task<bool> CanEdit(AuthorizedCompanyDatabase access, SystemDbContext system, HttpContext http) =>
         (access.Permissions & CompanyPermission.ManageCompanyTaxSettings) != 0
@@ -104,15 +160,22 @@ public static class TaxSettingsEndpoints
     {
         profile.VatTaxOfficeCode,
         profile.IncomeTaxOfficeCode,
-        JpkVatForm = profile.JpkVatForm?.ToString()
+        JpkVatForm = profile.JpkVatForm?.ToString(),
+        profile.JpkMergeEntryParts
     });
 
-    private static async Task<CompanyTaxSettingsResponse> Response(CompanyProfile profile, SystemDbContext system, bool canEdit, CancellationToken ct)
+    private static async Task<CompanyTaxSettingsResponse> Response(CompanyDbContext db, CompanyProfile profile, SystemDbContext system, bool canEdit, CancellationToken ct)
     {
         var codes = new[] { profile.VatTaxOfficeCode, profile.IncomeTaxOfficeCode }.OfType<string>().ToArray();
         var names = await system.TaxOffices.AsNoTracking().Where(x => codes.Contains(x.Code)).ToDictionaryAsync(x => x.Code, x => x.Name, ct);
         string? Name(string? code) => code is not null && names.TryGetValue(code, out var name) ? name : null;
+        var proportions = await db.VatDeductionProportions.AsNoTracking().OrderByDescending(x => x.Year).ToListAsync(ct);
         return new(profile.CompanyId, profile.VatTaxOfficeCode, Name(profile.VatTaxOfficeCode), profile.IncomeTaxOfficeCode,
-            Name(profile.IncomeTaxOfficeCode), profile.JpkVatForm?.ToString(), Convert.ToBase64String(profile.RowVersion), canEdit);
+            Name(profile.IncomeTaxOfficeCode), profile.JpkVatForm?.ToString(), Convert.ToBase64String(profile.RowVersion), canEdit)
+        {
+            JpkMergeEntryParts = profile.JpkMergeEntryParts,
+            Proportions = [.. proportions.Select(x => new VatDeductionProportionResponse(x.Year, x.PreliminaryPercent, x.FinalPercent, x.Notes,
+                Convert.ToBase64String(x.RowVersion)))]
+        };
     }
 }

@@ -135,7 +135,28 @@ public static class DocumentDictionaryEndpoints
     // Kolumny tekstowe wymagane w bazie (Code, Symbol, Direction, Products.Name) mają w
     // encji typ string; pozostałe teksty są string?. Pusta wartość wymaganej kolumny i tak
     // nie przejdzie walidacji definicji.
-    private static bool IsRequiredText(string column) => column is "Code" or "Symbol" or "Direction";
+    private static bool IsRequiredText(string column) => column is "Code" or "Symbol" or "Direction" or "Kind";
+
+    // ADR-069 §4–§5: reguły wymagające odczytu bazy — rodzaju rejestru z wierszami ewidencji nie zmieniamy
+    // (wiersze przeszłyby do drugiej listy JPK), a rodzaj dokumentu wskazuje rejestr zgodnego rodzaju.
+    private static async Task<IResult?> DatabaseCheck(CompanyDbContext db, string name, int? id, IReadOnlyDictionary<string, string?> values, CancellationToken ct)
+    {
+        string? V(string column) => values.TryGetValue(column, out var raw) && !string.IsNullOrWhiteSpace(raw) ? raw.Trim() : null;
+        if (name == "VatRegisters" && id is { } registerId &&
+            await db.VatRegisters.AsNoTracking().Where(x => x.Id == registerId).Select(x => x.Kind).SingleOrDefaultAsync(ct) is { } kind &&
+            kind != V("Kind") && await db.VatRegisterEntries.AnyAsync(x => x.VatRegisterId == registerId, ct))
+            return Error(409, "vat_register_kind_locked", "Rejestr ma wiersze ewidencji — jego rodzaju (sprzedaż/zakup) nie można zmienić. Załóż nowy rejestr.");
+        if (name == "DocumentKinds")
+        {
+            var errors = new Dictionary<string, string[]>();
+            foreach (var (column, expected, label) in new[] { ("DefaultSaleVatRegisterId", VatRegisterKind.Sale, "sprzedaży"), ("DefaultPurchaseVatRegisterId", VatRegisterKind.Purchase, "zakupu") })
+                if (V(column) is { } raw && int.TryParse(raw, CultureInfo.InvariantCulture, out var registerRef) &&
+                    await db.VatRegisters.AsNoTracking().Where(x => x.Id == registerRef).Select(x => x.Kind).SingleOrDefaultAsync(ct) is { } actual && actual != expected)
+                    errors[column] = [$"Wybierz rejestr {label}."];
+            if (errors.Count > 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
+        }
+        return null;
+    }
 
     private static async Task<IResult> Write<T>(DocumentDictionaryDefinition definition, WriteCall call) where T : class, new()
     {
@@ -170,6 +191,7 @@ public static class DocumentDictionaryEndpoints
                     return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
                         : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
             }
+            if (await DatabaseCheck(db, definition.Name, call.Id, value.Values, ct) is { } rejected) return rejected;
             T entity;
             string? before = null;
             if (create) { entity = new T(); db.Set<T>().Add(entity); }
