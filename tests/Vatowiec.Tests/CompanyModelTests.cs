@@ -45,10 +45,10 @@ public sealed class CompanyModelTests
         Assert.Null(system.Model.FindEntityType(typeof(ExternalVerification)));
         Assert.Null(company.Model.FindEntityType(typeof(TaxIdentifierScheme)));
         Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(CompanyProfile), typeof(CompanyProfileChange), typeof(ContactPosition), typeof(Contractor), typeof(ContractorAddress),
-                typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration),
+                typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreateOperation), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
-                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(GtuCode), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegister), typeof(VatRegisterAmount), typeof(VatRegisterCoverage), typeof(VatRegisterEntry), typeof(VatRegisterEntryBase), typeof(VatRegisterEntryLine), typeof(VatRegisterEntryMarginSource), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
@@ -128,12 +128,21 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(27, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_KsefLighthouseAdr068", system.Database.GetMigrations().Last());
-        Assert.Equal(22, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_VatRegisterAdr069", company.Database.GetMigrations().Last());
+        Assert.Equal(28, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_FileStoreOperationsAdr073", system.Database.GetMigrations().Last());
+        Assert.Equal(23, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DeclarationsAdr072", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
+        // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.
+        using (var files = new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFilesDbContextFactory().CreateDbContext([]))
+        {
+            Assert.EndsWith("_FileStoreInitialAdr073", Assert.Single(files.Database.GetMigrations()));
+            Assert.False(files.Database.HasPendingModelChanges());
+            var filesSql = files.GetService<IMigrator>().GenerateScript();
+            Assert.Contains("[files].[Files]", filesSql); Assert.Contains("TR_Files_Immutable", filesSql);
+            Assert.DoesNotContain("[core].", filesSql); Assert.DoesNotContain("[doc].", filesSql);
+        }
         Assert.NotEqual(system.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType(),
             company.GetService<IMigrationsAssembly>().ModelSnapshot!.GetType());
         var systemSql = system.GetService<IMigrator>().GenerateScript();

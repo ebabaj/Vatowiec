@@ -1893,6 +1893,191 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.Declaration", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal?>("CarryForward")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ComputerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DocumentNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTimeOffset?>("FileCreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("FilePath")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("FileSha256")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<short?>("FileStoreYear")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("FormCode")
+                        .IsRequired()
+                        .HasColumnType("varchar(30)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("FormVariant")
+                        .HasColumnType("varchar(30)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int?>("GatewayStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GatewayStatusText")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsExternal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int?>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("PreviousSurplus")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<byte?>("Purpose")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("SentAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("Surplus")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("SystemName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal?>("TaxDue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("TaxOfficeCode")
+                        .HasColumnType("varchar(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpoDocumentHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("UpoFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("UpoPdfFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<byte[]>("UpoPdfSha256")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset?>("UpoReceiptDate")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("UpoReceivedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpoReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("UpoSha256")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<string>("UpoTaxOfficeCode")
+                        .HasColumnType("varchar(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileSha256")
+                        .IsUnique()
+                        .HasFilter("[FileSha256] IS NOT NULL");
+
+                    b.HasIndex("Period", "Id");
+
+                    b.ToTable("Declarations", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_Declarations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_Declarations_FileStore", "([FileSha256] IS NULL AND [UpoSha256] IS NULL AND [UpoPdfSha256] IS NULL) OR [FileStoreYear] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Declarations_FormCode", "LEN(LTRIM(RTRIM([FormCode]))) > 0");
+
+                            t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR ([Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12)");
+
+                            t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.Document", b =>
                 {
                     b.Property<int>("Id")
@@ -3940,6 +4125,58 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("FakturaXlFetchDocuments", "doc", t =>
                         {
                             t.HasCheckConstraint("CK_FakturaXlFetchDocuments_Hash", "LEN([ContentHash]) = 64");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.FileStore", b =>
+                {
+                    b.Property<short>("Year")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DatabaseName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DeletedByName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Year");
+
+                    b.HasIndex("DatabaseName")
+                        .IsUnique();
+
+                    b.ToTable("FileStores", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_FileStores_Deleted", "([State] = 'Deleted' AND [DeletedAtUtc] IS NOT NULL) OR ([State] = 'Active' AND [DeletedAtUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_FileStores_State", "[State] IN ('Active', 'Deleted')");
+
+                            t.HasCheckConstraint("CK_FileStores_Year", "[Year] BETWEEN 2000 AND 9999");
                         });
                 });
 

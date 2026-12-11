@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
 
 public sealed record CompanyOperationRow(CompanyOperationResponse Value)
 {
-    public string Name => Value.Kind switch { "Backup" => "Kopia: ", "Delete" => "Usunięcie: ", "Restore" => "Odtworzenie: ", _ => "" } + Value.CompanyName;
+    public string Name => Value.Kind switch { "Backup" => "Kopia: ", "Delete" => "Usunięcie: ", "Restore" => "Odtworzenie: ", "FileStore" => "Baza plików: ", _ => "" } + Value.CompanyName;
     public bool CanRetry => Value.Status is "Failed" or "NeedsReconciliation";
     public bool CanCancel => Value.Kind == "Delete" && Value.Status is "Pending" or "Failed" or "NeedsReconciliation" && Value.Stage is not ("DatabaseDropped" or "Ready");
     public string Stage => Value.Stage switch

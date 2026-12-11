@@ -1,0 +1,78 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Vatowiec.Core.Domain;
+
+namespace Vatowiec.Core.Infrastructure.Persistence.CompanyConfigurations;
+
+// ADR-072: tabela wytworzonych deklaracji. Treść plików — w rocznej bazie plików (ADR-073), tu tylko skróty.
+internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declaration>
+{
+    public void Configure(EntityTypeBuilder<Declaration> b)
+    {
+        b.ToTable("Declarations", "tax", t =>
+        {
+            t.HasCheckConstraint("CK_Declarations_FormCode", DocumentModel.NotBlank("FormCode"));
+            t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR (" + VatRegisterModel.PeriodCheck + ")");
+            t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
+            t.HasCheckConstraint("CK_Declarations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+            t.HasCheckConstraint("CK_Declarations_FileStore", "([FileSha256] IS NULL AND [UpoSha256] IS NULL AND [UpoPdfSha256] IS NULL) OR [FileStoreYear] IS NOT NULL");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.FormCode).HasColumnType("varchar(30)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.FormVariant).HasColumnType("varchar(30)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.DocumentNumber).HasMaxLength(60);
+        b.Property(x => x.TaxId).HasMaxLength(30);
+        b.Property(x => x.TaxOfficeCode).HasColumnType("varchar(4)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SystemName).HasMaxLength(256);
+        b.Property(x => x.FileName).HasMaxLength(260);
+        b.Property(x => x.FilePath).HasMaxLength(1000);
+        b.Property(x => x.ComputerName).HasMaxLength(100);
+        b.Property(x => x.FileSha256).HasColumnType("binary(32)");
+        b.Property(x => x.FileCreatedAt).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.ActorName).HasMaxLength(256);
+        b.Property(x => x.Status).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.StatusChangedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.ReferenceNumber).HasMaxLength(100);
+        b.Property(x => x.SentAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.GatewayStatusText).HasMaxLength(1000);
+        b.Property(x => x.UpoReceivedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.UpoReceiptDate).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.UpoReferenceNumber).HasMaxLength(100);
+        b.Property(x => x.UpoDocumentHash).HasMaxLength(200);
+        b.Property(x => x.UpoTaxOfficeCode).HasColumnType("varchar(4)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.UpoFileName).HasMaxLength(260);
+        b.Property(x => x.UpoSha256).HasColumnType("binary(32)");
+        b.Property(x => x.UpoPdfFileName).HasMaxLength(260);
+        b.Property(x => x.UpoPdfSha256).HasColumnType("binary(32)");
+        b.Property(x => x.TaxDue).HasPrecision(18, 2);
+        b.Property(x => x.Surplus).HasPrecision(18, 2);
+        b.Property(x => x.CarryForward).HasPrecision(18, 2);
+        b.Property(x => x.PreviousSurplus).HasPrecision(18, 2);
+        b.Property(x => x.Notes).HasMaxLength(2000);
+        DocumentModel.Tracked(b);
+        // Ten sam plik (skrót) nie trafia do tabeli drugi raz (ADR-072 §2.4).
+        b.HasIndex(x => x.FileSha256).IsUnique().HasFilter("[FileSha256] IS NOT NULL");
+        b.HasIndex(x => new { x.Period, x.Id });
+    }
+}
+
+// ADR-073: katalog rocznych baz plików firmy.
+internal sealed class FileStoreConfiguration : IEntityTypeConfiguration<FileStore>
+{
+    public void Configure(EntityTypeBuilder<FileStore> b)
+    {
+        b.ToTable("FileStores", "core", t =>
+        {
+            t.HasCheckConstraint("CK_FileStores_Year", "[Year] BETWEEN 2000 AND 9999");
+            t.HasCheckConstraint("CK_FileStores_State", "[State] IN ('Active', 'Deleted')");
+            t.HasCheckConstraint("CK_FileStores_Deleted", "([State] = 'Deleted' AND [DeletedAtUtc] IS NOT NULL) OR ([State] = 'Active' AND [DeletedAtUtc] IS NULL)");
+        });
+        b.HasKey(x => x.Year); b.Property(x => x.Year).ValueGeneratedNever();
+        b.Property(x => x.DatabaseName).HasMaxLength(128);
+        b.Property(x => x.State).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.DeletedAtUtc).HasColumnType("datetimeoffset(7)");
+        b.Property(x => x.DeletedByName).HasMaxLength(256);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => x.DatabaseName).IsUnique();
+    }
+}

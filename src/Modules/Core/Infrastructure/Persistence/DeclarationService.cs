@@ -1,0 +1,338 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Persistence.Files;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Persistence;
+
+public sealed class DeclarationException(int status, string code, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
+}
+
+public sealed record DeclarationActor(Guid Id, Guid Issuer, string Name, string CorrelationId)
+{
+    public FileActor File => new(Id, Issuer, Name);
+}
+
+// ADR-072: tabela wytworzonych deklaracji. Plik — w rocznej bazie plików (ADR-073, CompanyFileStorage), wiersz i audyt
+// (audit.DocumentChanges, RecordType „Declaration”) — w bazie firmy, atomowo; dopisanie idempotentne (OperationKind „Declaration”).
+public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock)
+{
+    private const string OperationKind = "Declaration";
+    private const string RecordType = "Declaration";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static DeclarationException Error(int status, string code, string message) => new(status, code, message);
+
+    public async Task<DeclarationResponse[]> List(CancellationToken ct)
+    {
+        var rows = await db.Declarations.AsNoTracking().OrderByDescending(x => x.Period).ThenByDescending(x => x.Id).ToListAsync(ct);
+        var active = (await db.FileStores.AsNoTracking().Where(x => x.State == FileStore.Active).Select(x => x.Year).ToListAsync(ct)).ToHashSet();
+        return rows.Select(x => Response(x, active)).ToArray();
+    }
+
+    public async Task<DeclarationResponse> Get(int id, CancellationToken ct)
+    {
+        var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        var active = (await db.FileStores.AsNoTracking().Where(x => x.State == FileStore.Active).Select(x => x.Year).ToListAsync(ct)).ToHashSet();
+        return Response(row, active);
+    }
+
+    private static DeclarationException NotFound() => Error(404, "declaration_not_found", "Nie znaleziono deklaracji. Odśwież listę.");
+
+    public static DeclarationResponse Response(Declaration x, IReadOnlySet<short> activeYears) => new(x.Id, x.FormCode, x.FormVariant, x.Period,
+        x.Purpose, x.DocumentNumber, x.TaxId, x.TaxOfficeCode, x.SystemName, x.IsExternal, x.FileName, x.FilePath, x.ComputerName,
+        x.FileSha256 is null ? null : Convert.ToHexString(x.FileSha256), x.FileSize, x.FileCreatedAt, x.ActorName, x.CreatedAtUtc,
+        x.Status, x.StatusChangedAtUtc, x.ReferenceNumber, x.SentAtUtc, x.GatewayStatusCode, x.GatewayStatusText, x.UpoReceivedAtUtc,
+        x.UpoReceiptDate, x.UpoReferenceNumber, x.UpoDocumentHash, x.UpoTaxOfficeCode, x.UpoFileName, x.UpoPdfFileName, x.TaxDue,
+        x.Surplus, x.CarryForward, x.PreviousSurplus, x.Notes,
+        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion));
+
+    private static byte[] Content(string? base64, string what)
+    {
+        if (string.IsNullOrWhiteSpace(base64)) throw Error(400, "validation_failed", $"Brak pliku {what}.");
+        byte[] content;
+        try { content = Convert.FromBase64String(base64); }
+        catch (FormatException) { throw Error(400, "validation_failed", $"Nieprawidłowa treść pliku {what}."); }
+        if (content.Length == 0) throw Error(400, "validation_failed", $"Plik {what} jest pusty.");
+        if (content.Length > CompanyFileStorage.MaxFileBytes) throw Error(400, "file_too_large", $"Plik {what} jest za duży (najwyżej 20 MB).");
+        return content;
+    }
+
+    private static string? Clean(string? text, int max) => text?.Trim() is { Length: > 0 } value ? value.Length <= max ? value : value[..max] : null;
+
+    // ADR-072 §2.4: dopisanie deklaracji z pliku XML JPK_V7M/V7K (także wytworzonej i wysłanej poza Vatowcem).
+    public async Task<(DeclarationResponse Result, bool Replay)> Add(DeclarationAddRequest? request, DeclarationActor actor, CancellationToken ct)
+    {
+        if (request is null || request.OperationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
+        var content = Content(request.ContentBase64, "deklaracji");
+        var status = request.Status is null ? (request.IsExternal ? DeclarationStatus.Sent : DeclarationStatus.Created)
+            : DeclarationStatus.All.Contains(request.Status) ? request.Status : throw Error(400, "validation_failed", "Nieznany status deklaracji.");
+        var read = JpkDeclarationReader.Read(content);
+        if (read.Info is not { } info) throw Error(400, "declaration_file_invalid", string.Join(" ", read.Errors));
+        var sha = CompanyFileStorage.Sha256(content);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            sha = Convert.ToHexString(sha),
+            request.FileName,
+            request.FilePath,
+            request.ComputerName,
+            request.IsExternal,
+            status,
+            request.ReferenceNumber,
+            request.Notes
+        }, Json))));
+        var previous = await Previous(request.OperationId, actor, ct);
+        if (previous is not null) return Replay(previous, hash);
+        if (await db.Declarations.AsNoTracking().Where(x => x.FileSha256 == sha).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct) is { } existing)
+            throw Error(409, "declaration_duplicate", $"Ten plik jest już w tabeli deklaracji (pozycja {existing}).");
+        var year = (short)(info.Period!.Value / 100);
+        // Najpierw plik w bazie plików roku (może zlecić jej założenie — FileStorePendingException), potem wiersz.
+        await files.Put(year, content, Clean(request.FileName, 260), "application/xml", actor.File, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        previous = await Previous(request.OperationId, actor, ct);
+        if (previous is not null) return Replay(previous, hash);
+        var sameForm = await db.Declarations.CountAsync(x => x.FormCode == info.FormCode && x.Period == info.Period, ct);
+        var now = clock.GetUtcNow();
+        var row = new Declaration
+        {
+            FormCode = info.FormCode,
+            FormVariant = Clean(info.FormVariant, 30),
+            Period = info.Period,
+            Purpose = info.Purpose,
+            DocumentNumber = $"{info.FormCode}/{info.Period / 100}/{info.Period % 100:00}/{sameForm + 1}",
+            TaxId = Clean(info.TaxId, 30),
+            TaxOfficeCode = Clean(info.TaxOfficeCode, 4),
+            SystemName = Clean(info.SystemName, 256),
+            IsExternal = request.IsExternal,
+            FileName = Clean(request.FileName, 260),
+            FilePath = Clean(request.FilePath, 1000),
+            ComputerName = Clean(request.ComputerName, 100),
+            FileSha256 = sha,
+            FileSize = content.LongLength,
+            FileStoreYear = year,
+            FileCreatedAt = info.CreatedAt,
+            ActorId = actor.Id,
+            ActorIssuerId = actor.Issuer,
+            ActorName = actor.Name,
+            Status = status,
+            StatusChangedAtUtc = now,
+            ReferenceNumber = Clean(request.ReferenceNumber, 100),
+            Notes = Clean(request.Notes, 2000),
+            TaxDue = info.TaxDue,
+            Surplus = info.Surplus,
+            CarryForward = info.CarryForward,
+            PreviousSurplus = info.PreviousSurplus
+        };
+        db.Declarations.Add(row);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            throw Error(409, "declaration_duplicate", "Ten plik jest już w tabeli deklaracji.");
+        }
+        db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
+        await db.SaveChangesAsync(ct);
+        var active = (await db.FileStores.AsNoTracking().Where(x => x.State == FileStore.Active).Select(x => x.Year).ToListAsync(ct)).ToHashSet();
+        var result = Response(row, active);
+        db.ContractorCreateOperations.Add(new ContractorCreateOperation(request.OperationId, actor.Id, actor.Issuer, hash, null,
+            JsonSerializer.Serialize(result, Json), OperationKind));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    private Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
+        db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
+            x.OperationKind == OperationKind && x.OperationId == operationId, ct);
+
+    private static (DeclarationResponse, bool) Replay(ContractorCreateOperation previous, string hash) => previous.RequestHash == hash
+        ? (JsonSerializer.Deserialize<DeclarationResponse>(previous.ResponseJson, Json)!, true)
+        : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
+
+    // Edycja jednego pola (ADR-057): konflikt tylko, gdy bieżąca wartość pola różni się od widzianej przez użytkownika.
+    public async Task<DeclarationResponse> UpdateField(int id, DeclarationFieldRequest? request, DeclarationActor actor, CancellationToken ct)
+    {
+        if (request is null || !DeclarationFields.All.Contains(request.Field)) throw Error(400, "validation_failed", "Tego pola nie można zmienić.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var row = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        var current = FieldText(row, request.Field);
+        if (!string.Equals(current ?? "", request.Seen ?? "", StringComparison.Ordinal))
+            throw Error(409, "declaration_field_conflict", $"Ktoś zmienił to pole w tym czasie (obecnie: „{current ?? ""}”). Odśwież listę.");
+        var before = Snapshot(row);
+        Apply(row, request.Field, request.Value);
+        if (FieldText(row, request.Field) == current) return Response(row, await ActiveYears(ct));
+        db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(row)));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Response(row, await ActiveYears(ct));
+    }
+
+    private async Task<HashSet<short>> ActiveYears(CancellationToken ct) =>
+        (await db.FileStores.AsNoTracking().Where(x => x.State == FileStore.Active).Select(x => x.Year).ToListAsync(ct)).ToHashSet();
+
+    // Tekst pola tak, jak pokazuje go tabela (daty ISO 8601) — do porównania z wartością widzianą.
+    public static string? FieldText(Declaration row, string field) => field switch
+    {
+        DeclarationFields.Status => row.Status,
+        DeclarationFields.ReferenceNumber => row.ReferenceNumber,
+        DeclarationFields.SentAt => row.SentAtUtc?.ToString("O", CultureInfo.InvariantCulture),
+        DeclarationFields.UpoReceiptDate => row.UpoReceiptDate?.ToString("O", CultureInfo.InvariantCulture),
+        DeclarationFields.UpoReferenceNumber => row.UpoReferenceNumber,
+        DeclarationFields.UpoDocumentHash => row.UpoDocumentHash,
+        DeclarationFields.UpoTaxOfficeCode => row.UpoTaxOfficeCode,
+        DeclarationFields.DocumentNumber => row.DocumentNumber,
+        DeclarationFields.Notes => row.Notes,
+        DeclarationFields.FilePath => row.FilePath,
+        DeclarationFields.ComputerName => row.ComputerName,
+        _ => null
+    };
+
+    private void Apply(Declaration row, string field, string? value)
+    {
+        var text = value?.Trim() is { Length: > 0 } t ? t : null;
+        switch (field)
+        {
+            case DeclarationFields.Status:
+                var status = DeclarationStatuses.FromLabel(text) ?? throw Error(400, "validation_failed", "Wybierz status: wytworzony, wysłany, przetwarzany, przyjęty albo odrzucony.");
+                if (status != row.Status) { row.Status = status; row.StatusChangedAtUtc = clock.GetUtcNow(); }
+                break;
+            case DeclarationFields.ReferenceNumber: row.ReferenceNumber = Limit(text, 100); break;
+            case DeclarationFields.SentAt: row.SentAtUtc = Date(text); break;
+            case DeclarationFields.UpoReceiptDate: row.UpoReceiptDate = Date(text); break;
+            case DeclarationFields.UpoReferenceNumber: row.UpoReferenceNumber = Limit(text, 100); break;
+            case DeclarationFields.UpoDocumentHash: row.UpoDocumentHash = Limit(text, 200); break;
+            case DeclarationFields.UpoTaxOfficeCode:
+                row.UpoTaxOfficeCode = text is null || (text.Length == 4 && text.All(char.IsAsciiDigit)) ? text
+                    : throw Error(400, "validation_failed", "Kod urzędu skarbowego to 4 cyfry.");
+                break;
+            case DeclarationFields.DocumentNumber: row.DocumentNumber = Limit(text, 60); break;
+            case DeclarationFields.Notes: row.Notes = Limit(text, 2000); break;
+            case DeclarationFields.FilePath: row.FilePath = Limit(text, 1000); break;
+            case DeclarationFields.ComputerName: row.ComputerName = Limit(text, 100); break;
+        }
+    }
+
+    private static string? Limit(string? text, int max) => text is null ? null : text.Length <= max ? text
+        : throw Error(400, "validation_failed", $"Najwyżej {max} znaków.");
+
+    // Data z godziną (ISO 8601) albo sama data — wtedy północ czasu polskiego.
+    private static DateTimeOffset? Date(string? text)
+    {
+        if (text is null) return null;
+        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && text.Contains('T', StringComparison.Ordinal)) return at;
+        string[] formats = ["yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "dd.MM.yyyy", "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"];
+        if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+        }
+        throw Error(400, "validation_failed", "Data w postaci RRRR-MM-DD albo RRRR-MM-DD GG:MM.");
+    }
+
+    // Dołączenie UPO (XML albo PDF) — do bazy plików roku deklaracji.
+    public async Task<DeclarationResponse> AttachUpo(int id, DeclarationUpoRequest? request, DeclarationActor actor, CancellationToken ct)
+    {
+        if (request is null || request.Kind is not (DeclarationFileKinds.UpoXml or DeclarationFileKinds.UpoPdf))
+            throw Error(400, "validation_failed", "Wskaż plik UPO w postaci XML albo PDF.");
+        var content = Content(request.ContentBase64, "UPO");
+        var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        if (Convert.ToBase64String(row.RowVersion) != request.RowVersion)
+            throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
+        var year = row.FileStoreYear ?? (short)((row.Period ?? clock.GetUtcNow().Year * 100) / 100);
+        var pdf = request.Kind == DeclarationFileKinds.UpoPdf;
+        var sha = await files.Put(year, content, Clean(request.FileName, 260), pdf ? "application/pdf" : "application/xml", actor.File, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var tracked = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        if (Convert.ToBase64String(tracked.RowVersion) != request.RowVersion)
+            throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
+        var before = Snapshot(tracked);
+        tracked.FileStoreYear ??= year;
+        if (pdf) { tracked.UpoPdfSha256 = sha; tracked.UpoPdfFileName = Clean(request.FileName, 260); }
+        else { tracked.UpoSha256 = sha; tracked.UpoFileName = Clean(request.FileName, 260); }
+        tracked.UpoReceivedAtUtc ??= clock.GetUtcNow();
+        db.DocumentChanges.Add(new DocumentChange(RecordType, tracked.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(tracked)));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Response(tracked, await ActiveYears(ct));
+    }
+
+    // Usunąć z tabeli można tylko deklarację niewysłaną (ADR-072 §2.1). Plik zostaje w bazie plików (niezmienny).
+    public async Task Delete(int id, string? rowVersion, DeclarationActor actor, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var row = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        if (Convert.ToBase64String(row.RowVersion) != rowVersion)
+            throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę.");
+        if (DeclarationStatus.IsSent(row.Status))
+            throw Error(409, "declaration_sent", "Wysłanej deklaracji nie usuwa się z tabeli. Zmień jej status albo dopisz uwagę.");
+        db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(row), null));
+        db.Declarations.Remove(row);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task<DeclarationFileResponse> File(int id, string kind, CancellationToken ct)
+    {
+        var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        var (sha, name, type) = kind switch
+        {
+            DeclarationFileKinds.Xml => (row.FileSha256, row.FileName ?? $"{row.DocumentNumber?.Replace('/', '_') ?? "deklaracja"}.xml", "application/xml"),
+            DeclarationFileKinds.UpoXml => (row.UpoSha256, row.UpoFileName ?? "UPO.xml", "application/xml"),
+            DeclarationFileKinds.UpoPdf => (row.UpoPdfSha256, row.UpoPdfFileName ?? "UPO.pdf", "application/pdf"),
+            _ => throw Error(400, "validation_failed", "Nieznany rodzaj pliku.")
+        };
+        if (sha is null || row.FileStoreYear is not { } year) throw Error(404, "declaration_file_missing", "Ta deklaracja nie ma takiego pliku w bazie.");
+        var stored = await files.Get(year, sha, ct) ?? throw Error(404, "declaration_file_missing", "Pliku nie ma w bazie plików.");
+        return new DeclarationFileResponse(name, stored.ContentType ?? type, Convert.ToBase64String(stored.Content));
+    }
+
+    private static string Snapshot(Declaration x) => JsonSerializer.Serialize(new
+    {
+        x.Id,
+        x.FormCode,
+        x.FormVariant,
+        x.Period,
+        x.Purpose,
+        x.DocumentNumber,
+        x.TaxId,
+        x.TaxOfficeCode,
+        x.IsExternal,
+        x.FileName,
+        x.FilePath,
+        x.ComputerName,
+        FileSha256 = x.FileSha256 is null ? null : Convert.ToHexString(x.FileSha256),
+        x.FileSize,
+        x.FileStoreYear,
+        x.Status,
+        x.StatusChangedAtUtc,
+        x.ReferenceNumber,
+        x.SentAtUtc,
+        x.UpoReceiptDate,
+        x.UpoReferenceNumber,
+        x.UpoDocumentHash,
+        x.UpoTaxOfficeCode,
+        x.UpoFileName,
+        UpoSha256 = x.UpoSha256 is null ? null : Convert.ToHexString(x.UpoSha256),
+        x.UpoPdfFileName,
+        UpoPdfSha256 = x.UpoPdfSha256 is null ? null : Convert.ToHexString(x.UpoPdfSha256),
+        x.TaxDue,
+        x.Surplus,
+        x.CarryForward,
+        x.PreviousSurplus,
+        x.Notes
+    }, Json);
+}

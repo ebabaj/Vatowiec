@@ -7,6 +7,8 @@ public static class CompanyOperationKinds
     public const string Backup = "Backup";
     public const string Delete = "Delete";
     public const string Restore = "Restore";
+    // ADR-073: roczna baza plików firmy (Vatowiec_<Firma>_Pliki_<RRRR>).
+    public const string FileStore = "FileStore";
 }
 
 public static class CompanyOperationStages
@@ -30,12 +32,14 @@ public static class CompanyOperationStages
     public static readonly string[] Backup = [Requested, BackupWritten, BackupVerified, Ready];
     public static readonly string[] Delete = [Requested, CompanyDeactivated, ArchiveWritten, ArchiveVerified, DatabaseDropped, Ready];
     public static readonly string[] Restore = [Requested, DatabaseRestored, RestoreVerified, SchemaUpgraded, Switched, Ready];
+    public static readonly string[] FileStore = [Requested, DatabaseCreated, SchemaApplied, Ready];
     public static string[] For(string kind) => kind switch
     {
         CompanyOperationKinds.Provision => Provisioning,
         CompanyOperationKinds.Backup => Backup,
         CompanyOperationKinds.Delete => Delete,
         CompanyOperationKinds.Restore => Restore,
+        CompanyOperationKinds.FileStore => FileStore,
         _ => throw new ArgumentException("Nieznany rodzaj operacji.", nameof(kind))
     };
 }
@@ -127,6 +131,28 @@ public sealed class CompanyOperation : ITrackedEntity
             DatabaseName = EntityText.Required(databaseName, 128, nameof(databaseName)),
             CreateArchive = archiveFileName is not null,
             BackupFileName = archiveFileName is null ? null : EntityText.Required(archiveFileName, 260, nameof(archiveFileName)),
+            Stage = CompanyOperationStages.Requested,
+            Status = CompanyOperationStatuses.Pending
+        };
+
+    // ADR-073: założenie rocznej bazy plików firmy. Zleca API przy pierwszym zapisie pliku z danego roku;
+    // requestedById == null: zlecenie usługi. Wykonanie jest idempotentne (istniejąca baza z tymi znacznikami jest przyjmowana).
+    public static CompanyOperation FileStore(Guid id, Guid operationKey, Guid companyId, string companyName,
+        Guid? requestedById, string requestedByName, Guid actorIssuerId, string requestHash,
+        string serverName, string connectionProfileKey, string databaseName) => new()
+        {
+            Id = EntityText.Id(id, nameof(id)),
+            Kind = CompanyOperationKinds.FileStore,
+            OperationKey = EntityText.Id(operationKey, nameof(operationKey)),
+            CompanyId = EntityText.Id(companyId, nameof(companyId)),
+            CompanyName = EntityText.Required(companyName, 256, nameof(companyName)),
+            RequestedById = requestedById is { } user ? EntityText.Id(user, nameof(requestedById)) : null,
+            RequestedByName = EntityText.Required(requestedByName, 256, nameof(requestedByName)),
+            ActorIssuerId = EntityText.Id(actorIssuerId, nameof(actorIssuerId)),
+            RequestHash = EntityText.Required(requestHash, 64, nameof(requestHash)),
+            ServerName = EntityText.Required(serverName, 128, nameof(serverName)),
+            ConnectionProfileKey = EntityText.Required(connectionProfileKey, 128, nameof(connectionProfileKey)),
+            DatabaseName = EntityText.Required(databaseName, 128, nameof(databaseName)),
             Stage = CompanyOperationStages.Requested,
             Status = CompanyOperationStatuses.Pending
         };

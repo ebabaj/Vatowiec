@@ -17,7 +17,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -615,6 +615,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         .IsUnique()
                         .HasFilter("[Kind] = N'Delete' AND [Status] <> N'Cancelled'");
 
+                    b.HasIndex(new[] { "ServerName", "DatabaseName" }, "IX_CompanyOperations_ActiveFileStore")
+                        .IsUnique()
+                        .HasFilter("[Kind] = N'FileStore' AND [Status] IN (N'Pending', N'Running')");
+
                     b.HasIndex(new[] { "CompanyId" }, "IX_CompanyOperations_ActiveRestore")
                         .IsUnique()
                         .HasFilter("[Kind] = N'Restore' AND [Status] IN (N'Pending', N'Running', N'Failed', N'NeedsReconciliation')");
@@ -623,15 +627,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         {
                             t.HasCheckConstraint("CK_CompanyOperations_Attempt", "[Attempt] >= 0");
 
-                            t.HasCheckConstraint("CK_CompanyOperations_BackupFile", "([Kind] IN (N'Backup', N'Restore') AND [BackupFileName] IS NOT NULL) OR ([Kind] = N'Provision' AND [BackupFileName] IS NULL) OR ([Kind] = N'Delete' AND [CreateArchive] IS NOT NULL AND (([CreateArchive] = 1 AND [BackupFileName] IS NOT NULL) OR ([CreateArchive] = 0 AND [BackupFileName] IS NULL)))");
+                            t.HasCheckConstraint("CK_CompanyOperations_BackupFile", "([Kind] IN (N'Backup', N'Restore') AND [BackupFileName] IS NOT NULL) OR ([Kind] IN (N'Provision', N'FileStore') AND [BackupFileName] IS NULL) OR ([Kind] = N'Delete' AND [CreateArchive] IS NOT NULL AND (([CreateArchive] = 1 AND [BackupFileName] IS NOT NULL) OR ([CreateArchive] = 0 AND [BackupFileName] IS NULL)))");
 
                             t.HasCheckConstraint("CK_CompanyOperations_Completed", "([Status] = N'Completed' AND [Stage] = N'Ready' AND [CompletedAtUtc] IS NOT NULL) OR ([Status] <> N'Completed' AND [CompletedAtUtc] IS NULL)");
 
-                            t.HasCheckConstraint("CK_CompanyOperations_Kind", "[Kind] IN (N'Provision', N'Backup', N'Delete', N'Restore')");
+                            t.HasCheckConstraint("CK_CompanyOperations_Kind", "[Kind] IN (N'Provision', N'Backup', N'Delete', N'Restore', N'FileStore')");
 
                             t.HasCheckConstraint("CK_CompanyOperations_Lease", "([Status] = N'Running' AND [LeaseOwner] IS NOT NULL AND [LeaseExpiresAtUtc] IS NOT NULL) OR ([Status] <> N'Running' AND [LeaseOwner] IS NULL AND [LeaseExpiresAtUtc] IS NULL)");
 
-                            t.HasCheckConstraint("CK_CompanyOperations_Requester", "[Kind] = N'Backup' OR [RequestedById] IS NOT NULL");
+                            t.HasCheckConstraint("CK_CompanyOperations_Requester", "[Kind] IN (N'Backup', N'FileStore') OR [RequestedById] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_CompanyOperations_Restore", "([Kind] = N'Restore' AND [RestoreMode] IN (N'Existing', N'Deleted', N'Import') AND [WorkingDatabaseName] IS NOT NULL AND (([RestoreMode] = N'Existing' AND [PreviousDatabaseName] IS NOT NULL) OR ([RestoreMode] <> N'Existing' AND [PreviousDatabaseName] IS NULL))) OR ([Kind] <> N'Restore' AND [RestoreMode] IS NULL AND [WorkingDatabaseName] IS NULL AND [PreviousDatabaseName] IS NULL)");
 

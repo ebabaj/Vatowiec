@@ -74,6 +74,8 @@ public sealed class CompanyDbContext(
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
     public DbSet<VatRegisterCoverage> VatRegisterCoverage => Set<VatRegisterCoverage>();
+    public DbSet<Declaration> Declarations => Set<Declaration>();
+    public DbSet<FileStore> FileStores => Set<FileStore>();
 
     // ADR-053: integracja z FakturaXL.
     public DbSet<FakturaXlConfiguration> FakturaXlConfigurations => Set<FakturaXlConfiguration>();
@@ -209,6 +211,10 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new KsefDownloadConfiguration());
         modelBuilder.ApplyConfiguration(new KsefInvoiceConfiguration());
         Filter<KsefConfiguration>(modelBuilder); Filter<KsefDownload>(modelBuilder); Filter<KsefInvoice>(modelBuilder);
+        // ADR-072/073: deklaracje i katalog rocznych baz plików.
+        modelBuilder.ApplyConfiguration(new DeclarationConfiguration());
+        modelBuilder.ApplyConfiguration(new FileStoreConfiguration());
+        Filter<Declaration>(modelBuilder); Filter<FileStore>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

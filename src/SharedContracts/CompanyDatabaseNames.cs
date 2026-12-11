@@ -54,10 +54,28 @@ public static partial class CompanyDatabaseNames
         (Reserved.Contains(database, StringComparer.OrdinalIgnoreCase) ||
          database.StartsWith(ReservedPersonalPrefix, StringComparison.OrdinalIgnoreCase));
 
+    // ADR-073: roczna baza plików firmy — nazwa bazy firmy + „_Pliki_” + rok.
+    public const string FileStoreSuffix = "_Pliki_";
+    public const int FirstFileStoreYear = 2000, LastFileStoreYear = 9999;
+    public static string FileStore(string companyDatabase, int year)
+    {
+        if (year is < FirstFileStoreYear or > LastFileStoreYear) throw new ArgumentOutOfRangeException(nameof(year));
+        if (!IsSafeIdentifier(companyDatabase)) throw new ArgumentException("Nieprawidłowa nazwa bazy firmy.", nameof(companyDatabase));
+        var name = companyDatabase + FileStoreSuffix + year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+        return name.Length <= 128 ? name : throw new ArgumentException("Nazwa bazy plików przekracza 128 znaków.", nameof(companyDatabase));
+    }
+    public static bool IsFileStore(string? database, string companyDatabase) => database is not null && IsSafeIdentifier(database) &&
+        FileStorePattern().IsMatch(database) && database.StartsWith(companyDatabase + FileStoreSuffix, StringComparison.Ordinal) &&
+        database.Length == companyDatabase.Length + FileStoreSuffix.Length + 4;
+
+    [GeneratedRegex("_Pliki_[0-9]{4}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FileStorePattern();
+
     // Nazwa bazy firmy Network: ścisły wzorzec (bezpieczny w DDL) i spoza listy zastrzeżonych.
     // Obejmuje także wcześniejsze nazwy Vatowiec_Company_{guid}.
     public static bool IsCompanyDatabase(string? database) => database is not null &&
-        database.Length <= Prefix.Length + MaxNameLength && Pattern().IsMatch(database) && !IsReserved(database);
+        database.Length <= Prefix.Length + MaxNameLength && Pattern().IsMatch(database) && !IsReserved(database) &&
+        !FileStorePattern().IsMatch(database); // Kształt rocznej bazy plików (ADR-073) jest zarezerwowany.
 
     // ADR-044 krok 3: baza robocza odtworzenia i nazwa, pod którą zostaje dotychczasowa baza firmy.
     public static string Working(string target, Guid operationId) => Fit(target, "_odtwarzanie_" + operationId.ToString("N")[..8]);
