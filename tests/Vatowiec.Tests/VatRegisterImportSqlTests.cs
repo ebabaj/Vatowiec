@@ -203,6 +203,81 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Contains("document_in_vat_register", await refused.Content.ReadAsStringAsync());
         Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == sale.Id));
+
+        // ADR-069 §9 (krok 5): wiersz z importu poprawiony ręcznie — przy kolejnym imporcie konflikt do decyzji.
+        var documentRegister = $"/api/v1/companies/{A}/documents/{sale.Id}/vat-register";
+        var imported1 = Assert.Single((await admin.GetFromJsonAsync<VatRegisterEntryItem[]>(documentRegister, Web))!);
+        async Task Correct(VatRegisterEntryItem entry, decimal net, decimal vat)
+        {
+            using var response = await admin.PutAsJsonAsync($"/api/v1/companies/{A}/vat-register/entries/{entry.Id}",
+                new VatEntryUpdateRequest(entry.RowVersion, entry.Period, entry.VatRegisterId, entry.SaleDate, [new("K_19", net), new("K_20", vat)], entry.Markers), Web);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        }
+        await Correct(imported1, 900, 207);
+        async Task<VatImportPreview> Preview()
+        {
+            using var response = await admin.PostAsJsonAsync(root + "/preview", Request(xml));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<VatImportPreview>(Web))!;
+        }
+        var withConflict = await Preview();
+        var conflict = Assert.Single(withConflict.Conflicts);
+        Assert.Equal((sale.Id, VatImportActions.Conflict, 1, 1), (conflict.DocumentId, conflict.Action, conflict.VatowiecRows, conflict.FileRows));
+        Assert.Equal(new[] { ("K_19", 900m), ("K_20", 207m) }, conflict.VatowiecAmounts.Select(x => (x.Field, x.Amount)));
+        Assert.Equal(new[] { ("K_19", 1000m), ("K_20", 230m) }, conflict.FileAmounts.Select(x => (x.Field, x.Amount)));
+        Assert.Equal(5, withConflict.ReplacedEntries);
+        // Bez podglądu i bez decyzji import się nie wykonuje.
+        using (var noPlan = await admin.PostAsJsonAsync(root, Request(xml)))
+            Assert.Equal((HttpStatusCode.Conflict, true), (noPlan.StatusCode, (await noPlan.Content.ReadAsStringAsync()).Contains("vat_import_stale")));
+        using (var undecided = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = withConflict.PlanToken }))
+            Assert.Equal((HttpStatusCode.BadRequest, true), (undecided.StatusCode, (await undecided.Content.ReadAsStringAsync()).Contains("vat_import_decisions_required")));
+
+        // „Zostaw wiersz z Vatowca”: wiersz zostaje (odłączony od importu), wiersz pliku pominięty; reszta okresu zastąpiona.
+        using (var keep = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = withConflict.PlanToken, Decisions = [new(conflict.Key, false)] }))
+            Assert.True(keep.StatusCode == HttpStatusCode.Created, await keep.Content.ReadAsStringAsync());
+        var kept = await db.VatRegisterEntries.AsNoTracking().SingleAsync(x => x.DocumentId == sale.Id);
+        Assert.Equal((imported1.Id, (int?)null), (kept.Id, kept.ImportId));
+        Assert.Equal(900m, await db.VatRegisterAmounts.Where(x => x.EntryId == kept.Id && x.Field == "K_19").Select(x => x.Amount).SingleAsync());
+        Assert.Equal(6, await db.VatRegisterEntries.CountAsync(x => x.Period == 209910));
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "VatRegisterEntry" && x.RecordId == kept.Id && x.BeforeJson != null && x.AfterJson != null));
+
+        // Zmiana wiersza po podglądzie — decyzje z nieaktualnego podglądu nie są stosowane.
+        var stale = await Preview();
+        Assert.Equal(VatImportActions.Conflict, Assert.Single(stale.Conflicts).Action);
+        await Correct(Assert.Single((await admin.GetFromJsonAsync<VatRegisterEntryItem[]>(documentRegister, Web))!), 800, 184);
+        using (var changed = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = stale.PlanToken, Decisions = [new(stale.Conflicts[0].Key, true)] }))
+            Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+
+        // „Zastąp wierszem z pliku”: wiersz z Vatowca usunięty (z audytem), w ewidencji kwoty z pliku.
+        var fresh = await Preview();
+        using (var replace = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = fresh.PlanToken, Decisions = [new(fresh.Conflicts[0].Key, true)] }))
+            Assert.True(replace.StatusCode == HttpStatusCode.Created, await replace.Content.ReadAsStringAsync());
+        var replaced = await db.VatRegisterEntries.AsNoTracking().SingleAsync(x => x.DocumentId == sale.Id);
+        Assert.NotEqual(kept.Id, replaced.Id);
+        Assert.NotNull(replaced.ImportId);
+        Assert.Equal(1000m, await db.VatRegisterAmounts.Where(x => x.EntryId == replaced.Id && x.Field == "K_19").Select(x => x.Amount).SingleAsync());
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "VatRegisterEntry" && x.RecordId == kept.Id && x.AfterJson == null));
+
+        // Wiersz z importu wskazywany przez wiersz z innego miesiąca (np. zapłata po uldze) — zostaje, bez decyzji.
+        var payment = new VatRegisterEntry
+        {
+            DocumentId = sale.Id,
+            Register = VatRegisterKind.Sale,
+            VatRegisterId = VatRegister.SaleId,
+            Period = 209912,
+            EventKind = VatEntryEventKind.BadDebtPaid,
+            RelatedEntryId = replaced.Id,
+            PaidDate = new(2099, 12, 1)
+        };
+        db.VatRegisterEntries.Add(payment);
+        await db.SaveChangesAsync();
+        var linked = await Preview();
+        var keptLinked = Assert.Single(linked.Conflicts);
+        Assert.Equal((VatImportActions.KeepLinked, replaced.Id), (keptLinked.Action, keptLinked.LinkedEntryId!.Value));
+        using (var linkedImport = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = linked.PlanToken }))
+            Assert.True(linkedImport.StatusCode == HttpStatusCode.Created, await linkedImport.Content.ReadAsStringAsync());
+        var stillThere = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == sale.Id && x.Period == 209910).SingleAsync();
+        Assert.Equal((replaced.Id, (int?)null), (stillThere.Id, stillThere.ImportId));
     }
 
     // Lokalna próba wydajności na prawdziwym pliku właściciela (poza repozytorium), wycofywana:

@@ -95,7 +95,7 @@ public static class VatRegisterEndpoints
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Import jest zablokowany.");
         var actor = http.UserId();
-        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus }, Json));
+        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus, value.PlanToken, value.Decisions }, Json));
         var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
             x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == operation, ct);
         if (previous is not null)
@@ -120,10 +120,20 @@ public static class VatRegisterEndpoints
                 }
                 else
                 {
+                    // ADR-069 §9: ta sama blokada co wpisy „Do ewidencji”; plan liczony pod nią musi być tym z podglądu.
+                    await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
                     var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed!.File!, bytes!, ct);
                     if (plan is null) return Rejected(errors);
+                    var conflicts = plan.Conflicts.ToList();
+                    if (value.PlanToken is null ? conflicts.Count > 0 : value.PlanToken != plan.Token)
+                        return Error(409, "vat_import_stale",
+                            "Od podglądu zmieniła się ewidencja VAT tego okresu (wiersze, powiązania albo wpisy ręczne). Przygotuj podgląd ponownie.");
+                    var decisions = (value.Decisions ?? []).GroupBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Last().Replace, StringComparer.Ordinal);
+                    if (conflicts.Count(x => !decisions.ContainsKey(x.Key)) is var undecided and > 0)
+                        return Error(400, "vat_import_decisions_required",
+                            $"Rozstrzygnij konflikty z wierszami z Vatowca ({undecided}): zostaw wiersz z Vatowca albo zastąp wierszem z pliku.");
                     import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
-                        $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct);
+                        $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct, decisions);
                 }
                 var item = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
                 db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));

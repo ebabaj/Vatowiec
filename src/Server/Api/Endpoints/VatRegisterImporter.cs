@@ -52,6 +52,12 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         public List<(JpkVatRow Row, PlannedDocument Document)> Rows { get; } = [];
         public int[] PreviousImports { get; set; } = [];
         public int ReplacedEntries { get; set; }
+        // ADR-069 §9: zastane wiersze, grupy (konflikty, wiersze zostawione), numery dokumentów grup i odcisk planu.
+        public IReadOnlyList<VatImportExistingEntry> Existing { get; set; } = [];
+        public IReadOnlyList<VatImportGroup> Groups { get; set; } = [];
+        public Dictionary<int, string?> Numbers { get; set; } = [];
+        public string Token { get; set; } = "";
+        public IEnumerable<VatImportGroup> Conflicts => Groups.Where(x => x.Action == VatImportConflicts.Conflict);
     }
 
     public static (JpkVatParseResult Parsed, byte[]? Bytes) Read(VatImportRequest? value)
@@ -108,20 +114,53 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         // Zastępujemy tylko poprzednie importy rejestru VAT (JPK_V7) tego okresu, nie importy JPK_FA.
         plan.PreviousImports = await db.VatRegisterImports.AsNoTracking()
             .Where(x => x.Period == file.Period && x.ReplacedByImportId == null && x.FormCode.StartsWith("JPK_V7")).Select(x => x.Id).ToArrayAsync(ct);
-        var previous = plan.PreviousImports;
-        plan.ReplacedEntries = await db.VatRegisterEntries.CountAsync(x => x.ImportId != null && previous.Contains(x.ImportId.Value), ct);
+        await PlanGroups(plan, ct);
         return (plan, []);
+    }
+
+    // ADR-069 §9 „konflikt”: zastane wiersze — poprzednich importów okresu (także przeniesione do innego miesiąca) i wiersze
+    // dokumentów z pliku w importowanym okresie — w grupach; ręczne = wpisane w Vatowcu, poprawione albo przeniesione.
+    private async Task PlanGroups(Plan plan, CancellationToken ct)
+    {
+        var period = plan.File.Period;
+        var previous = plan.PreviousImports;
+        var documents = plan.Documents.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).Distinct().ToList();
+        var found = await db.VatRegisterEntries.AsNoTracking()
+            .Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value) || x.Period == period && documents.Contains(x.DocumentId))
+            .Select(x => new { x.Id, x.DocumentId, x.Period, x.Register, x.EventKind, x.ImportId, x.ManualChangedAtUtc, x.RowVersion }).ToListAsync(ct);
+        var ids = found.Select(x => x.Id).ToList();
+        var amounts = (await db.VatRegisterAmounts.AsNoTracking().Where(x => ids.Contains(x.EntryId)).Select(x => new { x.EntryId, x.Field, x.Amount }).ToListAsync(ct))
+            .ToLookup(x => x.EntryId, x => new VatRegisterAmountItem(x.Field, x.Amount));
+        var referrers = (await db.VatRegisterEntries.AsNoTracking().Where(x => x.RelatedEntryId != null && ids.Contains(x.RelatedEntryId.Value))
+            .Select(x => new { x.Id, Related = x.RelatedEntryId!.Value }).ToListAsync(ct)).ToLookup(x => x.Related, x => x.Id);
+        plan.Existing = [.. found.Select(x => new VatImportExistingEntry(x.Id, x.DocumentId, x.Period, x.Register, x.EventKind,
+            x.ImportId is not { } import || !previous.Contains(import) || x.ManualChangedAtUtc is not null || x.Period != period,
+            Convert.ToBase64String(x.RowVersion), [.. amounts[x.Id]], [.. referrers[x.Id]]))];
+        var fileEntries = plan.Rows.Where(x => x.Document.ExistingId is not null)
+            .Select(x => new VatImportFileEntry(x.Document.ExistingId!.Value, period, x.Row.Register, JpkVatMapping.EventKind(x.Row), x.Row.Amounts)).ToList();
+        plan.Groups = VatImportConflicts.Plan(plan.Existing, fileEntries);
+        plan.Token = VatImportConflicts.Token(plan.Hash, plan.Groups, plan.Existing);
+        plan.ReplacedEntries = plan.Groups.Where(x => x.Action == VatImportConflicts.Replace).Sum(x => x.EntryIds.Length);
+        var shown = plan.Groups.Where(x => x.Action != VatImportConflicts.Replace).Select(x => x.DocumentId).Distinct().ToList();
+        plan.Numbers = await db.Documents.AsNoTracking().Where(x => shown.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Number, ct);
     }
 
     public static VatImportPreview Preview(Plan plan, VatImportItem[] previous, IReadOnlyList<string> warnings) => new(plan.File.Period,
         plan.File.FormCode, plan.File.Purpose, plan.File.SystemName, plan.File.Sales.Count, plan.File.Purchases.Count,
         plan.Documents.Count(x => x.ExistingId is null), plan.Documents.Count(x => x.ExistingId is not null),
         plan.Contractors.Count(x => x.ExistingId is null), plan.Contractors.Count(x => x.GusCandidate), plan.ReplacedEntries,
-        previous, [.. warnings, .. plan.Warnings]);
+        previous, [.. warnings, .. plan.Warnings])
+    {
+        Conflicts = [.. plan.Groups.Where(x => x.Action != VatImportConflicts.Replace).Select(x => new VatImportConflict(x.Key, x.DocumentId,
+            plan.Numbers.GetValueOrDefault(x.DocumentId), x.Period, x.Register, x.Kind, x.Action, x.EntryIds.Length, x.FileRows, x.LinkedEntryId,
+            x.ExistingAmounts, x.FileAmounts))],
+        PlanToken = plan.Token
+    };
 
     public async Task<VatRegisterImport> Execute(Plan plan, string fileName, bool enrich, Guid actor, Guid issuer, string actorName,
-        string correlation, DateTimeOffset now, CancellationToken ct)
+        string correlation, DateTimeOffset now, CancellationToken ct, IReadOnlyDictionary<string, bool>? decisions = null)
     {
+        decisions ??= new Dictionary<string, bool>();
         var file = plan.File;
         var import = new VatRegisterImport
         {
@@ -212,17 +251,37 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         }
         await db.SaveChangesAsync(ct);
 
-        // Wiersze rejestru: najpierw usuwamy wiersze zastępowanych importów tego okresu.
+        // Wiersze rejestru (ADR-069 §9): usuwamy wiersze grup zastępowanych (poprzedni import albo konflikt „zastąp”),
+        // pozostałe zastane wiersze zostają w wersji z Vatowca i są odłączane od importu, żeby kolejny import ich nie ruszył.
         var previous = plan.PreviousImports;
-        if (previous.Length > 0)
+        var removed = VatImportConflicts.Removed(plan.Groups, decisions).ToList();
+        var detached = plan.Existing.Where(x => !removed.Contains(x.Id)).Select(x => x.Id).ToList();
+        var manualRemoved = plan.Existing.Where(x => x.Manual && removed.Contains(x.Id)).Select(x => x.Id).ToList();
+        var touched = manualRemoved.Concat(detached).ToList();
+        var before = await db.VatRegisterEntries.AsNoTracking().Where(x => touched.Contains(x.Id))
+            .Select(x => new { x.Id, x.DocumentId, x.Register, x.Period, x.ImportId, x.EventKind, x.VatRegisterId }).ToDictionaryAsync(x => x.Id, ct);
+        string Snapshot(int id, int? importId) => JsonSerializer.Serialize(before[id] with { ImportId = importId }, Json);
+        foreach (var id in manualRemoved)
+            db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", id, actor, issuer, actorName, now, correlation, Snapshot(id, before[id].ImportId), null));
+        foreach (var id in detached.Where(x => before[x].ImportId is not null))
+            db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", id, actor, issuer, actorName, now, correlation,
+                Snapshot(id, before[id].ImportId), Snapshot(id, null)));
+        if (removed.Count > 0)
         {
-            var old = db.VatRegisterEntries.Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value)).Select(x => x.Id);
-            await db.VatRegisterAmounts.Where(x => old.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
-            await db.VatRegisterMarkers.Where(x => old.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
-            await db.VatRegisterEntries.Where(x => x.ImportId != null && previous.Contains(x.ImportId.Value)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterAmounts.Where(x => removed.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterMarkers.Where(x => removed.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntryBases.Where(x => removed.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntryLines.Where(x => removed.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntryMarginSources.Where(x => removed.Contains(x.EntryId)).ExecuteDeleteAsync(ct);
+            await db.VatRegisterEntries.Where(x => removed.Contains(x.Id)).ExecuteDeleteAsync(ct);
+        }
+        if (detached.Count > 0)
+            await db.VatRegisterEntries.Where(x => detached.Contains(x.Id) && x.ImportId != null)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.ImportId, (int?)null).SetProperty(y => y.UpdatedAtUtc, now), ct);
+        if (previous.Length > 0)
             await db.VatRegisterImports.Where(x => previous.Contains(x.Id))
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.ReplacedByImportId, import.Id).SetProperty(y => y.UpdatedAtUtc, now), ct);
-        }
+        var skipped = VatImportConflicts.Skipped(plan.Groups, decisions);
         var registers = await db.VatRegisters.AsNoTracking().ToListAsync(ct);
         int RegisterFor(string kind, string code) => (registers.FirstOrDefault(r => r.Code == code && r.Kind == kind)
             ?? registers.Where(r => r.Kind == kind).OrderBy(r => r.Id).First()).Id;
@@ -230,22 +289,24 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         var purchaseRegister = RegisterFor(VatRegisterKind.Purchase, "ZAKUP");
         // ADR-069 §9: plik nie mówi, który zakup był np. samochodowy — rejestry startowe SPRZEDAZ/ZAKUP, kwoty
         // bez przeliczania; daty wiersza z pliku (DataSprzedazy — przy jej braku równa dacie wystawienia, zasada XSD).
-        var entries = plan.Rows.Select(x => (x.Row, Entry: new VatRegisterEntry
-        {
-            DocumentId = x.Document.Id,
-            Register = x.Row.Register,
-            VatRegisterId = x.Row.Register == VatRegisterKind.Sale ? saleRegister : purchaseRegister,
-            Period = file.Period,
-            ImportId = import.Id,
-            LineNumber = x.Row.LineNumber,
-            PaymentDueDate = x.Row.PaymentDueDate,
-            PaidDate = x.Row.PaidDate,
-            SaleDate = x.Row.SaleDate ?? x.Row.IssueDate,
-            IssueDate = x.Row.IssueDate,
-            ReceivedDate = x.Row.ReceivedDate,
-            EventKind = JpkVatMapping.EventKind(x.Row),
-            ExportToJpk = true
-        })).ToList();
+        var entries = plan.Rows.Where(x => x.Document.ExistingId is not { } existing ||
+                !skipped.Contains(VatImportConflicts.Key(existing, file.Period, x.Row.Register, JpkVatMapping.EventKind(x.Row))))
+            .Select(x => (x.Row, Entry: new VatRegisterEntry
+            {
+                DocumentId = x.Document.Id,
+                Register = x.Row.Register,
+                VatRegisterId = x.Row.Register == VatRegisterKind.Sale ? saleRegister : purchaseRegister,
+                Period = file.Period,
+                ImportId = import.Id,
+                LineNumber = x.Row.LineNumber,
+                PaymentDueDate = x.Row.PaymentDueDate,
+                PaidDate = x.Row.PaidDate,
+                SaleDate = x.Row.SaleDate ?? x.Row.IssueDate,
+                IssueDate = x.Row.IssueDate,
+                ReceivedDate = x.Row.ReceivedDate,
+                EventKind = JpkVatMapping.EventKind(x.Row),
+                ExportToJpk = true
+            })).ToList();
         db.VatRegisterEntries.AddRange(entries.Select(x => x.Entry));
         await db.SaveChangesAsync(ct);
         foreach (var (row, entry) in entries)

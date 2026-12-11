@@ -33,6 +33,8 @@ public partial class VatImportView : UserControl
 
     private void ImportClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Import() ?? Task.CompletedTask);
     private void RefreshClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Refresh() ?? Task.CompletedTask);
+    private void KeepAllClick(object? s, RoutedEventArgs e) => Screen?.DecideAll(false);
+    private void ReplaceAllClick(object? s, RoutedEventArgs e) => Screen?.DecideAll(true);
     private void ResumeGusClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ResumeGus() ?? Task.CompletedTask);
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
     private void ChooseCandidateClick(object? s, RoutedEventArgs e) =>

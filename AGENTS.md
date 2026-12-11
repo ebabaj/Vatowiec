@@ -567,6 +567,10 @@ uwaga wstrzymująca, WEW ręcznie) i ulga na złe długi w `VatBadDebtCalculator
 samej faktury z wierszy ewidencji, miesiąc 90. dnia (termin + 90 dni), zapłata wskazuje zmniejszenie (`RelatedEntryId`,
 sprawdza serwer). Propozycja ulgi: `POST …/vat-register/bad-debt/proposal`, zapis wspólnym zapisem wierszy. Lista
 podpowiedzi faktur z 90. dniem w miesiącu — jeszcze nie ma (ulga z zakładki dokumentu).
+Krok 5 wdrożony (2026-12-11, ADR §14.5): ponowny import JPK_V7 liczy grupy w `VatImportConflicts` (Core.Application);
+wiersze z Vatowca nigdy nie znikają bez decyzji — konflikt („zostaw”/„zastąp”), wiersze bez odpowiednika w pliku
+i wskazywane przez `RelatedEntryId` zostają odłączone od importu. Import sprawdza `PlanToken` z podglądu pod blokadą
+„VatRegister” (409 `vat_import_stale`). Nowa ścieżka importu ewidencji też musi używać tej blokady i planu grup.
 **Zamknięte okresy (decyzja właściciela 2026-12-11: „to ja decyduję!”):** program nie uznaje sam okresu VAT za
 rozliczony (np. z terminu złożenia JPK) — tę uwagę usunięto. Docelowo tabela zamkniętych okresów (miesiące/lata)
 prowadzona przez użytkownika — osobny temat/ADR, nie w ADR-069; nie wracaj do zgadywania z kalendarza.

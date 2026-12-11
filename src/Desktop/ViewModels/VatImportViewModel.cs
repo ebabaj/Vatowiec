@@ -67,6 +67,39 @@ public sealed class VatImportProblemRow(VatImportProblem problem) : EditorRow
     public bool CanChoose => candidate is not null;
 }
 
+// ADR-069 §9: grupa wierszy z Vatowca przy ponownym imporcie — konflikt z wyborem albo informacja, że wiersze zostają.
+public sealed class VatImportConflictRow : EditorRow
+{
+    public static readonly TextChoice None = new(null, "— wybierz —"), Keep = new("Keep", "Zostaw wiersz z Vatowca"),
+        Replace = new("Replace", "Zastąp wierszem z pliku");
+    public static readonly TextChoice[] Choices = [None, Keep, Replace];
+    private TextChoice decision = None;
+
+    public VatImportConflictRow(VatImportConflict item, string? previous)
+    {
+        Item = item;
+        decision = Choices.FirstOrDefault(x => x.Code == previous) ?? None;
+    }
+
+    public VatImportConflict Item { get; }
+    public bool NeedsDecision => Item.Action == VatImportActions.Conflict;
+    public bool IsDecided => !NeedsDecision || decision.Code is not null;
+    public TextChoice Decision { get => decision; set { Set(ref decision, value ?? None); Notify(nameof(IsDecided)); } }
+    public string Text => $"{Item.DocumentNumber ?? $"dokument nr {Item.DocumentId}"} · {VatRegisterText.Register(Item.Register)} · " +
+        $"{VatRegisterText.Period(Item.Period)}" + (Item.Kind == VatEntryEventKinds.Regular ? "" : $" · {VatEntryEventKinds.Label(Item.Kind)}") +
+        Environment.NewLine + $"Vatowiec ({Item.VatowiecRows} wiersz.): {Amounts(Item.VatowiecAmounts)}" +
+        (Item.FileRows > 0 ? Environment.NewLine + $"Plik ({Item.FileRows} wiersz.): {Amounts(Item.FileAmounts)}" : "") +
+        Item.Action switch
+        {
+            VatImportActions.KeepManual => Environment.NewLine + "Plik nie ma tego dokumentu — wiersze z Vatowca zostają.",
+            VatImportActions.KeepLinked => Environment.NewLine + $"Zostaje wersja z Vatowca: wiersz wskazuje późniejszy wiersz (np. zapłata po uldze, wiersz nr {Item.LinkedEntryId}). " +
+                "Żeby przyjąć plik, najpierw wycofaj tamten wiersz i ponów import.",
+            _ => ""
+        };
+    private static string Amounts(VatRegisterAmountItem[] amounts) => amounts.Length == 0 ? "bez kwot"
+        : string.Join("   ", amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"));
+}
+
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.
 // Postęp uzupełniania z GUS odświeżamy co kilka sekund, dopóki serwer go prowadzi.
 public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, bool canGus,
@@ -89,7 +122,34 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
     public string FileLabel => fileName ?? "Nie wybrano pliku.";
     public bool EnrichFromGus { get => enrich && CanGus; set { enrich = value; Changed(); } }
     public bool HasPreview => preview != null;
-    public bool CanImport => CanImportRights && content != null && preview != null;
+    // ADR-069 §9: konflikty z wierszami z Vatowca — bez decyzji w każdym import się nie wykonuje.
+    private VatImportConflictRow[] conflicts = [];
+    public VatImportConflictRow[] Conflicts => conflicts;
+    public bool HasConflicts => conflicts.Length > 0;
+    public string ConflictsTitle => $"Dokumenty z wierszami ewidencji z Vatowca: {conflicts.Length}" +
+        (conflicts.Count(x => x.NeedsDecision) is var open and > 0 ? $" · do decyzji: {open}, nierozstrzygnięte: {conflicts.Count(x => !x.IsDecided)}" : "");
+    public bool HasOpenConflicts => conflicts.Any(x => x.NeedsDecision);
+
+    private void SetConflicts(VatImportConflict[]? items)
+    {
+        var previous = conflicts.ToDictionary(x => x.Item.Key, x => x.Decision.Code, StringComparer.Ordinal);
+        foreach (var row in conflicts) row.PropertyChanged -= ConflictChanged;
+        conflicts = [.. (items ?? []).Select(x => new VatImportConflictRow(x, previous.GetValueOrDefault(x.Key)))];
+        foreach (var row in conflicts) row.PropertyChanged += ConflictChanged;
+    }
+
+    private void ConflictChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        Changed(nameof(CanImport)); Changed(nameof(ConflictsTitle));
+    }
+
+    // Decyzja zbiorcza: „zostaw” (Keep) albo „zastąp” (Replace) dla wszystkich konfliktów.
+    public void DecideAll(bool replace)
+    {
+        foreach (var row in conflicts.Where(x => x.NeedsDecision)) row.Decision = replace ? VatImportConflictRow.Replace : VatImportConflictRow.Keep;
+    }
+
+    public bool CanImport => CanImportRights && content != null && preview != null && conflicts.All(x => x.IsDecided);
     public string PreviewError => previewError;
     public string PreviewText => preview is not { } p ? "" : p.IsInvoiceFile ? InvoicePreview(p) : string.Join(Environment.NewLine, new[]
     {
@@ -100,7 +160,10 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         p.PreviousImports.Length == 0 ? "Ten okres nie był jeszcze importowany."
             : $"Ten okres był już importowany ({string.Join(", ", p.PreviousImports.Select(x => $"nr {x.Id} z {x.ImportedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}"))}). " +
               $"Import zastąpi {p.ReplacedEntries.ToString(CultureInfo.InvariantCulture)} wierszy rejestru z poprzedniego importu; dokumenty i kontrahenci zostaną.",
-    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));
+        p.Conflicts.Length == 0 ? "" : p.Conflicts.Any(x => x.Action == VatImportActions.Conflict)
+            ? "Część dokumentów ma wiersze wpisane albo poprawione w Vatowcu, a plik też je zawiera — wybierz niżej, która wersja zostaje. Bez decyzji import się nie wykona."
+            : "Część dokumentów ma wiersze wpisane albo poprawione w Vatowcu — zostaną bez zmian (lista niżej).",
+    }.Where(x => x.Length > 0).Concat(p.Warnings.Select(w => "Uwaga: " + w)));
     // ADR-052: podgląd pliku JPK_FA — faktury sprzedaży z pozycjami, bez rejestru VAT.
     private static string InvoicePreview(VatImportPreview p) => string.Join(Environment.NewLine, new[]
     {
@@ -170,14 +233,14 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public Task SetFile(string name, byte[] bytes)
     {
-        fileName = name; content = bytes; preview = null; previewError = ""; operationId = Guid.NewGuid();
+        fileName = name; content = bytes; preview = null; previewError = ""; operationId = Guid.NewGuid(); SetConflicts([]);
         ChangedAll();
         return Preview();
     }
 
     public void Reject(string message)
     {
-        fileName = null; content = null; preview = null; previewError = message;
+        fileName = null; content = null; preview = null; previewError = message; SetConflicts([]);
         ChangedAll();
     }
 
@@ -186,23 +249,34 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         try
         {
             preview = await api.PreviewVatImport(companyId, Request());
+            SetConflicts(preview.Conflicts);
             previewError = "";
         }
         catch (ApiException error) when (error.StatusCode is 400 or 403)
         {
-            preview = null; previewError = error.Message;
+            preview = null; previewError = error.Message; SetConflicts([]);
         }
         ChangedAll();
     });
 
     public Task Import() => !CanImport ? Task.CompletedTask : run(async () =>
     {
-        var result = await api.ImportVatRegister(companyId, Request());
+        VatImportItem result;
+        try { result = await api.ImportVatRegister(companyId, Request()); }
+        catch (ApiException error) when (error.StatusCode == 409 && error.Code == "vat_import_stale")
+        {
+            // ADR-069 §9: decyzje z nieaktualnego podglądu nie są stosowane — nowy podgląd z zachowaniem wyborów.
+            preview = await api.PreviewVatImport(companyId, Request());
+            SetConflicts(preview.Conflicts);
+            ChangedAll();
+            report(error.Message + " Podgląd odświeżono — sprawdź decyzje i importuj ponownie.");
+            return;
+        }
         report((result.IsInvoiceFile
             ? $"Zaimportowano faktury z JPK_FA: nowe dokumenty {result.DocumentsCreated}, uzupełnione {result.DocumentsCompleted}, "
             : $"Zaimportowano rejestr VAT za {VatRegisterText.Period(result.Period)}: nowe dokumenty {result.DocumentsCreated}, ") +
             $"nowi kontrahenci {result.ContractorsCreated}." + (result.EnrichFromGus ? " Adresy z GUS są uzupełniane w tle." : ""));
-        fileName = null; content = null; preview = null; previewError = ""; operationId = Guid.NewGuid();
+        fileName = null; content = null; preview = null; previewError = ""; operationId = Guid.NewGuid(); SetConflicts([]);
         await ReadImports();
         selected = all.FirstOrDefault(x => x.Item.Id == result.Id);
         ChangedAll();
@@ -219,7 +293,8 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public void Close() => closed = true;
 
-    private VatImportRequest Request() => new(fileName ?? "", Convert.ToBase64String(content!), EnrichFromGus, operationId);
+    private VatImportRequest Request() => new(fileName ?? "", Convert.ToBase64String(content!), EnrichFromGus, operationId, preview?.PlanToken,
+        [.. conflicts.Where(x => x.NeedsDecision && x.IsDecided).Select(x => new VatImportDecision(x.Item.Key, x.Decision.Code == VatImportConflictRow.Replace.Code))]);
 
     private async Task ReadImports()
     {

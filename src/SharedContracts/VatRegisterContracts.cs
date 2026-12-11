@@ -1,8 +1,24 @@
 namespace Vatowiec.SharedContracts;
 
 // ADR-051: import rejestru VAT z pliku JPK_V7M/V7K. Plik przesyłamy w Base64, żeby skrót
-// SHA-256 liczony przez serwer dotyczył dokładnie bajtów pliku.
-public sealed record VatImportRequest(string FileName, string ContentBase64, bool EnrichFromGus = false, Guid? OperationId = null);
+// SHA-256 liczony przez serwer dotyczył dokładnie bajtów pliku. ADR-069 §9: PlanToken z podglądu i decyzje
+// w konfliktach (dokument z wierszami Vatowca, który plik też zawiera) — bez decyzji import się nie wykonuje.
+public sealed record VatImportRequest(string FileName, string ContentBase64, bool EnrichFromGus = false, Guid? OperationId = null,
+    string? PlanToken = null, VatImportDecision[]? Decisions = null);
+
+// Replace = true — „zastąp wierszem z pliku”, false — „zostaw wiersz z Vatowca”.
+public sealed record VatImportDecision(string Key, bool Replace);
+
+// ADR-069 §9: grupa wierszy jednego dokumentu (okres, strona, rodzaj zdarzenia) przy ponownym imporcie. Action:
+// Conflict — czeka na decyzję; KeepManual — wiersze z Vatowca zostają (plik ich nie ma); KeepLinked — zostają, bo
+// wskazuje je wiersz z innego miesiąca (np. zapłata po uldze), wiersze pliku pominięte.
+public sealed record VatImportConflict(string Key, int DocumentId, string? DocumentNumber, int Period, string Register, string Kind,
+    string Action, int VatowiecRows, int FileRows, int? LinkedEntryId, VatRegisterAmountItem[] VatowiecAmounts, VatRegisterAmountItem[] FileAmounts);
+
+public static class VatImportActions
+{
+    public const string Conflict = "Conflict", KeepManual = "KeepManual", KeepLinked = "KeepLinked";
+}
 
 public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose, string? SystemName, int SaleRows, int PurchaseRows,
     int NewDocuments, int ExistingDocuments, int NewContractors, int GusCandidates, int ReplacedEntries,
@@ -14,6 +30,9 @@ public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose
     public int Addresses { get; init; }
     public DateOnly? DateFrom { get; init; }
     public DateOnly? DateTo { get; init; }
+    // ADR-069 §9: grupy wierszy z Vatowca przy ponownym imporcie (konflikty do decyzji i wiersze zostawione) i odcisk planu.
+    public VatImportConflict[] Conflicts { get; init; } = [];
+    public string? PlanToken { get; init; }
     public bool IsInvoiceFile => FormCode.StartsWith("JPK_FA", StringComparison.Ordinal);
 }
 

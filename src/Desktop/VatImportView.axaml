@@ -23,6 +23,30 @@
       <HeaderedContentControl Classes="tableSection" Header="Podgląd" IsVisible="{Binding HasPreview}">
         <SelectableTextBlock Text="{Binding PreviewText}" TextWrapping="Wrap" AutomationProperties.AutomationId="VatImportPreview"/>
       </HeaderedContentControl>
+      <!-- ADR-069 §9: konflikty z wierszami z Vatowca — decyzja przy każdym albo zbiorczo. -->
+      <HeaderedContentControl Classes="tableSection" Header="{Binding ConflictsTitle}" IsVisible="{Binding HasConflicts}">
+        <StackPanel Spacing="6">
+          <WrapPanel IsVisible="{Binding HasOpenConflicts}">
+            <Button Content="Zostaw wszystkie wiersze z Vatowca" Click="KeepAllClick" Margin="0,0,8,0" AutomationProperties.AutomationId="VatImportKeepAll"/>
+            <Button Content="Zastąp wszystkie wierszami z pliku" Click="ReplaceAllClick" AutomationProperties.AutomationId="VatImportReplaceAll"/>
+          </WrapPanel>
+          <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Conflicts}" AutomationProperties.AutomationId="VatImportConflicts">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VatImportConflictRow">
+                  <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+                    <DockPanel>
+                      <ComboBox DockPanel.Dock="Right" ItemsSource="{x:Static vm:VatImportConflictRow.Choices}" SelectedItem="{Binding Decision, Mode=TwoWay}"
+                                IsVisible="{Binding NeedsDecision}" Width="230" VerticalAlignment="Top" Margin="8,0,0,0"/>
+                      <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </HeaderedContentControl>
       <SelectableTextBlock Text="{Binding PreviewError}" TextWrapping="Wrap" Foreground="#B3261E"/>
     </StackPanel>
     <HeaderedContentControl Grid.Row="3" Classes="tableSection" Header="{Binding Status}">

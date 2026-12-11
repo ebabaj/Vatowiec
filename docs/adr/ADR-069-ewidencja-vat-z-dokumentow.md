@@ -1324,3 +1324,26 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
   zapis — „Zapisz w ewidencji”.
 - **Nie zrobiono w kroku 4:** lista podpowiedzi faktur, których 90. dzień przypada w miesiącu (ekran Rejestry VAT) —
   ulgę dodaje się na razie z dokumentu; korekty WNT/importu usług wyliczane automatycznie w okresie przyczyny.
+
+### 14.5. Krok 5 — konflikty ponownego importu JPK (wdrożony 2026-12-11)
+
+- Plan grup liczy `VatImportConflicts` (Core.Application, bez bazy): zastane wiersze to wiersze poprzednich importów
+  okresu (także przeniesione do innego miesiąca) i wiersze dokumentów z pliku w importowanym okresie. Grupa = okres +
+  dokument + strona + rodzaj zdarzenia (`Correction` w grupie zwykłych wierszy — plik ich nie rozróżnia). „Ręczny”
+  wiersz: bez `ImportId`, z importu spoza zastępowanych, z `ManualChangedAtUtc` albo przeniesiony do innego miesiąca.
+  Działania grupy: `Replace` (tylko wiersze poprzedniego importu — usunięte, w ich miejsce wiersze pliku), `Conflict`
+  (wiersze ręczne i wiersze pliku — decyzja użytkownika), `KeepManual` (wiersze ręczne, plik ich nie ma — zostają),
+  `KeepLinked` (wiersz grupy wskazywany przez `RelatedEntryId` wiersza spoza grupy — zostaje bez pytania, wiersze pliku
+  pominięte; żeby przyjąć plik, najpierw wycofać powiązany wiersz).
+- Wszystkie zastane wiersze, które zostają, są **odłączane od importu** (`ImportId` = NULL, wpis audytu
+  `VatRegisterEntry` przed/po); usuwane wiersze ręczne (decyzja „zastąp”) mają wpis audytu z `AfterJson` = NULL.
+  Usuwanie obejmuje kwoty, oznaczenia, podstawy, przypisane pozycje i źródła marży. Znacznik zmian `jpk-…` jak dotąd.
+- Podgląd (`POST …/vat-register/imports/preview`) zwraca `Conflicts` (grupy inne niż `Replace`: numer dokumentu, sumy
+  pól K obu wersji, liczby wierszy, powiązany wiersz) i `PlanToken` — odcisk pliku, grup, działań i wersji wierszy.
+  Import (`POST …/vat-register/imports`) pod blokadą ewidencji firmy (`sp_getapplock` „VatRegister”, jak „Do ewidencji”)
+  liczy plan ponownie: inny odcisk albo brak odcisku przy konfliktach — 409 `vat_import_stale` (nowy podgląd); konflikt
+  bez decyzji — 400 `vat_import_decisions_required`. Decyzje `VatImportDecision(Key, Replace)` i odcisk wchodzą do
+  skrótu idempotencji operacji.
+- Ekran Import z JPK: lista „Dokumenty z wierszami ewidencji z Vatowca” z wyborem przy każdym konflikcie („Zostaw
+  wiersz z Vatowca” / „Zastąp wierszem z pliku”) i przyciskami zbiorczymi; „Importuj” aktywne dopiero po decyzjach.
+  Odpowiedź 409 odświeża podgląd z zachowaniem wyborów.
