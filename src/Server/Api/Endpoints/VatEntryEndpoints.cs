@@ -30,6 +30,7 @@ public static class VatEntryEndpoints
         root.MapPost("/vat-register/entries/column-values", ColumnValues);
         root.MapPost("/vat-register/entries/totals", Totals);
         root.MapPost("/vat-register/pending", Pending);
+        root.MapPost("/vat-register/bad-debt/candidates", BadDebtCandidates);
     }
 
     private static IResult InvalidSearch() =>
@@ -73,6 +74,15 @@ public static class VatEntryEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, false);
         try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
         return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Pending(value, http.RequestAborted)));
+    }
+
+    // §7.11: lista podpowiedzi ulgi na złe długi / korekty niezapłaconego zakupu (odczyt, filtry w treści żądania z CSRF).
+    private static async Task<IResult> BadDebtCandidates(Guid companyId, VatPendingRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).BadDebtCandidates(value, http.RequestAborted)));
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, bool edit) =>

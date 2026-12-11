@@ -19,6 +19,10 @@ public sealed partial class MainViewModel
     public TableColumn[] VatPendingColumns => Visible(VatPendingTable);
     public TableSort[] VatPendingSort => SortOf(VatRegistersViewModel.PendingTableId);
     public TableFilter[] VatPendingFilters => FiltersOf(VatRegistersViewModel.PendingTableId);
+    public TableViewResponse VatBadDebtTable => View(VatRegistersViewModel.BadDebtTableId);
+    public TableColumn[] VatBadDebtColumns => Visible(VatBadDebtTable);
+    public TableSort[] VatBadDebtSort => SortOf(VatRegistersViewModel.BadDebtTableId);
+    public TableFilter[] VatBadDebtFilters => FiltersOf(VatRegistersViewModel.BadDebtTableId);
     private static bool IsVatEntryTable(string tableId) => tableId is VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId;
 
     public Task OpenVatRegisters()
@@ -40,7 +44,8 @@ public sealed partial class MainViewModel
 
     private async Task LoadVatRegisters()
     {
-        foreach (var id in new[] { VatEntryTable.SaleTableId, VatEntryTable.PurchaseTableId, VatRegistersViewModel.PendingTableId }) await ReadTableView(id);
+        foreach (var id in new[] { VatEntryTable.SaleTableId, VatEntryTable.PurchaseTableId, VatRegistersViewModel.PendingTableId,
+                     VatRegistersViewModel.BadDebtTableId }) await ReadTableView(id);
         ChangedAll();
         if (vatRegisters != null) await vatRegisters.Load();
     }

@@ -15,6 +15,7 @@ public static class TableDisplayNames
         "VatSaleEntries" => "Ewidencja VAT sprzedaży",
         "VatPurchaseEntries" => "Ewidencja VAT zakupu",
         "VatPendingDocuments" => "Dokumenty do ujęcia w ewidencji VAT",
+        "VatBadDebtCandidates" => "Złe długi — podpowiedzi korekt (90. dzień)",
         "ContractorAddresses" => "Adresy kontrahenta",
         "ContractorContacts" => "Kontakty kontrahenta",
         "ContractorBankAccounts" => "Rachunki kontrahenta",

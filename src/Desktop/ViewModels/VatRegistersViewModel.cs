@@ -60,6 +60,31 @@ public sealed class VatPendingRow(VatPendingDocument item) : EditorRow, ITableRo
     };
 }
 
+// §7.11: podpowiedź ulgi na złe długi / korekty niezapłaconego zakupu z zaznaczeniem do wpisu zbiorczego.
+public sealed class VatBadDebtRow(VatBadDebtCandidate item) : EditorRow, ITableRowValues
+{
+    private bool selected;
+    private string? result;
+    public VatBadDebtCandidate Item { get; } = item;
+    public bool Selected { get => selected; set => Set(ref selected, value); }
+    public string Name => Item.Number ?? $"dokument {Item.DocumentId}";
+    public string? Result { get => result; set => Set(ref result, value); }
+    public object? Cell(string column) => column switch
+    {
+        "KindSymbol" => Item.KindSymbol,
+        "Number" => Item.Number,
+        "IssueDate" => Item.IssueDate,
+        "CounterpartyName" => Item.CounterpartyName,
+        "TotalAmount" => Item.TotalAmount,
+        "CurrencyCode" => Item.CurrencyCode,
+        "DueDate" => Item.DueDate,
+        "Day90" => Item.Day90,
+        "Vat" => Item.Vat,
+        "State" => result ?? (Item.Day90 > DateOnly.FromDateTime(DateTime.Today) ? "90. dzień jeszcze nie minął" : "do decyzji: niezapłacona?"),
+        _ => null
+    };
+}
+
 // ADR-069 §8: DOKUMENTY → Rejestry VAT. Wybór rejestru („Cała sprzedaż”, „Cały zakup” albo jeden rejestr), miesiące
 // ewidencji, wspólna tabela (sortowanie i autofiltr na serwerze, porcje przy przewijaniu), sumy całego wyniku z serwera,
 // Lp. JPK robocza. Edycja w komórkach: miesiąc, kwoty pól K i uwagi (zapis wiersza z wersją; ręczna zmiana kwot
@@ -71,6 +96,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 {
     public const int Chunk = MainViewModel.TableChunk;
     public const string PendingTableId = "VatPendingDocuments";
+    public const string BadDebtTableId = "VatBadDebtCandidates";
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     private static readonly TextChoice WholeSale = new("Sale", "Cała sprzedaż"), WholePurchase = new("Purchase", "Cały zakup");
     private TextChoice[] registers = [WholeSale, WholePurchase];
@@ -80,7 +106,8 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private VatEntryTableRowView? current;
     private VatEntryTotals? totals;
     private VatPendingRow[] pendingAll = [];
-    private bool onlyJpk, hasMore, showPending;
+    private VatBadDebtRow[] badDebtAll = [];
+    private bool onlyJpk, hasMore, showPending, showBadDebts;
     private string? loadedKey;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -123,13 +150,24 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     }
 
     // Lista pomocnicza zamiast tabeli wierszy.
-    public bool ShowPending { get => showPending; set { if (showPending == value) return; showPending = value; Changed(); Changed(nameof(ShowEntries)); _ = value ? LoadPending() : Show(); } }
-    public bool ShowEntries => !showPending;
+    public bool ShowPending
+    {
+        get => showPending;
+        set { if (showPending == value) return; showPending = value; if (value) showBadDebts = false; ChangedModes(); _ = Show(); }
+    }
+    // §7.11: lista podpowiedzi ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu (zakup).
+    public bool ShowBadDebts
+    {
+        get => showBadDebts;
+        set { if (showBadDebts == value) return; showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
+    }
+    private void ChangedModes() { Changed(nameof(ShowPending)); Changed(nameof(ShowBadDebts)); Changed(nameof(ShowEntries)); Changed(nameof(CanOpenDocument)); }
+    public bool ShowEntries => !showPending && !showBadDebts;
     public VatPendingRow[] PendingRows { get; private set; } = [];
     private VatPendingRow? currentPending;
     public VatPendingRow? CurrentPending { get => currentPending; set { currentPending = value; Changed(); Changed(nameof(CanOpenDocument)); } }
     // „Pokaż dokument”: wskazany wiersz ewidencji albo dokument z listy pomocniczej.
-    public int? DocumentToOpen => showPending ? currentPending?.Item.DocumentId : current?.Item.DocumentId;
+    public int? DocumentToOpen => showPending ? currentPending?.Item.DocumentId : showBadDebts ? currentBadDebt?.Item.DocumentId : current?.Item.DocumentId;
     public bool CanOpenDocument => DocumentToOpen is not null;
     public bool CanRegisterSelected => CanEdit && pendingAll.Any(x => x.Selected);
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone."
@@ -165,9 +203,9 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         ChangedAll();
     });
 
-    public Task Show() => showPending ? LoadPending() : run(async () => { await ReadRows(0); ChangedAll(); });
-    private Task Reload() => showPending ? LoadPending() : Show();
-    public Task LoadMore() => hasMore && !showPending ? run(async () => { await ReadRows(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
+    public Task Show() => showPending ? LoadPending() : showBadDebts ? LoadBadDebts() : run(async () => { await ReadRows(0); ChangedAll(); });
+    private Task Reload() => Show();
+    public Task LoadMore() => hasMore && ShowEntries ? run(async () => { await ReadRows(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
 
     public VatEntrySearchRequest Request(TableFilter[]? others = null, bool forValues = false)
     {
@@ -353,6 +391,81 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         currentPending = null;
         return ArrangePending();
     }
+
+    // ---- §7.11: złe długi — podpowiedzi według 90. dnia od terminu płatności ----
+    public VatBadDebtRow[] BadDebtRows { get; private set; } = [];
+    private VatBadDebtRow? currentBadDebt;
+    public VatBadDebtRow? CurrentBadDebt { get => currentBadDebt; set { currentBadDebt = value; Changed(); Changed(nameof(CanOpenDocument)); } }
+    public bool CanApplyBadDebts => CanEdit && badDebtAll.Any(x => x.Selected);
+    public string BadDebtActionText => IsSale ? "Ulga na złe długi (zaznaczone)" : "Korekta niezapłaconych zakupów (zaznaczone)";
+    public string BadDebtStatus => badDebtAll.Length == 0
+        ? $"Brak faktur ({(IsSale ? "sprzedaż" : "zakup")}), których 90. dzień od terminu płatności przypada w: {Period.Label}."
+        : $"{(IsSale ? "Faktury sprzedaży" : "Faktury zakupu")} z 90. dniem od terminu płatności w wybranych miesiącach: {badDebtAll.Length}" +
+          (badDebtAll.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "") +
+          " — zaznacz tylko niezapłacone (program nie wie o zapłatach).";
+
+    public Task LoadBadDebts() => run(async () =>
+    {
+        var value = Period.Value;
+        badDebtAll = [.. (await api.VatBadDebtCandidates(companyId, new(Side(register), value.From, value.To))).Select(x => WrapBadDebt(x, null))];
+        currentBadDebt = null;
+        await ArrangeBadDebts();
+    });
+
+    private VatBadDebtRow WrapBadDebt(VatBadDebtCandidate item, string? result)
+    {
+        var row = new VatBadDebtRow(item) { Result = result };
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatBadDebtRow.Selected)) { Changed(nameof(CanApplyBadDebts)); Changed(nameof(BadDebtStatus)); } };
+        return row;
+    }
+
+    public Task ArrangeBadDebts()
+    {
+        BadDebtRows = LocalTable.Apply(badDebtAll, TableCatalog.VatBadDebtCandidates, sort?.Invoke(BadDebtTableId) ?? [], filters?.Invoke(BadDebtTableId) ?? [],
+            (row, column) => row.Cell(column));
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    public TableColumnValuesResponse BadDebtColumnValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(badDebtAll, TableCatalog.VatBadDebtCandidates, column, others, search, (row, id) => row.Cell(id));
+
+    public void SelectAllBadDebts(bool value)
+    {
+        foreach (var row in BadDebtRows) row.Selected = value;
+        ChangedAll();
+    }
+
+    // Dla każdej zaznaczonej faktury (rata — jej termin) propozycja programu i zapis bez zmian: miesiąc 90. dnia, cała kwota.
+    // Pomijane są tylko propozycje z uwagą wymagającą decyzji (np. 90. dzień jeszcze nie minął, 3 lata od wystawienia).
+    public Task ApplyBadDebts() => !CanApplyBadDebts ? Task.CompletedTask : run(async () =>
+    {
+        var kind = IsSale ? VatEntryEventKinds.BadDebt : VatEntryEventKinds.DebtorCorr;
+        var selected = badDebtAll.Where(x => x.Selected).ToList();
+        int saved = 0, skipped = 0, done = 0;
+        foreach (var row in selected)
+        {
+            if (++done % 20 == 0) report($"Korekty złych długów: {done} z {selected.Count}…");
+            try
+            {
+                var proposal = await api.VatBadDebtPropose(companyId, row.Item.DocumentId, new VatBadDebtRequest(kind, null, row.Item.DueDate, null, null, null));
+                if (proposal.Entries.Length == 0 || (proposal.Blocking?.Length ?? 0) > 0)
+                {
+                    row.Result = "pominięty — " + string.Join(" ", proposal.Blocking is { Length: > 0 } b ? b : proposal.Warnings);
+                    skipped++; continue;
+                }
+                await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries));
+                var entry = proposal.Entries[0];
+                row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{a.Field} {DocumentText.Amount(a.Amount)}"));
+                row.Selected = false; saved++;
+            }
+            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
+        }
+        report($"Korekty złych długów: zapisano {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+        badDebtAll = [.. badDebtAll.Select(x => { var row = WrapBadDebt(x.Item, x.Result); row.Selected = x.Selected; return row; })];
+        currentBadDebt = null;
+        await ArrangeBadDebts();
+    });
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private void ChangedAll() => Changed(string.Empty);

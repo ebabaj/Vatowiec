@@ -516,4 +516,52 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         }
         return [.. pending];
     }
+
+    // §7.11: podpowiedzi ulgi na złe długi (sprzedaż) i korekty niezapłaconego zakupu: dokumenty strony z terminem płatności
+    // (rata), którego 90. dzień przypada w wybranych miesiącach, ujęte w ewidencji (wiersze zwykłe, korekty, import), bez
+    // wcześniejszego zmniejszenia dla tego terminu. Zakupy z VAT należnym nabywcy (WNT, RC) pominięte — art. 89b ich nie
+    // dotyczy. O zapłacie program nie wie — listę przegląda użytkownik.
+    public async Task<VatBadDebtCandidate[]> BadDebtCandidates(VatPendingRequest? request, CancellationToken ct)
+    {
+        if (request is null || request.Register is not (VatRegisterKind.Sale or VatRegisterKind.Purchase) || !TablePeriods.ValidMonth(request.From) ||
+            !TablePeriods.ValidMonth(request.To) || request.From > request.To || TablePeriods.Months(request.From, request.To) > TablePeriods.MaxMonths)
+            throw Error(400, "vat_pending_invalid", "Nieprawidłowa strona albo miesiące listy.");
+        var side = request.Register;
+        var sale = side == VatRegisterKind.Sale;
+        var (dueFrom, dueTo) = (TablePeriods.First(request.From).AddDays(-90), TablePeriods.Next(request.To).AddDays(-90));
+        var dues = await db.DocumentPayments.AsNoTracking()
+            .Where(x => x.PaymentKind == DocumentPaymentKind.Due && x.Date != null && x.Date >= dueFrom && x.Date < dueTo)
+            .Select(x => new { x.DocumentId, Date = x.Date!.Value }).Distinct().ToListAsync(ct);
+        var ids = dues.Select(x => x.DocumentId).Distinct().ToList();
+        var direction = sale ? DocumentDirection.Sale : DocumentDirection.Purchase;
+        var docs = await DocumentTableQuery.Rows(db).Where(x => ids.Contains(x.Document.Id) && x.Direction == direction)
+            .Select(x => new { x.Document.Id, x.Symbol, x.Document.Number, x.Document.IssueDate, x.CounterpartyName, x.Document.TotalAmount, x.Document.CurrencyCode })
+            .ToListAsync(ct);
+        var entries = await db.VatRegisterEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
+            .Select(x => new { x.Id, x.DocumentId, x.Register, x.EventKind, x.PaymentDueDate }).ToListAsync(ct);
+        var basisIds = entries.Where(x => x.Register == side && x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction or VatEntryEventKind.Imported)
+            .Select(x => x.Id).ToList();
+        string[] taxFields = sale ? ["K_16", "K_18", "K_20"] : ["K_41", "K_43"];
+        var tax = (await db.VatRegisterAmounts.AsNoTracking().Where(x => basisIds.Contains(x.EntryId) && taxFields.Contains(x.Field))
+            .Select(x => new { x.EntryId, x.Amount }).ToListAsync(ct)).ToLookup(x => x.EntryId, x => x.Amount);
+        var byDocument = entries.ToLookup(x => x.DocumentId);
+        var reduction = sale ? VatEntryEventKind.BadDebt : VatEntryEventKind.DebtorCorr;
+        var result = new List<VatBadDebtCandidate>();
+        foreach (var d in docs)
+        {
+            var own = byDocument[d.Id].ToList();
+            if (!sale && own.Any(x => x.Register == VatRegisterKind.Sale)) continue;
+            var vat = own.Where(x => basisIds.Contains(x.Id)).Sum(x => tax[x.Id].Sum());
+            if (vat <= 0) continue;
+            var documentDues = dues.Where(x => x.DocumentId == d.Id).Select(x => x.Date).Order().ToList();
+            foreach (var due in documentDues)
+            {
+                // Zmniejszenie z tym terminem (albo bez terminu, gdy dokument ma jeden termin) — już rozpatrzone.
+                if (own.Any(x => x.EventKind == reduction && (x.PaymentDueDate == due || x.PaymentDueDate is null && documentDues.Count == 1))) continue;
+                result.Add(new VatBadDebtCandidate(d.Id, d.Symbol, d.Number, d.IssueDate, d.CounterpartyName, d.TotalAmount, d.CurrencyCode,
+                    due, VatBadDebtCalculator.Day90(due), vat));
+            }
+        }
+        return [.. result.OrderBy(x => x.Day90).ThenBy(x => x.DocumentId)];
+    }
 }

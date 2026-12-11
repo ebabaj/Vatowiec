@@ -107,6 +107,12 @@ public sealed record VatPendingRequest(string Register, int From, int To);
 public sealed record VatPendingDocument(int DocumentId, string? KindSymbol, string? Number, DateOnly? IssueDate, DateOnly? PeriodDate,
     string? CounterpartyName, decimal? TotalAmount, string? CurrencyCode, string State, decimal MissingNet, decimal MissingVat);
 
+// §7.11: podpowiedź ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu — dokument ujęty w ewidencji, którego
+// termin płatności (rata) ma 90. dzień w wybranych miesiącach, bez wcześniejszej korekty dla tego terminu. Program nie wie
+// o zapłacie — niezapłacone zaznacza użytkownik. Vat — VAT z ewidencji (sprzedaż: pola stawek, zakup: odliczony).
+public sealed record VatBadDebtCandidate(int DocumentId, string? KindSymbol, string? Number, DateOnly? IssueDate, string? CounterpartyName,
+    decimal? TotalAmount, string? CurrencyCode, DateOnly DueDate, DateOnly Day90, decimal Vat);
+
 // Kolumny tabel ewidencji (ADR-069 §8). Identyfikatory kolumn kwot = kody pól JPK.
 public static class VatEntryTable
 {

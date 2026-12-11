@@ -109,6 +109,18 @@ public static class TableCatalog
         new("MissingNet", "Nieujęte netto", "Decimal", 8, true, Format: "N2", Width: 120),
         new("MissingVat", "Nieujęty VAT", "Decimal", 9, true, Format: "N2", Width: 120)]);
 
+    // ADR-069 §7.11: podpowiedzi ulgi na złe długi i korekty niezapłaconego zakupu (lista w pamięci, jak dokumenty do ujęcia).
+    public static readonly TableDefinition VatBadDebtCandidates = new("VatBadDebtCandidates", "ViewDocuments", [
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer dokumentu", "Text", 1, true, Width: 180),
+        new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),
+        new("CounterpartyName", "Kontrahent", "Text", 3, true, Width: 240),
+        new("TotalAmount", "Kwota ogółem", "Decimal", 4, true, Format: "N2", Width: 120),
+        new("CurrencyCode", "Waluta", "Text", 5, true, Width: 70),
+        new("DueDate", "Termin płatności", "Date", 6, true, Format: "dd.MM.yyyy", Width: 120),
+        new("Day90", "90. dzień", "Date", 7, true, Format: "dd.MM.yyyy", Width: 110),
+        new("Vat", "VAT w ewidencji", "Decimal", 8, true, Format: "N2", Width: 120),
+        new("State", "Stan", "Text", 9, true, Width: 260)]);
+
     // ADR-060: pozycje karty kontrahenta (adresy, kontakty, rachunki) — lista wczytywana w całości,
     // sortowanie i autofiltr w pamięci, edycja w komórce. Identyfikatory kolumn = pola DetailValues.
     public static readonly TableDefinition ContractorAddresses = new("ContractorAddresses", "ViewContractors", [
@@ -173,6 +185,7 @@ public static class TableCatalog
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,
+        "VatBadDebtCandidates" => VatBadDebtCandidates,
         "ContractorAddresses" => ContractorAddresses,
         "ContractorContacts" => ContractorContacts,
         "ContractorBankAccounts" => ContractorBankAccounts,

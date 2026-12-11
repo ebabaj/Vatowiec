@@ -17,6 +17,9 @@
       <ToggleButton Content="Dokumenty do ujęcia" IsChecked="{Binding ShowPending, Mode=TwoWay}" Margin="0,0,8,0"
                     ToolTip.Tip="Dokumenty poza ewidencją, ujęte częściowo, „nie ustalono” (import) i „do sprawdzenia” — po wybranej stronie (sprzedaż / zakup)"
                     AutomationProperties.AutomationId="VatRegisterPending"/>
+      <ToggleButton Content="Złe długi (90. dzień)" IsChecked="{Binding ShowBadDebts, Mode=TwoWay}" Margin="0,0,8,0"
+                    ToolTip.Tip="Faktury ujęte w ewidencji, których 90. dzień od terminu płatności przypada w wybranych miesiącach — podpowiedzi ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu (zakup)"
+                    AutomationProperties.AutomationId="VatRegisterBadDebts"/>
       <Button Content="Odśwież" Click="ShowClick" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterShow"/>
       <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="VatRegisterClose"/>
     </WrapPanel>
@@ -80,6 +83,39 @@
                 <CheckBox Width="20" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CanEdit, FallbackValue=False}"
                           AutomationProperties.AutomationId="VatPendingRowCheck" AutomationProperties.Name="{Binding Name}"/>
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingColumns}"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+    </Grid>
+
+    <!-- Złe długi (§7.11): podpowiedzi według 90. dnia od terminu płatności -->
+    <Grid Grid.Row="3" IsVisible="{Binding ShowBadDebts}" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <WrapPanel>
+        <Button Content="Zaznacz wszystkie" Click="SelectAllBadDebtsClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatBadDebtSelectAll"/>
+        <Button Content="Odznacz" Click="SelectNoBadDebtsClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatBadDebtSelectNone"/>
+        <Button Content="{Binding BadDebtActionText}" Click="ApplyBadDebtsClick" IsEnabled="{Binding CanApplyBadDebts}" Margin="0,0,8,0"
+                ToolTip.Tip="Dla każdej zaznaczonej faktury zapisuje korektę całej kwoty w miesiącu 90. dnia (sprzedaż: pola stawek na minus, zakup: K_46). Część kwoty albo inny miesiąc — w zakładce „Rejestr VAT” dokumentu."
+                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatBadDebtApply"/>
+        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" AutomationProperties.AutomationId="VatBadDebtOpenDocument"/>
+      </WrapPanel>
+      <TextBlock Grid.Row="1" Text="{Binding BadDebtStatus}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="VatBadDebtStatus"/>
+      <desktop:ConfigurableTable Grid.Row="2" Name="BadDebtTable" TableId="VatBadDebtCandidates" HeaderInset="28" MinHeight="220"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="VatBadDebtColumns" SettingsLabel="Konfiguracja kolumn listy złych długów">
+        <ListBox ItemsSource="{Binding BadDebtRows}" SelectedItem="{Binding CurrentBadDebt, Mode=TwoWay}" DoubleTapped="PendingDoubleTapped"
+                 AutomationProperties.AutomationId="VatBadDebtRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:VatBadDebtRow">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox Width="20" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CanEdit, FallbackValue=False}"
+                          AutomationProperties.AutomationId="VatBadDebtRowCheck" AutomationProperties.Name="{Binding Name}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtColumns}"/>
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>

@@ -23,6 +23,9 @@ public partial class VatRegistersView : UserControl
     private void SelectNoneClick(object? s, RoutedEventArgs e) => Screen?.SelectAllPending(false);
     private void RegisterSelectedClick(object? s, RoutedEventArgs e) => Run(() => Screen?.RegisterSelected() ?? Task.CompletedTask);
     private void ReviewSelectedClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ReviewSelected() ?? Task.CompletedTask);
+    private void SelectAllBadDebtsClick(object? s, RoutedEventArgs e) => Screen?.SelectAllBadDebts(true);
+    private void SelectNoBadDebtsClick(object? s, RoutedEventArgs e) => Screen?.SelectAllBadDebts(false);
+    private void ApplyBadDebtsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ApplyBadDebts() ?? Task.CompletedTask);
 
     private void OpenDocument()
     {

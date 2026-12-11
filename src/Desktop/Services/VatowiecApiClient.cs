@@ -140,6 +140,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> VatEntryColumnValues(Guid companyId, VatEntryColumnValuesRequest value) => throw new NotSupportedException();
     Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
+    Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
     Task ChooseVatImportGus(Guid companyId, int importId, int contractorId, string regon) => throw new NotSupportedException();
     Task<GusConfigurationResponse> SaveGusNameMatch(SaveGusNameMatchRequest value) => throw new NotSupportedException();
@@ -385,6 +386,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/vat-register/entries/column-values", value);
     public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) =>
         Post<VatPendingDocument[]>($"api/v1/companies/{companyId}/vat-register/pending", value);
+    public Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) =>
+        Post<VatBadDebtCandidate[]>($"api/v1/companies/{companyId}/vat-register/bad-debt/candidates", value);
     private async Task<T> Remove<T>(string path)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");

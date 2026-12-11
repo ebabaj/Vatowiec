@@ -1322,8 +1322,15 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
   kompletności dokumentu. Zakładka „Rejestr VAT” dokumentu: „Złe długi (art. 89a, 89b)” — rodzaj (zapłata dopiero po
   zapisanym zmniejszeniu), której korekty dotyczy, termin albo data zapłaty, kwota, miesiąc, „Przygotuj korektę”;
   zapis — „Zapisz w ewidencji”.
-- **Nie zrobiono w kroku 4:** lista podpowiedzi faktur, których 90. dzień przypada w miesiącu (ekran Rejestry VAT) —
-  ulgę dodaje się na razie z dokumentu; korekty WNT/importu usług wyliczane automatycznie w okresie przyczyny.
+- **Lista podpowiedzi (§7.11)** — ekran Rejestry VAT, przełącznik „Złe długi (90. dzień)”: faktury strony ujęte
+  w ewidencji (wiersze zwykłe, korekty, import), których termin płatności (każda rata osobno) ma 90. dzień w wybranych
+  miesiącach, bez zmniejszenia z tym terminem; zakupy z VAT należnym nabywcy pominięte. `POST …/vat-register/bad-debt/candidates`
+  (`VatEntryService.BadDebtCandidates`, odczyt `ViewDocuments`). Program nie wie o zapłacie — użytkownik zaznacza
+  niezapłacone; „Ulga na złe długi (zaznaczone)” / „Korekta niezapłaconych zakupów (zaznaczone)” zapisuje propozycję
+  kalkulatora (cała kwota, miesiąc 90. dnia) i pomija tylko propozycje z uwagą wstrzymującą (powód w kolumnie „Stan”).
+  Lista działa bez modułu rozrachunków (decyzja właściciela 2026-12-08).
+- **Nie zrobiono w kroku 4:** korekty WNT/importu usług wyliczane automatycznie w okresie przyczyny (dziś — uwaga
+  wstrzymująca i decyzja użytkownika).
 
 ### 14.5. Krok 5 — konflikty ponownego importu JPK (wdrożony 2026-12-11)
 

@@ -366,6 +366,18 @@ public sealed class VatEntryApiSqlTests
         Assert.Empty((await Propose(new("BadDebt", null, null, null, null, null))).Entries);
         await Save((await (await client.PostAsJsonAsync(register + "/proposal", new VatEntryProposalRequest(), Web)).Content.ReadFromJsonAsync<VatEntryProposal>(Web))!);
 
+        // Lista podpowiedzi: 90. dzień (1 września) we wrześniu — faktura jest na liście sprzedaży, nie zakupu, nie w sierpniu.
+        async Task<VatBadDebtCandidate[]> Candidates(string side, int from, int to)
+        {
+            using var response = await client.PostAsJsonAsync(root + "/vat-register/bad-debt/candidates", new VatPendingRequest(side, from, to), Web);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<VatBadDebtCandidate[]>(Web))!;
+        }
+        var candidate = Assert.Single(await Candidates("Sale", 202609, 202609), x => x.DocumentId == document.Id);
+        Assert.Equal((new DateOnly(2026, 6, 3), new DateOnly(2026, 9, 1), 230m), (candidate.DueDate, candidate.Day90, candidate.Vat));
+        Assert.DoesNotContain(await Candidates("Sale", 202608, 202608), x => x.DocumentId == document.Id);
+        Assert.DoesNotContain(await Candidates("Purchase", 202609, 202609), x => x.DocumentId == document.Id);
+
         // Termin z dokumentu (3 czerwca) → 90. dzień 1 września → wrzesień; połowa należności.
         var reduction = await Propose(new("BadDebt", null, null, null, 615, null));
         Assert.Empty(reduction.Blocking!);
@@ -377,6 +389,7 @@ public sealed class VatEntryApiSqlTests
         Assert.Equal(new[] { ("K_19", -500m), ("K_20", -115m) }, stored.Amounts.Select(x => (x.Field, x.Amount)));
         Assert.Contains("KorektaPodstawyOpodt", stored.Markers);
         Assert.Equal(VatCoverageStates.Full, Assert.Single(afterReduction.Coverage).State); // ulga nie zmienia kompletności
+        Assert.DoesNotContain(await Candidates("Sale", 202609, 202609), x => x.DocumentId == document.Id); // ulga już ujęta
 
         // Zapłata wskazująca obcy wiersz — błąd; poprawna — miesiąc zapłaty, powiązanie zapisane.
         var payment = await Propose(new("BadDebtPaid", null, null, new(2026, 11, 20), null, null));

@@ -566,7 +566,7 @@ zmniejszenie: KSeF albo decyzja użytkownika; zwiększenie: skutek z `TypKorekty
 uwaga wstrzymująca, WEW ręcznie) i ulga na złe długi w `VatBadDebtCalculator` (Core.Application): wiersz korekty tej
 samej faktury z wierszy ewidencji, miesiąc 90. dnia (termin + 90 dni), zapłata wskazuje zmniejszenie (`RelatedEntryId`,
 sprawdza serwer). Propozycja ulgi: `POST …/vat-register/bad-debt/proposal`, zapis wspólnym zapisem wierszy. Lista
-podpowiedzi faktur z 90. dniem w miesiącu — jeszcze nie ma (ulga z zakładki dokumentu).
+podpowiedzi: Rejestry VAT → „Złe długi (90. dzień)” (`…/bad-debt/candidates`), wpis zbiorczy zaznaczonych.
 Krok 5 wdrożony (2026-12-11, ADR §14.5): ponowny import JPK_V7 liczy grupy w `VatImportConflicts` (Core.Application);
 wiersze z Vatowca nigdy nie znikają bez decyzji — konflikt („zostaw”/„zastąp”), wiersze bez odpowiednika w pliku
 i wskazywane przez `RelatedEntryId` zostają odłączone od importu. Import sprawdza `PlanToken` z podglądu pod blokadą
