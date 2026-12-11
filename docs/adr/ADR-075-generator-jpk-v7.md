@@ -204,6 +204,12 @@ Kroki §11 wdrożone w czterech commitach `ADR-075: …`.
    **część deklaracyjna identyczna**, **ewidencja: te same 3084 wiersze z tymi samymi danymi**, liczby wierszy i sumy
    kontrolne zgodne; różni się tylko kolejność (Lp.) — Vatowiec numeruje według ADR-069 §8 (data sprzedaży/wpływu),
    program źródłowy inaczej. Plik zgodny z XSD JPK_V7M(3).
+7. **Zapis przestrzeni nazw** (polecenie właściciela 2026-12-11, zmiana techniczna) — przestrzeń nazw wzoru jest
+   **domyślna** (`<JPK xmlns="…">`, elementy bez prefiksu), jak w pliku FakturaXL przyjętym przez MF (status 200, UPO);
+   wcześniejszy zapis z prefiksem `tns:` był równoważny w XML. Adres przestrzeni bierze się ze schematu właściwego dla
+   formy (`JpkV7Schema.Namespace`, V7M i V7K mają różne), typy MF zachowują prefiks `etd:`
+   (`JpkV7Schema.TypesNamespace`). Zmiana wyłącznie w budowie `XDocument` — bez przeróbek tekstu pliku; treść,
+   kolejność elementów i wyliczenia bez zmian. Czytniki plików JPK porównują nazwy lokalne, więc czytają oba zapisy.
 
 Testy: `JpkV7Tests` (jednostkowe, dane fikcyjne), `JpkVatFileSqlTests` (cały przebieg na fikcyjnej firmie, wymaga
 `VATOWIEC_PROVISIONING_SQL=1`), `JpkVatDesktopTests` (ekran na atrapie API).

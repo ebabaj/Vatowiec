@@ -14,6 +14,9 @@ public static class JpkV7Schema
     private static readonly Lazy<XmlSchemaSet> Monthly = new(() => Load(MonthlyNamespace, "JPK_V7M_3.xsd"), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<XmlSchemaSet> Quarterly = new(() => Load(QuarterlyNamespace, "JPK_V7K_3.xsd"), LazyThreadSafetyMode.ExecutionAndPublication);
 
+    // Przestrzeń nazw typów MF (prefiks etd), importowana przez oba schematy JPK_V7(3).
+    public const string TypesNamespace = "http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/09/13/eD/DefinicjeTypy/";
+
     public static string Namespace(string form) => form == JpkV7Forms.Quarterly ? QuarterlyNamespace : MonthlyNamespace;
 
     private static XmlSchemaSet Load(string targetNamespace, string file)

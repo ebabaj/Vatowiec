@@ -55,6 +55,78 @@ public sealed class JpkV7Tests
         Assert.Equal("2026-03-12", Value(xml, "DataWplywu"));
     }
 
+    private static string Text(JpkV7File file)
+    {
+        var build = JpkV7Writer.Build(file);
+        Assert.True(build.Errors.Count == 0, string.Join(Environment.NewLine, build.Errors));
+        return Encoding.UTF8.GetString(build.Content!);
+    }
+
+    [Theory]
+    [InlineData(JpkV7Forms.Monthly, 3)]
+    [InlineData(JpkV7Forms.Quarterly, 6)]
+    public void WzorNamespaceIsDefault_WithoutTnsPrefix(string form, int month)
+    {
+        var sales = new[] { Sale(1, 1000m, 230m) };
+        var purchases = new[] { Purchase(1, 800m, 184m) };
+        var text = Text(File(form, month, JpkV7DeclarationCalculator.Calculate(sales, purchases, new()).Declaration, sales, purchases));
+        var target = JpkV7Schema.Namespace(form);
+        Assert.Contains($"<JPK xmlns=\"{target}\"", text, StringComparison.Ordinal);
+        Assert.Contains("<Naglowek>", text, StringComparison.Ordinal);
+        Assert.Contains("<WariantFormularza>3</WariantFormularza>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("tns", text, StringComparison.Ordinal);
+        var xml = XDocument.Parse(text);
+        // Wszystkie elementy osoby niefizycznej i ewidencji należą do przestrzeni wzoru właściwej dla formy.
+        Assert.All(xml.Descendants(), x => Assert.Equal(target, x.Name.NamespaceName));
+        // Atrybuty pozostają bez przestrzeni nazw (jak w XSD: attributeFormDefault="unqualified").
+        Assert.All(xml.Descendants().Attributes().Where(x => !x.IsNamespaceDeclaration), x => Assert.Equal("", x.Name.NamespaceName));
+    }
+
+    [Fact]
+    public void NaturalPersonKeepsEtdPrefix_EmailInWzorNamespace()
+    {
+        var person = new JpkV7Subject("1234563218", true, null, "Jan", "Kowalski", new DateOnly(1980, 5, 1), "jan@example.com", "+48601000000");
+        var text = Text(File(JpkV7Forms.Monthly, 3, null, [Sale(1, 100m, 23m)], [], subject: person));
+        Assert.Contains($"xmlns:etd=\"{JpkV7Schema.TypesNamespace}\"", text, StringComparison.Ordinal);
+        foreach (var name in new[] { "NIP", "ImiePierwsze", "Nazwisko", "DataUrodzenia" })
+            Assert.Contains($"<etd:{name}>", text, StringComparison.Ordinal);
+        Assert.Contains("<Email>jan@example.com</Email>", text, StringComparison.Ordinal);
+        Assert.Contains("<Telefon>+48601000000</Telefon>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("tns", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultNamespaceKeepsContentRules()
+    {
+        var domestic = Row(VatRegisterKind.Sale, 1, new() { ["K_19"] = 100m, ["K_20"] = 23m }, second: new DateOnly(2026, 3, 10)); // data sprzedaży = wystawienia
+        var later = Row(VatRegisterKind.Sale, 2, new() { ["K_19"] = 200m, ["K_20"] = 46m }, second: new DateOnly(2026, 3, 2));
+        var declaration = JpkV7DeclarationCalculator.Calculate([domestic, later], [], new()).Declaration;
+        var text = Text(File(JpkV7Forms.Monthly, 3, declaration, [domestic, later], []));
+        var xml = XDocument.Parse(text);
+        XNamespace t = JpkV7Schema.MonthlyNamespace;
+        var rows = xml.Descendants(t + "SprzedazWiersz").ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Empty(xml.Descendants(t + "KodKrajuNadaniaTIN")); // polski NIP bez kodu kraju
+        Assert.Null(rows[0].Element(t + "DataSprzedazy"));
+        Assert.Equal("2026-03-02", rows[1].Element(t + "DataSprzedazy")!.Value);
+        Assert.Equal(["LpSprzedazy", "NrKontrahenta", "NazwaKontrahenta", "DowodSprzedazy", "DataWystawienia", "NrKSeF", "K_19", "K_20"],
+            rows[0].Elements().Select(x => x.Name.LocalName));
+        var positions = xml.Descendants(t + "PozycjeSzczegolowe").Single();
+        Assert.Null(positions.Element(t + "P_10")); // opcjonalne pole zerowe pominięte
+        Assert.Equal("300", positions.Element(t + "P_19")!.Value);
+        Assert.Equal("69", positions.Element(t + "P_38")!.Value);
+        Assert.Equal("69", positions.Element(t + "P_51")!.Value);
+        Assert.Null(positions.Element(t + "P_48")); // bez zakupów — pole opcjonalne pominięte
+        Assert.Null(positions.Element(t + "P_62"));
+        var zero = XDocument.Parse(Text(File(JpkV7Forms.Monthly, 3, JpkV7DeclarationCalculator.Calculate([], [], new()).Declaration, [], [])));
+        Assert.Equal("0", zero.Descendants(t + "P_38").Single().Value); // wymagane pola zerowe obecne
+        Assert.Equal("0", zero.Descendants(t + "P_51").Single().Value);
+        Assert.Equal("0", zero.Descendants(t + "LiczbaWierszySprzedazy").Single().Value);
+        // Plik z domyślną przestrzenią nazw czyta program (tabela deklaracji).
+        var info = Assert.IsType<JpkDeclarationInfo>(JpkDeclarationReader.Read(Encoding.UTF8.GetBytes(text)).Info);
+        Assert.Equal(("JPK_V7M", (int?)202603, "1234563218", (decimal?)69m), (info.FormCode, info.Period, info.TaxId, info.TaxDue));
+    }
+
     [Fact]
     public void QuarterlyFirstMonthHasOnlyRecords_ThirdMonthHasQuarterDeclaration()
     {

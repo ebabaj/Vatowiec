@@ -61,7 +61,7 @@ public static class JpkV7Writer
 
     public const string SystemNamePrefix = "VATowiec";
     // Dane osoby fizycznej (etd:TIdentyfikatorOsobyFizycznej2) są w przestrzeni nazw typów MF, Email i Telefon — wzoru.
-    private static readonly XNamespace Etd = "http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/09/13/eD/DefinicjeTypy/";
+    private static readonly XNamespace Etd = JpkV7Schema.TypesNamespace;
 
     public static JpkV7Build Build(JpkV7File file)
     {
@@ -134,7 +134,9 @@ public static class JpkV7Writer
             : new XElement(t + "OsobaNiefizyczna",
                 new XElement(t + "NIP", s.TaxId), new XElement(t + "PelnaNazwa", s.FullName!.Trim()), new XElement(t + "Email", s.Email!.Trim()),
                 string.IsNullOrWhiteSpace(s.Phone) ? null : new XElement(t + "Telefon", s.Phone.Trim()));
-        var root = new XElement(t + "JPK", new XAttribute(XNamespace.Xmlns + "tns", t.NamespaceName), new XAttribute(XNamespace.Xmlns + "etd", Etd.NamespaceName),
+        // Przestrzeń nazw wzoru (zależna od formy) jako domyślna — elementy bez prefiksu, jak w plikach przyjmowanych przez MF;
+        // typy MF z prefiksem etd. Atrybuty (kodSystemowy, poz, rola) są bez przestrzeni nazw, więc domyślna ich nie dotyczy.
+        var root = new XElement(t + "JPK", new XAttribute("xmlns", t.NamespaceName), new XAttribute(XNamespace.Xmlns + "etd", Etd.NamespaceName),
             header, new XElement(t + "Podmiot1", new XAttribute("rola", "Podatnik"), person));
         if (file.Declaration is { } declaration) root.Add(Declaration(t, file, declaration));
         if (file.HasRecords) root.Add(Records(t, file.Sales ?? [], file.Purchases ?? []));
