@@ -48,7 +48,8 @@ obowiązkowe dla każdego ekranu.
 `ConfigurableTable` + `TableCells` (ADR-057, ADR-061): nagłówek z sortowaniem (▲/▼) i lejkiem autofiltru, naprzemienne
 tło wierszy, zaznaczenie wiersza, aktywna komórka (ramka), szerokość i kolejność kolumn przeciągane myszą,
 wirtualizacja listy, przewijanie poziome nagłówka razem z wierszami, powiększenie przez `LayoutTransform` (DPI
-i skala Windows — bez osobnej obsługi). Menu prawego przycisku nagłówka: **„Kolumny…”** i „Usuń wszystkie filtry”.
+i skala Windows — bez osobnej obsługi). Menu prawego przycisku nagłówka — §9: **„Kolumny”** (ptaszki), „Autofiltr”,
+„Usuń wszystkie filtry”, „Przywróć domyślny układ” i opcje administratora instalacji.
 
 ### 4.2 Klawiatura i mysz
 
@@ -98,21 +99,19 @@ i skala Windows — bez osobnej obsługi). Menu prawego przycisku nagłówka: **
 - Pola o skutkach księgowych lub podatkowych, których edycja w komórce nie jest oczywista, nie są edytowalne bez
   decyzji właściciela (raport §5, macierz).
 
-## 5. Okno „Kolumny…” i zapamiętywanie
+## 5. Wybór kolumn i zapamiętywanie
 
-- Jedno okno dla wszystkich tabel. **Nie zamyka się po zmianie.** Zawiera: wyszukiwanie kolumny, pola wyboru,
-  szerokość, kolejność (W górę / W dół), „Zaznacz wszystkie”, „Odznacz wszystkie” (kolumny obowiązkowe —
-  `CanHide = false` — zostają, z podpowiedzią), „Przywróć domyślne” (układ fabryczny w oknie), **„Zastosuj”** (zapis
-  mojego widoku, okno zostaje), **„Zapisz i zamknij”**, „Resetuj mój widok”, opcje administratora instalacji.
-- „Zamknij” z niezastosowanymi zmianami je **odrzuca** — okno pokazuje to przed zamknięciem, a po zamknięciu
-  komunikat mówi, że tabela ma poprzedni układ.
+- ~~Jedno okno „Kolumny…” dla wszystkich tabel~~ — **zastąpione 2026-12-12 menu nagłówka z ptaszkami (§9)**: właściciel
+  „oddzielne okno kolumny nie jest potrzebne […] chodziło mi tylko o to, że to menu się automatycznie zamykało”.
+  Szerokość i kolejność zmienia się przeciąganiem w nagłówku (jak dotąd).
 - Zapamiętywane (bez zmiany modelu przechowywania):
   - widoczność, kolejność i szerokość kolumn — **na serwerze**, w bazie System, na użytkownika (ADR-042); wracają po
     zmianie ekranu, firmy, ponownym zalogowaniu, restarcie i na innym komputerze; kolumny dodane później w katalogu
     pojawiają się w oknie i w widoku domyślnym, nie kasują zapisanego układu;
   - powiększenie tabel i rodzaj daty okresu dokumentów/KSeF — **lokalnie**, dla pary adres API + login (inny komputer
     zaczyna od 100 %);
-  - sortowanie, autofiltr i bieżący okres — **tylko w sesji** (nie są utrwalane — decyzja polecenia).
+  - sortowanie, autofiltr i bieżący okres — **tylko w sesji** (nie są utrwalane — decyzja polecenia); utrwalane jest
+    tylko wyłączenie lejków autofiltru danej tabeli (lokalnie, §9).
 
 ## 6. Konsekwencje
 
@@ -150,3 +149,41 @@ i skala Windows — bez osobnej obsługi). Menu prawego przycisku nagłówka: **
   `MainViewModel.MessageBrush`). Błąd oznacza wspólny wykonawca operacji (`Run`, nieoczekiwany wyjątek), blokadę
   komórki — ostrzeżenie; pozostałe komunikaty program rozpoznaje po treści (`MessageTones.Infer`). Nowy komunikat
   o niepowodzeniu ma przechodzić przez `Run` albo `MarkMessage(MessageTone.Error)` — nie zostawiaj go zielonym.
+
+## 9. Menu kolumn, autofiltr, potwierdzenia i liczba wierszy (uwagi właściciela 2026-12-12, druga runda)
+
+Uwagi do tabeli Dokumenty („już jest naprawdę dobrze, ale…”) i sposób wdrożenia:
+
+- **Kolumny — same ptaszki w menu nagłówka, bez osobnego okna.** Prawy przycisk na nagłówku: „Kolumny” ▸ lista
+  wszystkich kolumn tabeli z ptaszkami. Kliknięcie od razu pokazuje albo chowa kolumnę i zapisuje układ, a **menu
+  zostaje otwarte** (`MenuItem.StaysOpenOnClick`) — można zmienić kilka kolumn naraz. Ostatniej widocznej i kolumn
+  obowiązkowych (`CanHide = false`) nie da się wyłączyć (pozycja nieaktywna z podpowiedzią). Operacja „Kolumny…”
+  w kolumnie operacji otwiera to samo menu z rozwiniętą listą. W menu także „Przywróć domyślny układ”, a administrator
+  instalacji — „Zapisz układ jako domyślny dla wszystkich” i „Usuń domyślny układ instalacji”. Okno „Kolumny…”
+  (§5 w pierwotnym brzmieniu) usunięto.
+- **Autofiltr (lejki) włączany i wyłączany w menu nagłówka** — pozycja „Autofiltr” z ptaszkiem, osobno dla każdej
+  tabeli. Wyłączenie chowa lejki i czyści filtry tej tabeli; wybór jest zapamiętany lokalnie dla pary adres API + login
+  (`LoginProfilePreferences.AutoFilterOff`), jak powiększenie.
+- **„Zapisano układ tabeli.” — zielony komunikat, który znika** po 3 s (`ConfirmTableLayout`); błąd zapisu układu
+  zostaje, aż użytkownik zareaguje.
+- **Liczba dokumentów na pasku stanu**: „Dokumenty: N” albo „Dokumenty: M z T”, gdy filtry (szukanie, kierunek,
+  rodzaj, autofiltr) zawężają listę — M spełnia filtry, T to wszystkie dokumenty okresu. Liczy serwer
+  (`POST …/documents/count`, te same kryteria co lista, CSRF); starszy serwer bez tej metody — liczba wczytanych wierszy
+  z „+”, gdy kolejne doczytują się przy przewijaniu. Pod tabelą zostaje tylko informacja o braku dokumentów.
+- **Wąskie kolumny**: najmniejsza szerokość kolumny 24 px (było 64 px — kolumny „Rodzaj” nie dało się zwęzić);
+  serwer sprawdza ten sam limit (`TableLayouts.MinimumWidth`).
+- **Wszystkie pola dokumentu jako kolumny listy** (domyślnie ukryte, włączane ptaszkami): nazwa rodzaju, kierunek,
+  miejsce wystawienia, okres od/do, nadanie numeru KSeF, uwagi, netto/VAT/VAT w PLN ze stopki VAT (suma; pusta, gdy
+  dokument nie ma stopki), „W ewidencji VAT”, kontrahent (kod, NIP, kraj, ulica, nr domu, **nr lokalu**, kod pocztowy,
+  miejscowość — adres rejestrowy na dzień wystawienia, ta sama reguła co `ContractorHistory.AddressOn`), liczba
+  pozycji i **pierwsza pozycja** (nazwa, ilość, j.m., cena netto/brutto, wartość netto, stawka; pozycje „stan przed
+  korektą” pomijane), utworzono/zmieniono. Wszystkie sortuje i filtruje serwer (`DocumentTableQuery`), bez zmiany
+  schematu bazy. Edytowalne w komórce są dodatkowo **„Miejsce wystawienia”** (blokowane dla dokumentu z KSeF, jak dane
+  podatkowe) i **„Uwagi”** (jak opis — także dla dokumentu z KSeF); pozostałe nowe kolumny to dane wyliczane albo dane
+  kontrahenta/pozycji — tylko do odczytu w tej tabeli.
+- **Kolumny zdefiniowane przez użytkownika** (np. dowolne pole dowolnej pozycji, zarezerwowane dla administratora
+  instalacji — pomysł właściciela) — nie teraz; osobny temat, jeśli lista wszystkich pól okaże się niewystarczająca.
+- Przy okazji: kolumna operacji zachowuje przyciski, gdy model podaje ten sam zestaw operacji (zmienia tylko ich dane).
+  Wcześniej każda zmiana stanu ekranu odtwarzała przyciski, a wciśnięcie przycisku (zabranie fokusu tabeli) taką zmianę
+  wywoływało — kliknięcie „Kolumny…” myszą ginęło między dwoma przyciskami (wykrył natywny test). Ukryta kolumna
+  operacji nie trzyma przycisków.

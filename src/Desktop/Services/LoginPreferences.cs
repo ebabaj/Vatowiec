@@ -29,7 +29,9 @@ public sealed class LoginTarget
 
 public sealed record LoginProfilePreferences(string ApiAddress, string UserName, bool RememberCredentials = false,
     bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null,
-    string? DocumentDateKind = null, string? KsefDateKind = null, string? VatRegisterChoice = null)
+    string? DocumentDateKind = null, string? KsefDateKind = null, string? VatRegisterChoice = null,
+    // ADR-079 §9: tabele z wyłączonym autofiltrem (lejki w nagłówku) — wybór z menu nagłówka, zapamiętany lokalnie.
+    string[]? AutoFilterOff = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
 }

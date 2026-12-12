@@ -51,6 +51,21 @@ public partial class MainWindow : Window
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
         model.FileOpener = OpenInDefaultProgram;
+        // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel;
+        // „Kolumny…” w kolumnie operacji otwiera to menu przy widocznej tabeli ekranu.
+        AddHandler(ConfigurableTable.TableMenuEvent, (_, e) => Run(() => e.Action switch
+        {
+            TableMenuAction.Column when e.ColumnId != null => model.ChangeColumnVisibility(e.TableId, e.ColumnId, e.On),
+            TableMenuAction.AutoFilter => model.SetAutoFilter(e.TableId, e.On),
+            TableMenuAction.ResetMine => model.SaveTableLayoutAs(e.TableId, installation: false, reset: true),
+            TableMenuAction.SaveInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: false),
+            TableMenuAction.ResetInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: true),
+            _ => Task.CompletedTask
+        }));
+        // Menu otwiera się po zakończeniu kliknięcia przycisku operacji — inaczej puszczenie przycisku myszy
+        // zamyka je od razu (kliknięcie poza menu).
+        model.ColumnMenuOpener = tableId => Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<ConfigurableTable>()
+            .FirstOrDefault(t => t.TableId == tableId && t.IsEffectivelyVisible)?.OpenHeaderMenu(showColumns: true), Avalonia.Threading.DispatcherPriority.Background);
         // ADR-079: zmiana firmy — lokalne stany walidacji komórek dotyczą wierszy poprzedniej bazy.
         model.CompanyDataCleared += (_, _) => { foreach (var table in this.GetVisualDescendants().OfType<ConfigurableTable>()) table.ClearLocalCellStates(); };
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
@@ -302,9 +317,6 @@ public partial class MainWindow : Window
     private void DeclarationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDeclarations()); // ADR-072
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
-    private void ContractorColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Contractors"));
-    private void CurrencyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("Currencies"));
-    private void RateColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings("CurrencyRates"));
     private void TableLayoutPreview(object? sender, ColumnLayoutEventArgs e)
     {
         if (sender is ConfigurableTable table && e.Width.HasValue) model.PreviewColumnWidth(table.TableId, e.ColumnId, e.Width.Value);
@@ -353,22 +365,10 @@ public partial class MainWindow : Window
         table.MoreRowsRequested += TableMoreRowsRequested;
         table.LayoutPreview += TableLayoutPreview;
         table.LayoutCommitted += TableLayoutCommitted;
-        table.ConfigureColumns += (_, _) => Run(() => model.OpenColumnSettings(table.TableId));
     }
-    private void ColumnUpClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, -1); }
-    private void ColumnDownClick(object? sender, RoutedEventArgs e) { if (sender is Control { DataContext: ColumnChoice choice }) model.MoveColumnChoice(choice, 1); }
     private void RetryTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave());
     private void AcceptTableLayoutConflictClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave(true));
     private void ReloadTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.ReloadSavedTableLayouts());
-    private void SaveMyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns());
-    private void ResetMyColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns(reset: true));
-    private void SaveInstallationColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns(installation: true));
-    private void ResetInstallationColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns(installation: true, reset: true));
-    private void CloseColumnSettingsClick(object? sender, RoutedEventArgs e) => model.CloseColumnSettings();
-    private void SaveAndCloseColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveAndCloseColumns());
-    private void SelectAllColumnsClick(object? sender, RoutedEventArgs e) => model.SelectAllColumns(true);
-    private void SelectNoColumnsClick(object? sender, RoutedEventArgs e) => model.SelectAllColumns(false);
-    private void DefaultColumnsClick(object? sender, RoutedEventArgs e) => model.DefaultColumnChoices();
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
@@ -529,7 +529,6 @@ public partial class MainWindow : Window
         if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
         e.Handled = true; Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
     }
-    private void DetailColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings(model.DetailTableId));
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddAddressType() ?? Task.CompletedTask);
     private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddContactPosition() ?? Task.CompletedTask);
     private void AddLegalFormClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddLegalForm() ?? Task.CompletedTask);
@@ -546,7 +545,6 @@ public partial class MainWindow : Window
     private void WindowKeyDown(object? sender, KeyEventArgs e) => Run(async () =>
     {
         if (model.IsBusy) return;
-        if (model.IsColumnSettingsOpen) { if (e.Key == Key.Escape) model.CloseColumnSettings(); e.Handled = true; return; }
         if (model.DiscardPrompt) { if (e.Key == Key.Escape) model.KeepEditing(); e.Handled = true; return; }
         if (model.IsNewContractorStart && e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); return; }
         if (model.IsPasswordPolicyScreen)

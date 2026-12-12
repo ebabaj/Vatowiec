@@ -43,13 +43,11 @@ wystawienia)”); pasek stanu „Użytkownik | Firma | Sesja do” z powiększen
   Kontrahent — zamiana dokładnie tej jednej strony, którą pokazuje lista.
 - **Okno kolumn** — §3.
 
-## 3. Okno „Kolumny…” i zapamiętywanie konfiguracji
+## 3. Wybór kolumn i zapamiętywanie konfiguracji
 
-Okno jest jedno dla wszystkich tabel (menu prawego przycisku nagłówka i operacja „Kolumny…”). Nie zamyka się po
-zmianie. Ma wyszukiwanie, pola wyboru, szerokość, kolejność, „Zaznacz wszystkie”, „Odznacz wszystkie” (kolumny
-obowiązkowe zostają), „Przywróć domyślne”, „Zastosuj” (okno zostaje), „Zapisz i zamknij”, „Resetuj mój widok”.
-„Zamknij” z niezastosowanymi zmianami odrzuca je — okno uprzedza napisem, a po zamknięciu komunikat potwierdza,
-że tabela ma poprzedni układ.
+Pierwotnie osobne okno „Kolumny…”; po uwagach właściciela (§12) **zastąpione menu nagłówka z ptaszkami**: prawy
+przycisk na nagłówku → „Kolumny” ▸ ptaszki przy nazwach; kliknięcie od razu zmienia i zapisuje układ, a menu zostaje
+otwarte. Operacja „Kolumny…” otwiera to samo menu. Szerokość i kolejność — przeciąganiem w nagłówku.
 
 | Ustawienie | Gdzie | Zakres | Odtwarzane po zmianie ekranu / firmy / logowaniu / restarcie / na innym komputerze |
 |---|---|---|---|
@@ -58,8 +56,9 @@ obowiązkowe zostają), „Przywróć domyślne”, „Zastosuj” (okno zostaje
 | powiększenie tabel | lokalnie (`LoginProfilePreferences`) | adres API + login | tak / tak / tak / tak / **nie** (inny komputer — 100 %) |
 | rodzaj daty okresu (dokumenty, KSeF) | lokalnie | adres API + login | jak wyżej |
 | sortowanie, autofiltr, okres | pamięć sesji | ekran | nie są utrwalane (decyzja polecenia — tylko opis) |
+| wyłączenie autofiltru (lejków) tabeli | lokalnie | adres API + login | jak powiększenie (§12) |
 
-Kolumny dodane później do katalogu pojawiają się w oknie (wcześniej ich brakowało — §6) i nie kasują zapisanego
+Kolumny dodane później do katalogu pojawiają się w menu (wcześniej ich brakowało — §6) i nie kasują zapisanego
 układu. Model przechowywania bez zmian; utrwalenie powiększenia na serwerze (inny komputer) wymagałoby API —
 propozycja w §9 pkt 7.
 
@@ -82,7 +81,7 @@ Legenda: **E** — edycja w komórce; **F** — tylko formularz / osobna operacj
 |---|---|---|---|
 | Kontrahenci (`Contractors`) | E: kod, nazwa (wpis nazwy obowiązujący dziś — ADR-050), NIP, VAT UE, IDWew, kraj, status, REGON, KRS, BDO, PESEL (prawo), TP, forma działalności (słownik), pola adresu rejestrowego | R: utworzono / zaktualizowano; D: kontrahent nadrzędny (odwołanie — edytor jest gotowy) | tożsamość z dokumentami zablokowana (ADR-062) |
 | Adresy / kontakty / rachunki karty | E: pola pozycji (ADR-060, ADR-062 §4.5) | F: rodzaj adresu, numer rachunku | |
-| Dokumenty (`Documents`) | E: numer, daty, kontrahent, opis | R: numer KSeF; D: rodzaj, nr ewidencyjny, kwota ogółem, waluta | faktura z KSeF — tylko opis; dokument w ewidencji VAT — tylko opis |
+| Dokumenty (`Documents`) | E: numer, daty, kontrahent, opis, miejsce wystawienia, uwagi | R: numer KSeF, kolumny wyliczane i dane kontrahenta/pozycji (§12); D: rodzaj, nr ewidencyjny, kwota ogółem, waluta | faktura z KSeF — tylko opis i uwagi; dokument w ewidencji VAT — opis, miejsce wystawienia, uwagi |
 | Faktury z KSeF (`KsefInvoices`) | — | R: oryginał z KSeF | pole zaznaczenia do „Dodaj do dokumentów” |
 | Waluty firmy (`Currencies`) | — | F: aktywność (zbiorcza operacja z potwierdzeniem); R: kod, nazwa (słownik wspólny) | D: aktywność w komórce |
 | Kursy NBP (`CurrencyRates`) | — | R: dane NBP | |
@@ -142,8 +141,8 @@ Przebieg końcowy (2026-12-12, standardowy Debug):
 
 ## 8. Zrzuty
 
-- W repozytorium: [`docs/screens/etap-4/`](screens/etap-4/) — 11 zrzutów (dane fikcyjne).
-- Komplet (21 zrzutów układu + okno kolumn, edycje, po ponownym uruchomieniu, opis przebiegu `pilot-screens.txt`):
+- W repozytorium: [`docs/screens/etap-4/`](screens/etap-4/) — zrzuty (dane fikcyjne).
+- Komplet (21 zrzutów układu + menu kolumn, edycje, po ponownym uruchomieniu, opis przebiegu `pilot-screens.txt`):
   `%LOCALAPPDATA%\Vatowiec\Verification\Etap-4`.
 - Sposób: `RenderTargetBitmap` prawdziwego okna `MainWindow` (nie grafiki generowane). Skala Windows podczas testu
   100 %; monitor 1920×1080 nie mieści okna z ramką o obszarze 1920×1080, więc do zrzutów okno jest bez ramki — zrzut
@@ -199,3 +198,44 @@ czyta listę, zakres 01–03 wybrany kliknięciami w kalendarzach). `dotnet test
 `TableAppearanceUiTests`, `WorkspaceLayoutUiTests`, `ColumnLayoutUiTests`, `VatImportUiTests` — zaliczone.
 Nowe zrzuty: `documents-toolbar-1280x720.png`, `documents-period-range-picker.png` (okno kalendarzy renderowane
 osobno — jest oknem podręcznym); pozostałe zrzuty w `docs/screens/etap-4/` odświeżone.
+
+## 12. Druga runda uwag właściciela (2026-12-12)
+
+Uwagi do tabeli Dokumenty („już jest naprawdę dobrze, ale…”) — wdrożone (ADR-079 §9):
+
+1. **Kolumny „Rodzaj” nie dało się bardziej zmniejszyć** — najmniejsza szerokość kolumny 24 px zamiast 64 px (klient
+   i serwer, `TableLayouts.MinimumWidth`).
+2. **Autofiltr włączany/wyłączany pod prawym przyciskiem nagłówka** — pozycja „Autofiltr” z ptaszkiem; wyłączenie chowa
+   lejki i czyści filtry tej tabeli, wybór zapamiętany lokalnie (adres API + login).
+3. **Bez osobnego okna kolumn** — same ptaszki przy nazwach kolumn w menu nagłówka; menu po kliknięciu się nie zamyka.
+   W menu także „Przywróć domyślny układ” i opcje administratora instalacji. Okno „Kolumny…” usunięte.
+4. **„Zapisano układ tabeli.”** — zielony komunikat, znika po 3 s.
+5. **Liczba widocznych / liczba dokumentów na pasku stanu** — „Dokumenty: 12” albo „Dokumenty: 3 z 12” przy filtrach;
+   liczy serwer (`POST …/documents/count`, te same kryteria co lista).
+6. **Wszystkie pola dokumentu jako kolumny** — 29 nowych kolumn (domyślnie ukryte): m.in. nazwa rodzaju, kierunek,
+   miejsce wystawienia, okres, uwagi, sumy stopki VAT, „W ewidencji VAT”, dane kontrahenta z adresem rejestrowym na
+   dzień wystawienia (w tym **nr lokalu**), liczba pozycji i **pierwsza pozycja** (nazwa, ilość, j.m., ceny, wartość,
+   stawka). Sortowanie i autofiltr po stronie serwera, bez zmiany schematu. W komórce można dodatkowo edytować
+   „Miejsce wystawienia” i „Uwagi”. Kolumny definiowane przez administratora instalacji (pytanie właściciela) — nie
+   teraz; wracamy, jeśli lista wszystkich pól nie wystarczy.
+
+Przy okazji poprawione: kliknięcie myszą przycisku w kolumnie operacji mogło zginąć — wciśnięcie przycisku zmieniało
+stan ekranu, a kolumna odtwarzała wtedy wszystkie przyciski. Teraz zachowuje przyciski i zmienia tylko ich dane
+(`OperationColumn`); ukryta kolumna nie trzyma przycisków. W testach natywnych klawisze i kliknięcia najpierw
+przywracają okno testu na pierwszy plan Windows (gdy w tym czasie pracuje się w innym programie, `Activate()` nie
+wystarcza).
+
+Testy: `ScreenToolbarTests` (+4: ptaszki zapisują od razu i potwierdzenie znika, ostatniej kolumny nie da się ukryć,
+autofiltr per tabela z zapamiętaniem i czyszczeniem filtrów, liczba „M z T” na pasku stanu, wąskie kolumny i wszystkie
+pola dokumentu jako kolumny), `DocumentTableSqlTests` (adres kontrahenta na dzień wystawienia, pierwsza pozycja bez
+„stanu przed korektą”, liczba pozycji, sumy stopki, sortowanie i filtr każdej nowej kolumny), `DocumentApiSqlTests`
+(`/documents/count`, nowe pola listy) — SQL na developerskiej bazie firmy w wycofywanych transakcjach. Natywne
+(`VATOWIEC_REAL_UI=1`, każdy w osobnym procesie): `PilotScreensUiTests` (prawdziwe kliknięcie ptaszka myszą — menu
+zostaje otwarte; „Kolumny…” z kolumny operacji; wyłączenie i włączenie autofiltru; „Rodzaj” 40 px i nr lokalu po
+ponownym uruchomieniu; „Dokumenty: 1 z 5” na pasku stanu), `WorkspaceUiTests`, `WorkspaceLayoutUiTests`,
+`ColumnLayoutUiTests`, `TableAppearanceUiTests`, `DocumentUiTests`, `VatImportUiTests`, `InstallationSecurityUiTests`
+i pięć testów wydzielonych ekranów — zaliczone. `dotnet test` bez Personal — **1029 zaliczonych, 0 niezaliczonych,
+209 pominiętych** (natywne i SQL wymagające zmiennych środowiska — uruchomione osobno, jak wyżej).
+Nowe zrzuty: `contractors-column-menu.png`, `documents-column-menu.png` (menu renderowane osobno — jest oknem
+podręcznym), `documents-without-autofilter.png`, `columns-after-menu-changes.png`; usunięty
+`columns-window-after-two-changes.png` (okna już nie ma).

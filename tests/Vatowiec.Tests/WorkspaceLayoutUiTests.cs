@@ -80,11 +80,11 @@ public sealed class WorkspaceLayoutUiTests
         var headerScroll = heading.GetVisualAncestors().OfType<ScrollViewer>().First();
         foreach (var requestedCount in new[] { 3, 15 })
         {
-            await TableUi.OpenSettings(table, model);
-            var count = Math.Min(requestedCount, model.ColumnChoices.Length);
-            for (var i = 0; i < model.ColumnChoices.Length; i++) model.ColumnChoices[i].IsSelected = i < count;
-            Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
-            Click(window, "CloseColumnSettings"); await Task.Delay(100);
+            var view = table.View!;
+            var order = (view.ColumnOrder ?? []).Concat(view.Columns.OrderBy(c => c.Order).Select(c => c.Id)).Distinct()
+                .Where(c => view.Columns.Any(x => x.Id == c)).ToArray();
+            var count = Math.Min(requestedCount, order.Length);
+            await TableUi.ShowColumns(table, model, order.Take(count).ToArray()); await Task.Delay(100);
             Assert.Equal(count, table.Columns!.Length);
             Assert.DoesNotContain(table.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "⚙"));
             var maximum = Math.Max(0, body.Extent.Width - body.Viewport.Width);
@@ -124,8 +124,7 @@ public sealed class WorkspaceLayoutUiTests
                 SaveImage(window, Path.Combine(output, $"{id}-{scenario}-{count}-{offset:0}.png"));
             }
         }
-        await TableUi.OpenSettings(table, model);
-        Click(window, "CloseColumnSettings"); await Task.Delay(80);
+        var menu = await TableUi.OpenHeaderMenu(table); menu.Close(); await Task.Delay(80);
     }
 
     private static void SaveImage(Window window, string path)

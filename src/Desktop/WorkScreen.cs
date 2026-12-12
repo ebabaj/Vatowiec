@@ -2,7 +2,6 @@ using System.Collections;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
@@ -31,8 +30,15 @@ public static class WorkScreenMetrics
 
 // ADR-079: pionowa kolumna operacji — przyciski jednakowej szerokości, dłuższy opis w kilku wierszach,
 // „Zamknij” zawsze na końcu (porządek listy ustala model ekranu; kolumna przesuwa „Zamknij” na koniec, gdyby nie był).
+// Model podaje nową listę operacji przy każdej zmianie stanu ekranu (dostępność, podpowiedzi). Przy tym samym zestawie
+// operacji kolumna zachowuje swoje przyciski i podmienia tylko ich dane — gdyby przyciski powstawały od nowa, kliknięcie,
+// w którego trakcie zmienił się stan ekranu (wciśnięcie przycisku zabiera fokus tabeli), ginęłoby między dwoma przyciskami.
 public sealed class OperationColumn : ItemsControl
 {
+    public static readonly StyledProperty<IEnumerable?> OperationsProperty = AvaloniaProperty.Register<OperationColumn, IEnumerable?>(nameof(Operations));
+    public IEnumerable? Operations { get => GetValue(OperationsProperty); set => SetValue(OperationsProperty, value); }
+    private readonly Avalonia.Collections.AvaloniaList<Button> buttons = [];
+
     // Wygląd (szablon) zwykłej listy elementów — bez tego kontrolka pochodna nie ma motywu i nic nie rysuje.
     protected override Type StyleKeyOverride => typeof(ItemsControl);
 
@@ -41,28 +47,7 @@ public sealed class OperationColumn : ItemsControl
         Width = WorkScreenMetrics.OperationColumnWidth;
         VerticalAlignment = VerticalAlignment.Top;
         AutomationProperties.SetAutomationId(this, "WorkspaceOperations");
-        ItemTemplate = new FuncDataTemplate<WorkspaceOperation>((operation, _) =>
-        {
-            var text = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-            text.Bind(TextBlock.TextProperty, new Binding(nameof(WorkspaceOperation.Label)));
-            var button = new Button
-            {
-                Content = text,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                MinHeight = WorkScreenMetrics.OperationButtonMinHeight,
-                Padding = new Thickness(10, 8)
-            };
-            ToolTip.SetShowOnDisabled(button, true);
-            button.Classes.Add("operation");
-            button.Bind(Button.CommandProperty, new Binding(nameof(WorkspaceOperation.Command)));
-            button.Bind(AutomationProperties.AutomationIdProperty, new Binding(nameof(WorkspaceOperation.AutomationId)));
-            button.Bind(AutomationProperties.NameProperty, new Binding(nameof(WorkspaceOperation.Label)));
-            button.Bind(ToolTip.TipProperty, new Binding(nameof(WorkspaceOperation.Hint)));
-            if (operation?.Gap == true) button.Classes.Add("operationGap");
-            return button;
-        });
+        ItemsSource = buttons;
     }
 
     // Kolejność: jak podał model, ale operacja zamknięcia ekranu zawsze ostatnia.
@@ -72,13 +57,62 @@ public sealed class OperationColumn : ItemsControl
         return [.. list.Where(o => !o.IsClose), .. list.Where(o => o.IsClose)];
     }
 
+    // Kolumna ukrytego ekranu (np. lista kontrahentów pod otwartą kartą) nie trzyma przycisków cudzych operacji —
+    // lista czeka do chwili, gdy kolumna znów jest widoczna (wtedy układ ją mierzy).
+    private IReadOnlyList<WorkspaceOperation>? pending;
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ItemsSourceProperty || change.NewValue is not IEnumerable<WorkspaceOperation> source) return;
-        var list = source as IReadOnlyList<WorkspaceOperation> ?? source.ToList();
-        var misplaced = list.SkipWhile(o => !o.IsClose).Any(o => !o.IsClose);
-        if (misplaced) SetCurrentValue(ItemsSourceProperty, Ordered(list));
+        if (change.Property != OperationsProperty) return;
+        pending = Ordered(change.NewValue is IEnumerable source ? source.OfType<WorkspaceOperation>() : []);
+        if (IsEffectivelyVisible) Show();
+        else { buttons.Clear(); InvalidateMeasure(); }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Show();
+        return base.MeasureOverride(availableSize);
+    }
+
+    private void Show()
+    {
+        if (pending is not { } operations) return;
+        pending = null;
+        var same = buttons.Count == operations.Count && buttons.Select((b, i) => b.DataContext is WorkspaceOperation shown &&
+            shown.AutomationId == operations[i].AutomationId && shown.Gap == operations[i].Gap).All(x => x);
+        if (same)
+        {
+            for (var i = 0; i < operations.Count; i++) buttons[i].DataContext = operations[i];
+            return;
+        }
+        buttons.Clear();
+        foreach (var operation in operations) buttons.Add(Create(operation));
+    }
+
+    private static Button Create(WorkspaceOperation operation)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        text.Bind(TextBlock.TextProperty, new Binding(nameof(WorkspaceOperation.Label)));
+        var button = new Button
+        {
+            DataContext = operation,
+            Content = text,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            MinHeight = WorkScreenMetrics.OperationButtonMinHeight,
+            Padding = new Thickness(10, 8)
+        };
+        ToolTip.SetShowOnDisabled(button, true);
+        button.Classes.Add("operation");
+        button.Bind(Button.CommandProperty, new Binding(nameof(WorkspaceOperation.Command)));
+        button.Bind(AutomationProperties.AutomationIdProperty, new Binding(nameof(WorkspaceOperation.AutomationId)));
+        button.Bind(AutomationProperties.NameProperty, new Binding(nameof(WorkspaceOperation.Label)));
+        button.Bind(ToolTip.TipProperty, new Binding(nameof(WorkspaceOperation.Hint)));
+        if (operation.Gap) button.Classes.Add("operationGap");
+        return button;
     }
 }
 
@@ -104,11 +138,4 @@ public sealed class WorkScreen : ContentControl
         if (change.OldValue is ILogical old) LogicalChildren.Remove(old);
         if (change.NewValue is ILogical added && !LogicalChildren.Contains(added)) LogicalChildren.Add(added);
     }
-}
-
-// ADR-079: dymek kolumny obowiązkowej w oknie „Kolumny…”.
-public static class ColumnHints
-{
-    public static readonly Avalonia.Data.Converters.IValueConverter Mandatory =
-        new Avalonia.Data.Converters.FuncValueConverter<bool, string?>(canHide => canHide ? null : "Kolumna obowiązkowa — zawsze widoczna");
 }

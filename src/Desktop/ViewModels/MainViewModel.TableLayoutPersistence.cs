@@ -16,6 +16,20 @@ public sealed partial class MainViewModel
     public bool HasTableLayoutSaveError => layoutSaveError;
     public bool HasTableLayoutConflict => layoutConflict != null;
     public string TableLayoutStatus { get; private set; } = "";
+    // ADR-079 §9 (uwaga właściciela 2026-12-12): potwierdzenie zapisu układu jest zielone i znika po chwili; błąd zostaje (czerwony).
+    public Avalonia.Media.IBrush TableLayoutStatusBrush => MessageTones.Brush(MessageTones.Infer(TableLayoutStatus));
+    public static TimeSpan LayoutConfirmationVisibleFor { get; set; } = TimeSpan.FromSeconds(3);
+    private void ConfirmTableLayout(string text)
+    {
+        TableLayoutStatus = text; Changed(nameof(TableLayoutStatus)); Changed(nameof(TableLayoutStatusBrush));
+        _ = Hide();
+        async Task Hide()
+        {
+            await Task.Delay(LayoutConfirmationVisibleFor);
+            if (TableLayoutStatus != text) return;
+            TableLayoutStatus = ""; Changed(nameof(TableLayoutStatus));
+        }
+    }
     public string TableLayoutComparison => layoutConflict is { } conflict
         ? $"{TableDisplayNames.For(conflict.Table)} — zapis na serwerze: {Describe(conflict.Server)}\nMój niezapisany układ: {Describe(View(conflict.Table))}" : "";
     private static string Describe(TableViewResponse view) => string.Join(" | ", (view.ColumnOrder ?? view.Columns.Select(c => c.Id).ToArray())
@@ -132,7 +146,7 @@ public sealed partial class MainViewModel
                     return;
                 }
             }
-            if (epoch == layoutEpoch) TableLayoutStatus = "Zapisano układ tabeli.";
+            if (epoch == layoutEpoch) ConfirmTableLayout("Zapisano układ tabeli.");
         }
         finally
         {
@@ -169,7 +183,7 @@ public sealed partial class MainViewModel
             foreach (var id in pendingTableLayouts.Keys.ToArray())
                 loaded[id] = await api.TableView(profile.CompanyId, id);
             foreach (var (id, view) in loaded) { tableViews[id] = view; confirmedTableViews[id] = view; NotifyTableLayout(id); }
-            pendingTableLayouts.Clear(); layoutConflict = null; layoutSaveError = false; TableLayoutStatus = "Wczytano zapisany układ.";
+            pendingTableLayouts.Clear(); layoutConflict = null; layoutSaveError = false; ConfirmTableLayout("Wczytano zapisany układ.");
         }
         finally { layoutSaveGate.Release(); }
     });

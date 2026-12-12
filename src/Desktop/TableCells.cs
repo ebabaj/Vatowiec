@@ -25,7 +25,9 @@ public sealed class TableCells : StackPanel
     public event Action<string, bool>? SortClicked;
     public static readonly StyledProperty<TableFilter[]?> FiltersProperty = AvaloniaProperty.Register<TableCells, TableFilter[]?>(nameof(Filters));
     public TableFilter[]? Filters { get => GetValue(FiltersProperty); set => SetValue(FiltersProperty, value); }
-    public bool Filterable { get; set; }
+    private bool filterable;
+    // Lejki autofiltru w nagłówku (ADR-079 §9: można je wyłączyć z menu nagłówka).
+    public bool Filterable { get => filterable; set { if (filterable == value) return; filterable = value; if (!editing) Rebuild(); } }
     public event Action<TableColumn, Control>? FilterClicked;
     // ADR-057 krok 4: edycja w komórce. Kolumny edytowalne i stany komórek podaje model;
     // zatwierdzenie komórki zgłasza zdarzenie CellCommitted (bąbelkowe) z wierszem, kolumną i tekstem.

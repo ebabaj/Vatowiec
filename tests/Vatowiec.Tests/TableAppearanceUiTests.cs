@@ -215,21 +215,17 @@ public sealed class TableAppearanceUiTests
         Assert.Equal(ConfigurableTable.RowHeight, row.Bounds.Height, 1);
         var presenter = row.GetVisualDescendants().OfType<ContentPresenter>().Single(x => x.Name == "PART_ContentPresenter" && x.TemplatedParent == row);
         Assert.Equal(Color.Parse("#D8EAFE"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
-        // ADR-079: menu nagłówka — jedno wejście „Kolumny…” (okno nie zamyka się po zmianie) i usunięcie filtrów.
+        // ADR-079 §9: menu nagłówka — „Kolumny” (ptaszki), autofiltr, usunięcie filtrów i układ domyślny; bez osobnego okna.
         var menu = await TableUi.OpenHeaderMenu(table);
-        Assert.Equal(["Kolumny…", "Usuń wszystkie filtry"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string));
+        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(4));
         menu.Close(); await Task.Delay(60);
-        await TableUi.OpenSettings(table, model);
-        Assert.Equal("Kolumny tabeli: " + TableDisplayNames.For(tableId), Find<TextBlock>(window, "ColumnSettingsTitle").Text);
-        foreach (var choice in model.ColumnChoices) choice.IsSelected = choice.Column.Id == model.ColumnChoices[0].Column.Id;
-        Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
-        Assert.True(model.IsColumnSettingsOpen); // „Zastosuj” zostawia okno otwarte
+        var first = table.Columns![0].Id;
+        await TableUi.ShowColumns(table, model, [first]);
         Assert.Single(table.Columns!);
-        // Ostatniej kolumny nie da się ukryć: „Odznacz wszystkie” i „Zastosuj” — komunikat, układ bez zmian.
-        Click(window, "SelectNoColumns"); Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
-        Assert.Single(table.Columns!);
-        Click(window, "CloseColumnSettings"); await Task.Delay(80);
-        Assert.False(model.IsColumnSettingsOpen);
+        // Ostatniej widocznej kolumny nie da się ukryć — jej ptaszek jest nieaktywny.
+        menu = await TableUi.OpenHeaderMenu(table);
+        Assert.False(TableUi.ColumnItem(menu, table, first).IsEnabled);
+        menu.Close(); await Task.Delay(80);
         SaveImage(window, Path.Combine(output, $"{tableId}-{width}.png"));
     }
 

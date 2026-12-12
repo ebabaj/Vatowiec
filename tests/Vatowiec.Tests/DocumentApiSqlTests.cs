@@ -157,6 +157,10 @@ public sealed class DocumentApiSqlTests
             .Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!;
         Assert.Contains(numbers.Values, x => x.Value == item.Number);
         Assert.Equal(HttpStatusCode.BadRequest, (await read.PostAsJsonAsync(root + "/documents/search", month with { Sort = [new("RowVersion")] }, Web)).StatusCode);
+        // ADR-079 §9: liczba na pasek stanu — pasujące do kryteriów z wszystkich dokumentów miesiąca; dodatkowe kolumny w wierszu listy.
+        var count = (await (await read.PostAsJsonAsync(root + "/documents/count", month, Web)).Content.ReadFromJsonAsync<DocumentCountResponse>(Web))!;
+        Assert.True(count.Matching >= 1 && count.Total >= count.Matching);
+        Assert.Equal("Zakup", item.DirectionName); Assert.NotNull(item.LineCount); Assert.Equal(seller.Code, item.CounterpartyCode);
 
         // Edycja: stara wersja odrzucona, poprawna zastępuje tabele zależne i zmienia wersję.
         var edited = data with { Lines = [data.Lines![0]], Descriptions = [], Header = data.Header with { InternalNumber = document.Data.Header.InternalNumber, Notes = "sprawdzone" } };

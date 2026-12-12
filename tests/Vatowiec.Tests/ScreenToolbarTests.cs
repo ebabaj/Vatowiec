@@ -85,4 +85,82 @@ public sealed class ScreenToolbarTests
         Assert.Equal("Kod jest już używany przez innego kontrahenta.", model.Message);
         Assert.Equal(MessageTone.Error, model.MessageTone);
     }
+
+    // --- Uwagi właściciela 2026-12-12 (druga tura, ADR-079 §9) --------------------------------------------------------
+
+    [Fact]
+    public async Task ColumnTicks_SaveAtOnce_ConfirmationDisappears_AndLastColumnStays()
+    {
+        var previous = MainViewModel.LayoutConfirmationVisibleFor;
+        MainViewModel.LayoutConfirmationVisibleFor = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            var api = new WorkspaceTestApi();
+            using var model = await TableViewTests.Open(api);
+            var writes = api.LayoutWrites.Count;
+            await model.ChangeColumnVisibility("Contractors", "Regon", true);
+            Assert.Contains(model.ContractorColumns, c => c.Id == "Regon");
+            Assert.Equal(writes + 1, api.LayoutWrites.Count);
+            // Potwierdzenie zielone i znika po chwili (nie „świeci się cały czas”).
+            Assert.Equal("Zapisano układ tabeli.", model.TableLayoutStatus);
+            Assert.Same(MessageTones.InfoBrush, model.TableLayoutStatusBrush);
+            for (var i = 0; i < 100 && model.TableLayoutStatus.Length > 0; i++) await Task.Delay(20);
+            Assert.Equal("", model.TableLayoutStatus);
+            // „Przywróć domyślny układ” — widok fabryczny, bez Regon.
+            await model.SaveTableLayoutAs("Contractors", installation: false, reset: true);
+            Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Regon");
+            Assert.True(api.LayoutWrites[^1].Reset);
+        }
+        finally { MainViewModel.LayoutConfirmationVisibleFor = previous; }
+    }
+
+    [Fact]
+    public async Task AutoFilter_TurnedOffPerTable_ClearsItsFilters_AndIsRemembered()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var preferences = new MemoryLoginPreferencesStore();
+        using var model = await TableViewTests.Open(api, preferences);
+        await model.OpenDocuments();
+        await model.ApplyFilter("Documents", "KindSymbol", new TableFilter("KindSymbol", ["FS"]));
+        Assert.NotEmpty(model.FiltersOf("Documents"));
+        await model.SetAutoFilter("Documents", false);
+        Assert.Equal(["Documents"], model.AutoFilterOffTables);
+        Assert.Empty(model.FiltersOf("Documents"));
+        Assert.Null(api.DocumentSearches[^1].Filters);
+        // Zapamiętane lokalnie dla API/loginu — po ponownym otwarciu programu autofiltr dokumentów nadal wyłączony.
+        using var restarted = await TableViewTests.Open(api, preferences);
+        Assert.Equal(["Documents"], restarted.AutoFilterOffTables);
+        await restarted.SetAutoFilter("Documents", true);
+        Assert.Empty(restarted.AutoFilterOffTables);
+    }
+
+    [Fact]
+    public async Task DocumentCount_GoesToStatusBar_MatchingOfAllInPeriod()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], DocumentCount = new(1, 5) };
+        using var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        Assert.Equal("Dokumenty: 1 z 5", model.StatusCountText);
+        Assert.Equal("", model.Documents!.Status); // pod tabelą tylko brak wyników
+        api.DocumentCount = new(5, 5); await model.Documents.Search();
+        Assert.Equal("Dokumenty: 5", model.StatusCountText);
+        api.DocumentCount = null; await model.Documents.Search(); // starsze API — liczba wczytanych wierszy
+        Assert.Equal("Dokumenty: 1", model.StatusCountText);
+        model.CloseDocumentArea();
+        Assert.Equal("", model.StatusCountText);
+    }
+
+    [Fact]
+    public void NarrowColumns_AreAllowed_AndAllDocumentFieldsAreColumns()
+    {
+        Assert.True(TableLayouts.ValidWidth(40)); // „Rodzaj” zwężony do kodu (FS, FZ)
+        Assert.False(TableLayouts.ValidWidth(10));
+        var ids = TableCatalog.Documents.Columns.Select(c => c.Id).ToArray();
+        foreach (var id in new[] { "IssuePlace", "Notes", "PeriodFrom", "NetTotal", "VatTotal", "CounterpartyTaxId", "CounterpartyApartmentNo",
+            "CounterpartyCity", "FirstLineName", "FirstLineQuantity", "FirstLineUnitPriceNet", "LineCount", "InVatRegister" })
+            Assert.Contains(id, ids);
+        // Nowe kolumny są ukryte do czasu wyboru, a każda ma pole w wierszu listy (komórka czyta je po nazwie).
+        Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 10), c => Assert.False(c.DefaultVisible));
+        Assert.All(TableCatalog.Documents.Columns, c => Assert.NotNull(typeof(DocumentListItem).GetProperty(c.Id)));
+    }
 }

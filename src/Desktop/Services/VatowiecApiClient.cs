@@ -110,6 +110,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-049: dokumenty, słowniki dokumentów i kartoteka towarów.
     Task<DocumentLookups> DocumentLookups(Guid companyId) => throw new NotSupportedException();
     Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
+    Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
     Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
@@ -350,6 +351,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     // ADR-048: Ustawienia instalacji → Kursy NBP.
     public Task<DocumentLookups> DocumentLookups(Guid companyId) => Get<DocumentLookups>($"api/v1/companies/{companyId}/document-lookups");
     public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentListItem[]>($"api/v1/companies/{companyId}/documents/search", value);
+    public Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentCountResponse>($"api/v1/companies/{companyId}/documents/count", value);
     public Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value) => Post<DocumentPartyView[]>($"api/v1/companies/{companyId}/documents/party-views", value);
     public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/documents/column-values", value);
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");

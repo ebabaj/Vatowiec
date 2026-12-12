@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Application;
+using Vatowiec.Desktop;
 using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
@@ -13,13 +14,13 @@ public sealed class TableViewTests
     [InlineData("Contractors", "Kontrahenci")]
     [InlineData("Currencies", "Waluty")]
     [InlineData("CurrencyRates", "Kursy walut")]
-    public async Task ColumnSettings_UsesPolishTitleAndSavesOriginalId(string tableId, string label)
+    public async Task ResetLayout_UsesPolishNameAndSavesOriginalId(string tableId, string label)
     {
         var api = new WorkspaceTestApi(); using var model = await Open(api);
-        await model.OpenColumnSettings(tableId);
-        Assert.Equal("Kolumny tabeli: " + label, model.ColumnSettingsTitle);
-        await model.SaveColumns();
+        Assert.Equal(label, TableDisplayNames.For(tableId));
+        await model.SaveTableLayoutAs(tableId, installation: false, reset: true);
         Assert.Equal(tableId, api.LastSavedTable);
+        Assert.Equal("Przywrócono domyślny układ tabeli.", model.TableLayoutStatus);
     }
 
     [Fact]
@@ -216,8 +217,9 @@ public sealed class TableViewTests
         model.SearchText = "nowy filtr"; Assert.Equal("nowy filtr", api.LastSearch!.Query); Assert.Equal(0, api.LastSearch.Offset);
         Assert.Equal(MainViewModel.TableChunk + 1, api.LastSearch.Limit);
         model.FilterActivity = 2; Assert.False(api.LastSearch.Active);
-        await model.OpenColumnSettings("Contractors"); foreach (var c in model.ColumnChoices) c.IsSelected = c.Column.Id == "Regon";
-        await model.SaveColumns(); Assert.Equal(new[] { "Regon" }, api.LastSearch.VisibleColumns);
+        await model.ChangeColumnVisibility("Contractors", "Regon", true);
+        foreach (var id in model.ContractorColumns.Select(c => c.Id).Where(id => id != "Regon").ToArray()) await model.ChangeColumnVisibility("Contractors", id, false);
+        Assert.Equal(new[] { "Regon" }, api.LastSearch.VisibleColumns);
         Assert.False(model.HasMoreContractors); await model.LoadMoreContractors(); Assert.Equal(0, api.LastSearch.Offset);
     }
 
@@ -380,6 +382,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         DocumentSearches.Add(value);
         return Task.FromResult(DocumentList.Skip(value.Offset).Take(value.Limit).ToArray());
     }
+    // ADR-079 §9: liczba dokumentów na pasek stanu (null — jak starsze API bez tej metody).
+    public DocumentCountResponse? DocumentCount;
+    public Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) =>
+        DocumentCount is { } count ? Task.FromResult(count) : throw new NotSupportedException();
     public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value)
     {
         DocumentValueRequests.Add(value);

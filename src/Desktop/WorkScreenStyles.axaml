@@ -17,7 +17,7 @@
             <ContentPresenter Grid.Row="3" Name="PART_Footer" Content="{TemplateBinding Footer}"
                               IsVisible="{Binding $parent[desktop:WorkScreen].Footer, Converter={x:Static ObjectConverters.IsNotNull}}"/>
           </Grid>
-          <desktop:OperationColumn Grid.Column="1" ItemsSource="{TemplateBinding Operations}"
+          <desktop:OperationColumn Grid.Column="1" Operations="{TemplateBinding Operations}"
                                    IsVisible="{Binding $parent[desktop:WorkScreen].Operations, Converter={x:Static ObjectConverters.IsNotNull}}"/>
         </Grid>
       </ControlTemplate>

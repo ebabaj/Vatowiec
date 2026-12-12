@@ -144,16 +144,13 @@ public sealed class WorkspaceUiTests
                         await Until(() => details.IsKeyboardFocusWithin);
                         model.Card!.SelectedTab = 0;
                         model.CancelEditor(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard(); await Until(() => !model.IsEditing);
-                        await TableUi.OpenSettings(TableUi.Table(window, "Contractors"), model);
-                        await Until(() => window.GetVisualDescendants().OfType<CheckBox>().Count(x => x.DataContext is ColumnChoice) == model.ColumnChoices.Length);
-                        Assert.False(Find<Menu>(window, "ApplicationMenu").IsEffectivelyEnabled);
-                        foreach (var box in window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is ColumnChoice)) box.IsChecked = false;
-                        Assert.DoesNotContain(model.ColumnChoices, c => c.IsSelected);
-                        Click(window, "SaveMyColumns"); Assert.Contains("co najmniej", model.Message);
-                        var name = window.GetVisualDescendants().OfType<CheckBox>().Single(x => x.DataContext is ColumnChoice c && c.Column.Id == "Name");
-                        name.IsChecked = true; Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
+                        // ADR-079 §9: ptaszki kolumn w menu nagłówka — ostatniej widocznej kolumny nie da się ukryć.
+                        var contractorTable = TableUi.Table(window, "Contractors");
+                        await TableUi.ShowColumns(contractorTable, model, ["Name"]);
                         Assert.Equal(new[] { "Name" }, model.ContractorTable.VisibleColumns);
-                        Click(window, "CloseColumnSettings");
+                        var columnMenu = await TableUi.OpenHeaderMenu(contractorTable);
+                        Assert.False(TableUi.ColumnItem(columnMenu, contractorTable, "Name").IsEnabled);
+                        columnMenu.Close(); await Task.Delay(80);
                         window.Width = 940; window.Height = 650; await Task.Delay(100);
                         var status = Find<Border>(window, "SessionStatusBar"); Assert.True(status.IsEffectivelyVisible);
                         Assert.True(status.PointToScreen(default).Y < window.PointToScreen(new Point(0, window.Bounds.Height)).Y);

@@ -190,6 +190,12 @@ public sealed class PilotScreensUiTests
         Assert.Equal(model.TableZoom, table.Zoom, 3);
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<TableZoomBar>(), x => x != zoom && x.IsEffectivelyVisible);
         var footer = Find<TextBlock>(window, footerId);
+        // ADR-079 §9: liczba dokumentów jest na pasku stanu — pod tabelą dokumentów tylko „brak wyników”.
+        if (footerId == "DocumentStatus")
+        {
+            Assert.StartsWith("Dokumenty:", Find<TextBlock>(window, "StatusCount").Text);
+            return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — pasek stanu „{Find<TextBlock>(window, "StatusCount").Text}”";
+        }
         Assert.True(footer.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(footer.Text), $"{listId}: brak komunikatu pod tabelą");
         Assert.True(footer.TranslatePoint(default, window)!.Value.Y >= table.TranslatePoint(new Point(0, table.Bounds.Height), window)!.Value.Y - 0.5);
         return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — „{footer.Text}”";
@@ -214,8 +220,14 @@ public sealed class PilotScreensUiTests
         Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions.Single(x => x.Code == "Purchase");
         await Until(() => api.DocumentSearches.Count == searches + 1 && !model.IsBusy);
         Assert.Equal("Purchase", api.DocumentSearches[^1].Direction);
+        // Liczba dokumentów — na pasku stanu okna (pasujące z wszystkich w okresie), nie pod tabelą.
+        api.DocumentCount = new DocumentCountResponse(1, 5);
         Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions[0];
         await Until(() => api.DocumentSearches.Count == searches + 2 && !model.IsBusy);
+        await Until(() => Find<TextBlock>(window, "StatusCount").Text == "Dokumenty: 1 z 5");
+        Assert.True(Find<TextBlock>(window, "StatusCount").IsEffectivelyVisible);
+        Assert.Equal("", Find<TextBlock>(window, "DocumentStatus").Text);
+        api.DocumentCount = null;
         // Zakres: kliknięcie okresu otwiera dwa kalendarze miesięcy; wybór od–do i „Zastosuj”.
         var bar = window.GetVisualDescendants().OfType<TablePeriodBar>().Single(x => x.IsEffectivelyVisible);
         Click(window, "DocumentPeriodFrom");
@@ -320,13 +332,31 @@ public sealed class PilotScreensUiTests
     {
         await model.NavigateContractors(); await Task.Delay(150);
         var table = TableUi.Table(window, "Contractors");
-        // Forma działalności nie jest domyślnie widoczna — dodaje ją okno kolumn.
-        await TableUi.OpenSettings(table, model);
-        model.ColumnSearch = "forma";
-        Assert.Equal(["Forma działalności"], model.ColumnChoices.Where(c => c.IsShown).Select(c => c.Label));
-        model.ColumnChoices.Single(c => c.Column.Id == "LegalForm").IsSelected = true;
-        Click(window, "SaveAndCloseColumns");
-        await Until(() => !model.IsColumnSettingsOpen && model.ContractorColumns.Any(c => c.Id == "LegalForm"));
+        // ADR-079 §9: forma działalności nie jest domyślnie widoczna — ptaszek w menu nagłówka „Kolumny”. Prawdziwe kliknięcie
+        // myszą: kolumna pojawia się od razu, a menu zostaje otwarte (uwaga właściciela: menu nie może się samo zamykać).
+        var menu = await TableUi.OpenHeaderMenu(table);
+        // Konto testu jest administratorem instalacji — ma też układ domyślny dla wszystkich.
+        Assert.True(model.IsInstallationAdministrator);
+        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Przywróć domyślny układ",
+            "Zapisz układ jako domyślny dla wszystkich", "Usuń domyślny układ instalacji"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string));
+        var columns = TableUi.ColumnsSubmenu(menu, table);
+        columns.IsSubMenuOpen = true; await Task.Delay(250);
+        var legalForm = TableUi.ColumnItem(menu, table, "LegalForm");
+        Assert.False(legalForm.IsChecked);
+        legalForm.BringIntoView(); await Task.Delay(200);
+        await TableUi.Click(legalForm);
+        await Until(() => model.ContractorColumns.Any(c => c.Id == "LegalForm") && !model.IsBusy && !model.HasPendingTableLayouts);
+        await Task.Delay(150);
+        Assert.True(menu.IsOpen && columns.IsSubMenuOpen);
+        Assert.True(legalForm.IsChecked);
+        var menuPopup = TopLevel.GetTopLevel(legalForm)!;
+        using (var bitmap = new RenderTargetBitmap(new PixelSize((int)menuPopup.Bounds.Width, (int)menuPopup.Bounds.Height)))
+        { bitmap.Render(menuPopup); bitmap.Save(Path.Combine(output, "contractors-column-menu.png"), PngBitmapEncoderOptions.Default); }
+        menu.Close(); await Task.Delay(100);
+        // Potwierdzenie zapisu układu jest zielone i znika po chwili (uwaga właściciela).
+        Assert.Equal("Zapisano układ tabeli.", model.TableLayoutStatus);
+        Assert.Same(MessageTones.InfoBrush, model.TableLayoutStatusBrush);
+        await Until(() => model.TableLayoutStatus.Length == 0);
         await model.LoadContractors(); await Task.Delay(150);
         table = TableUi.Table(window, "Contractors");
         TableCells Row() => Cells(window, "Contractors", 0);
@@ -367,36 +397,54 @@ public sealed class PilotScreensUiTests
         model.CloseCurrencies(); await Task.Delay(100);
     }
 
-    // --- Okno kolumn: kilka zmian bez zamykania ------------------------------------------------------------------------
+    // --- Menu kolumn (ADR-079 §9): ptaszki bez osobnego okna, autofiltr, wąska kolumna „Rodzaj” ------------------------
 
     private static async Task ColumnWindow(Window window, MainViewModel model, WorkspaceTestApi api, string output)
     {
         await model.OpenDocuments(); await Task.Delay(200);
         var table = TableUi.Table(window, "DocumentRows");
-        await TableUi.OpenSettings(table, model);
-        // Zmiana 1: ukrycie „Nr ewidencyjny” i Zastosuj — tabela zmienia się, okno zostaje otwarte.
-        model.ColumnChoices.Single(c => c.Column.Id == "InternalNumber").IsSelected = false;
-        Assert.True(model.HasUnappliedColumns);
-        Click(window, "SaveMyColumns");
-        await Until(() => !model.IsBusy && model.DocumentColumns.All(c => c.Id != "InternalNumber"));
-        Assert.True(model.IsColumnSettingsOpen); Assert.False(model.HasUnappliedColumns);
-        Assert.Equal("Obowiązuje mój widok", model.ColumnSettingsSource);
-        // Zmiana 2: dodanie „Numer KSeF” i szersza kolumna opisu.
-        model.ColumnChoices.Single(c => c.Column.Id == "KsefNumber").IsSelected = true;
-        model.ColumnChoices.Single(c => c.Column.Id == "Description").Width = 320;
-        Click(window, "SaveMyColumns");
-        await Until(() => !model.IsBusy && model.DocumentColumns.Any(c => c.Id == "KsefNumber"));
-        Assert.True(model.IsColumnSettingsOpen);
-        Assert.Equal(320, model.DocumentColumns.Single(c => c.Id == "Description").Width);
-        await Task.Delay(250); Save(window, Path.Combine(output, "columns-window-after-two-changes.png"), 1);
-        // Zmiana 3 bez zastosowania: zamknięcie ją odrzuca (z komunikatem), tabela ma układ po zmianie 2.
-        model.ColumnChoices.Single(c => c.Column.Id == "CurrencyCode").IsSelected = false;
-        Assert.True(Find<TextBlock>(window, "UnappliedColumns").IsEffectivelyVisible);
-        Click(window, "CloseColumnSettings");
-        await Until(() => !model.IsColumnSettingsOpen);
-        Assert.Contains(model.DocumentColumns, c => c.Id == "CurrencyCode");
-        Assert.Contains("bez zastosowania", model.Message);
+        // „Kolumny…” z kolumny operacji otwiera menu nagłówka z rozwiniętą listą kolumn (bez osobnego okna). Prawdziwe
+        // kliknięcie myszą: wciśnięcie przycisku zabiera fokus tabeli i zmienia stan ekranu — kolumna operacji zachowuje
+        // przyciski, więc kliknięcie nie ginie.
+        var columnsOperation = Find<Button>(window, "DocumentColumnsOperation");
+        Assert.True(columnsOperation.IsEffectivelyEnabled);
+        await TableUi.Click(columnsOperation);
+        await Until(() => table.OpenedHeaderMenu?.IsOpen == true);
+        var menu = table.OpenedHeaderMenu!;
+        await Until(() => TableUi.ColumnsSubmenu(menu, table).IsSubMenuOpen);
+        // Kilka zmian w jednym otwarciu menu: ukrycie „Nr ewidencyjny”, dodanie „Numer KSeF” i „Kontrahent — nr lokalu”.
+        await TableUi.ToggleColumn(menu, table, model, "InternalNumber");
+        await TableUi.ToggleColumn(menu, table, model, "KsefNumber");
+        await TableUi.ToggleColumn(menu, table, model, "CounterpartyApartmentNo");
+        Assert.True(menu.IsOpen);
+        Assert.DoesNotContain(model.DocumentColumns, c => c.Id == "InternalNumber");
+        Assert.Contains(model.DocumentColumns, c => c.Id == "KsefNumber");
+        Assert.Contains(model.DocumentColumns, c => c.Id == "CounterpartyApartmentNo");
+        Assert.False(TableUi.ColumnItem(menu, table, "InternalNumber").IsChecked);
+        Assert.True(TableUi.ColumnItem(menu, table, "CounterpartyApartmentNo").IsChecked);
+        await Task.Delay(200);
+        var popup = TopLevel.GetTopLevel(TableUi.ColumnItem(menu, table, "KindSymbol"))!;
+        using (var bitmap = new RenderTargetBitmap(new PixelSize((int)popup.Bounds.Width, (int)popup.Bounds.Height)))
+        { bitmap.Render(popup); bitmap.Save(Path.Combine(output, "documents-column-menu.png"), PngBitmapEncoderOptions.Default); }
+        menu.Close(); await Task.Delay(100);
         Assert.Equal("Documents", api.LastSavedTable);
+        // Szersza kolumna opisu i wąska kolumna „Rodzaj” (uwaga właściciela: nie dało się jej zwęzić).
+        await model.ChangeTableLayout("Documents", "Description", width: 320);
+        await model.ChangeTableLayout("Documents", "KindSymbol", width: 40);
+        await Until(() => !model.HasPendingTableLayouts && !model.IsTableLayoutSaving);
+        Assert.Equal(40, model.DocumentColumns.Single(c => c.Id == "KindSymbol").Width);
+        // Autofiltr: wyłączenie z menu nagłówka chowa lejki, włączenie je przywraca.
+        Assert.Contains(table.HeaderCells.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("tableFilterButton"));
+        menu = await TableUi.OpenHeaderMenu(table);
+        menu.Items.OfType<MenuItem>().Single(x => AutomationProperties.GetAutomationId(x) == (table.SettingsId ?? table.TableId) + "AutoFilter")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        await Until(() => !table.HeaderCells.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("tableFilterButton")));
+        Assert.Contains("Documents", model.AutoFilterOffTables);
+        await Task.Delay(150); Save(window, Path.Combine(output, "documents-without-autofilter.png"), 1);
+        await model.SetAutoFilter("Documents", true);
+        await Until(() => table.HeaderCells.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("tableFilterButton")));
+        await Task.Delay(150); Save(window, Path.Combine(output, "columns-after-menu-changes.png"), 1);
         model.CloseDocumentArea(); await Task.Delay(100);
     }
 
@@ -408,6 +456,8 @@ public sealed class PilotScreensUiTests
         Assert.DoesNotContain(model.DocumentColumns, c => c.Id == "InternalNumber");
         Assert.Contains(model.DocumentColumns, c => c.Id == "KsefNumber");
         Assert.Equal(320, model.DocumentColumns.Single(c => c.Id == "Description").Width);
+        Assert.Contains(model.DocumentColumns, c => c.Id == "CounterpartyApartmentNo");
+        Assert.Equal(40, model.DocumentColumns.Single(c => c.Id == "KindSymbol").Width);
         Assert.Equal(115, TableUi.Table(window, "DocumentRows").Zoom, 3);
         Save(window, Path.Combine(output, "documents-after-restart.png"), 1);
         model.CloseDocumentArea(); await Task.Delay(100);

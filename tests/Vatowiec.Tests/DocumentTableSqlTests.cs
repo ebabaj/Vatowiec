@@ -61,6 +61,29 @@ public sealed class DocumentTableSqlTests
         var amounts = await Numbers(TablePeriods.Issue, 209911, 209912, filters: [new("TotalAmount", From: "200")]);
         Assert.Equal(new[] { N(2) }, amounts);
 
+        // ADR-079 §9: kolumny dodatkowe — adres rejestrowy kontrahenta na dzień wystawienia (nie nowszy), pierwsza pozycja
+        // (bez pozycji „stan przed”), sumy stopki VAT i ewidencja VAT.
+        var older = new ContractorAddress(buyer.Id, 1) { Street = "Fikcyjna", BuildingNo = "1", ApartmentNo = "7", City = "Testowo", ValidFrom = new(2099, 1, 1) };
+        var newer = new ContractorAddress(buyer.Id, 1) { Street = "Nowa", ApartmentNo = "9", City = "Późniejsze", ValidFrom = new(2100, 1, 1) };
+        db.ContractorAddresses.AddRange(older, newer);
+        var category = await db.VatCategories.Select(x => x.Id).FirstAsync();
+        db.DocumentLines.AddRange(
+            new DocumentLine { DocumentId = december.Id, LineNumber = 1, Name = "Stan przed", IsBeforeCorrection = true },
+            new DocumentLine { DocumentId = december.Id, LineNumber = 2, Name = "Usługa druga", Quantity = 1m },
+            new DocumentLine { DocumentId = december.Id, LineNumber = 1, Name = "Usługa pierwsza", Quantity = 2.5m, Unit = "h", UnitPriceNet = 80m, NetAmount = 200m });
+        db.DocumentVatSummaries.AddRange(
+            new DocumentVatSummary { DocumentId = december.Id, VatCategoryId = category, NetAmount = 150m, VatAmount = 34.5m },
+            new DocumentVatSummary { DocumentId = december.Id, VatCategoryId = category, NetAmount = 50m, VatAmount = 11.5m });
+        await db.SaveChangesAsync();
+        var row = await DocumentTableQuery.Rows(db).SingleAsync(x => x.Document.Id == december.Id);
+        Assert.Equal(("Fikcyjna", "1", "7", "Testowo"), (row.CounterpartyStreet, row.CounterpartyBuildingNo, row.CounterpartyApartmentNo, row.CounterpartyCity));
+        Assert.Equal((buyer.Code, "PL", "Sprzedaż"), (row.CounterpartyCode, row.CounterpartyCountry, row.DirectionName));
+        Assert.Equal(("Usługa pierwsza", 2.5m, "h", 80m, 200m, 2), (row.FirstLineName, row.FirstLineQuantity, row.FirstLineUnit, row.FirstLineUnitPriceNet, row.FirstLineNetAmount, row.LineCount));
+        Assert.Equal((200m, 46m, false), (row.NetTotal, row.VatTotal, row.InVatRegister));
+        var bare = await DocumentTableQuery.Rows(db).SingleAsync(x => x.Document.Id == november.Id);
+        Assert.Equal(((decimal?)null, 0, (string?)null, (string?)null), (bare.NetTotal, bare.LineCount, bare.FirstLineName, bare.CounterpartyApartmentNo));
+        Assert.Equal(new[] { N(2) }, await Numbers(TablePeriods.Issue, 209911, 209912, filters: [new("CounterpartyApartmentNo", ["7"])]));
+
         // Każda kolumna: sortowanie w obu kierunkach, lista wartości z liczbami.
         foreach (var column in TableCatalog.Documents.Columns)
         {

@@ -15,25 +15,6 @@ public sealed class WorkspaceCommand(Action execute, Func<bool> enabled) : IComm
     public void Execute(object? parameter) { if (enabled()) execute(); }
     public event EventHandler? CanExecuteChanged { add { } remove { } }
 }
-public sealed class ColumnChoice(TableColumn column, bool visible) : INotifyPropertyChanged
-{
-    public TableColumn Column { get; } = column;
-    public string Label => Column.Label;
-    private double width = column.Width ?? TableLayouts.DefaultWidth(column.Id);
-    public double Width { get => width; set { width = value; PropertyChanged?.Invoke(this, new(nameof(Width))); } }
-    private bool selected = visible;
-    public bool IsSelected { get => selected; set { selected = value; PropertyChanged?.Invoke(this, new(nameof(IsSelected))); } }
-    // ADR-079: wyszukiwanie w oknie kolumn — kolumna widoczna na liście okna, gdy nazwa zawiera wpisany tekst.
-    public bool IsShown { get; private set; } = true;
-    public void Matches(string search)
-    {
-        var shown = search.Trim().Length == 0 || Label.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase);
-        if (shown == IsShown) return;
-        IsShown = shown; PropertyChanged?.Invoke(this, new(nameof(IsShown)));
-    }
-    public event PropertyChangedEventHandler? PropertyChanged;
-}
-
 public sealed partial class MainViewModel
 {
     private readonly Dictionary<string, TableViewResponse> tableViews = new(StringComparer.Ordinal);
@@ -94,131 +75,61 @@ public sealed partial class MainViewModel
             }
         }
     }
-    private void ResetTableViews() { DiscardPendingTableLayouts(); tableViews.Clear(); confirmedTableViews.Clear(); columnSettingsTable = null; ColumnChoices = []; }
-    private string? columnSettingsTable;
-    public bool IsColumnSettingsOpen => columnSettingsTable != null;
-    public ColumnChoice[] ColumnChoices { get; private set; } = [];
-    public string ColumnSettingsTitle => "Kolumny tabeli: " + TableDisplayNames.For(columnSettingsTable);
-    public string ColumnSettingsSource => columnSettingsTable == null ? "" : View(columnSettingsTable).Source switch
-    { "User" => "Obowiązuje mój widok", "Installation" => "Obowiązuje domyślny widok instalacji", _ => "Obowiązuje widok fabryczny" };
-    public Task OpenColumnSettings(string tableId) => Run(async () =>
-    {
-        if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table || !CanReadTable(table)) return;
-        await RequireSavedTableLayouts();
-        tableViews[tableId] = await api.TableView(profile.CompanyId, tableId);
-        confirmedTableViews[tableId] = tableViews[tableId];
-        columnSettingsTable = tableId; columnSearch = ""; Changed(nameof(ColumnSearch)); SetColumnChoices();
-    });
-    private void SetColumnChoices()
-    {
-        if (columnSettingsTable == null) return;
-        var view = View(columnSettingsTable);
-        ColumnChoices = ChoiceOrder(view).Select(id => new ColumnChoice(view.Columns.Single(c => c.Id == id), view.VisibleColumns.Contains(id, StringComparer.Ordinal))
-        { Width = view.ColumnWidths?.GetValueOrDefault(id, TableLayouts.DefaultWidth(view.Columns.Single(c => c.Id == id))) ?? TableLayouts.DefaultWidth(view.Columns.Single(c => c.Id == id)) }).ToArray();
-        foreach (var choice in ColumnChoices) { choice.Matches(columnSearch); choice.PropertyChanged += (_, _) => Changed(nameof(HasUnappliedColumns)); }
-        Changed(nameof(HasUnappliedColumns));
-    }
-    // Kolejność w oknie: zapisana kolejność, a kolumny dodane do katalogu po jej zapisaniu — na końcu (wcześniej
-    // nie było ich w oknie i nie dało się ich włączyć).
-    private static string[] ChoiceOrder(TableViewResponse view)
-    {
-        var saved = (view.ColumnOrder ?? []).Where(id => view.Columns.Any(c => c.Id == id)).Distinct(StringComparer.Ordinal).ToList();
-        saved.AddRange(view.Columns.OrderBy(c => c.Order).Select(c => c.Id).Where(id => !saved.Contains(id, StringComparer.Ordinal)));
-        return [.. saved];
-    }
-    // Po „Zastosuj” okno zostaje: te same pozycje (przewinięcie i wyszukiwanie bez zmian) dostają zapisane wartości.
-    private void RefreshColumnChoices()
-    {
-        if (columnSettingsTable == null) return;
-        var view = View(columnSettingsTable);
-        if (!ColumnChoices.Select(c => c.Column.Id).SequenceEqual(ChoiceOrder(view), StringComparer.Ordinal)) { SetColumnChoices(); return; }
-        foreach (var choice in ColumnChoices)
-        {
-            choice.IsSelected = view.VisibleColumns.Contains(choice.Column.Id, StringComparer.Ordinal);
-            choice.Width = view.ColumnWidths?.GetValueOrDefault(choice.Column.Id, TableLayouts.DefaultWidth(choice.Column)) ?? TableLayouts.DefaultWidth(choice.Column);
-        }
-        Changed(nameof(HasUnappliedColumns));
-    }
-    // ADR-079: okno „Kolumny…” — wspólne dla wszystkich tabel. Nie zamyka się po zmianie: zaznaczenia, kolejność
-    // i szerokości to szkic okna; „Zastosuj” zapisuje mój widok i zostawia okno otwarte, „Zapisz i zamknij” zapisuje
-    // i zamyka, „Zamknij” odrzuca niezastosowane zmiany (z komunikatem). Kolumny obowiązkowe (CanHide = false) zostają.
-    private string columnSearch = "";
-    public string ColumnSearch
-    {
-        get => columnSearch;
-        set { columnSearch = value ?? ""; foreach (var choice in ColumnChoices) choice.Matches(columnSearch); Changed(); }
-    }
-    public void SelectAllColumns(bool selected)
-    {
-        if (busy) return;
-        foreach (var choice in ColumnChoices.Where(c => c.IsShown && c.Column.CanHide)) choice.IsSelected = selected;
-        Changed(nameof(HasUnappliedColumns));
-    }
-    // Ustawienie fabryczne tabeli (katalog): widoczność, kolejność i szerokości — tylko w szkicu okna, do „Zastosuj”.
-    public void DefaultColumnChoices()
-    {
-        if (busy || columnSettingsTable == null) return;
-        var view = View(columnSettingsTable);
-        ColumnChoices = view.Columns.OrderBy(c => c.Order).Select(c => new ColumnChoice(c, c.DefaultVisible || !c.CanHide) { Width = TableLayouts.DefaultWidth(c) }).ToArray();
-        foreach (var choice in ColumnChoices) { choice.Matches(columnSearch); choice.PropertyChanged += (_, _) => Changed(nameof(HasUnappliedColumns)); }
-        Changed(nameof(ColumnChoices)); Changed(nameof(HasUnappliedColumns));
-    }
-    public bool HasUnappliedColumns
-    {
-        get
-        {
-            if (columnSettingsTable == null) return false;
-            var view = View(columnSettingsTable);
-            var order = view.ColumnOrder ?? view.Columns.OrderBy(c => c.Order).Select(c => c.Id).ToArray();
-            return !ColumnChoices.Select(c => c.Column.Id).SequenceEqual(order.Where(id => view.Columns.Any(c => c.Id == id)), StringComparer.Ordinal) ||
-                ColumnChoices.Any(c => c.IsSelected != view.VisibleColumns.Contains(c.Column.Id, StringComparer.Ordinal) ||
-                    Math.Abs(c.Width - (view.ColumnWidths?.GetValueOrDefault(c.Column.Id, TableLayouts.DefaultWidth(c.Column)) ?? TableLayouts.DefaultWidth(c.Column))) > 0.01);
-        }
-    }
-    public async Task SaveAndCloseColumns()
-    {
-        await SaveColumns();
-        if (!HasUnappliedColumns) CloseColumnSettings();
-    }
-    public void MoveColumnChoice(ColumnChoice choice, int direction)
-    {
-        if (busy) return;
-        var index = Array.IndexOf(ColumnChoices, choice); var target = index + direction;
-        if (index < 0 || target < 0 || target >= ColumnChoices.Length) return;
-        var items = ColumnChoices.ToArray(); (items[index], items[target]) = (items[target], items[index]);
-        ColumnChoices = items; Changed(nameof(ColumnChoices)); Changed(nameof(HasUnappliedColumns));
-    }
-    public void CloseColumnSettings()
-    {
-        if (busy) return;
-        if (HasUnappliedColumns) message = "Zamknięto okno kolumn bez zastosowania zmian — tabela ma poprzedni układ.";
-        columnSettingsTable = null; ColumnChoices = []; columnSearch = ""; ChangedAll();
-    }
-    public async Task SaveColumns(bool installation = false, bool reset = false)
+    private void ResetTableViews() { DiscardPendingTableLayouts(); tableViews.Clear(); confirmedTableViews.Clear(); }
+    // ADR-079 §9 (uwaga właściciela 2026-12-12: „oddzielne okno kolumn nie jest potrzebne”): kolumny wybiera się ptaszkami
+    // w menu nagłówka tabeli (ChangeColumnVisibility — zapis od razu). „Kolumny…” w kolumnie operacji otwiera to samo menu
+    // — robi to okno (ColumnMenuOpener), bo menu należy do kontrolki tabeli.
+    public Action<string>? ColumnMenuOpener { get; set; }
+
+    // „Przywróć domyślny układ” (mój układ) oraz — administrator instalacji — układ domyślny dla wszystkich.
+    public async Task SaveTableLayoutAs(string tableId, bool installation, bool reset)
     {
         string? reloadTable = null;
         await Run(async () =>
-    {
-        if (columnSettingsTable == null || api == null || profile == null || installation && !IsInstallationAdministrator) return;
-        await RequireSavedTableLayouts();
-        var tableId = columnSettingsTable; var view = View(tableId);
-        var selected = ColumnChoices.Where(c => c.IsSelected).Select(c => c.Column.Id).ToArray();
-        if (!reset && selected.Length == 0) { message = "Wybierz co najmniej jedną kolumnę."; return; }
-        var response = await api.SaveTableView(profile.CompanyId, tableId,
-            new(reset ? null : selected, RowVersion: installation ? view.InstallationVersion : view.UserVersion, Reset: reset,
-                ColumnOrder: reset ? null : ColumnChoices.Select(c => c.Column.Id).ToArray(),
-                ColumnWidths: reset ? null : ColumnChoices.ToDictionary(c => c.Column.Id, c => c.Width)), installation);
-        tableViews[tableId] = response; confirmedTableViews[tableId] = response;
-        RefreshColumnChoices();
-        var columnsChanged = !view.VisibleColumns.ToHashSet(StringComparer.Ordinal).SetEquals(response.VisibleColumns);
-        if (tableId == "Contractors" && columnsChanged) await LoadPage(0);
-        // Dokumenty i KSeF: filtr ukrytej (albo znów widocznej) kolumny zmienia wynik — wczytujemy po zapisie.
-        else if (columnsChanged && tableFilters.ContainsKey(tableId)) reloadTable = tableId;
-        message = reset ? "Zresetowano wybrany zakres widoku." : "Zapisano widok tabeli.";
-    });
+        {
+            if (api == null || profile == null || TableCatalog.Find(tableId) is not { } table || !CanReadTable(table) ||
+                installation && !IsInstallationAdministrator) return;
+            await RequireSavedTableLayouts();
+            var view = View(tableId);
+            var response = await api.SaveTableView(profile.CompanyId, tableId,
+                new(reset ? null : view.VisibleColumns, RowVersion: installation ? view.InstallationVersion : view.UserVersion, Reset: reset,
+                    ColumnOrder: reset ? null : view.ColumnOrder ?? view.Columns.OrderBy(c => c.Order).Select(c => c.Id).ToArray(),
+                    ColumnWidths: reset ? null : view.ColumnWidths), installation);
+            // Zapis układu instalacji nie zmienia mojego widoku — po nim czytamy widok, który obowiązuje mnie.
+            var mine = installation ? await api.TableView(profile.CompanyId, tableId) : response;
+            tableViews[tableId] = mine; confirmedTableViews[tableId] = mine;
+            NotifyTableLayout(tableId);
+            var columnsChanged = !view.VisibleColumns.ToHashSet(StringComparer.Ordinal).SetEquals(mine.VisibleColumns);
+            if (tableId == "Contractors" && columnsChanged) await LoadPage(0);
+            // Dokumenty i KSeF: filtr ukrytej (albo znów widocznej) kolumny zmienia wynik — wczytujemy po zapisie.
+            else if (columnsChanged && tableFilters.ContainsKey(tableId)) reloadTable = tableId;
+            ConfirmTableLayout(installation
+                ? reset ? "Usunięto domyślny układ instalacji." : "Zapisano układ jako domyślny dla wszystkich."
+                : "Przywrócono domyślny układ tabeli.");
+        });
         if (reloadTable != null) { NotifyTableState(); await ReloadTable(reloadTable); }
     }
-    // ADR-079: operacje ekranu w kolumnie po prawej — „Kolumny…” otwiera okno wyboru kolumn tabeli ekranu,
+
+    // ADR-079 §9: autofiltr (lejki w nagłówku) włączany i wyłączany z menu nagłówka, osobno dla każdej tabeli, zapamiętany
+    // lokalnie dla API/loginu. Wyłączenie usuwa filtry tej tabeli — niewidoczny filtr myliłby wynik.
+    private string[] autoFilterOff = [];
+    public string[] AutoFilterOffTables => autoFilterOff;
+    public async Task SetAutoFilter(string tableId, bool on)
+    {
+        if (on != autoFilterOff.Contains(tableId, StringComparer.Ordinal)) return;
+        autoFilterOff = on ? autoFilterOff.Where(id => id != tableId).ToArray() : [.. autoFilterOff, tableId];
+        Changed(nameof(AutoFilterOffTables));
+        if (signedInLoginTarget is { } target && session != null)
+            try { SaveLoginProfile(ProfileFor(target) with { AutoFilterOff = autoFilterOff.Length == 0 ? null : autoFilterOff }); }
+            catch (LocalLoginStorageException) { /* Wybór działa do końca sesji okna. */ }
+        if (!on && FiltersOf(tableId).Length > 0) await ClearFilters(tableId);
+    }
+    private void ApplyAutoFilterPreference(LoginTarget target)
+    {
+        autoFilterOff = loginPreferences.Find(target)?.AutoFilterOff?.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        Changed(nameof(AutoFilterOffTables));
+    }
+    // ADR-079: operacje ekranu w kolumnie po prawej — „Kolumny…” otwiera menu kolumn tabeli ekranu,
     // „Zamknij” zawsze ostatnie i wraca tam, skąd użytkownik przyszedł.
     public WorkspaceOperation[] WorkspaceOperations => IsBrowsingWorkspace ? [
         Operation("Nowy", NewContractor, () => CanEditContractors),
@@ -241,10 +152,10 @@ public sealed partial class MainViewModel
         CloseOperation("CloseCurrencies", CloseCurrencies)
         }) : [];
 
-    // ADR-079: okno wyboru kolumn z kolumny operacji (to samo, co „Kolumny…” w menu nagłówka tabeli).
+    // ADR-079 §9: menu kolumn tabeli z kolumny operacji (to samo, co prawy przycisk na nagłówku tabeli).
     private WorkspaceOperation ColumnsOperation(string tableId, string automationId, Func<bool> enabled) =>
-        new("Kolumny…", new WorkspaceCommand(() => _ = OpenColumnSettings(tableId), () => CanInteract && enabled()), automationId, Gap: true,
-            Hint: "Wybór widocznych kolumn tabeli (także prawy przycisk na nagłówku)");
+        new("Kolumny…", new WorkspaceCommand(() => ColumnMenuOpener?.Invoke(tableId), () => CanInteract && ColumnMenuOpener != null && enabled()), automationId, Gap: true,
+            Hint: "Widoczne kolumny tabeli — ptaszki (także prawy przycisk na nagłówku)");
 
     private WorkspaceOperation CloseOperation(string automationId, Action close, string label = "Zamknij") =>
         new(label, new WorkspaceCommand(close, () => CanInteract), automationId, Gap: true, IsClose: true);

@@ -49,7 +49,6 @@ public sealed partial class MainViewModel
     private async Task QueueTableLayoutSave(string tableId, bool reloadContractors = false, bool reload = false)
     {
         pendingTableLayouts[tableId] = (layoutRevisions.GetValueOrDefault(tableId), View(tableId));
-        if (message is "Zapisano widok tabeli." or "Zresetowano wybrany zakres widoku.") { message = ""; Changed(nameof(Message)); }
         Changed(nameof(HasUnsavedChanges));
         await SavePendingTableLayouts();
         // Wyszukiwanie obejmuje widoczne kolumny — po zmianie zestawu wyniki liczymy od nowa.

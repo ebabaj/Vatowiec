@@ -9,7 +9,7 @@ public sealed partial class MainViewModel
 {
     private Action? discardAction;
     public bool DiscardPrompt => discardAction is not null;
-    public bool CanUseForm => !busy && !DiscardPrompt && !IsColumnSettingsOpen && !IsPersonalUnavailable;
+    public bool CanUseForm => !busy && !DiscardPrompt && !IsPersonalUnavailable;
     public bool HasUnsavedChanges => HasPendingTableLayouts || passwordPolicyScreen?.IsDirty == true || users?.HasAdminChanges == true || currencies?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || card?.HasCardChanges == true || HasDocumentChanges;
 
     public void RequestDiscard(Action action) { discardAction = action; ChangedAll(); }

@@ -73,16 +73,8 @@ public sealed class ColumnLayoutUiTests
     private static async Task Exercise(Window window, MainViewModel model, WorkspaceTestApi api, string id, string listId, string output, string scenario)
     {
         var table = TableUi.Table(window, listId);
-        await TableUi.OpenSettings(table, model);
-        await Task.Delay(80);
-        foreach (var c in model.ColumnChoices) c.IsSelected = true;
-        var firstChoice = model.ColumnChoices[0];
-        var down = window.GetVisualDescendants().OfType<Button>().Single(x => x.DataContext == firstChoice && Equals(x.Content, "W dół"));
-        down.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Assert.Same(firstChoice, model.ColumnChoices[1]);
-        await Task.Delay(60);
-        var up = window.GetVisualDescendants().OfType<Button>().First(x => x.DataContext == firstChoice && Equals(x.Content, "W górę"));
-        up.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy); Click(window, "CloseColumnSettings"); await Task.Delay(120);
+        // ADR-079 §9: wszystkie kolumny włączone ptaszkami w menu nagłówka (kolejność zmienia przeciąganie — niżej).
+        await TableUi.ShowColumns(table, model, table.View!.Columns.Select(c => c.Id).ToArray()); await Task.Delay(120);
         var body = table.Body; body.Offset = default; await Task.Delay(60);
         var header = table.HeaderPanel; var cells = table.HeaderCells;
         var column = table.Columns![0]; var width = column.Width!.Value; var otherWidths = table.Columns.Skip(1).Select(c => c.Width).ToArray();

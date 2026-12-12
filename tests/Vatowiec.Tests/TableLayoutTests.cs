@@ -20,7 +20,7 @@ public sealed class TableLayoutTests
         Assert.DoesNotContain("Pesel", result.ColumnOrder); Assert.DoesNotContain("Pesel", result.ColumnWidths!.Keys);
         Assert.Equal(327.5, result.ColumnWidths["Name"]); Assert.Contains("UpdatedAtUtc", result.ColumnOrder);
         Assert.Null(TableViewLayoutJson.Read("{malformed")); Assert.False(TableLayouts.ValidWidth(double.NaN));
-        Assert.False(TableLayouts.ValidWidth(double.PositiveInfinity)); Assert.False(TableLayouts.ValidWidth(63)); Assert.False(TableLayouts.ValidWidth(1201));
+        Assert.False(TableLayouts.ValidWidth(double.PositiveInfinity)); Assert.False(TableLayouts.ValidWidth(23)); Assert.False(TableLayouts.ValidWidth(1201));
     }
     [Fact]
     public void WholeLayoutHierarchyAndHiddenColumns_AreStableWhenCatalogGrows()
@@ -50,9 +50,8 @@ public sealed class TableLayoutTests
         Assert.Equal(2, api.LayoutWrites.Count); Assert.NotNull(api.LayoutWrites[1].RowVersion);
         Assert.False(model.HasPendingTableLayouts); Assert.Equal(1, api.SearchCalls);
         Assert.Equal("TaxId", model.ContractorColumns[0].Id);
-        await model.OpenColumnSettings("Contractors"); model.ColumnChoices.Single(c => c.Column.Id == "Name").IsSelected = false;
-        await model.SaveColumns(); Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Name");
-        model.ColumnChoices.Single(c => c.Column.Id == "Name").IsSelected = true; await model.SaveColumns(); model.CloseColumnSettings();
+        await model.ChangeColumnVisibility("Contractors", "Name", false); Assert.DoesNotContain(model.ContractorColumns, c => c.Id == "Name");
+        await model.ChangeColumnVisibility("Contractors", "Name", true);
         Assert.Equal(380, model.ContractorColumns.Single(c => c.Id == "Name").Width);
         await model.ChangeCompany(); model.SelectedCompany = model.Companies[1]; await model.OpenCompany(); await model.NavigateContractors();
         Assert.Equal(380, model.ContractorColumns.Single(c => c.Id == "Name").Width);

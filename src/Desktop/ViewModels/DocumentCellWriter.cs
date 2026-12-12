@@ -10,7 +10,8 @@ namespace Vatowiec.Desktop.ViewModels;
 // ktoś zapisał dokument (409), zapis powtarza się raz na świeżej wersji, jeśli to pole nadal ma widzianą wartość.
 // Serwer nie zmienia wersji ani historii, gdy dokument się nie zmienił.
 //
-// Granice (macierz edytowalności, raport etapu 4.1–4.2): opis — zawsze (bez skutków podatkowych); numer, daty
+// Granice (macierz edytowalności, raport etapu 4.1–4.2): opis i uwagi — zawsze (bez skutków podatkowych); miejsce
+// wystawienia — bez numeru KSeF (ADR-079 §9); numer, daty
 // i kontrahent — tylko dokumenty bez numeru KSeF (treść faktury z KSeF jest ostateczna, błąd wystawcy poprawia korekta)
 // i bez wierszy ewidencji VAT (wiersz ewidencji ma własne dane — zmiana przez formularz i zakładkę „Rejestr VAT”).
 // Rodzaj, waluta, kwota ogółem, numer ewidencyjny i numer KSeF — tylko w formularzu (do decyzji właściciela).
@@ -18,7 +19,9 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
 {
     public const string Counterparty = "CounterpartyName";
     private static readonly string[] TaxColumns = ["Number", "IssueDate", "SaleDate", "ReceivedDate", Counterparty];
-    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF i tu zmienić można tylko krótki opis. Błąd wystawcy poprawia korekta.";
+    // Treść faktury bez skutku w ewidencji VAT — blokuje ją tylko numer KSeF (ADR-079 §9: miejsce wystawienia).
+    private static readonly string[] KsefColumns = [.. TaxColumns, "IssuePlace"];
+    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF i tu zmienić można tylko krótki opis i uwagi. Błąd wystawcy poprawia korekta.";
     public const string RegisterMessage = "Dokument jest w ewidencji VAT — numer, daty i kontrahenta zmień w formularzu dokumentu (zakładka „Rejestr VAT” pokaże skutki dla ewidencji).";
 
     private readonly CellWriteQueue queue = new();
@@ -29,12 +32,13 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public event Action<DocumentListItem, DocumentListItem>? RowReplaced;
 
     public string[] EditableColumns { get; } = canEdit
-        ? canSearchContractors ? ["Number", "IssueDate", "SaleDate", "ReceivedDate", Counterparty, "Description"] : ["Number", "IssueDate", "SaleDate", "ReceivedDate", "Description"]
+        ? canSearchContractors ? ["Number", "IssueDate", "SaleDate", "ReceivedDate", Counterparty, "Description", "IssuePlace", "Notes"]
+            : ["Number", "IssueDate", "SaleDate", "ReceivedDate", "Description", "IssuePlace", "Notes"]
         : [];
     public IReadOnlyDictionary<string, TableCellState> States => states;
 
     public Func<object, string, string?> CellLock { get; } = static (row, column) =>
-        row is DocumentListItem { KsefNumber.Length: > 0 } && TaxColumns.Contains(column, StringComparer.Ordinal) ? KsefLockMessage : null;
+        row is DocumentListItem { KsefNumber.Length: > 0 } && KsefColumns.Contains(column, StringComparer.Ordinal) ? KsefLockMessage : null;
 
     public Func<object, TableColumn, CellEditorSpec?> CellEditor => editor ??= (_, column) => column.Id == Counterparty
         ? new CellEditorSpec(CellEditorKinds.Lookup, Search: SearchContractors) : null;
@@ -77,6 +81,8 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             "SaleDate" => Date(h.SaleDate),
             "ReceivedDate" => Date(h.ReceivedDate),
             "Description" => h.Description,
+            "IssuePlace" => h.IssuePlace,
+            "Notes" => h.Notes,
             Counterparty => (document.Data.Parties ?? []).Any(p => p.ContractorId == row.CounterpartyId) ? row.CounterpartyId?.ToString(CultureInfo.InvariantCulture) : null,
             _ => throw new ArgumentOutOfRangeException(nameof(column))
         };
@@ -118,9 +124,9 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
                         Set(key, new("Conflict", shown, $"Inna osoba zmieniła to pole (teraz: {Display(column, server, fresh)}). Odśwież listę i wpisz wartość ponownie, jeśli nadal jest potrzebna."));
                         return;
                     }
+                    if (KsefColumns.Contains(column, StringComparer.Ordinal) && fresh.Data.Header.KsefNumber is { Length: > 0 }) { Set(key, new("Error", shown, KsefLockMessage)); return; }
                     if (TaxColumns.Contains(column, StringComparer.Ordinal))
                     {
-                        if (fresh.Data.Header.KsefNumber is { Length: > 0 }) { Set(key, new("Error", shown, KsefLockMessage)); return; }
                         if ((await api.VatEntryState(companyId, row.Id)).Entries.Length > 0) { Set(key, new("Error", shown, RegisterMessage)); return; }
                     }
                     if (Change(fresh.Data, row, column, value) is not { } data)
@@ -163,6 +169,8 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             case "SaleDate": return data with { Header = h with { SaleDate = ParseDate(value) } };
             case "ReceivedDate": return data with { Header = h with { ReceivedDate = ParseDate(value) } };
             case "Description": return data with { Header = h with { Description = value } };
+            case "IssuePlace": return data with { Header = h with { IssuePlace = value } };
+            case "Notes": return data with { Header = h with { Notes = value } };
             case Counterparty:
                 var parties = data.Parties ?? [];
                 var matching = parties.Where(p => p.ContractorId == row.CounterpartyId).ToArray();
@@ -185,6 +193,9 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             SaleDate = h.SaleDate,
             ReceivedDate = h.ReceivedDate,
             Description = h.Description,
+            IssuePlace = h.IssuePlace,
+            Notes = h.Notes,
+            UpdatedAtUtc = saved.UpdatedAtUtc,
             RowVersion = saved.RowVersion
         };
         if (column == Counterparty && value != null)

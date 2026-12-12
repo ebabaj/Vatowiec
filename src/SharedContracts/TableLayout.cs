@@ -5,7 +5,8 @@ public sealed record TableLayout(string[] VisibleColumns, string[]? ColumnOrder 
 
 public static class TableLayouts
 {
-    public const double MinimumWidth = 64;
+    // ADR-079 §9 (uwaga właściciela 2026-12-12: kolumny „Rodzaj” nie dało się zwęzić): wąska kolumna kodu — 24.
+    public const double MinimumWidth = 24;
     public const double MaximumWidth = 1200;
     // Includes the existing 8 DIP margins on both sides of the text.
     public static double DefaultWidth(string id) => id is "Name" or "ParentName" ? 266 : 166;

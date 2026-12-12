@@ -137,7 +137,15 @@ public sealed partial class MainViewModel
 
     private Task ShowDocumentPdf(DocumentsViewModel screen) => FileOpener is { } open ? screen.ShowPdf(open) : Task.CompletedTask;
 
-    // Zmiany stanu ekranu dokumentów (zaznaczenie, formularz, PDF) odświeżają kolumnę operacji.
+    // Zmiany stanu ekranu dokumentów (zaznaczenie, formularz, PDF, liczba wierszy) odświeżają kolumnę operacji i pasek stanu.
     private void WatchDocuments(DocumentsViewModel screen) =>
-        screen.PropertyChanged += (_, _) => { if (documents == screen) Changed(nameof(DocumentOperations)); };
+        screen.PropertyChanged += (_, _) =>
+        {
+            if (documents != screen) return;
+            Changed(nameof(DocumentOperations)); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint));
+        };
+
+    // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba wierszy tabeli ekranu — na pasku stanu okna.
+    public string StatusCountText => IsDocumentsScreen && documents is { IsBrowsing: true } d ? d.CountText : "";
+    public string StatusCountHint => IsDocumentsScreen && documents is { IsBrowsing: true } d ? d.CountHint : "";
 }

@@ -167,7 +167,7 @@ public sealed class CellEditingStandardTests
         Assert.Empty(new DocumentCellWriter(new DocumentCellApi(), Company, false, true, _ => { }).EditableColumns);
         Assert.DoesNotContain(DocumentCellWriter.Counterparty, new DocumentCellWriter(new DocumentCellApi(), Company, true, false, _ => { }).EditableColumns);
         var columns = new DocumentCellWriter(new DocumentCellApi(), Company, true, true, _ => { }).EditableColumns;
-        Assert.Equal(["Number", "IssueDate", "SaleDate", "ReceivedDate", DocumentCellWriter.Counterparty, "Description"], columns);
+        Assert.Equal(["Number", "IssueDate", "SaleDate", "ReceivedDate", DocumentCellWriter.Counterparty, "Description", "IssuePlace", "Notes"], columns);
         // Pola o skutkach do decyzji właściciela — tylko w formularzu.
         Assert.DoesNotContain("TotalAmount", columns); Assert.DoesNotContain("CurrencyCode", columns);
         Assert.DoesNotContain("KindSymbol", columns); Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
@@ -179,45 +179,6 @@ public sealed class CellEditingStandardTests
         ICommand none = new WorkspaceCommand(() => { }, () => true);
         WorkspaceOperation[] operations = [new("Zamknij", none, "Close", IsClose: true), new("Nowy", none, "New"), new("Kolumny…", none, "Columns", Gap: true)];
         Assert.Equal(["New", "Columns", "Close"], OperationColumn.Ordered(operations).Select(o => o.AutomationId));
-    }
-
-    [Fact]
-    public async Task ColumnDialog_StaysOpen_SelectAllKeepsMandatory_DefaultsAndDiscardOnClose()
-    {
-        var api = new WorkspaceTestApi();
-        using var model = await TableViewTests.Open(api);
-        await model.OpenColumnSettings("Contractors");
-        Assert.True(model.IsColumnSettingsOpen);
-        Assert.False(model.HasUnappliedColumns);
-
-        model.SelectAllColumns(false);
-        Assert.All(model.ColumnChoices, c => Assert.Equal(!c.Column.CanHide, c.IsSelected));
-        Assert.True(model.HasUnappliedColumns);
-        model.SelectAllColumns(true);
-        Assert.All(model.ColumnChoices, c => Assert.True(c.IsSelected));
-
-        // Wyszukiwanie ogranicza listę okna, „Zaznacz/Odznacz wszystkie” działa na widocznych.
-        model.ColumnSearch = "nazwa";
-        Assert.Contains(model.ColumnChoices, c => !c.IsShown);
-        Assert.All(model.ColumnChoices.Where(c => c.IsShown), c => Assert.Contains("nazwa", c.Label, StringComparison.CurrentCultureIgnoreCase));
-        model.ColumnSearch = "";
-
-        model.DefaultColumnChoices();
-        var factory = TableCatalog.Find("Contractors")!.Columns;
-        Assert.Equal(factory.OrderBy(c => c.Order).Select(c => c.Id).Where(id => model.ColumnChoices.Any(x => x.Column.Id == id)), model.ColumnChoices.Select(c => c.Column.Id));
-
-        // „Zastosuj” zapisuje mój widok i zostawia okno otwarte.
-        model.ColumnChoices.First(c => c.Column.CanHide && c.IsSelected).IsSelected = false;
-        await model.SaveColumns();
-        Assert.True(model.IsColumnSettingsOpen);
-        Assert.False(model.HasUnappliedColumns);
-
-        // Zamknięcie bez „Zastosuj” odrzuca zmiany z komunikatem.
-        model.ColumnChoices.First(c => c.Column.CanHide).IsSelected ^= true;
-        Assert.True(model.HasUnappliedColumns);
-        model.CloseColumnSettings();
-        Assert.False(model.IsColumnSettingsOpen);
-        Assert.Contains("bez zastosowania", model.Message);
     }
 
     private sealed class DocumentCellApi : IVatowiecApiClient

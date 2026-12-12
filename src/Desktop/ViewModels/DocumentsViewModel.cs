@@ -66,8 +66,15 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     }
     public string ContractorSearch { get => contractorSearch; set { contractorSearch = value; Changed(); } }
     public bool HasMore => hasMore;
-    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." :
-        hasMore ? $"Wczytano {Rows.Count} dokumentów ({Period.Label}) — kolejne po przewinięciu" : $"Dokumentów: {Rows.Count} ({Period.Label})";
+    // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba dokumentów — na pasku stanu okna, pod tabelą tylko brak wyników.
+    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." : "";
+    private DocumentCountResponse? count;
+    public string CountText => count is { } c
+        ? c.Matching == c.Total ? $"Dokumenty: {c.Total}" : $"Dokumenty: {c.Matching} z {c.Total}"
+        : hasMore ? $"Dokumenty: {Rows.Count}+" : $"Dokumenty: {Rows.Count}";
+    public string CountHint => count is { } c && c.Matching != c.Total
+        ? $"{c.Matching} dokumentów spełnia kryteria (szukanie, kierunek, rodzaj, autofiltr) z {c.Total} w okresie {Period.Label}"
+        : $"Dokumenty w okresie {Period.Label}" + (hasMore && count is null ? " — kolejne wczytują się przy przewijaniu" : "");
     public bool IsDirty => editor?.IsDirty == true;
 
     // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
@@ -133,8 +140,17 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (start == 0) { Rows.Clear(); selected = null; pdf = null; cells?.KeepFailed(); }
         foreach (var row in found.Take(Chunk)) Rows.Add(row);
         hasMore = found.Length > Chunk; loadedKey = key;
+        if (start == 0) count = await Count(request);
         ChangedAll();
         PdfTargetChanged();
+    }
+
+    // Starsze API bez liczenia — pasek pokazuje liczbę wczytanych wierszy.
+    private async Task<DocumentCountResponse?> Count(DocumentSearchRequest request)
+    {
+        try { return await api.CountDocuments(companyId, request); }
+        catch (NotSupportedException) { return null; }
+        catch (ApiException failure) when (failure.StatusCode is 404 or 405) { return null; }
     }
 
     private async Task LoadContractors(string? text)

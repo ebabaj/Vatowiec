@@ -27,6 +27,18 @@ public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : 
     public Control Anchor { get; } = anchor;
 }
 
+// ADR-079 §9: polecenia z menu nagłówka tabeli (ptaszki kolumn, autofiltr, układ domyślny) — zdarzenie bąbelkowe,
+// obsługuje je raz okno (MainWindow) dla wszystkich tabel.
+public enum TableMenuAction { Column, AutoFilter, ResetMine, SaveInstallation, ResetInstallation }
+public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, TableMenuAction action, string? columnId = null, bool on = false)
+    : RoutedEventArgs(routedEvent)
+{
+    public string TableId { get; } = tableId;
+    public TableMenuAction Action { get; } = action;
+    public string? ColumnId { get; } = columnId;
+    public bool On { get; } = on;
+}
+
 // ADR-057: wspólna tabela. Nagłówek (prawy przycisk — kolumny i ustawienia widoku,
 // przeciąganie — szerokość i kolejność), wiersze o stałej wysokości i suwak powiększenia.
 public sealed class ConfigurableTable : Grid
@@ -62,6 +74,19 @@ public sealed class ConfigurableTable : Grid
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
             defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+    // ADR-079 §9: tabele z wyłączonym autofiltrem i prawo do układu domyślnego instalacji — ustawiane raz na oknie,
+    // dziedziczone przez wszystkie tabele (także w widokach ekranów).
+    public static readonly AttachedProperty<string[]?> AutoFilterOffProperty =
+        AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, string[]?>("AutoFilterOff", inherits: true);
+    public static string[]? GetAutoFilterOff(Control control) => control.GetValue(AutoFilterOffProperty);
+    public static void SetAutoFilterOff(Control control, string[]? value) => control.SetValue(AutoFilterOffProperty, value);
+    public static readonly AttachedProperty<bool> CanSetInstallationLayoutProperty =
+        AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, bool>("CanSetInstallationLayout", inherits: true);
+    public static bool GetCanSetInstallationLayout(Control control) => control.GetValue(CanSetInstallationLayoutProperty);
+    public static void SetCanSetInstallationLayout(Control control, bool value) => control.SetValue(CanSetInstallationLayoutProperty, value);
+    public static readonly RoutedEvent<TableMenuEventArgs> TableMenuEvent =
+        RoutedEvent.Register<ConfigurableTable, TableMenuEventArgs>("TableMenu", RoutingStrategies.Bubble);
+    public bool IsAutoFilterOn => !(GetAutoFilterOff(this) ?? []).Contains(TableId, StringComparer.Ordinal);
 
     private readonly TableCells cells = new();
     private readonly ScrollViewer heading = new()
@@ -96,7 +121,6 @@ public sealed class ConfigurableTable : Grid
     public TableCells HeaderCells => cells;
     public ScrollViewer Body => body;
     public ContextMenu? OpenedHeaderMenu { get; private set; }
-    public event EventHandler<RoutedEventArgs>? ConfigureColumns;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
     public event EventHandler<ColumnSortEventArgs>? SortRequested;
@@ -123,7 +147,7 @@ public sealed class ConfigurableTable : Grid
         cells.LayoutPreview += (_, edit) => LayoutPreview?.Invoke(this, edit);
         cells.LayoutCommitted += (_, edit) => LayoutCommitted?.Invoke(this, edit);
         cells.SortClicked += (column, add) => SortRequested?.Invoke(this, new(column, add));
-        cells.Filterable = true;
+        cells.Filterable = IsAutoFilterOn;
         cells.FilterClicked += (column, anchor) => FilterRequested?.Invoke(this, new(column, anchor));
         AddHandler(ScrollViewer.ScrollChangedEvent, RowsScrolled);
         header.ContextRequested += (_, e) =>
@@ -171,21 +195,88 @@ public sealed class ConfigurableTable : Grid
         };
     }
 
-    // Menu prawego przycisku na nagłówku (ADR-079): „Kolumny…” otwiera okno wyboru kolumn, które nie zamyka się po każdej
-    // zmianie zaznaczenia (dawna podlista zamykała menu po każdym kliknięciu — uwaga właściciela), oraz usunięcie filtrów.
-    private ContextMenu HeaderMenu()
+    // Menu prawego przycisku na nagłówku (ADR-079 §9, uwaga właściciela 2026-12-12): „Kolumny” — ptaszki przy nazwach,
+    // menu nie zamyka się po kliknięciu (StaysOpenOnClick), zmiana od razu w tabeli i zapis układu; „Autofiltr” włącza
+    // i wyłącza lejki; usunięcie filtrów; układ domyślny (mój i — dla administratora instalacji — dla wszystkich).
+    public void OpenHeaderMenu(bool showColumns = false)
     {
+        OpenedHeaderMenu = HeaderMenu(showColumns); OpenedHeaderMenu.Open(header);
+    }
+
+    private MenuItem? columnsMenu;
+    private ContextMenu HeaderMenu(bool showColumns = false)
+    {
+        var id = SettingsId ?? TableId;
         var menu = new ContextMenu();
-        var columns = new MenuItem { Header = "Kolumny…" };
-        if (SettingsId != null) AutomationProperties.SetAutomationId(columns, SettingsId);
+        var columns = new MenuItem { Header = "Kolumny" };
+        AutomationProperties.SetAutomationId(columns, id + "Menu");
         if (SettingsLabel != null) AutomationProperties.SetName(columns, SettingsLabel);
-        columns.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
+        if (View is { } view)
+            foreach (var column in ColumnOrder(view).Select(c => view.Columns.FirstOrDefault(x => x.Id == c)).OfType<TableColumn>())
+            {
+                var item = new MenuItem { Header = column.Label, ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true, Tag = column.Id };
+                AutomationProperties.SetAutomationId(item, id + "Column" + column.Id);
+                item.Click += (_, e) =>
+                {
+                    e.Handled = true;
+                    var shown = View?.VisibleColumns.Contains(column.Id, StringComparer.Ordinal) == true;
+                    RaiseEvent(new TableMenuEventArgs(TableMenuEvent, TableId, TableMenuAction.Column, column.Id, !shown));
+                    // Kliknięcie samo przełącza znacznik — po obsłudze znaczniki odpowiadają zapisanemu widokowi.
+                    Avalonia.Threading.Dispatcher.UIThread.Post(SyncColumnItems);
+                };
+                columns.Items.Add(item);
+            }
+        columnsMenu = columns;
+        SyncColumnItems();
         menu.Items.Add(columns);
+        var autoFilter = new MenuItem { Header = "Autofiltr", ToggleType = MenuItemToggleType.CheckBox, IsChecked = IsAutoFilterOn };
+        AutomationProperties.SetAutomationId(autoFilter, id + "AutoFilter");
+        ToolTip.SetTip(autoFilter, "Lejki filtrów w nagłówku; wyłączenie usuwa filtry tej tabeli");
+        autoFilter.Click += (_, _) => RaiseEvent(new TableMenuEventArgs(TableMenuEvent, TableId, TableMenuAction.AutoFilter, on: !IsAutoFilterOn));
+        menu.Items.Add(autoFilter);
         var clear = new MenuItem { Header = "Usuń wszystkie filtry", IsEnabled = Filters is { Length: > 0 } };
-        AutomationProperties.SetAutomationId(clear, (SettingsId ?? TableId) + "ClearFilters");
+        AutomationProperties.SetAutomationId(clear, id + "ClearFilters");
         clear.Click += (_, _) => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
         menu.Items.Add(clear);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Command("Przywróć domyślny układ", id + "ResetLayout", TableMenuAction.ResetMine,
+            "Usuwa mój układ tej tabeli — obowiązuje domyślny układ instalacji albo fabryczny"));
+        if (GetCanSetInstallationLayout(this))
+        {
+            menu.Items.Add(Command("Zapisz układ jako domyślny dla wszystkich", id + "SaveInstallationLayout", TableMenuAction.SaveInstallation,
+                "Administrator instalacji: ten układ dostają użytkownicy bez własnego układu tabeli"));
+            menu.Items.Add(Command("Usuń domyślny układ instalacji", id + "ResetInstallationLayout", TableMenuAction.ResetInstallation, null));
+        }
+        if (showColumns) menu.Opened += (_, _) => columns.IsSubMenuOpen = true;
         return menu;
+
+        MenuItem Command(string header, string automationId, TableMenuAction action, string? hint)
+        {
+            var item = new MenuItem { Header = header };
+            AutomationProperties.SetAutomationId(item, automationId);
+            if (hint != null) ToolTip.SetTip(item, hint);
+            item.Click += (_, _) => RaiseEvent(new TableMenuEventArgs(TableMenuEvent, TableId, action));
+            return item;
+        }
+    }
+
+    private static IEnumerable<string> ColumnOrder(TableViewResponse view) =>
+        (view.ColumnOrder ?? []).Where(id => view.Columns.Any(c => c.Id == id))
+            .Concat(view.Columns.OrderBy(c => c.Order).Select(c => c.Id)).Distinct(StringComparer.Ordinal);
+
+    // Znaczniki i dostępność pozycji „Kolumny” według bieżącego widoku (ostatniej widocznej kolumny nie da się ukryć).
+    private void SyncColumnItems()
+    {
+        if (columnsMenu == null || View is not { } view) return;
+        var visible = view.VisibleColumns.ToHashSet(StringComparer.Ordinal);
+        foreach (var item in columnsMenu.Items.OfType<MenuItem>())
+        {
+            if (item.Tag is not string column || view.Columns.FirstOrDefault(c => c.Id == column) is not { } definition) continue;
+            var shown = visible.Contains(column);
+            item.IsChecked = shown;
+            item.IsEnabled = !shown || definition.CanHide && visible.Count > 1;
+            ToolTip.SetTip(item, definition.CanHide ? null : "Kolumna obowiązkowa — zawsze widoczna");
+        }
     }
 
     // Zdarzenie z wiersza listy (nie z pola edycji komórki ani innego pola tekstowego).
@@ -301,5 +392,7 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == ShowZoomProperty) zoomBar.IsVisible = ShowZoom;
         if (change.Property == SortProperty) cells.Sort = Sort;
         if (change.Property == FiltersProperty) cells.Filters = Filters;
+        if (change.Property == ViewProperty) SyncColumnItems();
+        if (change.Property == AutoFilterOffProperty || change.Property == TableIdProperty) cells.Filterable = IsAutoFilterOn;
     }
 }

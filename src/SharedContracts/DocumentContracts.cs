@@ -133,7 +133,43 @@ public sealed record DocumentColumnValuesRequest(DocumentSearchRequest Table, st
 
 public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSymbol, string Direction, string? Number,
     string? InternalNumber, DateOnly? IssueDate, DateOnly? ReceivedDate, string? CurrencyCode, decimal? TotalAmount,
-    string? KsefNumber, string? Description, int? CounterpartyId, string? CounterpartyName, string RowVersion, DateOnly? SaleDate = null);
+    string? KsefNumber, string? Description, int? CounterpartyId, string? CounterpartyName, string RowVersion, DateOnly? SaleDate = null)
+{
+    // ADR-079 §9: dodatkowe kolumny tabeli dokumentów (TableCatalog.Documents) — tylko do odczytu na liście,
+    // poza „Uwagami” i „Miejscem wystawienia” (DocumentCellWriter). Starsze API ich nie podaje (puste).
+    public string? KindName { get; init; }
+    public string? DirectionName { get; init; }
+    public string? IssuePlace { get; init; }
+    public DateOnly? PeriodFrom { get; init; }
+    public DateOnly? PeriodTo { get; init; }
+    public DateTimeOffset? KsefAssignedAt { get; init; }
+    public string? Notes { get; init; }
+    public decimal? NetTotal { get; init; }
+    public decimal? VatTotal { get; init; }
+    public decimal? VatTotalPln { get; init; }
+    public bool? InVatRegister { get; init; }
+    public string? CounterpartyCode { get; init; }
+    public string? CounterpartyTaxId { get; init; }
+    public string? CounterpartyCountry { get; init; }
+    public string? CounterpartyStreet { get; init; }
+    public string? CounterpartyBuildingNo { get; init; }
+    public string? CounterpartyApartmentNo { get; init; }
+    public string? CounterpartyPostalCode { get; init; }
+    public string? CounterpartyCity { get; init; }
+    public int? LineCount { get; init; }
+    public string? FirstLineName { get; init; }
+    public decimal? FirstLineQuantity { get; init; }
+    public string? FirstLineUnit { get; init; }
+    public decimal? FirstLineUnitPriceNet { get; init; }
+    public decimal? FirstLineUnitPriceGross { get; init; }
+    public decimal? FirstLineNetAmount { get; init; }
+    public string? FirstLineVatRate { get; init; }
+    public DateTimeOffset? CreatedAtUtc { get; init; }
+    public DateTimeOffset? UpdatedAtUtc { get; init; }
+}
+
+// ADR-079 §9: liczba dokumentów na pasku stanu — pasujących do kryteriów listy i wszystkich w okresie.
+public sealed record DocumentCountResponse(int Matching, int Total);
 
 public sealed record DocumentKindItem(int Id, string Symbol, string? Name, string Direction, string? InvoiceKind,
     int? CorrectionKindId, int? NumberingSeriesId, bool IsActive);

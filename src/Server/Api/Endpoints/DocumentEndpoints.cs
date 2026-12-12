@@ -29,6 +29,7 @@ public static class DocumentEndpoints
         root.MapGet("/document-lookups", Lookups);
         root.MapPost("/documents/search", Search);
         root.MapPost("/documents/column-values", ColumnValues);
+        root.MapPost("/documents/count", Count);
         root.MapGet("/documents/{documentId:int}", Get);
         root.MapPost("/documents/party-views", PartyViewsFor);
         root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -87,7 +88,52 @@ public static class DocumentEndpoints
         return Results.Ok(rows.Select(x => new DocumentListItem(x.Document.Id, x.Document.DocumentKindId, x.Symbol, x.Direction, x.Document.Number,
             x.Document.InternalNumber, x.Document.IssueDate, x.Document.ReceivedDate, x.Document.CurrencyCode, x.Document.TotalAmount,
             x.Document.KsefNumber, x.Document.Description, x.CounterpartyId, x.CounterpartyName, Convert.ToBase64String(x.Document.RowVersion),
-            x.Document.SaleDate)).ToArray());
+            x.Document.SaleDate)
+        {
+            KindName = x.KindName,
+            DirectionName = x.DirectionName,
+            IssuePlace = x.Document.IssuePlace,
+            PeriodFrom = x.Document.PeriodFrom,
+            PeriodTo = x.Document.PeriodTo,
+            KsefAssignedAt = x.Document.KsefAssignedAt,
+            Notes = x.Document.Notes,
+            NetTotal = x.NetTotal,
+            VatTotal = x.VatTotal,
+            VatTotalPln = x.VatTotalPln,
+            InVatRegister = x.InVatRegister,
+            CounterpartyCode = x.CounterpartyCode,
+            CounterpartyTaxId = x.CounterpartyTaxId,
+            CounterpartyCountry = x.CounterpartyCountry,
+            CounterpartyStreet = x.CounterpartyStreet,
+            CounterpartyBuildingNo = x.CounterpartyBuildingNo,
+            CounterpartyApartmentNo = x.CounterpartyApartmentNo,
+            CounterpartyPostalCode = x.CounterpartyPostalCode,
+            CounterpartyCity = x.CounterpartyCity,
+            LineCount = x.LineCount,
+            FirstLineName = x.FirstLineName,
+            FirstLineQuantity = x.FirstLineQuantity,
+            FirstLineUnit = x.FirstLineUnit,
+            FirstLineUnitPriceNet = x.FirstLineUnitPriceNet,
+            FirstLineUnitPriceGross = x.FirstLineUnitPriceGross,
+            FirstLineNetAmount = x.FirstLineNetAmount,
+            FirstLineVatRate = x.FirstLineVatRate,
+            CreatedAtUtc = x.Document.CreatedAtUtc,
+            UpdatedAtUtc = x.Document.UpdatedAtUtc
+        }).ToArray());
+    }
+
+    // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie
+    // (bez wyszukiwania, kierunku, rodzaju i autofiltru).
+    private static async Task<IResult> Count(Guid companyId, DocumentSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        var criteria = value with { Offset = 0, Limit = 1 };
+        if (DocumentTableQuery.Search(access.Context, criteria, null) is not { } matching ||
+            DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period), null) is not { } all)
+            return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
+        return Results.Ok(new DocumentCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, DocumentColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,

@@ -13,28 +13,90 @@ public sealed class DocumentTableRow
     public string Direction { get; init; } = "";
     public int? CounterpartyId { get; init; }
     public string? CounterpartyName { get; init; }
+    // ADR-079 §9: dodatkowe kolumny listy (EF liczy tylko te, których zapytanie używa).
+    public string? KindName { get; init; }
+    public string DirectionName { get; init; } = "";
+    public decimal? NetTotal { get; init; }
+    public decimal? VatTotal { get; init; }
+    public decimal? VatTotalPln { get; init; }
+    public bool InVatRegister { get; init; }
+    public string? CounterpartyCode { get; init; }
+    public string? CounterpartyTaxId { get; init; }
+    public string? CounterpartyCountry { get; init; }
+    public string? CounterpartyStreet { get; init; }
+    public string? CounterpartyBuildingNo { get; init; }
+    public string? CounterpartyApartmentNo { get; init; }
+    public string? CounterpartyPostalCode { get; init; }
+    public string? CounterpartyCity { get; init; }
+    public int LineCount { get; init; }
+    public string? FirstLineName { get; init; }
+    public decimal? FirstLineQuantity { get; init; }
+    public string? FirstLineUnit { get; init; }
+    public decimal? FirstLineUnitPriceNet { get; init; }
+    public decimal? FirstLineUnitPriceGross { get; init; }
+    public decimal? FirstLineNetAmount { get; init; }
+    public string? FirstLineVatRate { get; init; }
 }
 
 // ADR-057 krok 5: tabela dokumentów — klucze kolumn TableCatalog.Documents i podział na miesiące.
 public static class DocumentTableQuery
 {
-    // Kontrahent na liście: nabywca dla sprzedaży, sprzedawca dla zakupu; nazwa na dzień wystawienia (ADR-050).
-    public static IQueryable<DocumentTableRow> Rows(CompanyDbContext db) =>
-        from d in db.Documents.AsNoTracking()
-        join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-        let party = k.Direction == "Internal" ? null : (from p in db.DocumentParties
-                                                        join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
-                                                        where p.DocumentId == d.Id && r.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
-                                                        orderby p.Id
-                                                        select (int?)p.ContractorId).FirstOrDefault()
-        select new DocumentTableRow
-        {
-            Document = d,
-            Symbol = k.Symbol,
-            Direction = k.Direction,
-            CounterpartyId = party,
-            CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate)
-        };
+    // Kontrahent na liście: nabywca dla sprzedaży, sprzedawca dla zakupu; nazwa i adres rejestrowy na dzień wystawienia
+    // (ADR-050; dokument bez daty — na dziś), wybór adresu jak ContractorHistory.AddressOn.
+    public static IQueryable<DocumentTableRow> Rows(CompanyDbContext db)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var always = ContractorName.Always;
+        return from d in db.Documents.AsNoTracking()
+               join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+               let party = k.Direction == "Internal" ? null : (from p in db.DocumentParties
+                                                               join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
+                                                               where p.DocumentId == d.Id && r.Code == (k.Direction == "Purchase" ? "Seller" : "Buyer")
+                                                               orderby p.Id
+                                                               select (int?)p.ContractorId).FirstOrDefault()
+               let day = d.IssueDate ?? today
+               let contractor = db.Contractors.AsNoTracking().FirstOrDefault(c => c.Id == party)
+               let address = db.ContractorAddresses.AsNoTracking()
+                   .Where(a => a.ContractorId == party && a.AddressTypeId == 1)
+                   .OrderBy(a => (a.ValidFrom ?? always) <= day ? 0 : 1)
+                   .ThenByDescending(a => (a.ValidFrom ?? always) <= day ? a.ValidFrom ?? always : always)
+                   .ThenBy(a => a.ValidFrom ?? always)
+                   .ThenByDescending(a => a.IsActive).ThenByDescending(a => a.IsDefault).ThenBy(a => a.Id)
+                   .FirstOrDefault()
+               let line = db.DocumentLines.AsNoTracking().Where(l => l.DocumentId == d.Id && !l.IsBeforeCorrection)
+                   .OrderBy(l => l.LineNumber == null ? 1 : 0).ThenBy(l => l.LineNumber).ThenBy(l => l.Id).FirstOrDefault()
+               select new DocumentTableRow
+               {
+                   Document = d,
+                   Symbol = k.Symbol,
+                   Direction = k.Direction,
+                   CounterpartyId = party,
+                   CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
+                   KindName = k.Name,
+                   DirectionName = k.Direction == "Sale" ? "Sprzedaż" : k.Direction == "Purchase" ? "Zakup" : "Wewnętrzny",
+                   // Dokument bez stopki VAT — puste, nie 0.
+                   NetTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount) : null,
+                   VatTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount) : null,
+                   VatTotalPln = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmountPLN) : null,
+                   InVatRegister = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id),
+                   CounterpartyCode = contractor!.Code,
+                   CounterpartyTaxId = contractor.TaxId,
+                   CounterpartyCountry = contractor.CountryCode,
+                   CounterpartyStreet = address!.Street,
+                   CounterpartyBuildingNo = address.BuildingNo,
+                   CounterpartyApartmentNo = address.ApartmentNo,
+                   CounterpartyPostalCode = address.PostalCode,
+                   CounterpartyCity = address.City,
+                   LineCount = db.DocumentLines.Count(l => l.DocumentId == d.Id && !l.IsBeforeCorrection),
+                   FirstLineName = line!.Name,
+                   FirstLineQuantity = line.Quantity,
+                   FirstLineUnit = line.Unit,
+                   FirstLineUnitPriceNet = line.UnitPriceNet,
+                   FirstLineUnitPriceGross = line.UnitPriceGross,
+                   FirstLineNetAmount = line.NetAmount,
+                   FirstLineVatRate = db.VatRates.Where(v => v.Id == line.VatRateId).Select(v => v.Code).FirstOrDefault()
+               };
+    }
 
     // Kryteria listy i autofiltru: wiersze oraz klucze porządku przed sortowaniem użytkownika.
     // skipFilter — kolumna, dla której liczymy listę wartości (bez jej własnego filtra). null — złe kryteria.
@@ -77,6 +139,35 @@ public static class DocumentTableQuery
         "CurrencyCode" => Key(x => x.Document.CurrencyCode),
         "KsefNumber" => Key(x => x.Document.KsefNumber),
         "Description" => Key(x => x.Document.Description),
+        "KindName" => Key(x => x.KindName),
+        "DirectionName" => Key(x => x.DirectionName),
+        "IssuePlace" => Key(x => x.Document.IssuePlace),
+        "PeriodFrom" => Key(x => x.Document.PeriodFrom),
+        "PeriodTo" => Key(x => x.Document.PeriodTo),
+        "KsefAssignedAt" => Key(x => x.Document.KsefAssignedAt),
+        "Notes" => Key(x => x.Document.Notes),
+        "NetTotal" => Key(x => x.NetTotal),
+        "VatTotal" => Key(x => x.VatTotal),
+        "VatTotalPln" => Key(x => x.VatTotalPln),
+        "InVatRegister" => Key(x => x.InVatRegister),
+        "CounterpartyCode" => Key(x => x.CounterpartyCode),
+        "CounterpartyTaxId" => Key(x => x.CounterpartyTaxId),
+        "CounterpartyCountry" => Key(x => x.CounterpartyCountry),
+        "CounterpartyStreet" => Key(x => x.CounterpartyStreet),
+        "CounterpartyBuildingNo" => Key(x => x.CounterpartyBuildingNo),
+        "CounterpartyApartmentNo" => Key(x => x.CounterpartyApartmentNo),
+        "CounterpartyPostalCode" => Key(x => x.CounterpartyPostalCode),
+        "CounterpartyCity" => Key(x => x.CounterpartyCity),
+        "LineCount" => Key(x => x.LineCount),
+        "FirstLineName" => Key(x => x.FirstLineName),
+        "FirstLineQuantity" => Key(x => x.FirstLineQuantity),
+        "FirstLineUnit" => Key(x => x.FirstLineUnit),
+        "FirstLineUnitPriceNet" => Key(x => x.FirstLineUnitPriceNet),
+        "FirstLineUnitPriceGross" => Key(x => x.FirstLineUnitPriceGross),
+        "FirstLineNetAmount" => Key(x => x.FirstLineNetAmount),
+        "FirstLineVatRate" => Key(x => x.FirstLineVatRate),
+        "CreatedAtUtc" => Key(x => x.Document.CreatedAtUtc),
+        "UpdatedAtUtc" => Key(x => x.Document.UpdatedAtUtc),
         _ => throw new ArgumentException("Nieznana kolumna tabeli dokumentów.")
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Document.Id);
