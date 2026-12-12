@@ -35,7 +35,7 @@ public sealed partial class MainViewModel
     private Task EnterTab(int value)
     {
         tab = value;
-        ResetFinance();
+        OpenFinanceTab();
         ClearDetailDraft();
         NewAddressTypeName = "";
         NewContactPositionName = "";
@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
             ? new ContractorNameHistoryViewModel(api, profile.CompanyId, editor.Id, CanModifyContractor, Run, Report, RefreshContractorAfterNameChange)
             : null;
         ChangedAll();
-        if (tab == 5 && HasSavedContractor) return LoadFinance();
+        if (tab == 5 && HasSavedContractor && finance is not null) return finance.LoadFinance();
         if (tab == 4 && HasSavedContractor) return LoadVerifications();
         if (tab is >= 1 and <= 3 && HasSavedContractor) return LoadDetails();
         return nameHistory?.Load() ?? Task.CompletedTask;
@@ -384,7 +384,7 @@ public sealed partial class MainViewModel
     }
     private void ResetDetails()
     {
-        ResetFinance();
+        finance = null;
         ResetVerifications();
         tab = 0;
         nameHistory = null;

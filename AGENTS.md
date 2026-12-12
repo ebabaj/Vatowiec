@@ -36,9 +36,9 @@ nigdy treść wyjątków, SQL, ścieżek serwera. Logi usług — typ wyjątku i
 
 **Jedno źródło wspólnych mechanizmów (etap stabilizacyjny 3, 2026-12-12, [raport](docs/stabilizacja-etap-3.md)).** Nie twórz
 kopii: kody pól i oznaczeń JPK_V7 — `JpkV7Fields`; czas polski — `PolishTime` (z `TimeProvider`); prefiksy VAT UE —
-`TaxSchemeSeed.VatEuPrefixes`; odczyt XML MF — `MfXml` (czytnik zawsze `DtdProcessing.Prohibit`, bez `XmlResolver`);
+`TaxSchemeSeed.VatEuPrefixes`; odczyt XML MF — `MfXml` (czytnik zawsze `DtdProcessing.Prohibit`, bez `XmlResolver` — pilnuje `XmlReaderSettingsGuardTests`);
 liczby wpisywane w kliencie — `UserNumbers` (`decimal`); strony rejestru — `VatRegisterSides`. Endpointy: CSRF
-`csrf.IsValidRequest(http)`, zlecający `http.Requester()`, wersja wiersza `EndpointResults.RowVersion`; blokady SQL
+`csrf.IsValidRequest(http)`, zlecający `http.Requester()`, wersja wiersza `EndpointResults.RowVersion`, wykonawca audytu `http.AuditActor(system)` (brak — `NoAuditActor()`), identyfikator instalacji `system.InstallationIssuer(ct)`; blokady SQL
 wyłącznie `SqlAppLock`/`CompanyWriteLock`, rozpoznanie błędów SQL (51002 blokada a niezmienna historia) wyłącznie
 `SqlErrors`; kontekst bazy firmy poza API — `CompanyDatabaseContextFactory.For`; błędy odczytu kluczy —
 `SecretErrors.IsUnreadable`. Importery i zapis dokumentu są w `Core.Infrastructure/Imports` i `/Documents`

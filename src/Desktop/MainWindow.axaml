@@ -832,16 +832,16 @@
           </Border>
         </Grid>
         <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFinanceTab}" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="FinanceScroll">
-          <StackPanel MaxWidth="860" Spacing="16" Margin="0,0,16,12" AutomationProperties.AutomationId="FinanceForm">
+          <StackPanel MaxWidth="860" Spacing="16" Margin="0,0,16,12" DataContext="{Binding Finance}" x:DataType="vm:ContractorFinanceViewModel" AutomationProperties.AutomationId="FinanceForm">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="6">
                 <TextBlock Text="Warunki finansowe" FontSize="21" FontWeight="SemiBold"/>
                 <ComboBox SelectedIndex="{Binding FinanceDirectionIndex, Mode=OneWay}" SelectionChanged="FinanceDirectionSelectionChanged" HorizontalAlignment="Left" MinWidth="320" TabIndex="0" AutomationProperties.AutomationId="FinanceDirection"><ComboBoxItem Content="Sprzedaż — nasze warunki dla klienta"/><ComboBoxItem Content="Zakup — warunki dostawcy dla nas"/></ComboBox>
               </StackPanel>
-              <Button Grid.Column="1" Content="Odśwież" Click="RefreshFinanceClick" IsEnabled="{Binding HasSavedContractor}" VerticalAlignment="Bottom" TabIndex="99" AutomationProperties.AutomationId="RefreshFinance" ToolTip.Tip="Wczytaj aktualne finanse i słowniki. Niezapisane szkice wymagają potwierdzenia."/>
+              <Button Grid.Column="1" Content="Odśwież" Click="RefreshFinanceClick" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).HasSavedContractor}" VerticalAlignment="Bottom" TabIndex="99" AutomationProperties.AutomationId="RefreshFinance" ToolTip.Tip="Wczytaj aktualne finanse i słowniki. Niezapisane szkice wymagają potwierdzenia."/>
             </Grid>
             <TextBlock Text="Ustawienia do przyszłych dokumentów. Puste pole = brak indywidualnego ustawienia; waluta nie jest automatycznie PLN. Zapis finansów nie zapisuje szkicu danych głównych." TextWrapping="Wrap" Opacity="0.75"/>
-            <TextBlock IsVisible="{Binding !HasSavedContractor}" Text="Najpierw zapisz nowego kontrahenta w zakładce Dane główne." TextWrapping="Wrap" Foreground="#8A5A00"/>
+            <TextBlock IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).HasSavedContractor}" Text="Najpierw zapisz nowego kontrahenta w zakładce Dane główne." TextWrapping="Wrap" Foreground="#8A5A00"/>
             <TextBlock IsVisible="{Binding HasUnknownTradeCodes}" Text="{Binding FinanceLookupWarning}" TextWrapping="Wrap" Foreground="#8A5A00" AutomationProperties.AutomationId="FinanceLookupWarning"/>
             <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="14" IsEnabled="{Binding CanEditFinance}">
               <StackPanel Spacing="5"><TextBlock Text="Termin płatności (dni)"/><TextBox Text="{Binding TradeTermsEditor.Days, Mode=TwoWay}" Width="140" HorizontalAlignment="Left" MaxLength="10" PlaceholderText="0–3650" TabIndex="10" AutomationProperties.AutomationId="TradePaymentDays"/></StackPanel>
@@ -861,7 +861,7 @@
               <HeaderedContentControl.Header><Grid ColumnDefinitions="170,*,140"><TextBlock Text="Waluta"/><TextBlock Grid.Column="1" Text="Kwota limitu"/><TextBlock Grid.Column="2" Text="Status"/></Grid></HeaderedContentControl.Header>
             <ListBox ItemsSource="{Binding CreditLimits}" SelectedItem="{Binding SelectedCreditLimit, Mode=TwoWay}" MinHeight="70" MaxHeight="180" TabIndex="70" AutomationProperties.AutomationId="CreditLimits">
               <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.Styles>
-              <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:CreditLimitResponse"><Grid ColumnDefinitions="170,*,140"><TextBlock><TextBlock.Text><MultiBinding Converter="{StaticResource FinanceCurrencyLabel}"><Binding Path="CurrencyCode"/><Binding Path="$parent[Window].((vm:MainViewModel)DataContext).FinanceCurrencies"/></MultiBinding></TextBlock.Text></TextBlock><TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='{}{0:0.########}'}"/><TextBlock Grid.Column="2" IsVisible="{Binding IsActive}" Text="Aktywny"/><TextBlock Grid.Column="2" IsVisible="{Binding !IsActive}" Text="Nieaktywny"/></Grid></DataTemplate></ListBox.ItemTemplate>
+              <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:CreditLimitResponse"><Grid ColumnDefinitions="170,*,140"><TextBlock><TextBlock.Text><MultiBinding Converter="{StaticResource FinanceCurrencyLabel}"><Binding Path="CurrencyCode"/><Binding Path="$parent[Window].((vm:MainViewModel)DataContext).Finance.FinanceCurrencies"/></MultiBinding></TextBlock.Text></TextBlock><TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='{}{0:0.########}'}"/><TextBlock Grid.Column="2" IsVisible="{Binding IsActive}" Text="Aktywny"/><TextBlock Grid.Column="2" IsVisible="{Binding !IsActive}" Text="Nieaktywny"/></Grid></DataTemplate></ListBox.ItemTemplate>
             </ListBox></HeaderedContentControl>
             <WrapPanel><Button Content="Poprzednie" Click="PreviousLimitsClick" IsEnabled="{Binding HasPreviousCreditLimits}"/><TextBlock Text="{Binding CreditLimitPage}" VerticalAlignment="Center"/><Button Content="Następne" Click="NextLimitsClick" IsEnabled="{Binding HasNextCreditLimits}"/></WrapPanel>
             <WrapPanel IsEnabled="{Binding CanEditFinance}"><Button Content="Nowy limit (Ctrl+N)" Click="NewLimitClick" AutomationProperties.AutomationId="NewCreditLimit"/><Button Content="Edytuj limit / dezaktywuj (F2)" Click="EditLimitClick" AutomationProperties.AutomationId="EditCreditLimit"/></WrapPanel>

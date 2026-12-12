@@ -248,27 +248,28 @@ public partial class MainWindow : Window
     private void FinanceDirectionSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not ComboBox box || !(box.IsDropDownOpen || box.IsKeyboardFocusWithin)) return;
-        model.FinanceDirectionIndex = box.SelectedIndex;
+        if (model.Finance is not { } finance) return;
+        finance.FinanceDirectionIndex = box.SelectedIndex;
         // A guarded/rejected switch must also restore the control's visual value.
-        if (box.SelectedIndex != model.FinanceDirectionIndex)
-            box.SetCurrentValue(Avalonia.Controls.Primitives.SelectingItemsControl.SelectedIndexProperty, model.FinanceDirectionIndex);
+        if (box.SelectedIndex != finance.FinanceDirectionIndex)
+            box.SetCurrentValue(Avalonia.Controls.Primitives.SelectingItemsControl.SelectedIndexProperty, finance.FinanceDirectionIndex);
     }
     // A rebinding ComboBox may temporarily select its placeholder. Only an
     // interactive choice edits the code; the server snapshot drives presentation.
     private void TradePaymentSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: Vatowiec.SharedContracts.PaymentMethodResponse item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin)) model.SelectedTradePayment = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedTradePayment = item;
     }
     private void TradeCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: Vatowiec.SharedContracts.FinanceCurrency item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin)) model.SelectedTradeCurrency = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedTradeCurrency = item;
     }
     private void LimitCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: FinanceCurrency item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin)) model.SelectedLimitCurrency = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedLimitCurrency = item;
     }
     private void RateCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -485,21 +486,21 @@ public partial class MainWindow : Window
     private void NextVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextVerifications());
     private void ApplyGusClick(object? sender, RoutedEventArgs e) => model.ApplyGusSelection();
     private void DiscardRegistryAddressClick(object? sender, RoutedEventArgs e) => model.DiscardRegistryAddress();
-    private void SaveTermsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTradeTerms());
-    private void CancelTermsClick(object? sender, RoutedEventArgs e) => model.CancelTradeTerms();
-    private void RefreshFinanceClick(object? sender, RoutedEventArgs e) => model.RefreshFinance();
-    private void NewLimitClick(object? sender, RoutedEventArgs e) => model.NewCreditLimit();
-    private void EditLimitClick(object? sender, RoutedEventArgs e) => model.EditCreditLimit();
-    private void SaveLimitClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveCreditLimit());
-    private void CancelLimitClick(object? sender, RoutedEventArgs e) => model.CancelCreditLimit();
-    private void NextLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextCreditLimits());
-    private void PreviousLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousCreditLimits());
-    private void NewPaymentMethodClick(object? sender, RoutedEventArgs e) => model.NewPaymentMethod();
-    private void EditPaymentMethodClick(object? sender, RoutedEventArgs e) => model.EditPaymentMethod();
-    private void SavePaymentMethodClick(object? sender, RoutedEventArgs e) => Run(() => model.SavePaymentMethod());
-    private void CancelPaymentMethodClick(object? sender, RoutedEventArgs e) => model.CancelPaymentMethod();
-    private void ReloadFinanceConflictClick(object? sender, RoutedEventArgs e) => model.ResolveFinanceConflict(false);
-    private void KeepFinanceConflictClick(object? sender, RoutedEventArgs e) => model.ResolveFinanceConflict(true);
+    private void SaveTermsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SaveTradeTerms() ?? Task.CompletedTask);
+    private void CancelTermsClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelTradeTerms();
+    private void RefreshFinanceClick(object? sender, RoutedEventArgs e) => model.Finance?.RefreshFinance();
+    private void NewLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.NewCreditLimit();
+    private void EditLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.EditCreditLimit();
+    private void SaveLimitClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SaveCreditLimit() ?? Task.CompletedTask);
+    private void CancelLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelCreditLimit();
+    private void NextLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.NextCreditLimits() ?? Task.CompletedTask);
+    private void PreviousLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.PreviousCreditLimits() ?? Task.CompletedTask);
+    private void NewPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.NewPaymentMethod();
+    private void EditPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.EditPaymentMethod();
+    private void SavePaymentMethodClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SavePaymentMethod() ?? Task.CompletedTask);
+    private void CancelPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelPaymentMethod();
+    private void ReloadFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Finance?.ResolveFinanceConflict(false);
+    private void KeepFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Finance?.ResolveFinanceConflict(true);
     private void ReloadConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(false);
     private void KeepConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(true);
     private void SearchParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.SearchParents());
@@ -565,9 +566,9 @@ public partial class MainWindow : Window
         {
             if (model.IsFinanceTab)
             {
-                if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await model.SaveTradeTerms(); }
-                else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; model.NewCreditLimit(); }
-                else if (e.Key == Key.F2) { e.Handled = true; model.EditCreditLimit(); }
+                if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; if (model.Finance is { } finance) await finance.SaveTradeTerms(); }
+                else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; model.Finance?.NewCreditLimit(); }
+                else if (e.Key == Key.F2) { e.Handled = true; model.Finance?.EditCreditLimit(); }
                 else if (e.Key == Key.Escape) { e.Handled = true; model.CancelEditor(); }
                 return;
             }

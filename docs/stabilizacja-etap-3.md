@@ -268,7 +268,7 @@ bez zmian logiki).
 |---|---|---|
 | `MainViewModel` (wszystkie pliki) | 5647 wierszy | 5466 wierszy |
 | Modele wydzielone w etapie | — | `CompanyTaxSettingsViewModel` |
-| Importery w API | 4 (+ zapis dokumentu, znacznik TP, źródło FA) | 0 (`Core.Infrastructure/Imports`, `/Documents`); w API tylko `VatRegisterEndpoints.ImportItems` |
+| Importery w API | 4 (+ zapis dokumentu, znacznik TP, źródło FA) | 0 (`Core.Infrastructure/Imports`, `/Documents`; lista importów — §13.1) |
 | Pliki `Api/Endpoints` | 37 | 31 |
 | Czas polski | 7 implementacji | `PolishTime` |
 | Kody pól JPK_V7 | kopie w 7 miejscach | `JpkV7Fields` |
@@ -330,16 +330,18 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 
 ## 10. Dług pozostały
 
-- `MainViewModel`: stan ekranu, waluty, użytkownicy, operacje firm i kopie zapasowe wydzielone po etapie (§12).
-  Zostały m.in. polityka haseł, ustawienia firmy (integracje) i kartoteka kontrahentów — kolejne wydzielenia tym samym wzorem
-  (`ScreenHost`, `TableAccess`), przy zmianie danego obszaru.
-- `ChangedAll` (§4.3) — precyzyjne powiadomienia przy kolejnych wydzieleniach, ekran po ekranie.
-- `VatRegisterEndpoints.ImportItems` w API (kolejka GUS w pamięci).
-- Różne funkcje „aktor” audytu w endpointach deklaracji, ewidencji i słowników.
-- `XmlReaderSettings` powtarzane przy parserach (świadomie, różne opcje).
-- Nazwa `ContractorCreateOperations` (idempotencja wszystkich kartotek).
-- Historia Git z dawnymi danymi; skrypty Personal z nazwą hosta.
-- `UserManager` bez tokenu anulowania.
+Stan po rozliczeniu z 2026-12-12 (§12, §13):
+
+- `MainViewModel`: wydzielono stan ekranu, waluty, użytkowników, operacje firm, kopie zapasowe, politykę haseł,
+  Ustawienia instalacji, integracje firmy i finanse karty kontrahenta (§12). Został rdzeń karty kontrahenta —
+  świadomie, do decyzji właściciela (§13.6, §11 pkt 5).
+- `ChangedAll` (§4.3) — razem z rdzeniem karty (§13.6).
+- ~~`VatRegisterEndpoints.ImportItems` w API~~ — przeniesione (§13.1).
+- ~~Różne funkcje „aktor” audytu w endpointach~~ — jedna (§13.2).
+- ~~`XmlReaderSettings` powtarzane przy parserach~~ — zostają przy parserach, pilnuje ich test (§13.5).
+- Nazwa `ContractorCreateOperations` — zmiana schematu, do decyzji właściciela (§13.6, §11 pkt 6).
+- Historia Git z dawnymi danymi — bez przepisywania historii (§13.6); ~~skrypty Personal z nazwą hosta~~ (§13.4).
+- `UserManager` bez tokenu anulowania — ograniczenie ASP.NET Identity (§13.6).
 - Pozostałe punkty przeglądu kodu spoza zakresu §3–§7 zlecenia — bez zmian.
 
 ## 11. Decyzje właściciela potrzebne
@@ -353,6 +355,10 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
    2026-12-12:** dołączone.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
    operacje firm. **Rozstrzygnięte 2026-12-12:** właściciel zaakceptował tę kolejność.
+5. **Rdzeń karty kontrahenta** — czy wydzielić go z `MainViewModel` jako osobne zadanie (jeden model karty
+   przejmujący szkic karty i część infrastruktury tabel; §13.6). Otwarte.
+6. **Nazwa tabeli `core.ContractorCreateOperations`** — czy zmienić ją migracją wszystkich baz firm (np. na nazwę
+   ogólną dla idempotencji operacji; §13.6). Otwarte.
 
 ## 12. Dalsze wydzielenia z `MainViewModel` (po etapie, 2026-12-12)
 
@@ -493,3 +499,105 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
 - Testy przepięte na `model.CompanyIntegrations`; dwa testy stanu po zmianie firmy i wylogowaniu sprawdzają brak modelu.
   Nowy natywny `CompanySettings_BindToCompanyIntegrationsModel_InRealWindow`: stan DataPort, nazwa firmy, stan
   i lista środowisk KSeF, interwał wpisany w oknie, zapis tokenu, zamknięcie — zaliczony.
+
+### Krok 9 — karta kontrahenta → Finanse — ZREALIZOWANO
+
+- `ContractorFinanceViewModel` przejął zakładkę „Finanse” karty kontrahenta (ADR-031): warunki handlowe kierunku
+  sprzedaż/zakup ze zmianą kierunku z pytaniem o porzucenie szkicu, listy wyboru sposobu płatności i walut (stałe
+  kolekcje — ochrona przed zapisem pozycji zastępczej przy ponownym wiązaniu), limity kupieckie ze stronicowaniem,
+  słownik sposobów płatności i konflikt wersji. W `MainViewModel.Finance.cs` zostały zakładka (`IsFinanceTab`)
+  i utworzenie modelu.
+- Model powstaje przy wejściu na zakładkę i znika przy zmianie zakładki lub karty — jak dawne `ResetFinance` (kierunek
+  wraca do sprzedaży, słowniki są czytane od nowa). Zależności jawne: API, firma, `ScreenHost`, warunki „zakładka
+  otwarta” i „można edytować szczegóły” oraz identyfikator zapisanego kontrahenta; odpowiedź API innej firmy,
+  kontrahenta lub kierunku — 502, jak dotąd. Ochrona szkiców karty (`HasUnsavedChanges`, zmiana zakładki, karta
+  z dokumentu) pyta model.
+- AXAML: formularz finansów z `DataContext="{Binding Finance}"`; „Odśwież” i uwaga o niezapisanym kontrahencie przez
+  `$parent[Window]`, etykieta waluty limitu — słownik walut modelu finansów. Obsługi zdarzeń i skróty (Ctrl+S,
+  Ctrl+N, F2) wywołują model zakładki.
+- Testy przepięte na `model.Finance`. Dwa testy obserwujące ponowne wiązanie list (pozycja zastępcza w trakcie
+  publikacji wyboru) słuchają teraz zdarzeń modelu finansów, a jeden z nich sprawdza, że obserwator rzeczywiście
+  zadziałał. Nowy natywny `ContractorFinance_BindsToFinanceModel_InRealWindow`: warunki w polach, wybrany sposób
+  płatności, etykieta nieaktywnej waluty limitu, zmiana kierunku, wpis w polu, zapis i wyjście z zakładki — zaliczony.
+
+## 13. Rozliczenie długu z §10 (2026-12-12)
+
+Polecenie właściciela 2026-12-12: „zrób wszystkie punkty ze stabilizacji 3 — do końca. Rób commity i pushe.” Zasada
+etapu bez zmian: bez zmian działania, reguł i wyglądu (wyjątek opisany przy walutach niżej).
+
+### §13.1 Lista importów rejestru VAT poza API — ZREALIZOWANO
+
+- `VatRegisterEndpoints.ImportItems` przeniesione do `Core.Infrastructure/Imports/VatRegisterImportList.Items` (jak
+  importery, §5.1). Stan kolejki GUS w pamięci API widać przez interfejs `IVatRegisterGusState` (`IsRunning`,
+  `StopReason`), który implementuje `VatRegisterGusQueue`; kolejka i usługa `VatRegisterGusWorker` zostają w API.
+  W `Api/Endpoints` nie ma już kodu importerów.
+
+### §13.2 Jeden wykonawca audytu i identyfikator instalacji w endpointach — ZREALIZOWANO
+
+- `EndpointResults.InstallationIssuer(system, ct)` — jedno zapytanie o identyfikator instalacji (przestrzeń
+  identyfikatorów aktorów, AGENTS.md §3 pkt 9) zamiast ponad 20 kopii w endpointach; brak wiersza daje `Guid.Empty`
+  i endpoint odmawia zapisu jak dotąd.
+- `EndpointResults.AuditActor(http, system)` (rekord `AuditActor`: użytkownik, instalacja, nazwa, korelacja żądania)
+  i `NoAuditActor()` (503 `audit_identity_unavailable`) zastąpiły cztery własne funkcje „aktor”: deklaracje,
+  ewidencja VAT, słowniki kartoteki kontrahentów i waluty. Typy aktorów usług (`DeclarationActor`, `VatEntryActor`,
+  `CurrencyActor`) bez zmian.
+- **Jedyna zmiana działania:** w walutach brak wiersza instalacji dawał dotąd wyjątek `SingleAsync` (500); teraz,
+  jak w pozostałych endpointach, 503 `currency_actor` „Brak trwałej identyfikacji wykonawcy.”. Bez zmian zostały
+  dwa odczyty `SingleAsync` w `TableViewEndpoints` i jeden w `VerificationEndpoints` (identyfikator potrzebny do
+  odczytu, nie do audytu zapisu — brak instalacji jest tam błędem konfiguracji).
+- Pełny przebieg SQL wykrył w pierwszej wersji tej zmiany nieskończone wywołanie (przepełnienie stosu) — poprawione
+  przed commitem; przebieg po poprawce — 184 / 184 (§13.7).
+
+### §13.3 Błędy zabezpieczenia sekretu w FakturaXL — ZREALIZOWANO
+
+- `SecretErrors.IsProtectionUnavailable` (lista `IsUnreadable` oraz `SecurityException` — pierścień kluczy w
+  niedozwolonym miejscu) zastąpiła własną listę wyjątków w `FakturaXlEndpoints`. Ostatnia kopia listy błędów kluczy
+  w API (§6.2) usunięta.
+
+### §13.4 Skrypty Personal bez nazwy hosta właściciela — ZREALIZOWANO
+
+- `tools/personal/Verify-PersonalLifecycle.ps1` i `tools/release/Test-PersonalRelease.ps1` nie zawierają nazwy
+  komputera właściciela: adres zdrowia Network do sprawdzenia, że Personal go nie zmienia, podaje opcjonalna zmienna
+  `VATOWIEC_NETWORK_HEALTH_URL`; `https://localhost:7243/health` sprawdzany zawsze. Testów Personal nie uruchamiano
+  (prace Personal wstrzymane); oba skrypty parsują się bez błędów.
+
+### §13.5 Ustawienia czytnika XML — ZREALIZOWANO (strażnik zamiast wspólnej fabryki)
+
+- Ustawienia zostają przy parserach (§3.4: różne opcje), a wymóg AGENTS.md pilnuje test
+  `XmlReaderSettingsGuardTests`: każde `new XmlReaderSettings { … }` w `src` musi mieć
+  `DtdProcessing = DtdProcessing.Prohibit` i `XmlResolver = null`; ustawienia tworzone inaczej niż inicjatorem są
+  odrzucane (test by ich nie sprawdził). Dziś 14 miejsc, wszystkie zgodne.
+
+### §13.6 Punkty zostawione świadomie — z uzasadnieniem
+
+- **Rdzeń karty kontrahenta w `MainViewModel`** (dane główne, adresy/kontakty/rachunki, weryfikacje i kontrola
+  numerów, nowy kontrahent, karta z dokumentu, edycja w komórkach tabeli kontrahentów): te obszary pracują na jednym
+  szkicu karty (`editor`, szkic pozycji `detailEditor`, zakładka `tab`) — np. sprawdzenie w rejestrze z dowolnej
+  zakładki wpisuje nazwę i REGON do danych głównych, tworzy szkic adresu i przełącza zakładkę (ADR-059) — oraz na
+  wspólnej infrastrukturze tabel okna (sortowanie, autofiltr, układ kolumn, aktywna komórka; ADR-057/061/062).
+  Wydzielenie wymaga jednego modelu karty, który przejmie szkic i część infrastruktury tabel — to przebudowa,
+  a nie refaktoryzacja bez zmian działania. Wydzielono zakładki o własnym stanie: historię nazwy (wcześniej)
+  i finanse (krok 9). **Do decyzji właściciela** (§11 pkt 5) jako osobne zadanie.
+- **`ChangedAll` (§4.3)** — każdy wydzielony model ma własne powiadomienia; okno nadal odświeża wszystko jednym
+  zdarzeniem `MainViewModel`. Zastąpienie go precyzyjnymi powiadomieniami w pozostałym `MainViewModel` (rdzeń karty)
+  ma sens dopiero razem z jego wydzieleniem — inaczej każde pominięte powiadomienie to niewidoczny błąd w oknie.
+- **Nazwa tabeli `core.ContractorCreateOperations`** (idempotencja wszystkich kartotek i dokumentów, `OperationKind`)
+  — zmiana nazwy to migracja schematu każdej bazy firmy (i Personal) oraz zmiana zapisów w AGENTS.md i ADR; etap
+  wyklucza zmiany schematu. **Do decyzji właściciela** (§11 pkt 6).
+- **`UserManager` bez tokenu anulowania** — ograniczenie ASP.NET Identity (metody `UserManager` nie przyjmują
+  `CancellationToken`); zapytania własne obok niego przyjmują token (§5.4). Nie do zmiany po stronie VATowca.
+- **Historia Git z dawnymi danymi** — obecne pliki ich nie zawierają (§7.1); przepisanie historii opublikowanego
+  repozytorium jest wykluczone (zasada: bez przepisywania historii i wymuszonego wypychania).
+
+### §13.7 Wyniki (2026-12-12)
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Build Debug całego rozwiązania | 0 błędów, 0 ostrzeżeń |
+| Testy bez SQL (`FullyQualifiedName!~Personal`) | **958 / 0 / 199 (1157)** — zaliczone / niezaliczone / pominięte (pominięte: SQL i natywne okna) |
+| Pełny przebieg SQL (`DatabaseTools test`) po zmianach serwera (§13.1–§13.3) | **184 / 184, 0 pominiętych** |
+| Natywny test finansów karty (`VATOWIEC_REAL_UI=1`) | zaliczony |
+| `dotnet format --verify-no-changes`, `git diff --check` | czysto |
+| `MainViewModel` (wszystkie pliki) | 3977 wierszy (przed etapem 5647) |
+
+Nie sprawdzono wzrokowo w uruchomionym programie — wiązania okna sprawdzają testy natywne kroków 2–9.

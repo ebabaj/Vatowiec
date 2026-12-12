@@ -99,6 +99,39 @@ public sealed partial class DesktopTests
         });
     }
 
+    // §12 krok 9: karta kontrahenta → Finanse (warunki, limity z etykietą waluty przez $parent[Window], zapis).
+    [RealSecurityUiFact]
+    public Task ContractorFinance_BindsToFinanceModel_InRealWindow()
+    {
+        var api = SavedFinanceApi();
+        api.FinanceLookupOverride = new([new("PLN", "złoty", true), new("USD", "dolar", false)], [new(1, "TRANSFER", "Przelew", true, "AAAAAAAAAAE=")]);
+        api.limitData.Add(new(7, A, 4132, "Sale", "USD", 2500m, true, "AAAAAAAAAAE="));
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
+            model.SelectedContractor = new(4132, A, "DEMO", "Fikcyjny kontrahent testu wiązań", "PL");
+            await model.EditContractor();
+            model.SelectedTab = 5;
+            var days = await Shown<TextBox>(window, "TradePaymentDays");
+            await Until(() => days.Text == "30");
+            Assert.Equal(0, Find<ComboBox>(window, "FinanceDirection").SelectedIndex);
+            Assert.Equal("TRANSFER", (Find<ComboBox>(window, "TradePaymentMethod").SelectedItem as Vatowiec.SharedContracts.PaymentMethodResponse)?.Code);
+            Assert.True(Find<Button>(window, "RefreshFinance").IsEffectivelyEnabled);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "Najpierw zapisz nowego kontrahenta w zakładce Dane główne.");
+            var limits = Find<ListBox>(window, "CreditLimits");
+            await Until(() => limits.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "USD (nieaktywna)"));
+            model.Finance!.FinanceDirectionIndex = 1;
+            await Until(() => days.Text == "45" && Find<ComboBox>(window, "FinanceDirection").SelectedIndex == 1);
+            days.Text = "60";
+            Assert.Equal("60", model.Finance!.TradeTermsEditor!.Days);
+            Click(window, "SaveTradeTerms");
+            await Until(() => api.TermWrites.Count == 1);
+            Assert.Equal(("Purchase", (int?)60), (api.TermWrites[0].Direction, api.TermWrites[0].Request.Data.PaymentDays));
+            model.SelectedTab = 0;
+            await Until(() => model.Finance == null && !days.IsEffectivelyVisible);
+        });
+    }
+
     private static async Task<T> Shown<T>(Window window, string id) where T : Control
     {
         await Until(() => window.GetVisualDescendants().OfType<T>().Any(x => AutomationProperties.GetAutomationId(x) == id && x.IsEffectivelyVisible));
