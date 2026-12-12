@@ -344,7 +344,8 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 1. **Licencja `msalruntime` (Microsoft.Identity.Client.NativeInterop)** — czy przed instalatorem serwera wyłączyć te
    pliki z publikacji (§7.4). **Rozstrzygnięte 2026-12-12:** wariant A — SqlClient 7.1.2 przy EF Core 10
    ([ADR-077](adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md)).
-2. **ADR-052** — potwierdzić formalne przyjęcie (dziś: „wdrożony według decyzji właściciela”).
+2. **ADR-052** — potwierdzić formalne przyjęcie (dziś: „wdrożony według decyzji właściciela”). **Rozstrzygnięte
+   2026-12-12:** właściciel potwierdził przyjęcie.
 3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
    operacje firm.

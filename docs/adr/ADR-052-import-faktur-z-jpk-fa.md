@@ -1,7 +1,7 @@
 # ADR-052: import faktur sprzedaży z pliku JPK_FA
 
-Data: 2026-11-30. **Status: WDROŻONY 2026-11-30 (pkt 6) według decyzji właściciela z pkt 4 i 7.** Formalnego przyjęcia
-ADR nie zapisano — do potwierdzenia przez właściciela.
+Data: 2026-11-30. **Status: PRZYJĘTY (2026-12-12, potwierdzenie właściciela: „Potwierdza, przyjęty 052”) i WDROŻONY 2026-11-30
+(pkt 6)** według decyzji właściciela z pkt 4 i 7.
 
 Powiązane:
 

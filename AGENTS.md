@@ -308,7 +308,7 @@ nie zapisuje danych). Pliki JPK z prawdziwymi danymi leżą w nieśledzonym `mat
 Pytania do właściciela zadawaj pojedynczo. Wdrożone: tabele, API (`VatRegisterEndpoints`, `VatRegisterImporter`,
 usługa `VatRegisterGusWorker` — tylko przy GUS w trybie produkcyjnym) i ekran DOKUMENTY → Import
 rejestru VAT (JPK) z zakładką „Rejestr VAT” w formularzu dokumentu.
-**ADR-052 (2026-11-30) — import faktur z JPK_FA(4)** na tym samym ekranie (rozpoznanie po
+**ADR-052 (2026-11-30, przyjęty przez właściciela 2026-12-12) — import faktur z JPK_FA(4)** na tym samym ekranie (rozpoznanie po
 kodzie formularza). Faktura w kartotece bez pozycji jest uzupełniana, z pozycjami — pomijana.
 Adres nabywcy z faktury tylko dla kontrahenta bez adresu rejestrowego, w wersjach z datą
 `ContractorAddresses.ValidFrom` (data sprzedaży albo wystawienia). Import nie zakłada towarów;
