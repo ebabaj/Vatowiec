@@ -330,8 +330,8 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 
 ## 10. Dług pozostały
 
-- `MainViewModel`: stan ekranu, waluty, użytkownicy i operacje firm wydzielone po etapie (§12). Zostały m.in.
-  polityka haseł, FIRMA → Kopie zapasowe i kartoteka kontrahentów — kolejne wydzielenia tym samym wzorem
+- `MainViewModel`: stan ekranu, waluty, użytkownicy, operacje firm i kopie zapasowe wydzielone po etapie (§12).
+  Zostały m.in. polityka haseł, ustawienia firmy (integracje) i kartoteka kontrahentów — kolejne wydzielenia tym samym wzorem
   (`ScreenHost`, `TableAccess`), przy zmianie danego obszaru.
 - `ChangedAll` (§4.3) — precyzyjne powiadomienia przy kolejnych wydzieleniach, ekran po ekranie.
 - `VatRegisterEndpoints.ImportItems` w API (kolejka GUS w pamięci).
@@ -430,3 +430,22 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
 - Testy tworzenia, usuwania, odtwarzania i polityki kopii przepięte na `model.CompanyOperationsScreen`; wynik testów
   bez SQL jak przed zmianą (957 zaliczonych, 195 pominiętych). Natywnego testu okna dla tego ekranu nie ma —
   wiązania sprawdza kompilacja AXAML (`x:DataType`).
+
+### Krok 5 — kopie zapasowe firmy — ZREALIZOWANO
+
+- Polecenie właściciela po kroku 4: „wydziel kopie zapasowe”. `CompanyBackupsViewModel` (FIRMA → Kopie zapasowe)
+  przejął stan kopii firmy, harmonogram, zlecenie kopii oraz przypomnienie po otwarciu firmy z „Przypomnij później”;
+  w `MainViewModel.Backups.cs` zostały otwarcie i zamknięcie ekranu oraz widoczność przypomnienia — 36 wierszy.
+- Inaczej niż modele kroków 2–4 model kopii **żyje, dopóki firma jest otwarta** (tworzy go otwarcie firmy zaraz po
+  odczycie profilu, usuwa zamknięcie firmy i koniec sesji), bo przypomnienie widać na pulpicie i nad kartoteką, poza
+  ekranem kopii. Opuszczenie ekranu kopii zeruje tylko formularz harmonogramu i klucz zlecenia (`ResetScreen`), jak
+  dotąd; stan kopii i przypomnienie zostają. Model zna identyfikator swojej firmy i — jak dotąd — odrzuca odpowiedź
+  API innej firmy (502) albo ciche sprawdzenie po zmianie firmy.
+- Zależności jawne: API, identyfikator firmy, `ScreenHost`, bieżąca firma okna, warunki „ekran kopii otwarty”,
+  „obszar roboczy firmy” i „miejsce przypomnienia” (pulpit albo przeglądanie kartoteki).
+- `MainWindow.axaml`: oba paski przypomnienia — widoczność z `MainViewModel.IsBackupReminderVisible`, treść
+  z `DataContext="{Binding CompanyBackups}"`; panel ekranu z modelem kopii, nazwa firmy przez `$parent[Window]`;
+  listy harmonogramu z `vm:CompanyBackupsViewModel.BackupFrequencyNames` itd.
+- Testy przepięte na `model.CompanyBackups`; nowy natywny test okna
+  `DesktopTests.Backups_ReminderAndScreen_BindToCompanyBackupsModel_InRealWindow` (`VATOWIEC_REAL_UI=1`): pasek
+  przypomnienia na pulpicie, ekran kopii, lista częstotliwości, zapis harmonogramu z okna i powrót — zaliczony.

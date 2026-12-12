@@ -137,9 +137,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var result = await api.Profile(id);
         if (result.CompanyId != id) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
         profile = result;
+        CreateCompanyBackups(id);
         await ReadTableViews();
         // ADR-056: po otwarciu firmy pulpit; kartoteki użytkownik otwiera z menu.
-        _ = CheckBackupReminder(id);
+        _ = companyBackups?.CheckBackupReminder();
     }
 
     public Task OpenClickedCompany(CompanyResponse company)
@@ -362,7 +363,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearCompanyData();
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); }
+    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); }
     public void Dispose()
     {
         disposed = true;

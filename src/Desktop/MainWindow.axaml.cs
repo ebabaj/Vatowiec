@@ -189,12 +189,12 @@ public partial class MainWindow : Window
     private void CancelCompanyDeleteConfirmationClick(object? sender, RoutedEventArgs e) => model.CompanyOperationsScreen?.CancelCompanyDeleteConfirmation();
     private void CancelCompanyOperationClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyOperationsScreen?.CancelCompanyOperation() ?? Task.CompletedTask);
     private void CompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCompanyBackups());
-    private void RequestCompanyBackupClick(object? sender, RoutedEventArgs e) => Run(() => model.RequestCompanyBackup());
-    private void RefreshCompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshCompanyBackups());
-    private void SaveBackupScheduleClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveBackupSchedule());
+    private void RequestCompanyBackupClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.RequestCompanyBackup() ?? Task.CompletedTask);
+    private void RefreshCompanyBackupsClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.RefreshCompanyBackups() ?? Task.CompletedTask);
+    private void SaveBackupScheduleClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SaveBackupSchedule() ?? Task.CompletedTask);
     private void CloseCompanyBackupsClick(object? sender, RoutedEventArgs e) => model.CloseCompanyBackups();
-    private void BackupFromReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.BackupFromReminder());
-    private void SnoozeBackupReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.SnoozeBackupReminder());
+    private void BackupFromReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.BackupFromReminder() ?? Task.CompletedTask);
+    private void SnoozeBackupReminderClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyBackups?.SnoozeBackupReminder() ?? Task.CompletedTask);
     private void PasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPasswordPolicy());
     // ADR-047: certyfikat serwera i parowanie stacji.
     private void ServerCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenServerCertificate());

@@ -129,7 +129,7 @@
         <TextBlock Text="{Binding DashboardCompany}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="DashboardCompany"/>
         <TextBlock Text="Wybierz pozycję z menu." Opacity="0.7"/>
         <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
-          <StackPanel Spacing="6">
+          <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
             <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
             <WrapPanel>
               <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}"/>
@@ -143,7 +143,7 @@
         <StackPanel Spacing="8">
           <TextBlock Text="Kontrahenci" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
           <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="BackupReminder">
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
               <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
               <WrapPanel>
                 <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
@@ -482,9 +482,9 @@
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer IsVisible="{Binding IsCompanyBackupsScreen}">
-        <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left">
+        <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
           <TextBlock Text="Firma → Kopie zapasowe" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding LastBackupText}" FontSize="16" TextWrapping="Wrap" AutomationProperties.AutomationId="LastBackup"/>
           <TextBlock Text="{Binding LatestBackupOperationText}" Foreground="#8A5A00" TextWrapping="Wrap" IsVisible="{Binding LatestBackupOperationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
           <WrapPanel>
@@ -501,11 +501,11 @@
           <TextBlock Text="{Binding BackupScheduleText}" Opacity="0.7" TextWrapping="Wrap"/>
           <StackPanel Spacing="6" IsEnabled="{Binding CanEditBackupSchedule}">
             <TextBlock Text="Częstotliwość"/>
-            <ComboBox ItemsSource="{x:Static vm:MainViewModel.BackupFrequencyNames}" SelectedIndex="{Binding BackupFrequencyIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupFrequency"/>
+            <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupFrequencyNames}" SelectedIndex="{Binding BackupFrequencyIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupFrequency"/>
             <TextBlock Text="Po upływie okresu"/>
-            <ComboBox ItemsSource="{x:Static vm:MainViewModel.BackupModeNames}" SelectedIndex="{Binding BackupModeIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupMode"/>
+            <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupModeNames}" SelectedIndex="{Binding BackupModeIndex, Mode=TwoWay}" AutomationProperties.AutomationId="BackupMode"/>
             <TextBlock Text="Godzina kopii automatycznej (czas serwera)" IsVisible="{Binding IsBackupHourVisible}"/>
-            <ComboBox ItemsSource="{x:Static vm:MainViewModel.BackupHours}" SelectedIndex="{Binding BackupHourIndex, Mode=TwoWay}" IsVisible="{Binding IsBackupHourVisible}" AutomationProperties.AutomationId="BackupHour"/>
+            <ComboBox ItemsSource="{x:Static vm:CompanyBackupsViewModel.BackupHours}" SelectedIndex="{Binding BackupHourIndex, Mode=TwoWay}" IsVisible="{Binding IsBackupHourVisible}" AutomationProperties.AutomationId="BackupHour"/>
           </StackPanel>
           <TextBlock Text="Zmiana harmonogramu wymaga prawa „Harmonogram kopii firmy” albo roli administratora instalacji. Program nie pyta o kopię przy zamykaniu; przypomina najwyżej raz po upływie okresu." Opacity="0.7" TextWrapping="Wrap"/>
           <WrapPanel><Button Content="Zapisz harmonogram" Click="SaveBackupScheduleClick" IsEnabled="{Binding CanSaveBackupSchedule}" AutomationProperties.AutomationId="SaveBackupSchedule"/></WrapPanel>

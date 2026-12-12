@@ -93,29 +93,29 @@ public sealed partial class DesktopTests
         model.SelectedCompany = model.Companies[0];
         await model.OpenCompany();
         Assert.True(model.IsBackupReminderVisible);
-        Assert.Contains("nie ma jeszcze żadnej kopii", model.BackupReminderText);
+        Assert.Contains("nie ma jeszcze żadnej kopii", model.CompanyBackups!.BackupReminderText);
 
-        await model.SnoozeBackupReminder();
+        await model.CompanyBackups!.SnoozeBackupReminder();
         Assert.False(model.IsBackupReminderVisible); Assert.Equal(1, api.BackupSnoozes);
 
         await model.OpenCompanyBackups();
         Assert.True(model.IsCompanyBackupsScreen); Assert.False(model.IsBrowsingWorkspace);
-        Assert.True(model.CanRequestBackup); Assert.True(model.CanEditBackupSchedule);
+        Assert.True(model.CompanyBackups!.CanRequestBackup); Assert.True(model.CompanyBackups!.CanEditBackupSchedule);
         api.BackupRequestError = new ApiException(0, "Nie można połączyć się z API.");
-        await model.RequestCompanyBackup();
+        await model.CompanyBackups!.RequestCompanyBackup();
         api.BackupRequestError = null;
-        await model.RequestCompanyBackup();
+        await model.CompanyBackups!.RequestCompanyBackup();
         Assert.Equal(2, api.BackupRequests.Count);
         Assert.Equal(api.BackupRequests[0].OperationKey, api.BackupRequests[1].OperationKey); // Ponowienie po utracie odpowiedzi.
         Assert.Contains("Przyjęto zlecenie kopii", model.Message);
 
-        Assert.False(model.CanSaveBackupSchedule);
-        model.BackupFrequencyIndex = 1; model.BackupModeIndex = 1; model.BackupHourIndex = 3;
-        Assert.True(model.IsBackupHourVisible && model.CanSaveBackupSchedule);
-        await model.SaveBackupSchedule();
+        Assert.False(model.CompanyBackups!.CanSaveBackupSchedule);
+        model.CompanyBackups!.BackupFrequencyIndex = 1; model.CompanyBackups!.BackupModeIndex = 1; model.CompanyBackups!.BackupHourIndex = 3;
+        Assert.True(model.CompanyBackups!.IsBackupHourVisible && model.CompanyBackups!.CanSaveBackupSchedule);
+        await model.CompanyBackups!.SaveBackupSchedule();
         var saved = Assert.Single(api.ScheduleWrites);
         Assert.Equal(("Daily", "Automatic", 3, (string?)null), (saved.Frequency, saved.Mode, saved.PreferredHour, saved.RowVersion));
-        Assert.False(model.CanSaveBackupSchedule);
+        Assert.False(model.CompanyBackups!.CanSaveBackupSchedule);
 
         model.CloseCompanyBackups();
         Assert.False(model.IsCompanyBackupsScreen); Assert.True(model.IsDashboard); // ADR-056: powrót na pulpit.
@@ -131,9 +131,9 @@ public sealed partial class DesktopTests
         await model.OpenCompany();
         Assert.False(model.IsBackupReminderVisible);
         await model.OpenCompanyBackups();
-        Assert.False(model.CanRequestBackup); Assert.False(model.CanEditBackupSchedule);
-        model.BackupFrequencyIndex = 0;
-        await model.SaveBackupSchedule(); await model.RequestCompanyBackup();
+        Assert.False(model.CompanyBackups!.CanRequestBackup); Assert.False(model.CompanyBackups!.CanEditBackupSchedule);
+        model.CompanyBackups!.BackupFrequencyIndex = 0;
+        await model.CompanyBackups!.SaveBackupSchedule(); await model.CompanyBackups!.RequestCompanyBackup();
         Assert.Empty(api.ScheduleWrites); Assert.Empty(api.BackupRequests);
     }
 
