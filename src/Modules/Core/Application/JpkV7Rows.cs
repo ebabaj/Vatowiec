@@ -15,9 +15,6 @@ public sealed record JpkV7RowsResult(IReadOnlyList<JpkV7Row> Rows, IReadOnlyList
 
 public static class JpkV7Rows
 {
-    private static readonly HashSet<string> EuPrefixes =
-        new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
-
     // Oznaczenie KSeF wiersza (ADR-069 §7.10 pkt 1–2): utrwalone (DI zmienia się na numer KSeF, gdy dokument go dostał);
     // inaczej ręczne BFK (faktura wystawiona poza KSeF i później przesłana); numer KSeF dokumentu; ręczne OFF / DI;
     // domyślne oznaczenie rodzaju dokumentu. Null — brak oznaczenia (plik nie powstaje).
@@ -36,7 +33,7 @@ public static class JpkV7Rows
     {
         var country = (countryCode ?? "PL").Trim().ToUpperInvariant();
         var vat = Clean(vatEuId);
-        if (vat.Length > 2 && char.IsAsciiLetter(vat[0]) && char.IsAsciiLetter(vat[1]) && EuPrefixes.Contains(vat[..2]) && vat[..2] != "PL")
+        if (vat.Length > 2 && char.IsAsciiLetter(vat[0]) && char.IsAsciiLetter(vat[1]) && TaxSchemeSeed.VatEuPrefixes.Contains(vat[..2]) && vat[..2] != "PL")
             return (vat[..2], vat[2..]);
         var tax = Clean(taxId);
         if (country == "PL" && tax.StartsWith("PL", StringComparison.Ordinal)) tax = tax[2..];

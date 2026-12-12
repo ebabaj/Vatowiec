@@ -444,7 +444,7 @@ public static class DocumentDictionaries
         else if (name == "VatFaMappings")
             foreach (var column in new[] { "NetSubsetField", "BuyerNetField", "BuyerVatField" })
                 if (V(column) is not null && !errors.ContainsKey(column)) errors[column] = [$"Pole dotyczy tylko mapy wzoru {JpkV7Fields.SchemaVersion}."];
-        if (name == "VatRegisters" && V("Kind") == "Sale")
+        if (name == "VatRegisters" && V("Kind") == VatRegisterSides.Sale)
             // §4: procent, środki trwałe, proporcja i zakupy do marży dotyczą tylko rejestru zakupu.
             foreach (var column in new[] { "DeductionPercent", "FixedAssets", "ApplyProportion", "MarginPurchases" })
                 if (V(column) is { } value && value != "false" && !errors.ContainsKey(column)) errors[column] = ["Dotyczy tylko rejestru zakupu."];

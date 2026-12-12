@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using static Vatowiec.Core.Application.MfXml;
 
 namespace Vatowiec.Core.Application;
 
@@ -45,14 +46,9 @@ public static class JpkDeclarationReader
         var taxId = Child(root, "Podmiot1")?.Descendants().FirstOrDefault(x => x.Name.LocalName == "NIP")?.Value.Trim();
         var declaration = Child(root, "Deklaracja");
         var positions = declaration?.Descendants().FirstOrDefault(x => x.Name.LocalName == "PozycjeSzczegolowe");
-        decimal? Amount(string name) => positions is null ? null : Dec(Text(positions, name));
+        decimal? Amount(string name) => positions is null ? null : Number(Text(positions, name));
         return new(new JpkDeclarationInfo(code, Text(header!, "WariantFormularza"), purpose, period, string.IsNullOrEmpty(taxId) ? null : taxId,
             Text(header!, "KodUrzedu"), Text(header!, "NazwaSystemu"), created, declaration is not null,
             Amount("P_39"), Amount("P_51"), Amount("P_53"), Amount("P_62")), []);
     }
-
-    private static XElement? Child(XElement parent, string name) => parent.Elements().FirstOrDefault(x => x.Name.LocalName == name);
-    private static string? Text(XElement parent, string name) => Child(parent, name)?.Value.Trim() is { Length: > 0 } text ? text : null;
-    private static int? Int(string? text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
-    private static decimal? Dec(string? text) => decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : null;
 }

@@ -74,8 +74,7 @@ public static class VerificationEndpoints
         if (value.Operation == "Vies")
         {
             vat = vatEuId;
-            var prefixes = Vatowiec.Core.Application.TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!);
-            if (vat is null || !Regex.IsMatch(vat, "^[A-Z]{2}[A-Z0-9+*.]{2,12}$") || !prefixes.Contains(vat[..2]))
+            if (vat is null || !Regex.IsMatch(vat, "^[A-Z]{2}[A-Z0-9+*.]{2,12}$") || !Vatowiec.Core.Application.TaxSchemeSeed.VatEuPrefixes.Contains(vat[..2]))
                 return Error(400, "verification_unsupported", "Nie wykonano zapytania: VAT UE nie spełnia wejścia VIES (w tym EL/XI).");
         }
         else if (value.Operation == "DataPort")

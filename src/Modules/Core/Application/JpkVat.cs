@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using static Vatowiec.Core.Application.MfXml;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
@@ -85,7 +86,7 @@ public static class JpkVatParser
         var control = Child(ewidencja, name);
         if (control is null) { errors.Add($"Brak sumy kontrolnej ewidencji {label}."); return; }
         if (Int(Text(control, countName)) != rows) errors.Add($"Liczba wierszy ewidencji {label} ({rows}) nie zgadza się z sumą kontrolną ({Text(control, countName)}).");
-        if (Dec(Text(control, taxName)) is not { } expected || expected != tax)
+        if (Number(Text(control, taxName)) is not { } expected || expected != tax)
             errors.Add($"Podatek z wierszy ewidencji {label} ({tax.ToString("0.00", CultureInfo.InvariantCulture)}) nie zgadza się z sumą kontrolną ({Text(control, taxName)}).");
     }
 
@@ -100,7 +101,7 @@ public static class JpkVatParser
             var name = element.Name.LocalName; var value = element.Value.Trim();
             if (name.StartsWith("K_", StringComparison.Ordinal) || name.EndsWith("VAT_Marza", StringComparison.Ordinal))
             {
-                if (Dec(value) is not { } amount) { errors.Add($"Wiersz {line}: nieprawidłowa kwota w polu {name}."); continue; }
+                if (Number(value) is not { } amount) { errors.Add($"Wiersz {line}: nieprawidłowa kwota w polu {name}."); continue; }
                 if (amount != 0) amounts[name] = amount;
             }
             else if (known.Contains(name)) continue;
@@ -115,12 +116,6 @@ public static class JpkVatParser
             sale ? null : Date(Text(row, "DataWplywu")), Text(row, "NrKSeF"), type, markers, amounts,
             Date(Text(row, "TerminPlatnosci")), Date(Text(row, "DataZaplaty")));
     }
-
-    private static XElement? Child(XElement parent, string name) => parent.Elements().FirstOrDefault(x => x.Name.LocalName == name);
-    private static string? Text(XElement parent, string name) => Child(parent, name)?.Value.Trim() is { Length: > 0 } text ? text : null;
-    private static int? Int(string? text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
-    private static decimal? Dec(string? text) => decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : null;
-    private static DateOnly? Date(string? text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) ? value : null;
 }
 
 public sealed record JpkVatSummaryLine(string CategoryCode, string? RateCode, decimal Net, decimal? Vat);
@@ -132,8 +127,6 @@ public static class JpkVatMapping
     private static readonly string[] Acquisition = [.. JpkV7Fields.BuyerNet, .. JpkV7Fields.BuyerVat];
     // Pola strony sprzedawcy: K_10–K_22 i marża.
     private static readonly string[] SaleProper = [.. JpkV7Fields.SellerNet, .. JpkV7Fields.SellerVat, .. JpkV7Fields.NetSubset];
-
-    private static readonly HashSet<string> EuPrefixes = new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
 
     // Wiersz sprzedaży z samym VAT należnym od nabycia opisuje dokument zakupu.
     public static bool IsPurchaseDocument(JpkVatRow row) => row.Register == VatRegisterKind.Purchase ||
@@ -162,7 +155,7 @@ public static class JpkVatMapping
         if (country == "PL")
             return ("PL", raw.StartsWith("PL", StringComparison.Ordinal) ? raw[2..] : raw, null);
         var prefix = country == "GR" ? "EL" : country;
-        if (EuPrefixes.Contains(prefix) && prefix != "PL")
+        if (TaxSchemeSeed.VatEuPrefixes.Contains(prefix) && prefix != "PL")
             return (country, null, raw.StartsWith(prefix, StringComparison.Ordinal) ? raw : prefix + raw);
         return (country, raw, null);
     }

@@ -104,7 +104,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public const string PendingTableId = "VatPendingDocuments";
     public const string BadDebtTableId = "VatBadDebtCandidates";
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
-    private static readonly TextChoice WholeSale = new("Sale", "Cała sprzedaż"), WholePurchase = new("Purchase", "Cały zakup");
+    private static readonly TextChoice WholeSale = new(VatRegisterSides.Sale, "Cała sprzedaż"), WholePurchase = new(VatRegisterSides.Purchase, "Cały zakup");
     private TextChoice[] registers = [WholeSale, WholePurchase];
     private Dictionary<string, string> codes = [];
     private TextChoice register = WholeSale;
@@ -132,7 +132,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             _ = sideChanged ? Reload() : Show();
         }
     }
-    public bool IsSale => Side(register) == "Sale";
+    public bool IsSale => Side(register) == VatRegisterSides.Sale;
     public bool IsPurchase => !IsSale;
     public string TableId => VatEntryTable.TableId(Side(register));
     public TablePeriodState Period => period ??= new TablePeriodState([TablePeriods.VatPeriod], TablePeriods.VatPeriod, Reload, _ => { },
@@ -180,7 +180,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone."
         : $"Dokumenty do ujęcia ({(IsSale ? "sprzedaż" : "zakup")}): {pendingAll.Length}" + (pendingAll.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "");
 
-    private static string Side(TextChoice choice) => choice.Code!.StartsWith("Purchase", StringComparison.Ordinal) ? "Purchase" : "Sale";
+    private static string Side(TextChoice choice) => choice.Code!.StartsWith(VatRegisterSides.Purchase, StringComparison.Ordinal) ? VatRegisterSides.Purchase : VatRegisterSides.Sale;
     private static int? RegisterId(TextChoice choice) => choice.Code!.Split(':') is [_, var id] && int.TryParse(id, CultureInfo.InvariantCulture, out var value) ? value : null;
 
     public Task Load() => run(async () =>
@@ -190,13 +190,13 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             var rows = await api.DocumentDictionaryRows(companyId, "VatRegisters");
             var list = new List<TextChoice> { WholeSale, WholePurchase };
             codes = new() { [WholeSale.Code!] = WholeSale.Code!, [WholePurchase.Code!] = WholePurchase.Code! };
-            foreach (var row in rows.Where(x => x.Values.GetValueOrDefault("Kind") is "Sale" or "Purchase")
-                         .OrderBy(x => x.Values.GetValueOrDefault("Kind") == "Purchase").ThenBy(x => x.Id))
+            foreach (var row in rows.Where(x => x.Values.GetValueOrDefault("Kind") is VatRegisterSides.Sale or VatRegisterSides.Purchase)
+                         .OrderBy(x => x.Values.GetValueOrDefault("Kind") == VatRegisterSides.Purchase).ThenBy(x => x.Id))
             {
                 var kind = row.Values["Kind"]!;
                 var code = $"{kind}:{row.Id}";
                 var name = row.Values.GetValueOrDefault("Name") ?? row.Values.GetValueOrDefault("Code") ?? $"#{row.Id}";
-                list.Add(new(code, (kind == "Sale" ? "Sprzedaż — " : "Zakup — ") + name + (row.Values.GetValueOrDefault("IsActive") == "false" ? " (nieaktywny)" : "")));
+                list.Add(new(code, (kind == VatRegisterSides.Sale ? "Sprzedaż — " : "Zakup — ") + name + (row.Values.GetValueOrDefault("IsActive") == "false" ? " (nieaktywny)" : "")));
                 if (row.Values.GetValueOrDefault("Code") is { } registerCode) codes[code] = "Code:" + registerCode;
             }
             registers = [.. list];

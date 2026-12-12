@@ -40,8 +40,7 @@ public static class DocumentText
     public static decimal? Decimal(string? value, string label)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        var normalized = value.Replace(" ", "").Replace(" ", "").Replace(",", ".");
-        if (decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var result)) return result;
+        if (UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(value), out var result)) return result;
         throw new ArgumentException($"{label}: wpisz liczbę, np. 1234,56.");
     }
     public static int? Int(string? value, string label)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using static Vatowiec.Core.Application.MfXml;
 using Vatowiec.Core.Domain;
 
 namespace Vatowiec.Core.Application;
@@ -45,9 +46,6 @@ public static class JpkUpoReader
         try { return Convert.FromBase64String(upo.DocumentHash).AsSpan().SequenceEqual(fileSha256); }
         catch (FormatException) { return false; }
     }
-
-    private static string? Text(XElement parent, string name) =>
-        parent.Elements().FirstOrDefault(x => x.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } text ? text : null;
 }
 
 // Reguły odpytywania i statusu deklaracji według kodów z listy statusów metody Status (spec. 5.8.0, rozdz. 2.2.4):

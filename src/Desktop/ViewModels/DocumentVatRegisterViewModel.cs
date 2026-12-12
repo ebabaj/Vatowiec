@@ -82,7 +82,7 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
             registerNames = rows.ToDictionary(x => x.Id, x => x.Values.GetValueOrDefault("Name") ?? x.Values.GetValueOrDefault("Code") ?? $"#{x.Id}");
             Choice[] Of(string kind) => [DefaultRegister, .. rows.Where(x => x.Values.GetValueOrDefault("Kind") == kind && x.Values.GetValueOrDefault("IsActive") != "false")
                 .Select(x => new Choice(x.Id, registerNames[x.Id]))];
-            SaleRegisters = Of("Sale"); PurchaseRegisters = Of("Purchase");
+            SaleRegisters = Of(VatRegisterSides.Sale); PurchaseRegisters = Of(VatRegisterSides.Purchase);
             Changed(nameof(SaleRegisters)); Changed(nameof(PurchaseRegisters));
             var rates = await api.DocumentDictionaryRows(companyId, "VatRates");
             MarginRates = [DefaultMarginRate, .. rates.Where(x => x.Values.GetValueOrDefault("IsActive") != "false" &&
@@ -112,12 +112,12 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
     {
         bool Has(string register) => entries.Any(x => x.Register == register && BasisKinds.Contains(x.EventKind));
         var kinds = new List<TextChoice>();
-        if (Has("Sale"))
+        if (Has(VatRegisterSides.Sale))
         {
             kinds.Add(new(VatEntryEventKinds.BadDebt, "Ulga na złe długi (niezapłacona sprzedaż)"));
             if (entries.Any(x => x.EventKind == VatEntryEventKinds.BadDebt)) kinds.Add(new(VatEntryEventKinds.BadDebtPaid, "Zapłata po uldze na złe długi"));
         }
-        if (Has("Purchase"))
+        if (Has(VatRegisterSides.Purchase))
         {
             kinds.Add(new(VatEntryEventKinds.DebtorCorr, "Korekta niezapłaconego zakupu"));
             if (entries.Any(x => x.EventKind == VatEntryEventKinds.DebtorCorr)) kinds.Add(new(VatEntryEventKinds.DebtorPaid, "Zapłata po korekcie zakupu"));

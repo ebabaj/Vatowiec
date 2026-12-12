@@ -113,6 +113,39 @@ public sealed class Stabilization3Tests
         Assert.Same(PolishTime.Zone, ExchangeRateSchedule.Warsaw);
     }
 
+    // Wspólny rdzeń liczb użytkownika; reguły pól (pełne złote, kropki tysięcy kwoty przychodu) bez zmian.
+    [Theory]
+    [InlineData("1234,56", "1234.56")]
+    [InlineData("1234.56", "1234.56")]
+    [InlineData("1 234,56", "1234.56")]
+    [InlineData("1 234,56", "1234.56")]
+    [InlineData("-0,5", "-0.5")]
+    [InlineData("1,234", "1.234")]
+    public void UserNumbers_ParseDocumentAmounts(string text, string expected)
+    {
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), Vatowiec.Desktop.ViewModels.DocumentText.Decimal(text, "Kwota"));
+    }
+
+    [Theory]
+    [InlineData("1.234,56")]
+    [InlineData("1,234.56")]
+    [InlineData("12a")]
+    public void UserNumbers_RejectAmbiguousSeparators(string text)
+    {
+        Assert.Throws<ArgumentException>(() => Vatowiec.Desktop.ViewModels.DocumentText.Decimal(text, "Kwota"));
+        Assert.False(Vatowiec.Desktop.ViewModels.UserNumbers.TryDecimal(text, out _));
+    }
+
+    [Fact]
+    public void DeclarationAmount_KeepsItsOwnThousandsRule()
+    {
+        Assert.Equal(1234.56m, Vatowiec.Desktop.ViewModels.DeclarationSubmissionViewModel.ParseAmount("1.234,56"));
+        Assert.Equal(1234.56m, Vatowiec.Desktop.ViewModels.DeclarationSubmissionViewModel.ParseAmount("1 234,56"));
+        Assert.Equal(1234.56m, Vatowiec.Desktop.ViewModels.DeclarationSubmissionViewModel.ParseAmount("1234.56"));
+        Assert.Null(Vatowiec.Desktop.ViewModels.DeclarationSubmissionViewModel.ParseAmount("-5"));
+        Assert.Null(Vatowiec.Desktop.ViewModels.DeclarationSubmissionViewModel.ParseAmount(" "));
+    }
+
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
@@ -129,5 +162,7 @@ public sealed class Stabilization3Tests
             [VatEntryEventKinds.Regular, VatEntryEventKinds.Correction, VatEntryEventKinds.BadDebt, VatEntryEventKinds.BadDebtPaid,
              VatEntryEventKinds.DebtorCorr, VatEntryEventKinds.DebtorPaid, VatEntryEventKinds.Imported]);
         Assert.Equal(7, VatEntryEventKind.All.Length);
+        Assert.Equal((VatRegisterKind.Sale, VatRegisterKind.Purchase), (VatRegisterSides.Sale, VatRegisterSides.Purchase));
+        Assert.Equal((DocumentDirection.Sale, DocumentDirection.Purchase), (VatRegisterSides.Sale, VatRegisterSides.Purchase));
     }
 }

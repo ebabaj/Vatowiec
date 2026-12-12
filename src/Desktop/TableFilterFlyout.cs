@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
@@ -194,7 +195,7 @@ public sealed class TableFilterFlyout
         if (column.DataType is "Date" or "DateTime")
             return DateOnly.TryParseExact(text, ["dd.MM.yyyy", "d.M.yyyy", "yyyy-MM-dd"], Polish, DateTimeStyles.None, out var date)
                 ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
-        return decimal.TryParse(text.Replace(" ", "", StringComparison.Ordinal).Replace('.', ','), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, Polish, out var number)
+        return UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(text), out var number)
             ? number.ToString(CultureInfo.InvariantCulture) : "";
     }
 

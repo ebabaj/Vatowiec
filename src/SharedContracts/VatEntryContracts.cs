@@ -121,7 +121,7 @@ public static class VatEntryTable
     public const string SaleTableId = "VatSaleEntries", PurchaseTableId = "VatPurchaseEntries";
     public const string JpkLp = "JpkLp", TaxTotal = "TaxTotal", Markers = "Markers";
 
-    public static string TableId(string register) => register == "Purchase" ? PurchaseTableId : SaleTableId;
+    public static string TableId(string register) => register == VatRegisterSides.Purchase ? PurchaseTableId : SaleTableId;
     public static IReadOnlyList<string> Fields(bool sale) => sale ? JpkV7Fields.SaleAmounts : JpkV7Fields.PurchaseAmounts;
 
     // Krótki opis pola przy kodzie; pozostałe pola — sam kod (pełne opisy w XSD JPK_V7(3)).

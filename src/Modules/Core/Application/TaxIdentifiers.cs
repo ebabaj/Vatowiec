@@ -91,6 +91,11 @@ public static class TaxSchemeSeed
     public const string FinnishChecksumSource = "https://www.vero.fi/globalassets/tietoa-verohallinnosta/ohjelmistokehittajille/finnish-tax-administration_the-control-character-for-verifying-the-authenticity-of-finnish-business-ids-and-personal-identity-codes.pdf";
     public const string CroatianChecksumSource = "https://regos.hr/app/uploads/2018/07/KONTROLA-OIB-a.pdf";
     public const string FormatSource = "https://www.vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/international-commerce/vat-number/vat-numbers-issued-by-different-eu-countries/";
+    // Prefiksy numerów VAT UE z reguł identyfikatorów (27 państw z EL dla Grecji oraz XI dla Irlandii Północnej) — jedyne
+    // źródło dla importów i weryfikacji. To nie jest lista państw członkowskich: kod kraju GR ma prefiks EL, GB tylko XI.
+    public static readonly IReadOnlySet<string> VatEuPrefixes =
+        Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!).ToHashSet(StringComparer.Ordinal);
+
     public static TaxIdentifierScheme[] Rules()
     {
         (string Country, string Prefix, string Pattern)[] formats = [

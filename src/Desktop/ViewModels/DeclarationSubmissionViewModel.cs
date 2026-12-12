@@ -168,7 +168,7 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
     // Kwota w złotych: spacje i kropki tysięcy, przecinek albo kropka dziesiętna; ujemna — nieprawidłowa.
     public static decimal? ParseAmount(string? text)
     {
-        var value = (text ?? "").Replace(" ", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Trim();
+        var value = UserNumbers.WithoutDigitSpaces(text ?? "").Trim();
         if (value.Length == 0) return null;
         if (value.Contains(',', StringComparison.Ordinal)) value = value.Replace(".", "", StringComparison.Ordinal).Replace(',', '.');
         return decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var result) && result >= 0 ? result : null;

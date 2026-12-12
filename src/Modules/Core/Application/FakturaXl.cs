@@ -95,7 +95,6 @@ public static class FakturaXlMapping
     public const int Receipt = 14, ReceiptCorrection = 36;
     // Decyzja 4: typy pobierane; paragony tylko na żądanie użytkownika.
     private static readonly HashSet<int> Accounting = [0, 2, 3, 4, 5, 6, 8, 11, 12, 15, 16, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29];
-    private static readonly HashSet<string> EuPrefixes = new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
 
     public static bool IsWanted(int type, bool includeReceipts) => Accounting.Contains(type) || includeReceipts && type is Receipt or ReceiptCorrection;
 
@@ -135,9 +134,9 @@ public static class FakturaXlMapping
         var raw = new string((party.TaxId ?? "").Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '.')).ToArray()).ToUpperInvariant();
         if (raw.Length == 0) return null;
         var country = party.Country is { Length: 2 } c ? c : "PL";
-        if (party.IdKind == 1 || (raw.Length > 2 && char.IsAsciiLetter(raw[0]) && char.IsAsciiLetter(raw[1]) && EuPrefixes.Contains(raw[..2]) && raw[..2] != "PL" && country != "PL"))
+        if (party.IdKind == 1 || (raw.Length > 2 && char.IsAsciiLetter(raw[0]) && char.IsAsciiLetter(raw[1]) && TaxSchemeSeed.VatEuPrefixes.Contains(raw[..2]) && raw[..2] != "PL" && country != "PL"))
         {
-            var prefix = raw.Length > 2 && EuPrefixes.Contains(raw[..2]) ? raw[..2] : country == "GR" ? "EL" : country;
+            var prefix = raw.Length > 2 && TaxSchemeSeed.VatEuPrefixes.Contains(raw[..2]) ? raw[..2] : country == "GR" ? "EL" : country;
             return (prefix == "EL" ? "GR" : prefix, null, raw.StartsWith(prefix, StringComparison.Ordinal) ? raw : prefix + raw);
         }
         if (party.IdKind == 2 || country != "PL") return (country, raw, null);

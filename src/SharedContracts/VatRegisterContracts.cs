@@ -81,6 +81,13 @@ public sealed record VatRegisterEntryItem(int Id, string Register, int Period, i
     public string? MarginNote { get; init; }
 }
 
+// Strona rejestru VAT w kontrakcie API (wiersz ewidencji, słownik rejestrów) — te same wartości co Domain.VatRegisterKind
+// (zgodność pilnuje test Stabilization3Tests; klient nie zależy od Domain).
+public static class VatRegisterSides
+{
+    public const string Sale = "Sale", Purchase = "Purchase";
+}
+
 // Rodzaje zdarzenia wiersza ewidencji (§9 pkt 13) — etykiety dla ekranów.
 public static class VatEntryEventKinds
 {
@@ -105,7 +112,7 @@ public static class VatRegisterText
 {
     public static string Period(int period) => $"{period / 100:0000}-{period % 100:00}";
 
-    public static string Register(string register) => register == "Purchase" ? "Zakup" : "Sprzedaż";
+    public static string Register(string register) => register == VatRegisterSides.Purchase ? "Zakup" : "Sprzedaż";
 
     public static string Purpose(byte? purpose) => purpose switch { 1 => "złożenie", 2 => "korekta", null => "", _ => $"cel {purpose}" };
 }

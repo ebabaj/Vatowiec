@@ -17,7 +17,7 @@ public abstract class FinanceEditorBase : INotifyPropertyChanged
     public Guid OperationId { get; } = Guid.NewGuid();
     protected static decimal Decimal(string text, string field)
     {
-        if (!decimal.TryParse(text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
+        if (!UserNumbers.TryDecimal(text, out var value))
             throw new ArgumentException(field + ": wpisz liczbę dziesiętną bez separatorów tysięcy.");
         return value;
     }

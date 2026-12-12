@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using static Vatowiec.Core.Application.MfXml;
 
 namespace Vatowiec.Core.Application;
 
@@ -134,9 +135,6 @@ public static class JpkFaParser
             errors.Add($"Suma {label} ({sum.ToString("0.00", CultureInfo.InvariantCulture)}) nie zgadza się z sumą kontrolną ({Text(control, sumName)}).");
     }
 
-    private static XElement? Child(XElement parent, string name) => parent.Elements().FirstOrDefault(x => x.Name.LocalName == name);
-    private static string? Text(XElement parent, string name) => Child(parent, name)?.Value.Trim() is { Length: > 0 } text ? text : null;
-    private static decimal? Number(string? text) => decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) ? v : null;
     private static decimal? Dec(XElement row, string name, List<string> errors, string number)
     {
         var text = Text(row, name);
@@ -145,7 +143,6 @@ public static class JpkFaParser
         errors.Add($"Faktura {number}: nieprawidłowa liczba w polu {name}.");
         return null;
     }
-    private static DateOnly? Date(string? text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) ? value : null;
     internal static string? Digits(string? text) => text is null ? null : new string(text.Where(char.IsAsciiDigit).ToArray());
 }
 
@@ -154,7 +151,6 @@ public sealed record JpkFaAddress(string? Street, string? PostalCode, string? Ci
 // Reguły zamiany faktury JPK_FA na dokument (ADR-052 pkt 3).
 public static class JpkFaMapping
 {
-    private static readonly HashSet<string> EuPrefixes = new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
 
     // VAT → FS; z numerami zaliczek (art. 106f ust. 3) → FRS; ZAL → FZS; KOREKTA → FKS.
     public static string KindSymbol(JpkFaInvoice invoice) => invoice.Kind switch
@@ -173,7 +169,7 @@ public static class JpkFaMapping
         if (prefix is null or "PL")
             return ("PL", raw.StartsWith("PL", StringComparison.Ordinal) ? raw[2..] : raw, null);
         var country = prefix == "EL" ? "GR" : prefix;
-        if (EuPrefixes.Contains(prefix)) return (country, null, raw.StartsWith(prefix, StringComparison.Ordinal) ? raw : prefix + raw);
+        if (TaxSchemeSeed.VatEuPrefixes.Contains(prefix)) return (country, null, raw.StartsWith(prefix, StringComparison.Ordinal) ? raw : prefix + raw);
         return (country, raw, null);
     }
 
