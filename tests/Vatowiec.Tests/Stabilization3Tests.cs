@@ -165,4 +165,35 @@ public sealed class Stabilization3Tests
         Assert.Equal((VatRegisterKind.Sale, VatRegisterKind.Purchase), (VatRegisterSides.Sale, VatRegisterSides.Purchase));
         Assert.Equal((DocumentDirection.Sale, DocumentDirection.Purchase), (VatRegisterSides.Sale, VatRegisterSides.Purchase));
     }
+
+    // §7.1: ustawienia instalacji (np. AllowedHosts z nazwą serwera firmy) z nieśledzonego appsettings.Local.json —
+    // nadpisują appsettings*.json, ale nie zmienne środowiska; brak pliku niczego nie zmienia.
+    [Fact]
+    public void LocalSettingsOverrideJsonButNotEnvironment()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "VatowiecLocalSettings", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "appsettings.json"), """{ "AllowedHosts": "localhost", "A": "json", "B": "json" }""");
+            using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(root);
+            Microsoft.Extensions.Configuration.IConfigurationRoot Build(bool withLocal)
+            {
+                var builder = new Microsoft.Extensions.Configuration.ConfigurationBuilder();
+                Microsoft.Extensions.Configuration.JsonConfigurationExtensions.AddJsonFile(builder, files, "appsettings.json", false, false);
+                Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder,
+                    new Dictionary<string, string?> { ["B"] = "environment" });
+                if (withLocal) Vatowiec.Api.Hosting.LocalSettings.Add(builder, files);
+                return builder.Build();
+            }
+            Assert.Equal("localhost", Build(true)["AllowedHosts"]); // bez pliku lokalnego
+            File.WriteAllText(Path.Combine(root, "appsettings.Local.json"), """{ "AllowedHosts": "localhost;serwer.przyklad.local", "B": "local" }""");
+            var config = Build(true);
+            Assert.Equal("localhost;serwer.przyklad.local", config["AllowedHosts"]);
+            Assert.Equal("json", config["A"]);
+            Assert.Equal("environment", config["B"]);
+            Assert.Equal("localhost", Build(false)["AllowedHosts"]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

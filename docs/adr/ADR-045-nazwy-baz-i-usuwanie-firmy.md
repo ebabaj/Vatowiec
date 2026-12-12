@@ -9,7 +9,7 @@ Wymagania: ORG-010, SPECYFIKACJA §3.4 i §11.3.
 ## Kontekst
 
 Krok 1 ADR-044 nadawał bazom nazwy `Vatowiec_Company_{CompanyId}`. Właściciel chce czytelnych
-nazw (np. `Vatowiec_Tenjin`) oraz możliwości usunięcia firmy z instalacji — scenariusz biura
+nazw (np. `Vatowiec_Przyklad`) oraz możliwości usunięcia firmy z instalacji — scenariusz biura
 rachunkowego, które po zakończeniu umowy i przekazaniu klientowi dokumentów i kopii usuwa
 wszystkie dane klienta. Nazwa firmy musi być wielokrotnie używalna (np. „DOMAGAŁA” mąż,
 potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
@@ -33,7 +33,7 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
 5. Nazwa bazy powstaje przy tworzeniu firmy i nie zmienia się przy późniejszej zmianie nazwy
    firmy. Bezpieczeństwo nadal zapewniają: ścisły wzorzec nazwy, wyznaczanie po stronie
    serwera i znaczniki własności bazy.
-6. Istniejąca baza firmy Tenjin otrzymuje jednorazowo nazwę `Vatowiec_Tenjin`
+6. Istniejąca baza firmy Przyklad otrzymuje jednorazowo nazwę `Vatowiec_Przyklad`
    (operacja na bazie developerskiej po sprawdzeniu znaczników).
 
 ### Usuwanie firmy (do wdrożenia po ADR-044 krok 2)
@@ -60,7 +60,7 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
 
 ## Kolejność wdrożenia
 
-1. Nazwy baz z nazwy firmy i zmiana nazwy bazy Tenjin — **wdrożone 2026-11-22**.
+1. Nazwy baz z nazwy firmy i zmiana nazwy bazy Przyklad — **wdrożone 2026-11-22**.
 2. ADR-044 krok 2: kopia z rotacją i harmonogramem — **wdrożone 2026-11-22**.
 3. Usuwanie firmy z kopią archiwalną i rejestrem usuniętych firm — **wdrożone 2026-11-22**
    ([instrukcja](../company-deletion.md)). Rozstrzygnięcia techniczne: firma jest

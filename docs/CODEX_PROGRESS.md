@@ -38,7 +38,7 @@ Zadanie 2026-11-22 (ADR-045 — nazwy baz z nazwy firmy, bez Commit i Push):
 `CompanyDatabaseNames` przeniesione do SharedContracts (podgląd w Avalonia, ta sama
 reguła na serwerze), kontrola „Nazwa zajęta…” (katalog, zlecenia, `sys.databases`,
 nazwy zastrzeżone), formularz pyta tylko o nazwę firmy. Jednorazowo zmieniono nazwę
-bazy Tenjin `Vatowiec_Company_0057827c8b3045d599b1230c1db2e92b` → `Vatowiec_Tenjin`
+bazy Przyklad `Vatowiec_Company_0057827c8b3045d599b1230c1db2e92b` → `Vatowiec_Przyklad`
 po sprawdzeniu znaczników, profilu i rejestracji; zaktualizowano `core.CompanyDatabases`
 i `ops.CompanyOperations` w jednej transakcji. Pliki .mdf/.ldf zachowały poprzednie
 nazwy fizyczne. Weryfikacja: build 0/0; 588 zaliczonych, 0 błędów, 109 pominiętych;
@@ -64,7 +64,7 @@ i anulowanie, `ops.DeletedCompanies`, triggery historii z kontrolowanym DELETE p
 `SESSION_CONTEXT`, migracja `CompanyDeletion` (wykonana `migrate-system`), endpointy
 usuwania/anulowania/katalogu firm/rejestru usuniętych, sekcja „Usuwanie firmy” w Avalonia.
 Weryfikacja: build 0/0; 610 zaliczonych, 0 błędów, 109 pominiętych; formatowanie bez uwag;
-po testach brak baz, plików i wierszy testowych. Kopia Tenjin zlecona przez właściciela
+po testach brak baz, plików i wierszy testowych. Kopia Przyklad zlecona przez właściciela
 z aplikacji zakończyła się poprawnie (plik i manifest w katalogu kopii).
 
 Zadanie 2026-11-22 (ADR-044 krok 3 — odtwarzanie; ADR-045 uzupełnienia, bez Commit i Push):
@@ -88,7 +88,7 @@ nieaktualne asercje: liczby migracji (porównanie z listą programu), `RowVersio
 bajtów (błędna zmiana na 9 w 3b52486), limit strony 201 (ADR-042), oczekiwanie na
 odświeżenie listy po zamknięciu edytora i jawny podgląd `ShowContractor` w firmie
 tylko do odczytu. Wynik: **141/141 testów SQL, 0 pominiętych**; bez SQL 578 zaliczonych,
-0 błędów; formatowanie bez uwag. Bazy developerskie nietknięte (konta, A/B, Tenjin, kopia).
+0 błędów; formatowanie bez uwag. Bazy developerskie nietknięte (konta, A/B, Przyklad, kopia).
 Logi: `TestResults/m0-sql/`.
 
 Zadanie 2026-11-22 (ADR-046 — spłata długu technicznego z analizy, bez Commit i Push):

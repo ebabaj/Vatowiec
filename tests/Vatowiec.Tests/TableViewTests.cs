@@ -471,8 +471,8 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         var role = KsefRole = value.Role;
         return Task.FromResult<KsefInvoiceItem[]>(
         [
-            new(11, "5555555555-20990105-0123456789AB-01", role, "FZ 8/2099", "Vat", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "5260001246", "Firma", 100m, 23m, 123m, "PLN", 7),
-            new(12, "5555555555-20990106-0123456789AB-02", role, "FZ 9/2099", "Vat", new(2099, 1, 6), new(2099, 1, 6, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "5260001246", "Firma", 200m, 46m, 246m, "PLN", null)
+            new(11, "5555555555-20990105-0123456789AB-01", role, "FZ 8/2099", "Vat", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "4444444444", "Firma", 100m, 23m, 123m, "PLN", 7),
+            new(12, "5555555555-20990106-0123456789AB-02", role, "FZ 9/2099", "Vat", new(2099, 1, 6), new(2099, 1, 6, 9, 0, 0, TimeSpan.Zero), "5555555555", "Dostawca fikcyjny", "4444444444", "Firma", 200m, 46m, 246m, "PLN", null)
         ]);
     }
     public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => Task.FromResult("<Faktura>fikcyjna</Faktura>"u8.ToArray());

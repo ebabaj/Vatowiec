@@ -123,7 +123,7 @@ znacznikiem własnej operacji (lub puste bazy utworzone przez ten sam test).
   bazę, katalog, `CompanyAccess`, historię operacji i audyt dotyczący firmy — świadomy,
   kontrolowany wyjątek od niezmienności historii. Zostaje rejestr usuniętych: CompanyId,
   nazwa, NIP/REGON, data, kto usunął. CompanyId zablokowany poza przywróceniem z archiwum.
-- Kolejność: nazwy baz (wdrożone, baza Tenjin → `Vatowiec_Tenjin`) → kopia z rotacją
+- Kolejność: nazwy baz (wdrożone, baza Przyklad → `Vatowiec_Przyklad`) → kopia z rotacją
   i harmonogramem (wdrożone 2026-11-22, [docs/company-backups.md](docs/company-backups.md))
   → usuwanie (wdrożone 2026-11-22, [docs/company-deletion.md](docs/company-deletion.md))
   → odtwarzanie (istniejącej i usuniętej firmy).
@@ -450,7 +450,7 @@ urodzenia z kontaktu „Właściciel”; inna forma → osoba niefizyczna (NIP i
 ścieżka zapisu dokumentu też musi go wywołać; administrator instalacji zmienia parametry tylko firmy, do której ma
 dostęp (jak harmonogram kopii); odczyty profilu w usłudze Operations (kopia, odtworzenie, usuwanie) wybierają tylko
 kolumny obecne w każdej wersji schematu — nie czytaj tam całej encji `CompanyProfile`. `Podmiot1` — razem z JPK_V7.
-Firma APO: właściciel omyłkowo zmienił NIP kontrahenta ORANGE; poprzednia wartość jest w historii zmian
+W jednej z developerskich baz firm właściciel omyłkowo zmienił NIP jednego kontrahenta; poprzednia wartość jest w historii zmian
 (audit.ContractorChanges) — przywrócić tylko na polecenie właściciela.
 **ADR-068 (przyjęty i wdrożony 2026-12-07, [Latarnia KSeF](docs/adr/ADR-068-latarnia-ksef.md)):** pływający napis
 na pasku stanu o przerwach i awariach KSeF z publicznej Latarni MF (`CIRFMF/ksef-latarnia`). Decyzje właściciela:

@@ -29,7 +29,7 @@ public sealed class KsefApiSqlTests
     private static readonly Guid A = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private const string SupplierNip = "1111111111", BuyerNip = "2222222222";
-    private const string K1 = "5260001246-20990105-0123456789AB-01", K2 = "1111111111-20990106-0123456789AB-02", K3 = "5260001246-20990107-0123456789AB-03";
+    private const string K1 = "4444444444-20990105-0123456789AB-01", K2 = "1111111111-20990106-0123456789AB-02", K3 = "4444444444-20990107-0123456789AB-03";
 
     private sealed class Contexts(PreservedSystemTransaction a) : ICompanyDatabaseContextFactory
     {

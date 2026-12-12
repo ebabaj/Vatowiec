@@ -88,7 +88,7 @@ public sealed class VatRegisterImportSqlTests
         // NIP firmy z profilu albo z kontrahenta 0; fikcyjna firma A go nie ma, więc wpisujemy go w transakcji testu.
         var own = await db.Contractors.SingleAsync(x => x.Id == Contractor.OwnCompanyId);
         var companyNip = await db.CompanyProfiles.Select(x => x.Nip).SingleOrDefaultAsync() ?? own.TaxId;
-        if (companyNip is null) { companyNip = "5260001246"; own.SetIdentifiers(companyNip, own.VatEuId, own.KsefIdWew); await db.SaveChangesAsync(); }
+        if (companyNip is null) { companyNip = "4444444444"; own.SetIdentifiers(companyNip, own.VatEuId, own.KsefIdWew); await db.SaveChangesAsync(); }
         companyNip = new string(companyNip.Where(char.IsAsciiDigit).ToArray());
         var xml = JpkVatTests.Sample(companyNip);
         var contractorsBefore = await db.Contractors.CountAsync();

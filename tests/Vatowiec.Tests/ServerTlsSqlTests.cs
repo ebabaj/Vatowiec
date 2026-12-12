@@ -113,12 +113,12 @@ public sealed class ServerTlsSqlTests
             Assert.Equal(ConnectionCode.Format(Convert.FromHexString(state.CaSpkiSha256!)), status.InstallationCa.ConnectionCode);
 
             // Zmiana nazw w trybie CA instalacji → nowy certyfikat z tym samym CA.
-            var named = await Read(adminClient.PutAsJsonAsync(Route, new ServerTlsRequest(ServerTlsModeNames.InstallationCa, ["Celina.tenjin.local"], ["10.0.0.147"], null, status.RowVersion)));
+            var named = await Read(adminClient.PutAsJsonAsync(Route, new ServerTlsRequest(ServerTlsModeNames.InstallationCa, ["Biuro.przyklad.local"], ["10.0.0.147"], null, status.RowVersion)));
             await Reconcile();
             var renamed = await State();
             Assert.Equal(state.CaSpkiSha256, renamed.CaSpkiSha256);
             Assert.NotEqual(state.ServerCertificateThumbprint, renamed.ServerCertificateThumbprint);
-            Assert.Contains("celina.tenjin.local", renamed.ServerCertificateNameList);
+            Assert.Contains("biuro.przyklad.local", renamed.ServerCertificateNameList);
             Assert.Contains("10.0.0.147", renamed.ServerCertificateNameList);
 
             // Odnowienie 30 dni przed końcem ważności, bez zmiany CA i kodu.

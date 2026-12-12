@@ -16,7 +16,7 @@ Decyzja: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md). Dotyczy VATowiec
    (lease 5 min, `RowVersion`) i wykonuje etapy:
    `Requested → DatabaseCreated → SchemaApplied → ProfileInitialized → Ready`.
    - `DatabaseCreated`: `CREATE DATABASE` o nazwie wyznaczonej z nazwy firmy
-     ([ADR-045](adr/ADR-045-nazwy-baz-i-usuwanie-firmy.md): „Tenjin” → `Vatowiec_Tenjin`,
+     ([ADR-045](adr/ADR-045-nazwy-baz-i-usuwanie-firmy.md): „Przyklad” → `Vatowiec_Przyklad`,
      „DOMAGAŁA sp. z o.o.” → `Vatowiec_DOMAGALA_sp_z_o_o`) i znaczniki
      (rozszerzone właściwości) `Vatowiec.CompanyId`, `Vatowiec.OperationId`,
      `Vatowiec.InstallationId`.

@@ -93,7 +93,7 @@ kontrahenta, zwarty podgląd), ADR-060 (zapis pozycji adresu z audytem).
   przewidziane.
 - Wyliczenie `HasDocuments` i ostrzeżeń dokłada do każdej porcji listy dwa zapytania po identyfikatorach
   porcji (≤ 101) i odczyt reguł `TaxIdentifierSchemes` — bez zapytań na wiersz.
-- Firma APO: poprzedni NIP kontrahenta ORANGE jest w `audit.ContractorChanges`; przywrócenie — wyłącznie na
+- W jednej z developerskich baz firm poprzedni NIP kontrahenta (zmieniony omyłkowo) jest w `audit.ContractorChanges`; przywrócenie — wyłącznie na
   polecenie właściciela.
 
 ## Testy

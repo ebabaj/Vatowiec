@@ -14,7 +14,7 @@ public sealed class JpkV7Tests
     private static readonly JpkV7Subject Company = new("1234563218", false, "Firma Testowa sp. z o.o.", null, null, null, "biuro@example.com", "+48601000000");
 
     private static JpkV7Row Row(string register, int lp, Dictionary<string, decimal> amounts, string[]? markers = null, string ksef = Ksef,
-        DateOnly? issued = null, DateOnly? second = null, DateOnly? due = null, DateOnly? paid = null, string? country = null, string number = "5260250995") =>
+        DateOnly? issued = null, DateOnly? second = null, DateOnly? due = null, DateOnly? paid = null, string? country = null, string number = "6666666666") =>
         new(register, lp, country, number, "Kontrahent", $"FV {lp}/03/2026", issued ?? new DateOnly(2026, 3, 10), second, ksef,
             new HashSet<string>(markers ?? [], StringComparer.Ordinal), amounts, due, paid, [lp]);
 
@@ -256,7 +256,7 @@ public sealed class JpkV7Tests
     [Fact]
     public void CounterpartyNumbersFollowBrochure()
     {
-        Assert.Equal((null, "5260250995"), JpkV7Rows.Counterparty("PL", "526-025-09-95", null));
+        Assert.Equal((null, "6666666666"), JpkV7Rows.Counterparty("PL", "666-666-66-66", null));
         Assert.Equal(("DE", "123456789"), JpkV7Rows.Counterparty("DE", null, "DE123456789"));
         Assert.Equal(("EL", "094014201"), JpkV7Rows.Counterparty("GR", null, "EL094014201"));
         Assert.Equal(("US", "123456"), JpkV7Rows.Counterparty("US", "12-3456", null));
@@ -280,7 +280,7 @@ public sealed class JpkV7Tests
     }
 
     private static JpkV7Entry Entry(int id, int document, int day, decimal net, string[]? markers = null, string kind = VatEntryEventKind.Regular) =>
-        new(id, document, VatRegisterKind.Sale, 202603, kind, new DateOnly(2026, 3, 31), new DateOnly(2026, 3, day), null, "PL", "5260250995", null,
+        new(id, document, VatRegisterKind.Sale, 202603, kind, new DateOnly(2026, 3, 31), new DateOnly(2026, 3, day), null, "PL", "6666666666", null,
             "Kontrahent", $"FV {document}", null, Ksef, null, markers ?? [], new Dictionary<string, decimal> { ["K_19"] = net, ["K_20"] = net * 0.23m }, null, null);
 
     [Fact]

@@ -19,7 +19,7 @@ Próba w sieci lokalnej (2026-11-22) pokazała, że uzyskanie certyfikatu, któr
 stacje ufają bez dodatkowych kroków, jest dla mikrofirmy praktycznie nieosiągalne:
 
 1. Publiczne urzędy certyfikacji nie wystawiają certyfikatów dla nazw wewnętrznych
-   (`celina.tenjin.local`, `*.internal`, `*.home.arpa`, nazwy bez domeny, prywatne IP).
+   (`biuro.przyklad.local`, `*.internal`, `*.home.arpa`, nazwy bez domeny, prywatne IP).
    Wynika to z wymagań CA/Browser Forum i nie da się tego obejść konfiguracją.
 2. Let's Encrypt jest możliwy tylko dla subdomeny własnej domeny publicznej z
    weryfikacją DNS-01. Wymaga to domeny, dostępu do DNS przez API i automatycznego

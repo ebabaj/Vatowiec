@@ -106,7 +106,7 @@ zapisujące do magazynu nie wymaga zmian. Źródło PFX (serwer Linux) nie jest 
 
 Ekran logowania → **Ustawienia połączenia**:
 
-1. Wpisz adres HTTPS serwera, np. `https://celina.tenjin.local:7443`.
+1. Wpisz adres HTTPS serwera, np. `https://biuro.przyklad.local:7443`.
 2. Wpisz kod połączenia i wybierz **Zapisz kod dla tego adresu** albo wybierz **Otwórz plik
    połączenia…** (ustawia też adres).
 3. Zaloguj się. Status nad polem kodu pokazuje, czy dla adresu obowiązuje CA instalacji czy

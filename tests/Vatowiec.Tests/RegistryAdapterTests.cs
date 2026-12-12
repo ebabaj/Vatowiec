@@ -125,9 +125,9 @@ public sealed class RegistryAdapterTests
             if (calls == 1) { Assert.Contains("abcde12345abcde12345", text); return Reply("<Envelope><ZalogujResult>test-sid</ZalogujResult></Envelope>"); }
             Assert.Equal("test-sid", request.Headers.GetValues("sid").Single());
             if (calls == 3) { Assert.Contains("Wyloguj", text); return Reply("<Envelope><WylogujResult>true</WylogujResult></Envelope>"); }
-            Assert.Contains("DaneSzukajPodmioty", text); Assert.Contains("5261040828", text);
-            return Reply("<Envelope><DaneSzukajPodmiotyResult>&lt;root&gt;&lt;dane&gt;&lt;Nip&gt;5261040828&lt;/Nip&gt;&lt;Nazwa&gt;Fikcyjny podmiot&lt;/Nazwa&gt;&lt;Miejscowosc&gt;Miasto testowe&lt;/Miejscowosc&gt;&lt;/dane&gt;&lt;/root&gt;</DaneSzukajPodmiotyResult></Envelope>");
-        })).Execute("Gus", "5261040828", null, null, Date, default);
+            Assert.Contains("DaneSzukajPodmioty", text); Assert.Contains("3333333333", text);
+            return Reply("<Envelope><DaneSzukajPodmiotyResult>&lt;root&gt;&lt;dane&gt;&lt;Nip&gt;3333333333&lt;/Nip&gt;&lt;Nazwa&gt;Fikcyjny podmiot&lt;/Nazwa&gt;&lt;Miejscowosc&gt;Miasto testowe&lt;/Miejscowosc&gt;&lt;/dane&gt;&lt;/root&gt;</DaneSzukajPodmiotyResult></Envelope>");
+        })).Execute("Gus", "3333333333", null, null, Date, default);
         Assert.Equal(3, calls); Assert.Equal("Information", result.Outcome); Assert.Equal("Miasto testowe", result.Data.City);
         Assert.DoesNotContain("test-sid", System.Text.Json.JsonSerializer.Serialize(result));
     }
@@ -135,7 +135,7 @@ public sealed class RegistryAdapterTests
     public async Task Mock_DoesNotMakeNetworkRequestOrClaimOfficialConfirmation()
     {
         var result = await Adapter(new(_ => throw new Exception("Nie wolno łączyć się w Mock")), new() { ["Registries:GUS:Environment"] = "Mock" })
-            .Execute("Gus", "5261040828", null, null, Date, default);
+            .Execute("Gus", "3333333333", null, null, Date, default);
         Assert.False(result.Executed); Assert.Equal("Mock", result.Environment); Assert.Equal("Unknown", result.Outcome);
         Assert.Throws<XmlException>(() => RegistryAdapters.ParseXml("<!DOCTYPE x [<!ENTITY a SYSTEM 'file:///secrets'>]><x>&a;</x>"));
     }

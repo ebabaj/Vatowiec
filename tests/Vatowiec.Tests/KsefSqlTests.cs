@@ -36,7 +36,7 @@ public sealed class KsefSqlTests
             await system.SaveChangesAsync();
             await using (var company = a.Company(id))
             {
-                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL5260001246"));
+                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL4444444444"));
                 company.KsefConfigurations.Add(new KsefConfiguration
                 {
                     Environment = KsefEnvironments.Test,
@@ -133,7 +133,7 @@ public sealed class KsefSqlTests
             await system.SaveChangesAsync();
             await using (var company = a.Company(id))
             {
-                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL5260001246"));
+                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL4444444444"));
                 company.KsefConfigurations.Add(new KsefConfiguration
                 {
                     Environment = KsefEnvironments.Test,

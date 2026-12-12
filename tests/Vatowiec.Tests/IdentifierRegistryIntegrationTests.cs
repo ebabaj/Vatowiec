@@ -140,7 +140,7 @@ public sealed partial class AuthenticationIntegrationTests
         var result = (await response.Content.ReadFromJsonAsync<VerificationResponse>())!;
         Assert.Equal("70506405335016096312945164", result.AccountNumber); Assert.Equal(request.StateDate, result.StateDate);
         Assert.Equal(result.Id, (await (await client.PostAsJsonAsync(VerificationsPath(), request)).Content.ReadFromJsonAsync<VerificationResponse>())!.Id);
-        await SetRegistryInput("5261040828");
+        await SetRegistryInput("3333333333");
         var history = (await client.GetFromJsonAsync<VerificationResponse[]>(VerificationsPath()))!;
         Assert.Equal("3245174504", Assert.Single(history).TaxId);
         Assert.Empty((await client.GetFromJsonAsync<VerificationResponse[]>(VerificationsPath(contractorIdB, companyB)))!);

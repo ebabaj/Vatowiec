@@ -67,8 +67,8 @@ Zakres: klient Avalonia (`src/Desktop`). Punkty idą od góry okna.
 - **Suwak powiększania/pomniejszania widoku tabeli** — ważny i potrzebny.
 - **Bez stron 25/50/100/200:** jedna tabela, kolejne wiersze doczytywane z serwera przy
   przewijaniu.
-- **Tabele dokumentów — podział na miesiące** (pożądany, wręcz konieczny): firmy takie jak
-  DSS Polska mają tysiące dokumentów w miesiącu (mała firma, np. APO — bez problemu).
+- **Tabele dokumentów — podział na miesiące** (pożądany, wręcz konieczny): duże firmy
+  mają tysiące dokumentów w miesiącu (mała firma — bez problemu).
   Tabela pokazuje jeden miesiąc według daty wystawienia albo daty operacji gospodarczej.
   Ustalenia:
   - nad tabelą wybór miesiąca „◀ grudzień 2026 ▶” i przełącznik daty: **wystawienia /

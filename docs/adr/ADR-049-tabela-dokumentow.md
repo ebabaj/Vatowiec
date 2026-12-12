@@ -1230,7 +1230,7 @@ uzupełnić w obecnej kartotece:
 - API nie pozwala wyłączyć kontrahenta 0.
 
 **Bazy developerskie:** migracja zastosowana w `Vatowiec_Company_A_Dev`,
-`Vatowiec_Company_B_Dev` i `Vatowiec_Tenjin`.
+`Vatowiec_Company_B_Dev` i `Vatowiec_Przyklad`.
 
 ### 7.1. API (2026-11-29)
 

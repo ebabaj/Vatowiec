@@ -74,11 +74,11 @@ public sealed class ServerTlsTests
     public void ConnectionFile_RoundTripsAndRejectsInconsistentContent()
     {
         using var ca = Ca();
-        var content = ConnectionFile.Create("SERWER", ["https://Celina.tenjin.local:7443", "https://10.0.0.5:7443/"], ca);
+        var content = ConnectionFile.Create("SERWER", ["https://Biuro.przyklad.local:7443", "https://10.0.0.5:7443/"], ca);
         var text = ConnectionFile.Serialize(content);
         Assert.DoesNotContain("PRIVATE", text);
         Assert.True(ConnectionFile.TryRead(text, out var read, out var anchor, out _));
-        Assert.Equal(["https://celina.tenjin.local:7443/", "https://10.0.0.5:7443/"], read!.ApiAddresses);
+        Assert.Equal(["https://biuro.przyklad.local:7443/", "https://10.0.0.5:7443/"], read!.ApiAddresses);
         Assert.Equal(InstallationCertificateValidation.SpkiSha256(ca), anchor!.CaSpkiSha256);
         Assert.Equal(ca.RawData, anchor.CaCertificate);
 
@@ -88,7 +88,7 @@ public sealed class ServerTlsTests
         using var server = Server(ca);
         Assert.False(ConnectionFile.TryRead(ConnectionFile.Serialize(content with
         { CaCertificate = server.ExportCertificatePem(), CaSpkiSha256 = Convert.ToHexString(InstallationCertificateValidation.SpkiSha256(server)) }), out _, out _, out _));
-        Assert.False(ConnectionFile.TryRead(ConnectionFile.Serialize(content with { ApiAddresses = ["http://celina:7443"] }), out _, out _, out _));
+        Assert.False(ConnectionFile.TryRead(ConnectionFile.Serialize(content with { ApiAddresses = ["http://biuro:7443"] }), out _, out _, out _));
         Assert.False(ConnectionFile.TryRead(text.Replace("\"version\": 1", "\"version\": 1, \"extra\": 1"), out _, out _, out _));
         Assert.False(ConnectionFile.TryRead(new string(' ', ConnectionFile.MaxBytes + 1), out _, out _, out _));
     }
@@ -101,11 +101,11 @@ public sealed class ServerTlsTests
         Assert.NotEqual(ca.SubjectName.Name, ca.IssuerName.Name); // nie samopodpisany: stos TLS wysyła go jako certyfikat pośredni
         Assert.InRange((ca.NotAfter.ToUniversalTime() - Now.UtcDateTime).TotalDays, 3640, 3660);
         Assert.NotNull(ca.GetECDsaPublicKey());
-        using var server = Server(ca, ["celina", "celina.tenjin.local", "localhost"], [IPAddress.Parse("10.0.0.5"), IPAddress.Loopback]);
+        using var server = Server(ca, ["biuro", "biuro.przyklad.local", "localhost"], [IPAddress.Parse("10.0.0.5"), IPAddress.Loopback]);
         Assert.InRange((server.NotAfter.ToUniversalTime() - Now.UtcDateTime).TotalDays, 364, 366);
         Assert.True(InstallationCertificateValidation.HasServerAuthentication(server));
         Assert.False(InstallationCertificateValidation.IsCertificateAuthority(server));
-        foreach (var host in new[] { "celina", "celina.tenjin.local", "localhost", "10.0.0.5", "127.0.0.1" })
+        foreach (var host in new[] { "biuro", "biuro.przyklad.local", "localhost", "10.0.0.5", "127.0.0.1" })
             Assert.True(server.MatchesHostname(host, allowWildcards: false, allowCommonName: false), host);
     }
 
@@ -131,7 +131,7 @@ public sealed class ServerTlsTests
         Assert.Equal(InstallationTrustResult.Rejected, Check(impostor, [ca], code));                       // podpis nie od przypiętego CA
         // Nazwa spoza SAN: zarówno zgłoszona przez stos TLS, jak i wykryta lokalnie.
         Assert.Equal(InstallationTrustResult.Rejected, Check(server, [ca], code, errors: SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
-        Assert.Equal(InstallationTrustResult.Rejected, Check(server, [ca], code, host: "celina"));
+        Assert.Equal(InstallationTrustResult.Rejected, Check(server, [ca], code, host: "biuro"));
         Assert.Equal(InstallationTrustResult.Rejected, Check(server, [ca], code, errors: SslPolicyErrors.RemoteCertificateNotAvailable));
         // Terminy ważności.
         Assert.Equal(InstallationTrustResult.Rejected, Check(server, [ca], code, at: server.NotAfter.ToUniversalTime().AddDays(1)));
@@ -177,10 +177,10 @@ public sealed class ServerTlsTests
     [Fact]
     public void Configuration_ValidatesNamesAddressesAndOwnModeRequirements()
     {
-        Assert.Equal(["celina.tenjin.local", "celina"], ServerTlsConfiguration.NormalizeDnsNames(["Celina.Tenjin.Local.", "celina", "CELINA"]));
+        Assert.Equal(["biuro.przyklad.local", "biuro"], ServerTlsConfiguration.NormalizeDnsNames(["Biuro.Przyklad.Local.", "biuro", "BIURO"]));
         Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeDnsNames(["*.firma.local"]));
         Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeDnsNames(["serwer_1"]));
-        Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeDnsNames(["https://celina"]));
+        Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeDnsNames(["https://biuro"]));
         Assert.Equal(["10.0.0.5", "fe80::1"], ServerTlsConfiguration.NormalizeIpAddresses(["10.0.0.5", " fe80::1 "]));
         Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeIpAddresses(["0.0.0.0"]));
         Assert.Throws<ArgumentException>(() => ServerTlsConfiguration.NormalizeIpAddresses(["10.0.0.300"]));
@@ -193,25 +193,25 @@ public sealed class ServerTlsTests
     {
         using var ca = Ca();
         var store = new MemoryServerTrustStore();
-        using var model = new MainViewModel(_ => throw new InvalidOperationException(), trustStore: store, apiAddressOverride: "https://celina.tenjin.local:7443");
+        using var model = new MainViewModel(_ => throw new InvalidOperationException(), trustStore: store, apiAddressOverride: "https://biuro.przyklad.local:7443");
         model.ConnectionCodeInput = "VTW1-XXXXX";
         model.ApplyConnectionCode();
-        Assert.Null(store.Find("https://celina.tenjin.local:7443"));
+        Assert.Null(store.Find("https://biuro.przyklad.local:7443"));
         Assert.Contains("długość", model.Message);
 
         model.ConnectionCodeInput = ConnectionCode.Format(InstallationCertificateValidation.SpkiSha256(ca));
         model.ApplyConnectionCode();
-        Assert.NotNull(store.Find("https://celina.tenjin.local:7443/"));
-        Assert.Null(store.Find("https://celina.tenjin.local:7444")); // inny port
-        Assert.Null(store.Find("https://celina:7443"));               // inna nazwa
+        Assert.NotNull(store.Find("https://biuro.przyklad.local:7443/"));
+        Assert.Null(store.Find("https://biuro.przyklad.local:7444")); // inny port
+        Assert.Null(store.Find("https://biuro:7443"));               // inna nazwa
         Assert.True(model.HasServerTrust);
         Assert.Contains("CA instalacji", model.ServerTrustStatus);
         model.ForgetServerTrust();
         Assert.False(model.HasServerTrust);
 
         using var fileModel = new MainViewModel(_ => throw new InvalidOperationException(), trustStore: store);
-        fileModel.ImportConnectionFile(ConnectionFile.Serialize(ConnectionFile.Create("SERWER", ["https://celina:7443", "https://10.0.0.5:7443"], ca)));
-        Assert.Equal("https://celina:7443/", fileModel.ApiAddress);
+        fileModel.ImportConnectionFile(ConnectionFile.Serialize(ConnectionFile.Create("SERWER", ["https://biuro:7443", "https://10.0.0.5:7443"], ca)));
+        Assert.Equal("https://biuro:7443/", fileModel.ApiAddress);
         Assert.Equal(ca.RawData, store.Find("https://10.0.0.5:7443")?.CaCertificate);
     }
 
@@ -223,14 +223,14 @@ public sealed class ServerTlsTests
         {
             using var ca = Ca();
             var path = Path.Combine(directory, "server-trust.json");
-            new FileServerTrustStore(path).Save("https://Celina:7443", new(InstallationCertificateValidation.SpkiSha256(ca), ca.RawData), "File");
+            new FileServerTrustStore(path).Save("https://Biuro:7443", new(InstallationCertificateValidation.SpkiSha256(ca), ca.RawData), "File");
             var reloaded = new FileServerTrustStore(path);
-            Assert.Equal(ca.RawData, reloaded.Find("https://celina:7443/")?.CaCertificate);
+            Assert.Equal(ca.RawData, reloaded.Find("https://biuro:7443/")?.CaCertificate);
             Assert.DoesNotContain("PRIVATE", File.ReadAllText(path));
-            reloaded.Remove("https://celina:7443");
-            Assert.Null(new FileServerTrustStore(path).Find("https://celina:7443"));
+            reloaded.Remove("https://biuro:7443");
+            Assert.Null(new FileServerTrustStore(path).Find("https://biuro:7443"));
             File.WriteAllText(path, "{\"version\":2}");
-            Assert.Throws<LocalLoginStorageException>(() => new FileServerTrustStore(path).Find("https://celina:7443"));
+            Assert.Throws<LocalLoginStorageException>(() => new FileServerTrustStore(path).Find("https://biuro:7443"));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

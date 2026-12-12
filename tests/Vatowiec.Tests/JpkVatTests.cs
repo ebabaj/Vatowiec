@@ -49,30 +49,30 @@ public sealed class JpkVatTests
     [Fact]
     public void Parser_ReadsRowsMarkersAmountsAndChecksControlSums()
     {
-        var result = Parse(Sample("5260001246"));
+        var result = Parse(Sample("4444444444"));
         Assert.Empty(result.Errors);
         var file = result.File!;
         Assert.Equal(209910, file.Period); Assert.Equal("JPK_V7M (3)", file.FormCode); Assert.Equal((byte)1, file.Purpose);
-        Assert.Equal("5260001246", file.TaxId); Assert.Equal(4, file.Sales.Count); Assert.Equal(2, file.Purchases.Count);
+        Assert.Equal("4444444444", file.TaxId); Assert.Equal(4, file.Sales.Count); Assert.Equal(2, file.Purchases.Count);
         var first = file.Sales[0];
         Assert.Equal(new DateOnly(2099, 10, 4), first.SaleDate); Assert.Equal("1234563218-20991005-ABCDEF123456-01", first.KsefNumber);
         Assert.Equal(new[] { "GTU_13" }, first.Markers); Assert.Equal(1000m, first.Amounts["K_19"]); Assert.Equal(230m, first.Amounts["K_20"]);
         Assert.Equal(new DateOnly(2099, 10, 3), file.Purchases[1].ReceivedDate);
         Assert.Contains("BFK", file.Purchases[1].Markers);
 
-        Assert.Contains(Parse(Sample("5260001246", saleTax: "250.00")).Errors, x => x.Contains("sumą kontrolną", StringComparison.Ordinal));
-        Assert.Contains(Parse(Sample("5260001246", month: 13)).Errors, x => x.Contains("miesiąca", StringComparison.Ordinal));
+        Assert.Contains(Parse(Sample("4444444444", saleTax: "250.00")).Errors, x => x.Contains("sumą kontrolną", StringComparison.Ordinal));
+        Assert.Contains(Parse(Sample("4444444444", month: 13)).Errors, x => x.Contains("miesiąca", StringComparison.Ordinal));
         Assert.Contains(Parse("<JPK><Naglowek><KodFormularza kodSystemowy=\"JPK_FA (4)\">JPK_FA</KodFormularza></Naglowek></JPK>").Errors,
             x => x.Contains("JPK_V7M", StringComparison.Ordinal));
         Assert.NotEmpty(Parse("<JPK><nie-zamknięty").Errors);
         // Wariant 2 (JPK_V7K (2), okresy do stycznia 2026) — te same pola ewidencji; wariant 1 odrzucamy.
-        var v7k2 = Sample("5260001246").Replace("JPK_V7M (3)", "JPK_V7K (2)").Replace("<WariantFormularza>3<", "<WariantFormularza>2<");
+        var v7k2 = Sample("4444444444").Replace("JPK_V7M (3)", "JPK_V7K (2)").Replace("<WariantFormularza>3<", "<WariantFormularza>2<");
         Assert.Empty(Parse(v7k2).Errors); Assert.Equal("JPK_V7K (2)", Parse(v7k2).File!.FormCode);
         Assert.Contains(Parse(v7k2.Replace("<WariantFormularza>2<", "<WariantFormularza>1<")).Errors, x => x.Contains("wariant", StringComparison.Ordinal));
         // FP nie wchodzi do sumy podatku należnego (opis PodatekNalezny w XSD).
         var fp = "<SprzedazWiersz><LpSprzedazy>5</LpSprzedazy><NrKontrahenta>brak</NrKontrahenta><NazwaKontrahenta>Osoba</NazwaKontrahenta>" +
             "<DowodSprzedazy>P/1</DowodSprzedazy><DataWystawienia>2099-10-09</DataWystawienia><TypDokumentu>FP</TypDokumentu><K_19>10.00</K_19><K_20>2.30</K_20></SprzedazWiersz>";
-        var withFp = Parse(Sample("5260001246", extraSaleRow: fp));
+        var withFp = Parse(Sample("4444444444", extraSaleRow: fp));
         Assert.Empty(withFp.Errors);
         Assert.Contains("FP", withFp.File!.Sales[4].Markers);
     }
@@ -80,7 +80,7 @@ public sealed class JpkVatTests
     [Fact]
     public void Mapping_DirectionKindContractorAndSaleSummary()
     {
-        var file = Parse(Sample("5260001246")).File!;
+        var file = Parse(Sample("4444444444")).File!;
         var (sale, correction, service, import) = (file.Sales[0], file.Sales[1], file.Sales[2], file.Sales[3]);
         Assert.False(JpkVatMapping.IsPurchaseDocument(sale)); Assert.True(JpkVatMapping.IsPurchaseDocument(import));
         Assert.True(JpkVatMapping.IsPurchaseDocument(file.Purchases[0]));

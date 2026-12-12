@@ -604,16 +604,16 @@ wywoływany we wszystkich pięciu ścieżkach zapisu dokumentu (`DocumentEndpoin
   które bez `VATOWIEC_JPK_SAMPLE`/`VATOWIEC_JPK_FA_SAMPLES` kończą się `return` bez asercji — w CI zielone,
   nic nie sprawdzają. **[zweryfikowano]** Analogicznie `VatRegisterImportSqlTests.cs:285–289`,
   `JpkFaImportSqlTests.cs:147–151` (za bramką SQL). Poprawka: `Skip` z komunikatem albo osobny atrybut.
-- **Autentyczne dane podatników w testach:** NIP `5260250995` (Orange Polska S.A.) w `JpkV7Tests.cs:17, 259,
-  283` i `DeclarationsDesktopTests.cs:236` **[zweryfikowano]**; `5261040828` (Ministerstwo Finansów)
+- **Autentyczne dane podatników w testach:** NIP realnej spółki w `JpkV7Tests.cs:17, 259,
+  283` i `DeclarationsDesktopTests.cs:236` **[zweryfikowano]**; NIP urzędu
   w `DataPortTests.cs:72`, `RegistryAdapterTests.cs:128–129`, `IdentifierRegistryIntegrationTests.cs:143`;
-  `5260001246` (suma poprawna, przynależność niezweryfikowana **[H]**) w `FakturaXlTests.cs:12`,
+  NIP o poprawnej sumie (przynależność niezweryfikowana **[H]**) w `FakturaXlTests.cs:12`,
   `JpkFaTests.cs:63`, `JpkFaImportSqlTests.cs:69`. Zastąpić syntetycznymi z poprawną sumą.
-- Nazwy realnych podmiotów w śledzonych plikach: „Tenjin” jako przykład bazy w 5 plikach testów,
-  w `src/Server/Api/appsettings.json:18` (`AllowedHosts: …;vatowiec.tenjin.eu` — wartość środowiskowa
-  w pliku domyślnym) **[zweryfikowano]** i `docs/server-certificate.md:109`; „APO”, „ORANGE”, „DSS Polska”
+- Nazwy realnych podmiotów w śledzonych plikach: „Przyklad” jako przykład bazy w 5 plikach testów,
+  w `src/Server/Api/appsettings.json:18` (`AllowedHosts: …;<host serwera firmy>` — wartość środowiskowa
+  w pliku domyślnym) **[zweryfikowano]** i `docs/server-certificate.md:109`; nazwy firm klientów
   w `AGENTS.md` (ADR-067), `docs/adr/ADR-058…md:45`, `ADR-062…md:96`, `docs/ui-poprawki-2026-12.md:71`,
-  `ADR-050…md:156` (`Vatowiec_DSS_Serwis`) — nazwy klientów biura i wzmianka o pomyłkowej zmianie NIP
+  `ADR-050…md:156` (nazwa bazy klienta) — nazwy klientów biura i wzmianka o pomyłkowej zmianie NIP
   kontrahenta są w publicznej dokumentacji.
 - `MfSamples/JpkGateway/*.xml` — oficjalny przykład MF (NIP 1111111111); `materiały/` w `.gitignore:19`,
   bez śledzonych plików. `Thread.Sleep`: 0; `await Task.Delay(n)`: 109, wszystkie w testach natywnego UI

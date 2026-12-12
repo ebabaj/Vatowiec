@@ -9,7 +9,7 @@ namespace Vatowiec.Tests;
 // ADR-053: odczyt odpowiedzi API FakturaXL, reguły zamiany i klient HTTP (atrapa serwera, dane fikcyjne).
 public sealed class FakturaXlTests
 {
-    public const string CompanyNip = "5260001246", BuyerNip = "1234563218", SupplierNip = "9876543210";
+    public const string CompanyNip = "4444444444", BuyerNip = "1234563218", SupplierNip = "9876543210";
 
     // Dokument w kształcie odpowiedzi dokument_odczytaj.php z dokumentacji producenta. FakturaXL zapisuje
     // kontrahenta w <nabywca> także w kosztach, a firmę w <sprzedawca>.

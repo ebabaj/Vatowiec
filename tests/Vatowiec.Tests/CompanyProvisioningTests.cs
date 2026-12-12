@@ -71,7 +71,7 @@ public sealed class CompanyProvisioningTests
     }
 
     [Theory]
-    [InlineData("Tenjin", "Vatowiec_Tenjin")]
+    [InlineData("Przyklad", "Vatowiec_Przyklad")]
     [InlineData("  DOMAGAŁA sp. z o.o.  ", "Vatowiec_DOMAGALA_sp_z_o_o")]
     [InlineData("Zażółć gęślą jaźń", "Vatowiec_Zazolc_gesla_jazn")]
     [InlineData("ŁÓDŹ & Ś-ka \"Ćma\" (2026)", "Vatowiec_LODZ_S_ka_Cma_2026")]
@@ -87,7 +87,7 @@ public sealed class CompanyProvisioningTests
         var longName = CompanyDatabaseNames.FromCompanyName(new string('a', 99) + " b")!;
         Assert.Equal(CompanyDatabaseNames.Prefix.Length + CompanyDatabaseNames.MaxNameLength, longName.Length + 1); // Bez końcowego _.
         Assert.True(CompanyDatabaseNames.IsCompanyDatabase(longName));
-        Assert.True(CompanyDatabaseNames.IsCompanyDatabase("Vatowiec_Tenjin"));
+        Assert.True(CompanyDatabaseNames.IsCompanyDatabase("Vatowiec_Przyklad"));
         Assert.True(CompanyDatabaseNames.IsCompanyDatabase("Vatowiec_Company_0057827c8b3045d599b1230c1db2e92b")); // Nazwy z kroku 1.
         foreach (var reserved in new[] { "Vatowiec_System", "vatowiec_system", "Vatowiec_System_Test", "Vatowiec_Dev", "Vatowiec_Company_A_Dev",
                      "Vatowiec_Company_B_Test", "Vatowiec_Personal_Prototype_System", "Vatowiec_Personal_Anything" })
@@ -96,12 +96,12 @@ public sealed class CompanyProvisioningTests
             Assert.False(CompanyDatabaseNames.IsCompanyDatabase(reserved));
         }
         Assert.Equal("Vatowiec_System", CompanyDatabaseNames.FromCompanyName("System")); // Podgląd wskaże nazwę; serwer uzna ją za zajętą.
-        foreach (var invalid in new[] { "Vatowiec_Tenjin]; DROP DATABASE x;--", "Vatowiec_", "Vatowiec__x", "Vatowiec_x_", "Other_Tenjin", "Vatowiec_Ten jin", "Vatowiec_" + new string('a', 101) })
+        foreach (var invalid in new[] { "Vatowiec_Przyklad]; DROP DATABASE x;--", "Vatowiec_", "Vatowiec__x", "Vatowiec_x_", "Other_Przyklad", "Vatowiec_Ten jin", "Vatowiec_" + new string('a', 101) })
             Assert.False(CompanyDatabaseNames.IsCompanyDatabase(invalid));
         const string local = @"Server=localhost\SQLEXPRESS;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Database=";
-        DatabaseConnectionPolicy.ValidateCompany(local + "Vatowiec_Tenjin", isDevelopment: true);
-        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(local + "Vatowiec_Tenjin", isDevelopment: false));
-        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(local + "Other_Tenjin", isDevelopment: true));
+        DatabaseConnectionPolicy.ValidateCompany(local + "Vatowiec_Przyklad", isDevelopment: true);
+        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(local + "Vatowiec_Przyklad", isDevelopment: false));
+        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(local + "Other_Przyklad", isDevelopment: true));
         Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(local + "Vatowiec_System", isDevelopment: true));
     }
 

@@ -73,8 +73,8 @@ public sealed class KsefPdfTests
         var root = Path.Combine(Path.GetTempPath(), "VatowiecTempFilesTest", Guid.NewGuid().ToString("N"));
         try
         {
-            var path = await Vatowiec.Desktop.Services.DocumentTempFiles.Write("5260001246-20990105-0123456789AB-01", [1, 2], root);
-            Assert.Equal(Path.Combine(root, Environment.ProcessId.ToString(), "5260001246-20990105-0123456789AB-01.pdf"), path);
+            var path = await Vatowiec.Desktop.Services.DocumentTempFiles.Write("4444444444-20990105-0123456789AB-01", [1, 2], root);
+            Assert.Equal(Path.Combine(root, Environment.ProcessId.ToString(), "4444444444-20990105-0123456789AB-01.pdf"), path);
             Assert.True(File.Exists(path));
             Vatowiec.Desktop.Services.DocumentTempFiles.Clear(root);
             Assert.False(Directory.Exists(Path.GetDirectoryName(path)));

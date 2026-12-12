@@ -60,7 +60,7 @@ public sealed class JpkFaTests
     [Fact]
     public void Parser_ReadsInvoicesLinesAndChecksControlSums()
     {
-        var result = Parse(Sample("5260001246"));
+        var result = Parse(Sample("4444444444"));
         Assert.Empty(result.Errors);
         var file = result.File!;
         Assert.Equal(("JPK_FA (4)", 209904, new DateOnly(2099, 6, 30)), (file.FormCode, file.Period, file.DateTo));
@@ -74,19 +74,19 @@ public sealed class JpkFaTests
         Assert.Equal("FA", JpkFile.Kind(Encoding.UTF8.GetBytes(Sample("1"))));
         Assert.Equal("V7", JpkFile.Kind(Encoding.UTF8.GetBytes(JpkVatTests.Sample("1"))));
 
-        Assert.Contains(Parse(Sample("5260001246", invoiceTotal: "1.00")).Errors, x => x.Contains("sumą kontrolną", StringComparison.Ordinal));
+        Assert.Contains(Parse(Sample("4444444444", invoiceTotal: "1.00")).Errors, x => x.Contains("sumą kontrolną", StringComparison.Ordinal));
         // Wariant 3 (schemat z 2019) — te same pola; wariant 2 odrzucamy.
-        var v3 = Sample("5260001246").Replace("2022/02/17/02171", "2019/09/27/09271").Replace("JPK_FA (4)", "JPK_FA (3)").Replace("<tns:WariantFormularza>4<", "<tns:WariantFormularza>3<");
+        var v3 = Sample("4444444444").Replace("2022/02/17/02171", "2019/09/27/09271").Replace("JPK_FA (4)", "JPK_FA (3)").Replace("<tns:WariantFormularza>4<", "<tns:WariantFormularza>3<");
         Assert.Empty(Parse(v3).Errors); Assert.Equal(("JPK_FA (3)", 4), (Parse(v3).File!.FormCode, Parse(v3).File!.Invoices.Count));
         Assert.Contains(Parse(v3.Replace("<tns:WariantFormularza>3<", "<tns:WariantFormularza>2<")).Errors, x => x.Contains("wariantach 3 i 4", StringComparison.Ordinal));
-        Assert.Contains(Parse(Sample("5260001246").Replace("<tns:P_2B>FV/3/2099</tns:P_2B>", "<tns:P_2B>FV/9/2099</tns:P_2B>")).Errors,
+        Assert.Contains(Parse(Sample("4444444444").Replace("<tns:P_2B>FV/3/2099</tns:P_2B>", "<tns:P_2B>FV/9/2099</tns:P_2B>")).Errors,
             x => x.Contains("FV/9/2099", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Mapping_KindBuyerAddressSummaryAndDescriptions()
     {
-        var file = Parse(Sample("5260001246")).File!;
+        var file = Parse(Sample("4444444444")).File!;
         var (sale, split, correction, eu) = (file.Invoices[0], file.Invoices[1], file.Invoices[2], file.Invoices[3]);
         Assert.Equal(("FS", "FKS"), (JpkFaMapping.KindSymbol(sale), JpkFaMapping.KindSymbol(correction)));
         Assert.Equal("FZS", JpkFaMapping.KindSymbol(sale with { Kind = "ZAL" }));

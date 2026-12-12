@@ -41,8 +41,8 @@ ADR-057 (lista kartoteki). Nie zmienia ADR-050 (historia nazwy i adresów).
   - `Down` nadaje kontrahentom bez kodu kod `K<Id>` (kolumna znów NOT NULL); wyczyszczonych
     kodów nie odtwarza.
 - Wdrożenie developerskie 2026-12-05: migracja wykonana na wszystkich sześciu bazach firm
-  zarejestrowanych w `Vatowiec_System` (Company_A_Dev, Company_B_Dev, DSS_Polska, DSS_Serwis,
-  Tenjin, APO); w bazie APO wyczyszczono 76 kodów z importu (1 kod użytkownika pozostał).
+  zarejestrowanych w `Vatowiec_System` (Company_A_Dev, Company_B_Dev, Firma_C, Firma_D,
+  Przyklad, Firma_E); w bazie Firma_E wyczyszczono 76 kodów z importu (1 kod użytkownika pozostał).
 - `VatRegisterImporter` zakłada kontrahenta bez kodu. Numer wersji bazy (`VatowiecSchema`)
   bez zmian — nie było jeszcze wydania (ADR-056).
 

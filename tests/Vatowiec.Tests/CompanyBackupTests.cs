@@ -67,9 +67,9 @@ public sealed class CompanyBackupTests
     [Fact]
     public void BackupFiles_StayInsideTheConfiguredRoot()
     {
-        var name = CompanyBackupService.BackupFileName("Vatowiec_Tenjin", new DateTimeOffset(2026, 11, 22, 13, 5, 9, TimeSpan.Zero),
+        var name = CompanyBackupService.BackupFileName("Vatowiec_Przyklad", new DateTimeOffset(2026, 11, 22, 13, 5, 9, TimeSpan.Zero),
             Guid.Parse("0123abcd-0000-4000-8000-000000000001"));
-        Assert.Equal("Vatowiec_Tenjin/Vatowiec_Tenjin_20261122_130509_0123abcd.bak", name);
+        Assert.Equal("Vatowiec_Przyklad/Vatowiec_Przyklad_20261122_130509_0123abcd.bak", name);
         var root = Path.Combine(Path.GetTempPath(), "vatowiec-root-" + Guid.NewGuid().ToString("N"));
         var storage = new BackupStorage(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Operations:BackupRoot"] = root }).Build());
         Assert.StartsWith(root + Path.DirectorySeparatorChar, storage.FullPath(name));

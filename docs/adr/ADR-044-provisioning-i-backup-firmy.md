@@ -270,7 +270,7 @@ Rozstrzygnięcia techniczne: brak wiersza harmonogramu = ustawienia domyślne; p
 Krok 3 (odtworzenie) — decyzje właściciela 2026-11-22 (quiz):
 
 1. **Odtworzenie istniejącej firmy:** odtworzona baza dostaje właściwą nazwę (np.
-   `Vatowiec_Tenjin`), dotychczasowa zostaje obok pod nazwą `…_przed_{data}` (bez
+   `Vatowiec_Przyklad`), dotychczasowa zostaje obok pod nazwą `…_przed_{data}` (bez
    automatycznego usuwania) i dodatkowo powstaje kopia bezpieczeństwa `.bak`.
 2. **Starsza wersja schematu:** po odtworzeniu do bazy roboczej usługa wykonuje brakujące
    migracje i dopiero potem przełącza. Kopia nowsza niż program lub o nieznanej historii — odmowa.

@@ -233,7 +233,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public int PendingBeforeAdd;
         public int Downloads;
 
-        public static DeclarationResponse Item(int id, string? path) => new(id, "JPK_V7M", "3", 202611, 1, $"JPK_V7M/2026/11/{id}", "5260250995", "1471",
+        public static DeclarationResponse Item(int id, string? path) => new(id, "JPK_V7M", "3", 202611, 1, $"JPK_V7M/2026/11/{id}", "6666666666", "1471",
             "Test", true, path is null ? "JPK.xml" : Path.GetFileName(path), path, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow,
             DeclarationStatuses.Created, null, null, null, null, null, null, null, null, null, null, null, null, 100m, null, null, null, null, true, "AAAAAAAAAAE=");
 

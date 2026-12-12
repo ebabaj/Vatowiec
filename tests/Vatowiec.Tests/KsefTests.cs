@@ -18,7 +18,7 @@ namespace Vatowiec.Tests;
 // ADR-055: pobieranie z KSeF — logika okien, szyfrowanie tokenu, klient na atrapie serwera MF (dane fikcyjne).
 public sealed class KsefTests
 {
-    public const string CompanyNip = "5260001246";
+    public const string CompanyNip = "4444444444";
     private static readonly DateTimeOffset Now = new(2099, 5, 10, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed class KsefTests
     }
 
     [Theory]
-    [InlineData("PL 526-000-12-46", CompanyNip)]
-    [InlineData("526000124", null)]
+    [InlineData("PL 444-444-44-44", CompanyNip)]
+    [InlineData("444444444", null)]
     [InlineData(null, null)]
     public void Nip_KeepsOnlyTenDigits(string? value, string? expected) => Assert.Equal(expected, KsefSync.Nip(value));
 
@@ -148,7 +148,7 @@ public sealed class KsefTests
     [Fact]
     public void Fa3_ReadsPartiesLinesFooterPaymentAndCorrection()
     {
-        var fa = KsefFa.Parse(KsefApiSqlTests.Fa("1111111111", "Dostawca fikcyjny", CompanyNip, "Firma fikcyjna", "KOR 1/2099", "2099-01-06", "KOR", "5260001246-20990107-0123456789AB-03"));
+        var fa = KsefFa.Parse(KsefApiSqlTests.Fa("1111111111", "Dostawca fikcyjny", CompanyNip, "Firma fikcyjna", "KOR 1/2099", "2099-01-06", "KOR", "4444444444-20990107-0123456789AB-03"));
         Assert.Equal(("KOR", "KOR 1/2099", new DateOnly(2099, 1, 6), "Warszawa", "PLN", 123m), (fa.Kind, fa.Number, fa.IssueDate!.Value, fa.IssuePlace, fa.Currency, fa.Total!.Value));
         Assert.Equal(("Dostawca fikcyjny", "1111111111", 0, "ul. Testowa 1", "00-001", "Warszawa", "PL"),
             (fa.Seller.Name, fa.Seller.TaxId, fa.Seller.IdKind, fa.Seller.Street, fa.Seller.PostalCode, fa.Seller.City, fa.Seller.Country));
@@ -159,7 +159,7 @@ public sealed class KsefTests
         Assert.Contains("P_18A", fa.Annotations);
         Assert.DoesNotContain("P_16", fa.Annotations); // 2 = nie
         Assert.Equal((new DateOnly(2099, 1, 20), "6", false, "73111111111111111111111111"), (fa.DueDate!.Value, fa.PaymentForm, fa.Paid, fa.BankAccount));
-        Assert.Equal(("FV 0/2099", "5260001246-20990107-0123456789AB-03", "Rabat"), (fa.CorrectedNumber, fa.CorrectedKsefNumber, fa.CorrectionReason));
+        Assert.Equal(("FV 0/2099", "4444444444-20990107-0123456789AB-03", "Rabat"), (fa.CorrectedNumber, fa.CorrectedKsefNumber, fa.CorrectionReason));
         Assert.Equal(("Zamówienie", "ZAM/7"), Assert.Single(fa.Descriptions));
         Assert.Equal("Kapitał zakładowy fikcyjny", fa.Footer);
         Assert.Equal(("FKZ", "FS", "FUZ"), (KsefFa.KindSymbol("KOR", true), KsefFa.KindSymbol("VAT", false), KsefFa.KindSymbol("UPR", true)));

@@ -26,6 +26,9 @@ else if (builder.Environment.IsEnvironment(PersonalDatabaseTarget.Edition))
 if (builder.Environment.IsEnvironment(PersonalPrototypeDatabase.Edition))
     PersonalPrototypeConfiguration.Configure(builder);
 
+// Ustawienia tej instalacji poza repozytorium (np. AllowedHosts) — tylko Network; Personal ma własną konfigurację.
+if (personalWorker == null && !builder.Environment.IsEnvironment(PersonalPrototypeDatabase.Edition))
+    LocalSettings.Add(builder.Configuration, builder.Environment.ContentRootFileProvider);
 if (personalWorker == null) ServerTlsHosting.ConfigureManagedEndpoints(builder);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();

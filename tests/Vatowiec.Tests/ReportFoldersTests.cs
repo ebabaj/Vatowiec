@@ -17,10 +17,10 @@ public sealed class ReportFoldersTests
         var root = ReportFolders.DocumentsRootForTests.Value = Path.Combine(Path.GetTempPath(), "VatowiecReportFoldersTest", Guid.NewGuid().ToString("N"));
         try
         {
-            var path = ReportFolders.Jpk("Tenjin");
-            Assert.Equal(Path.Combine(root, "Tenjin", "Raporty", "JPK"), path);
+            var path = ReportFolders.Jpk("Przyklad");
+            Assert.Equal(Path.Combine(root, "Przyklad", "Raporty", "JPK"), path);
             Assert.False(Directory.Exists(path));
-            Assert.Equal(path, ReportFolders.EnsureJpk("Tenjin"));
+            Assert.Equal(path, ReportFolders.EnsureJpk("Przyklad"));
             Assert.True(Directory.Exists(path));
         }
         finally

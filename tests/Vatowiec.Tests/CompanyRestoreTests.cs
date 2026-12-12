@@ -31,8 +31,8 @@ public sealed class CompanyRestoreTests
     public void WorkingAndPreviousNames_AreSafeProjectNamesWithinSqlLimit()
     {
         var id = Guid.Parse("0123abcd-0000-4000-8000-000000000001");
-        Assert.Equal("Vatowiec_Tenjin_odtwarzanie_0123abcd", CompanyDatabaseNames.Working("Vatowiec_Tenjin", id));
-        Assert.Equal("Vatowiec_Tenjin_przed_20261122_1530", CompanyDatabaseNames.Previous("Vatowiec_Tenjin", new DateTime(2026, 11, 22, 15, 30, 0)));
+        Assert.Equal("Vatowiec_Przyklad_odtwarzanie_0123abcd", CompanyDatabaseNames.Working("Vatowiec_Przyklad", id));
+        Assert.Equal("Vatowiec_Przyklad_przed_20261122_1530", CompanyDatabaseNames.Previous("Vatowiec_Przyklad", new DateTime(2026, 11, 22, 15, 30, 0)));
         var longest = CompanyDatabaseNames.FromCompanyName(new string('a', 120))!;
         foreach (var name in new[] { CompanyDatabaseNames.Working(longest, id), CompanyDatabaseNames.Previous(longest, DateTime.Now) })
         {
@@ -52,7 +52,7 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         api.RestoreSourceData =
         [
-            new("Backup", 7, A, "Tenjin", null, DateTimeOffset.UtcNow, 6_000_000, "Regular", true),
+            new("Backup", 7, A, "Przyklad", null, DateTimeOffset.UtcNow, 6_000_000, "Regular", true),
             new("Deleted", null, B, "Usunięta", null, DateTimeOffset.UtcNow, 5_000_000, "Archive", false)
         ];
         using var model = new MainViewModel(_ => api) { UserName = "admin" };

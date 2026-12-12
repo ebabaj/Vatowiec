@@ -69,7 +69,7 @@ public sealed class DataPortTests
     [Theory]
     [InlineData("not json")]
     [InlineData("[]")]
-    [InlineData("{\"success\":true,\"nip\":\"5261040828\",\"nazwa\":\"Fikcyjny\"}")]
+    [InlineData("{\"success\":true,\"nip\":\"3333333333\",\"nazwa\":\"Fikcyjny\"}")]
     [InlineData("{\"success\":false}")]
     public async Task InvalidResponses_AreNotNegative(string payload)
     {

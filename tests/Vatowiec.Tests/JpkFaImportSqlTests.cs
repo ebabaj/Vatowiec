@@ -66,7 +66,7 @@ public sealed class JpkFaImportSqlTests
         using var db = factory.Create("", A);
         var own = await db.Contractors.SingleAsync(x => x.Id == Contractor.OwnCompanyId);
         var companyNip = await db.CompanyProfiles.Select(x => x.Nip).SingleOrDefaultAsync() ?? own.TaxId;
-        if (companyNip is null) { companyNip = "5260001246"; own.SetIdentifiers(companyNip, own.VatEuId, own.KsefIdWew); }
+        if (companyNip is null) { companyNip = "4444444444"; own.SetIdentifiers(companyNip, own.VatEuId, own.KsefIdWew); }
         companyNip = new string(companyNip.Where(char.IsAsciiDigit).ToArray());
         // Nabywca już w kartotece, bez adresu (np. z JPK_V7).
         var buyer = new Contractor("FIXTURE-FA-" + Guid.NewGuid().ToString("N")[..12], "Nabywca z kartoteki", "PL", JpkFaTests.BuyerNip);

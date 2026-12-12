@@ -23,7 +23,7 @@ internal static class RegistryProbe
         (string Op, string? Nip, string? Vat, string? Account)[] probes = [
             ("MfTaxpayer", "3245174504", null, null), ("MfStatus", "3245174504", null, null),
             ("MfAccount", "3245174504", null, "70506405335016096312945164"),
-            ("Gus", "5261040828", null, null), ("Vies", null, "PL100", null),
+            ("Gus", "3333333333", null, null), ("Vies", null, "PL100", null),
             ("Vies", null, "EL200", null) ];
         foreach (var probe in probes)
         {

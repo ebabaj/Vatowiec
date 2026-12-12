@@ -153,8 +153,8 @@ Migracja firmy `ContractorNameHistory`:
   w kodzie (`ContractorHistory.NameOn`).
 
 Migracja jest wykonana na bazach `Vatowiec_Company_A_Dev`,
-`Vatowiec_Company_B_Dev`, `Vatowiec_Tenjin`, `Vatowiec_DSS_Serwis`,
-`Vatowiec_DSS_Polska` i `Vatowiec_APO`, po kopiach COPY_ONLY.
+`Vatowiec_Company_B_Dev`, `Vatowiec_Przyklad`, `Vatowiec_Firma_D`,
+`Vatowiec_Firma_C` i `Vatowiec_Firma_E`, po kopiach COPY_ONLY.
 
 ### 8.2. Kartoteka i API
 

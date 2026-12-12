@@ -246,13 +246,13 @@ public sealed class DeclarationSqlTests
     [Fact]
     public void FileStoreNames_AreReservedForCompanies_AndBoundToTheCompanyDatabase()
     {
-        Assert.Equal("Vatowiec_Tenjin_Pliki_2026", CompanyDatabaseNames.FileStore("Vatowiec_Tenjin", 2026));
-        Assert.True(CompanyDatabaseNames.IsFileStore("Vatowiec_Tenjin_Pliki_2026", "Vatowiec_Tenjin"));
-        Assert.False(CompanyDatabaseNames.IsFileStore("Vatowiec_Tenjin_Pliki_2026", "Vatowiec_Ten"));
-        Assert.False(CompanyDatabaseNames.IsFileStore("Vatowiec_Tenjin_Pliki_26", "Vatowiec_Tenjin"));
+        Assert.Equal("Vatowiec_Przyklad_Pliki_2026", CompanyDatabaseNames.FileStore("Vatowiec_Przyklad", 2026));
+        Assert.True(CompanyDatabaseNames.IsFileStore("Vatowiec_Przyklad_Pliki_2026", "Vatowiec_Przyklad"));
+        Assert.False(CompanyDatabaseNames.IsFileStore("Vatowiec_Przyklad_Pliki_2026", "Vatowiec_Przyk"));
+        Assert.False(CompanyDatabaseNames.IsFileStore("Vatowiec_Przyklad_Pliki_26", "Vatowiec_Przyklad"));
         // Firma nie może dostać nazwy bazy w kształcie bazy plików innej firmy.
-        Assert.False(CompanyDatabaseNames.IsCompanyDatabase(CompanyDatabaseNames.FromCompanyName("Tenjin Pliki 2026")));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CompanyDatabaseNames.FileStore("Vatowiec_Tenjin", 1999));
+        Assert.False(CompanyDatabaseNames.IsCompanyDatabase(CompanyDatabaseNames.FromCompanyName("Przyklad Pliki 2026")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CompanyDatabaseNames.FileStore("Vatowiec_Przyklad", 1999));
     }
 
     internal static async Task DropFileStore(string database, Guid companyId)
