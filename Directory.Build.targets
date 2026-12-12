@@ -23,5 +23,13 @@
              Link="licenses/MicroCom/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)licenses/Tmds.DBus/LICENSE.txt"
              Link="licenses/Tmds.DBus/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Biblioteki natywne Avalonii: SkiaSharp i HarfBuzzSharp (ten sam tekst MIT) ze składnikami innych projektów,
+         ANGLE (BSD-3-Clause) z Avalonia.Angle.Windows.Natives. -->
+    <Content Include="$(MSBuildThisFileDirectory)licenses/SkiaSharp/LICENSE.txt"
+             Link="licenses/SkiaSharp/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/SkiaSharp/THIRD-PARTY-NOTICES.txt"
+             Link="licenses/SkiaSharp/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/ANGLE/LICENSE.txt"
+             Link="licenses/ANGLE/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

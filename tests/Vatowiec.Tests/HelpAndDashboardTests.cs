@@ -72,7 +72,7 @@ public sealed partial class DesktopTests
         var root = Path.Combine(Path.GetTempPath(), "vatowiec-licenses-" + Guid.NewGuid().ToString("N"));
         try
         {
-            string[] libraries = ["Avalonia", "IbanNet", "libphonenumber-csharp", "MicroCom", "Tmds.DBus"];
+            string[] libraries = ["ANGLE", "Avalonia", "IbanNet", "libphonenumber-csharp", "MicroCom", "SkiaSharp", "Tmds.DBus"];
             Directory.CreateDirectory(Path.Combine(root, "licenses", "VATowiec"));
             File.WriteAllText(Path.Combine(root, "licenses", "VATowiec", "LICENSE.txt"), "MIT");
             File.WriteAllText(Path.Combine(root, "licenses", "THIRD-PARTY-NOTICES.md"), "#");
@@ -81,9 +81,15 @@ public sealed partial class DesktopTests
                 Directory.CreateDirectory(Path.Combine(root, "licenses", library));
                 File.WriteAllText(Path.Combine(root, "licenses", library, "LICENSE.txt"), library);
             }
+            // SkiaSharp ma dwa pliki: licencję i informacje o składnikach bibliotek natywnych.
+            File.WriteAllText(Path.Combine(root, "licenses", "SkiaSharp", "THIRD-PARTY-NOTICES.txt"), "Skia");
 
-            var keys = HelpInfo.Licenses(root).Select(x => Vatowiec.Desktop.LicenseIcons.ResourceKey(x.Name)).ToArray();
-            Assert.Equal(8, keys.Length);
+            var entries = HelpInfo.Licenses(root);
+            Assert.Equal(entries.Length, entries.Select(x => x.Name).Distinct().Count());
+            Assert.Contains(entries, x => x.Name == "SkiaSharp — informacje o składnikach" && x.Text == "Skia");
+            Assert.Contains(entries, x => x.Name == "SkiaSharp" && x.Text == "SkiaSharp");
+            var keys = entries.Select(x => Vatowiec.Desktop.LicenseIcons.ResourceKey(x.Name)).ToArray();
+            Assert.Equal(11, keys.Length);
             Assert.DoesNotContain(Vatowiec.Desktop.LicenseIcons.Default, keys);
             Assert.Equal(keys.Length, keys.Distinct().Count());
             Assert.Equal(Vatowiec.Desktop.LicenseIcons.Default, Vatowiec.Desktop.LicenseIcons.ResourceKey("Nowa biblioteka"));

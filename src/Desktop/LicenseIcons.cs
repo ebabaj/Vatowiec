@@ -15,6 +15,9 @@ public static class LicenseIcons
         ["libphonenumber-csharp"] = "LicenseIconPhone",
         ["MicroCom"] = "LicenseIconGear",
         ["Tmds.DBus"] = "LicenseIconLayers",
+        ["SkiaSharp"] = "LicenseIconPalette",
+        ["SkiaSharp — informacje o składnikach"] = "LicenseIconList",
+        ["ANGLE"] = "LicenseIconAngle",
         [".NET (Microsoft)"] = "LicenseIconWindows",
     };
 

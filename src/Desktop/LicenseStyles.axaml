@@ -71,6 +71,24 @@
       <StreamGeometry x:Key="LicenseIconWindows">F0 M0,0 L0,0 Z M24,24 L24,24 Z
         M3,3 H11.2 V11.2 H3 Z M12.8,3 H21 V11.2 H12.8 Z
         M3,12.8 H11.2 V21 H3 Z M12.8,12.8 H21 V21 H12.8 Z</StreamGeometry>
+      <!-- Paleta malarska (SkiaSharp — grafika 2D): koło z wcięciem po prawej u dołu, trzy miejsca na farbę
+           i otwór na kciuk. -->
+      <StreamGeometry x:Key="LicenseIconPalette">F0 M0,0 L0,0 Z M24,24 L24,24 Z
+        M22,12.04 A10,10 0 1 0 18.82,19.32 A4,4 0 1 1 22,12.04 Z
+        M8.5,4.9 A1.6,1.6 0 1 1 8.5,8.1 A1.6,1.6 0 1 1 8.5,4.9 Z
+        M14,3.9 A1.6,1.6 0 1 1 14,7.1 A1.6,1.6 0 1 1 14,3.9 Z
+        M17.5,7.9 A1.6,1.6 0 1 1 17.5,11.1 A1.6,1.6 0 1 1 17.5,7.9 Z
+        M8,12.7 A2.3,2.3 0 1 1 8,17.3 A2.3,2.3 0 1 1 8,12.7 Z</StreamGeometry>
+      <!-- Lista: trzy punkty z wierszami (informacje o składnikach bibliotek natywnych). -->
+      <StreamGeometry x:Key="LicenseIconList">F0 M0,0 L0,0 Z M24,24 L24,24 Z
+        M3,4 H6.5 V7.5 H3 Z M8.5,5 H21 V6.5 H8.5 Z
+        M3,10.25 H6.5 V13.75 H3 Z M8.5,11.25 H21 V12.75 H8.5 Z
+        M3,16.5 H6.5 V20 H3 Z M8.5,17.5 H21 V19 H8.5 Z</StreamGeometry>
+      <!-- Znak kąta (ANGLE): ramię poziome, ramię ukośne i łuk między nimi. -->
+      <StreamGeometry x:Key="LicenseIconAngle">F0 M0,0 L0,0 Z M24,24 L24,24 Z
+        M2,20 H22 V22 H2 Z
+        M3.02,20 L12.2,2 H14.6 L5.42,20 Z
+        M13.4,20 A8,8 0 0 0 9.4,13.07 L8.65,14.37 A6.5,6.5 0 0 1 11.9,20 Z</StreamGeometry>
       <!-- Dokument: pozycja bez przypisanej ikony (np. nowa biblioteka). -->
       <StreamGeometry x:Key="LicenseIconDocument">F0 M0,0 L0,0 Z M24,24 L24,24 Z
         M5,2 H14.5 L20,7.5 V22 H5 Z

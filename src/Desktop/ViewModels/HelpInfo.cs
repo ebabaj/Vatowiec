@@ -82,10 +82,17 @@ public static class HelpInfo
                 var name = Path.GetFileName(directory);
                 if (name == "VATowiec") continue;
                 foreach (var file in Directory.GetFiles(directory).Order(StringComparer.OrdinalIgnoreCase))
-                    Add(name, file);
+                    Add(EntryName(name, Path.GetFileNameWithoutExtension(file)), file);
             }
         entries.Add(new(".NET (Microsoft)", ".NET, ASP.NET Core i Entity Framework Core firmy Microsoft są udostępniane na licencji MIT.\n" +
             "Źródła i pełne teksty licencji: https://github.com/dotnet"));
         return [.. entries];
     }
+
+    // Licencja biblioteki nosi nazwę katalogu; inne pliki tego katalogu (np. informacje o składnikach bibliotek
+    // natywnych SkiaSharp) dostają opis, żeby pozycje na liście się nie powtarzały.
+    private static string EntryName(string library, string file) =>
+        file.StartsWith("LICENSE", StringComparison.OrdinalIgnoreCase) ? library
+        : file.Contains("NOTICE", StringComparison.OrdinalIgnoreCase) ? $"{library} — informacje o składnikach"
+        : $"{library} — {file}";
 }

@@ -115,6 +115,10 @@ ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
+Teksty licencji Avalonii, MicroCom, Tmds.DBus, SkiaSharp (z plikiem informacji o składnikach bibliotek
+natywnych) i ANGLE są kopiowane do klienta (`Directory.Build.targets`) i widoczne w POMOC → Licencje
+(decyzja właściciela 2026-12-12).
+
 # Pakiety Microsoft (.NET, ASP.NET Core, EF Core, SQL Server)
 
 Serwer (API i usługa Operations) i narzędzia używają niezmodyfikowanych pakietów Microsoft.

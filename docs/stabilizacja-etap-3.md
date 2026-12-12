@@ -242,6 +242,8 @@ jest zawsze rozwiązywany w bazie firmy z trasy po kontroli dostępu).
 - Nowych plików licencji nie dodano do listy kopiowanej do klienta (`Directory.Build.targets`), bo zmieniłoby to
   zawartość okna POMOC → Licencje; plik `THIRD-PARTY-NOTICES.md` (dołączany do każdego programu) zawiera wszystkie
   wymagane informacje. Dołączenie plików do klienta — do decyzji przy wydaniu.
+  **Rozstrzygnięte 2026-12-12:** pliki SkiaSharp (licencja i informacje o składnikach) i ANGLE są dołączane do
+  klienta i widoczne w POMOC → Licencje, z własnymi ikonami.
 
 ### §7.5 Dokumentacja — ZREALIZOWANO
 
@@ -346,6 +348,7 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
    ([ADR-077](adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md)).
 2. **ADR-052** — potwierdzić formalne przyjęcie (dziś: „wdrożony według decyzji właściciela”). **Rozstrzygnięte
    2026-12-12:** właściciel potwierdził przyjęcie.
-3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu.
+3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu. **Rozstrzygnięte
+   2026-12-12:** dołączone.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
    operacje firm.
