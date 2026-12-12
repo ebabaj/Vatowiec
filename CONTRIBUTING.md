@@ -57,8 +57,23 @@ Testy bez SQL uruchamiają się zawsze. Pozostałe są jawnie włączane zmienny
 | `VATOWIEC_PROVISIONING_SQL=1` | Tworzenie firmy i kopie: tworzy i usuwa własne bazy i podkatalogi kopii (`VATOWIEC_BACKUP_ROOT`, domyślnie `C:\ProgramData\Vatowiec\Backups`), zmiany w System wycofuje |
 | `VATOWIEC_REAL_UI=1` | Natywne testy okna Avalonia (Windows) |
 | `VATOWIEC_PERSONAL_SETUP_TESTS=1` | Testy LocalDB edycji Personal (prace wstrzymane) |
+| `VATOWIEC_REAL_POLICY_API=1` | W natywnym teście okna (`VATOWIEC_REAL_UI=1`) dodatkowo sprawdza politykę haseł przez prawdziwe API na wycofywanej transakcji; wymaga też `VATOWIEC_PRESERVED_VAT_SQL=1` |
+| `VATOWIEC_POLICY_TRACE=ścieżka` | Plik, do którego powyższa próba dopisuje przebieg kroków (diagnostyka, opcjonalnie) |
+| `VATOWIEC_KSEF_PDF=1` | Testy wizualizacji PDF faktur KSeF; wymagają zbudowanego `artifacts\ksef-pdf\ksef-pdf.exe` (`tools/ksef-pdf/Build-KsefPdf.ps1`, ADR-064) |
+| `VATOWIEC_JPK_SAMPLE=ścieżka` | Próba odczytu (i z `VATOWIEC_PRESERVED_VAT_SQL=1` — importu w wycofywanej transakcji) pliku JPK_V7 spoza repozytorium |
+| `VATOWIEC_JPK_FA_SAMPLES=ścieżka;ścieżka` | Jak wyżej dla plików JPK_FA (ścieżki oddzielone średnikiem) |
 
 Pełny przebieg SQL opisuje [docs/database-per-company.md](docs/database-per-company.md#testy).
+
+Próby na plikach z danymi rzeczywistymi (zmienne `VATOWIEC_JPK_*`) uruchamia tylko właściciel na
+swoich plikach spoza repozytorium; bez zmiennej test jest widoczny jako pominięty (`LocalSampleFact`).
+Plików z prawdziwymi danymi, numerów NIP istniejących podmiotów ani nazw prawdziwych firm
+nie dodajemy do repozytorium — testy używają danych fikcyjnych.
+
+Lokalne ustawienia API, których nie zapisujemy w repozytorium (np. dodatkowa nazwa hosta
+w `AllowedHosts` serwera dostępnego w sieci), wpisuje się w nieśledzonym pliku
+`src/Server/Api/appsettings.Local.json`; nadpisuje on pliki `appsettings*.json`, ale nie zmienne
+środowiskowe.
 
 ## Ciągła integracja
 

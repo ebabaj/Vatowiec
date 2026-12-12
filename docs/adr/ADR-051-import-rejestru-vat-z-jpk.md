@@ -1,6 +1,7 @@
 # ADR-051: import rejestru VAT z pliku JPK_V7M / JPK_V7K
 
-Data: 2026-11-30. **Status: PRZYJĘTY (2026-11-30); wdrażany etapami — pkt 6.**
+Data: 2026-11-30. **Status: PRZYJĘTY (2026-11-30); wdrożony 2026-11-30 — baza, API i ekran (pkt 6).** Dalszy rozwój
+ewidencji VAT (wpisy z dokumentów, ponowny import z konfliktami): ADR-069.
 
 Powiązane:
 

@@ -21,7 +21,7 @@ Materiały:
 - [ADR-049 — tabele dokumentów](ADR-049-tabela-dokumentow.md);
 - [diagram ADR-049 i ADR-050](ADR-049-diagram.html);
 - [ADR-050 — historia danych kontrahenta](ADR-050-historia-danych-kontrahenta.md);
-- [arkusz właściciela](../Vatowiec_ADR-049_tabele.xlsx);
+- arkusz właściciela `Vatowiec_ADR-049_tabele.xlsx` (poza repozytorium — nie jest śledzony);
 - [oficjalny schemat FA(3)](https://crd.gov.pl/wzor/2025/06/25/13775/schemat.xsd);
 - [broszura MF dotycząca FA(3), marzec 2026](https://ksef.podatki.gov.pl/media/jknpcymf/broszura-informacyjna-dotyczaca-struktury-logicznej-fa-3-04032026.pdf).
 

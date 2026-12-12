@@ -1,7 +1,8 @@
 # ADR-055: skrzynka faktur z KSeF — automatyczne pobieranie
 
 Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela 2026-11-30** (wraz ze zgodą
-na próbę na publicznym środowisku TEST MF); wdrażany etapami — pkt 8.
+na próbę na publicznym środowisku TEST MF); wdrożony 2026-11-30 — tabele, usługa Operations, API
+i ekrany (pkt 8). Zadania właściciela — pkt 9.
 
 Powiązane:
 

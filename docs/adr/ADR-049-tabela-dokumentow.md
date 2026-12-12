@@ -5,7 +5,7 @@ Data: 2026-11-28. **Status: PRZYJĘTY i wdrożony w zakresie bazy danych
 
 Źródła:
 
-- arkusz właściciela [Vatowiec_ADR-049_tabele.xlsx](../Vatowiec_ADR-049_tabele.xlsx)
+- arkusz właściciela `Vatowiec_ADR-049_tabele.xlsx` (poza repozytorium — nie jest śledzony)
   i jego odpowiedzi z 2026-11-28;
 - oficjalny schemat FA(3):
   `http://crd.gov.pl/wzor/2025/06/25/13775/schemat.xsd` wraz ze schematem

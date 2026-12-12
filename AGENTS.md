@@ -233,8 +233,8 @@ wysyłki. Nagłówek ma też krótki opis i numer ewidencyjny Vatowca, konfiguro
 numeracji przypisanymi do rodzajów dokumentów (ADR-049 pkt 3.2a). Kolumna `AuthorContractorId` (autor dokumentu) wskazuje
 kontrahenta, który faktycznie wystawił dokument (np. nabywcę przy samofakturowaniu),
 niezależnie od roli `Podmiot3`/5.
-Projekt tabel prowadzi właściciel w arkuszu `docs/Vatowiec_ADR-049_tabele.xlsx`; ADR-049
-go opisuje. Słowniki dokumentów `ref.*` (stawki i kategorie VAT, przypisania do pól FA(3),
+Projekt tabel prowadzi właściciel w arkuszu `Vatowiec_ADR-049_tabele.xlsx` (poza repozytorium,
+nieśledzony); ADR-049 go opisuje. Słowniki dokumentów `ref.*` (stawki i kategorie VAT, przypisania do pól FA(3),
 kategorie księgowe, rodzaje opisów) są w bazie każdej firmy, edytowalne, z FK z dokumentów
 (decyzja 2026-11-28; ADR-048 dotyczy tylko danych publicznych wspólnych dla firm).
 Strony dokumentu: tylko dokument, rola, kontrahent (+ udział dodatkowego nabywcy); dane
