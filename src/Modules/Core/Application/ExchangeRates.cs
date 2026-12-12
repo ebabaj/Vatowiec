@@ -1,3 +1,5 @@
+using Vatowiec.SharedContracts;
+
 namespace Vatowiec.Core.Application;
 
 public sealed record PublishedRate(long Id, string CurrencyCode, string Source, string TableType,
@@ -50,13 +52,8 @@ public static class ExchangeRateSchedule
 {
     public static readonly string[] Tables = ["A", "B", "C"];
 
-    public static TimeZoneInfo Warsaw { get; } = FindWarsaw();
-
-    private static TimeZoneInfo FindWarsaw()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"); }
-        catch (TimeZoneNotFoundException) { return TimeZoneInfo.FindSystemTimeZoneById("Central European Standard Time"); }
-    }
+    // Strefa harmonogramu NBP — czas polski (PolishTime); parametr zone w metodach służy testom.
+    public static TimeZoneInfo Warsaw => PolishTime.Zone;
 
     public static DateOnly Today(DateTimeOffset now, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
 

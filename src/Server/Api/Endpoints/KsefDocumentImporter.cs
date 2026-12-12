@@ -241,7 +241,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
         var notes = item.Contractor is null && item.Party?.Name is { } name
             ? $"Kontrahent: {name}, {item.Party.Street}, {item.Party.PostalCode} {item.Party.City}" : null;
         var kind = l.Kinds.TryGetValue(KsefFa.KindSymbol(fa.Kind, cost), out var k) ? k : l.Kinds[cost ? "FZ" : "FS"];
-        var received = cost && item.Row.AcquisitionAtUtc is { } acquired ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(acquired, KsefSync.Warsaw).DateTime) : (DateOnly?)null;
+        var received = cost && item.Row.AcquisitionAtUtc is { } acquired ? PolishTime.Date(acquired) : (DateOnly?)null;
         var header = new DocumentHeaderData(kind, item.Row.KsefNumber, currency, cost ? item.Contractor?.Id : Contractor.OwnCompanyId, fa.IssueDate,
             Clip(fa.IssuePlace, 256), Clip(fa.Number, 256), fa.SaleDate, fa.PeriodFrom, fa.PeriodTo, fa.Total, item.Row.AcquisitionAtUtc, received, Clip(notes, 2000));
         var lines = fa.Lines.Select(x => new DocumentLineData(x.Index, Name: Clip(x.Name, 512), Unit: Clip(x.Unit, 256), Quantity: x.Quantity,

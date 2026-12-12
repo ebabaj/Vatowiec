@@ -14,9 +14,9 @@ public sealed record VatAdjustmentEntry(int Id, string Register, string EventKin
 public static class VatBadDebtCalculator
 {
     private const string Sale = VatRegisterKind.Sale, Purchase = VatRegisterKind.Purchase;
-    private const string BasisMarker = "KorektaPodstawyOpodt";
-    private static readonly (string Net, string Vat)[] SalePairs = [("K_15", "K_16"), ("K_17", "K_18"), ("K_19", "K_20")];
-    private static readonly string[] Deducted = ["K_41", "K_43"];
+    private const string BasisMarker = JpkV7Fields.BasisCorrection;
+    private static readonly IReadOnlyList<(string Net, string Vat)> SalePairs = JpkV7Fields.DomesticRatePairs;
+    private static readonly IReadOnlyList<string> Deducted = JpkV7Fields.DeductedTax;
 
     public static readonly IReadOnlySet<string> Kinds = new HashSet<string>(StringComparer.Ordinal)
         { VatEntryEventKind.BadDebt, VatEntryEventKind.BadDebtPaid, VatEntryEventKind.DebtorCorr, VatEntryEventKind.DebtorPaid };
@@ -84,12 +84,12 @@ public static class VatBadDebtCalculator
             var increases = entries.Where(x => x.RelatedEntryId == related.Id).ToList();
             foreach (var amount in related.Amounts)
             {
-                var up = sale ? amount.Field : "K_47";
+                var up = sale ? amount.Field : JpkV7Fields.DebtorPaidIncrease;
                 remaining[up] = -amount.Amount - Sum(increases, up);
             }
         }
 
-        var remainingTax = sale ? SalePairs.Sum(p => remaining.GetValueOrDefault(p.Vat)) : remaining.GetValueOrDefault("K_47");
+        var remainingTax = sale ? SalePairs.Sum(p => remaining.GetValueOrDefault(p.Vat)) : remaining.GetValueOrDefault(JpkV7Fields.DebtorPaidIncrease);
         var value = request.Amount ?? (reduction ? gross : VatEntryCalculator.Round(gross * remainingTax / basisTax));
         if (value <= 0) { Block("Kwota korekty musi być większa od zera."); return Result(); }
         if (value > gross) Block($"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}.");
@@ -112,7 +112,7 @@ public static class VatBadDebtCalculator
                 amounts.Add(new(x.VatField, sign * x.VatAmount));
             }
         }
-        else amounts.Add(new(reduction ? "K_46" : "K_47", sign * VatEntryCalculator.Round(basisTax * factor)));
+        else amounts.Add(new(reduction ? JpkV7Fields.DebtorReduction : JpkV7Fields.DebtorPaidIncrease, sign * VatEntryCalculator.Round(basisTax * factor)));
         amounts = [.. amounts.Where(x => x.Amount != 0)];
         if (!reduction)
         {

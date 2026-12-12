@@ -28,7 +28,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
 
-    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), KsefSync.Warsaw).DateTime);
+    private DateOnly Today => PolishTime.Today(clock);
 
     private static bool IsSet(string? value) => value is null || value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
@@ -389,7 +389,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var amounts = value.Amounts ?? [];
         if (entry.Register == VatRegisterKind.Sale)
         {
-            var marked = (value.Markers ?? []).Contains("KorektaPodstawyOpodt");
+            var marked = (value.Markers ?? []).Contains(JpkV7Fields.BasisCorrection);
             if (marked != (entry.EventKind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid))
                 throw Error(400, "validation_failed", "Oznaczenie ulgi nie odpowiada rodzajowi zdarzenia.");
             if (JpkV7Writer.ReliefError(marked, entry.PaymentDueDate, entry.PaidDate, amounts.Select(x => x.Amount)) is { } problem)
@@ -570,7 +570,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
             .Select(x => new { x.Id, x.DocumentId, x.Register, x.EventKind, x.PaymentDueDate }).ToListAsync(ct);
         var basisIds = entries.Where(x => x.Register == side && x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction or VatEntryEventKind.Imported)
             .Select(x => x.Id).ToList();
-        string[] taxFields = sale ? ["K_16", "K_18", "K_20"] : ["K_41", "K_43"];
+        string[] taxFields = sale ? [.. JpkV7Fields.DomesticRatePairs.Select(x => x.Vat)] : [.. JpkV7Fields.DeductedTax];
         var tax = (await db.VatRegisterAmounts.AsNoTracking().Where(x => basisIds.Contains(x.EntryId) && taxFields.Contains(x.Field))
             .Select(x => new { x.EntryId, x.Amount }).ToListAsync(ct)).ToLookup(x => x.EntryId, x => x.Amount);
         var byDocument = entries.ToLookup(x => x.DocumentId);

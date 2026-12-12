@@ -50,7 +50,7 @@ public static class ContractorNameEndpoints
         if (!await db.Contractors.AnyAsync(x => x.Id == contractorId, http.RequestAborted))
             return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
         var names = await db.ContractorNames.AsNoTracking().Where(x => x.ContractorId == contractorId).ToListAsync(http.RequestAborted);
-        var current = ContractorHistory.NameOn(names, ContractorHistory.Today(clock.GetUtcNow()));
+        var current = ContractorHistory.NameOn(names, PolishTime.Today(clock));
         return Results.Ok(names.OrderByDescending(x => x.ValidFrom).Select(x => Item(x, current)).ToArray());
     }
 
@@ -74,7 +74,7 @@ public static class ContractorNameEndpoints
     internal static async Task<ContractorNameImpactResponse> Documents(CompanyDbContext db, int contractorId, List<ContractorName> names,
         int? nameId, DateOnly validFrom, string name, TimeProvider clock, CancellationToken ct)
     {
-        var today = ContractorHistory.Today(clock.GetUtcNow());
+        var today = PolishTime.Today(clock);
         var before = names.Select(x => (x.Id, x.ValidFrom, x.Name)).ToList();
         var after = before.Where(x => x.Id != nameId).Append((Id: nameId ?? 0, ValidFrom: validFrom, Name: name)).ToList();
         string? On(List<(int Id, DateOnly ValidFrom, string Name)> list, DateOnly day) =>
@@ -131,7 +131,7 @@ public static class ContractorNameEndpoints
             var names = await db.ContractorNames.Where(x => x.ContractorId == contractorId).ToListAsync(http.RequestAborted);
             var entity = nameId is { } id ? names.SingleOrDefault(x => x.Id == id) : null;
             if (nameId.HasValue && entity is null) return Error(404, "name_not_found", "Nie znaleziono wpisu historii nazwy.");
-            var today = ContractorHistory.Today(clock.GetUtcNow());
+            var today = PolishTime.Today(clock);
             if (entity is not null && !entity.RowVersion.SequenceEqual(version)) return Conflict(entity, names, today);
             if (names.Any(x => x.ValidFrom == value.ValidFrom && x.Id != nameId))
                 return Error(409, "name_date_taken", "Kontrahent ma już wpis z tą datą „obowiązuje od”. Popraw tamten wpis albo wybierz inną datę.");

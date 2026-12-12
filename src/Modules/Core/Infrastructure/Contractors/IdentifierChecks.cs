@@ -14,7 +14,7 @@ public sealed class IdentifierChecks(SystemDbContext system, TaxIdentifierValida
         ContractorWriteRequest value, CancellationToken ct)
     {
         var rules = await system.TaxIdentifierSchemes.AsNoTracking().ToListAsync(ct);
-        var date = Vatowiec.Core.Domain.ContractorHistory.Today(clock.GetUtcNow());
+        var date = PolishTime.Today(clock);
         var taxChecks = new[] { ("TaxId", value.TaxId), ("VatEuId", value.VatEuId), ("KsefIdWew", value.KsefIdWew) }
             .Select(x => validator.Assess(x.Item1, x.Item2, value.CountryCode.Trim().ToUpperInvariant(), rules, date))
             .Concat(new[] { ("Regon", value.Regon), ("Krs", value.Krs), ("Bdo", value.Bdo), ("Pesel", value.Pesel) }
@@ -49,7 +49,7 @@ public sealed class IdentifierChecks(SystemDbContext system, TaxIdentifierValida
     {
         if (rows.Count == 0) return [];
         var rules = await system.TaxIdentifierSchemes.AsNoTracking().ToListAsync(ct);
-        var date = Vatowiec.Core.Domain.ContractorHistory.Today(clock.GetUtcNow());
+        var date = PolishTime.Today(clock);
         return rows.Select(row =>
         {
             var country = row.CountryCode.Trim().ToUpperInvariant();

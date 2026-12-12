@@ -332,6 +332,6 @@ public sealed class KsefTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KsefMetadata>(
             """{"acquisitionDate":"2026-12-31T23:15:00"}""", KsefSync.Json));
         var parsed = JsonSerializer.Deserialize<KsefMetadata>("""{"acquisitionDate":"2026-12-31T23:15:00Z"}""", KsefSync.Json)!;
-        Assert.Equal(new DateOnly(2027, 1, 1), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(parsed.AcquisitionDate!.Value, KsefSync.Warsaw).DateTime));
+        Assert.Equal(new DateOnly(2027, 1, 1), Vatowiec.SharedContracts.PolishTime.Date(parsed.AcquisitionDate!.Value));
     }
 }

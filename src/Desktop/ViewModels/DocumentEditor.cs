@@ -498,10 +498,9 @@ public sealed class DocumentEditor : EditorRow
             else if (DateTime.TryParseExact(at.Replace(' ', 'T'), ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"],
                          CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
             {
-                var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-                if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+                if (PolishTime.IsAmbiguous(local))
                     throw new ArgumentException("Niejednoznaczna lub nieistniejąca godzina w Polsce. Podaj czas z przesunięciem UTC.");
-                assigned = new DateTimeOffset(local, zone.GetUtcOffset(local));
+                assigned = PolishTime.FromLocal(local);
             }
             else throw new ArgumentException("Data nadania numeru KSeF — wpisz polską datę i godzinę rrrr-mm-dd gg:mm:ss lub czas ISO z przesunięciem UTC.");
         }

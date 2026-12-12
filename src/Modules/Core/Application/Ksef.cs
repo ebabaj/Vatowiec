@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
@@ -44,7 +45,6 @@ public static class KsefSync
 {
     // Zakres jednego zapytania KSeF: najwyżej 100 dni (dziennik zmian API 2.7.1). Zapas 1 minuty.
     public static readonly TimeSpan MaxWindow = TimeSpan.FromDays(100) - TimeSpan.FromMinutes(1);
-    public static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Central European Standard Time" : "Europe/Warsaw");
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -75,8 +75,7 @@ public static class KsefSync
     public static DateTimeOffset Start(DateTimeOffset? checkpoint, DateOnly? downloadFrom)
     {
         if (checkpoint is { } c) return c;
-        var day = (downloadFrom ?? KsefConfiguration.DefaultDownloadFrom).ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(day, Warsaw.GetUtcOffset(day)).ToUniversalTime();
+        return PolishTime.StartOfDay(downloadFrom ?? KsefConfiguration.DefaultDownloadFrom);
     }
 
     // Okno od punktu kontrolnego: bez końca (do punktu kontrolnego MF), chyba że zaległość przekracza 100 dni.

@@ -17,12 +17,11 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
     private const string OperationKind = "DeclarationSubmission";
     public const string RecordType = "DeclarationSubmission";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
 
     private static DeclarationException Error(int status, string code, string message) => new(status, code, message);
 
     // Rok zeznania dla danych autoryzujących: rok złożenia dokumentu (czas polski) minus 2 (opis elementu Kwota w SIG-2008_v2-0.xsd).
-    public static short AuthorizationYear(DateTimeOffset now) => (short)(TimeZoneInfo.ConvertTime(now, Warsaw).Year - 2);
+    public static short AuthorizationYear(DateTimeOffset now) => (short)(PolishTime.Local(now).Year - 2);
 
     public static DeclarationSubmissionResponse Response(DeclarationSubmission x) => new(x.Id, x.DeclarationId, x.Environment, x.Method, x.Status,
         x.SignerName, x.SignatureVerified, x.SignedAtUtc, x.AuthorizationYear, x.DocumentFileName, x.PartCount, x.ReferenceNumber,
@@ -243,7 +242,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         var now = clock.GetUtcNow();
         if (row.SessionExpiresAtUtc is { } expires && expires > now)
             throw Error(409, "declaration_submission_session_open", "Sesja w bramce MF jest jeszcze otwarta (do " +
-                TimeZoneInfo.ConvertTime(expires, Warsaw).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
+                PolishTime.Local(expires).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
                 ") — usługa VATowca może jeszcze dokończyć wysyłkę. Spróbuj po tym czasie.");
         if (row.NextAttemptAtUtc is not { } next || next <= now)
             throw Error(409, "declaration_submission_busy", "Usługa VATowca właśnie sprawdza tę wysyłkę. Odśwież okno za chwilę i spróbuj ponownie.");

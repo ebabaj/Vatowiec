@@ -317,7 +317,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
                 KsefMarker = row.KsefMarker
             })).ToList()
             : [];
-        var local = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"));
+        var local = PolishTime.Local(now);
         var fileName = $"{context.Form}_{context.Period}_{(context.Purpose == 1 ? "zlozenie" : "korekta")}_{local:yyyyMMdd-HHmmss}.xml";
         var (result, replayed) = await declarations.AddGenerated(operationId, hash, content, fileName, request.ComputerName,
             context.Purpose == 2 ? context.Corrects?.Id : null, entries, request.ReplaceUnsent ? unsent : [], actor, ct);

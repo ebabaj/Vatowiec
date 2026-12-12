@@ -191,7 +191,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
     {
         var (_, positions) = await Order(value, ct);
         var ids = await Search(value, null).Select(x => x.Entry.Id).ToListAsync(ct);
-        var withFp = await db.VatRegisterMarkers.AsNoTracking().Where(m => m.Code == "FP" && ids.Contains(m.EntryId)).Select(m => m.EntryId).ToListAsync(ct);
+        var withFp = await db.VatRegisterMarkers.AsNoTracking().Where(m => m.Code == JpkV7Fields.InvoiceToReceipt && ids.Contains(m.EntryId)).Select(m => m.EntryId).ToListAsync(ct);
         var counted = ids.Except(withFp).ToList();
         var sums = await db.VatRegisterAmounts.AsNoTracking().Where(a => counted.Contains(a.EntryId))
             .GroupBy(a => a.Field).Select(g => new { Field = g.Key, Amount = g.Sum(a => a.Amount) }).ToListAsync(ct);

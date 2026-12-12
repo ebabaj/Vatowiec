@@ -486,13 +486,44 @@ public static class JpkV7Fields
     public static readonly IReadOnlyList<string> SaleTaxMinus = ["K_35", "K_36", "K_360"];
     public static readonly IReadOnlyList<string> PurchaseTax = ["K_41", "K_43", "K_44", "K_45", "K_46", "K_47"];
 
-    // Oznaczenia wiersza sprzedaży i zakupu (§7.10) — do ręcznego dodawania i kontroli.
-    public static readonly IReadOnlyList<string> SaleMarkers =
-        ["GTU_01", "GTU_02", "GTU_03", "GTU_04", "GTU_05", "GTU_06", "GTU_07", "GTU_08", "GTU_09", "GTU_10", "GTU_11", "GTU_12", "GTU_13",
-         "WSTO_EE", "IED", "TT_D", "TT_WNT", "I_42", "I_63", "B_SPV", "B_SPV_DOSTAWA", "B_MPV_PROWIZJA", "TP", "MR_T", "MR_UZ",
-         "KorektaPodstawyOpodt", "RO", "WEW", "FP"];
-    public static readonly IReadOnlyList<string> PurchaseMarkers = ["IMP", "MK", "VAT_RR", "WEW"];
-    public static readonly IReadOnlySet<string> KsefMarkers = new HashSet<string>(StringComparer.Ordinal) { "OFF", "BFK", "DI" };
+    // Pola wiersza, które w XSD występują wyłącznie parami (sekwencja netto i VAT): obie albo żadna.
+    public static readonly IReadOnlyList<(string Net, string Vat)> RowPairs =
+        [("K_15", "K_16"), ("K_17", "K_18"), ("K_19", "K_20"), ("K_23", "K_24"), ("K_25", "K_26"), ("K_27", "K_28"), ("K_29", "K_30"),
+         ("K_31", "K_32"), ("K_40", "K_41"), ("K_42", "K_43")];
+    // Sprzedaż krajowa według stawek 5%, 8% i 23% (K_15–K_20): podstawa ulgi wierzyciela (art. 89a) oraz P_68/P_69.
+    public static readonly IReadOnlyList<(string Net, string Vat)> DomesticRatePairs = [("K_15", "K_16"), ("K_17", "K_18"), ("K_19", "K_20")];
+    // Nabycia z prawem do odliczenia: środki trwałe (K_40/K_41) i pozostałe (K_42/K_43); odliczony VAT — podstawa korekty dłużnika.
+    public static readonly (string Net, string Vat) FixedAssetsPurchase = ("K_40", "K_41"), OtherPurchase = ("K_42", "K_43");
+    public static readonly IReadOnlyList<string> DeductedTax = ["K_41", "K_43"];
+    // Korekty odliczenia: K_44/K_45 (art. 90a, 91), K_46 — dłużnik po 90 dniach (art. 89b ust. 1), K_47 — po zapłacie (ust. 4).
+    public const string DebtorReduction = "K_46", DebtorPaidIncrease = "K_47";
+    public static readonly IReadOnlyList<string> DeductionCorrections = ["K_44", "K_45", DebtorReduction, DebtorPaidIncrease];
+
+    // Oznaczenia wiersza w kolejności XSD. GTU i procedury to elementy SprzedazWiersz o wartości 1 (TWybor1);
+    // TypDokumentu (sprzedaż) i DokumentZakupu (zakup) to jeden element z kodem; KorektaPodstawyOpodt ma własną datę.
+    public static readonly IReadOnlyList<string> Gtu =
+        ["GTU_01", "GTU_02", "GTU_03", "GTU_04", "GTU_05", "GTU_06", "GTU_07", "GTU_08", "GTU_09", "GTU_10", "GTU_11", "GTU_12", "GTU_13"];
+    public const string RelatedParty = "TP", TriangularSecond = "TT_D", MarginTourism = "MR_T", MarginUsedGoods = "MR_UZ";
+    public static readonly IReadOnlyList<string> SaleProcedures =
+        ["WSTO_EE", "IED", RelatedParty, "TT_WNT", TriangularSecond, MarginTourism, MarginUsedGoods, "I_42", "I_63", "B_SPV", "B_SPV_DOSTAWA",
+         "B_MPV_PROWIZJA"];
+    public const string Receipts = "RO", Internal = "WEW", InvoiceToReceipt = "FP", CashMethod = "MK", FarmerInvoice = "VAT_RR";
+    public static readonly IReadOnlyList<string> SaleDocumentTypes = [Receipts, Internal, InvoiceToReceipt];
+    public static readonly IReadOnlyList<string> PurchaseDocumentTypes = [CashMethod, FarmerInvoice, Internal];
+    // Wszystkie kody dowodu obu stron (najwyżej jeden w wierszu) — kolejność sprawdzania: najpierw sprzedaż.
+    public static readonly IReadOnlyList<string> DocumentTypes = [.. SaleDocumentTypes, .. PurchaseDocumentTypes.Except(SaleDocumentTypes)];
+    public const string BasisCorrection = "KorektaPodstawyOpodt";
+    public const string Import = "IMP";
+
+    // Oznaczenia wiersza sprzedaży i zakupu (§7.10) — dozwolone przy ręcznym dodawaniu i kontroli (zbiory, bez kolejności XSD).
+    public static readonly IReadOnlyList<string> SaleMarkers = [.. Gtu, .. SaleProcedures, BasisCorrection, .. SaleDocumentTypes];
+    public static readonly IReadOnlyList<string> PurchaseMarkers = [Import, .. PurchaseDocumentTypes];
+    public static readonly IReadOnlySet<string> KsefMarkers = new HashSet<string>(StringComparer.Ordinal) { KsefOffline, KsefIssuedOutside, KsefPending };
+    public const string KsefOffline = "OFF", KsefIssuedOutside = "BFK", KsefPending = "DI";
+
+    // Pola K przenoszone do części deklaracyjnej (P_nn = suma K_nn; bez marży, która nie ma pola P).
+    public static readonly IReadOnlyList<string> DeclarationSources =
+        [.. SaleAmounts.Where(x => x != SaleMargin), .. PurchaseAmounts.Where(x => x != PurchaseMargin)];
 
     public static int Order(string field) =>
         field.StartsWith("K_", StringComparison.Ordinal) && int.TryParse(field[2..], out var n) ? n == 360 ? 365 : n * 10

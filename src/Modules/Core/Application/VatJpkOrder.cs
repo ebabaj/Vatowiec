@@ -1,4 +1,5 @@
 using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
@@ -13,8 +14,8 @@ public sealed record VatJpkPosition(int Lp, int Period, DateOnly? GroupDate, int
 public static class VatJpkOrder
 {
     // Oznaczenia dowodu w pliku: SprzedazWiersz/TypDokumentu i ZakupWiersz/DokumentZakupu (XSD JPK_V7(3)).
-    public static readonly IReadOnlyList<string> SaleProofMarkers = ["RO", "WEW", "FP"];
-    public static readonly IReadOnlyList<string> PurchaseProofMarkers = ["MK", "VAT_RR", "WEW"];
+    public static readonly IReadOnlyList<string> SaleProofMarkers = JpkV7Fields.SaleDocumentTypes;
+    public static readonly IReadOnlyList<string> PurchaseProofMarkers = JpkV7Fields.PurchaseDocumentTypes;
 
     public static IReadOnlyList<string> ProofMarkers(string register) => register == VatRegisterKind.Purchase ? PurchaseProofMarkers : SaleProofMarkers;
 

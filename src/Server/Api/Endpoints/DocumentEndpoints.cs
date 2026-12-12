@@ -169,7 +169,7 @@ public static class DocumentEndpoints
     {
         var ids = contractorIds.Where(x => x >= 0).Distinct().ToArray();
         if (ids.Length == 0) return [];
-        var day = issueDate ?? ContractorHistory.Today(DateTimeOffset.UtcNow);
+        var day = issueDate ?? PolishTime.Date(DateTimeOffset.UtcNow);
         var names = await db.ContractorNames.AsNoTracking().Where(x => ids.Contains(x.ContractorId)).ToListAsync(ct);
         var addresses = await db.ContractorAddresses.AsNoTracking().Where(x => ids.Contains(x.ContractorId) && x.AddressTypeId <= 2).ToListAsync(ct);
         var identity = await db.Contractors.AsNoTracking().Where(x => ids.Contains(x.Id))

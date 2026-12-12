@@ -132,7 +132,7 @@ internal static class DocumentFaSource
         }
 
         // Strony z kartoteki na dzień dokumentu; strony faktury korygowanej — na dzień faktury korygowanej.
-        var day = h.IssueDate ?? ContractorHistory.Today(now);
+        var day = h.IssueDate ?? PolishTime.Date(now);
         var correctedDay = relations.FirstOrDefault(x => x.Code == "COR")?.IssueDate ?? day;
         var parties = data.Parties ?? [];
         var ids = parties.Select(x => x.ContractorId).Distinct().ToList();

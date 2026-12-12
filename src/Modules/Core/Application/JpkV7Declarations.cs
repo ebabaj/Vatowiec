@@ -28,10 +28,6 @@ public static class JpkV7DeclarationCalculator
          "P_41", "P_42", "P_43", "P_44", "P_45", "P_46", "P_47", "P_48", "P_49", "P_50", "P_51", "P_52", "P_53", "P_54", "P_540", "P_55",
          "P_56", "P_560", "P_58", "P_59", "P_60", "P_61", "P_62", "P_63", "P_64", "P_65", "P_66", "P_660", "P_67", "P_68", "P_69", "P_ORDZU"];
 
-    private static readonly string[] FromRecords =
-        ["K_10", "K_11", "K_12", "K_13", "K_14", "K_15", "K_16", "K_17", "K_18", "K_19", "K_20", "K_21", "K_22", "K_23", "K_24", "K_25",
-         "K_26", "K_27", "K_28", "K_29", "K_30", "K_31", "K_32", "K_33", "K_34", "K_35", "K_36", "K_360", "K_40", "K_41", "K_42", "K_43",
-         "K_44", "K_45", "K_46", "K_47"];
     // Pary pól deklaracji (sekwencje w XSD): obie albo żadna; P_12 i P_14 tylko razem z P_11 i P_13.
     private static readonly (string, string)[] Pairs =
         [("P_15", "P_16"), ("P_17", "P_18"), ("P_19", "P_20"), ("P_23", "P_24"), ("P_25", "P_26"), ("P_27", "P_28"), ("P_29", "P_30"),
@@ -48,9 +44,9 @@ public static class JpkV7DeclarationCalculator
     {
         var markers = sales.SelectMany(x => x.Markers).ToHashSet(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
-        if (markers.Contains("MR_UZ")) flags.Add("P_63");
-        if (markers.Contains("MR_T")) flags.Add("P_64");
-        if (markers.Contains("TT_D")) flags.Add("P_66");
+        if (markers.Contains(JpkV7Fields.MarginUsedGoods)) flags.Add("P_63");
+        if (markers.Contains(JpkV7Fields.MarginTourism)) flags.Add("P_64");
+        if (markers.Contains(JpkV7Fields.TriangularSecond)) flags.Add("P_66");
         return flags;
     }
 
@@ -59,18 +55,18 @@ public static class JpkV7DeclarationCalculator
         var errors = new List<string>();
         var rows = sales.Concat(purchases).Where(x => !x.IsInvoiceToReceipt).ToList();
         var p = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var field in FromRecords)
+        foreach (var field in JpkV7Fields.DeclarationSources)
         {
             var present = rows.Where(x => x.Amounts.ContainsKey(field)).ToList();
             if (present.Count > 0) p["P_" + field[2..]] = Round(present.Sum(x => x.Amounts[field]));
         }
         // P_68/P_69 — korekta wierzyciela z art. 89a ust. 1 (wiersze z KorektaPodstawyOpodt i terminem płatności),
         // ujęta w K_15/K_17/K_19 i K_16/K_18/K_20 (broszura s. 66–67).
-        var badDebt = rows.Where(x => x.Register == VatRegisterKind.Sale && x.Markers.Contains("KorektaPodstawyOpodt") && x.PaidDate is null).ToList();
+        var badDebt = rows.Where(x => x.Register == VatRegisterKind.Sale && x.Markers.Contains(JpkV7Fields.BasisCorrection) && x.PaidDate is null).ToList();
         if (badDebt.Count > 0)
         {
-            p["P_68"] = Round(badDebt.Sum(x => Sum(x, "K_15", "K_17", "K_19")));
-            p["P_69"] = Round(badDebt.Sum(x => Sum(x, "K_16", "K_18", "K_20")));
+            p["P_68"] = Round(badDebt.Sum(x => Sum(x, [.. JpkV7Fields.DomesticRatePairs.Select(f => f.Net)])));
+            p["P_69"] = Round(badDebt.Sum(x => Sum(x, [.. JpkV7Fields.DomesticRatePairs.Select(f => f.Vat)])));
             if (p["P_68"] > 0 || p["P_69"] > 0) errors.Add("Korekta z art. 89a ust. 1 (P_68/P_69) musi być ujemna albo zerowa.");
         }
         foreach (var (first, second) in Pairs)

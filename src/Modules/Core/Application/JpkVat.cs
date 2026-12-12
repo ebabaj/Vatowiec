@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
@@ -20,12 +22,8 @@ public sealed record JpkVatParseResult(JpkVatFile? File, IReadOnlyList<string> E
 
 public static class JpkVatParser
 {
-    private const string Sale = "Sale", Purchase = "Purchase";
-
-    // Pola sumowane do PodatekNalezny / PodatekNaliczony (opis elementów w XSD JPK_V7M(3)).
-    private static readonly string[] SaleTaxPlus = ["K_16", "K_18", "K_20", "K_24", "K_26", "K_28", "K_30", "K_32", "K_33", "K_34"];
-    private static readonly string[] SaleTaxMinus = ["K_35", "K_36", "K_360"];
-    private static readonly string[] PurchaseTax = ["K_41", "K_43", "K_44", "K_45", "K_46", "K_47"];
+    // Pola sumowane do PodatekNalezny / PodatekNaliczony — JpkV7Fields (opis elementów w XSD JPK_V7M(3); wariant 2 nie ma K_360).
+    private const string Sale = VatRegisterKind.Sale, Purchase = VatRegisterKind.Purchase;
 
     private static readonly HashSet<string> SaleFields = new(StringComparer.Ordinal)
     {
@@ -68,9 +66,9 @@ public static class JpkVatParser
         var sales = ewidencja!.Elements().Where(x => x.Name.LocalName == "SprzedazWiersz").Select(x => Row(x, Sale, errors, warnings)).ToList();
         var purchases = ewidencja.Elements().Where(x => x.Name.LocalName == "ZakupWiersz").Select(x => Row(x, Purchase, errors, warnings)).ToList();
         Control(ewidencja, "SprzedazCtrl", "LiczbaWierszySprzedazy", "PodatekNalezny", sales.Count,
-            sales.Where(x => x.DocumentType != "FP").Sum(x => SaleTaxPlus.Sum(f => x.Amount(f)) - SaleTaxMinus.Sum(f => x.Amount(f))), "sprzedaży", errors);
+            sales.Where(x => x.DocumentType != JpkV7Fields.InvoiceToReceipt).Sum(x => JpkV7Fields.SaleTaxPlus.Sum(f => x.Amount(f)) - JpkV7Fields.SaleTaxMinus.Sum(f => x.Amount(f))), "sprzedaży", errors);
         Control(ewidencja, "ZakupCtrl", "LiczbaWierszyZakupow", "PodatekNaliczony", purchases.Count,
-            purchases.Sum(x => PurchaseTax.Sum(f => x.Amount(f))), "zakupów", errors);
+            purchases.Sum(x => JpkV7Fields.PurchaseTax.Sum(f => x.Amount(f))), "zakupów", errors);
         var subject = Child(root, "Podmiot1");
         var taxId = subject?.Descendants().FirstOrDefault(x => x.Name.LocalName == "NIP")?.Value.Trim();
         var created = DateTimeOffset.TryParse(Text(header!, "DataWytworzeniaJPK"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
@@ -131,23 +129,24 @@ public sealed record JpkVatSummaryLine(string CategoryCode, string? RateCode, de
 public static class JpkVatMapping
 {
     // Pola VAT należnego od nabycia: WNT, import towarów art. 33a, import usług, odwrotne obciążenie.
-    private static readonly string[] Acquisition = ["K_23", "K_24", "K_25", "K_26", "K_27", "K_28", "K_29", "K_30", "K_31", "K_32"];
-    private static readonly string[] SaleProper = ["K_10", "K_11", "K_12", "K_13", "K_14", "K_15", "K_16", "K_17", "K_18", "K_19", "K_20", "K_21", "K_22", "SprzedazVAT_Marza"];
+    private static readonly string[] Acquisition = [.. JpkV7Fields.BuyerNet, .. JpkV7Fields.BuyerVat];
+    // Pola strony sprzedawcy: K_10–K_22 i marża.
+    private static readonly string[] SaleProper = [.. JpkV7Fields.SellerNet, .. JpkV7Fields.SellerVat, .. JpkV7Fields.NetSubset];
 
     private static readonly HashSet<string> EuPrefixes = new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
 
     // Wiersz sprzedaży z samym VAT należnym od nabycia opisuje dokument zakupu.
-    public static bool IsPurchaseDocument(JpkVatRow row) => row.Register == "Purchase" ||
+    public static bool IsPurchaseDocument(JpkVatRow row) => row.Register == VatRegisterKind.Purchase ||
         (!SaleProper.Any(row.Amounts.ContainsKey) && Acquisition.Any(row.Amounts.ContainsKey));
 
     public static string KindSymbol(JpkVatRow row)
     {
         var purchase = IsPurchaseDocument(row);
         var marked = row.Markers;
-        if (marked.Contains("RO")) return "RF";
-        if (marked.Contains("WEW")) return "DW";
-        if (marked.Contains("VAT_RR")) return "FRR";
-        if (marked.Contains("IMP") || (row.Register == "Sale" && (row.Amounts.ContainsKey("K_25") || row.Amounts.ContainsKey("K_26")))) return "SAD";
+        if (marked.Contains(JpkV7Fields.Receipts)) return "RF";
+        if (marked.Contains(JpkV7Fields.Internal)) return "DW";
+        if (marked.Contains(JpkV7Fields.FarmerInvoice)) return "FRR";
+        if (marked.Contains(JpkV7Fields.Import) || (row.Register == VatRegisterKind.Sale && (row.Amounts.ContainsKey("K_25") || row.Amounts.ContainsKey("K_26")))) return "SAD";
         var net = row.Amounts.Where(x => x.Key is "K_10" or "K_11" or "K_13" or "K_15" or "K_17" or "K_19" or "K_21" or "K_22" or "K_23" or "K_25"
             or "K_27" or "K_29" or "K_31" or "K_40" or "K_42").Sum(x => x.Value);
         return purchase ? net < 0 ? "FKZ" : "FZ" : net < 0 ? "FKS" : "FS";
@@ -202,13 +201,14 @@ public static class JpkVatMapping
     // Ta sama reguła co SQL migracji VatRegisterAdr069 dla wierszy zaimportowanych wcześniej.
     public static string EventKind(JpkVatRow row)
     {
-        var marked = row.Markers.Contains("KorektaPodstawyOpodt");
+        var marked = row.Markers.Contains(JpkV7Fields.BasisCorrection);
         var fields = row.Amounts.Where(x => x.Value != 0).Select(x => x.Key).ToList();
-        if (row.Register == "Sale" && marked && row.PaymentDueDate is not null && row.PaidDate is null) return "BadDebt";
-        if (row.Register == "Sale" && marked && row.PaidDate is not null && row.PaymentDueDate is null) return "BadDebtPaid";
-        if (row.Register == "Purchase" && fields.Count > 0 && fields.All(x => x == "K_46")) return "DebtorCorr";
-        if (row.Register == "Purchase" && fields.Count > 0 && fields.All(x => x == "K_47")) return "DebtorPaid";
-        if (!marked && !fields.Any(x => x is "K_44" or "K_45" or "K_46" or "K_47")) return "Regular";
-        return "Imported";
+        const string sale = VatRegisterKind.Sale, purchase = VatRegisterKind.Purchase;
+        if (row.Register == sale && marked && row.PaymentDueDate is not null && row.PaidDate is null) return VatEntryEventKind.BadDebt;
+        if (row.Register == sale && marked && row.PaidDate is not null && row.PaymentDueDate is null) return VatEntryEventKind.BadDebtPaid;
+        if (row.Register == purchase && fields.Count > 0 && fields.All(x => x == JpkV7Fields.DebtorReduction)) return VatEntryEventKind.DebtorCorr;
+        if (row.Register == purchase && fields.Count > 0 && fields.All(x => x == JpkV7Fields.DebtorPaidIncrease)) return VatEntryEventKind.DebtorPaid;
+        if (!marked && !fields.Any(JpkV7Fields.DeductionCorrections.Contains)) return VatEntryEventKind.Regular;
+        return VatEntryEventKind.Imported;
     }
 }

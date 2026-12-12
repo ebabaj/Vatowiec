@@ -28,7 +28,7 @@ public sealed record JpkV7Row(string Register, int Lp, string? CountryCode, stri
     DateOnly IssueDate, DateOnly? SecondDate, string KsefMarker, IReadOnlySet<string> Markers, IReadOnlyDictionary<string, decimal> Amounts,
     DateOnly? PaymentDueDate, DateOnly? PaidDate, IReadOnlyList<int> EntryIds)
 {
-    public bool IsInvoiceToReceipt => Markers.Contains("FP");
+    public bool IsInvoiceToReceipt => Markers.Contains(JpkV7Fields.InvoiceToReceipt);
 }
 
 // Część deklaracyjna: kwoty w zł (TKwotaC), zaznaczenia „1”, tekst P_61 i P_ORDZU.
@@ -44,20 +44,9 @@ public sealed record JpkV7Build(byte[]? Content, IReadOnlyList<string> Errors);
 
 public static class JpkV7Writer
 {
-    // Kolejność oznaczeń w SprzedazWiersz (XSD): GTU, potem procedury.
-    private static readonly string[] SaleFlags =
-        ["GTU_01", "GTU_02", "GTU_03", "GTU_04", "GTU_05", "GTU_06", "GTU_07", "GTU_08", "GTU_09", "GTU_10", "GTU_11", "GTU_12", "GTU_13",
-         "WSTO_EE", "IED", "TP", "TT_WNT", "TT_D", "MR_T", "MR_UZ", "I_42", "I_63", "B_SPV", "B_SPV_DOSTAWA", "B_MPV_PROWIZJA"];
-    private static readonly string[] SaleProofs = ["RO", "WEW", "FP"];
-    private static readonly string[] PurchaseProofs = ["MK", "VAT_RR", "WEW"];
-    private static readonly string[] SaleFields =
-        ["K_10", "K_11", "K_12", "K_13", "K_14", "K_15", "K_16", "K_17", "K_18", "K_19", "K_20", "K_21", "K_22", "K_23", "K_24", "K_25", "K_26",
-         "K_27", "K_28", "K_29", "K_30", "K_31", "K_32", "K_33", "K_34", "K_35", "K_36", "K_360", JpkV7Fields.SaleMargin];
-    private static readonly string[] PurchaseFields = ["K_40", "K_41", "K_42", "K_43", "K_44", "K_45", "K_46", "K_47", JpkV7Fields.PurchaseMargin];
-    // Pola występujące w XSD tylko parami (sekwencja obu elementów).
-    private static readonly (string, string)[] RowPairs =
-        [("K_15", "K_16"), ("K_17", "K_18"), ("K_19", "K_20"), ("K_23", "K_24"), ("K_25", "K_26"), ("K_27", "K_28"), ("K_29", "K_30"),
-         ("K_31", "K_32"), ("K_40", "K_41"), ("K_42", "K_43")];
+    // Kody pól i oznaczeń oraz ich kolejność w XSD — wyłącznie JpkV7Fields (SharedContracts).
+    // SprzedazWiersz: GTU, potem procedury.
+    private static readonly IReadOnlyList<string> SaleFlags = [.. JpkV7Fields.Gtu, .. JpkV7Fields.SaleProcedures];
 
     public const string SystemNamePrefix = "VATowiec";
     // Dane osoby fizycznej (etd:TIdentyfikatorOsobyFizycznej2) są w przestrzeni nazw typów MF, Email i Telefon — wzoru.
@@ -110,7 +99,7 @@ public static class JpkV7Writer
             if (row.Number.Length > 50) errors.Add($"{label} — numer podatkowy kontrahenta przekracza 50 znaków.");
             if (row.Name.Length > 512) errors.Add($"{label} — nazwa kontrahenta przekracza 512 znaków.");
             if (row.Amounts.Values.Any(x => decimal.Round(x, 2) != x)) errors.Add($"{label} — kwota ma więcej niż dwa miejsca dziesiętne.");
-            if (row.Register == VatRegisterKind.Sale && ReliefError(row.Markers.Contains("KorektaPodstawyOpodt"),
+            if (row.Register == VatRegisterKind.Sale && ReliefError(row.Markers.Contains(JpkV7Fields.BasisCorrection),
                 row.PaymentDueDate, row.PaidDate, row.Amounts.Values) is { } problem) errors.Add($"{label} — {problem}");
             if (string.IsNullOrEmpty(row.KsefMarker)) errors.Add($"Wiersz {row.Lp} ({Side(row)}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
         }
@@ -197,12 +186,12 @@ public static class JpkV7Writer
             element.Add(new XElement(t + "DowodSprzedazy", row.DocumentNumber), new XElement(t + "DataWystawienia", Date(row.IssueDate)));
             if (row.SecondDate is { } sale && sale != row.IssueDate) element.Add(new XElement(t + "DataSprzedazy", Date(sale)));
             element.Add(Ksef(t, row.KsefMarker));
-            if (SaleProofs.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "TypDokumentu", proof));
+            if (JpkV7Fields.SaleDocumentTypes.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "TypDokumentu", proof));
             foreach (var flag in SaleFlags.Where(row.Markers.Contains)) element.Add(new XElement(t + flag, 1));
-            if (row.Markers.Contains("KorektaPodstawyOpodt"))
-                element.Add(new XElement(t + "KorektaPodstawyOpodt", 1), row.PaidDate is { } paid
+            if (row.Markers.Contains(JpkV7Fields.BasisCorrection))
+                element.Add(new XElement(t + JpkV7Fields.BasisCorrection, 1), row.PaidDate is { } paid
                     ? new XElement(t + "DataZaplaty", Date(paid)) : new XElement(t + "TerminPlatnosci", Date(row.PaymentDueDate!.Value)));
-            Amounts(t, element, row, SaleFields);
+            Amounts(t, element, row, JpkV7Fields.SaleAmounts);
             records.Add(element);
         }
         records.Add(new XElement(t + "SprzedazCtrl", new XElement(t + "LiczbaWierszySprzedazy", sales.Count),
@@ -214,9 +203,9 @@ public static class JpkV7Writer
             element.Add(new XElement(t + "DowodZakupu", row.DocumentNumber), new XElement(t + "DataZakupu", Date(row.IssueDate)));
             if (row.SecondDate is { } received && received != row.IssueDate) element.Add(new XElement(t + "DataWplywu", Date(received)));
             element.Add(Ksef(t, row.KsefMarker));
-            if (PurchaseProofs.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "DokumentZakupu", proof));
-            if (row.Markers.Contains("IMP")) element.Add(new XElement(t + "IMP", 1));
-            Amounts(t, element, row, PurchaseFields);
+            if (JpkV7Fields.PurchaseDocumentTypes.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "DokumentZakupu", proof));
+            if (row.Markers.Contains(JpkV7Fields.Import)) element.Add(new XElement(t + JpkV7Fields.Import, 1));
+            Amounts(t, element, row, JpkV7Fields.PurchaseAmounts);
             records.Add(element);
         }
         records.Add(new XElement(t + "ZakupCtrl", new XElement(t + "LiczbaWierszyZakupow", purchases.Count),
@@ -240,10 +229,10 @@ public static class JpkV7Writer
     private static XElement Ksef(XNamespace t, string marker) =>
         JpkV7Fields.KsefMarkers.Contains(marker) ? new XElement(t + marker, 1) : new XElement(t + "NrKSeF", marker);
 
-    private static void Amounts(XNamespace t, XElement element, JpkV7Row row, string[] fields)
+    private static void Amounts(XNamespace t, XElement element, JpkV7Row row, IReadOnlyList<string> fields)
     {
         var present = new HashSet<string>(row.Amounts.Where(x => x.Value != 0m).Select(x => x.Key), StringComparer.Ordinal);
-        foreach (var (first, second) in RowPairs)
+        foreach (var (first, second) in JpkV7Fields.RowPairs)
             if (row.Amounts.ContainsKey(first) || row.Amounts.ContainsKey(second)) { present.Add(first); present.Add(second); }
         foreach (var field in fields.Where(present.Contains)) element.Add(new XElement(t + field, Money(A(row, field))));
     }

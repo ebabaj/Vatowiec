@@ -85,7 +85,7 @@ public static class DetailValidation
         {
             Length("FirstName", value.FirstName, 100, "Imię");
             if (value.PositionId is <= 0) errors["PositionId"] = ["Wybierz stanowisko ze słownika albo zostaw puste."];
-            if (value.BirthDate is { } born && (born.Year < 1900 || born > DateOnly.FromDateTime(DateTime.Today)))
+            if (value.BirthDate is { } born && (born.Year < 1900 || born > PolishTime.Today(TimeProvider.System)))
                 errors["BirthDate"] = ["Data urodzenia: od 1900 roku do dziś."];
             Length("Email", value.Email, 256, "E-mail");
             Length("Phone", value.Phone, 100, "Telefon");

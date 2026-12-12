@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Persistence.CompanyConfigurations;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence;
 
@@ -262,7 +263,7 @@ public sealed class CompanyDbContext(
 
     private void ApplyRename(Contractor contractor, List<ContractorName> names)
     {
-        var current = ContractorHistory.NameOn(names, ContractorHistory.Today(DateTimeOffset.UtcNow));
+        var current = ContractorHistory.NameOn(names, PolishTime.Date(DateTimeOffset.UtcNow));
         if (current is null) ContractorNames.Add(new ContractorName(contractor.Id, ContractorName.Always, contractor.Name));
         else current.Rename(contractor.Name);
         ChangeTracker.DetectChanges();

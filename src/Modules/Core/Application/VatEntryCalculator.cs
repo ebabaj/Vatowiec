@@ -292,7 +292,7 @@ public static class VatEntryCalculator
         if (registerId is null) yield break;
         int? correctionPeriod = doc.IsCorrection && choice.SalePeriod is null ? SaleCorrectionPeriod(doc, ctx, cells, warn) : null;
         var fp = !doc.IsCorrection && doc.Descriptions.Contains("FP");
-        var proof = fp ? "FP" : doc.JpkProofCode is "RO" or "WEW" ? doc.JpkProofCode : null;
+        var proof = fp ? JpkV7Fields.InvoiceToReceipt : doc.JpkProofCode is JpkV7Fields.Receipts or JpkV7Fields.Internal ? doc.JpkProofCode : null;
         if (fp && doc.JpkProofCode is not null) warn(Info + $"Dokument ma opis FP i rodzaj z oznaczeniem {doc.JpkProofCode} — przyjęto FP.");
         if (fp) warn(Info + "Faktura do paragonu (FP): miesiąc wystawienia; kwoty nie wchodzą do sum i deklaracji.");
         var general = false;
@@ -337,12 +337,12 @@ public static class VatEntryCalculator
             if (bases.Count == 0) continue;
             if (!computable) warn("Dla okresów przed lutym 2026 program nie wylicza kwot pól K — wpisz je ręcznie.");
             if (proof is not null) markers.Add(proof);
-            if (proof is not ("RO" or "WEW"))
+            if (proof is not (JpkV7Fields.Receipts or JpkV7Fields.Internal))
                 foreach (var gtu in part.SelectMany(x => x.Lines).Select(x => x.Gtu).OfType<string>()) markers.Add(gtu);
             foreach (var procedure in part.SelectMany(x => x.Lines).Select(x => x.Procedure).OfType<string>().Where(JpkV7Fields.SaleMarkers.Contains))
                 markers.Add(procedure);
-            if (doc.Descriptions.Contains("TP")) markers.Add("TP");
-            if (doc.Descriptions.Contains("TRIANGULAR")) markers.Add("TT_D");
+            if (doc.Descriptions.Contains("TP")) markers.Add(JpkV7Fields.RelatedParty);
+            if (doc.Descriptions.Contains("TRIANGULAR")) markers.Add(JpkV7Fields.TriangularSecond);
             var rates = copies.Select(x => x.ExchangeRate).Distinct().ToList();
             yield return new VatEntryDraft(Sale, registerId.Value, period, part.Key, doc.IssueDate, doc.ReceivedDate, false, Items(amounts),
                 [.. markers], [.. bases], [.. copies], ExchangeRate: rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null,
@@ -384,7 +384,7 @@ public static class VatEntryCalculator
 
     // Data nadania numeru KSeF według czasu polskiego (§7.3, §13.2).
     private static DateOnly? KsefDate(VatEntrySource doc) =>
-        doc.KsefAssignedAt is { } assigned ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(assigned, KsefSync.Warsaw).DateTime) : null;
+        doc.KsefAssignedAt is { } assigned ? PolishTime.Date(assigned) : null;
 
     // Kierunek korekty: VAT w walucie dokumentu, przy zerowym VAT — netto. Zero (np. korekta danych) — jak zmniejszenie.
     private static bool Decreases(IEnumerable<Cell> cells)
@@ -528,11 +528,11 @@ public static class VatEntryCalculator
             else if (cell.VatPln is { } v) vat += v;
             else known = false;
         }
-        if (doc.JpkProofCode is "VAT_RR" or "WEW") markers.Add(doc.JpkProofCode);
+        if (doc.JpkProofCode is JpkV7Fields.FarmerInvoice or JpkV7Fields.Internal) markers.Add(doc.JpkProofCode);
         if (doc.Descriptions.Contains("CASH"))
         {
-            if (doc.JpkProofCode is "VAT_RR" or "WEW") { markers.Remove(doc.JpkProofCode); warn(Info + $"Dokument ma metodę kasową i rodzaj z oznaczeniem {doc.JpkProofCode} — przyjęto MK."); }
-            markers.Add("MK");
+            if (doc.JpkProofCode is JpkV7Fields.FarmerInvoice or JpkV7Fields.Internal) { markers.Remove(doc.JpkProofCode); warn(Info + $"Dokument ma metodę kasową i rodzaj z oznaczeniem {doc.JpkProofCode} — przyjęto MK."); }
+            markers.Add(JpkV7Fields.CashMethod);
         }
         var percent = register.DeductionPercent ?? 100m;
         short? proportionYear = null;
@@ -552,7 +552,7 @@ public static class VatEntryCalculator
         else if (factor == 0 && (!register.ApplyProportion || proportion is not null)) exclusion = VatEntryExclusion.NoDeduction;
         else if (known && period >= JpkV7Fields.FirstPeriod)
         {
-            var (netField, vatField) = register.FixedAssets ? ("K_40", "K_41") : ("K_42", "K_43");
+            var (netField, vatField) = register.FixedAssets ? JpkV7Fields.FixedAssetsPurchase : JpkV7Fields.OtherPurchase;
             Add(amounts, netField, register.ReduceNetAmount ? Round(net * factor) : net);
             Add(amounts, vatField, Round(vat * factor));
         }

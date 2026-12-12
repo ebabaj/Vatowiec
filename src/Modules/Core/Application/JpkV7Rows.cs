@@ -17,7 +17,6 @@ public static class JpkV7Rows
 {
     private static readonly HashSet<string> EuPrefixes =
         new(TaxSchemeSeed.Rules().Where(x => x.VatPrefix != null).Select(x => x.VatPrefix!), StringComparer.Ordinal);
-    private static readonly string[] ProofMarkers = ["RO", "WEW", "FP", "MK", "VAT_RR"];
 
     // Oznaczenie KSeF wiersza (ADR-069 §7.10 pkt 1–2): utrwalone (DI zmienia się na numer KSeF, gdy dokument go dostał);
     // inaczej ręczne BFK (faktura wystawiona poza KSeF i później przesłana); numer KSeF dokumentu; ręczne OFF / DI;
@@ -25,9 +24,9 @@ public static class JpkV7Rows
     public static string? KsefMarker(string? persisted, string? documentKsefNumber, IEnumerable<string> markers, string? kindDefault)
     {
         var number = string.IsNullOrWhiteSpace(documentKsefNumber) ? null : documentKsefNumber.Trim();
-        if (!string.IsNullOrWhiteSpace(persisted)) return persisted == "DI" && number is not null ? number : persisted;
+        if (!string.IsNullOrWhiteSpace(persisted)) return persisted == JpkV7Fields.KsefPending && number is not null ? number : persisted;
         var manual = markers.FirstOrDefault(JpkV7Fields.KsefMarkers.Contains);
-        if (manual == "BFK") return manual;
+        if (manual == JpkV7Fields.KsefIssuedOutside) return manual;
         return number ?? manual ?? (string.IsNullOrWhiteSpace(kindDefault) ? null : kindDefault);
     }
 
@@ -59,7 +58,7 @@ public static class JpkV7Rows
     {
         foreach (var part in entries.Where(x => x.Register == VatRegisterKind.Sale))
         {
-            var marked = part.Markers.Contains("KorektaPodstawyOpodt");
+            var marked = part.Markers.Contains(JpkV7Fields.BasisCorrection);
             var error = JpkV7Writer.ReliefError(marked, part.PaymentDueDate, part.PaidDate, part.Amounts.Values);
             if (error is null && (part.EventKind == VatEntryEventKind.BadDebt && part.PaymentDueDate is null ||
                 part.EventKind == VatEntryEventKind.BadDebtPaid && part.PaidDate is null))
@@ -75,7 +74,7 @@ public static class JpkV7Rows
         var markers = list.ToDictionary(x => x.Id, x => KsefMarker(x.PersistedKsefMarker, x.DocumentKsefNumber, x.Markers, x.KindKsefMarker));
         var order = list.Select(x => new VatJpkOrderRow(x.Id, x.DocumentId, x.Period,
             x.Register == VatRegisterKind.Purchase ? x.ReceivedDate ?? x.IssueDate : x.SaleDate ?? x.IssueDate,
-            x.EventKind, true, ProofMarkers.FirstOrDefault(x.Markers.Contains), markers[x.Id])).ToList();
+            x.EventKind, true, JpkV7Fields.DocumentTypes.FirstOrDefault(x.Markers.Contains), markers[x.Id])).ToList();
         var positions = VatJpkOrder.Positions(order, mergeParts);
         var rows = new List<JpkV7Row>();
         foreach (var group in list.GroupBy(x => positions[x.Id].Lp).OrderBy(x => x.Key))

@@ -259,7 +259,7 @@ public static class KsefEndpoints
         if (KsefVerificationLink.ForInvoice(environment, row.Content, row.SellerNip, row.IssueDate) is not { } link)
             return Error(422, "ksef_pdf_link_missing", "Faktura nie ma NIP sprzedawcy albo daty wystawienia potrzebnych do kodu weryfikacyjnego.");
         var acquired = row.AcquisitionAtUtc is { } at
-            ? TimeZoneInfo.ConvertTime(at, KsefSync.Warsaw).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : null;
+            ? PolishTime.Local(at).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : null;
         var result = await renderer.Render(new KsefPdfRequest(row.Content, row.KsefNumber, link, acquired), ct);
         if (result.NotInstalled)
             return Error(503, "ksef_pdf_unavailable", "Na serwerze nie zainstalowano generatora wizualizacji PDF (ksef-pdf.exe).");
@@ -300,7 +300,7 @@ public static class KsefEndpoints
             var (plan, error) = await importer.Analyze(Ids(value), ct);
             if (plan is null) return Error(400, "ksef_documents_invalid", error!);
             var now = clock.GetUtcNow();
-            var firstDate = plan.Items.Select(x => x.Cost ? (x.Row.AcquisitionAtUtc is { } a ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a, KsefSync.Warsaw).DateTime) : x.Row.IssueDate) : x.Row.IssueDate)
+            var firstDate = plan.Items.Select(x => x.Cost ? (x.Row.AcquisitionAtUtc is { } a ? PolishTime.Date(a) : x.Row.IssueDate) : x.Row.IssueDate)
                 .OfType<DateOnly>().DefaultIfEmpty(DateOnly.FromDateTime(now.UtcDateTime)).Min();
             var import = new VatRegisterImport
             {

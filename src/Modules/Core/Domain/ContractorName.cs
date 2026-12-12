@@ -38,14 +38,9 @@ public sealed class ContractorName : ITrackedEntity
     public void Rename(string name) => Name = EntityText.Required(name, MaxLength, nameof(name));
 }
 
+// Domena dostaje dzień kalendarzowy z zewnątrz; „dziś” w Polsce liczy SharedContracts.PolishTime (stabilizacja 3).
 public static class ContractorHistory
 {
-    private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById(
-        OperatingSystem.IsWindows() ? "Central European Standard Time" : "Europe/Warsaw");
-
-    // Dzień kalendarzowy w Polsce — „dziś” kartoteki.
-    public static DateOnly Today(DateTimeOffset utcNow) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, Warsaw).DateTime);
-
     // Wpis obowiązujący w danym dniu. Gdy dzień jest wcześniejszy od wszystkich wpisów,
     // bierzemy najwcześniejszy (ta sama reguła co funkcja SQL core.ContractorNameOn).
     public static T? On<T>(IEnumerable<T> entries, Func<T, DateOnly> validFrom, DateOnly day) where T : class

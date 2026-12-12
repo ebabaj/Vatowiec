@@ -214,7 +214,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         {
             var ids = group.Select(x => x.EntryId).ToList();
             var marker = group.Key;
-            await db.VatRegisterEntries.Where(e => ids.Contains(e.Id) && (e.KsefMarker == null || (e.KsefMarker == "DI" && marker != "DI" && marker != "OFF" && marker != "BFK")))
+            var isNumber = !JpkV7Fields.KsefMarkers.Contains(marker);
+            await db.VatRegisterEntries.Where(e => ids.Contains(e.Id) && (e.KsefMarker == null || (e.KsefMarker == JpkV7Fields.KsefPending && isNumber)))
                 .ExecuteUpdateAsync(s => s.SetProperty(e => e.KsefMarker, marker), ct);
         }
     }
@@ -311,10 +312,9 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         string[] formats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "dd.MM.yyyy", "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"];
         if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
         {
-            var zone = KsefSync.Warsaw;
-            if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+            if (PolishTime.IsAmbiguous(local))
                 throw Error(400, "validation_failed", "Niejednoznaczna lub nieistniejąca godzina w Polsce. Podaj czas z przesunięciem UTC.");
-            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+            return PolishTime.FromLocal(local);
         }
         throw Error(400, "validation_failed", "Data w postaci RRRR-MM-DD albo RRRR-MM-DD GG:MM.");
     }

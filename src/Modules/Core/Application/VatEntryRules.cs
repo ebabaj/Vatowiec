@@ -24,10 +24,10 @@ public static class VatEntryRules
         else if (register.Kind != draft.Register) Add("VatRegisterId", sale ? "Wybierz rejestr sprzedaży." : "Wybierz rejestr zakupu.");
         CheckAmounts(draft.Amounts, sale, Add);
         CheckMarkers(draft.Markers, sale, Add);
-        if (sale && (draft.Markers ?? []).Contains("KorektaPodstawyOpodt") !=
+        if (sale && (draft.Markers ?? []).Contains(JpkV7Fields.BasisCorrection) !=
             (draft.EventKind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid))
             Add("Markers", "Oznaczenie KorektaPodstawyOpodt musi odpowiadać rodzajowi korekty wierzyciela.");
-        if (sale && JpkV7Writer.ReliefError((draft.Markers ?? []).Contains("KorektaPodstawyOpodt"),
+        if (sale && JpkV7Writer.ReliefError((draft.Markers ?? []).Contains(JpkV7Fields.BasisCorrection),
             draft.PaymentDueDate, draft.PaidDate, (draft.Amounts ?? []).Select(x => x.Amount)) is { } problem)
             Add("Amounts", problem);
         CheckExclusion(draft.ExportToJpk, draft.ExclusionReason, Add);
@@ -101,7 +101,7 @@ public static class VatEntryRules
         foreach (var marker in markers ?? [])
             if (!allowed.Contains(marker) && !JpkV7Fields.KsefMarkers.Contains(marker))
                 add("Markers", $"Oznaczenie {marker} nie należy do wiersza {(sale ? "sprzedaży" : "zakupu")}.");
-        var proofs = (markers ?? []).Where(x => x is "RO" or "WEW" or "FP" or "VAT_RR" or "MK").Distinct().Count();
+        var proofs = (markers ?? []).Where(JpkV7Fields.DocumentTypes.Contains).Distinct().Count();
         if (proofs > 1) add("Markers", "Najwyżej jedno oznaczenie dowodu (TypDokumentu / DokumentZakupu).");
         if ((markers ?? []).Count(JpkV7Fields.KsefMarkers.Contains) > 1) add("Markers", "Najwyżej jedno oznaczenie OFF / BFK / DI.");
     }
