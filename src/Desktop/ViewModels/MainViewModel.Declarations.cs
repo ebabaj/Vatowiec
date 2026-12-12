@@ -19,6 +19,7 @@ public sealed partial class MainViewModel
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDeclarations(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
         declarations = new DeclarationsViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report,
             () => DeclarationSort, () => DeclarationFilters);
         ChangedAll();

@@ -13,7 +13,6 @@ public sealed partial class MainViewModel
     public DocumentDictionariesViewModel? DocumentDictionaries => documentDictionaries;
     public bool IsDocumentsScreen => IsWorkspace && documents != null && !IsEditing;
     public bool IsDocumentDictionariesScreen => IsWorkspace && documentDictionaries != null;
-    private bool IsDocumentArea => documents != null || documentDictionaries != null || vatImport != null || fakturaXl != null || ksef != null || vatRegisters != null || declarations != null || jpkVat != null;
 
     // ADR-051: DOKUMENTY → Import rejestru VAT (JPK).
     private VatImportViewModel? vatImport;
@@ -27,6 +26,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         var canImport = CanEditDocuments && CanEditContractors;
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
+        Show(ActiveScreen.DocumentArea);
         vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange, BackgroundSessionLost);
         ChangedAll();
         return vatImport.Load();
@@ -37,6 +37,7 @@ public sealed partial class MainViewModel
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument);
         ChangedAll();
@@ -48,6 +49,7 @@ public sealed partial class MainViewModel
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentDictionaries(name); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
         documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
             ReadTableView, SortOf, FiltersOf, RefuseBusyChange);
         ChangedAll();
@@ -75,7 +77,7 @@ public sealed partial class MainViewModel
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
-    private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.

@@ -30,6 +30,7 @@ public sealed partial class MainViewModel
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
         vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, VatRegisterPreference(), SaveVatRegisterChoice,
             SortOf, FiltersOf, refuseChange: RefuseBusyChange);
         vatRegisters.PropertyChanged += (_, e) =>

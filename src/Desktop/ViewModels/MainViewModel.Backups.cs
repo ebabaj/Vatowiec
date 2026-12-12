@@ -14,7 +14,6 @@ public sealed partial class MainViewModel
     public static readonly string[] BackupModeNames = ["Przypomnienie", "Kopia automatyczna na serwerze"];
     public static readonly string[] BackupHours = Enumerable.Range(0, 24).Select(x => $"{x:00}:00").ToArray();
 
-    private bool companyBackupsScreen;
     private CompanyBackupStatusResponse? backupStatus;
     private int backupFrequencyIndex, backupModeIndex, backupHourIndex;
     private Guid backupOperationKey = Guid.NewGuid();
@@ -23,7 +22,7 @@ public sealed partial class MainViewModel
     private bool policyUsersMayRequest;
     private string policyRetained = "";
 
-    public bool IsCompanyBackupsScreen => IsWorkspace && companyBackupsScreen;
+    public bool IsCompanyBackupsScreen => IsWorkspace && screen == ActiveScreen.CompanyBackups;
     public CompanyBackupStatusResponse? BackupStatus => backupStatus;
     public CompanyBackupItem[] Backups => backupStatus?.Backups ?? [];
     public string[] BackupLines => Backups.Select(x => $"{x.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · " +
@@ -55,7 +54,7 @@ public sealed partial class MainViewModel
         if (api == null || profile == null) return;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenCompanyBackups(); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        companyBackupsScreen = true; backupReminderVisible = false;
+        Show(ActiveScreen.CompanyBackups); backupReminderVisible = false;
         await ReadBackupStatus();
     });
 
@@ -103,7 +102,7 @@ public sealed partial class MainViewModel
 
     private void ResetCompanyBackups()
     {
-        companyBackupsScreen = false; backupFrequencyIndex = backupModeIndex = backupHourIndex = 0; backupOperationKey = Guid.NewGuid();
+        Leave(ActiveScreen.CompanyBackups); backupFrequencyIndex = backupModeIndex = backupHourIndex = 0; backupOperationKey = Guid.NewGuid();
     }
 
     // Po otwarciu firmy: ciche sprawdzenie, czy wg harmonogramu należy przypomnieć o kopii. Błąd nie przerywa pracy.

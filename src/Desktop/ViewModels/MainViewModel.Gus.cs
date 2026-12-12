@@ -4,7 +4,6 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private bool gusSettings;
     private GusConfigurationResponse? gusConfiguration;
     private bool confirmGusDelete;
     private RegistryConfigurationResponse[] registryConfigurations = [];
@@ -54,7 +53,7 @@ public sealed partial class MainViewModel
         });
     }
     public bool IsInstallationAdministrator => session?.IsInstallationAdministrator == true;
-    public bool IsGusSettings => session != null && gusSettings && !IsOwnPasswordChange;
+    public bool IsGusSettings => session != null && screen == ActiveScreen.InstallationSettings && !IsOwnPasswordChange;
     public bool CanOpenGusSettings => IsInstallationAdministrator && !busy && !IsOwnPasswordChange;
     public bool CanManageGus => IsGusSettings && IsInstallationAdministrator && !busy && gusConfiguration != null;
     public bool CanDeleteGusKey => CanManageGus && gusConfiguration?.IsConfigured == true;
@@ -67,7 +66,7 @@ public sealed partial class MainViewModel
         if (!CanOpenGusSettings) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenGusSettings(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        return Run(async () => { gusSettings = true; await ReadRegistryConfigurations(); await ReadGusStatus(); });
+        return Run(async () => { Show(ActiveScreen.InstallationSettings); await ReadRegistryConfigurations(); await ReadGusStatus(); });
     }
     public Task RefreshGusStatus() => Run(ReadGusStatus);
     private async Task ReadGusStatus()
@@ -117,5 +116,10 @@ public sealed partial class MainViewModel
         });
     }
     public void CloseGusSettings() { if (!busy) { ResetGusSettings(); ChangedAll(); _ = LoadContractors(); } }
-    private void ResetGusSettings() { ResetCompanyOperations(); serverCertificate = null; exchangeRateAdministration = null; gusSettings = false; gusConfiguration = null; confirmGusDelete = false; registryConfigurations = []; registrySettingsEditor = null; registryServiceIndex = 0; }
+    private void ResetGusSettings()
+    {
+        ResetCompanyOperations(); serverCertificate = null; Leave(ActiveScreen.ServerCertificate);
+        exchangeRateAdministration = null; Leave(ActiveScreen.ExchangeRates); Leave(ActiveScreen.InstallationSettings);
+        gusConfiguration = null; confirmGusDelete = false; registryConfigurations = []; registrySettingsEditor = null; registryServiceIndex = 0;
+    }
 }

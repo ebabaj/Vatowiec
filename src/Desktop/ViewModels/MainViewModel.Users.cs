@@ -6,7 +6,6 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private bool usersSettings, ownPasswordForm;
     private bool showArchivedUsers;
     public bool ShowArchivedUsers
     {
@@ -45,8 +44,8 @@ public sealed partial class MainViewModel
     public string AdminSearch { get; set; } = "";
     private string newUserName = "";
     public string NewUserName { get => newUserName; set { newUserName = value; Changed(); Changed(nameof(AdminDirtyStatus)); Changed(nameof(HasUnsavedChanges)); } }
-    public bool IsUsersSettings => session != null && usersSettings;
-    public bool IsOwnPasswordChange => session != null && (session.MustChangePassword || ownPasswordForm);
+    public bool IsUsersSettings => session != null && screen == ActiveScreen.Users;
+    public bool IsOwnPasswordChange => session != null && (session.MustChangePassword || screen == ActiveScreen.OwnPassword);
     public bool CanCancelPasswordChange => session != null && !session.MustChangePassword;
     public bool CanOpenOwnPasswordChange => session != null && !busy && !IsOwnPasswordChange;
     public bool CanManageUsers => IsUsersSettings && IsInstallationAdministrator && !busy;
@@ -97,7 +96,7 @@ public sealed partial class MainViewModel
         if (!IsInstallationAdministrator || busy || IsOwnPasswordChange) return Task.CompletedTask;
         return Run(async () =>
         {
-            usersSettings = true; gusSettings = false;
+            Show(ActiveScreen.Users);
             adminLookups = await api!.UserLookups(); await ReadTableView("Users"); await ReadAdminUsers();
         });
     }
@@ -228,21 +227,21 @@ public sealed partial class MainViewModel
     public void CloseUsersSettings()
     {
         if (busy) return;
-        void Close() { ResetUsersSettings(); gusSettings = true; ChangedAll(); }
+        void Close() { ResetUsersSettings(); Show(ActiveScreen.InstallationSettings); ChangedAll(); }
         if (HasAdminChanges) RequestDiscard(Close); else Close();
     }
     private void ResetUsersSettings()
     {
-        usersSettings = false; showArchivedUsers = false; adminUsers.Clear(); selectedAdminUser = null; adminUser = null; adminLookups = null; administratorRole = false; adminRoleUnconfirmed = false;
+        Leave(ActiveScreen.Users); showArchivedUsers = false; adminUsers.Clear(); selectedAdminUser = null; adminUser = null; adminLookups = null; administratorRole = false; adminRoleUnconfirmed = false;
         adminCompanyAccess = []; adminHistory = []; adminHistoryOffset = 0; NewUserName = ""; AdminSearch = "";
     }
     public void OpenOwnPasswordChange()
     {
         if (!CanOpenOwnPasswordChange) return;
-        void Open() { CancelContractorLoading(); ClearNavigationDrafts(); ownPasswordForm = true; ChangedAll(); }
+        void Open() { CancelContractorLoading(); ClearNavigationDrafts(); Show(ActiveScreen.OwnPassword); ChangedAll(); }
         if (HasUnsavedChanges) RequestDiscard(Open); else Open();
     }
-    public void CancelOwnPasswordChange() { if (!busy && CanCancelPasswordChange) { ownPasswordForm = false; ChangedAll(); _ = LoadContractors(); } }
+    public void CancelOwnPasswordChange() { if (!busy && CanCancelPasswordChange) { Leave(ActiveScreen.OwnPassword); ChangedAll(); _ = LoadContractors(); } }
     public void ReportOwnPasswordMismatch() { message = "Nowe hasła muszą być identyczne. Popraw pola formularza."; Changed(nameof(Message)); }
     public Task ChangeOwnPassword(string current, string replacement) => Run(async () =>
     {

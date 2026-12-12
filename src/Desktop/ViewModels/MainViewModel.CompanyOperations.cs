@@ -6,7 +6,6 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private const int CompanyOperationsPage = 50;
-    private bool companyOperationsScreen;
     private CompanyOperationRow[] companyOperations = [];
     private ServerProfileResponse[] serverProfiles = [];
     private ServerProfileResponse? selectedServerProfile;
@@ -16,7 +15,7 @@ public sealed partial class MainViewModel
     // Ten sam klucz przy ponowieniu po utracie odpowiedzi; nowy po sukcesie albo zmianie danych.
     private Guid provisionOperationKey = Guid.NewGuid();
 
-    public bool IsCompanyOperationsScreen => session != null && companyOperationsScreen;
+    public bool IsCompanyOperationsScreen => session != null && screen == ActiveScreen.CompanyOperations;
     public CompanyOperationRow[] CompanyOperations => companyOperations;
     public ServerProfileResponse[] ServerProfiles => serverProfiles;
     public bool HasNoCompanyOperations => IsCompanyOperationsScreen && companyOperations.Length == 0;
@@ -53,7 +52,7 @@ public sealed partial class MainViewModel
         if (!IsInstallationAdministrator || busy || IsOwnPasswordChange) return Task.CompletedTask;
         return Run(async () =>
         {
-            gusSettings = false; companyOperationsScreen = true;
+            Show(ActiveScreen.CompanyOperations);
             serverProfiles = await api!.ServerProfiles();
             selectedServerProfile = serverProfiles.Length == 1 ? serverProfiles[0] : null;
             await ReadCompanyOperations(0);
@@ -108,7 +107,7 @@ public sealed partial class MainViewModel
         if (busy) return Task.CompletedTask;
         return Run(async () =>
         {
-            ResetCompanyOperations(); gusSettings = true;
+            ResetCompanyOperations(); Show(ActiveScreen.InstallationSettings);
             // Nowa firma pojawia się na liście firm dopiero po etapie Ready.
             if (api != null && profile == null) companies = await api.Companies();
         });
@@ -116,7 +115,7 @@ public sealed partial class MainViewModel
 
     private void ResetCompanyOperations()
     {
-        companyOperationsScreen = false; companyOperations = []; serverProfiles = []; selectedServerProfile = null;
+        Leave(ActiveScreen.CompanyOperations); companyOperations = []; serverProfiles = []; selectedServerProfile = null;
         selectedCompanyOperation = null; newCompanyName = ""; companyOperationsOffset = 0; CompanyOperationsHasNext = false;
         provisionOperationKey = Guid.NewGuid(); backupPolicy = null; policyRetained = ""; ResetCompanyDeletion(); ResetCompanyRestore();
     }

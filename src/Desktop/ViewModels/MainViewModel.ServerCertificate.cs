@@ -5,7 +5,7 @@ public sealed partial class MainViewModel
 {
     private ServerCertificateViewModel? serverCertificate;
     public ServerCertificateViewModel? ServerCertificate => serverCertificate;
-    public bool IsServerCertificateScreen => session != null && serverCertificate != null;
+    public bool IsServerCertificateScreen => session != null && screen == ActiveScreen.ServerCertificate;
 
     public Task OpenServerCertificate()
     {
@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
         var screen = new ServerCertificateViewModel(api);
         return Run(async () =>
         {
-            gusSettings = false; serverCertificate = screen;
+            Show(ActiveScreen.ServerCertificate); serverCertificate = screen;
             screen.PropertyChanged += (_, _) => Changed(nameof(HasUnsavedChanges));
             await screen.Load();
         });
@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     public void CloseServerCertificate()
     {
         if (busy) return;
-        void Close() { serverCertificate = null; gusSettings = true; ChangedAll(); }
+        void Close() { serverCertificate = null; Show(ActiveScreen.InstallationSettings); ChangedAll(); }
         if (serverCertificate?.IsDirty == true) RequestDiscard(Close); else Close();
     }
 }

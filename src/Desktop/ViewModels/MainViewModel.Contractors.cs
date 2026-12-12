@@ -36,8 +36,8 @@ public sealed partial class MainViewModel
     public bool CanStartContractorEdit => IsContractorReadOnly && CanEditContractors;
     public bool CanEditContractors => CanViewContractors && selectedCompany?.CanEditContractors == true;
     public bool CanManagePesel => selectedCompany?.Permissions.Contains("ManageContractorPesel", StringComparer.Ordinal) == true;
-    public bool CanBrowse => CanViewContractors && contractorsScreen && !IsEditing && !IsDataPortSettings && !IsCurrencyScreen && !IsGusSettings && !IsUsersSettings && !IsOwnPasswordChange && !IsPasswordPolicyScreen && !IsCompanyOperationsScreen && !IsCompanyBackupsScreen && !IsServerCertificateScreen && !IsExchangeRateAdministrationScreen && !IsDocumentArea;
-    public bool IsBrowsingWorkspace => IsWorkspace && contractorsScreen && !IsEditing && !IsDataPortSettings && !IsCurrencyScreen && !IsGusSettings && !IsUsersSettings && !IsOwnPasswordChange && !IsPasswordPolicyScreen && !IsCompanyOperationsScreen && !IsCompanyBackupsScreen && !IsServerCertificateScreen && !IsExchangeRateAdministrationScreen && !IsDocumentArea;
+    public bool CanBrowse => CanViewContractors && screen == ActiveScreen.Contractors && !IsEditing && !IsOwnPasswordChange;
+    public bool IsBrowsingWorkspace => IsWorkspace && screen == ActiveScreen.Contractors && !IsEditing && !IsOwnPasswordChange;
     public bool IsEditing => editor is not null;
     public bool CanSaveContractor => IsMainTab && IsEditing && !HasConflict && CanModifyContractor;
     public bool HasConflict => conflictCurrent is not null;
@@ -56,7 +56,8 @@ public sealed partial class MainViewModel
 
 
     // ADR-058: „Nowy” zaczyna się od NIP (MainViewModel.NewContractor.cs); formularz ręczny — „Bez NIP”.
-    private bool CanStartNewContractor => !busy && CanEditContractors && !IsEditing && !(IsDataPortSettings || IsCurrencyScreen || IsGusSettings || IsUsersSettings || IsOwnPasswordChange || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsCompanyBackupsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen || IsDocumentArea);
+    private bool CanStartNewContractor => !busy && CanEditContractors && !IsEditing && !IsOwnPasswordChange &&
+        screen is ActiveScreen.Dashboard or ActiveScreen.Contractors;
     public void NewContractor()
     {
         if (!CanStartNewContractor) return;

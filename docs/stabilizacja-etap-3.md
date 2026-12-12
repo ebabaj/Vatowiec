@@ -104,7 +104,7 @@ kwota przychodu) bez zmian. Poprawka z przeglądu §2.1 A10: zakres filtra przyj
   regresji nawigacji nieproporcjonalne do etapu bez zmian funkcjonalnych.
 - Po etapie: `MainViewModel` — **5466 wierszy** (−181), `MainViewModel.cs` 372.
 
-### §4.2 Stan aktywnego ekranu — ODŁOŻONO
+### §4.2 Stan aktywnego ekranu — ODŁOŻONO w etapie, ZREALIZOWANO 2026-12-12 (§12, krok 1)
 
 Aktywny ekran wyznacza kilkanaście pól logicznych i odwołań (np. `IsCompanySelection`). Zastąpienie ich jednym
 stanem zmienia nawigację, zamykanie ekranów i ochronę szkiców — to zmiana zachowania, której nie da się w pełni
@@ -352,3 +352,28 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
    2026-12-12:** dołączone.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
    operacje firm. **Rozstrzygnięte 2026-12-12:** właściciel zaakceptował tę kolejność.
+
+## 12. Dalsze wydzielenia z `MainViewModel` (po etapie, 2026-12-12)
+
+Polecenie właściciela: „rób commity i pushe, wykonaj pokolei wszystkie kroki” — w kolejności z §11 pkt 4, każdy
+krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wyglądu.
+
+### Krok 1 — wspólny stan aktywnego ekranu — ZREALIZOWANO
+
+- Dziewięć flag ekranów (`contractorsScreen`, `dataPortSettings`, `companyBackupsScreen`, `currencyScreen`,
+  `gusSettings`, `usersSettings`, `passwordPolicyScreen`, `companyOperationsScreen`, `ownPasswordForm`) i rozpoznanie
+  ekranu po obecności modeli (certyfikat serwera, kursy NBP, osiem modeli obszaru DOKUMENTY) zastąpiło jedno pole
+  `screen` typu `ActiveScreen` (`MainViewModel.Screen.cs`). Otwarcie ekranu — `Show(…)`, zamknięcie — `Leave(…)`
+  (pulpit tylko wtedy, gdy zamykany ekran jest aktywny, tak jak dawne zerowanie jego flagi). Modele ekranów zostały
+  danymi ekranu; obszar DOKUMENTY to jedna wartość, a jego ekran wskazuje model (`documents`, `ksef`…).
+- Nakładki poza stanem ekranu, jak dotąd: karta kontrahenta (`editor`, także karta z dokumentu) i wymuszona zmiana
+  hasła (`MustChangePassword`).
+- Warunki `IsDashboard`, `CanBrowse`, `IsBrowsingWorkspace`, `CanStartNewContractor` i `IsCompanySelection` nie
+  wyliczają już kilkunastu ekranów — porównują jeden stan. Nazwy publicznych właściwości (wiązania AXAML) bez zmian.
+- Ochrona szkiców (`HasUnsavedChanges` → `RequestDiscard` → `ClearNavigationDrafts`) bez zmian: nadal w każdej
+  metodzie otwarcia. Wspólny punkt przełączania z ochroną szkiców — przy kolejnych wydzieleniach, gdy ekran będzie
+  własnym modelem.
+- Testy (`ScreenNavigationDesktopTests`, 3) napisane i zaliczone **przed** zmianą, potem bez zmian po niej: w każdej
+  chwili widać dokładnie jeden ekran; powroty — ustawienia firmy, waluty i kopie → pulpit; obszar DOKUMENTY →
+  kartoteka; ekrany ustawień instalacji → ustawienia instalacji; ustawienia instalacji przy otwartej firmie → pulpit,
+  bez firmy → wybór firmy; zmiana firmy → wybór firmy. **Nie sprawdzono wzrokowo w uruchomionym programie.**

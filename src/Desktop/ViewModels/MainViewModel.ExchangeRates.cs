@@ -5,7 +5,7 @@ public sealed partial class MainViewModel
 {
     private ExchangeRateAdministrationViewModel? exchangeRateAdministration;
     public ExchangeRateAdministrationViewModel? ExchangeRateAdministration => exchangeRateAdministration;
-    public bool IsExchangeRateAdministrationScreen => session != null && exchangeRateAdministration != null;
+    public bool IsExchangeRateAdministrationScreen => session != null && screen == ActiveScreen.ExchangeRates;
 
     public Task OpenExchangeRateAdministration()
     {
@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
         var screen = new ExchangeRateAdministrationViewModel(api);
         return Run(async () =>
         {
-            gusSettings = false; exchangeRateAdministration = screen;
+            Show(ActiveScreen.ExchangeRates); exchangeRateAdministration = screen;
             screen.PropertyChanged += (_, _) => Changed(nameof(HasUnsavedChanges));
             await screen.Load();
         });
@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
     public void CloseExchangeRateAdministration()
     {
         if (busy) return;
-        void Close() { exchangeRateAdministration = null; gusSettings = true; ChangedAll(); }
+        void Close() { exchangeRateAdministration = null; Show(ActiveScreen.InstallationSettings); ChangedAll(); }
         if (exchangeRateAdministration?.IsDirty == true) RequestDiscard(Close); else Close();
     }
 }

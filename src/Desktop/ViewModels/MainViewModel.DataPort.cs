@@ -5,10 +5,9 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private bool dataPortSettings;
     private DataPortConfigurationResponse? dataPortConfiguration;
     private bool confirmDataPortDelete;
-    public bool IsDataPortSettings => IsWorkspace && dataPortSettings;
+    public bool IsDataPortSettings => IsWorkspace && screen == ActiveScreen.CompanySettings;
     public bool CanManageCompanyIntegrations => IsDataPortSettings && !busy && dataPortConfiguration != null && selectedCompany?.Permissions.Contains("ManageCompanyIntegrations") == true;
     public bool CanDeleteDataPortKey => CanManageCompanyIntegrations && dataPortConfiguration?.IsConfigured == true;
     public bool ConfirmDataPortDelete => confirmDataPortDelete;
@@ -20,7 +19,7 @@ public sealed partial class MainViewModel
         if (api == null || profile == null) return;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDataPortSettings(); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        dataPortSettings = true;
+        Show(ActiveScreen.CompanySettings);
         await ReadDataPortStatus();
     });
     public Task RefreshDataPortStatus() => Run(ReadDataPortStatus);
@@ -69,5 +68,5 @@ public sealed partial class MainViewModel
         if (busy) return;
         ResetDataPortSettings(); ChangedAll(); _ = LoadContractors();
     }
-    private void ResetDataPortSettings() { dataPortSettings = false; dataPortConfiguration = null; confirmDataPortDelete = false; fakturaXlConfiguration = null; confirmFakturaXlDelete = false; ksefSettings = null; confirmKsefDelete = false; ResetTaxSettings(); ResetCompanyBackups(); }
+    private void ResetDataPortSettings() { Leave(ActiveScreen.CompanySettings); dataPortConfiguration = null; confirmDataPortDelete = false; fakturaXlConfiguration = null; confirmFakturaXlDelete = false; ksefSettings = null; confirmKsefDelete = false; ResetTaxSettings(); ResetCompanyBackups(); }
 }

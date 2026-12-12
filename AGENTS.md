@@ -44,7 +44,8 @@ wyłącznie `SqlAppLock`/`CompanyWriteLock`, rozpoznanie błędów SQL (51002 bl
 `SecretErrors.IsUnreadable`. Importery i zapis dokumentu są w `Core.Infrastructure/Imports` i `/Documents`
 (`DocumentStore`, `RelatedPartyMarker`), nie w `Api/Endpoints`. Nowy ekran klienta — własny model widoku z jawnymi
 zależnościami (wzór `CompanyTaxSettingsViewModel`), bez przekazywania całego `MainViewModel`. Kolejność dalszych wydzieleń z
-`MainViewModel` (decyzja właściciela 2026-12-12): wspólny stan aktywnego ekranu → waluty → użytkownicy → operacje firm. Testy tylko na danych
+`MainViewModel` (decyzja właściciela 2026-12-12): wspólny stan aktywnego ekranu → waluty → użytkownicy → operacje firm. Aktywny ekran klienta to jedno pole `ActiveScreen`
+(`MainViewModel.Screen.cs`, `Show`/`Leave`) — nowy ekran dodaje wartość, nie kolejną flagę `bool`. Testy tylko na danych
 fikcyjnych (bez NIP i nazw istniejących podmiotów); próby na plikach właściciela — `LocalSampleFact` (bez pliku:
 pominięte). Lokalne ustawienia API spoza repozytorium (np. nazwa hosta w `AllowedHosts`) — nieśledzony
 `src/Server/Api/appsettings.Local.json`.

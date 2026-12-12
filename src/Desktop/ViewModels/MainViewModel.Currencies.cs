@@ -7,13 +7,12 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private bool currencyScreen;
     private bool currencySettings;
     private CurrencyResponse? selectedCurrency;
     private int currencyHistoryOffset;
     private string? loadedRateFilter;
     private CurrencyHistoryResponse? selectedCurrencyHistory;
-    public bool IsCurrencyScreen => IsWorkspace && currencyScreen;
+    public bool IsCurrencyScreen => IsWorkspace && screen == ActiveScreen.Currencies;
     public bool IsCurrencySettings => IsCurrencyScreen && currencySettings;
     public bool IsRateList => IsCurrencyScreen && !currencySettings;
     public bool CanViewRates => IsWorkspace && selectedCompany?.Permissions.Contains("ViewExchangeRates") == true;
@@ -234,7 +233,7 @@ public sealed partial class MainViewModel
         if (api == null || profile == null || !CanViewRates) return;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenCurrencies(settings); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
-        ResetDataPortSettings(); currencyScreen = true; currencySettings = settings;
+        ResetDataPortSettings(); Show(ActiveScreen.Currencies); currencySettings = settings;
         await RefreshCurrencyData();
     });
     private async Task RefreshCurrencyData()
@@ -313,7 +312,7 @@ public sealed partial class MainViewModel
     {
         currencySelections = []; selectionSource = null; visibleSelectionRows = null; visibleSelectionSource = null;
         CurrencyActivityPrompt = false; CurrencyActivityConfirmation = ""; pendingActivity = null; pendingActivityPayload = null;
-        currencyScreen = currencySettings = false; CurrencyRows = []; RateRows.Clear(); CurrencyHistoryRows = []; selectedCurrency = null; CurrencyEditor = null;
+        Leave(ActiveScreen.Currencies); currencySettings = false; CurrencyRows = []; RateRows.Clear(); CurrencyHistoryRows = []; selectedCurrency = null; CurrencyEditor = null;
         StoredRateDates = ""; rateCurrencyFilter = null; RateFromFilter = RateToFilter = null;
         ShowInactiveRateCurrencies = false; currenciesWithRates = []; RateCurrencyChoices = [];
         selectedCurrencyHistory = null; loadedRateFilter = null;

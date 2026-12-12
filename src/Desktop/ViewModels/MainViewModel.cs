@@ -48,7 +48,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsBusy => busy;
     public bool CanInteract => !busy && personalFailure == null;
     public bool IsLogin => session is null;
-    public bool IsCompanySelection => session is not null && profile is null && !gusSettings && !usersSettings && !IsOwnPasswordChange && !passwordPolicyScreen && !companyOperationsScreen && serverCertificate == null && exchangeRateAdministration == null;
+    public bool IsCompanySelection => session is not null && profile is null && !IsOwnPasswordChange && !IsInstallationArea;
     public bool IsWorkspace => session is not null && profile is not null;
     public string CurrentUser => session?.UserName ?? "";
     public string CurrentCompany => profile?.Name ?? "";
@@ -166,7 +166,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private async Task LoadPage(int offset)
     {
         CancelContractorLoading();
-        if (disposed || api == null || profile == null || !contractorsScreen) return;
+        if (disposed || api == null || profile == null || screen != ActiveScreen.Contractors) return;
         if (!CanViewContractors) { message = "Brak uprawnień do kartoteki kontrahentów."; ChangedAll(); return; }
         if (!CanBrowse) return;
         CheckExpiry();
@@ -284,7 +284,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             if (ex.StatusCode == 401) ResetSession();
             if (ex.StatusCode == 403) ClearCompanyData();
-            if (ex.StatusCode == 403 && gusSettings)
+            if (ex.StatusCode == 403 && screen == ActiveScreen.InstallationSettings)
             {
                 if (session != null) session = session with { IsInstallationAdministrator = false };
                 ResetGusSettings();
@@ -337,7 +337,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetTableSorts();
         ResetTableFilters(); ResetCellEditing();
         profile = null;
-        contractorsScreen = false;
+        Leave(ActiveScreen.Contractors);
         contractors.Clear();
         contractorsLoaded = false;
         ClearContractorState();
@@ -353,7 +353,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         api = null;
         session = null;
         signedInLoginTarget = null;
-        ownPasswordForm = false; ResetUsersSettings();
+        Leave(ActiveScreen.OwnPassword); ResetUsersSettings();
         ResetPasswordPolicy();
         ResetGusSettings();
         ResetKsefLighthouse();

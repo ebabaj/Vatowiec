@@ -2,12 +2,11 @@ namespace Vatowiec.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private bool passwordPolicyScreen;
     private PasswordPolicyEditor? passwordPolicyEditor;
     private PasswordPolicyHistoryRow[] passwordPolicyHistory = [];
     private int policyHistoryOffset;
     private bool policyHistoryLoaded;
-    public bool IsPasswordPolicyScreen => session != null && passwordPolicyScreen;
+    public bool IsPasswordPolicyScreen => session != null && screen == ActiveScreen.PasswordPolicy;
     public PasswordPolicyEditor? PasswordPolicyEditor => passwordPolicyEditor;
     public PasswordPolicyHistoryRow[] PasswordPolicyHistory => passwordPolicyHistory;
     public bool HasPasswordPolicy => passwordPolicyEditor != null;
@@ -21,7 +20,7 @@ public sealed partial class MainViewModel
         if (!IsInstallationAdministrator || busy || IsOwnPasswordChange) return Task.CompletedTask;
         return Run(async () =>
         {
-            gusSettings = false; passwordPolicyScreen = true;
+            Show(ActiveScreen.PasswordPolicy);
             passwordPolicyHistory = []; policyHistoryLoaded = false; policyHistoryOffset = 0;
             await ReadPasswordPolicy(); await ReadPolicyHistory(0);
         });
@@ -61,8 +60,8 @@ public sealed partial class MainViewModel
     public void ClosePasswordPolicy()
     {
         if (busy) return;
-        void Close() { ResetPasswordPolicy(); gusSettings = true; ChangedAll(); }
+        void Close() { ResetPasswordPolicy(); Show(ActiveScreen.InstallationSettings); ChangedAll(); }
         if (passwordPolicyEditor?.IsDirty == true) RequestDiscard(Close); else Close();
     }
-    private void ResetPasswordPolicy() { passwordPolicyScreen = false; passwordPolicyEditor = null; passwordPolicyHistory = []; policyHistoryOffset = 0; policyHistoryLoaded = false; PolicyHistoryHasNext = false; }
+    private void ResetPasswordPolicy() { Leave(ActiveScreen.PasswordPolicy); passwordPolicyEditor = null; passwordPolicyHistory = []; policyHistoryOffset = 0; policyHistoryLoaded = false; PolicyHistoryHasNext = false; }
 }
