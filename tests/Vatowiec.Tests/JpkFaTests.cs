@@ -140,4 +140,18 @@ public sealed class JpkFaTests
             Assert.True(result.Errors.Count == 0, string.Join(" ", result.Errors));
         }
     }
+
+    [Fact]
+    public void Stability_AmbiguousSummaryDoesNotDefaultTo23()
+    {
+        var sale = Parse(Sample("1111111111")).File!.Invoices[0];
+        var mixed = sale with { Lines = [sale.Lines[0], sale.Lines[0] with { Rate = "22" }] };
+        Assert.Null(Assert.Single(JpkFaMapping.Summary(mixed)).Rate);
+        var row = JpkVatParser.Parse(new MemoryStream(Encoding.UTF8.GetBytes(JpkVatTests.Sample("1111111111")))).File!.Sales[0];
+        foreach (var (net, vat) in new[] { (0.01m, 0m), (100m, 21m) })
+        {
+            var amounts = new Dictionary<string, decimal> { ["K_19"] = net, ["K_20"] = vat };
+            Assert.Null(Assert.Single(JpkVatMapping.SaleSummary(row with { Amounts = amounts })).RateCode);
+        }
+    }
 }

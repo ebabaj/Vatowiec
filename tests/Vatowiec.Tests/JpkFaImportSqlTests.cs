@@ -77,6 +77,8 @@ public sealed class JpkFaImportSqlTests
         var fromV7 = new Document { DocumentKindId = kinds["FS"], AuthorContractorId = Contractor.OwnCompanyId, Number = "FV/1/2099", IssueDate = new(2099, 4, 10) };
         var manual = new Document { DocumentKindId = kinds["FS"], AuthorContractorId = Contractor.OwnCompanyId, Number = "FV/2/2099", Notes = "ręcznie" };
         db.Documents.AddRange(fromV7, manual); await db.SaveChangesAsync();
+        db.DocumentChanges.Add(new DocumentChange("Document", fromV7.Id, owner.Id, Guid.NewGuid(), "jpk", DateTimeOffset.UtcNow.AddHours(-2), "jpk-test", null, "{}"));
+        await db.SaveChangesAsync();
         db.DocumentVatSummaries.Add(new DocumentVatSummary { DocumentId = fromV7.Id, VatCategoryId = kr, NetAmount = 999m, VatAmount = 229.77m });
         db.DocumentLines.Add(new DocumentLine { DocumentId = manual.Id, LineNumber = 1, Name = "Pozycja ręczna", NetAmount = 1m });
         await db.SaveChangesAsync();
@@ -93,6 +95,26 @@ public sealed class JpkFaImportSqlTests
             preview.ExistingDocuments, preview.NewContractors, preview.Lines, preview.Addresses));
         Assert.True(preview.IsInvoiceFile);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(root + "/preview", Request(JpkFaTests.Sample(companyNip, invoiceTotal: "1.00")))).StatusCode);
+
+        // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+        var registered = new VatRegisterEntry
+        {
+            DocumentId = fromV7.Id,
+            Register = VatRegisterKind.Sale,
+            VatRegisterId = VatRegister.SaleId,
+            Period = 209912
+        };
+        db.VatRegisterEntries.Add(registered);
+        await db.SaveChangesAsync();
+        using (var blocked = await client.PostAsJsonAsync(root, Request(xml)))
+        {
+            Assert.False(blocked.IsSuccessStatusCode);
+            Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
+            Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
+            Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
+        }
+        db.VatRegisterEntries.Remove(registered);
+        await db.SaveChangesAsync();
 
         using var imported = await client.PostAsJsonAsync(root, Request(xml));
         Assert.Equal(HttpStatusCode.Created, imported.StatusCode);

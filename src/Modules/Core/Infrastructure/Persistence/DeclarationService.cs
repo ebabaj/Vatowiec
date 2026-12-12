@@ -156,11 +156,11 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     // ADR-075 §8: plik JPK wytworzony w Vatowcu — status „Wytworzony”, plik w bazie plików roku, wiersze ewidencji z Lp.
     // pliku (tax.DeclarationEntries), odsyłacz do korygowanej deklaracji. ReplaceIds — niewysłane pliki tego okresu
     // usuwane w tej samej transakcji (ADR-075 §7). Ponowienie tej samej operacji zwraca zapisany wynik.
-    public async Task<(DeclarationResponse Result, bool Replay)> AddGenerated(Guid operationId, byte[] content, string fileName, string? computerName,
+    public async Task<(DeclarationResponse Result, bool Replay)> AddGenerated(Guid operationId, string hash, byte[] content, string fileName, string? computerName,
         int? correctsId, IReadOnlyCollection<DeclarationEntry> entries, IReadOnlyCollection<int> replaceIds, DeclarationActor actor, CancellationToken ct)
     {
         if (operationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
-        if (await Previous(operationId, actor, ct) is { } done) return (JsonSerializer.Deserialize<DeclarationResponse>(done.ResponseJson, Json)!, true);
+        if (await Previous(operationId, actor, ct) is { } done) return Replay(done, hash);
         var read = JpkDeclarationReader.Read(content);
         if (read.Info is not { } info) throw Error(400, "declaration_file_invalid", string.Join(" ", read.Errors));
         var sha = CompanyFileStorage.Sha256(content);
@@ -169,7 +169,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
-        if (await Previous(operationId, actor, ct) is { } again) return (JsonSerializer.Deserialize<DeclarationResponse>(again.ResponseJson, Json)!, true);
+        if (await Previous(operationId, actor, ct) is { } again) return Replay(again, hash);
         var now = clock.GetUtcNow();
         foreach (var id in replaceIds)
         {
@@ -197,7 +197,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
         await db.SaveChangesAsync(ct);
         var result = Response(row, await ActiveYears(ct));
-        db.ContractorCreateOperations.Add(new ContractorCreateOperation(operationId, actor.Id, actor.Issuer, "generated", null,
+        db.ContractorCreateOperations.Add(new ContractorCreateOperation(operationId, actor.Id, actor.Issuer, hash, null,
             JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -219,11 +219,11 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         }
     }
 
-    private Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
+    internal Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
         db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
             x.OperationKind == OperationKind && x.OperationId == operationId, ct);
 
-    private static (DeclarationResponse, bool) Replay(ContractorCreateOperation previous, string hash) => previous.RequestHash == hash
+    internal static (DeclarationResponse, bool) Replay(ContractorCreateOperation previous, string hash) => previous.RequestHash == hash
         ? (JsonSerializer.Deserialize<DeclarationResponse>(previous.ResponseJson, Json)!, true)
         : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
 
@@ -306,11 +306,13 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     private static DateTimeOffset? Date(string? text)
     {
         if (text is null) return null;
-        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && text.Contains('T', StringComparison.Ordinal)) return at;
-        string[] formats = ["yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "dd.MM.yyyy", "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"];
+        if (KsefSync.TryTimestamp(text, out var at)) return at;
+        string[] formats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "dd.MM.yyyy", "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"];
         if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
         {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+            var zone = KsefSync.Warsaw;
+            if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+                throw Error(400, "validation_failed", "Niejednoznaczna lub nieistniejąca godzina w Polsce. Podaj czas z przesunięciem UTC.");
             return new DateTimeOffset(local, zone.GetUtcOffset(local));
         }
         throw Error(400, "validation_failed", "Data w postaci RRRR-MM-DD albo RRRR-MM-DD GG:MM.");

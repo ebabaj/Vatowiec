@@ -126,11 +126,12 @@ public static class VatBadDebtCalculator
         {
             due = request.PaymentDueDate;
             if (due is null && dueDates.Count > 1) Block("Faktura ma kilka terminów płatności (raty) — wskaż termin raty, której dotyczy korekta.");
-            due ??= dueDates.Count > 0 ? dueDates.Min() : null;
+            if (blocking.Count > 0) return Result();
+            due ??= dueDates.Count == 1 ? dueDates[0] : null;
             if (due is null)
             {
                 Block("Podaj termin płatności — korekta przysługuje po 90 dniach od jego upływu (art. 89a ust. 1a, art. 89b ust. 1).");
-                period = request.Period ?? VatEntryCalculator.Period(today);
+                return Result();
             }
             else
             {
@@ -151,10 +152,15 @@ public static class VatBadDebtCalculator
         else
         {
             paid = request.PaidDate;
-            if (paid is null) Block("Podaj datę zapłaty — zwiększenie ujmuje się w miesiącu zapłaty (art. 89a ust. 4, art. 89b ust. 4).");
-            period = request.Period ?? (paid is { } p ? VatEntryCalculator.Period(p) : VatEntryCalculator.Period(today));
+            if (paid is null)
+            {
+                Block("Podaj datę zapłaty — zwiększenie ujmuje się w miesiącu zapłaty (art. 89a ust. 4, art. 89b ust. 4).");
+                return Result();
+            }
+            period = request.Period ?? VatEntryCalculator.Period(paid.Value);
         }
 
+        if (blocking.Count > 0) return Result();
         var draft = new VatEntryDraft(side, basis[0].VatRegisterId, period, doc.SaleDate ?? doc.IssueDate, doc.IssueDate, doc.ReceivedDate, false,
             [.. amounts.OrderBy(x => JpkV7Fields.Order(x.Field))], sale ? [BasisMarker] : [], [], [],
             EventKind: request.Kind, RelatedEntryId: related?.Id, PaymentDueDate: due, PaidDate: paid,

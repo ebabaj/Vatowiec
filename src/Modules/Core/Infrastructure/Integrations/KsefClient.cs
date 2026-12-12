@@ -154,7 +154,9 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
         }
         if (!files.TryGetValue("_metadata.json", out var metadata))
             return files.Count == 0 ? [] : throw new KsefException("ksef_package_metadata", "Paczka z KSeF nie zawiera pliku _metadata.json.");
-        var list = JsonSerializer.Deserialize<KsefMetadataFile>(metadata, KsefSync.Json)?.Invoices ?? [];
+        KsefMetadata[] list;
+        try { list = JsonSerializer.Deserialize<KsefMetadataFile>(metadata, KsefSync.Json)?.Invoices ?? []; }
+        catch (JsonException) { throw new KsefException("ksef_package_metadata", "Nieprawidłowe metadane paczki KSeF. Daty z godziną wymagają strefy czasowej."); }
         return [.. list.Select(m => (m, files.TryGetValue(m.KsefNumber + ".xml", out var xml) ? xml
             : throw new KsefException("ksef_package_file", $"Paczka z KSeF nie zawiera pliku faktury {m.KsefNumber}.")))];
     }
@@ -264,7 +266,8 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
     private static string Short(string? text) => string.IsNullOrWhiteSpace(text) ? "brak opisu" : text.Length <= 300 ? text : text[..300];
     private static string Iso(DateTimeOffset value) => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffffffK", System.Globalization.CultureInfo.InvariantCulture);
     private static DateTimeOffset? Date(JsonNode? node) =>
-        DateTimeOffset.TryParse((string?)node, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+        node is null ? null : KsefSync.TryTimestamp((string?)node ?? "", out var d) ? d
+            : throw new KsefException("ksef_timestamp", "Nieprawidłowy znacznik czasu KSeF lub brak strefy czasowej.");
 }
 
 public static class KsefRegistration

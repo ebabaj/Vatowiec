@@ -208,6 +208,26 @@ public sealed class KsefApiSqlTests
                 preview.Rows.Single(x => x.InvoiceId == cost.Id).Action, preview.Rows.Single(x => x.InvoiceId == manual.Id).Action));
             Assert.Equal((1, 2), (preview.NewContractors, preview.Addresses)); // nabywca nowy; adres nabywcy i dostawcy
 
+            // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+            var registered = new VatRegisterEntry
+            {
+                DocumentId = fromFxl.Id,
+                Register = VatRegisterKind.Purchase,
+                VatRegisterId = VatRegister.PurchaseId,
+                Period = 209912
+            };
+            db.VatRegisterEntries.Add(registered);
+            await db.SaveChangesAsync();
+            using (var blocked = await client.PostAsJsonAsync(root + "/ksef/documents", request))
+            {
+                Assert.False(blocked.IsSuccessStatusCode);
+                Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
+                Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromFxl.Id));
+                Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
+            }
+            db.VatRegisterEntries.Remove(registered);
+            await db.SaveChangesAsync();
+
             using var addResponse = await client.PostAsJsonAsync(root + "/ksef/documents", request);
             Assert.Equal(HttpStatusCode.OK, addResponse.StatusCode);
             var result = (await addResponse.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;

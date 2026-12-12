@@ -185,4 +185,55 @@ public sealed class KsefFaWriterTests
         Assert.Null(result.Xml);
         Assert.Contains(result.Problems, x => x.StartsWith("Niezgodność ze schematem FA(3) (Faktura/Fa/P_2)", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("Nie")]
+    [InlineData("NIE")]
+    [InlineData("nie")]
+    [InlineData("False")]
+    public void Stability_NegativeFlag(string value)
+    {
+        var doc = Sale(descriptions: [new("Adnotacje/P_16", "Metoda kasowa", Value: value)]);
+        Assert.Equal("2", Root(KsefFaWriter.Build(doc, Dictionaries(), Created)).Descendants(Ns + "P_16").Single().Value);
+    }
+
+    [Fact]
+    public void Stability_ExcessFooterIsRejected()
+    {
+        var doc = Sale(descriptions: Enumerable.Range(1, 4).Select(i => new FaDescription("Stopka/Informacje", "Opis", Value: $"Tekst {i}")).ToArray());
+        var result = KsefFaWriter.Build(doc, Dictionaries(), Created);
+        Assert.Null(result.Xml);
+        Assert.Contains(result.Problems, p => p.Contains("informacje", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Stability_ExcessAccountsCannotDisappear()
+    {
+        var sale = Sale();
+        var result = KsefFaWriter.Build(sale with { BankAccounts = Enumerable.Repeat(sale.BankAccounts.First(), 101).ToArray() }, Dictionaries(), Created);
+        Assert.Null(result.Xml);
+        Assert.Contains(result.Problems, p => p.Contains("RachunekBankowy"));
+    }
+
+    [Theory]
+    [InlineData("1,234")]
+    [InlineData("1,23.4")]
+    [InlineData("4.1234567")]
+    public void Stability_UnclearRateCannotChangeValue(string rate)
+    {
+        var doc = Sale(descriptions: [new("WarunkiTransakcji/KursUmowny", "Kurs", Value: rate),
+            new("WarunkiTransakcji/WalutaUmowna", "Waluta", Value: "EUR")]);
+        Assert.Contains(KsefFaWriter.Build(doc, Dictionaries(), Created).Problems, p => p.Contains("Kurs"));
+    }
+
+    [Fact]
+    public void Stability_ConflictingValuesCannotSelectFirst()
+    {
+        var doc = Sale(descriptions: [new("Platnosc/IPKSeF", "Id", Value: "A"), new("Platnosc/IPKSeF", "Id", Value: "B"),
+            new("Adnotacje/P_16", "Metoda", Value: "Tak"), new("Adnotacje/P_16", "Metoda", Value: "Nie")]);
+        var file = KsefFaWriter.Build(doc, Dictionaries(), Created);
+        Assert.Null(file.Xml);
+        Assert.Contains(file.Problems, x => x.Contains("IPKSeF"));
+        Assert.Contains(file.Problems, x => x.Contains("P_16"));
+    }
 }

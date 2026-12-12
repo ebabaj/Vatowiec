@@ -162,6 +162,7 @@ public static class FakturaXlEndpoints
         {
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+            await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
             var fetch = await db.FakturaXlFetches.SingleOrDefaultAsync(x => x.Id == fetchId, ct);
             if (fetch is null) return Error(404, "fakturaxl_fetch_missing", "Nie znaleziono pobrania.");
             if (fetch.Status != FakturaXlFetchStatus.Ready) return Error(409, "fakturaxl_fetch_not_ready", "To pobranie nie czeka na zapis (trwa, ma błąd albo jest już zapisane).");
@@ -253,10 +254,14 @@ public static class FakturaXlEndpoints
         {
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+            await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
             var (plan, error) = await new FakturaXlImporter(db).Analyze([staged], ct);
-            if (plan is null) return Error(400, "fakturaxl_invalid", error!);
+            var savedExternally = $"FakturaXL dodała koszt nr {documentId}. Nie ponawiaj dodawania. Import do VATowca wstrzymany. ";
+            if (plan is null) return Error(400, "fakturaxl_invalid", savedExternally + error);
             var doc = plan.Items.Single().Doc;
-            var period = (doc.ReceivedDate ?? doc.IssueDate) is { } date ? date.Year * 100 + date.Month : clock.GetUtcNow().Year * 100 + clock.GetUtcNow().Month;
+            if ((doc.ReceivedDate ?? doc.IssueDate) is not { } date)
+                return Error(400, "fakturaxl_invalid", savedExternally + "Brak daty wpływu i wystawienia.");
+            var period = date.Year * 100 + date.Month;
             var import = NewImport(period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);

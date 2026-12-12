@@ -130,7 +130,11 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
             await db.VatCategories.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Code, ct),
             await db.VatDeductionProportions.AsNoTracking().ToDictionaryAsync(x => (int)x.Year, x => x.PreliminaryPercent, ct),
             profile?.JpkVatForm switch { JpkVatForm.Monthly => JpkVatForms.Monthly, JpkVatForm.Quarterly => JpkVatForms.Quarterly, _ => null },
-            Today, registered, sides);
+            Today, registered, sides,
+            [.. stored.Where(x => x.Entry.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction)
+                .Select(x => new VatPriorPart(x.Entry.Register, x.Entry.SaleDate,
+                    [.. x.Bases.Select(b => new VatEntryBaseItem(b.VatCategoryId, b.VatRateId, b.NetAmount, b.VatAmount))],
+                    x.Entry.ManualChangedAtUtc is not null))]);
     }
 
     public async Task<VatEntryProposal> Propose(int documentId, VatEntryProposalRequest? request, CancellationToken ct)
@@ -141,7 +145,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         var stored = await Stored(documentId, ct);
         var result = VatEntryCalculator.Propose(loaded.Source, await Context(loaded.Source, stored, ct), request);
-        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking);
+        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking, result.HasBuyerRate, result.HasMargin);
     }
 
     // §7.11: propozycja wiersza ulgi na złe długi (wierzyciel) albo korekty dłużnika i zwiększeń po zapłacie. Nic nie zapisuje.
@@ -254,6 +258,23 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var source = loaded.Source;
         var storedEntries = await Stored(documentId, ct);
         var (registered, _) = Registered(source, storedEntries);
+        // Starszy klient mógł wysłać wyliczenie z domyślną stawką bez decyzji operatora.
+        var ordinary = request.Entries.Where(x => x.EventKind is null or VatEntryEventKind.Regular or VatEntryEventKind.Correction).ToArray();
+        if (ordinary.Length > 0)
+        {
+            if (source.SaleDate is null && source.IssueDate is null && (source.Direction != DocumentDirection.Sale ||
+                source.IsCorrection || source.Lines.Count == 0 || source.Lines.Any(x => x.SaleDate is null)))
+                throw Error(400, "vat_date_required", "Uzupełnij datę dokumentu przed zapisem w ewidencji VAT.");
+            var context = await Context(source, storedEntries, ct);
+            foreach (var draft in ordinary)
+            {
+                var choice = new VatEntryProposalRequest(BuyerRateId: draft.BuyerRateId, MarginPurchaseValue: draft.MarginPurchaseValue,
+                    MarginRateId: draft.MarginRateId);
+                VatEntryCalculator.CheckRates(source, context, choice,
+                    source.Direction == DocumentDirection.Purchase ? VatRegisterKind.Purchase : draft.Register,
+                    message => throw Error(400, "vat_rate_required", message));
+            }
+        }
         // §7.11: zwiększenie po zapłacie wskazuje zmniejszenie tego samego dokumentu i tej samej strony.
         for (var i = 0; i < request.Entries.Length; i++)
         {
@@ -366,6 +387,14 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", "Popraw wiersz ewidencji.", errors);
         var value = request!;
         var amounts = value.Amounts ?? [];
+        if (entry.Register == VatRegisterKind.Sale)
+        {
+            var marked = (value.Markers ?? []).Contains("KorektaPodstawyOpodt");
+            if (marked != (entry.EventKind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid))
+                throw Error(400, "validation_failed", "Oznaczenie ulgi nie odpowiada rodzajowi zdarzenia.");
+            if (JpkV7Writer.ReliefError(marked, entry.PaymentDueDate, entry.PaidDate, amounts.Select(x => x.Amount)) is { } problem)
+                throw Error(400, "validation_failed", problem);
+        }
         var amountsChanged = !before.Amounts.OrderBy(x => x.Field).SequenceEqual(amounts.OrderBy(x => x.Field));
         entry.Period = value.Period;
         entry.VatRegisterId = value.VatRegisterId;

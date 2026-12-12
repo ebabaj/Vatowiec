@@ -110,6 +110,7 @@ public static class VatRegisterEndpoints
                 // Ta sama blokada co tworzenie kontrahentów (kody) i dokumentów.
                 await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
                 await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+                await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
                 if (invoices?.File is { } invoiceData)
                 {
                     var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct);
@@ -120,8 +121,6 @@ public static class VatRegisterEndpoints
                 }
                 else
                 {
-                    // ADR-069 §9: ta sama blokada co wpisy „Do ewidencji”; plan liczony pod nią musi być tym z podglądu.
-                    await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
                     var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed!.File!, bytes!, ct);
                     if (plan is null) return Rejected(errors);
                     var conflicts = plan.Conflicts.ToList();

@@ -48,8 +48,26 @@ public static class KsefSync
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
+        Converters = { new TimestampConverter() },
         NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
+
+    // OpenAPI date-time — nie wolno przyjąć strefy hosta dla znacznika bez przesunięcia.
+    public static bool TryTimestamp(string text, out DateTimeOffset value)
+    {
+        value = default;
+        if (text.Length < 17 || !(text.EndsWith('Z') || text[^6] is '+' or '-' && text[^3] == ':')) return false;
+        return DateTimeOffset.TryParseExact(text.Replace(' ', 'T'), ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mmK"],
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+    }
+
+    private sealed class TimestampConverter : JsonConverter<DateTimeOffset>
+    {
+        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && TryTimestamp(reader.GetString()!, out var time) ? time
+                : throw new JsonException("Znacznik czasu KSeF wymaga daty, godziny i przesunięcia UTC.");
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+    }
 
     public static string SubjectType(string role) => role == KsefRoles.Seller ? "Subject1" : "Subject2";
 

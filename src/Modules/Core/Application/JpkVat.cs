@@ -187,8 +187,13 @@ public static class JpkVatMapping
         return lines;
     }
 
-    private static string Pick(decimal net, decimal vat, decimal main, decimal other) =>
-        net != 0 && Math.Abs(vat / net * 100m - other) < Math.Abs(vat / net * 100m - main) ? other.ToString(CultureInfo.InvariantCulture) : main.ToString(CultureInfo.InvariantCulture);
+    // ADR-051 — proporcja musi potwierdzić dokładnie jedną stawkę po zaokrągleniu.
+    internal static string? Pick(decimal net, decimal vat, decimal main, decimal other)
+    {
+        var current = VatEntryCalculator.Round(net * main / 100) == vat;
+        var historical = VatEntryCalculator.Round(net * other / 100) == vat;
+        return current == historical ? null : (current ? main : other).ToString(CultureInfo.InvariantCulture);
+    }
 
     public static string Normalize(string? number) => (number ?? "").Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
 

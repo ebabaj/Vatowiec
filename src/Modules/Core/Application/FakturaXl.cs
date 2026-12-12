@@ -52,7 +52,14 @@ public static class FakturaXlXml
             Value(d, "uwagi"), Dec(Value(d, "wartosc_netto")), Dec(Value(d, "wartosc_vat")), Dec(Value(d, "wartosc_brutto")),
             Party(d.Element("sprzedawca")), Party(d.Element("nabywca")), lines, Long(Value(d, "id_faktury_korygowanej")),
             Value(d, "numer_faktury_korygowanej"), Value(d, "przyczyna_korekty"), Value(d.Element("ksef"), "numer_ksef"),
-            DateTimeOffset.TryParse(Value(d.Element("ksef"), "data_nadania_numeru"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at) ? at : null);
+            Assignment(Value(d.Element("ksef"), "data_nadania_numeru")));
+    }
+
+    private static DateTimeOffset? Assignment(string? value)
+    {
+        if (value is null) return null;
+        return KsefSync.TryTimestamp(value, out var time) ? time
+            : throw new FormatException("Data nadania numeru KSeF w FakturaXL wymaga prawidłowej godziny i jawnej strefy (Z lub ±GG:MM).");
     }
 
     public static FxlListPage List(XDocument xml)

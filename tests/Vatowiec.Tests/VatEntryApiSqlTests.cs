@@ -177,6 +177,31 @@ public sealed class VatEntryApiSqlTests
             Assert.Equal(HttpStatusCode.OK, last.StatusCode);
         documentVersion = Uri.EscapeDataString(Convert.ToBase64String((await db.Documents.AsNoTracking().SingleAsync(x => x.Id == document.Id)).RowVersion));
         Assert.Equal(HttpStatusCode.NoContent, (await ownerClient.DeleteAsync(root + $"/documents/{document.Id}?rowVersion={documentVersion}")).StatusCode);
+
+        // WNT bez stawki. Starszy klient z kwotami, ale bez potwierdzenia stawki, nie może ominąć kontroli propozycji.
+        var fz = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Symbol == "FZ");
+        var wnt = await db.VatCategories.AsNoTracking().SingleAsync(x => x.Code == "WNT");
+        var purchase = new DocumentData(new DocumentHeaderData(fz.Id, Number: "WNT/" + Guid.NewGuid().ToString("N")[..8],
+            IssueDate: new(2026, 12, 1), ReceivedDate: new(2026, 12, 1)), VatSummaries: [new(wnt.Id, null, 100, 0)]);
+        using var createdPurchase = await ownerClient.PostAsJsonAsync(root + "/documents", new DocumentWriteRequest(purchase, OperationId: Guid.NewGuid()), Web);
+        Assert.True(createdPurchase.IsSuccessStatusCode, await createdPurchase.Content.ReadAsStringAsync());
+        var id = (await createdPurchase.Content.ReadFromJsonAsync<DocumentResponse>(Web))!.Id;
+        var path = root + $"/documents/{id}/vat-register";
+        async Task<VatEntryProposal> WntProposal(int? rateId)
+        {
+            using var response = await ownerClient.PostAsJsonAsync(path + "/proposal",
+                new VatEntryProposalRequest(VatRegister.SaleId, VatRegister.PurchaseId, BuyerRateId: rateId), Web);
+            return (await response.Content.ReadFromJsonAsync<VatEntryProposal>(Web))!;
+        }
+        Assert.Empty((await WntProposal(null)).Entries);
+        var chosen = await WntProposal(rate);
+        Assert.Equal(2, chosen.Entries.Length);
+        using var refused = await ownerClient.PostAsJsonAsync(path, new VatEntrySaveRequest(Guid.NewGuid(), chosen.DocumentRowVersion,
+            [.. chosen.Entries.Select(x => x with { BuyerRateId = null })]), Web);
+        Assert.Contains("vat_rate_required", await refused.Content.ReadAsStringAsync());
+        Assert.False(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == id));
+        using var accepted = await ownerClient.PostAsJsonAsync(path, new VatEntrySaveRequest(Guid.NewGuid(), chosen.DocumentRowVersion, chosen.Entries), Web);
+        Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());
     }
 
     // ADR-069 krok 3 (§8): ekran Rejestry VAT — lista pomocnicza, „Do ewidencji”, tabela z Lp. JPK i łączeniem części,

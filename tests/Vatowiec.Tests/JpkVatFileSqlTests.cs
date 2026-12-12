@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Operations;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Persistence.Files;
 using Vatowiec.SharedContracts;
 using static Vatowiec.Tests.CompanyProvisioningSqlTests;
 
@@ -76,13 +78,32 @@ public sealed class JpkVatFileSqlTests
             using (var pending = await client.PostAsJsonAsync(root + "/jpk-vat", generate))
                 Assert.Contains("file_store_pending", await pending.Content.ReadAsStringAsync());
             await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker").RunNext(default));
-            var first = await Generated(client, root, generate, HttpStatusCode.Created);
+            // Oddzielne połączenia firmy jak dla dwóch klientów. System jest współdzieloną transakcją fixture.
+            await using var central = tx.Context();
+            var actor = new DeclarationActor(admin.Id, await central.InstallationIdentities.Select(x => x.Id).SingleAsync(), admin.UserName!, "test");
+            async Task<(JpkVatGenerateResponse Result, bool Replay)> Generate()
+            {
+                await using var data = new CompanyDbContext(new DbContextOptionsBuilder<CompanyDbContext>()
+                    .UseSqlServer(Local + ";Database=" + company).Options, new CompanyContext(provision.CompanyId));
+                var files = new CompanyFileStorage(data, central, provision.CompanyId, clock);
+                return await new JpkVatFileService(data, files, clock).Generate(generate, actor, default);
+            }
+            var attempts = await Task.WhenAll(Generate(), Generate());
+            var first = Assert.Single(attempts, x => !x.Replay).Result;
+            Assert.Equal(first.ContentBase64, Assert.Single(attempts, x => x.Replay).Result.ContentBase64);
             Assert.StartsWith("JPK_V7M_202610_zlozenie_", first.FileName);
             Assert.Equal(("JPK_V7M/2026/10/1", DeclarationStatuses.Created, false, 23m), (first.Declaration.DocumentNumber, first.Declaration.Status,
                 first.Declaration.IsExternal, first.Declaration.TaxDue));
             var xml = JpkV7Compare.Load(Convert.FromBase64String(first.ContentBase64))!;
             Assert.Empty(JpkV7Schema.Validate(xml, JpkV7Forms.Monthly));
             Assert.Equal(first.Declaration.Id, (await Generated(client, root, generate, HttpStatusCode.OK)).Declaration.Id); // ponowienie
+            foreach (var changed in new[] { generate with { Period = 202611 }, generate with { ReplaceUnsent = true },
+                generate with { InstructionsAccepted = false }, generate with { Input = new(PreviousSurplus: 7) } })
+            {
+                using var collision = await client.PostAsJsonAsync(root + "/jpk-vat", changed);
+                Assert.Equal(HttpStatusCode.Conflict, collision.StatusCode);
+                Assert.Contains("operation_payload_mismatch", await collision.Content.ReadAsStringAsync());
+            }
 
             // Drugi plik przed wysyłką: pytanie, potem zastąpienie niewysłanego.
             var second = generate with { OperationId = Guid.NewGuid() };

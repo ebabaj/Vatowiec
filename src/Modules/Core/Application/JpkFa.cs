@@ -226,15 +226,15 @@ public static class JpkFaMapping
             if (n == 0 && v is null or 0) return;
             result.Add((category, rate, n, v, vat is not null && invoice.Amounts.TryGetValue(vat + "W", out var pln) ? pln : null));
         }
-        string Pick(string net, string vat, string main, string other, string mainLabel, string otherLabel)
+        string? Pick(string net, string vat, string main, string other)
         {
-            if (rates.Contains(other) && !rates.Contains(main)) return otherLabel;
-            var n = invoice.Amount(net);
-            return n != 0 && Math.Abs(invoice.Amount(vat) / n * 100m - decimal.Parse(other, CultureInfo.InvariantCulture))
-                < Math.Abs(invoice.Amount(vat) / n * 100m - decimal.Parse(main, CultureInfo.InvariantCulture)) ? otherLabel : mainLabel;
+            if (rates.Contains(main)) return rates.Contains(other) ? null : main;
+            if (rates.Contains(other)) return other;
+            return JpkVatMapping.Pick(invoice.Amount(net), invoice.Amount(vat),
+                decimal.Parse(main, CultureInfo.InvariantCulture), decimal.Parse(other, CultureInfo.InvariantCulture));
         }
-        Add("KR", Pick("P_13_1", "P_14_1", "23", "22", "23", "22"), "P_13_1", "P_14_1");
-        Add("KR", Pick("P_13_2", "P_14_2", "8", "7", "8", "7"), "P_13_2", "P_14_2");
+        Add("KR", Pick("P_13_1", "P_14_1", "23", "22"), "P_13_1", "P_14_1");
+        Add("KR", Pick("P_13_2", "P_14_2", "8", "7"), "P_13_2", "P_14_2");
         Add("KR", "5", "P_13_3", "P_14_3");
         if (rates.Contains("OO") || (invoice.Amount("P_13_4") != 0 && invoice.Amount("P_14_4") == 0)) Add("RC", "OO", "P_13_4", "P_14_4");
         else Add("TAXI", "4", "P_13_4", "P_14_4");

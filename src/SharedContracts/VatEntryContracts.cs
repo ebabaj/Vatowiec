@@ -4,7 +4,7 @@ namespace Vatowiec.SharedContracts;
 
 // Wybory użytkownika w oknie „Do ewidencji”; puste — podpowiedź programu.
 // Marża (§7.7): MarginPurchaseValue — wartość nabycia brutto (puste — suma marż za okres na dowodzie WEW), MarginRateId —
-// stawka VAT od marży (puste — 23%), MarginNote — opis kalkulacji.
+// stawka VAT od marży (wymaga wyboru przy podanej wartości nabycia), MarginNote — opis kalkulacji.
 public sealed record VatEntryProposalRequest(int? SaleRegisterId = null, int? PurchaseRegisterId = null, VatEntryLineDate[]? LineDates = null,
     int? SalePeriod = null, int? PurchasePeriod = null, int? BuyerRateId = null, short? ProportionYear = null,
     decimal? MarginPurchaseValue = null, int? MarginRateId = null, string? MarginNote = null);
@@ -14,7 +14,7 @@ public sealed record VatEntryLineDate(int Ordinal, DateOnly Date);
 
 // Blocking — uwagi wymagające decyzji użytkownika (podzbiór Warnings); brak listy = każda uwaga wymaga decyzji.
 public sealed record VatEntryProposal(int DocumentId, string DocumentRowVersion, VatEntryDraft[] Entries, VatEntryProposalLine[] Lines, string[] Warnings,
-    string[]? Blocking = null);
+    string[]? Blocking = null, bool HasBuyerRate = false, bool HasMargin = false);
 
 // Pozycja dokumentu w oknie „Do ewidencji”: data z dokumentu, data do ewidencji i strony, w których już jest ujęta.
 public sealed record VatEntryProposalLine(int Ordinal, int? LineNumber, string? Name, decimal? NetAmount, decimal? VatAmount, int? VatCategoryId,
@@ -29,7 +29,9 @@ public sealed record VatEntryDraft(string Register, int VatRegisterId, int Perio
     bool ExportToJpk = true, string? ExclusionReason = null, decimal? DeductionPercent = null, short? ProportionYear = null,
     decimal? ProportionPercent = null, bool? ReduceNetAmount = null, decimal? ExchangeRate = null, string? Notes = null,
     string? EventKind = null, decimal? MarginPurchaseValue = null, string? MarginNote = null,
-    int? RelatedEntryId = null, DateOnly? PaymentDueDate = null, DateOnly? PaidDate = null);
+    int? RelatedEntryId = null, DateOnly? PaymentDueDate = null, DateOnly? PaidDate = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? BuyerRateId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? MarginRateId = null);
 
 // Objęta część stopki — grupa kategoria + stawka w walucie dokumentu, przed ograniczeniem odliczenia (§7.1).
 public sealed record VatEntryBaseItem(int VatCategoryId, int? VatRateId, decimal NetAmount, decimal VatAmount);

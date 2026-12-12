@@ -170,7 +170,9 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         JpkV7DeclarationResult? calculated = null;
         if (declaration)
         {
-            var rows = JpkV7Rows.ForDeclaration(context.Entries.Where(x => context.DeclarationMonths.Contains(x.Period)));
+            var entries = context.Entries.Where(x => context.DeclarationMonths.Contains(x.Period)).ToList();
+            errors.AddRange(JpkV7Rows.ReliefErrors(entries));
+            var rows = JpkV7Rows.ForDeclaration(entries);
             calculated = JpkV7DeclarationCalculator.Calculate(rows.Where(x => x.Register == VatRegisterKind.Sale),
                 rows.Where(x => x.Register == VatRegisterKind.Purchase), input);
             errors.AddRange(calculated.Errors);
@@ -276,7 +278,13 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     {
         if (request?.OperationId is not { } operationId || operationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
         var declarations = new DeclarationService(db, files, clock);
-        if (await Replayed(declarations, operationId, actor, ct) is { } replay) return (replay, true);
+        // Hash żądania, bez zmiennych danych pliku (czas, bieżąca ewidencja). Flagi są zbiorem.
+        var input = request.Input;
+        if (input?.Flags is { } flags) input = input with { Flags = [.. flags.Distinct().Order(StringComparer.Ordinal)] };
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new { Operation = "GenerateJpkV7", Request = request with { OperationId = null, Input = input } })));
+        if (await declarations.Previous(operationId, actor, ct) is { } previous)
+            return (await FromStored(declarations, DeclarationService.Replay(previous, hash).Item1, ct), true);
         var context = await Load(request.Period, ct);
         if (!request.IncludeRecords && !request.IncludeDeclaration) throw Error(400, "validation_failed", "Wybierz część pliku: ewidencję, deklarację albo obie.");
         if (request.IncludeDeclaration && !context.DeclarationAllowed)
@@ -294,7 +302,12 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var unsent = await db.Declarations.AsNoTracking()
             .Where(x => x.FormCode == context.Form && x.Period == context.Period && x.Status == DeclarationStatus.Created).Select(x => x.Id).ToListAsync(ct);
         if (unsent.Count > 0 && !request.ReplaceUnsent)
+        {
+            // Równoległe żądanie mogło zakończyć zapis w czasie budowy XML.
+            if (await declarations.Previous(operationId, actor, ct) is { } concurrent)
+                return (await FromStored(declarations, DeclarationService.Replay(concurrent, hash).Item1, ct), true);
             throw Error(409, "jpk_vat_unsent_exists", $"W tabeli deklaracji jest niewysłany plik {context.Form} za ten okres ({unsent.Count}). Zastąpić go nowym?");
+        }
         var entries = request.IncludeRecords
             ? built.Sales.Concat(built.Purchases).SelectMany(row => row.EntryIds.Select(id => new DeclarationEntry
             {
@@ -306,19 +319,10 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             : [];
         var local = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"));
         var fileName = $"{context.Form}_{context.Period}_{(context.Purpose == 1 ? "zlozenie" : "korekta")}_{local:yyyyMMdd-HHmmss}.xml";
-        var (result, replayed) = await declarations.AddGenerated(operationId, content, fileName, request.ComputerName,
+        var (result, replayed) = await declarations.AddGenerated(operationId, hash, content, fileName, request.ComputerName,
             context.Purpose == 2 ? context.Corrects?.Id : null, entries, request.ReplaceUnsent ? unsent : [], actor, ct);
         if (replayed) return (await FromStored(declarations, result, ct), true);
         return (new JpkVatGenerateResponse(result, fileName, Convert.ToBase64String(content), [.. await Warnings(context, built, ct)]), false);
-    }
-
-    private async Task<JpkVatGenerateResponse?> Replayed(DeclarationService declarations, Guid operationId, DeclarationActor actor, CancellationToken ct)
-    {
-        var done = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
-            x.OperationKind == "Declaration" && x.OperationId == operationId, ct);
-        if (done is null) return null;
-        var stored = System.Text.Json.JsonSerializer.Deserialize<DeclarationResponse>(done.ResponseJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
-        return await FromStored(declarations, stored, ct);
     }
 
     private static async Task<JpkVatGenerateResponse> FromStored(DeclarationService declarations, DeclarationResponse stored, CancellationToken ct)

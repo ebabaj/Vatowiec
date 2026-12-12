@@ -33,10 +33,13 @@ public sealed record VatRegisterSetup(int Id, string Name, string Kind, decimal?
 // Registered — pozycje (Ordinal) już ujęte po danej stronie; SidesWithEntries — strony, które mają zwykłe wiersze.
 public sealed record VatEntryContext(IReadOnlyList<VatMapRow> Map, IReadOnlyDictionary<int, VatRegisterSetup> Registers,
     IReadOnlyDictionary<int, decimal?> Rates, IReadOnlyDictionary<int, string> Categories, IReadOnlyDictionary<int, decimal?> Proportions,
-    string? JpkVatForm, DateOnly Today, IReadOnlyDictionary<string, IReadOnlySet<int>> Registered, IReadOnlySet<string> SidesWithEntries);
+    string? JpkVatForm, DateOnly Today, IReadOnlyDictionary<string, IReadOnlySet<int>> Registered, IReadOnlySet<string> SidesWithEntries,
+    IReadOnlyList<VatPriorPart>? PriorParts = null);
+
+public sealed record VatPriorPart(string Side, DateOnly? Date, VatEntryBaseItem[] Bases, bool Manual);
 
 // Blocking — uwagi wymagające decyzji użytkownika (podzbiór Warnings); pozostałe są informacją. Wpis zbiorczy pomija dokument z Blocking.
-public sealed record VatEntryCalculation(VatEntryDraft[] Entries, VatEntryProposalLine[] Lines, string[] Warnings, string[] Blocking);
+public sealed record VatEntryCalculation(VatEntryDraft[] Entries, VatEntryProposalLine[] Lines, string[] Warnings, string[] Blocking, bool HasBuyerRate = false, bool HasMargin = false);
 
 // Silnik propozycji wierszy ewidencji (§7.2–§7.10): podpowiedź miesiąca, podział sprzedaży według dat pozycji, kwoty pól K
 // z mapy JPK_V7(3) i rejestru, kwoty w złotych kursem pozycji albo dokumentu, oznaczenia wiersza. Nic nie zapisuje.
@@ -76,10 +79,20 @@ public static class VatEntryCalculator
         }
         var overrides = (choice.LineDates ?? []).GroupBy(x => x.Ordinal).ToDictionary(x => x.Key, x => x.Last().Date);
         var fallback = doc.SaleDate ?? doc.IssueDate;
-        DateOnly LineDate(VatSourceLine line) => overrides.TryGetValue(line.Ordinal, out var date) ? date : line.SaleDate ?? fallback ?? ctx.Today;
+        if (fallback is null && (doc.Direction != DocumentDirection.Sale || doc.IsCorrection || doc.Lines.Count == 0 ||
+            doc.Lines.All(x => x.CategoryId is null) || doc.Lines.Any(x => x.SaleDate is null)))
+        {
+            Warn("Brak daty sprzedaży i wystawienia — uzupełnij dokument przed wpisem do ewidencji.");
+            return new([], [], [.. warnings], [.. blocking]);
+        }
+        if (doc.IssueDate is null && (doc.Descriptions.Contains("FP") || doc.IsCorrection && KsefDate(doc) is null))
+        {
+            Warn("Brak daty wystawienia niezbędnej do ustalenia okresu.");
+            return new([], [], [.. warnings], [.. blocking]);
+        }
+        DateOnly LineDate(VatSourceLine line) => overrides.TryGetValue(line.Ordinal, out var date) ? date : line.SaleDate ?? fallback!.Value;
         var lines = doc.Lines.Select(x => new VatEntryProposalLine(x.Ordinal, x.LineNumber, x.Name, x.Net, x.Vat, x.CategoryId, x.RateId, x.SaleDate,
             LineDate(x), x.IsBeforeCorrection, ctx.Registered.Where(r => r.Value.Contains(x.Ordinal)).Select(r => r.Key).Order().ToArray())).ToArray();
-        if (fallback is null) Warn("Dokument nie ma daty wystawienia ani sprzedaży — sprawdź miesiąc ewidencji.");
 
         var main = doc.Direction switch
         {
@@ -93,6 +106,8 @@ public static class VatEntryCalculator
             return new([], lines, [.. warnings], [.. blocking]);
         }
 
+        var rates = CheckRates(doc, ctx, choice, main, Warn);
+        if (blocking.Count > 0) return new([], lines, [.. warnings], [.. blocking], rates.Buyer, rates.Margin);
         var entries = new List<VatEntryDraft>();
         if (main == Sale) entries.AddRange(SaleEntries(doc, ctx, choice, LineDate, Warn));
         else
@@ -104,7 +119,28 @@ public static class VatEntryCalculator
         }
         // Bez uwagi „okres już rozliczony” liczonej z terminu JPK: o zamknięciu okresu decyduje użytkownik (właściciel
         // 2026-12-11); ostrzeżenie wróci razem z tabelą zamkniętych okresów firmy (osobny temat, poza ADR-069).
-        return new([.. entries], lines, [.. warnings], [.. blocking]);
+        return new([.. entries], lines, [.. warnings], [.. blocking], rates.Buyer, rates.Margin);
+    }
+
+    public static (bool Buyer, bool Margin) CheckRates(VatEntrySource doc, VatEntryContext ctx, VatEntryProposalRequest choice,
+        string main, Action<string> warn)
+    {
+        var groups = doc.Lines.Where(x => x.CategoryId.HasValue).Select(x => (CategoryId: x.CategoryId!.Value, x.RateId)).Distinct().ToList();
+        if (groups.Count == 0) groups = [.. doc.Summaries.Select(x => (x.CategoryId, x.RateId))];
+        bool buyer = false, margin = false;
+        foreach (var group in groups)
+        {
+            var map = Map(ctx, group.CategoryId, group.RateId);
+            buyer |= main == Purchase && map?.BuyerVatField is not null;
+            margin |= main == Sale && map?.NetField == JpkV7Fields.SaleMargin;
+            if (main == Purchase && map?.BuyerVatField is not null && BuyerPercent(ctx, group.RateId, choice) is null)
+                warn($"Brak stawki VAT należnego dla {Group(ctx, group.CategoryId, group.RateId)} — wybierz polską stawkę i przelicz.");
+            if (main == Sale && map?.NetField == JpkV7Fields.SaleMargin && choice.MarginPurchaseValue is not null &&
+                (choice.MarginRateId is not { } id || ctx.Rates.GetValueOrDefault(id) is not > 0 ||
+                 !ctx.Categories.Any(x => x.Value == "KR" && Map(ctx, x.Key, id) is { NetField: not null, VatField: not null })))
+                warn("Wybierz stawkę VAT od marży z mapą pól JPK i przelicz.");
+        }
+        return (buyer, margin);
     }
 
     private static VatMapRow? Map(VatEntryContext ctx, int category, int? rate) =>
@@ -131,7 +167,7 @@ public static class VatEntryCalculator
         if (withCategory.Count == 0)
         {
             if (ctx.SidesWithEntries.Contains(side)) return cells;
-            var date = doc.SaleDate ?? doc.IssueDate ?? ctx.Today;
+            var date = (doc.SaleDate ?? doc.IssueDate)!.Value;
             foreach (var s in doc.Summaries)
             {
                 var cell = new Cell { Date = date, Category = s.CategoryId, Rate = s.RateId, Net = s.Net ?? 0, Vat = s.Vat ?? 0 };
@@ -169,17 +205,47 @@ public static class VatEntryCalculator
         if (missingRate) warn("Brak kursu waluty — kwoty w złotych wpisz ręcznie.");
         // Stopka to faktura tak, jak ją wystawiono: gdy w ewidencję wchodzi cała grupa w jednej części, kwoty są ze stopki;
         // przy kilku częściach różnica zaokrąglenia trafia do ostatniej (najpóźniejszej) części grupy.
-        var whole = open.Count == withCategory.Count;
+        var previous = ctx.PriorParts?.Where(x => x.Side == side).ToList();
         foreach (var group in cells.GroupBy(x => (x.Category, x.Rate)))
         {
-            var summary = doc.Summaries.FirstOrDefault(x => x.CategoryId == group.Key.Category && x.RateId == group.Key.Rate);
-            if (summary is null || !whole) continue;
+            var summaries = doc.Summaries.Where(x => x.CategoryId == group.Key.Category && x.RateId == group.Key.Rate).ToList();
+            if (summaries.Count == 0) continue;
+            var summary = new VatSourceSummary(group.Key.Category, group.Key.Rate,
+                summaries.All(x => x.Net.HasValue) ? summaries.Sum(x => x.Net) : null,
+                summaries.All(x => x.Vat.HasValue) ? summaries.Sum(x => x.Vat) : null,
+                summaries.All(x => x.VatPln.HasValue) ? summaries.Sum(x => x.VatPln) : null);
             var parts = group.OrderBy(x => x.Date).ToList();
             var last = parts[^1];
             var name = Group(ctx, group.Key.Category, group.Key.Rate);
+            var prior = withCategory.Where(x => registered.Contains(x.Ordinal) && x.CategoryId == group.Key.Category && x.RateId == group.Key.Rate).ToList();
+            var priorCount = 0;
+            if (prior.Count > 0)
+            {
+                // ADR-069 §7.2 — odejmujemy rzeczywiście objęte podstawy. Nie poprawiamy zapisanych wierszy.
+                var used = previous?.SelectMany(x => x.Bases.Where(b => b.VatCategoryId == group.Key.Category && b.VatRateId == group.Key.Rate)
+                    .Select(b => (x.Date, x.Manual, b.NetAmount, b.VatAmount))).ToList()
+                    ?? [];
+                priorCount = used.Count;
+                if (!pln || side == Purchase || doc.IsCorrection || priorCount == 0 || used.Any(x => x.Manual || x.Date is null || x.Date >= last.Date))
+                {
+                    warn($"Grupa {name} ma zapisane części — sprawdź ręcznie podział i rozliczenie zaokrągleń.");
+                    if (previous is not null && (priorCount == 0 || used.Any(x => x.Manual) ||
+                        summary.Net is { } net && net != used.Sum(x => x.NetAmount) + parts.Sum(x => x.Net) ||
+                        summary.Vat is { } tax && tax != used.Sum(x => x.VatAmount) + parts.Sum(x => x.Vat)))
+                        return [];
+                    continue;
+                }
+                summary = summary with { Net = summary.Net - used.Sum(x => x.NetAmount), Vat = summary.Vat - used.Sum(x => x.VatAmount) };
+                if (summary.Net is { } netLeft && netLeft != parts.Sum(x => x.Net) ||
+                    summary.Vat is { } vatLeft && Math.Abs(vatLeft - parts.Sum(x => x.Vat)) > .01m * (parts.Count + priorCount))
+                {
+                    warn($"Grupa {name} — suma części nie odpowiada stopce. Sprawdź zapisane wiersze przed kolejnym wpisem.");
+                    return [];
+                }
+            }
             if (summary.Net is { } sNet && parts.Sum(x => x.Net) != sNet)
                 warn($"Pozycje grupy {name} nie sumują się do stopki (netto {parts.Sum(x => x.Net):0.00} zamiast {sNet:0.00}) — sprawdź kwoty części.");
-            Reconcile(parts, summary.Vat, x => x.Vat, (x, v) => x.Vat = v, last, name, "VAT", warn);
+            Reconcile(parts, summary.Vat, x => x.Vat, (x, v) => x.Vat = v, last, name, "VAT", warn, priorCount);
             if (pln) { foreach (var part in parts) part.VatPln = part.Vat; continue; }
             if (parts.Count == 1 && summary.Net is { } single && parts[0].Lines.Select(x => x.ExchangeRate ?? doc.DocumentRate).Distinct().Count() == 1 &&
                 (parts[0].Lines[0].ExchangeRate ?? doc.DocumentRate) is { } oneRate)
@@ -191,12 +257,12 @@ public static class VatEntryCalculator
     }
 
     private static void Reconcile(List<Cell> parts, decimal? total, Func<Cell, decimal> get, Action<Cell, decimal> set, Cell last, string name,
-        string what, Action<string> warn)
+        string what, Action<string> warn, int priorCount = 0)
     {
         if (total is not { } expected) return;
         var difference = expected - parts.Sum(get);
         if (difference == 0) return;
-        if (Math.Abs(difference) <= 0.01m * parts.Count) set(last, get(last) + difference);
+        if (Math.Abs(difference) <= 0.01m * (parts.Count + priorCount)) set(last, get(last) + difference);
         else warn($"{what} grupy {name} różni się od stopki o {difference:0.00} — program jej nie rozkłada; sprawdź kwoty części.");
     }
 
@@ -281,13 +347,13 @@ public static class VatEntryCalculator
             yield return new VatEntryDraft(Sale, registerId.Value, period, part.Key, doc.IssueDate, doc.ReceivedDate, false, Items(amounts),
                 [.. markers], [.. bases], [.. copies], ExchangeRate: rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null,
                 EventKind: EventKind(doc), MarginPurchaseValue: marginValue,
-                MarginNote: marginValue is null ? null : string.IsNullOrWhiteSpace(choice.MarginNote) ? null : choice.MarginNote.Trim());
+                MarginRateId: marginValue is null ? null : choice.MarginRateId, MarginNote: marginValue is null ? null : string.IsNullOrWhiteSpace(choice.MarginNote) ? null : choice.MarginNote.Trim());
         }
         if (general) warn(Info + "Miesiąc podpowiedziany według zasad ogólnych (art. 19a ust. 1) — przy zaliczkach, usługach ciągłych, WDT i metodzie kasowej wybierz go sam.");
     }
 
     // §7.7 (broszura MF 01.2026 s. 37): marża = brutto − wartość nabycia; VAT = marża × stawka / (100 + stawka), do grosza;
-    // marża ujemna — podstawa ujemna, VAT 0,00. Pola stawki z wiersza mapy KR dla wybranej stawki (domyślnie 23%).
+    // marża ujemna — podstawa ujemna, VAT 0,00. Pola stawki z wiersza mapy KR dla wybranej stawki.
     // Bez wartości nabycia wiersz ma tylko brutto (SprzedazVAT_Marza) — sposób „suma marż za okres” (dowód WEW).
     private static (List<(string Field, decimal Amount)> Amounts, decimal Margin)? Margin(VatEntryContext ctx, VatEntryProposalRequest choice,
         decimal gross, Action<string> warn)
@@ -298,7 +364,7 @@ public static class VatEntryCalculator
                 "wiersz będzie miał tylko kwotę brutto, a podstawę i VAT od sumy marż wpiszesz na dowodzie wewnętrznym (WEW).");
             return null;
         }
-        var rateId = choice.MarginRateId ?? ctx.Rates.Where(x => x.Value == 23m).Select(x => (int?)x.Key).FirstOrDefault();
+        var rateId = choice.MarginRateId;
         var percent = rateId is { } id && ctx.Rates.TryGetValue(id, out var p) ? p : null;
         var kr = ctx.Categories.Where(x => x.Value == "KR").Select(x => (int?)x.Key).FirstOrDefault();
         var map = kr is { } category && rateId is not null ? Map(ctx, category, rateId) : null;
@@ -332,7 +398,7 @@ public static class VatEntryCalculator
     // potwierdzenia poza KSeF — wtedy podpowiada, a uwaga wymaga decyzji.
     private static int SaleCorrectionPeriod(VatEntrySource doc, VatEntryContext ctx, List<Cell> cells, Action<string> warn)
     {
-        var issued = KsefDate(doc) ?? doc.IssueDate ?? ctx.Today;
+        var issued = (KsefDate(doc) ?? doc.IssueDate)!.Value;
         if (Decreases(cells))
         {
             if (doc.KsefAssignedAt is not null)
@@ -369,23 +435,21 @@ public static class VatEntryCalculator
         }
     }
 
-    private static decimal? BuyerPercent(VatEntryContext ctx, Cell cell, VatEntryProposalRequest choice, Action<string> warn)
+    private static decimal? BuyerPercent(VatEntryContext ctx, int? own, VatEntryProposalRequest choice)
     {
-        if (choice.BuyerRateId is { } chosen && ctx.Rates.TryGetValue(chosen, out var picked) && picked is { } p) return p;
-        if (cell.Rate is { } own && ctx.Rates.TryGetValue(own, out var rate) && rate is > 0) return rate;
-        warn("VAT należny liczony według stawki 23% — zmień stawkę, jeśli nabycie ma inną.");
-        return 23m;
+        if (own is { } id && ctx.Rates.TryGetValue(id, out var rate) && rate is > 0) return rate;
+        return choice.BuyerRateId is { } chosen && ctx.Rates.TryGetValue(chosen, out var picked) && picked is >= 0 ? picked : null;
     }
 
     // §7.3a: dokument zakupu z kategorią, której mapa ma pola nabywcy — wiersz sprzedaży z VAT należnym.
     private static VatEntryDraft? BuyerEntry(VatEntrySource doc, VatEntryContext ctx, VatEntryProposalRequest choice, Action<string> warn)
     {
-        var cells = Cells(doc, ctx, Sale, _ => doc.SaleDate ?? doc.IssueDate ?? ctx.Today, warn, false)
+        var cells = Cells(doc, ctx, Sale, _ => (doc.SaleDate ?? doc.IssueDate)!.Value, warn, false)
             .Where(x => Map(ctx, x.Category, x.Rate)?.BuyerNetField is not null).ToList();
         if (cells.Count == 0) return null;
         var registerId = RegisterFor(ctx, choice.SaleRegisterId, doc.DefaultSaleRegisterId, Sale, "sprzedaży (VAT należny)", warn);
         if (registerId is null) return null;
-        var date = doc.SaleDate ?? doc.IssueDate ?? ctx.Today;
+        var date = (doc.SaleDate ?? doc.IssueDate)!.Value;
         var period = choice.SalePeriod ?? Period(date);
         var amounts = new Dictionary<string, decimal>();
         if (period >= JpkV7Fields.FirstPeriod)
@@ -394,7 +458,7 @@ public static class VatEntryCalculator
                 var map = Map(ctx, cell.Category, cell.Rate)!;
                 if (cell.NetPln is not { } net) continue;
                 Add(amounts, map.BuyerNetField!, net);
-                if (map.BuyerVatField is { } vatField && BuyerPercent(ctx, cell, choice, warn) is { } percent) Add(amounts, vatField, Round(net * percent / 100));
+                if (map.BuyerVatField is { } vatField && BuyerPercent(ctx, cell.Rate, choice) is { } percent) Add(amounts, vatField, Round(net * percent / 100));
             }
         else warn("Dla okresów przed lutym 2026 program nie wylicza kwot pól K — wpisz je ręcznie.");
         // §7.12: zmniejszenie przy WNT, imporcie usług i nabyciach z art. 17 ust. 1 pkt 5 — oba skutki w miesiącu przyczyny.
@@ -406,7 +470,7 @@ public static class VatEntryCalculator
         var rates = copies.Select(x => x.ExchangeRate).Distinct().ToList();
         return new VatEntryDraft(Sale, registerId.Value, period, date, doc.IssueDate, doc.ReceivedDate, true, Items(amounts), [],
             [.. cells.Select(x => new VatEntryBaseItem(x.Category, x.Rate, x.Net, x.Vat))], [.. copies],
-            ExchangeRate: rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null, EventKind: EventKind(doc));
+            ExchangeRate: rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null, EventKind: EventKind(doc), BuyerRateId: choice.BuyerRateId);
     }
 
     // §7.3: najwcześniejszy miesiąc odliczenia — później z miesięcy sprzedaży i otrzymania faktury (KSeF: data nadania numeru).
@@ -420,7 +484,7 @@ public static class VatEntryCalculator
 
     private static VatEntryDraft? PurchaseEntry(VatEntrySource doc, VatEntryContext ctx, VatEntryProposalRequest choice, int? buyerPeriod, Action<string> warn)
     {
-        var cells = Cells(doc, ctx, Purchase, _ => doc.SaleDate ?? doc.IssueDate ?? ctx.Today, warn, false);
+        var cells = Cells(doc, ctx, Purchase, _ => (doc.SaleDate ?? doc.IssueDate)!.Value, warn, false);
         if (cells.Count == 0)
         {
             if (ctx.SidesWithEntries.Contains(Purchase)) warn("Dokument jest już w ewidencji zakupu (wszystkie pozycje ujęte).");
@@ -440,8 +504,8 @@ public static class VatEntryCalculator
             var originals = doc.Correction?.OriginalPeriods.GetValueOrDefault(Purchase) ?? [];
             if (right is { } r0 && originals.Length > 0 && originals[^1] > r0) right = originals[^1];
         }
-        if (right is null) warn("Dokument nie ma dat — wybierz miesiąc odliczenia.");
-        var period = choice.PurchasePeriod ?? right ?? Period(ctx.Today);
+        if (right is null && choice.PurchasePeriod is null) { warn("Brak daty do ustalenia miesiąca odliczenia."); return null; }
+        var period = choice.PurchasePeriod ?? right!.Value;
         if (reduction && right is { } suggested)
         {
             if (period != suggested)
@@ -460,7 +524,7 @@ public static class VatEntryCalculator
             if (map?.Annotation is { } note && JpkV7Fields.PurchaseMarkers.Contains(note)) markers.Add(note);
             if (cell.NetPln is not { } n) { known = false; continue; }
             net += n;
-            if (map?.BuyerVatField is not null) vat += BuyerPercent(ctx, cell, choice, warn) is { } p ? Round(n * p / 100) : 0;
+            if (map?.BuyerVatField is not null) vat += BuyerPercent(ctx, cell.Rate, choice) is { } p ? Round(n * p / 100) : 0;
             else if (cell.VatPln is { } v) vat += v;
             else known = false;
         }
@@ -500,7 +564,7 @@ public static class VatEntryCalculator
             exclusion is null ? Items(amounts) : [], [.. markers], [.. cells.Select(x => new VatEntryBaseItem(x.Category, x.Rate, x.Net, x.Vat))],
             [.. copies], exclusion is null, exclusion, register.DeductionPercent ?? 100m, proportionYear, proportion,
             percent < 100 || register.ApplyProportion ? register.ReduceNetAmount : null,
-            rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null, EventKind: EventKind(doc));
+            rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null, EventKind: EventKind(doc), BuyerRateId: choice.BuyerRateId);
     }
 
     // §7.3: okno bieżącego odliczenia (art. 86 ust. 11) — ostrzeżenie, bez blokady.

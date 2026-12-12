@@ -24,6 +24,12 @@ public static class VatEntryRules
         else if (register.Kind != draft.Register) Add("VatRegisterId", sale ? "Wybierz rejestr sprzedaży." : "Wybierz rejestr zakupu.");
         CheckAmounts(draft.Amounts, sale, Add);
         CheckMarkers(draft.Markers, sale, Add);
+        if (sale && (draft.Markers ?? []).Contains("KorektaPodstawyOpodt") !=
+            (draft.EventKind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid))
+            Add("Markers", "Oznaczenie KorektaPodstawyOpodt musi odpowiadać rodzajowi korekty wierzyciela.");
+        if (sale && JpkV7Writer.ReliefError((draft.Markers ?? []).Contains("KorektaPodstawyOpodt"),
+            draft.PaymentDueDate, draft.PaidDate, (draft.Amounts ?? []).Select(x => x.Amount)) is { } problem)
+            Add("Amounts", problem);
         CheckExclusion(draft.ExportToJpk, draft.ExclusionReason, Add);
         if (draft.DeductionPercent is < 0 or > 100) Add("DeductionPercent", "Procent 0–100.");
         if (draft.ProportionPercent is < 0 or > 100) Add("ProportionPercent", "Współczynnik 0–100.");
@@ -39,10 +45,12 @@ public static class VatEntryRules
             if (kind is VatEntryEventKind.BadDebt or VatEntryEventKind.DebtorCorr)
             {
                 if (kind == VatEntryEventKind.BadDebt && draft.PaymentDueDate is null) Add("PaymentDueDate", "Podaj termin płatności.");
+                if (draft.PaidDate is not null) Add("PaidDate", "Zmniejszenie nie może mieć daty zapłaty.");
                 if (draft.RelatedEntryId is not null) Add("RelatedEntryId", "Zmniejszenie nie wskazuje innego wiersza.");
             }
             else
             {
+                if (draft.PaymentDueDate is not null) Add("PaymentDueDate", "Zwiększenie nie może mieć terminu płatności.");
                 if (draft.PaidDate is null) Add("PaidDate", "Podaj datę zapłaty.");
                 if (draft.RelatedEntryId is null) Add("RelatedEntryId", "Wskaż wiersz zmniejszenia, którego dotyczy zapłata.");
             }
@@ -144,7 +152,11 @@ public static class VatEntryRules
         var own = entries.Where(x => x.Register == side).ToList();
         // Wiersz faktury korygującej (§7.12) ujmuje sam dokument korygujący — liczy się do jego kompletności jak zwykły.
         var regular = own.Where(x => x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction).ToList();
-        var groups = relevant.Select(g =>
+        var groups = relevant.GroupBy(x => (x.CategoryId, x.RateId)).Select(group =>
+        {
+            var g = group.First();
+            return g with { Net = group.Sum(x => x.Net), Vat = group.Sum(x => x.Vat) };
+        }).Select(g =>
         {
             var covered = regular.SelectMany(x => x.Bases).Where(b => b.VatCategoryId == g.CategoryId && b.VatRateId == g.RateId).ToList();
             return new VatCoverageGroup(g.CategoryId, g.RateId, g.Net ?? 0, g.Vat ?? 0, covered.Sum(x => x.NetAmount), covered.Sum(x => x.VatAmount));
@@ -155,7 +167,7 @@ public static class VatEntryRules
         else if (relevant.Count == 0 && own.Count == 0) state = VatCoverageStates.NotApplicable;
         else if (own.Count == 0) state = VatCoverageStates.None;
         else if (regular.Any(x => x.Manual)) state = VatCoverageStates.Check;
-        else if ((groups.Length > 0 || !baseless) && groups.All(x => Math.Abs(x.CoveredNet) >= Math.Abs(x.NetAmount) && Math.Abs(x.CoveredVat) >= Math.Abs(x.VatAmount))) state = VatCoverageStates.Full;
+        else if ((groups.Length > 0 || !baseless) && groups.All(x => x.CoveredNet == x.NetAmount && x.CoveredVat == x.VatAmount)) state = VatCoverageStates.Full;
         else if (baseless) state = VatCoverageStates.Unknown;
         else state = VatCoverageStates.Partial;
         return new(side, state, groups, reviewNote, reviewVersion);

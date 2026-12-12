@@ -111,6 +111,18 @@ public static class KsefFaWriter
 
         public XDocument Build(DateTimeOffset createdAt)
         {
+            foreach (var field in new[] { "Platnosc/LinkDoPlatnosci", "Platnosc/IPKSeF", "WarunkiTransakcji/WarunkiDostawy" })
+                if (Descriptions(field).Skip(1).Any()) problems.Add($"FA(3) — pole {field} może wystąpić tylko raz.");
+            if (ExemptionFields.SelectMany(x => Descriptions("Adnotacje/Zwolnienie/" + x)).Skip(1).Any())
+                problems.Add("FA(3) — wskaż jedną podstawę zwolnienia z VAT.");
+            if (d.Relations.Count(x => x.Code == "ORD") > 1)
+                problems.Add("FA(3) — kilka powiązań zamówienia. Wskaż jedno zamówienie.");
+            if (d.Settlements.Where(x => x.Kind is "CHARGE_SUM" or "DEDUCTION_SUM" or "TO_PAY" or "TO_SETTLE")
+                .GroupBy(x => x.Kind is "TO_PAY" or "TO_SETTLE" ? "TOTAL" : x.Kind).Any(x => x.Count() > 1))
+                problems.Add("FA(3) — powtórzona suma rozliczenia albo równoczesne DoZaplaty i DoRozliczenia.");
+            if (d.Payments.Where(x => x.Kind is "METHOD" or "DUE" || x.Kind == "PAID" && x.Amount is null)
+                .Select(x => x.MethodCode).OfType<string>().Distinct().Skip(1).Any())
+                problems.Add("FA(3) — różne formy płatności dla całego dokumentu.");
             // Najpierw przypisania VAT (stawki pozycji, stopka) — wyznaczają adnotacje i strony z numerem VAT UE.
             var lines = d.Lines.Select((x, i) => Line(x, i)).ToList();
             var amounts = Amounts();
@@ -129,7 +141,7 @@ public static class KsefFaWriter
                 Annotations(),
                 E("RodzajFaktury", kind),
                 kind.StartsWith("KOR", StringComparison.Ordinal) ? Correction() : null,
-                d.Payments.Where(x => x.Kind == "ADVANCE").Take(31).Select(x => E("ZaliczkaCzesciowa",
+                d.Payments.Where(x => x.Kind == "ADVANCE").Select(x => E("ZaliczkaCzesciowa",
                     Date("P_6Z", x.Date, "Zapłata zaliczki bez daty (P_6Z)."),
                     x.Amount is { } a ? E("P_15Z", Amount(a)) : Problem("Zapłata zaliczki bez kwoty (P_15Z)."),
                     x.ExchangeRate is { } r ? E("KursWalutyZW", Quantity(r)) : null)),
@@ -188,7 +200,7 @@ public static class KsefFaWriter
                     Address("AdresKoresp", buyer.Contractor.Correspondence, buyer.Contractor),
                     E("JST", third.Any(x => x.RoleCode == 8) ? "1" : "2"),
                     E("GV", third.Any(x => x.RoleCode == 10) ? "1" : "2")),
-                third.Take(100).Select(x => E("Podmiot3",
+                third.Select(x => E("Podmiot3",
                     Opt("NrEORI", x.Contractor.Eori),
                     E("DaneIdentyfikacyjne", Identity(x.Contractor, idWew: true, preferVatEu: false), Opt("Nazwa", x.Contractor.Name)),
                     Address("Adres", x.Contractor.Address, x.Contractor),
@@ -316,9 +328,24 @@ public static class KsefFaWriter
 
         private IEnumerable<FaDescription> Descriptions(string field) => d.Descriptions.Where(x => x.Field == field);
 
-        private static bool IsSet(string? value) => value?.Trim() is not ("0" or "2" or "false" or "nie" or "NIE");
-
-        private bool Flag(string field) => Descriptions(field).Any(x => IsSet(x.Value));
+        private bool Flag(string field)
+        {
+            bool? flag = null;
+            foreach (var description in Descriptions(field))
+            {
+                // Opis bez wartości jest samym znacznikiem (np. TP).
+                bool? current = Clean(description.Value)?.ToUpperInvariant() switch
+                {
+                    null or "1" or "TAK" or "TRUE" or "YES" => true,
+                    "0" or "2" or "NIE" or "FALSE" or "NO" => false,
+                    _ => null
+                };
+                if (current is null || flag is not null && flag != current)
+                    problems.Add($"FA(3) — niejednoznaczna wartość znacznika {field}.");
+                flag = current;
+            }
+            return flag == true;
+        }
 
         private bool Annotation(string field) => Flag("Adnotacje/" + field) || annotations.Contains(field);
 
@@ -335,7 +362,9 @@ public static class KsefFaWriter
                 .FirstOrDefault(x => x.Value is not null);
             object? exemption = basis.Value is { } text ? (object)new[] { E("P_19", "1"), E(basis.Field, text) }
                 : Annotation("P_19") ? Problem("Zwolnienie z VAT bez podstawy prawnej (opis „Podstawa zwolnienia”).") : E("P_19N", "1");
-            var margin = MarginFields.FirstOrDefault(Annotation);
+            var margins = MarginFields.Where(Annotation).ToList();
+            if (margins.Count > 1) problems.Add("FA(3) — kilka rodzajów procedury marży.");
+            var margin = margins.FirstOrDefault();
             return E("Adnotacje",
                 Choice("P_16"), Choice("P_17"), Choice("P_18"), Choice("P_18A"),
                 E("Zwolnienie", exemption),
@@ -367,7 +396,7 @@ public static class KsefFaWriter
             [
                 Opt("PrzyczynaKorekty", first.Reason),
                 first.Effect is { } effect ? E("TypKorekty", effect.ToString(CultureInfo.InvariantCulture)) : null,
-                corrections.Take(50000).Select(x => E("DaneFaKorygowanej",
+                corrections.Select(x => E("DaneFaKorygowanej",
                     Date("DataWystFaKorygowanej", x.IssueDate, "Brak daty wystawienia faktury korygowanej."),
                     Text("NrFaKorygowanej", x.Number, "Brak numeru faktury korygowanej."),
                     x.KsefNumber is { Length: > 0 } ksef ? new[] { E("NrKSeF", "1"), E("NrKSeFFaKorygowanej", ksef) } : new[] { E("NrKSeFN", "1") })),
@@ -377,7 +406,7 @@ public static class KsefFaWriter
                     vatEu ? Prefix(originalSeller.Contractor) : null,
                     E("DaneIdentyfikacyjne", Nip(originalSeller.Contractor, "sprzedawcy przed korektą"), Name(originalSeller.Contractor, "sprzedawcy przed korektą")),
                     Address("Adres", originalSeller.Contractor.Address, originalSeller.Contractor) ?? Problem("Brak adresu sprzedawcy przed korektą.")),
-                Of("Podmiot2K").Take(101).Select(x => E("Podmiot2K",
+                Of("Podmiot2K").Select(x => E("Podmiot2K",
                     E("DaneIdentyfikacyjne", Identity(x.Contractor, idWew: false, preferVatEu: vatEu), Opt("Nazwa", x.Contractor.Name)),
                     Address("Adres", x.Contractor.Address, x.Contractor))),
                 first.TotalBefore is { } before
@@ -391,7 +420,7 @@ public static class KsefFaWriter
         private XElement? Settlement()
         {
             if (d.Settlements.Count == 0) return null;
-            IEnumerable<XElement> Items(string kind, string name) => d.Settlements.Where(x => x.Kind == kind).Take(100).Select(x => E(name,
+            IEnumerable<XElement> Items(string kind, string name) => d.Settlements.Where(x => x.Kind == kind).Select(x => E(name,
                 x.Amount is { } a ? E("Kwota", Amount(a)) : Problem("Rozliczenie: wiersz bez kwoty."),
                 Text("Powod", x.Reason, "Rozliczenie: obciążenie albo odliczenie bez powodu.")));
             XElement? Sum(string kind, string name) => d.Settlements.FirstOrDefault(x => x.Kind == kind)?.Amount is { } a ? E(name, Amount(a)) : null;
@@ -410,9 +439,13 @@ public static class KsefFaWriter
         private XElement? Payment()
         {
             var paid = d.Payments.Where(x => x.Kind == "PAID").ToList();
-            var partial = paid.Where(x => x.Amount is not null).Take(100).ToList();
+            var partial = paid.Where(x => x.Amount is not null).ToList();
+            if (paid.Count(x => x.Amount is null) > 1 || partial.Count > 0 && partial.Count != paid.Count)
+                problems.Add("Platnosc — nie można połączyć kilku zapłat pełnych ani pełnej z częściową.");
             var full = paid.FirstOrDefault(x => x.Amount is null);
-            var due = d.Payments.Where(x => x.Kind == "DUE" && (x.Date is not null || x.TermCount is not null || x.TermUnit is not null || x.TermEvent is not null)).Take(100).ToList();
+            var due = d.Payments.Where(x => x.Kind == "DUE" && (x.Date is not null || x.TermCount is not null || x.TermUnit is not null || x.TermEvent is not null)).ToList();
+            if (d.BankAccounts.Count(x => !x.Factor) > 100) problems.Add("RachunekBankowy — FA(3) dopuszcza do 100 rachunków.");
+            if (d.BankAccounts.Count(x => x.Factor) > 20) problems.Add("RachunekBankowyFaktora — FA(3) dopuszcza do 20 rachunków.");
             var methodCode = d.Payments.FirstOrDefault(x => x.Kind == "METHOD" && x.MethodCode is not null)?.MethodCode
                 ?? d.Payments.FirstOrDefault(x => x.Kind is "DUE" or "PAID" && x.MethodCode is not null)?.MethodCode;
             var skonto = Descriptions("Platnosc/Skonto").ToList();
@@ -433,8 +466,8 @@ public static class KsefFaWriter
                         ? E("TerminOpis", E("Ilosc", count.ToString(CultureInfo.InvariantCulture)), E("Jednostka", unit), E("ZdarzeniePoczatkowe", start))
                         : null)),
                 Method(methodCode, "Płatność"),
-                d.BankAccounts.Where(x => !x.Factor).Take(100).Select(x => Account("RachunekBankowy", x)),
-                d.BankAccounts.Where(x => x.Factor).Take(20).Select(x => Account("RachunekBankowyFaktora", x)),
+                d.BankAccounts.Where(x => !x.Factor).Select(x => Account("RachunekBankowy", x)),
+                d.BankAccounts.Where(x => x.Factor).Select(x => Account("RachunekBankowyFaktora", x)),
                 skonto.Count == 0 ? null : SkontoValue("warun") is { } terms && SkontoValue("wysoko") is { } size
                     ? E("Skonto", E("WarunkiSkonta", terms), E("WysokoscSkonta", size))
                     : Problem("Skonto wymaga opisów z kluczami „Warunki” i „Wysokość”."),
@@ -448,19 +481,33 @@ public static class KsefFaWriter
         private static XElement Account(string name, FaBankAccount x) => E(name, E("NrRB", Compact(x.Number) ?? x.Number),
             Opt("SWIFT", Compact(x.Bic)?.ToUpperInvariant()), Opt("NazwaBanku", x.BankName), Opt("OpisRachunku", x.Name));
 
+        private static bool TryRate(string text, out decimal rate)
+        {
+            rate = 0;
+            var separator = text.IndexOfAny([',', '.']);
+            if (separator >= 0)
+            {
+                var digits = text.Length - separator - 1;
+                if (separator == 0 || digits is < 1 or > 6 || text[separator] == ',' && digits == 3) return false;
+            }
+            return decimal.TryParse(text.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out rate);
+        }
+
         private XElement? Terms()
         {
+            if (Descriptions("WarunkiTransakcji/KursUmowny").Skip(1).Any() || Descriptions("WarunkiTransakcji/WalutaUmowna").Skip(1).Any())
+                problems.Add("Kurs umowny i walutę można podać tylko raz.");
             var rate = Descriptions("WarunkiTransakcji/KursUmowny").Select(x => Clean(x.Value)).FirstOrDefault(x => x is not null);
             var currency = Descriptions("WarunkiTransakcji/WalutaUmowna").Select(x => Clean(x.Value)).FirstOrDefault(x => x is not null);
             object? agreed = null;
             if (rate is not null || currency is not null)
                 agreed = rate is null || currency is null ? (object?)Problem("Kurs umowny i waluta umowna występują tylko razem.")
-                    : !decimal.TryParse(rate.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var r) ? Problem($"Kurs umowny „{rate}” nie jest liczbą.")
+                    : !TryRate(rate, out var r) ? Problem("Kurs umowny — podaj liczbę bez grupowania tysięcy, do 6 miejsc po kropce. Przy trzech miejscach użyj kropki.")
                     : new[] { E("KursUmowny", Quantity(r)), E("WalutaUmowna", currency.ToUpperInvariant()) };
             var element = E("WarunkiTransakcji",
-                Descriptions("WarunkiTransakcji/Umowy").Take(100).Select(x => E("Umowy", x.Date is { } dt ? E("DataUmowy", Day(dt)) : null, Opt("NrUmowy", x.Value))),
-                Descriptions("WarunkiTransakcji/Zamowienia").Take(100).Select(x => E("Zamowienia", x.Date is { } dt ? E("DataZamowienia", Day(dt)) : null, Opt("NrZamowienia", x.Value))),
-                Descriptions("WarunkiTransakcji/NrPartiiTowaru").Take(1000).Select(x => Opt("NrPartiiTowaru", x.Value)),
+                Descriptions("WarunkiTransakcji/Umowy").Select(x => E("Umowy", x.Date is { } dt ? E("DataUmowy", Day(dt)) : null, Opt("NrUmowy", x.Value))),
+                Descriptions("WarunkiTransakcji/Zamowienia").Select(x => E("Zamowienia", x.Date is { } dt ? E("DataZamowienia", Day(dt)) : null, Opt("NrZamowienia", x.Value))),
+                Descriptions("WarunkiTransakcji/NrPartiiTowaru").Select(x => Opt("NrPartiiTowaru", x.Value)),
                 Opt("WarunkiDostawy", Descriptions("WarunkiTransakcji/WarunkiDostawy").Select(x => x.Value).FirstOrDefault()),
                 agreed,
                 Flag("WarunkiTransakcji/PodmiotPosredniczacy") ? E("PodmiotPosredniczacy", "1") : null);
@@ -474,7 +521,7 @@ public static class KsefFaWriter
             if (lines.Count == 0) return Problem("Zamówienie powiązane z fakturą zaliczkową nie ma pozycji.");
             return E("Zamowienie",
                 order.Total is { } total ? E("WartoscZamowienia", Amount(total)) : Problem("Zamówienie powiązane z fakturą zaliczkową nie ma kwoty ogółem."),
-                lines.Take(10000).Select((x, i) =>
+                lines.Select((x, i) =>
                 {
                     var number = x.Number ?? i + 1;
                     var mapping = Mapping(x.CategoryId, x.RateId, $"Pozycja zamówienia {number}");
@@ -502,6 +549,8 @@ public static class KsefFaWriter
             var info = Descriptions("Stopka/Informacje").Select(x => Clean(x.Value)).OfType<string>().ToList();
             if (info.Count > 3) problems.Add("FA(3) przyjmuje najwyżej 3 informacje w stopce faktury.");
             var registry = Descriptions("Stopka/Rejestry").ToList();
+            if (registry.GroupBy(x => RegistryKey(x.Key)).Any(x => x.Count() > 1))
+                problems.Add("FA(3) — powtórzone pole rejestru w stopce.");
             XElement? registers = null;
             if (registry.Count > 0)
             {
@@ -512,7 +561,7 @@ public static class KsefFaWriter
                     Opt("REGON", Value("REGON", seller?.Regon)), Opt("BDO", Value("BDO", seller?.Bdo)));
                 if (!registers.HasElements) registers = null;
             }
-            var element = E("Stopka", info.Take(3).Select(x => E("Informacje", E("StopkaFaktury", x))), registers);
+            var element = E("Stopka", info.Select(x => E("Informacje", E("StopkaFaktury", x))), registers);
             return element.HasElements ? element : null;
         }
 
@@ -542,9 +591,9 @@ public static class KsefFaWriter
         }
 
         private static string Day(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        private static string Amount(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
-        private static string Price(decimal value) => value.ToString("0.00######", CultureInfo.InvariantCulture);
-        private static string Quantity(decimal value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+        private static string Amount(decimal value) => value.ToString("0.00##########################", CultureInfo.InvariantCulture);
+        private static string Price(decimal value) => value.ToString("0.00##########################", CultureInfo.InvariantCulture);
+        private static string Quantity(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         private static string? NoSpaces(string? value) => Clean(value) is { } v ? string.Concat(v.Where(c => !char.IsWhiteSpace(c))) : null;
         private static string? Compact(string? value) => Clean(value) is { } v ? string.Concat(v.Where(c => !char.IsWhiteSpace(c) && c != '-')) : null;

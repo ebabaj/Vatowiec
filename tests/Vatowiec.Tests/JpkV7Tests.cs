@@ -300,4 +300,31 @@ public sealed class JpkV7Tests
         var missing = JpkV7Rows.Build([Entry(4, 12, 1, 10m) with { DocumentKsefNumber = null }], mergeParts: true);
         Assert.Single(missing.Errors);
     }
+
+    [Theory]
+    [InlineData(JpkV7Forms.Monthly)]
+    [InlineData(JpkV7Forms.Quarterly)]
+    public void Stability_RejectsLossAndIncompleteRelief(string form)
+    {
+        var sale = Sale(1, -100, -23, "KorektaPodstawyOpodt");
+        foreach (var row in new[] { sale, sale with { PaymentDueDate = new(2026, 2, 1), PaidDate = new(2026, 3, 1) },
+            sale with { PaidDate = new(2026, 3, 1) }, Sale(1, 100, 23) with { DocumentNumber = " " },
+            Sale(1, 100, 23) with { Name = new string('A', 513) }, Purchase(1, 100, 23) with { Number = new string('1', 257) } })
+        {
+            var purchase = row.Register == VatRegisterKind.Purchase;
+            var file = File(form, 3, null, purchase ? [] : [row], purchase ? [row] : [], purpose: 2);
+            Assert.Null(JpkV7Writer.Build(file).Content);
+        }
+    }
+
+    [Fact]
+    public void Stability_ReliefCheckedBeforeMergingAndForDeclarationOnly()
+    {
+        var reduction = Entry(1, 1, 2, -100m, ["KorektaPodstawyOpodt"], VatEntryEventKind.BadDebt);
+        Assert.NotEmpty(JpkV7Rows.Build([reduction], true).Errors);
+        Assert.NotEmpty(JpkV7Rows.ReliefErrors([reduction]));
+        var valid = reduction with { PaymentDueDate = new(2025, 12, 4) };
+        Assert.Empty(JpkV7Rows.ReliefErrors([valid]));
+        Assert.NotEmpty(JpkV7Rows.ReliefErrors([valid with { Markers = [] }]));
+    }
 }

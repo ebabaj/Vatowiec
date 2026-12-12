@@ -213,6 +213,10 @@ public sealed class VatRegisterImportSqlTests
                 new VatEntryUpdateRequest(entry.RowVersion, entry.Period, entry.VatRegisterId, entry.SaleDate, [new("K_19", net), new("K_20", vat)], entry.Markers), Web);
             Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         }
+        await Correct(imported1, 1000.00m, 230.00m);
+        var same = Assert.Single((await admin.GetFromJsonAsync<VatRegisterEntryItem[]>(documentRegister, Web))!);
+        Assert.Equal(imported1.RowVersion, same.RowVersion);
+        Assert.Null(same.ManualChangedAtUtc);
         await Correct(imported1, 900, 207);
         async Task<VatImportPreview> Preview()
         {
@@ -303,5 +307,25 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(parsed.File!.Sales.Count + parsed.File.Purchases.Count, await db.VatRegisterEntries.CountAsync(x => x.ImportId == import.Id));
         Console.WriteLine($"JPK sample: {import.DocumentsCreated} dokumentów, {import.ContractorsCreated} kontrahentów, {watch.Elapsed.TotalSeconds:0.0} s");
         Assert.True(watch.Elapsed < TimeSpan.FromMinutes(2));
+    }
+
+    [PreservedVatSqlFact]
+    public async Task Stability_PurchaseIdentityIsNotTheLocalId()
+    {
+        await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
+        using var db = new Contexts(first).Create("", A);
+        var importer = new Vatowiec.Api.Endpoints.VatRegisterImporter(db);
+        var sample = JpkVatParser.Parse(new MemoryStream(Encoding.UTF8.GetBytes(JpkVatTests.Sample("1111111111")))).File!;
+        var a = sample.Purchases[0] with { DocumentNumber = "TEST-IDENTITY-2099" };
+        var b = sample.Purchases[1] with { DocumentNumber = a.DocumentNumber };
+        var (plan, errors) = await importer.Analyze(sample with { Sales = [], Purchases = [a, b, a with { LineNumber = 3 }] }, [1], default);
+        Assert.Empty(errors);
+        Assert.Equal(2, plan!.Documents.Count);
+        Assert.Same(plan.Rows[0].Document, plan.Rows[2].Document);
+        Assert.NotSame(plan.Rows[0].Document, plan.Rows[1].Document);
+        var unknown = a with { ContractorNumber = "BRAK" };
+        var conflict = await importer.Analyze(sample with { Sales = [], Purchases = [unknown, b with { ContractorNumber = null }] }, [2], default);
+        Assert.Null(conflict.Plan);
+        Assert.Contains(conflict.Errors, x => x.Contains("sprzedawc"));
     }
 }

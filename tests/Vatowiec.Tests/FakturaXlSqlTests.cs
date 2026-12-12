@@ -103,6 +103,8 @@ public sealed class FakturaXlSqlTests
         var fs = await db.DocumentKinds.Where(x => x.Symbol == "FS").Select(x => x.Id).SingleAsync();
         var fromV7 = new Document { DocumentKindId = fs, AuthorContractorId = Contractor.OwnCompanyId, Number = "FV 2/10/2099" };
         db.Documents.Add(fromV7); await db.SaveChangesAsync();
+        db.DocumentChanges.Add(new DocumentChange("Document", fromV7.Id, owner.Id, Guid.NewGuid(), "jpk", DateTimeOffset.UtcNow.AddHours(-2), "jpk-test", null, "{}"));
+        await db.SaveChangesAsync();
 
         fxl.Docs[101] = (false, 0, FakturaXlTests.Document(0, false, "FV 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 100m));
         fxl.Docs[102] = (false, 0, FakturaXlTests.Document(0, false, "FV 2/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 40m));
@@ -137,6 +139,26 @@ public sealed class FakturaXlSqlTests
         Assert.All(fxl.Tokens, x => Assert.Equal("token-fikcyjny", x));
         var preview = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!;
         Assert.Equal((2, 2, 3, 1, 2, 2), (preview.Sales, preview.Costs, preview.Count("New"), preview.Count("Fill"), preview.NewContractors, preview.Addresses));
+        // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+        var registered = new VatRegisterEntry
+        {
+            DocumentId = fromV7.Id,
+            Register = VatRegisterKind.Sale,
+            VatRegisterId = VatRegister.SaleId,
+            Period = 209912
+        };
+        db.VatRegisterEntries.Add(registered);
+        await db.SaveChangesAsync();
+        using (var blocked = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null))
+        {
+            Assert.False(blocked.IsSuccessStatusCode);
+            Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
+            Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
+            Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
+        }
+        db.VatRegisterEntries.Remove(registered);
+        await db.SaveChangesAsync();
+
         using var save1 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save1.StatusCode);
         var import1 = (await save1.Content.ReadFromJsonAsync<VatImportItem>(Web))!;

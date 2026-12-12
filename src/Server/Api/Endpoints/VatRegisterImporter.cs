@@ -20,6 +20,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
 
     internal sealed class PlannedContractor(ContractorKey key, string name, int? existingId)
     {
+        public bool Ambiguous { get; init; }
         public ContractorKey Key { get; } = key;
         public string Name { get; } = name;
         public int? ExistingId { get; } = existingId;
@@ -81,33 +82,50 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         PlannedContractor? ContractorFor(JpkVatRow row) => index.For(JpkVatMapping.Contractor(row), row.ContractorName, row.IssueDate);
 
         var numbers = file.Sales.Concat(file.Purchases).Select(x => JpkVatMapping.Normalize(x.DocumentNumber)).Where(x => x.Length > 0).Distinct().ToList();
-        var documents = (await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
-                .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized }).ToListAsync(ct))
-            .GroupBy(x => (x.AuthorContractorId, x.NumberNormalized!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
+        var ksefNumbers = file.Sales.Concat(file.Purchases).Select(x => x.KsefNumber).OfType<string>().Distinct().ToList();
+        var candidates = await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized) ||
+                x.KsefNumber != null && ksefNumbers.Contains(x.KsefNumber))
+            .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber }).ToListAsync(ct);
+        var documents = candidates.ToLookup(x => (x.AuthorContractorId, x.NumberNormalized));
         // Numer KSeF jest unikalny w bazie, więc dopasowujemy także po nim.
-        var ksefs = file.Sales.Concat(file.Purchases).Select(x => x.KsefNumber).OfType<string>().Distinct().ToList();
-        var byKsef = await db.Documents.AsNoTracking().Where(x => x.KsefNumber != null && ksefs.Contains(x.KsefNumber))
-            .ToDictionaryAsync(x => x.KsefNumber!, x => x.Id, StringComparer.Ordinal, ct);
-        var planned = new Dictionary<(object Author, string Number), PlannedDocument>();
+        var byKsef = candidates.Where(x => x.KsefNumber != null).ToDictionary(x => x.KsefNumber!, StringComparer.Ordinal);
+        // Kluczem źródłowym zakupu jest kraj i identyfikator sprzedawcy, także przed nadaniem Id w bazie firmy.
+        var planned = new Dictionary<(ContractorKey? Seller, string Number), PlannedDocument>();
         var plannedKsef = new Dictionary<string, PlannedDocument>(StringComparer.Ordinal);
+        var linked = new Dictionary<int, PlannedDocument>();
         foreach (var row in file.Sales.Concat(file.Purchases))
         {
             var contractor = ContractorFor(row);
             var purchase = JpkVatMapping.IsPurchaseDocument(row);
-            object author = purchase ? (object?)contractor ?? "none" : Contractor.OwnCompanyId;
             var number = JpkVatMapping.Normalize(row.DocumentNumber);
-            if ((row.KsefNumber is null || !plannedKsef.TryGetValue(row.KsefNumber, out var document))
-                && (number.Length == 0 || !planned.TryGetValue((author, number), out document)))
+            var key = (purchase ? contractor?.Key : null, number);
+            var label = $"Wiersz {row.LineNumber} ({row.Register}), dowód {row.DocumentNumber}";
+            if (purchase && (contractor is null || string.IsNullOrEmpty(contractor.Key.TaxId) && contractor.Key.VatEuId is not { Length: > 2 }))
+                return (null, [$"{label} — konflikt importu. Brak jednoznacznego identyfikatora sprzedawcy."]);
+            if (contractor?.Ambiguous == true)
+                return (null, [$"{label} — konflikt importu. Kilku kontrahentów ma ten sam identyfikator."]);
+            if (number.Length == 0) return (null, [$"{label} — brak numeru dowodu."]);
+            int? authorId = purchase ? contractor!.ExistingId : Contractor.OwnCompanyId;
+            var hits = documents[(authorId, number)].Where(_ => authorId.HasValue).ToArray();
+            var invoice = row.KsefNumber is { } k ? byKsef.GetValueOrDefault(k) : null;
+            if (hits.Length > 1 || invoice is not null && (invoice.AuthorContractorId != authorId || authorId is null ||
+                invoice.NumberNormalized != number || hits.Length == 1 && invoice.Id != hits[0].Id) ||
+                hits.Length == 1 && hits[0].KsefNumber is { } known && row.KsefNumber is { } incoming && known != incoming)
+                return (null, [$"{label} — konflikt numeru dowodu, numeru KSeF lub sprzedawcy z dokumentami firmy."]);
+            var found = invoice?.Id ?? hits.SingleOrDefault()?.Id;
+            if (found is null && !purchase && JpkVatMapping.SaleSummary(row).Any(x => x.RateCode is null))
+                return (null, [$"{label} — nie można jednoznacznie ustalić stawki 7/8% lub 22/23% z kwot JPK."]);
+            if (!planned.TryGetValue(key, out var document))
             {
-                int? authorId = purchase ? contractor?.ExistingId : Contractor.OwnCompanyId;
-                int? found = row.KsefNumber is { } k && byKsef.TryGetValue(k, out var byNumber) ? byNumber
-                    : number.Length > 0 && (authorId is not null || (purchase && contractor is null))
-                        && documents.TryGetValue((authorId, number), out var id) ? id : null;
                 document = new PlannedDocument(row, contractor, purchase, found);
+                planned.Add(key, document);
                 plan.Documents.Add(document);
             }
-            if (number.Length > 0) planned.TryAdd((author, number), document);
-            if (row.KsefNumber is { } ksef) plannedKsef.TryAdd(ksef, document);
+            if (document.Purchase != purchase || document.First.KsefNumber != row.KsefNumber && purchase ||
+                purchase && document.First.IssueDate != row.IssueDate ||
+                row.KsefNumber is { } kn && !plannedKsef.TryAdd(kn, document) && plannedKsef[kn] != document ||
+                found is { } id && !linked.TryAdd(id, document) && linked[id] != document)
+                return (null, [$"{label} — konflikt danych dokumentu lub sprzedawcy między wierszami importu."]);
             plan.Rows.Add((row, document));
         }
         plan.Contractors.AddRange(index.Planned);
@@ -353,18 +371,18 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
     // Kartoteka kontrahentów do dopasowania po kraju i numerze; nowi kontrahenci są planowani raz na klucz.
     internal sealed class ContractorIndex
     {
-        private readonly Dictionary<(string, string), int> byTax;
-        private readonly Dictionary<string, int> byVat;
+        private readonly ILookup<(string, string), int> byTax;
+        private readonly ILookup<string, int> byVat;
         private readonly Dictionary<ContractorKey, PlannedContractor> planned = [];
         public List<PlannedContractor> Planned { get; } = [];
 
-        private ContractorIndex(Dictionary<(string, string), int> tax, Dictionary<string, int> vat) { byTax = tax; byVat = vat; }
+        private ContractorIndex(ILookup<(string, string), int> tax, ILookup<string, int> vat) { byTax = tax; byVat = vat; }
 
         public static async Task<ContractorIndex> Load(CompanyDbContext db, CancellationToken ct)
         {
             var existing = await db.Contractors.AsNoTracking().Select(x => new { x.Id, x.CountryCode, x.TaxId, x.VatEuId }).ToListAsync(ct);
-            return new(existing.Where(x => x.TaxId != null).GroupBy(x => (x.CountryCode, x.TaxId!)).ToDictionary(x => x.Key, x => x.Min(y => y.Id)),
-                existing.Where(x => x.VatEuId != null).GroupBy(x => x.VatEuId!).ToDictionary(x => x.Key, x => x.Min(y => y.Id)));
+            return new(existing.Where(x => x.TaxId != null).ToLookup(x => (x.CountryCode, x.TaxId!), x => x.Id),
+                existing.Where(x => x.VatEuId != null).ToLookup(x => x.VatEuId!, x => x.Id));
         }
 
         // date — data dokumentu, na którym kontrahent występuje pod tą nazwą (ADR-050).
@@ -374,11 +392,13 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
             var key = new ContractorKey(k.Country, k.TaxId, k.VatEuId);
             if (!planned.TryGetValue(key, out var result))
             {
-                int? id = key.VatEuId is { } vat
-                    ? byVat.TryGetValue(vat, out var v) ? v : byTax.TryGetValue((key.Country, vat[2..]), out var t) ? t : null
-                    : byTax.TryGetValue((key.Country, key.TaxId!), out var x) ? x : key.Country == "PL" && byVat.TryGetValue("PL" + key.TaxId, out var p) ? p : null;
+                var matches = key.VatEuId is { Length: >= 2 } vat
+                    ? byVat[vat].Concat(byTax[(key.Country, vat[2..])])
+                    : byTax[(key.Country, key.TaxId!)].Concat(key.Country == "PL" ? byVat["PL" + key.TaxId] : []);
+                var ids = matches.Distinct().ToArray();
+                int? id = ids.Length == 1 ? ids[0] : null;
                 var label = string.IsNullOrWhiteSpace(name) ? $"Kontrahent {key.VatEuId ?? key.TaxId}" : name.Trim();
-                result = new PlannedContractor(key, label.Length > ContractorName.MaxLength ? label[..ContractorName.MaxLength] : label, id);
+                result = new PlannedContractor(key, label.Length > ContractorName.MaxLength ? label[..ContractorName.MaxLength] : label, id) { Ambiguous = ids.Length > 1 };
                 planned[key] = result;
                 Planned.Add(result);
             }
@@ -428,4 +448,29 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
 
     private static string? Digits(string? value) => value is null ? null : new string(value.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : null;
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];
+
+    // Plan zapisu jest ponownie sprawdzany po uzyskaniu blokad DocumentCreate i VatRegister.
+    internal static async Task<string?> ReplacementConflict(CompanyDbContext db, IEnumerable<int> targets, bool fromKsef, CancellationToken ct)
+    {
+        var ids = targets.ToList();
+        if (ids.Count == 0) return null;
+        if (ids.Distinct().Count() != ids.Count)
+            return "Konflikt importu — kilka faktur wskazuje ten sam dokument.";
+        var registered = await db.VatRegisterEntries.Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.DocumentId)
+            .Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct);
+        if (registered is not null)
+            return $"Konflikt importu — dokument {registered.DocumentId} jest w ewidencji VAT za {registered.Period}. Sprawdź dokument i wpis przed zastąpieniem treści.";
+        if (!fromKsef && await db.KsefInvoices.AnyAsync(x => x.DocumentId != null && ids.Contains(x.DocumentId.Value), ct))
+            return "Konflikt importu — nie można zastąpić dokumentu powiązanego ze skrzynką KSeF.";
+        var history = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == "Document" && ids.Contains(x.RecordId))
+            .Select(x => new { x.RecordId, x.CorrelationId }).ToListAsync(ct)).ToLookup(x => x.RecordId, x => x.CorrelationId);
+        foreach (var id in ids)
+        {
+            if (!history[id].Any() || history[id].Any(x => !KsefDocumentImporter.IsImport(x)))
+                return $"Konflikt importu — dokument {id} zawiera dane ręczne lub nie można potwierdzić ich źródła.";
+            if (!fromKsef && history[id].Any(x => x.StartsWith("ksef-", StringComparison.Ordinal)))
+                return $"Konflikt importu — dokument {id} pochodzi z KSeF.";
+        }
+        return null;
+    }
 }

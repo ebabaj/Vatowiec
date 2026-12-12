@@ -319,4 +319,13 @@ public sealed class KsefTests
         private static HttpResponseMessage Json(JsonNode node, HttpStatusCode status = HttpStatusCode.OK) =>
             new(status) { Content = new StringContent(node.ToJsonString(), Encoding.UTF8, "application/json") };
     }
+
+    [Fact]
+    public void Stability_KsefTimestampRequiresOffset()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KsefMetadata>(
+            """{"acquisitionDate":"2026-12-31T23:15:00"}""", KsefSync.Json));
+        var parsed = JsonSerializer.Deserialize<KsefMetadata>("""{"acquisitionDate":"2026-12-31T23:15:00Z"}""", KsefSync.Json)!;
+        Assert.Equal(new DateOnly(2027, 1, 1), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(parsed.AcquisitionDate!.Value, KsefSync.Warsaw).DateTime));
+    }
 }

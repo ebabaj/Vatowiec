@@ -31,7 +31,7 @@ public sealed class FakturaXlTests
             <faktura_pozycje><nazwa>Usługa testowa</nazwa><kod_produktu>U1</kod_produktu><pkwiu></pkwiu><symbol_gtu>13</symbol_gtu><rabat>0.00</rabat><ilosc>2.000</ilosc>
               <jm>szt.</jm><netto>{net / 2:0.00}</netto><brutto>{gross / 2:0.00}</brutto><vat>{rate}</vat><wartosc_netto>{net:0.00}</wartosc_netto><wartosc_brutto>{gross:0.00}</wartosc_brutto></faktura_pozycje>
             <faktura_pozycje><opis>dowolny opis</opis></faktura_pozycje>
-            <ksef><status>1</status><numer_ksef>{ksef}</numer_ksef><data_nadania_numeru>2099-10-05 14:30:00</data_nadania_numeru></ksef>
+            <ksef><status>1</status><numer_ksef>{ksef}</numer_ksef><data_nadania_numeru>2099-10-05T14:30:00+02:00</data_nadania_numeru></ksef>
             </dokument>
             """;
     }
@@ -126,5 +126,15 @@ public sealed class FakturaXlTests
         Assert.Equal("token_invalid", (await Assert.ThrowsAsync<FakturaXlException>(() => client.ListDocuments("zly", new(2099, 10, 1), new(2099, 10, 31), true, 1, default))).Code);
         Assert.Contains("<pokazuj_wedlug_daty>2</pokazuj_wedlug_daty>", handler.Requests[^1].Body); // koszty według daty wpływu
         Assert.Contains("<rodzaj_faktury_koszty>2</rodzaj_faktury_koszty>", handler.Requests[^1].Body);
+    }
+
+    [Theory]
+    [InlineData("2026-03-29 02:30:00")]
+    [InlineData("2026-10-25 02:30:00")]
+    [InlineData("2026-12-31 23:59:00")]
+    public void Stability_UnspecifiedZoneDoesNotBecomeServerTime(string value)
+    {
+        var xml = FakturaXlXml.Load($"<dokument><ksef><data_nadania_numeru>{value}</data_nadania_numeru></ksef></dokument>");
+        Assert.Throws<FormatException>(() => FakturaXlXml.Document(xml, 12));
     }
 }

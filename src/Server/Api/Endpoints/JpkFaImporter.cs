@@ -61,14 +61,22 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
         var existing = (await db.Documents.AsNoTracking()
                 .Where(x => x.AuthorContractorId == Contractor.OwnCompanyId && x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
                 .Select(x => new { x.Id, x.NumberNormalized, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) }).ToListAsync(ct))
-            .GroupBy(x => x.NumberNormalized!).ToDictionary(x => x.Key, x => x.OrderBy(y => y.Id).First());
+            .ToLookup(x => x.NumberNormalized!);
         foreach (var invoice in file.Invoices)
         {
             var buyer = index.For(JpkFaMapping.Buyer(invoice), invoice.BuyerName, invoice.IssueDate);
-            var found = existing.GetValueOrDefault(JpkFaMapping.Normalize(invoice.Number));
+            var matches = existing[JpkFaMapping.Normalize(invoice.Number)].ToList();
+            if (matches.Count > 1) return (null, [$"Konflikt importu — kilka dokumentów o numerze {invoice.Number}."]);
+            var found = matches.SingleOrDefault();
+            if (found?.Lines != true && JpkFaMapping.Summary(invoice).Any(x => x.Category == "KR" && x.Rate is null))
+                return (null, [$"Dokument {invoice.Number} — niejednoznaczna stawka VAT w stopce (7/8% lub 22/23%)."]);
             plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found?.Id, found?.Lines == true));
         }
+        if (index.Planned.Any(x => x.Ambiguous)) return (null, ["Konflikt importu — kilku kontrahentów ma ten sam identyfikator."]);
         plan.Contractors.AddRange(index.Planned);
+
+        var replacements = plan.Invoices.Where(x => !x.Complete).Select(x => x.ExistingId).OfType<int>();
+        if (await ReplacementConflict(db, replacements, false, ct) is { } conflict) return (null, [conflict]);
 
         // Adresy z faktur: tylko dla kontrahentów bez adresu rejestrowego; każdy inny adres — kolejna wersja.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();

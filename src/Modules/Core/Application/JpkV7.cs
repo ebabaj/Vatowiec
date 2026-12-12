@@ -67,7 +67,7 @@ public static class JpkV7Writer
     {
         var errors = Check(file);
         if (errors.Count > 0) return new(null, errors);
-        var document = Write(file);
+        var document = WriteValidated(file);
         var schema = JpkV7Schema.Validate(document, file.Form);
         if (schema.Count > 0) return new(null, schema);
         using var stream = new MemoryStream();
@@ -104,7 +104,14 @@ public static class JpkV7Writer
         if (s.Phone is { Length: > 16 }) errors.Add("Telefon do JPK ma więcej niż 16 znaków.");
         foreach (var row in (file.Sales ?? []).Concat(file.Purchases ?? []))
         {
-            if (row.DocumentNumber.Length > 256) errors.Add($"Wiersz {row.Lp} ({Side(row)}): numer dowodu ma więcej niż 256 znaków.");
+            var label = $"Wiersz {row.Lp} ({Side(row)})";
+            if (string.IsNullOrWhiteSpace(row.DocumentNumber)) errors.Add($"{label} — brak numeru dowodu.");
+            else if (row.DocumentNumber.Length > 256) errors.Add($"{label} — numer dowodu ma więcej niż 256 znaków.");
+            if (row.Number.Length > 50) errors.Add($"{label} — numer podatkowy kontrahenta przekracza 50 znaków.");
+            if (row.Name.Length > 512) errors.Add($"{label} — nazwa kontrahenta przekracza 512 znaków.");
+            if (row.Amounts.Values.Any(x => decimal.Round(x, 2) != x)) errors.Add($"{label} — kwota ma więcej niż dwa miejsca dziesiętne.");
+            if (row.Register == VatRegisterKind.Sale && ReliefError(row.Markers.Contains("KorektaPodstawyOpodt"),
+                row.PaymentDueDate, row.PaidDate, row.Amounts.Values) is { } problem) errors.Add($"{label} — {problem}");
             if (string.IsNullOrEmpty(row.KsefMarker)) errors.Add($"Wiersz {row.Lp} ({Side(row)}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
         }
         return errors;
@@ -112,7 +119,23 @@ public static class JpkV7Writer
 
     private static string Side(JpkV7Row row) => row.Register == VatRegisterKind.Purchase ? "zakup" : "sprzedaż";
 
+    public static string? ReliefError(bool marked, DateOnly? due, DateOnly? paid, IEnumerable<decimal> amounts)
+    {
+        if (!marked) return due.HasValue || paid.HasValue ? "Data ulgi bez oznaczenia KorektaPodstawyOpodt." : null;
+        if (due.HasValue == paid.HasValue) return "KorektaPodstawyOpodt wymaga dokładnie jednej daty (TerminPlatnosci albo DataZaplaty).";
+        if (!amounts.Any(x => x != 0) || amounts.Any(x => due.HasValue ? x > 0 : x < 0))
+            return "Zmniejszenie z terminem płatności wymaga kwot ujemnych, zwiększenie po zapłacie dodatnich.";
+        return null;
+    }
+
     public static XDocument Write(JpkV7File file)
+    {
+        var errors = Check(file);
+        if (errors.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+        return WriteValidated(file);
+    }
+
+    private static XDocument WriteValidated(JpkV7File file)
     {
         XNamespace t = JpkV7Schema.Namespace(file.Form);
         var monthly = file.Form == JpkV7Forms.Monthly;
@@ -171,12 +194,12 @@ public static class JpkV7Writer
         {
             var element = new XElement(t + "SprzedazWiersz", new XElement(t + "LpSprzedazy", row.Lp));
             Counterparty(t, element, row, "NrKontrahenta", "NazwaKontrahenta");
-            element.Add(new XElement(t + "DowodSprzedazy", Text(row.DocumentNumber)), new XElement(t + "DataWystawienia", Date(row.IssueDate)));
+            element.Add(new XElement(t + "DowodSprzedazy", row.DocumentNumber), new XElement(t + "DataWystawienia", Date(row.IssueDate)));
             if (row.SecondDate is { } sale && sale != row.IssueDate) element.Add(new XElement(t + "DataSprzedazy", Date(sale)));
             element.Add(Ksef(t, row.KsefMarker));
             if (SaleProofs.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "TypDokumentu", proof));
             foreach (var flag in SaleFlags.Where(row.Markers.Contains)) element.Add(new XElement(t + flag, 1));
-            if (row.Markers.Contains("KorektaPodstawyOpodt") && (row.PaymentDueDate ?? row.PaidDate) is not null)
+            if (row.Markers.Contains("KorektaPodstawyOpodt"))
                 element.Add(new XElement(t + "KorektaPodstawyOpodt", 1), row.PaidDate is { } paid
                     ? new XElement(t + "DataZaplaty", Date(paid)) : new XElement(t + "TerminPlatnosci", Date(row.PaymentDueDate!.Value)));
             Amounts(t, element, row, SaleFields);
@@ -188,7 +211,7 @@ public static class JpkV7Writer
         {
             var element = new XElement(t + "ZakupWiersz", new XElement(t + "LpZakupu", row.Lp));
             Counterparty(t, element, row, "NrDostawcy", "NazwaDostawcy");
-            element.Add(new XElement(t + "DowodZakupu", Text(row.DocumentNumber)), new XElement(t + "DataZakupu", Date(row.IssueDate)));
+            element.Add(new XElement(t + "DowodZakupu", row.DocumentNumber), new XElement(t + "DataZakupu", Date(row.IssueDate)));
             if (row.SecondDate is { } received && received != row.IssueDate) element.Add(new XElement(t + "DataWplywu", Date(received)));
             element.Add(Ksef(t, row.KsefMarker));
             if (PurchaseProofs.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "DokumentZakupu", proof));
@@ -211,7 +234,7 @@ public static class JpkV7Writer
     private static void Counterparty(XNamespace t, XElement element, JpkV7Row row, string number, string name)
     {
         if (row.CountryCode is { Length: > 0 } country) element.Add(new XElement(t + "KodKrajuNadaniaTIN", country));
-        element.Add(new XElement(t + number, Text(row.Number)), new XElement(t + name, Text(row.Name, 512)));
+        element.Add(new XElement(t + number, Text(row.Number)), new XElement(t + name, Text(row.Name)));
     }
 
     private static XElement Ksef(XNamespace t, string marker) =>
@@ -225,10 +248,10 @@ public static class JpkV7Writer
         foreach (var field in fields.Where(present.Contains)) element.Add(new XElement(t + field, Money(A(row, field))));
     }
 
-    private static string Text(string? value, int max = 256)
+    private static string Text(string? value)
     {
         var text = string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return text.Length == 0 ? "BRAK" : text.Length > max ? text[..max] : text;
+        return text.Length == 0 ? "BRAK" : text;
     }
 
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

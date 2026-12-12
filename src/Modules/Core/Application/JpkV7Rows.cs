@@ -54,6 +54,20 @@ public static class JpkV7Rows
             x.Amounts, x.PaymentDueDate, x.PaidDate, [x.Id]))];
 
     // Wiersze pliku jednej strony (sprzedaż albo zakup) jednego miesiąca: Lp. i łączenie części wyłącznie przez VatJpkOrder.
+    // Także przy samej deklaracji i przed sumowaniem części. Błędne znaki nie mogą się wzajemnie znieść.
+    public static IEnumerable<string> ReliefErrors(IEnumerable<JpkV7Entry> entries)
+    {
+        foreach (var part in entries.Where(x => x.Register == VatRegisterKind.Sale))
+        {
+            var marked = part.Markers.Contains("KorektaPodstawyOpodt");
+            var error = JpkV7Writer.ReliefError(marked, part.PaymentDueDate, part.PaidDate, part.Amounts.Values);
+            if (error is null && (part.EventKind == VatEntryEventKind.BadDebt && part.PaymentDueDate is null ||
+                part.EventKind == VatEntryEventKind.BadDebtPaid && part.PaidDate is null))
+                error = "Brak oznaczenia lub właściwej daty ulgi na złe długi.";
+            if (error is not null) yield return $"Wpis {part.Id} ({part.Period}) — {error}";
+        }
+    }
+
     public static JpkV7RowsResult Build(IEnumerable<JpkV7Entry> entries, bool mergeParts)
     {
         var errors = new List<string>();
@@ -75,6 +89,7 @@ public static class JpkV7Rows
                 errors.Add($"Wiersz {lp} ({side}, {first.DocumentNumber ?? "bez numeru"}): brak daty wystawienia.");
                 continue;
             }
+            errors.AddRange(ReliefErrors(parts));
             var marker = markers[first.Id];
             if (marker is null) errors.Add($"Wiersz {lp} ({side}, {first.DocumentNumber ?? "bez numeru"}): brak numeru KSeF albo oznaczenia OFF / BFK / DI.");
             var (country, number) = Counterparty(first.CountryCode, first.TaxId, first.VatEuId);

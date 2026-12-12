@@ -216,9 +216,9 @@ public static class DocumentEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
+            await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
             if (create)
             {
-                await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
                 var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
                     x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == value.OperationId, ct);
                 if (previous is not null)

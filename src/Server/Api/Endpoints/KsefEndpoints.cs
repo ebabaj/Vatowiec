@@ -295,6 +295,7 @@ public static class KsefEndpoints
         {
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+            await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
             var importer = new KsefDocumentImporter(db);
             var (plan, error) = await importer.Analyze(Ids(value), ct);
             if (plan is null) return Error(400, "ksef_documents_invalid", error!);

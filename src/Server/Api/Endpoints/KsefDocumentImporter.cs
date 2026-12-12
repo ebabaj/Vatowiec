@@ -14,7 +14,7 @@ namespace Vatowiec.Api.Endpoints;
 internal sealed class KsefDocumentImporter(CompanyDbContext db)
 {
     public const string FormCode = "KSEF";
-    public static readonly string[] ImportPrefixes = ["ksef", "fakturaxl", "vat-import", "jpk"];
+    public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     internal sealed class Item(KsefInvoice row, KsefFaInvoice? fa, PlannedContractor? contractor, FxlParty? party)
@@ -57,6 +57,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
             var contractor = party is null ? null : index.For(FakturaXlMapping.Contractor(party), party.Name, row.IssueDate);
             plan.Items.Add(new Item(row, fa, contractor, party) { Problem = problem, Action = problem is null ? "New" : "Skip" });
         }
+        if (index.Planned.Any(x => x.Ambiguous)) return (null, "Konflikt importu — kilku kontrahentów ma ten sam identyfikator.");
         plan.Contractors.AddRange(index.Planned);
 
         // Istniejący dokument: powiązany ze skrzynką, ten sam numer KSeF albo ten sam autor i numer.
@@ -71,25 +72,35 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
         {
             int? author = item.Cost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
             var number = FakturaXlMapping.Normalize(item.Fa!.Number);
-            var found = item.Row.DocumentId is { } own ? candidates.FirstOrDefault(x => x.Id == own) : null;
-            found ??= candidates.FirstOrDefault(x => !taken.Contains(x.Id) && x.KsefNumber == item.Row.KsefNumber);
-            found ??= author is null || number.Length == 0 ? null
-                : candidates.FirstOrDefault(x => !taken.Contains(x.Id) && x.AuthorContractorId == author && x.NumberNormalized == number);
-            if (found is null) continue;
+            var matches = candidates.Where(x => x.Id == item.Row.DocumentId || x.KsefNumber == item.Row.KsefNumber ||
+                author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
+            if (matches.Count == 0) continue;
+            var found = matches[0];
+            if (matches.Count > 1 || taken.Contains(found.Id) || found.KsefNumber is { } known && known != item.Row.KsefNumber ||
+                found.AuthorContractorId is { } existing && existing != author)
+                return (null, $"Konflikt importu — sprawdź numer dokumentu, numer KSeF i wystawcę faktury {item.Row.KsefNumber}.");
             item.DocumentId = found.Id; item.Action = "Replace";
             taken.Add(found.Id);
         }
         var documentIds = plan.Items.Select(x => x.DocumentId).OfType<int>().ToList();
         var changes = await db.DocumentChanges.AsNoTracking()
             .Where(x => x.RecordType == "Document" && documentIds.Contains(x.RecordId))
-            .Select(x => new { x.RecordId, x.OccurredAtUtc, x.CorrelationId, Update = x.BeforeJson != null }).ToListAsync(ct);
+            .Select(x => new { x.RecordId, x.OccurredAtUtc, x.CorrelationId }).ToListAsync(ct);
         foreach (var item in plan.Items.Where(x => x.Action == "Replace"))
         {
             var history = changes.Where(x => x.RecordId == item.DocumentId).ToList();
             var imported = history.Where(x => IsImport(x.CorrelationId)).Select(x => (DateTimeOffset?)x.OccurredAtUtc).Max();
-            var manual = history.Where(x => x.Update && !IsImport(x.CorrelationId)).Select(x => (DateTimeOffset?)x.OccurredAtUtc).Max();
-            if (manual is not null && (imported is null || manual > imported)) item.Action = "Edited";
+            var manual = history.Where(x => !IsImport(x.CorrelationId)).Select(x => (DateTimeOffset?)x.OccurredAtUtc).Max();
+            if (manual is not null && (imported is null || manual >= imported)) item.Action = "Edited";
         }
+
+        var replacements = plan.Items.Where(x => x.Writes).Select(x => x.DocumentId).OfType<int>();
+        if (await ReplacementConflict(db, replacements, true, ct) is { } conflict) return (null, conflict);
+
+        var lookups = await Lookups.Load(db, ct);
+        foreach (var item in plan.Items.Where(x => x.Writes))
+            if (Summaries(item.Fa!, lookups).Any(x => x is null))
+                return (null, $"Faktura {item.Row.KsefNumber} — niejednoznaczne przypisanie stawki lub kategorii VAT do pola stopki.");
 
         // Adresy kontrahentów jak w ADR-052/053: tylko bez adresu rejestrowego, z datą „obowiązuje od”.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
@@ -207,6 +218,19 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
                 .Select(x => new Mapping(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.VatPlnField, x.LineRateCode, x.AnnotationField)).ToList());
     }
 
+    private static IEnumerable<Mapping?> Summaries(KsefFaInvoice fa, Lookups lookups)
+    {
+        var rates = fa.Lines.Select(x => x.Rate).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var group in lookups.Mappings.Where(x => x.NetField is not null && fa.Amounts.ContainsKey(x.NetField)).GroupBy(x => x.NetField!))
+        {
+            var byRate = group.Where(x => x.LineRate is not null && rates.Contains(x.LineRate)).ToList();
+            var matches = byRate.Count == 0 ? group.ToList() : byRate;
+            var byAnnotation = matches.Where(x => x.Annotation is not null && fa.Annotations.Contains(x.Annotation)).ToList();
+            if (byAnnotation.Count > 0) matches = byAnnotation;
+            yield return matches.Count == 1 ? matches[0] : null;
+        }
+    }
+
     // Dokument Vatowca z faktury FA(3) (ADR-055 pkt 4): stawki i stopka według słownika przypisań pól FA(3).
     private static DocumentData Data(Item item, Lookups l, Dictionary<string, int> byKsef)
     {
@@ -227,10 +251,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
             Cn: Clip(x.Cn, 50), Pkob: Clip(x.Pkob, 50), Discount: x.Discount, OssVatRate: x.OssRate, Annex15: x.Annex15, ExciseAmount: x.Excise,
             GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue(gtu, out var gtuId) ? gtuId : null, IsBeforeCorrection: x.BeforeCorrection)).ToArray();
         // Stopka: pole P_13_x jest w fakturze — przypisanie z tym polem; kilka przypisań (np. 23% i 22%) — według stawek pozycji albo adnotacji.
-        var rates = fa.Lines.Select(x => x.Rate).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var summaries = l.Mappings.Where(x => x.NetField is not null && fa.Amounts.ContainsKey(x.NetField)).GroupBy(x => x.NetField!)
-            .Select(g => g.FirstOrDefault(x => x.LineRate is not null && rates.Contains(x.LineRate))
-                ?? g.FirstOrDefault(x => x.Annotation is not null && fa.Annotations.Contains(x.Annotation)) ?? g.First())
+        var summaries = Summaries(fa, l).Select(x => x ?? throw new InvalidOperationException("Niejednoznaczna stopka VAT."))
             .Select(m => new DocumentVatSummaryData(m.CategoryId, m.RateId, fa.Amounts[m.NetField!],
                 m.VatField is { } vf && fa.Amounts.TryGetValue(vf, out var vat) ? vat : null,
                 m.VatPlnField is { } pf && fa.Amounts.TryGetValue(pf, out var pln) ? pln : null)).ToArray();

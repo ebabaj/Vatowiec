@@ -53,11 +53,13 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
         {
             FxlDocument doc;
             try { doc = FakturaXlXml.Document(FakturaXlXml.Load(s.Xml), s.ExternalId) with { IsCost = s.IsCost }; }
+            catch (FormatException error) { return (null, $"Dokument FakturaXL nr {s.ExternalId}. {error.Message}"); }
             catch (System.Xml.XmlException) { plan.Warnings.Add($"Dokument FakturaXL nr {s.ExternalId}: nieczytelna treść — pominięty."); continue; }
             var party = FakturaXlMapping.Counterparty(doc, companyNip);
             var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name, doc.IssueDate);
             plan.Items.Add(new Item(s, doc, contractor));
         }
+        if (index.Planned.Any(x => x.Ambiguous)) return (null, "Konflikt importu — kilku kontrahentów ma ten sam identyfikator.");
         plan.Contractors.AddRange(index.Planned);
 
         // Powiązania z wcześniejszych pobrań i ręczne zmiany w Vatowcu od ostatniego zapisu z FakturaXL.
@@ -86,10 +88,18 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
             }
             int? author = item.Doc.IsCost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
             var number = FakturaXlMapping.Normalize(item.Doc.Number);
-            var found = candidates.FirstOrDefault(x => !linkedIds.Contains(x.Id) && item.Doc.KsefNumber is { } k && x.KsefNumber == k)
-                ?? (author is null ? null : candidates.FirstOrDefault(x => !linkedIds.Contains(x.Id) && x.AuthorContractorId == author && x.NumberNormalized == number));
+            var matches = candidates.Where(x => item.Doc.KsefNumber is { } k && x.KsefNumber == k ||
+                author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
+            if (matches.Count > 1) return (null, $"Konflikt importu — kilka dokumentów dla faktury {item.Doc.Number}.");
+            var found = matches.SingleOrDefault();
+            if (found is not null && (linkedIds.Contains(found.Id) || found.KsefNumber is { } known && item.Doc.KsefNumber is { } incoming && known != incoming ||
+                found.AuthorContractorId is { } existing && existing != author))
+                return (null, $"Konflikt importu — sprawdź powiązanie, numer KSeF i wystawcę faktury {item.Doc.Number}.");
             if (found is not null) { item.DocumentId = found.Id; item.Action = found.Lines ? "Present" : "Fill"; }
         }
+
+        var replacements = plan.Items.Where(x => x.Writes).Select(x => x.DocumentId).OfType<int>();
+        if (await ReplacementConflict(db, replacements, false, ct) is { } conflict) return (null, conflict);
 
         // Adresy kontrahentów jak w ADR-052: tylko bez adresu rejestrowego, wersje z datą „obowiązuje od”.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();

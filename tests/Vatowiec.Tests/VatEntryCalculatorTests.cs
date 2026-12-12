@@ -140,15 +140,14 @@ public sealed class VatEntryCalculatorTests
     {
         // §7.3a: faktura zagraniczna bez polskiego VAT — należny 23% od podstawy w złotych, odliczenie według rejestru.
         var doc = Purchase([new(Wnt, null, 1000, 0, null)], new(2026, 12, 3), new(2026, 12, 8), "EUR", 4.30m);
-        var result = VatEntryCalculator.Propose(doc, Context(), null);
+        var result = VatEntryCalculator.Propose(doc, Context(), new(BuyerRateId: Rate23));
         var buyer = result.Entries.Single(x => x.Register == "Sale");
         Assert.True(buyer.BuyerSide);
         Assert.Equal((4300m, 989m), (Amount(buyer, "K_23"), Amount(buyer, "K_24")));
         Assert.Empty(buyer.Markers);
         var purchase = result.Entries.Single(x => x.Register == "Purchase");
         Assert.Equal((buyer.Period, 4300m, 989m), (purchase.Period, Amount(purchase, "K_42"), Amount(purchase, "K_43")));
-        Assert.Contains(result.Warnings, x => x.Contains("23%"));
-        Assert.Contains(result.Blocking, x => x.Contains("23%"));
+        Assert.Empty(result.Blocking);
     }
 
     [Fact]
@@ -244,7 +243,9 @@ public sealed class VatEntryCalculatorTests
         Assert.Empty(VatEntryRules.Validate(draft with { EventKind = "Correction" }, Registers[1]));
         Assert.Contains("EventKind", VatEntryRules.Validate(draft with { EventKind = "Unknown" }, Registers[1]).Keys);
         Assert.Contains("PaymentDueDate", VatEntryRules.Validate(draft with { EventKind = "BadDebt" }, Registers[1]).Keys);
-        Assert.Empty(VatEntryRules.Validate(draft with { EventKind = "BadDebt", PaymentDueDate = new(2026, 7, 1) }, Registers[1]));
+        var relief = draft with { EventKind = "BadDebt", PaymentDueDate = new(2026, 7, 1) };
+        Assert.Contains("Markers", VatEntryRules.Validate(relief, Registers[1]).Keys);
+        Assert.Empty(VatEntryRules.Validate(relief with { Amounts = [new("K_19", -100), new("K_20", -23)], Markers = ["KorektaPodstawyOpodt"] }, Registers[1]));
         var paid = VatEntryRules.Validate(draft with { EventKind = "BadDebtPaid" }, Registers[1]).Keys;
         Assert.Contains("PaidDate", paid);
         Assert.Contains("RelatedEntryId", paid);
@@ -339,14 +340,14 @@ public sealed class VatEntryCalculatorTests
     {
         var doc = Sale([Line(1, 1230, null, null, category: MarginUsed, vatRate: null)], [new(MarginUsed, null, 1230, null, null)], new(2026, 12, 5));
 
-        var unit = VatEntryCalculator.Propose(doc, Context(), new(MarginPurchaseValue: 1000, MarginNote: "rower — umowa kupna 12/2026"));
+        var unit = VatEntryCalculator.Propose(doc, Context(), new(MarginPurchaseValue: 1000, MarginRateId: Rate23, MarginNote: "rower — umowa kupna 12/2026"));
         var entry = Assert.Single(unit.Entries);
         Assert.Equal((1230m, 186.99m, 43.01m), (Amount(entry, "SprzedazVAT_Marza"), Amount(entry, "K_19"), Amount(entry, "K_20")));
         Assert.Equal((1000m, "rower — umowa kupna 12/2026"), (entry.MarginPurchaseValue, entry.MarginNote));
         Assert.Contains("MR_UZ", entry.Markers);
         Assert.Empty(unit.Blocking);
 
-        var loss = Assert.Single(VatEntryCalculator.Propose(doc, Context(), new(MarginPurchaseValue: 1500)).Entries);
+        var loss = Assert.Single(VatEntryCalculator.Propose(doc, Context(), new(MarginPurchaseValue: 1500, MarginRateId: Rate23)).Entries);
         Assert.Equal((-270m, 0m), (Amount(loss, "K_19"), Amount(loss, "K_20")));
 
         var eight = Assert.Single(VatEntryCalculator.Propose(doc, Context(), new(MarginPurchaseValue: 1000, MarginRateId: Rate8)).Entries);
@@ -443,5 +444,72 @@ public sealed class VatEntryCalculatorTests
         Assert.Contains(VatBadDebtCalculator.Propose(doc, rows, BadDebt("BadDebt"), [new(2026, 7, 1)], Today).Blocking, x => x.Contains("sprzedaży"));
         var reverse = rows.Append(new(3, "Sale", "Regular", 1, 202606, null, [new("K_10", 100)], true)).ToList();
         Assert.Contains(VatBadDebtCalculator.Propose(doc, reverse, BadDebt("DebtorCorr"), [new(2026, 7, 1)], Today).Blocking, x => x.Contains("krajowych"));
+    }
+
+    [Fact]
+    public void Stability_MissingInputCannotProduceDraft()
+    {
+        var purchase = Purchase([new(Wnt, null, 100, 0, null)], Today, Today);
+        var margin = Sale([], [new(MarginUsed, null, 123, null, null)], Today);
+        foreach (var result in new[]
+        {
+            VatEntryCalculator.Propose(purchase, Context(), null),
+            VatEntryCalculator.Propose(purchase, Context(), new(BuyerRateId: 999)),
+            VatEntryCalculator.Propose(margin, Context(), new(MarginPurchaseValue: 100)),
+            VatEntryCalculator.Propose(margin with { IssueDate = null }, Context(), null),
+            VatEntryCalculator.Propose(purchase with { IssueDate = null, ReceivedDate = null }, Context(), new(BuyerRateId: Rate8))
+        })
+        {
+            Assert.NotEmpty(result.Blocking);
+            Assert.Empty(result.Entries);
+        }
+    }
+
+    [Fact]
+    public void Stability_AnotherPassKeepsRoundingOnLatestDate()
+    {
+        var doc = Sale([Line(1, .07m, null, Today), Line(2, .07m, null, Today.AddDays(1)), Line(3, .07m, null, Today.AddDays(2))],
+            [new(Kr, Rate23, .21m, .05m, null)], Today);
+        var context = Context(new Dictionary<string, IReadOnlySet<int>> { ["Sale"] = new HashSet<int> { 1, 2 } });
+        context = context with
+        {
+            PriorParts = [new("Sale", Today, [new(Kr, Rate23, .07m, .02m)], false),
+            new("Sale", Today.AddDays(1), [new(Kr, Rate23, .07m, .02m)], false)]
+        };
+        var remaining = Assert.Single(VatEntryCalculator.Propose(doc, context, null).Entries);
+        Assert.Equal(.01m, Amount(remaining, "K_20"));
+        Assert.Equal(.01m, Assert.Single(remaining.Bases).VatAmount);
+        var manual = context with { PriorParts = [context.PriorParts[0] with { Manual = true }, context.PriorParts[1]] };
+        Assert.Empty(VatEntryCalculator.Propose(doc, manual, null).Entries);
+        var wrong = doc with { Summaries = [new(Kr, Rate23, .21m, 1m, null)] };
+        Assert.Empty(VatEntryCalculator.Propose(wrong, context, null).Entries);
+    }
+
+    [Fact]
+    public void Stability_DatesAndCorrectionsAcrossYearEnd()
+    {
+        var december = new DateOnly(2026, 12, 31);
+        var january = december.AddDays(1);
+        var doc = Sale([Line(1, -.07m, null, december), Line(2, -.07m, null, january)], [new(Kr, Rate23, -.14m, -.03m, null)], december);
+        var parts = VatEntryCalculator.Propose(doc, Context(), null).Entries;
+        Assert.Equal(new[] { 202612, 202701 }, parts.Select(x => x.Period));
+        Assert.Equal(-.03m, parts.Sum(x => Amount(x, "K_20")));
+        var correction = SaleCorrection(null);
+        var row = Assert.Single(VatEntryCalculator.Propose(correction, Context(), new(SalePeriod: 202612)).Entries);
+        Assert.Equal("Correction", row.EventKind);
+        Assert.Equal(correction.Summaries.Sum(x => x.Vat), row.Bases.Sum(x => x.VatAmount));
+        var purchase = Purchase([new(Kr, Rate23, 400, 92, null)], december, january);
+        var partial = Assert.Single(VatEntryCalculator.Propose(purchase, Context(), new(PurchaseRegisterId: 6, ProportionYear: 2026)).Entries);
+        Assert.Equal((202701, 27.60m, 92m), (partial.Period, Amount(partial, "K_43"), partial.Bases.Single().VatAmount));
+    }
+
+    [Fact]
+    public void Stability_NoReliefOrPaymentWithoutDate()
+    {
+        var doc = BadDebtSale();
+        var original = SaleRow(1, "Regular", 202606, null, 50, 4, 100, 23);
+        Assert.Empty(VatBadDebtCalculator.Propose(doc, [original], BadDebt("BadDebt"), [], Today).Entries);
+        Assert.Empty(VatBadDebtCalculator.Propose(doc, [original, SaleRow(2, "BadDebt", 202609, null, -50, -4, -100, -23)],
+            BadDebt("BadDebtPaid"), [], Today).Entries);
     }
 }
