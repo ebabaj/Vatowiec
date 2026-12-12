@@ -175,7 +175,7 @@ public sealed class OfficialVatRulesSqlTests
     private static string Path(Guid id) => $"/api/v1/companies/{id}/contractors";
     private static async Task<(int, int, int, int)> Counts(CompanyDbContext company) =>
         (await company.Contractors.CountAsync(), await company.ContractorChanges.CountAsync(),
-            await company.ContractorCreateOperations.CountAsync(), await company.ExternalVerifications.CountAsync());
+            await company.IdempotentOperations.CountAsync(), await company.ExternalVerifications.CountAsync());
     private static async Task Csrf(HttpClient client)
     {
         var token = (await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/csrf")).GetProperty("token").GetString();

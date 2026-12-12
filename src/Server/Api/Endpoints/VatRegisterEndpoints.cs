@@ -97,7 +97,7 @@ public static class VatRegisterEndpoints
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Import jest zablokowany.");
         var actor = http.UserId();
         var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { value.FileName, value.ContentBase64, value.EnrichFromGus, value.PlanToken, value.Decisions }, Json));
-        var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+        var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
             x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == operation, ct);
         if (previous is not null)
             return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
@@ -136,7 +136,7 @@ public static class VatRegisterEndpoints
                         $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct, decisions);
                 }
                 var item = (await VatRegisterImportList.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
-                db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));
+                db.IdempotentOperations.Add(new IdempotentOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
             }

@@ -143,7 +143,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         db.DocumentChanges.Add(new DocumentChange(RecordType, submission.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(submission)));
         await db.SaveChangesAsync(ct);
         var result = Response(submission);
-        db.ContractorCreateOperations.Add(new ContractorCreateOperation(request.OperationId, actor.Id, actor.Issuer, "submission", null,
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, "submission", null,
             JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -262,8 +262,8 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         [.. (await db.AuthorizationIncomes.AsNoTracking().OrderByDescending(x => x.Year).ToListAsync(ct))
             .Select(x => new AuthorizationIncomeResponse(x.Year, x.Amount, Convert.ToBase64String(x.RowVersion)))];
 
-    private Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
-        db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
+    private Task<IdempotentOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
+        db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
             x.OperationKind == OperationKind && x.OperationId == operationId, ct);
 
     private static string? Clean(string? text, int max) => text?.Trim() is { Length: > 0 } value ? value.Length <= max ? value : value[..max] : null;

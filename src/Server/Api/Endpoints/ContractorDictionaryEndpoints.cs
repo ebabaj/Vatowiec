@@ -84,7 +84,7 @@ public static class ContractorDictionaryEndpoints
         {
             await CompanyWriteLock.Acquire(db, "ContractorDictionaries", http.RequestAborted);
             var hash = Hash(name + "|" + value.Name.Trim());
-            var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer
+            var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer
                 && x.OperationKind == kind && x.OperationId == value.OperationId, http.RequestAborted);
             if (previous is not null)
                 return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
@@ -96,7 +96,7 @@ public static class ContractorDictionaryEndpoints
             var result = Response(row, false);
             db.ContractorChanges.Add(new ContractorChange(null, http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier,
                 null, Snapshot(row), kind, row.Id));
-            db.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId, http.UserId(), issuer, hash, null, JsonSerializer.Serialize(result, Json), kind));
+            db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId, http.UserId(), issuer, hash, null, JsonSerializer.Serialize(result, Json), kind));
             await db.SaveChangesAsync(http.RequestAborted);
             await transaction.CommitAsync(http.RequestAborted);
             return Results.Created($"/api/v1/companies/{companyId}/contractor-dictionaries/{name}/{row.Id}", result);

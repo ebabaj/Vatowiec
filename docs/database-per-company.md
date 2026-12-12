@@ -28,7 +28,7 @@ Każda z Vatowiec_Company_A_Dev i Vatowiec_Company_B_Dev zawiera 14 tabel:
 - core.ContractorAddresses;
 - core.ContractorBankAccounts;
 - core.ContractorContacts;
-- core.ContractorCreateOperations;
+- core.IdempotentOperations (do ADR-078: core.ContractorCreateOperations);
 - ref.AddressTypes;
 - audit.ContractorChanges;
 - audit.ExternalVerifications (niezmienne wejście/wynik, środowisko i trwały aktor);

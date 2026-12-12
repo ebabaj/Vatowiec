@@ -1,4 +1,4 @@
-﻿# Warunki finansowe kontrahenta — ADR-031
+# Warunki finansowe kontrahenta — ADR-031
 
 Zakładka **Finansowe** zawiera dwa niezależne widoki:
 
@@ -120,7 +120,7 @@ Zapis i **audit.ContractorChanges** są atomowe. RecordType rozróżnia
 ContractorTradeTerms, ContractorCreditLimit i PaymentMethod; RecordId wskazuje
 lokalne int Id. Historia ma wartości przed/po, czas, trwałego aktora/issuer
 oraz historyczną nazwę, SnapshotVersion=3. Nie kopiuje danych głównych ani PESEL.
-Tworzenie utrwala wynik w ContractorCreateOperations w tej samej transakcji;
+Tworzenie utrwala wynik w core.IdempotentOperations (do ADR-078: ContractorCreateOperations) w tej samej transakcji;
 ponowienie tego samego skutecznego żądania nie dodaje rekordu ani audytu.
 Inna treść z tym samym kluczem daje 409. Nie usuwamy danych fizycznie.
 

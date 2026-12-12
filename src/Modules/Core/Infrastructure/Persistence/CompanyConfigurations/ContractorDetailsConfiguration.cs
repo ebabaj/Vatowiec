@@ -138,11 +138,11 @@ internal sealed class LegalFormConfiguration : IEntityTypeConfiguration<LegalFor
     }
 }
 
-internal sealed class ContractorCreateOperationConfiguration : IEntityTypeConfiguration<ContractorCreateOperation>
+internal sealed class IdempotentOperationConfiguration : IEntityTypeConfiguration<IdempotentOperation>
 {
-    public void Configure(EntityTypeBuilder<ContractorCreateOperation> b)
+    public void Configure(EntityTypeBuilder<IdempotentOperation> b)
     {
-        b.ToTable("ContractorCreateOperations", "core");
+        b.ToTable("IdempotentOperations", "core");
         b.HasKey(x => new { x.ActorIssuerId, x.ActorId, x.OperationKind, x.OperationId });
         b.Property(x => x.OperationKind).HasMaxLength(32).HasDefaultValue("Contractor");
         b.Property(x => x.RequestHash).HasColumnType("varchar(64)").IsRequired();

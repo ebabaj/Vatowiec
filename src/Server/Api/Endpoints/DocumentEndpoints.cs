@@ -151,7 +151,7 @@ public static class DocumentEndpoints
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
             if (create)
             {
-                var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+                var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
                     x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == value.OperationId, ct);
                 if (previous is not null)
                     return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
@@ -190,7 +190,7 @@ public static class DocumentEndpoints
                 return Results.Json(await Load(db, companyId, document.Id, ct), Json);
             }
             db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, after));
-            if (create) db.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId!.Value, actor, issuer, hash, null,
+            if (create) db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor, issuer, hash, null,
                 JsonSerializer.Serialize(response, Json), OperationKind));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

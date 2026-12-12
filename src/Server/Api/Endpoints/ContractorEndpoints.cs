@@ -210,7 +210,7 @@ public static class ContractorEndpoints
             await CompanyWriteLock.Acquire(db.Context, "ContractorHierarchy", context.RequestAborted);
             if (!contractorId.HasValue)
             {
-                var previous = await db.Context.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+                var previous = await db.Context.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
                     x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == "Contractor" && x.OperationId == value.OperationId, context.RequestAborted);
                 if (previous is not null)
                     return previous.RequestHash == hash ? Results.Ok(Replay(previous.ResponseJson, CanPesel(db)))
@@ -264,7 +264,7 @@ public static class ContractorEndpoints
                 clock.GetUtcNow(), context.TraceIdentifier, before, after,
                 warningJson: preview.NeedsWarning ? JsonSerializer.Serialize(new { accepted = true, preview.WarningHash, preview.Checks, preview.Duplicates }) : null, snapshotVersion: ContractorSnapshots.Version));
             if (!contractorId.HasValue)
-                db.Context.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId!.Value, actor, issuer,
+                db.Context.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor, issuer,
                     hash, row.Id, JsonSerializer.Serialize(Response(row, companyId, CanPesel(db)), new JsonSerializerOptions(JsonSerializerDefaults.Web))));
             await db.Context.SaveChangesAsync(context.RequestAborted);
             await transaction.CommitAsync(context.RequestAborted);

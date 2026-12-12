@@ -158,7 +158,7 @@ public static class ContractorDetailEndpoints
             var warning = check?.RequiresWarning == true;
             if (!detailId.HasValue)
             {
-                var previous = await db.ContractorCreateOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer && x.OperationKind == Type(kind) && x.OperationId == value.OperationId, http.RequestAborted);
+                var previous = await db.IdempotentOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer && x.OperationKind == Type(kind) && x.OperationId == value.OperationId, http.RequestAborted);
                 if (previous is not null) return previous.RequestHash == fingerprint ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
                     : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi. Odśwież listę.");
             }
@@ -205,7 +205,7 @@ public static class ContractorDetailEndpoints
                     change.Before, Snapshot(change.Entity), Type(kind), Id(change.Entity), warning && ReferenceEquals(change.Entity, entity)
                         ? JsonSerializer.Serialize(new { Rule = check!.RuleVersion, Message = check.Message, check.Status, check.Code, check.NormalizedNumber, check.IsPolishNrb, Accepted = true, warningHash }) : null));
             var response = Response(entity, kind, companyId, contractorId, validator);
-            if (!detailId.HasValue) db.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId!.Value, http.UserId(), issuer, fingerprint, contractorId, JsonSerializer.Serialize(response, Json), Type(kind)));
+            if (!detailId.HasValue) db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, http.UserId(), issuer, fingerprint, contractorId, JsonSerializer.Serialize(response, Json), Type(kind)));
             await db.SaveChangesAsync(http.RequestAborted);
             await transaction.CommitAsync(); // bez anulowania: przerwane zatwierdzenie dałoby wynik nieznany
             return detailId.HasValue ? Results.Ok(response) : Results.Created($"/api/v1/companies/{companyId}/contractors/{contractorId}/{kind}/{response.Id}", response);
@@ -242,7 +242,7 @@ public static class ContractorDetailEndpoints
         {
             await CompanyWriteLock.Acquire(db, "ContractorDetails", http.RequestAborted);
             var hash = Hash(value.Name.Trim());
-            var previous = await db.ContractorCreateOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer && x.OperationKind == "AddressType" && x.OperationId == value.OperationId, http.RequestAborted);
+            var previous = await db.IdempotentOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer && x.OperationKind == "AddressType" && x.OperationId == value.OperationId, http.RequestAborted);
             if (previous is not null) return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200) : Error(409, "operation_payload_mismatch", "Ta operacja ma inny zapisany wynik.");
             if (await db.AddressTypes.AnyAsync(x => x.Name == value.Name.Trim(), http.RequestAborted)) return Error(409, "address_type_exists", "Taki rodzaj adresu już istnieje. Wybierz go z listy.");
             var row = new AddressType(value.Name);
@@ -251,7 +251,7 @@ public static class ContractorDetailEndpoints
             var result = new AddressTypeResponse(row.Id, row.Name);
             db.ContractorChanges.Add(new ContractorChange(null, http.UserId(), issuer, http.User.Identity!.Name!, clock.GetUtcNow(), http.TraceIdentifier,
                 null, JsonSerializer.Serialize(result), "AddressType", row.Id));
-            db.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId, http.UserId(), issuer, hash, null, JsonSerializer.Serialize(result, Json), "AddressType"));
+            db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId, http.UserId(), issuer, hash, null, JsonSerializer.Serialize(result, Json), "AddressType"));
             await db.SaveChangesAsync(http.RequestAborted);
             await transaction.CommitAsync(); // bez anulowania: przerwane zatwierdzenie dałoby wynik nieznany
             return Results.Created($"/api/v1/companies/{companyId}/address-types/{row.Id}", result);

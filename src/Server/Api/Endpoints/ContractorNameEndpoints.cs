@@ -123,7 +123,7 @@ public static class ContractorNameEndpoints
             if (contractor is null) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
             if (!nameId.HasValue)
             {
-                var previous = await db.ContractorCreateOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer &&
+                var previous = await db.IdempotentOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer &&
                     x.OperationKind == Kind && x.OperationId == value.OperationId, http.RequestAborted);
                 if (previous is not null) return previous.RequestHash == fingerprint ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
                     : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi. Odśwież listę.");
@@ -162,7 +162,7 @@ public static class ContractorNameEndpoints
                 impact.Count > 0 ? JsonSerializer.Serialize(new { DocumentsAffected = impact.Count, Confirmed = true }) : null));
             var response = Item(entity, ContractorHistory.NameOn(names, today));
             if (!nameId.HasValue)
-                db.ContractorCreateOperations.Add(new ContractorCreateOperation(value.OperationId!.Value, http.UserId(), issuer, fingerprint, contractorId,
+                db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, http.UserId(), issuer, fingerprint, contractorId,
                     JsonSerializer.Serialize(response, Json), Kind));
             await db.SaveChangesAsync();
             await transaction.CommitAsync();

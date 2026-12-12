@@ -66,7 +66,7 @@ public sealed partial class AuthenticationIntegrationTests
         await using var db = Company(false, companyA);
         var audit = await db.ContractorChanges.SingleAsync(); Assert.NotNull(audit.WarningJson);
         Assert.Contains(preview.WarningHash, audit.WarningJson); Assert.Equal(operatorId, audit.ActorId);
-        Assert.Equal(1, await db.ContractorCreateOperations.CountAsync());
+        Assert.Equal(1, await db.IdempotentOperations.CountAsync());
     }
     [SqlServerFact]
     public async Task Duplicates_AreListedFromThisCompanyAndMayBeConsciouslyAccepted()
@@ -169,7 +169,7 @@ public sealed partial class AuthenticationIntegrationTests
             var response = await client.PostAsJsonAsync(ContractorsPath(), request with { AcceptWarning = true, WarningHash = preview.WarningHash });
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.False(await db.Contractors.AnyAsync(x => x.Code == request.Code));
-            Assert.Empty(await db.ContractorChanges.ToListAsync()); Assert.Empty(await db.ContractorCreateOperations.ToListAsync());
+            Assert.Empty(await db.ContractorChanges.ToListAsync()); Assert.Empty(await db.IdempotentOperations.ToListAsync());
         }
         finally { await db.Database.ExecuteSqlRawAsync("ALTER TABLE audit.ContractorChanges DROP CONSTRAINT CK_Test_IdentifierWarningFailure;"); }
     }

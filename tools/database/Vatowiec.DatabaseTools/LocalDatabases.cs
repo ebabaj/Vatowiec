@@ -351,7 +351,7 @@ internal static class LocalDatabases
             if (registration.ServerName != Server || registration.DatabaseName != database)
                 throw new InvalidOperationException("Błędna lokalizacja firmy.");
             await using var company = CompanyContext(database, id);
-            await ShowSchema(company, database, ["core.CompanyProfile", "core.Contractors", "core.ContractorTradeTerms", "core.ContractorCreditLimits", "ref.PaymentMethods", "core.ContractorAddresses", "core.ContractorContacts", "core.ContractorBankAccounts", "core.ContractorCreateOperations", "ref.AddressTypes", "audit.ContractorChanges", "audit.ExternalVerifications", "security.DataPortConfiguration", "ref.Currencies", "audit.CurrencyOperations", "dbo.__EFMigrationsHistory",
+            await ShowSchema(company, database, ["core.CompanyProfile", "core.Contractors", "core.ContractorTradeTerms", "core.ContractorCreditLimits", "ref.PaymentMethods", "core.ContractorAddresses", "core.ContractorContacts", "core.ContractorBankAccounts", "core.IdempotentOperations", "ref.AddressTypes", "audit.ContractorChanges", "audit.ExternalVerifications", "security.DataPortConfiguration", "ref.Currencies", "audit.CurrencyOperations", "dbo.__EFMigrationsHistory",
                 "doc.Documents", "doc.DocumentKinds", "doc.NumberingSeries", "doc.NumberingCounters", "doc.DocumentLines", "doc.DocumentVatSummaries",
                 "doc.DocumentParties", "doc.DocumentPartyRoles", "doc.DocumentRelations", "doc.DocumentRelationKinds", "doc.DocumentDescriptions",
                 "doc.DocumentBankAccounts", "doc.DocumentPayments", "doc.DocumentSettlements", "doc.DocumentExchangeRates", "ref.DocumentDescriptionKinds",

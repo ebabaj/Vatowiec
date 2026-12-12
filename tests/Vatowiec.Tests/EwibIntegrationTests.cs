@@ -37,7 +37,7 @@ public sealed partial class AuthenticationIntegrationTests
         await using var db = Company(false, companyA);
         Assert.Empty(await db.ContractorBankAccounts.ToListAsync());
         Assert.Empty(await db.ContractorChanges.ToListAsync());
-        Assert.Empty(await db.ContractorCreateOperations.ToListAsync());
+        Assert.Empty(await db.IdempotentOperations.ToListAsync());
     }
 
     [SqlServerFact]
@@ -58,7 +58,7 @@ public sealed partial class AuthenticationIntegrationTests
         await using var b = Company(true, companyB);
         Assert.Single(await a.ContractorBankAccounts.ToListAsync()); Assert.Empty(await b.ContractorBankAccounts.ToListAsync());
         Assert.Contains("39114021050000561640001001", Assert.Single(await a.ContractorChanges.ToListAsync()).AfterJson);
-        Assert.Single(await a.ContractorCreateOperations.ToListAsync());
+        Assert.Single(await a.IdempotentOperations.ToListAsync());
     }
 
     [SqlServerFact]

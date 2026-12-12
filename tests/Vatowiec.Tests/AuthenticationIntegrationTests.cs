@@ -161,7 +161,7 @@ public sealed partial class AuthenticationIntegrationTests : IAsyncLifetime
                     THROW;
                 END CATCH;
                 """);
-            await company.ContractorCreateOperations.ExecuteDeleteAsync();
+            await company.IdempotentOperations.ExecuteDeleteAsync();
             await company.DataPortConfigurations.ExecuteDeleteAsync();
             await company.ContractorChanges.ExecuteDeleteAsync();
             await company.ContractorAddresses.ExecuteDeleteAsync();

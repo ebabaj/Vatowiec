@@ -25,7 +25,7 @@ public sealed class CompanyDbContext(
     public DbSet<ContractorAddress> ContractorAddresses => Set<ContractorAddress>();
     public DbSet<ContractorBankAccount> ContractorBankAccounts => Set<ContractorBankAccount>();
     public DbSet<ContractorContact> ContractorContacts => Set<ContractorContact>();
-    public DbSet<ContractorCreateOperation> ContractorCreateOperations => Set<ContractorCreateOperation>();
+    public DbSet<IdempotentOperation> IdempotentOperations => Set<IdempotentOperation>();
     public DbSet<ExternalVerification> ExternalVerifications => Set<ExternalVerification>();
 
     public DbSet<Currency> Currencies => Set<Currency>();
@@ -127,7 +127,7 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new ContractorAddressConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorBankAccountConfiguration());
         modelBuilder.ApplyConfiguration(new ContractorContactConfiguration());
-        modelBuilder.ApplyConfiguration(new ContractorCreateOperationConfiguration());
+        modelBuilder.ApplyConfiguration(new IdempotentOperationConfiguration());
         modelBuilder.ApplyConfiguration(new ExternalVerificationConfiguration());
         modelBuilder.Entity<ExternalVerification>().HasQueryFilter(x =>
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
@@ -145,7 +145,7 @@ public sealed class CompanyDbContext(
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
         modelBuilder.Entity<ContractorContact>().HasQueryFilter(x =>
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
-        modelBuilder.Entity<ContractorCreateOperation>().HasQueryFilter(x =>
+        modelBuilder.Entity<IdempotentOperation>().HasQueryFilter(x =>
             CurrentCompanyId != null && CompanyProfiles.Any(p => p.CompanyId == CurrentCompanyId));
     }
 
@@ -284,7 +284,7 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Historia dokumentów jest niezmienna.");
         if (ChangeTracker.Entries<CompanyProfileChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia parametrów firmy jest niezmienna.");
-        if (ChangeTracker.Entries<ContractorCreateOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        if (ChangeTracker.Entries<IdempotentOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)
             throw new InvalidOperationException("Zapis wymaga zgodnego kontekstu firmy.");

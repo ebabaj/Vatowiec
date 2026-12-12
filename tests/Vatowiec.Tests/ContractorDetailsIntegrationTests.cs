@@ -170,7 +170,7 @@ public sealed partial class AuthenticationIntegrationTests
             foreach (var response in responses) response.Dispose();
         }
         await using var db = Company(false, companyA);
-        Assert.Equal(3, await db.ContractorCreateOperations.CountAsync());
+        Assert.Equal(3, await db.IdempotentOperations.CountAsync());
         Assert.Equal(3, await db.ContractorChanges.CountAsync());
     }
 
@@ -211,7 +211,7 @@ public sealed partial class AuthenticationIntegrationTests
             Assert.True((await db.ContractorAddresses.SingleAsync(x => x.Id == original.Id)).IsDefault);
             Assert.Empty(await db.ContractorContacts.ToListAsync());
             Assert.Empty(await db.ContractorBankAccounts.ToListAsync());
-            Assert.Single(await db.ContractorCreateOperations.ToListAsync());
+            Assert.Single(await db.IdempotentOperations.ToListAsync());
             Assert.Single(await db.ContractorChanges.ToListAsync());
         }
         finally { await db.Database.ExecuteSqlRawAsync("ALTER TABLE audit.ContractorChanges DROP CONSTRAINT CK_DetailFailure;"); }

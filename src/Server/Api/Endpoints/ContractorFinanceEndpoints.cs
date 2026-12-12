@@ -118,7 +118,7 @@ public static class ContractorFinanceEndpoints
             await CompanyWriteLock.Acquire(db, "ContractorFinance", ct);
             if (create)
             {
-                var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == kind && x.OperationId == operation, ct);
+                var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == kind && x.OperationId == operation, ct);
                 if (previous != null) return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200) : Error(409, "operation_payload_mismatch", "Ta operacja została zapisana z innymi danymi.");
             }
             var entity = create && kind == "ContractorCreditLimit" ? null : await Find();
@@ -156,7 +156,7 @@ public static class ContractorFinanceEndpoints
             await db.SaveChangesAsync(ct);
             var response = Response(entity!, companyId);
             db.ContractorChanges.Add(new(contractorId, actor, issuer, http.User.Identity!.Name!, clock.GetUtcNow(), http.TraceIdentifier, before, after, kind, Id(entity!), snapshotVersion: 3));
-            if (create) db.ContractorCreateOperations.Add(new(operation!.Value, actor, issuer, hash, contractorId, JsonSerializer.Serialize(response, Json), kind));
+            if (create) db.IdempotentOperations.Add(new(operation!.Value, actor, issuer, hash, contractorId, JsonSerializer.Serialize(response, Json), kind));
             await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
             return Results.Json(response, statusCode: create ? 201 : 200);
         }

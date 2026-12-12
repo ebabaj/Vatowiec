@@ -247,7 +247,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var hash = Hash(new { documentId, request.DocumentRowVersion, request.Entries });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, LockResource, ct);
-        var previous = await db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+        var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
             x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer && x.OperationKind == OperationKind && x.OperationId == request.OperationId, ct);
         if (previous is not null)
             return previous.RequestHash == hash ? (JsonSerializer.Deserialize<VatDocumentRegister>(previous.ResponseJson, Json)!, true)
@@ -334,7 +334,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         foreach (var entry in created)
             db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
                 null, Snapshot(result.Entries.Single(x => x.Id == entry.Id))));
-        db.ContractorCreateOperations.Add(new ContractorCreateOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (result, false);

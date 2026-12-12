@@ -117,7 +117,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         await db.SaveChangesAsync(ct);
         var active = (await db.FileStores.AsNoTracking().Where(x => x.State == FileStore.Active).Select(x => x.Year).ToListAsync(ct)).ToHashSet();
         var result = Response(row, active);
-        db.ContractorCreateOperations.Add(new ContractorCreateOperation(request.OperationId, actor.Id, actor.Issuer, hash, null,
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null,
             JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -197,7 +197,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
         await db.SaveChangesAsync(ct);
         var result = Response(row, await ActiveYears(ct));
-        db.ContractorCreateOperations.Add(new ContractorCreateOperation(operationId, actor.Id, actor.Issuer, hash, null,
+        db.IdempotentOperations.Add(new IdempotentOperation(operationId, actor.Id, actor.Issuer, hash, null,
             JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -220,11 +220,11 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         }
     }
 
-    internal Task<ContractorCreateOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
-        db.ContractorCreateOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
+    internal Task<IdempotentOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
+        db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&
             x.OperationKind == OperationKind && x.OperationId == operationId, ct);
 
-    internal static (DeclarationResponse, bool) Replay(ContractorCreateOperation previous, string hash) => previous.RequestHash == hash
+    internal static (DeclarationResponse, bool) Replay(IdempotentOperation previous, string hash) => previous.RequestHash == hash
         ? (JsonSerializer.Deserialize<DeclarationResponse>(previous.ResponseJson, Json)!, true)
         : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
 

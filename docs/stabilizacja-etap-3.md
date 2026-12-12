@@ -186,6 +186,7 @@ i `ApiPipeline` bez zmian projektu.
 `LegacyMigrations`/`LegacyCompanyMigrations` to udokumentowane archiwum migracji (ADR-014/019,
 `database-per-company.md`) — zostają. `ContractorCreateOperations` obsługuje dziś idempotencję wszystkich kartotek
 (`OperationKind`) — nazwa myląca, ale zmiana nazwy tabeli jest poza zakresem etapu (zakaz zmian schematu).
+**Po etapie (2026-12-12):** nazwa zmieniona na `core.IdempotentOperations` (ADR-078, §13.8).
 
 ## 5. Testy, dane, licencje, dokumentacja (§7)
 
@@ -334,11 +335,11 @@ Stan po rozliczeniu z 2026-12-12 (§12, §13):
 
 - `MainViewModel`: wydzielono stan ekranu, waluty, użytkowników, operacje firm, kopie zapasowe, politykę haseł,
   Ustawienia instalacji, integracje firmy, finanse karty kontrahenta i rdzeń karty kontrahenta (§12, krok 10).
-- `ChangedAll` (§4.3) — zostaje; uzasadnienie w §13.6.
+- `ChangedAll` (§4.3) — zostaje; uzasadnienie w §13.6, zaakceptowane przez właściciela 2026-12-12.
 - ~~`VatRegisterEndpoints.ImportItems` w API~~ — przeniesione (§13.1).
 - ~~Różne funkcje „aktor” audytu w endpointach~~ — jedna (§13.2).
 - ~~`XmlReaderSettings` powtarzane przy parserach~~ — zostają przy parserach, pilnuje ich test (§13.5).
-- Nazwa `ContractorCreateOperations` — zmiana schematu, do decyzji właściciela (§13.6, §11 pkt 6).
+- ~~Nazwa `ContractorCreateOperations`~~ — zmieniona na `core.IdempotentOperations` (ADR-078, §13.8).
 - Historia Git z dawnymi danymi — bez przepisywania historii (§13.6); ~~skrypty Personal z nazwą hosta~~ (§13.4).
 - `UserManager` bez tokenu anulowania — ograniczenie ASP.NET Identity (§13.6).
 - Pozostałe punkty przeglądu kodu spoza zakresu §3–§7 zlecenia — bez zmian.
@@ -358,7 +359,9 @@ Stan po rozliczeniu z 2026-12-12 (§12, §13):
    przejmujący szkic karty i część infrastruktury tabel; §13.6). **Rozstrzygnięte 2026-12-12:** właściciel
    polecił „wydziel rdzeń karty” — §12, krok 10.
 6. **Nazwa tabeli `core.ContractorCreateOperations`** — czy zmienić ją migracją wszystkich baz firm (np. na nazwę
-   ogólną dla idempotencji operacji; §13.6). Otwarte.
+   ogólną dla idempotencji operacji; §13.6). **Rozstrzygnięte 2026-12-12:** właściciel polecił zmianę —
+   `core.IdempotentOperations` ([ADR-078](adr/ADR-078-tabela-idempotencji-operacji.md), §13.8). Pozostałe punkty §13.6
+   (`ChangedAll`, `UserManager`, historia Git) właściciel zaakceptował jako zostawione.
 
 ## 12. Dalsze wydzielenia z `MainViewModel` (po etapie, 2026-12-12)
 
@@ -611,14 +614,16 @@ etapu bez zmian: bez zmian działania, reguł i wyglądu (wyjątek opisany przy 
 
 ### §13.6 Punkty zostawione świadomie — z uzasadnieniem
 
+Decyzja właściciela 2026-12-12: `ChangedAll`, `UserManager` bez tokenu anulowania i historia Git zostają, jak opisano
+niżej („pozostałe 3 pkt. akceptuję”); nazwę tabeli idempotencji zmieniono (§13.8).
+
+
 - ~~**Rdzeń karty kontrahenta w `MainViewModel`**~~ — wydzielony 2026-12-12 na polecenie właściciela (§12, krok 10).
 - **`ChangedAll` (§4.3)** — każdy wydzielony model ma własne powiadomienia; okno nadal odświeża wszystko jednym
   zdarzeniem `MainViewModel`, a ono odświeża modele ekranów (`Refresh`, od kroku 10 także kartę). Po wydzieleniu
   karty precyzyjne powiadomienia są możliwe model po modelu, ale to zmiana działania okna (każde pominięte
   powiadomienie to niewidoczny błąd), nie refaktoryzacja — zostaje do osobnego zadania z testami natywnymi ekranów.
-- **Nazwa tabeli `core.ContractorCreateOperations`** (idempotencja wszystkich kartotek i dokumentów, `OperationKind`)
-  — zmiana nazwy to migracja schematu każdej bazy firmy (i Personal) oraz zmiana zapisów w AGENTS.md i ADR; etap
-  wyklucza zmiany schematu. **Do decyzji właściciela** (§11 pkt 6).
+- ~~**Nazwa tabeli `core.ContractorCreateOperations`**~~ — zmieniona 2026-12-12 na polecenie właściciela (§13.8).
 - **`UserManager` bez tokenu anulowania** — ograniczenie ASP.NET Identity (metody `UserManager` nie przyjmują
   `CancellationToken`); zapytania własne obok niego przyjmują token (§5.4). Nie do zmiany po stronie VATowca.
 - **Historia Git z dawnymi danymi** — obecne pliki ich nie zawierają (§7.1); przepisanie historii opublikowanego
@@ -647,3 +652,26 @@ Po kroku 10 (rdzeń karty kontrahenta, zmiana wyłącznie w kliencie):
 | Pełny przebieg SQL | nie uruchamiano — zmiana nie dotyka serwera ani baz |
 | `dotnet format --verify-no-changes`, `git diff --check` | czysto |
 | `MainViewModel` (wszystkie pliki) | 2634 wiersze |
+
+### §13.8 Nazwa tabeli idempotencji — ZREALIZOWANO (2026-12-12)
+
+Polecenie właściciela: „Dokończ stabilizacja 3, zmień nazwę tabeli i pozostałe 3 pkt. akceptuję.”
+
+- `core.ContractorCreateOperations` → **`core.IdempotentOperations`** (encja `IdempotentOperation`), opis i uzasadnienie
+  w [ADR-078](adr/ADR-078-tabela-idempotencji-operacji.md). Kolumny, klucz, `OperationKind` i niezmienność bez zmian.
+- Migracja firmy `IdempotentOperationsRename` — zmiana nazw tabeli, klucza głównego, klucza obcego i indeksu
+  (`sp_rename`) w jednej transakcji; wygenerowane przez EF usunięcie i utworzenie tabeli zastąpione ręcznie, bo gubiłoby
+  zapisane wyniki.
+- Developerskie bazy firm z katalogu `Vatowiec_System` (APO, Company_A_Dev, Company_B_Dev, DSS_Polska, DSS_Serwis,
+  Madline, Tenjin) zmigrowane po kopii `COPY_ONLY`; liczba wierszy przed i po — 8, 24, 0, 0, 0, 16, 2 — bez zmian.
+  Bazy Personal (prace wstrzymane) nie były zmieniane — zmigruje je ich własna aktualizacja.
+- Testy: skrypt migracji zawiera tylko zmianę nazw (`CompanyModelTests`), a na bazie testowej Down i Up migracji
+  zachowują wiersze, klucze i indeks (`IdempotentOperationsRename_KeepsStoredResultsBothWays`, w transakcji wycofywanej).
+- Pozostałe trzy punkty §13.6 zostają za akceptacją właściciela. Etap stabilizacyjny 3 jest zamknięty.
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Build Debug całego rozwiązania | 0 błędów, 0 ostrzeżeń |
+| Testy bez SQL (`FullyQualifiedName!~Personal`) | **958 / 0 / 201 (1159)** |
+| Pełny przebieg SQL (`DatabaseTools test`) | **185 / 185, 0 pominiętych** (pierwszy przebieg: nowy test sprawdzał brak tabeli przez `null` zamiast `DBNull` — poprawiony test, nie migracja) |
+| `dotnet format --verify-no-changes`, `git diff --check` | czysto |

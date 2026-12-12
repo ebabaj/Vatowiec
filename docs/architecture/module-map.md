@@ -28,7 +28,7 @@ Wspólne katalogi warstw to `src/Modules/Core/{Domain,Application,Infrastructure
 
 ### Contractors
 
-- **Domain:** `Contractor.cs`, `ContractorChange.cs`, `ContractorCreateOperation.cs`, `ContractorDetails.cs`, `ContractorFinance.cs`; `TaxIdentifierScheme.cs` obsługuje wersjonowane reguły identyfikatorów kontrahenta.
+- **Domain:** `Contractor.cs`, `ContractorChange.cs`, `IdempotentOperation.cs`, `ContractorDetails.cs`, `ContractorFinance.cs`; `TaxIdentifierScheme.cs` obsługuje wersjonowane reguły identyfikatorów kontrahenta.
 - **Application:** `BankAccountPreparation.cs`, `IBankDirectory.cs`, `StandardIdentifiers.cs`, `TaxIdentifiers.cs`.
 - **Infrastructure:** `Persistence/Contractor*.cs`, `Persistence/CompanyConfigurations/Contractor*.cs`, `ContractorBankAccountDefaults.cs`, `ContractorTableQuery.cs`, `IbanNetBankAccountValidator.cs`; `EwibBankDirectory.cs` zapewnia osobną, jawnie wywoływaną usługę informacji o banku.
 - **API / kontrakty / UI:** `Security/Contractor*Endpoints.cs`, `ContractorDetailMapping.cs`, `IdentifierChecks.cs`; `Contractor*.cs` w `SharedContracts`; `MainViewModel.Contractors.cs` (lista, otwieranie karty), `ContractorCardViewModel*.cs` i `ContractorCardEditors.cs` (karta), `ContractorFinanceViewModel.cs`, `ContractorNameHistoryViewModel.cs` i powiązane widoki.

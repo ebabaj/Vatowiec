@@ -96,7 +96,7 @@ public sealed partial class AuthenticationIntegrationTests
         await using var b = Company(true, companyB);
         Assert.Single(await a.ContractorBankAccounts.ToListAsync());
         Assert.Empty(await b.ContractorBankAccounts.ToListAsync());
-        Assert.Single(await a.ContractorCreateOperations.ToListAsync());
+        Assert.Single(await a.IdempotentOperations.ToListAsync());
         var audit = Assert.Single(await a.ContractorChanges.ToListAsync());
         Assert.Equal(operatorId, audit.ActorId);
         Assert.Contains("fixture-v2", audit.WarningJson);
@@ -121,7 +121,7 @@ public sealed partial class AuthenticationIntegrationTests
             Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
             Assert.Empty(await db.ContractorBankAccounts.ToListAsync());
             Assert.Empty(await db.ContractorChanges.ToListAsync());
-            Assert.Empty(await db.ContractorCreateOperations.ToListAsync());
+            Assert.Empty(await db.IdempotentOperations.ToListAsync());
         }
         finally { await db.Database.ExecuteSqlRawAsync("ALTER TABLE audit.ContractorChanges DROP CONSTRAINT CK_IbanAuditFailure;"); }
     }

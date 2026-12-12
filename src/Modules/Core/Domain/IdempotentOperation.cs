@@ -1,10 +1,12 @@
 namespace Vatowiec.Core.Domain;
 
-// Wynik operacji jest trwały i niezmienny. GUID identyfikuje żądanie, nie kontrahenta.
-public sealed class ContractorCreateOperation
+// Idempotencja zapisów (ADR-018, ADR-078): trwały i niezmienny wynik operacji dla klucza żądania (GUID) i rodzaju
+// operacji (`OperationKind`: kontrahent, pozycje karty, słowniki, dokumenty, ewidencja VAT, deklaracje i ich wysyłka).
+// Ponowione żądanie z tym samym kluczem dostaje zapisany wynik zamiast drugiego zapisu.
+public sealed class IdempotentOperation
 {
-    private ContractorCreateOperation() { }
-    public ContractorCreateOperation(Guid operationId, Guid actorId, Guid actorIssuerId,
+    private IdempotentOperation() { }
+    public IdempotentOperation(Guid operationId, Guid actorId, Guid actorIssuerId,
         string requestHash, int? contractorId, string responseJson, string operationKind = "Contractor")
     {
         OperationId = EntityText.Id(operationId, nameof(operationId));

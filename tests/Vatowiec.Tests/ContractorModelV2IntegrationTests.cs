@@ -86,7 +86,7 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal(original.Id, (await responses[1].Content.ReadFromJsonAsync<ContractorResponse>())!.Id);
         foreach (var response in responses) response.Dispose();
         await using var db = Company(false, companyA);
-        Assert.Single(await db.ContractorCreateOperations.ToListAsync());
+        Assert.Single(await db.IdempotentOperations.ToListAsync());
         Assert.Single(await db.ContractorChanges.ToListAsync());
         Assert.Equal(HttpStatusCode.OK, (await first.PutAsJsonAsync($"{ContractorsPath()}/{original.Id}", Edit(original, "Fikcyjna zmiana po utworzeniu"))).StatusCode);
         using var retry = await second.PostAsJsonAsync(ContractorsPath(), request);
@@ -115,8 +115,8 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal(HttpStatusCode.Created, (await op.PostAsJsonAsync(ContractorsPath(companyB), request)).StatusCode);
         await using var a = Company(false, companyA);
         await using var b = Company(true, companyB);
-        Assert.Equal(2, await a.ContractorCreateOperations.CountAsync());
-        Assert.Single(await b.ContractorCreateOperations.ToListAsync());
+        Assert.Equal(2, await a.IdempotentOperations.CountAsync());
+        Assert.Single(await b.IdempotentOperations.ToListAsync());
     }
 
     [SqlServerFact]
@@ -131,13 +131,13 @@ public sealed partial class AuthenticationIntegrationTests
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await op.PostAsJsonAsync(ContractorsPath(), request)).StatusCode);
             Assert.False(await db.Contractors.AnyAsync(x => x.Code == request.Code));
-            Assert.Empty(await db.ContractorCreateOperations.ToListAsync());
+            Assert.Empty(await db.IdempotentOperations.ToListAsync());
             Assert.Empty(await db.ContractorChanges.ToListAsync());
         }
         finally { await db.Database.ExecuteSqlRawAsync("ALTER TABLE audit.ContractorChanges DROP CONSTRAINT CK_AtomicFailure;"); }
         Assert.Equal(HttpStatusCode.Created, (await op.PostAsJsonAsync(ContractorsPath(), request)).StatusCode);
         Assert.Single(await db.ContractorChanges.ToListAsync());
-        Assert.Single(await db.ContractorCreateOperations.ToListAsync());
+        Assert.Single(await db.IdempotentOperations.ToListAsync());
     }
 
     [SqlServerFact]
