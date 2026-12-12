@@ -158,12 +158,71 @@ public sealed class JpkSubmissionSqlTests
             // PRODUKCJA po wysłaniu jest zablokowana; TEST — odrzucenie bramki kończy wysyłkę z komunikatem MF.
             await Assert.ThrowsAsync<DeclarationException>(() => Signed(JpkGatewayEnvironment.Production));
             var rejected = await Signed(JpkGatewayEnvironment.Test);
+            var normalInit = gateway.Init;
             gateway.Init = (_, _, _) => throw new JpkGatewayRejectedException(130, "Bramka MF (InitUploadSigned): kod 130 — błąd weryfikacji podpisu");
             Assert.Equal(1, await Run());
             row = await Submission(rejected.Id);
             Assert.Equal(DeclarationSubmissionStatus.Failed, row.Status);
             Assert.Contains("kod 130", row.Error);
             Assert.Equal(0, await Use((data, _) => data.DeclarationSubmissionParts.CountAsync()));
+
+            // Stabilizacja 2 (scenariusze 3, 4, 12): TEST po wysłaniu — odrzucenie zapytania o status zapisane przy wysyłce
+            // (bez zmiany kodu MF), niedostępność bramki — odroczenie z opisem, bez nowej sesji.
+            gateway.Init = normalInit;
+            var test3 = await Signed(JpkGatewayEnvironment.Test);
+            Assert.Equal(1, await Run());
+            Assert.Equal((DeclarationSubmissionStatus.Sent, "ref3"), ((await Submission(test3.Id)).Status, (await Submission(test3.Id)).ReferenceNumber));
+            gateway.StatusError = _ => new JpkGatewayRejectedException(null, "Bramka MF odrzuciła zapytanie o status tego numeru referencyjnego (HTTP 400).");
+            Assert.Equal(1, await Run());
+            row = await Submission(test3.Id);
+            Assert.Equal((DeclarationSubmissionStatus.Sent, (int?)null, clock.GetUtcNow()), (row.Status, row.GatewayStatusCode, row.GatewayCheckedAtUtc));
+            Assert.Contains("HTTP 400", row.GatewayStatusText);
+            clock.Advance(TimeSpan.FromMinutes(5));
+            gateway.StatusError = _ => new JpkGatewayException("Bramka JPK: HTTP 500.");
+            Assert.Equal(0, await Run());
+            row = await Submission(test3.Id);
+            Assert.Equal((DeclarationSubmissionStatus.Sent, "Bramka JPK: HTTP 500.", clock.GetUtcNow()), (row.Status, row.Error, row.GatewayCheckedAtUtc));
+
+            // Przerwana wysyłka z numerem sesji, a bramka odrzuca pytanie o tę sesję: wynik nieustalony — bez nowej sesji
+            // (ryzyko podwójnej wysyłki), opis dla użytkownika i ponowne sprawdzenie dopiero po godzinie.
+            gateway.StatusError = null;
+            var interrupted = await Signed(JpkGatewayEnvironment.Test);
+            failPut = true;
+            await Run();
+            row = await Submission(interrupted.Id);
+            Assert.Equal((DeclarationSubmissionStatus.Sending, "ref4"), (row.Status, row.ReferenceNumber));
+            clock.Advance(TimeSpan.FromMinutes(3));
+            gateway.StatusError = reference => reference == "ref4" ? new JpkGatewayRejectedException(null, "Bramka MF odrzuciła zapytanie o status tego numeru referencyjnego (HTTP 400).") : null;
+            statuses.Enqueue(new(120, "Trwa weryfikacja dokumentu", null, null, null)); // dla test3 (TEST, ponowne sprawdzenie)
+            await Run();
+            row = await Submission(interrupted.Id);
+            Assert.Equal((DeclarationSubmissionStatus.Sending, "ref4", 4), (row.Status, row.ReferenceNumber, sessions));
+            Assert.Contains("nie jest ustalony", row.Error);
+            Assert.Equal(clock.GetUtcNow().AddHours(1), row.NextAttemptAtUtc);
+
+            // Decyzja właściciela 2026-12-12: zakończenie jako niewysłanej — nie przy otwartej sesji MF, z opisem ustalenia,
+            // nie w trakcie sprawdzania przez usługę; potem nowa wysyłka jest dozwolona.
+            Task<DeclarationSubmissionResponse> Abandon(string? note) => Submissions(async s => await
+                s.Abandon(interrupted.Id, new DeclarationSubmissionAbandonRequest(Convert.ToBase64String((await Submission(interrupted.Id)).RowVersion), note), actor, default));
+            Assert.Equal("declaration_submission_session_open", (await Assert.ThrowsAsync<DeclarationException>(() => Abandon("sprawdzono"))).Code);
+            clock.Advance(TimeSpan.FromMinutes(30));
+            statuses.Enqueue(new(120, "Trwa weryfikacja dokumentu", null, null, null));
+            await Run();
+            Assert.Equal((DeclarationSubmissionStatus.Sending, 4), ((await Submission(interrupted.Id)).Status, sessions));
+            Assert.Equal("declaration_submission_note", (await Assert.ThrowsAsync<DeclarationException>(() => Abandon("  "))).Code);
+            clock.Advance(TimeSpan.FromMinutes(31)); // termin sprawdzenia minął — usługa może je właśnie wykonywać
+            Assert.Equal("declaration_submission_busy", (await Assert.ThrowsAsync<DeclarationException>(() => Abandon("sprawdzono"))).Code);
+            statuses.Enqueue(new(120, "Trwa weryfikacja dokumentu", null, null, null));
+            await Run();
+            var abandoned = await Abandon("Infolinia KAS: deklaracja nie wpłynęła");
+            Assert.Equal((DeclarationSubmissionStatus.Failed, "ref4"), (abandoned.Status, abandoned.ReferenceNumber));
+            Assert.StartsWith("Zakończono ręcznie jako niewysłaną: Infolinia KAS: deklaracja nie wpłynęła Wcześniej: Wynik poprzedniej", abandoned.Error);
+            Assert.Equal(0, await Use((data, _) => data.DeclarationSubmissionParts.CountAsync(x => x.SubmissionId == interrupted.Id)));
+            await using (var data = Company())
+                Assert.True(await data.DocumentChanges.AnyAsync(x => x.RecordType == DeclarationSubmissionService.RecordType &&
+                    x.RecordId == interrupted.Id && x.ActorId == actor.Id && x.AfterJson!.Contains("Failed")));
+            Assert.Equal("declaration_submission_state", (await Assert.ThrowsAsync<DeclarationException>(() => Abandon("ponownie"))).Code);
+            Assert.Equal(DeclarationSubmissionStatus.Ready, (await Signed(JpkGatewayEnvironment.Test)).Status); // nowa wysyłka dozwolona
         }
         finally
         {
@@ -178,7 +237,11 @@ public sealed class JpkSubmissionSqlTests
         public Action<string, JpkUploadTarget, byte[]>? Put { get; set; }
         public Action<string, string, IReadOnlyList<string>>? Finish { get; set; }
 
-        public Task<JpkGatewayStatus> Status(string environment, string referenceNumber, CancellationToken ct) => Task.FromResult(reply(referenceNumber));
+        // Stabilizacja 2: błąd metody Status (odrzucenie zapytania, niedostępność bramki).
+        public Func<string, Exception?>? StatusError { get; set; }
+
+        public Task<JpkGatewayStatus> Status(string environment, string referenceNumber, CancellationToken ct) =>
+            StatusError?.Invoke(referenceNumber) is { } error ? Task.FromException<JpkGatewayStatus>(error) : Task.FromResult(reply(referenceNumber));
 
         public Task<JpkUploadSession> InitUploadSigned(string environment, byte[] metadata, bool validateSignature, CancellationToken ct) =>
             Task.FromResult((Init ?? throw new InvalidOperationException("Atrapa: brak InitUploadSigned."))(environment, metadata, validateSignature));

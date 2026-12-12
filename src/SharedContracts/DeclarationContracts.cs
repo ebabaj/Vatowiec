@@ -158,7 +158,9 @@ public sealed record DeclarationSubmissionResponse(
     DateTimeOffset? SentAtUtc,
     string CreatedByName,
     DateTimeOffset CreatedAtUtc,
-    string RowVersion);
+    string RowVersion,
+    // Stabilizacja 2: wygaśnięcie sesji bramki — przed nim przerwanej wysyłki nie kończy się ręcznie (usługa może ją domknąć).
+    DateTimeOffset? SessionExpiresAtUtc = null);
 
 // Okno „Wyślij do MF”: środowisko bramki z Ustawień instalacji, dane do danych autoryzujących (tylko osoba fizyczna),
 // zapamiętana kwota przychodu (tylko z prawem wysyłki albo parametrów podatkowych), blokady i dotychczasowe próby.
@@ -185,6 +187,9 @@ public sealed record DeclarationSubmissionRequest(Guid OperationId, string Metho
 public sealed record DeclarationSignedRequest(string? FileName, string? ContentBase64, string RowVersion);
 
 public sealed record DeclarationSubmissionCancelRequest(string RowVersion);
+
+// Stabilizacja 2: zakończenie przerwanej wysyłki z wynikiem nieustalonym jako niewysłanej — Note: jak ustalono, że plik nie dotarł do MF.
+public sealed record DeclarationSubmissionAbandonRequest(string RowVersion, string? Note);
 
 // Plik metadanych InitUpload do podpisania poza programem (bez zmian bajt w bajt).
 public sealed record DeclarationSubmissionFileResponse(string FileName, string ContentBase64);

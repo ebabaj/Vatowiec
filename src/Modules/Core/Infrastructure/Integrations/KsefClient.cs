@@ -49,19 +49,19 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
         var http = Http(environment);
         var challenge = await Send<JsonObject>(http, HttpMethod.Post, "auth/challenge", null, null, ct);
         var certificate = await Certificate(http, "KsefTokenEncryption", ct);
-        var plain = Encoding.UTF8.GetBytes($"{token.Trim()}|{(long)challenge["timestampMs"]!}");
+        var plain = Encoding.UTF8.GetBytes($"{token.Trim()}|{Required<long>(challenge["timestampMs"], "auth/challenge")}");
         byte[] encrypted;
         using (var rsa = certificate.GetRSAPublicKey() ?? throw new KsefException("ksef_public_key", "Nieprawidłowy klucz publiczny KSeF."))
             encrypted = rsa.Encrypt(plain, RSAEncryptionPadding.OaepSHA256);
         CryptographicOperations.ZeroMemory(plain);
         var init = await Send<JsonObject>(http, HttpMethod.Post, "auth/ksef-token", new
         {
-            challenge = (string)challenge["challenge"]!,
+            challenge = Required<string>(challenge["challenge"], "auth/challenge"),
             contextIdentifier = new { type = "Nip", value = nip },
             encryptedToken = Convert.ToBase64String(encrypted)
         }, null, ct);
-        var reference = (string)init["referenceNumber"]!;
-        var authToken = (string)init["authenticationToken"]!["token"]!;
+        var reference = Required<string>(init["referenceNumber"], "auth/ksef-token");
+        var authToken = Required<string>(init["authenticationToken"]?["token"], "auth/ksef-token");
         var deadline = clock.GetUtcNow() + AuthTimeout;
         while (true)
         {
@@ -73,7 +73,7 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
             await Task.Delay(TimeSpan.FromSeconds(1), clock, ct);
         }
         var tokens = await Send<JsonObject>(http, HttpMethod.Post, "auth/token/redeem", null, authToken, ct);
-        return new KsefSession(environment, (string)tokens["accessToken"]!["token"]!);
+        return new KsefSession(environment, Required<string>(tokens["accessToken"]?["token"], "auth/token/redeem"));
     }
 
     public async Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct)
@@ -108,7 +108,7 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
                 }, session.AccessToken, ct);
             }
             catch (KsefException e) when (e.Code == "ksef_21183") { return null; }
-            var reference = (string)started["referenceNumber"]!;
+            var reference = Required<string>(started["referenceNumber"], "invoices/exports");
             var deadline = clock.GetUtcNow() + ExportTimeout;
             JsonObject state;
             while (true)
@@ -143,14 +143,22 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
     public static IReadOnlyList<(KsefMetadata, byte[])> ReadArchive(Stream stream)
     {
         if (stream.Length == 0) return [];
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in zip.Entries)
+        // Stabilizacja 2: uszkodzone archiwum (InvalidDataException) to błąd paczki z czytelnym kodem, nie awaria usługi.
+        try
         {
-            using var content = entry.Open();
-            using var copy = new MemoryStream();
-            content.CopyTo(copy);
-            files[entry.FullName] = copy.ToArray();
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            foreach (var entry in zip.Entries)
+            {
+                using var content = entry.Open();
+                using var copy = new MemoryStream();
+                content.CopyTo(copy);
+                files[entry.FullName] = copy.ToArray();
+            }
+        }
+        catch (InvalidDataException)
+        {
+            throw new KsefException("ksef_package_invalid", "Paczka faktur z KSeF jest uszkodzona (nieprawidłowe archiwum ZIP). Spróbujemy przy następnym pobraniu.", true);
         }
         if (!files.TryGetValue("_metadata.json", out var metadata))
             return files.Count == 0 ? [] : throw new KsefException("ksef_package_metadata", "Paczka z KSeF nie zawiera pliku _metadata.json.");
@@ -165,13 +173,16 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
     {
         using var aes = Aes.Create();
         aes.Key = key;
-        return aes.DecryptCbc(data, iv, PaddingMode.PKCS7);
+        try { return aes.DecryptCbc(data, iv, PaddingMode.PKCS7); }
+        catch (CryptographicException)
+        {
+            throw new KsefException("ksef_package_decrypt", "Nie odszyfrowano paczki faktur z KSeF (uszkodzona część paczki). Spróbujemy przy następnym pobraniu.", true);
+        }
     }
 
     private async Task<byte[]> DownloadPart(JsonObject part, CancellationToken ct)
     {
-        var url = new Uri((string)part["url"]!);
-        if (url.Scheme != Uri.UriSchemeHttps) throw new KsefException("ksef_part_url", "KSeF podał nieprawidłowy adres części paczki.");
+        if (!Uri.TryCreate(Required<string>(part["url"], "invoices/exports"), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps) throw new KsefException("ksef_part_url", "KSeF podał nieprawidłowy adres części paczki.");
         using var request = new HttpRequestMessage(new HttpMethod((string?)part["method"] ?? "GET"), url);
         // Adres części jest podpisany; nie wymaga i nie dostaje biletu dostępu (dokumentacja MF).
         using var response = await factory.CreateClient(HttpClientName).SendAsync(request, ct);
@@ -261,6 +272,17 @@ public sealed class KsefClient(IHttpClientFactory factory, TimeProvider clock) :
         var text = (string?)status?["description"] ?? "";
         var details = (status?["details"] as JsonArray)?.Select(x => (string?)x).Where(x => !string.IsNullOrWhiteSpace(x));
         return Short(details?.Any() == true ? text + " — " + string.Join("; ", details) : text);
+    }
+
+    // Wymagane pole odpowiedzi KSeF; brak albo inny typ — błąd odpowiedzi (bez treści odpowiedzi w komunikacie).
+    private static T Required<T>(JsonNode? node, string method)
+    {
+        try
+        {
+            if (node is JsonValue value && value.TryGetValue<T>(out var result) && result is not null && (result is not string text || text.Length > 0)) return result;
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException) { }
+        throw new KsefException("ksef_response", $"KSeF zwrócił nieprawidłową odpowiedź ({method}). Spróbujemy przy następnym pobraniu.", true);
     }
 
     private static string Short(string? text) => string.IsNullOrWhiteSpace(text) ? "brak opisu" : text.Length <= 300 ? text : text[..300];

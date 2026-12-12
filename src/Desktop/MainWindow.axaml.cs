@@ -83,7 +83,8 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             if (confirmedClose) return;
-            if (model.IsBusy || model.IsTableLayoutSaving) { e.Cancel = true; return; }
+            // Stabilizacja 2 (przegląd §2.1 A2): zamknięcie w trakcie zapisu wstrzymane z komunikatem, nie po cichu.
+            if (model.IsBusy || model.IsTableLayoutSaving) { e.Cancel = true; model.ReportCloseDeferred(); return; }
             if (!model.HasUnsavedChanges) return;
             e.Cancel = true;
             model.RequestDiscard(() => { confirmedClose = true; Close(); });

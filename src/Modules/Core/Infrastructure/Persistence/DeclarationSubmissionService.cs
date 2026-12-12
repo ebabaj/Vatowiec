@@ -27,7 +27,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
     public static DeclarationSubmissionResponse Response(DeclarationSubmission x) => new(x.Id, x.DeclarationId, x.Environment, x.Method, x.Status,
         x.SignerName, x.SignatureVerified, x.SignedAtUtc, x.AuthorizationYear, x.DocumentFileName, x.PartCount, x.ReferenceNumber,
         x.GatewayStatusCode, x.GatewayStatusText, x.GatewayCheckedAtUtc, x.Error, x.Attempts, x.SentAtUtc, x.ActorName, x.CreatedAtUtc,
-        Convert.ToBase64String(x.RowVersion));
+        Convert.ToBase64String(x.RowVersion), x.SessionExpiresAtUtc);
 
     public async Task<DeclarationSubmissionResponse[]> List(int declarationId, CancellationToken ct) =>
         [.. (await db.DeclarationSubmissions.AsNoTracking().Where(x => x.DeclarationId == declarationId).OrderByDescending(x => x.Id).ToListAsync(ct)).Select(Response)];
@@ -225,6 +225,40 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         return Response(row);
     }
 
+    // Stabilizacja 2 (decyzja właściciela 2026-12-12): wysyłka z wynikiem nieustalonym (numer sesji, bramka nie potwierdza
+    // stanu) — użytkownik, po wyjaśnieniu poza programem, że plik nie dotarł do MF, kończy ją jako niewysłaną i może zlecić
+    // nową. Tylko gdy sesja MF wygasła (nikt jej już nie domknie) i usługa Operations jej teraz nie sprawdza (następna próba
+    // w przyszłości) — bez wyścigu z usługą. Numer sesji i poprzedni opis zostają w wysyłce i w audycie.
+    public async Task<DeclarationSubmissionResponse> Abandon(int submissionId, DeclarationSubmissionAbandonRequest? request, DeclarationActor actor, CancellationToken ct)
+    {
+        var note = Clean(request?.Note, 500) ?? throw Error(400, "declaration_submission_note", "Wpisz, jak ustalono, że deklaracja nie dotarła do MF.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var row = await db.DeclarationSubmissions.SingleOrDefaultAsync(x => x.Id == submissionId, ct) ?? throw NotFound();
+        if (Convert.ToBase64String(row.RowVersion) != request?.RowVersion)
+            throw Error(409, "declaration_submission_changed", "Wysyłka zmieniła się w tym czasie. Odśwież okno.");
+        if (row.Status != DeclarationSubmissionStatus.Sending || row.ReferenceNumber is null)
+            throw Error(409, "declaration_submission_state", "Jako niewysłaną można zakończyć tylko przerwaną wysyłkę z numerem sesji bramki MF (" +
+                DeclarationSubmissionStatuses.Label(row.Status) + ").");
+        var now = clock.GetUtcNow();
+        if (row.SessionExpiresAtUtc is { } expires && expires > now)
+            throw Error(409, "declaration_submission_session_open", "Sesja w bramce MF jest jeszcze otwarta (do " +
+                TimeZoneInfo.ConvertTime(expires, Warsaw).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) +
+                ") — usługa VATowca może jeszcze dokończyć wysyłkę. Spróbuj po tym czasie.");
+        if (row.NextAttemptAtUtc is not { } next || next <= now)
+            throw Error(409, "declaration_submission_busy", "Usługa VATowca właśnie sprawdza tę wysyłkę. Odśwież okno za chwilę i spróbuj ponownie.");
+        var before = Snapshot(row);
+        row.Status = DeclarationSubmissionStatus.Failed;
+        var text = "Zakończono ręcznie jako niewysłaną: " + note + (row.Error is { Length: > 0 } previous ? " Wcześniej: " + previous : "");
+        row.Error = text.Length <= 2000 ? text : text[..2000];
+        row.NextAttemptAtUtc = null;
+        await db.DeclarationSubmissionParts.Where(x => x.SubmissionId == row.Id).ExecuteDeleteAsync(ct);
+        db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, before, Snapshot(row)));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Response(row);
+    }
+
     public async Task<AuthorizationIncomeResponse[]> Incomes(CancellationToken ct) =>
         [.. (await db.AuthorizationIncomes.AsNoTracking().OrderByDescending(x => x.Year).ToListAsync(ct))
             .Select(x => new AuthorizationIncomeResponse(x.Year, x.Amount, Convert.ToBase64String(x.RowVersion)))];
@@ -298,6 +332,21 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return row;
+    }
+
+    // Stabilizacja 2: odłożenie wysyłki po awarii bramki albo nieoczekiwanym błędzie usługi — bez zmiany stanu wysyłki
+    // (nie oznacza błędu końcowego ani nie otwiera nowej sesji). Ready/Sending: następna próba najwcześniej po delay
+    // (późniejszy termin już zapisany zostaje); Sent (TEST): czas sprawdzenia, kolejne według zwykłego odstępu.
+    public async Task<DeclarationSubmission?> GatewayDefer(int submissionId, string message, TimeSpan delay, DeclarationActor actor, CancellationToken ct)
+    {
+        var current = await db.DeclarationSubmissions.AsNoTracking().Where(x => x.Id == submissionId).Select(x => x.Status).SingleOrDefaultAsync(ct);
+        if (current is not (DeclarationSubmissionStatus.Ready or DeclarationSubmissionStatus.Sending or DeclarationSubmissionStatus.Sent)) return null;
+        return await GatewayUpdate(submissionId, current, (row, now) =>
+        {
+            row.Error = message.Length <= 2000 ? message : message[..2000];
+            if (row.Status == DeclarationSubmissionStatus.Sent) row.GatewayCheckedAtUtc = now;
+            else if (row.NextAttemptAtUtc is not { } next || next < now + delay) row.NextAttemptAtUtc = now + delay;
+        }, actor, ct);
     }
 
     // PRODUKCJA: deklaracja dostaje numer referencyjny, środowisko i status „Wysłany” — dalej status i UPO jak w ADR-074.

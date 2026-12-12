@@ -114,7 +114,15 @@ public sealed class TableFilterFlyout
         }
         catch (Exception ex) when (current == generation)
         {
-            info.Text = "Nie udało się wczytać wartości: " + ex.Message;
+            // Stabilizacja 2 (przegląd §2.1 A9): bez surowego tekstu wyjątku (np. angielskiego z HttpClient).
+            info.Text = "Nie udało się wczytać wartości: " + ex switch
+            {
+                Vatowiec.Desktop.Services.ApiException api => api.Message,
+                HttpRequestException => "brak połączenia z serwerem.",
+                OperationCanceledException or TimeoutException => "serwer nie odpowiedział w oczekiwanym czasie.",
+                System.Text.Json.JsonException => "serwer zwrócił nieczytelną odpowiedź.",
+                _ => $"nieoczekiwany błąd ({ex.GetType().Name})."
+            };
         }
     }
 

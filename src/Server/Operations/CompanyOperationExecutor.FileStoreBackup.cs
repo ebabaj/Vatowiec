@@ -80,7 +80,7 @@ public sealed partial class CompanyOperationExecutor
     {
         var manifestPath = BackupStorage.ManifestPath(companyBackupPath);
         if (!File.Exists(manifestPath)) throw new OperationFailure("backup_manifest_missing", reconcile: true);
-        var manifest = JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(manifestPath, ct), ManifestJson);
+        var manifest = await ReadManifest(manifestPath, ct);
         var stores = manifest?.FileStores ?? [];
         if (stores.Any(x => !File.Exists(Path.Combine(Path.GetDirectoryName(companyBackupPath)!, Path.GetFileName(x.FileName)))))
             throw new OperationFailure("backup_file_missing", reconcile: true);
@@ -90,7 +90,7 @@ public sealed partial class CompanyOperationExecutor
     // Odtworzenie baz plików z kompletu (w bazie roboczej firmy, przed przełączeniem nazw).
     private async Task RestoreFileStores(CompanyOperation operation, string source, string working, string target, CancellationToken ct)
     {
-        var manifest = JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(BackupStorage.ManifestPath(source), ct), ManifestJson);
+        var manifest = await ReadManifest(BackupStorage.ManifestPath(source), ct);
         foreach (var entry in manifest?.FileStores ?? [])
         {
             var name = CompanyDatabaseNames.FileStore(target, entry.Year);

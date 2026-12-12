@@ -59,7 +59,9 @@ public sealed class DataPortClient(IHttpClientFactory clients) : IDataPortClient
                 new(Name: Text("nazwa"), Regon: Text("regon"), Street: Text("ulica", 200), BuildingNo: Text("numer_budynku", 20),
                     ApartmentNo: Text("numer_lokalu", 20), PostalCode: Text("kod_pocztowy", 20), City: Text("miasto", 150), CountryCode: "PL", ActivityEndDate: date), Adapter);
         }
-        catch (OperationCanceledException) { return Fail("Timeout", "timeout", "DataPort nie odpowiedział w limicie czasu. Nie jest to wynik negatywny."); }
+        // Stabilizacja 2 (przegląd §5.1 A8): anulowanie żądania (zerwane połączenie klienta) nie jest „przekroczeniem czasu”
+        // w historii weryfikacji — przerywa operację bez zapisu wyniku.
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Fail("Timeout", "timeout", "DataPort nie odpowiedział w limicie czasu. Nie jest to wynik negatywny."); }
         catch (HttpRequestException) { return Fail("Unavailable", "network", "Nie można połączyć się z DataPort. Nie jest to wynik negatywny."); }
         catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException or FormatException)
         { return Fail("Error", "invalid_response", "Nie można bezpiecznie odczytać odpowiedzi DataPort. Nie jest to wynik negatywny."); }

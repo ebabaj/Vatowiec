@@ -127,4 +127,48 @@ public sealed class KsefLighthouseSqlTests
         await using (var db = central.Context())
             Assert.True(await db.UserSessions.Where(x => x.UserId == user.Id).Select(x => x.ExpiresAtUtc).SingleAsync() > soon.AddMinutes(10));
     }
+
+    // Stabilizacja 2 (przegląd §5.1 A12, scenariusz 16): awaria zapisu po usunięciu komunikatów (zmiana środowiska
+    // i błędny komunikat odrzucony przez CHECK) — poprzedni komplet komunikatów zostaje, następny obieg go zastępuje.
+    [PreservedVatSqlFact]
+    public async Task FailureDuringReplacementKeepsLastGoodMessages()
+    {
+        await using var central = await PreservedSystemTransaction.Open();
+        var settings = new Dictionary<string, string?> { ["KsefLighthouse:Environment"] = KsefLighthouseEnvironments.Test, ["KsefLighthouse:Minutes"] = "5" };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var clock = new Clock(new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero));
+        var client = new FakeClient();
+        var plan = Message("FIX/NI/9", 900_009, KsefLighthouseCodes.MaintenanceAnnouncement, clock.Now.AddDays(1), clock.Now.AddDays(1).AddHours(4));
+        client.Replies.Enqueue(() => new(KsefLighthouseCodes.Available, [plan]));
+        await using (var db = central.Context())
+        {
+            // Stan zastany w bazie developerskiej usuwamy w transakcji testu (wycofywanej na końcu).
+            await db.KsefLighthouseMessages.ExecuteDeleteAsync();
+            await db.KsefLighthouseSyncs.ExecuteDeleteAsync();
+            Assert.True(await new KsefLighthouseSyncService(db, client, clock, configuration).RunIfDue(default));
+        }
+
+        clock.Now = clock.Now.AddMinutes(6);
+        var production = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>(settings) { ["KsefLighthouse:Environment"] = KsefLighthouseEnvironments.Production }).Build();
+        var broken = Message("FIX/AWR/9", 900_010, KsefLighthouseCodes.FailureStart, clock.Now, null) with { Category = "BLEDNA" };
+        client.Replies.Enqueue(() => new(KsefLighthouseCodes.Failure, [broken]));
+        await using (var db = central.Context())
+            await Assert.ThrowsAnyAsync<DbUpdateException>(() => new KsefLighthouseSyncService(db, client, clock, production).RunIfDue(default));
+        await using (var db = central.Context())
+        {
+            var read = await KsefLighthouseSyncService.Read(db, default);
+            Assert.Equal(["FIX/NI/9"], read.Messages.Select(x => x.Id));
+            Assert.Equal(KsefLighthouseCodes.Available, read.Status);
+            var state = await db.KsefLighthouseSyncs.AsNoTracking().SingleAsync();
+            Assert.Equal((KsefLighthouseEnvironments.Test, clock.Now), (state.Environment, state.LastAttemptUtc)); // próba zapisana — bez ciasnej pętli
+        }
+
+        // Następny obieg (już poprawny komunikat) zastępuje kopię komunikatami nowego środowiska.
+        clock.Now = clock.Now.AddMinutes(6);
+        client.Replies.Enqueue(() => new(KsefLighthouseCodes.Failure, [broken with { Category = KsefLighthouseCodes.Failure }]));
+        await using (var db = central.Context())
+            Assert.True(await new KsefLighthouseSyncService(db, client, clock, production).RunIfDue(default));
+        await using (var db = central.Context())
+            Assert.Equal(["FIX/AWR/9"], (await KsefLighthouseSyncService.Read(db, default)).Messages.Select(x => x.Id));
+    }
 }

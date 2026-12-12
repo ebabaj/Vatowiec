@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         var canImport = CanEditDocuments && CanEditContractors;
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
-        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange);
+        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange, BackgroundSessionLost);
         ChangedAll();
         return vatImport.Load();
     }
@@ -77,6 +77,22 @@ public sealed partial class MainViewModel
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
     private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
+
+    // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
+    public void ReportNotice(string text) => Report(text);
+
+    public void ReportCloseDeferred() => Report("Trwa operacja — programu nie zamknięto, żeby nie przerwać zapisu. Poczekaj na jej wynik i zamknij program ponownie.");
+
+    // Stabilizacja 2 (pkt 4.3): odświeżanie w tle dostało 401 — sesja kończy się tak jak przy zwykłej operacji (Run), bez
+    // automatycznego logowania. W trakcie innej operacji nic nie robimy: ta operacja sama obsłuży odpowiedź 401.
+    private void BackgroundSessionLost()
+    {
+        if (busy || disposed || session is null) return;
+        var text = message;
+        ResetSession();
+        message = text;
+        ChangedAll();
+    }
 
     private bool RefuseBusyChange()
     {

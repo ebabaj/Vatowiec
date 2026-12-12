@@ -76,6 +76,16 @@
           </WrapPanel>
         </StackPanel>
         <TextBlock Text="{Binding CurrentText}" TextWrapping="Wrap"/>
+        <StackPanel Spacing="4" IsVisible="{Binding CanAbandonSubmission}">
+          <TextBlock Text="Jak ustalono, że deklaracja nie dotarła do MF (zapisze się w historii wysyłki)"/>
+          <TextBox Text="{Binding AbandonNote}" MaxLength="500" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="SubmissionAbandonNote"/>
+          <CheckBox Content="Potwierdzam — deklaracja z tej wysyłki nie dotarła do MF" IsChecked="{Binding AbandonConfirmed}"
+                    AutomationProperties.AutomationId="SubmissionAbandonConfirm"/>
+          <WrapPanel>
+            <Button Content="Zakończ jako niewysłaną" Click="SubmissionAbandonClick" IsEnabled="{Binding CanAbandon}" Margin="0,0,8,4"
+                    AutomationProperties.AutomationId="SubmissionAbandon"/>
+          </WrapPanel>
+        </StackPanel>
         <WrapPanel>
           <Button Content="Zapisz plik do podpisu" Click="SubmissionSaveClick" IsVisible="{Binding CanSign}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionSave"/>
           <Button Content="Podpisz profilem zaufanym (gov.pl)" Click="SubmissionGovClick" IsVisible="{Binding CanSign}" Margin="0,0,8,4" AutomationProperties.AutomationId="SubmissionGov"/>

@@ -103,7 +103,8 @@ public sealed class VatImportConflictRow : EditorRow
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.
 // Postęp uzupełniania z GUS odświeżamy co kilka sekund, dopóki serwer go prowadzi.
 public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, bool canGus,
-    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null,
+    Action? sessionLost = null) : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private string? fileName;
@@ -303,21 +304,16 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         if (all.Any(x => x.Item.Gus.Running) && !polling) _ = Poll();
     }
 
-    // Odświeżanie bez blokowania ekranu; błąd sieci kończy odświeżanie (zostaje przycisk „Odśwież”).
+    // Odświeżanie bez blokowania ekranu; po błędzie, którego nie da się ponowić, zostaje przycisk „Odśwież” (wznawia
+    // odświeżanie). Błędy odświeżania — BackgroundPolling.
     private async Task Poll()
     {
         polling = true;
         try
         {
-            while (!closed && all.Any(x => x.Item.Gus.Running))
-            {
-                await Task.Delay(PollInterval);
-                if (closed) break;
-                Accept(await api.VatImports(companyId));
-            }
+            await BackgroundPolling.Run(() => closed, () => all.Any(x => x.Item.Gus.Running), PollInterval,
+                async () => Accept(await api.VatImports(companyId)), report, "uzupełnianie z GUS", sessionLost);
         }
-        catch (ApiException) { }
-        catch (HttpRequestException) { }
         finally { polling = false; }
     }
 

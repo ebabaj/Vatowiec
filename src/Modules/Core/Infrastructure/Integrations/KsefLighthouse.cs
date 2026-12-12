@@ -41,7 +41,7 @@ public sealed class KsefLighthouseClient(IHttpClientFactory clients) : IKsefLigh
         var root = KsefLighthouseEnvironments.BaseAddress(environment);
         using var http = clients.CreateClient(HttpClientName);
         using var status = await Get(http, new Uri(root, "status"), ct);
-        var code = status.RootElement.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString()! : "";
+        var code = status.RootElement.ValueKind == JsonValueKind.Object && status.RootElement.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString()! : "";
         if (!KsefLighthouseCodes.Statuses.Contains(code)) throw new KsefLighthouseException("Latarnia KSeF: nieznany status.");
         using var messages = await Get(http, new Uri(root, "messages"), ct);
         if (messages.RootElement.ValueKind != JsonValueKind.Array) throw new KsefLighthouseException("Latarnia KSeF: nieoczekiwana odpowiedź /messages.");
@@ -98,6 +98,8 @@ public sealed class KsefLighthouseSyncService(SystemDbContext db, IKsefLighthous
         if (state is { LastAttemptUtc: { } last } && now - last < Interval && state.Environment == Environment) return false;
         if (state is null) { state = new KsefLighthouseSync(); db.KsefLighthouseSyncs.Add(state); }
         state.LastAttemptUtc = now;
+        // Termin próby zapisany przed pobraniem: błąd dalej (np. zapisu kopii) nie skraca odstępu między zapytaniami do MF.
+        await db.SaveChangesAsync(ct);
         KsefLighthouseFeed feed;
         try { feed = await client.Fetch(Environment, ct); }
         catch (KsefLighthouseException error)
@@ -106,6 +108,27 @@ public sealed class KsefLighthouseSyncService(SystemDbContext db, IKsefLighthous
             await db.SaveChangesAsync(ct);
             return true;
         }
+        // Stabilizacja 2 (przegląd §5.1 A12): zastąpienie kopii w jednej transakcji — błąd w trakcie zostawia poprzedni
+        // komplet komunikatów zamiast pustej Latarni do następnego obiegu. W transakcji zewnętrznej (testy) — punkt zapisu.
+        var outer = db.Database.CurrentTransaction;
+        await using var own = outer is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (outer is not null) await outer.CreateSavepointAsync("KsefLighthouse", ct);
+        try
+        {
+            await Replace(state, feed, now, ct);
+            if (own is not null) await own.CommitAsync(ct);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            if (outer is not null) await outer.RollbackToSavepointAsync("KsefLighthouse", CancellationToken.None);
+            throw; // własna transakcja wycofuje się przy zwolnieniu
+        }
+        return true;
+    }
+
+    private async Task Replace(KsefLighthouseSync state, KsefLighthouseFeed feed, DateTimeOffset now, CancellationToken ct)
+    {
         if (state.Environment != Environment)
             await db.KsefLighthouseMessages.ExecuteDeleteAsync(ct); // inne środowisko — inne komunikaty
         state.Environment = Environment;
@@ -124,7 +147,6 @@ public sealed class KsefLighthouseSyncService(SystemDbContext db, IKsefLighthous
         }
         db.KsefLighthouseMessages.RemoveRange(current.Values.Where(x => !seen.Contains(x.MessageId)));
         await db.SaveChangesAsync(ct);
-        return true;
     }
 
     public static async Task<KsefLighthouseResponse> Read(SystemDbContext db, CancellationToken ct)

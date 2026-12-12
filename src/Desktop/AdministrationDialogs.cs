@@ -109,7 +109,11 @@ internal static class AdministrationDialogs
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         copy.Click += async (_, _) =>
         {
-            try { if (window.Clipboard != null) { await window.Clipboard.SetTextAsync(secret); status.Text = "Skopiowano. Hasło znajduje się w schowku systemowym."; } }
+            try
+            {
+                if (window.Clipboard != null) { await window.Clipboard.SetTextAsync(secret); status.Text = "Skopiowano. Hasło znajduje się w schowku systemowym."; }
+                else status.Text = "Schowek systemowy jest niedostępny. Przepisz hasło ręcznie przed zamknięciem okna.";
+            }
             catch { status.Text = "Nie można skopiować do schowka. Spróbuj ponownie przed zamknięciem okna."; }
         };
         var close = new Button { Content = "Zamknij", IsCancel = true, IsDefault = true }; close.Click += (_, _) => window.Close();

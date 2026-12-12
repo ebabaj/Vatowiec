@@ -8,7 +8,9 @@ namespace Vatowiec.Desktop;
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK).
 public partial class VatImportView : UserControl
 {
-    public const long MaxFileBytes = 30 * 1024 * 1024;
+    // Stabilizacja 2 (przegląd §6.1 A7, pkt 6.4): plik idzie do API jako Base64 w JSON (+33%), a API przyjmuje domyślnie
+    // najwyżej 30 MB treści żądania (limit Kestrela, celowo niezmieniany). 20 MB pliku = ok. 28 MB żądania — jak deklaracje.
+    public const long MaxFileBytes = 20 * 1024 * 1024;
     public VatImportView() => InitializeComponent();
     private MainViewModel Model => (MainViewModel)DataContext!;
     private VatImportViewModel? Screen => Model.VatImport;
@@ -25,9 +27,11 @@ public partial class VatImportView : UserControl
         });
         if (files.Count != 1) return;
         await using var stream = await files[0].OpenReadAsync();
-        if (stream.CanSeek && stream.Length > MaxFileBytes) { screen.Reject("Plik jest większy niż 30 MB — to nie wygląda na miesięczny JPK."); return; }
+        const string tooLarge = "Plik jest większy niż 20 MB — tyle przyjmuje import (miesięczny JPK jest zwykle znacznie mniejszy).";
+        if (stream.CanSeek && stream.Length > MaxFileBytes) { screen.Reject(tooLarge); return; }
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory);
+        if (memory.Length > MaxFileBytes) { screen.Reject(tooLarge); return; }
         await screen.SetFile(files[0].Name, memory.ToArray());
     });
 

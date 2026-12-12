@@ -37,6 +37,8 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
     private bool useAuthData;
     private string amount = "";
     private bool confirmProduction;
+    private string abandonNote = "";
+    private bool abandonConfirmed;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public DeclarationResponse Declaration => declaration;
@@ -78,7 +80,10 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
         DeclarationSubmissionStatuses.ToSign => "Plik metadanych czeka na podpis. Zapisz go, podpisz profilem zaufanym na stronie gov.pl albo podpisem kwalifikowanym "
             + "w programie dostawcy podpisu (format XAdES, podpis otaczający albo otoczony — nie zewnętrzny), a potem wskaż podpisany plik.",
         DeclarationSubmissionStatuses.Ready => "Wysyłka czeka na usługę VATowca — plik trafi do bramki MF w ciągu kilkunastu sekund. Odśwież, żeby zobaczyć wynik.",
-        DeclarationSubmissionStatuses.Sending => "Usługa VATowca przesyła plik do bramki MF. Odśwież za chwilę.",
+        DeclarationSubmissionStatuses.Sending => IsUnresolved
+            ? "Wynik tej wysyłki nie jest ustalony — usługa VATowca sprawdza go co godzinę i nie otworzy nowej sesji, żeby nie złożyć deklaracji dwa razy. "
+                + "Jeżeli ustalisz poza programem, że deklaracja nie dotarła do MF, zakończ wysyłkę jako niewysłaną i zleć nową."
+            : "Usługa VATowca przesyła plik do bramki MF. Odśwież za chwilę.",
         _ => ""
     };
 
@@ -139,6 +144,23 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
         await api.CancelDeclarationSubmission(companyId, current.Id, new DeclarationSubmissionCancelRequest(current.RowVersion));
         await Read();
         report("Anulowano wysyłkę.");
+    });
+
+    // Stabilizacja 2: przerwana wysyłka z numerem sesji, której stanu bramka nie potwierdza (opis błędu przy wysyłce w toku).
+    // Przed wygaśnięciem sesji MF usługa może jeszcze dokończyć wysyłkę; serwer sprawdza to ponownie (i czy usługa jej właśnie nie sprawdza).
+    public bool IsUnresolved => Current is { Status: DeclarationSubmissionStatuses.Sending, ReferenceNumber: not null, Error.Length: > 0 } c &&
+        (c.SessionExpiresAtUtc is not { } expires || expires <= DateTimeOffset.UtcNow);
+    public bool CanAbandonSubmission => IsUnresolved && options is { CanSubmit: true };
+    public string AbandonNote { get => abandonNote; set { abandonNote = value ?? ""; ChangedAll(); } }
+    public bool AbandonConfirmed { get => abandonConfirmed; set { abandonConfirmed = value; ChangedAll(); } }
+    public bool CanAbandon => CanAbandonSubmission && abandonConfirmed && abandonNote.Trim().Length > 0;
+
+    public Task Abandon() => !CanAbandon || Current is not { } current ? Task.CompletedTask : run(async () =>
+    {
+        await api.AbandonDeclarationSubmission(companyId, current.Id, new DeclarationSubmissionAbandonRequest(current.RowVersion, abandonNote.Trim()));
+        (abandonNote, abandonConfirmed) = ("", false);
+        await Read();
+        report("Zakończono wysyłkę jako niewysłaną. Możesz zlecić nową wysyłkę deklaracji.");
     });
 
     public Task Refresh() => run(Read);

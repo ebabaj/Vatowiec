@@ -231,6 +231,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     public async Task<DeclarationResponse> UpdateField(int id, DeclarationFieldRequest? request, DeclarationActor actor, CancellationToken ct)
     {
         if (request is null || !DeclarationFields.All.Contains(request.Field)) throw Error(400, "validation_failed", "Tego pola nie można zmienić.");
+        accepted = false; // pole instancji — bez przeniesienia stanu z poprzedniego wywołania w tym samym zakresie (przegląd §5.1 A4)
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
         var row = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
@@ -353,7 +354,10 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         var rows = await db.Declarations.AsNoTracking().Where(x => x.ReferenceNumber != null && x.UpoSha256 == null &&
             (x.GatewayStatusCode == null || x.GatewayStatusCode < 200 || (x.GatewayStatusCode > 300 && x.GatewayStatusCode < 400))).ToArrayAsync(ct);
         return [.. rows.Where(x => JpkGatewayRules.IsReference(x.ReferenceNumber) &&
-            JpkGatewayRules.IsDue(x.GatewayStatusCode, x.GatewayCheckedAtUtc, x.SentAtUtc ?? x.CreatedAtUtc, now, interval))];
+            JpkGatewayRules.IsDue(x.GatewayStatusCode, x.GatewayCheckedAtUtc, x.SentAtUtc ?? x.CreatedAtUtc, now, interval))
+            // Stabilizacja 2 (przegląd §5.1 A3): kolejność deterministyczna — najpierw nigdy niesprawdzone, potem najdawniej sprawdzone;
+            // każda próba zapisuje czas sprawdzenia, więc jedna wadliwa deklaracja nie zasłania pozostałych.
+            .OrderBy(x => x.GatewayCheckedAtUtc ?? DateTimeOffset.MinValue).ThenBy(x => x.Id)];
     }
 
     // ADR-074: odpowiedź metody Status zapisana w deklaracji (usługa Operations). UPO trafia do bazy plików i wypełnia
@@ -404,6 +408,27 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, before, after));
         await db.SaveChangesAsync(ct);
         if (nowAccepted) await PersistKsefMarkers(row.Id, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    // Stabilizacja 2: bramka odrzuciła zapytanie o ten numer (HTTP 400 metody Status) albo jej odpowiedzi nie dało się
+    // zapisać. Zapisujemy czas próby i opis — bez zmiany statusu i kodu MF (to nie jest wynik przetwarzania deklaracji).
+    // Kolejna próba według zwykłego odstępu; po poprawieniu numeru referencyjnego sprawdzenie zaczyna się od nowa.
+    public async Task<bool> GatewayProblem(int id, string reference, string message, DeclarationActor actor, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "Declarations", ct);
+        var row = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (row is null || row.ReferenceNumber != reference || row.UpoSha256 is not null) return false;
+        var before = Snapshot(row);
+        var now = clock.GetUtcNow();
+        row.GatewayCheckedAtUtc = now;
+        row.GatewayStatusText = Clean(message, 1000);
+        var after = Snapshot(row);
+        if (after != before)
+            db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, before, after));
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return true;
     }

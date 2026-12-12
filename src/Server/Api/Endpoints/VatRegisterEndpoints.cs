@@ -238,6 +238,7 @@ public static class VatRegisterEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
         try { return Results.Json((await new VatEntryService(access.Context, clock).Read(documentId, http.RequestAborted)).Entries, Json); }
-        catch (VatEntryException error) { return Error(error.Status, error.Code, "Nie znaleziono dokumentu w tej firmie."); }
+        // Stabilizacja 2 (przegląd §6.1 A3): komunikat zgodny z kodem błędu, nie stałe „nie znaleziono dokumentu”.
+        catch (VatEntryException error) { return Error(error.Status, error.Code, error.Message); }
     }
 }

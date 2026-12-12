@@ -154,6 +154,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<DeclarationSubmissionFileResponse> DeclarationSubmissionInitUpload(Guid companyId, int submissionId) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> SignDeclarationSubmission(Guid companyId, int submissionId, DeclarationSignedRequest value) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) => throw new NotSupportedException();
+    Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -434,6 +435,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/signed", value);
     public Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) =>
         Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/cancel", value);
+    public Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) =>
+        Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/abandon", value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
     public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => Post<JpkVatPreviewResponse>($"api/v1/companies/{companyId}/jpk-vat/preview", value);
     public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => Post<JpkVatGenerateResponse>($"api/v1/companies/{companyId}/jpk-vat", value);
@@ -747,7 +750,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.Unauthorized when login => "Nieprawidłowy login lub hasło albo konto jest zablokowane.",
             HttpStatusCode.Unauthorized => "Sesja wygasła lub została unieważniona. Zaloguj się ponownie.",
             HttpStatusCode.Forbidden when error?.Code == "pesel_permission_denied" => "Brak uprawnienia do odczytu i edycji PESEL w tej firmie.",
-            HttpStatusCode.Forbidden => "Brak uprawnień do firmy lub kartoteki kontrahentów.",
+            // Stabilizacja 2 (przegląd §5.1 A9/A10): kod błędu bez własnego tekstu w kliencie — komunikat serwera (API przekazuje
+            // wyłącznie opisy błędów biznesowych, bez treści wyjątków). Teksty zastępcze niżej — tylko dla odpowiedzi bez opisu.
+            _ when ((int)response.StatusCode is >= 400 and < 500 or 503) && response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests) &&
+                error is { Code.Length: > 0, Message.Length: > 0 } && !ClientWorded.Contains(error.Code) => Shorten(error.Message),
+            HttpStatusCode.Forbidden when uri?.AbsolutePath.Contains("/contractors", StringComparison.Ordinal) == true => "Brak uprawnień do firmy lub kartoteki kontrahentów.",
+            HttpStatusCode.Forbidden => "Brak uprawnień do tej operacji w wybranej firmie.",
             HttpStatusCode.BadRequest when error?.Code is "hierarchy_cycle" or "invalid_parent" or "invalid_address_type" => error.Message ?? "Sprawdź wybrane powiązanie.",
             HttpStatusCode.BadRequest => "API odrzuciło żądanie. Spróbuj ponownie; sprawdź wersję aplikacji i API.",
             HttpStatusCode.TooManyRequests when login => "Zbyt wiele prób logowania. Odczekaj minutę i spróbuj ponownie.",
@@ -763,7 +771,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             HttpStatusCode.Conflict when error?.Code == "detail_conflict" => "Inna osoba zmieniła pozycję. Porównaj wersje i świadomie rozstrzygnij konflikt.",
             HttpStatusCode.Conflict when error?.Code == "address_type_exists" => "Taki rodzaj adresu już istnieje. Wybierz go z listy.",
             HttpStatusCode.Conflict when error?.Code == "detail_default_conflict" => "Inna osoba zmieniła preferencję. Odśwież pozycję przed ponownym zapisem.",
-            HttpStatusCode.Conflict => "Pozycja już istnieje. Odśwież listę przed ponowieniem.",
+            HttpStatusCode.Conflict when uri?.AbsolutePath.Contains("/contractors", StringComparison.Ordinal) == true => "Pozycja już istnieje. Odśwież listę przed ponowieniem.",
+            HttpStatusCode.Conflict => "Dane zmieniły się albo operacja koliduje z innym zapisem. Odśwież widok i sprawdź stan przed ponowieniem.",
             _ => "API nie może wykonać operacji. Spróbuj ponownie."
         };
         if (response.StatusCode == HttpStatusCode.BadRequest && error?.Code == "validation_failed" && error.Errors is not null)
@@ -795,6 +804,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         var row = match.Groups["i"].Success ? $", wiersz {int.Parse(match.Groups["i"].Value, System.Globalization.CultureInfo.InvariantCulture) + 1}" : "";
         return section + row + (match.Groups["f"].Success ? " — " + match.Groups["f"].Value : "");
     }
+
+    // Kody, dla których klient ma własny, dokładniejszy tekst (kartoteka kontrahentów, walidacja pól, weryfikacje).
+    private static readonly HashSet<string> ClientWorded = new(StringComparer.Ordinal)
+    {
+        "hierarchy_cycle", "invalid_parent", "invalid_address_type", "detail_not_found", "contractor_not_found", "contractor_conflict",
+        "contractor_code_exists", "operation_payload_mismatch", "detail_conflict", "address_type_exists", "detail_default_conflict",
+        "validation_failed", "verification_stale", "verification_history_failed", "key_protection_unavailable", "pesel_permission_denied"
+    };
+
+    private static string Shorten(string text) => text.Length <= 2000 ? text : text[..2000] + "…";
 
     private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, ContractorResponse? Current,
         DetailResponse? DetailCurrent, string? WarningHash, string? Message, BankAccountValidationResponse? BankValidation, FinanceConflictResponse? FinanceCurrent,

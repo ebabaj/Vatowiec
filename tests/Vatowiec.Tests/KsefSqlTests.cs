@@ -111,6 +111,91 @@ public sealed class KsefSqlTests
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
     }
 
+    // Stabilizacja 2 (scenariusze 1, 9, 10): uszkodzona paczka w drugim oknie i nieoczekiwany błąd programu kończą pobranie
+    // stanem Failed z kodem; zapisane okno (faktury + punkt kontrolny) zostaje, a pobranie pozostawione w stanie Running
+    // po awarii usługi zostaje zamknięte i nie blokuje „Pobierz teraz”. Następne pobranie wznawia od punktu kontrolnego.
+    [SqlServerFact]
+    public async Task Sync_RecordsPartialFailureClosesInterruptedDownloadAndResumesFromCheckpoint()
+    {
+        var keys = Path.Combine(Path.GetTempPath(), "VatowiecKsefKeyTest", Guid.NewGuid().ToString("N"));
+        await using var s = await Open(SqlFixtureDatabases.System, "ConnectionStrings__VatowiecSystemTest");
+        await using var a = await Open(SqlFixtureDatabases.CompanyA, "ConnectionStrings__VatowiecCompanyATest");
+        try
+        {
+            var id = Guid.NewGuid();
+            var clock = new Clock { Now = Start };
+            var store = KsefTests.Store(keys);
+            await using var system = s.System();
+            system.Companies.Add(new Company(id, "Firma testowa KSeF — awarie"));
+            await system.SaveChangesAsync();
+            system.CompanyDatabases.Add(new CompanyDatabaseRegistration(id, @"localhost\SQLEXPRESS", SqlFixtureDatabases.CompanyA, "LocalWindows"));
+            system.KsefSchedules.Add(new KsefSchedule { CompanyId = id, NextRunAtUtc = Start });
+            await system.SaveChangesAsync();
+            await using (var company = a.Company(id))
+            {
+                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL5260001246"));
+                company.KsefConfigurations.Add(new KsefConfiguration
+                {
+                    Environment = KsefEnvironments.Test,
+                    IsEnabled = true,
+                    DownloadFrom = new DateOnly(2099, 5, 1),
+                    ProtectedToken = KsefTokenSeal.Seal(new ServiceKey { PublicKey = store.PublicKey }, "token-fikcyjny")
+                });
+                // Pozostałość po awarii usługi: pobranie w stanie Running od dwóch godzin.
+                company.KsefDownloads.Add(new KsefDownload { Status = KsefDownloadStatus.Running, RequestedAtUtc = Start.AddHours(-2), StartedAtUtc = Start.AddHours(-2) });
+                await company.SaveChangesAsync();
+            }
+            var hwm = Start.AddMinutes(-4);
+            var fake = new FakeClient { ExportError = role => role == KsefRoles.Buyer ? new InvalidDataException() : null };
+            fake.Packages[KsefRoles.Seller] = new([(Meta("11"), Xml("11")), (Meta("12"), Xml("12"))], false, null, hwm);
+            fake.Packages[KsefRoles.Buyer] = new([(Meta("13"), Xml("13"))], false, null, hwm);
+            var service = new KsefSyncService(system, null!, fake, store, clock, NullLogger<KsefSyncService>.Instance)
+            {
+                CompanyFactory = (_, companyId) => a.Company(companyId)
+            };
+
+            Assert.Equal(1, await service.RunDue(default));
+            await using (var company = a.Company(id))
+            {
+                var rows = await company.KsefDownloads.OrderBy(x => x.Id).ToArrayAsync();
+                Assert.Equal((KsefDownloadStatus.Failed, "ksef_interrupted"), (rows[0].Status, rows[0].ErrorCode));
+                Assert.Equal(Start, rows[0].FinishedAtUtc);
+                Assert.Equal((KsefDownloadStatus.Failed, "ksef_package_invalid", 2, (int?)null), (rows[1].Status, rows[1].ErrorCode, rows[1].SalesCount, rows[1].CostsCount));
+                Assert.Equal(2, await company.KsefInvoices.CountAsync());
+                var config = await company.KsefConfigurations.SingleAsync();
+                Assert.Equal((hwm, (DateTimeOffset?)null), (config.SalesCheckpointUtc, config.CostsCheckpointUtc));
+                Assert.Equal(Start.AddMinutes(60), config.NextRunAtUtc);
+                Assert.False(await company.KsefDownloads.AnyAsync(x => x.Status == KsefDownloadStatus.Running));
+            }
+
+            // Błąd programu (nieoczekiwany wyjątek) — także zamknięty stanem Failed, z kodem bez treści wyjątku.
+            clock.Now = Start.AddMinutes(61);
+            fake.ExportError = role => role == KsefRoles.Buyer ? new InvalidOperationException("C:\\serwer\\dane podatnika") : null;
+            Assert.Equal(1, await service.RunDue(default));
+            await using (var company = a.Company(id))
+            {
+                var last = await company.KsefDownloads.OrderBy(x => x.Id).LastAsync();
+                Assert.Equal((KsefDownloadStatus.Failed, "ksef_unexpected", 0), (last.Status, last.ErrorCode, last.SalesCount));
+                Assert.DoesNotContain("dane podatnika", last.ErrorText);
+            }
+
+            // Po usunięciu przyczyny: sprzedaż od zapisanego punktu kontrolnego, koszty od początku — bez duplikatów.
+            clock.Now = Start.AddMinutes(122);
+            fake.ExportError = null;
+            fake.Calls.Clear();
+            Assert.Equal(1, await service.RunDue(default));
+            Assert.Equal(hwm, fake.Calls.Single(x => x.Role == KsefRoles.Seller).From);
+            await using (var company = a.Company(id))
+            {
+                var last = await company.KsefDownloads.OrderBy(x => x.Id).LastAsync();
+                Assert.Equal((KsefDownloadStatus.Done, 0, 1), (last.Status, last.SalesCount, last.CostsCount));
+                Assert.Equal(3, await company.KsefInvoices.CountAsync());
+                Assert.Equal((hwm, hwm), ((await company.KsefConfigurations.SingleAsync()).SalesCheckpointUtc, (await company.KsefConfigurations.SingleAsync()).CostsCheckpointUtc));
+            }
+        }
+        finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
+    }
+
     private static KsefMetadata Meta(string suffix) => KsefTests.Metadata($"5555555555-20990105-0123456789AB-{suffix}", $"FV {suffix}/2099");
     private static byte[] Xml(string suffix) => System.Text.Encoding.UTF8.GetBytes($"<Faktura>{suffix}</Faktura>");
 
@@ -119,7 +204,8 @@ public sealed class KsefSqlTests
         public Dictionary<string, KsefPackageResult> Packages { get; } = [];
         public List<(string Role, DateTimeOffset From, DateTimeOffset? To)> Calls { get; } = [];
         public (string, string, string)? Login { get; private set; }
-        public KsefException? LoginError { get; set; }
+        public Exception? LoginError { get; set; }
+        public Func<string, Exception?>? ExportError { get; set; }
 
         public Task<KsefSession> Authenticate(string environment, string nip, string token, CancellationToken ct)
         {
@@ -131,6 +217,7 @@ public sealed class KsefSqlTests
         public Task<KsefPackageResult?> Export(KsefSession session, string role, DateTimeOffset from, DateTimeOffset? to, CancellationToken ct)
         {
             Calls.Add((role, from, to));
+            if (ExportError?.Invoke(role) is { } error) throw error;
             return Task.FromResult(Packages.GetValueOrDefault(role));
         }
     }

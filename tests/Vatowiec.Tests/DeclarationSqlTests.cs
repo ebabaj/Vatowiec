@@ -205,6 +205,36 @@ public sealed class DeclarationSqlTests
             clock.Advance(TimeSpan.FromMinutes(3));
             Assert.Equal(0, await Sync()); // wszystko zakończone — bramka nie jest pytana
             Assert.Equal(3, asked.Count);
+
+            // Stabilizacja 2 (scenariusze 3 i 4): bramka odrzuca zapytanie o jeden numer (HTTP 400) — zapis przy tej deklaracji,
+            // kolejna deklaracja sprawdzana dalej (kolejka nie stoi). Bramka niedostępna — jedno zapytanie w obiegu, bez zapisu.
+            var third = await Add(Encoding.UTF8.GetBytes(Jpk.Replace("<tns:Miesiac>10</tns:Miesiac>", "<tns:Miesiac>09</tns:Miesiac>", StringComparison.Ordinal)), "ref3");
+            var fourth = await Add(Encoding.UTF8.GetBytes(Jpk.Replace("<tns:Miesiac>10</tns:Miesiac>", "<tns:Miesiac>08</tns:Miesiac>", StringComparison.Ordinal)), "ref4");
+            asked.Clear();
+            gateway = new JpkSubmissionSqlTests.FakeGateway(reference =>
+            {
+                asked.Add(reference);
+                return reference == "ref3"
+                    ? throw new Vatowiec.Core.Infrastructure.Integrations.JpkGatewayRejectedException(null, "Bramka MF odrzuciła zapytanie o status tego numeru referencyjnego (HTTP 400).")
+                    : new(120, "Sesja została poprawnie zakończona. Trwa weryfikacja dokumentu", reference, null, null);
+            });
+            Assert.Equal(2, await Sync());
+            Assert.Equal(["ref3", "ref4"], asked);
+            await using (var data = Company())
+            {
+                var c = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == third.Id);
+                Assert.Equal((DeclarationStatuses.Sent, (int?)null), (c.Status, c.GatewayStatusCode));
+                Assert.Contains("HTTP 400", c.GatewayStatusText);
+                Assert.Equal(clock.GetUtcNow(), c.GatewayCheckedAtUtc);
+                Assert.Equal(DeclarationStatuses.Processing, (await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == fourth.Id)).Status);
+            }
+            clock.Advance(TimeSpan.FromMinutes(3));
+            asked.Clear();
+            gateway = new JpkSubmissionSqlTests.FakeGateway(reference => { asked.Add(reference); throw new Vatowiec.Core.Infrastructure.Integrations.JpkGatewayException("Bramka JPK: HTTP 500."); });
+            Assert.Equal(0, await Sync());
+            Assert.Single(asked); // bez odpytywania kolejnych numerów niedostępnej bramki
+            await using (var data = Company())
+                Assert.Contains("HTTP 400", (await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == third.Id)).GatewayStatusText);
         }
         finally
         {

@@ -65,6 +65,10 @@ public static class OperationsProgram
             builder.Services.AddSingleton<ServerTls.ServerTlsStore>();
             builder.Services.AddScoped<ServerTls.ServerTlsReconciler>();
         }
+        // Stabilizacja 2: błędy procesów roboczych obsługują granice w OperationsWorker (WorkerGuard). Gdyby mimo to
+        // zakończyła się pętla usługi, zatrzymujemy usługę (z kodem błędu) zamiast udawać, że działa — menedżer usług
+        // Windows może ją wtedy uruchomić ponownie. Nie zmieniaj na Ignore.
+        builder.Services.Configure<HostOptions>(options => options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.StopHost);
         builder.Services.AddHostedService<OperationsWorker>();
 
         await builder.Build().RunAsync();

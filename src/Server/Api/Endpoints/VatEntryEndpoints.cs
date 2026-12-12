@@ -106,7 +106,9 @@ public static class VatEntryEndpoints
         try { return await action(); }
         catch (VatEntryException error) { return Failed(error); }
         catch (DbUpdateConcurrencyException) { return Error(409, "vat_entry_conflict", "Ktoś zmienił ewidencję dokumentu w tym samym czasie. Odśwież ją i ponów zmianę."); }
-        catch (DbUpdateException error) when (error.InnerException is SqlException)
+        // Stabilizacja 2 (przegląd §6.1 A2): „odrzucenie” tylko dla naruszenia klucza obcego i unikalności. Zakleszczenie,
+        // przekroczony czas i niedostępność bazy obsługuje ApiPipeline (503, sprawdź stan przed ponowieniem).
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 or 2601 or 2627 })
         {
             return Error(409, "vat_entry_rejected", "Baza odrzuciła zapis ewidencji (np. słownik zmieniony w tym czasie). Odśwież dane i ponów.");
         }

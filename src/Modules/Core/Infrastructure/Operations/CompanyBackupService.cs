@@ -59,8 +59,12 @@ public sealed class CompanyBackupService(SystemDbContext db, TimeProvider clock)
             access.Policy.RetainedBackupsPerCompany);
     }
 
+    // Ostatnia kopia, z której można odtworzyć bieżące dane firmy: zwykła kopia (wpis powstaje dopiero po RESTORE VERIFYONLY
+    // i manifeście), której plik nie został usunięty ani uznany za brakujący. Kopia sprzed odtworzenia (PreRestore) zawiera
+    // dane zastąpione odtworzeniem — nie liczy się do przypomnień i harmonogramu (Stabilizacja 2, przegląd §5.1 A7).
     public Task<DateTimeOffset?> LastSuccess(Guid companyId, CancellationToken ct) =>
-        db.CompanyBackups.AsNoTracking().Where(x => x.CompanyId == companyId).MaxAsync(x => (DateTimeOffset?)x.CreatedAtUtc, ct);
+        db.CompanyBackups.AsNoTracking().Where(x => x.CompanyId == companyId && x.Kind == CompanyBackup.RegularKind && x.RemovedAtUtc == null)
+            .MaxAsync(x => (DateTimeOffset?)x.CreatedAtUtc, ct);
 
     public async Task<(CompanyOperation Operation, bool Created)> Request(OperationRequester requester, Guid companyId, Guid operationKey, CancellationToken ct)
     {

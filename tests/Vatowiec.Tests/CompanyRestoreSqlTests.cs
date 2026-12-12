@@ -149,6 +149,10 @@ public sealed class CompanyRestoreSqlTests
             var safety = await db.CompanyBackups.AsNoTracking().SingleAsync(x => x.OperationId == restore.Id);
             Assert.Equal(CompanyBackup.PreRestoreKind, safety.Kind);
             Assert.True(File.Exists(Path.Combine(s.Root, safety.FileName)));
+            // Stabilizacja 2 (przegląd §5.1 A7): kopia sprzed odtworzenia nie jest „ostatnią udaną kopią” firmy.
+            var regular = await db.CompanyBackups.AsNoTracking().SingleAsync(x => x.Id == backup);
+            Assert.True(safety.CreatedAtUtc >= regular.CreatedAtUtc);
+            Assert.Equal(regular.CreatedAtUtc, await new CompanyBackupService(db, TimeProvider.System).LastSuccess(company, default));
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CompanyConnections:LocalWindows"] = Local }).Build();
             await using var resolved = await new CompanyDatabaseResolver(db, configuration, NullLogger<CompanyDatabaseResolver>.Instance)
                 .Resolve(s.Admin.Id, company, CompanyPermission.ViewProfile, isDevelopment: true);

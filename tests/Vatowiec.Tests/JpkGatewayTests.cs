@@ -91,7 +91,8 @@ public sealed class JpkGatewayTests
 
         var failing = new JpkGatewayClient(new ProductionRegistryTests.Factory(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
         { Content = new StringContent("""{"Message":"Żądanie jest nieprawidłowe"}""") }));
-        Assert.Equal("Bramka JPK: HTTP 400.", (await Assert.ThrowsAsync<JpkGatewayException>(() => failing.Status(JpkGatewayEnvironments.Production, "abc", default))).Message);
+        // Stabilizacja 2: 400 odrzuca zapytanie o ten numer (pozostałe deklaracje sprawdzamy dalej), nie oznacza niedostępnej bramki.
+        Assert.Contains("HTTP 400: Żądanie jest nieprawidłowe", (await Assert.ThrowsAsync<JpkGatewayRejectedException>(() => failing.Status(JpkGatewayEnvironments.Production, "abc", default))).Message);
     }
 
     // ADR-076: odpowiedź InitUploadSigned w układzie ze specyfikacji 5.8.0 (rozdz. 2.2.1), dane fikcyjne.

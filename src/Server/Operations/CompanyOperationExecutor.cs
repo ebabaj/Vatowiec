@@ -33,12 +33,22 @@ public sealed partial class CompanyOperationExecutor(SystemDbContext system, Ope
                         (x.Status == CompanyOperationStatuses.Running && x.LeaseExpiresAtUtc < now))
             .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).FirstOrDefaultAsync(ct);
         if (candidate is null) return null;
+        var interrupted = candidate.Status == CompanyOperationStatuses.Running;
         candidate.Claim(worker.Name, now, Lease);
         system.CompanyOperationEvents.Add(Event(candidate, "Claimed"));
+        // Stabilizacja 2: operacja przerwana wielokrotnie (dzierżawa wygasała bez zapisu wyniku — np. restart lub awaria
+        // procesu w trakcie) nie jest wykonywana w kółko: po wyczerpaniu prób automatycznych wymaga uzgodnienia.
+        var exhausted = interrupted && candidate.Attempt > CompanyOperation.MaxAutomaticAttempts;
+        if (exhausted)
+        {
+            candidate.RequireReconciliation("operation_interrupted");
+            system.CompanyOperationEvents.Add(Event(candidate, "NeedsReconciliation"));
+            logger.LogWarning("Company operation {OperationId} interrupted {Attempts} times; needs reconciliation", candidate.Id, candidate.Attempt - 1);
+        }
         try
         {
             await system.SaveChangesAsync(ct); // RowVersion: tylko jeden wykonawca przejmuje operację.
-            return candidate;
+            return exhausted ? null : candidate;
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -74,7 +84,32 @@ public sealed partial class CompanyOperationExecutor(SystemDbContext system, Ope
         {
             await Record(operation.Id, new OperationFailure(error is IOException or UnauthorizedAccessException ? "backup_storage_failed" : "operation_failed", reconcile: false), ct);
         }
+        // Zatrzymanie usługi: operacja zostaje Running z dzierżawą — po jej wygaśnięciu przejmie ją wykonawca i sprawdzi
+        // rzeczywisty stan od ostatniego etapu (bez zapisu błędu, którego nie było).
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException)
+        {
+            // Limit czasu (nie zatrzymanie usługi) — jak TimeoutException: ponowienie od ostatniego etapu.
+            await Record(operation.Id, new OperationFailure("operation_timeout", reconcile: false), ct);
+        }
+        catch (Exception error)
+        {
+            // Stabilizacja 2: wyjątek spoza znanych rodzajów (np. uszkodzony manifest, ZIP, błąd kryptograficzny, błąd programu)
+            // nie zatrzymuje usługi. Skutki mogły już wystąpić, a ponowienie tej samej operacji najpewniej skończy się tak samo —
+            // dlatego bez automatycznych prób: „wymaga uzgodnienia” (administrator sprawdza stan i ponawia).
+            logger.LogError("Company operation {OperationId} ({Kind}) failed unexpectedly ({ErrorType} at {Location})",
+                operation.Id, operation.Kind, WorkerGuard.Describe(error), WorkerGuard.Location(error));
+            await Record(operation.Id, new OperationFailure(UnexpectedCode(error), reconcile: true), ct);
+        }
     }
+
+    // Kod błędu bez treści wyjątku (treść może zawierać ścieżki i szczegóły serwera).
+    internal static string UnexpectedCode(Exception error) => error switch
+    {
+        System.Text.Json.JsonException or InvalidDataException or FormatException => "operation_data_invalid",
+        System.Security.Cryptography.CryptographicException => "operation_crypto_failed",
+        _ => "operation_unexpected_error"
+    };
 
     private static bool HasReached(CompanyOperation operation, string stage)
     {

@@ -66,6 +66,12 @@ internal static class ApiPipeline
             {
                 await next(context);
             }
+            catch (BadHttpRequestException error) when (error.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
+            {
+                // Stabilizacja 2 (pkt 6.4): przekroczony limit treści żądania (domyślne 30 MB Kestrela) — czytelny komunikat
+                // zamiast „API odrzuciło żądanie”. Limitu nie zwiększamy; klient ogranicza pliki do 20 MB (Base64 +33%).
+                await WriteError(context, 413, new { code = "request_too_large", message = "Żądanie jest za duże — serwer przyjmuje najwyżej 30 MB danych naraz (plik do 20 MB). Nic nie zapisano." });
+            }
             catch (BadHttpRequestException)
             {
                 await WriteError(context, 400, new { code = "invalid_request" });
@@ -78,12 +84,18 @@ internal static class ApiPipeline
             {
                 await WriteError(context, error.Status, new { code = error.Code, message = error.Message });
             }
-            catch (SqlException error)
+            catch (Exception exception) when (Sql(exception) is { } error && !context.Response.HasStarted)
             {
                 // Tylko metadane diagnostyczne: nigdy treść SQL, parametry ani connection string.
                 app.Logger.LogError("Database operation failed: SQL {SqlNumber}, route {Route}, correlation {CorrelationId}",
                     error.Number, context.Request.Path.Value, context.TraceIdentifier);
-                await WriteError(context, 503, SqlFailure(context, error));
+                var (status, body) = SqlFailure(context, error);
+                await WriteError(context, status, body);
+            }
+            catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException) when (!context.Response.HasStarted)
+            {
+                // Stabilizacja 2: konflikt wersji nieobsłużony przez endpoint — 409 zamiast błędu 500.
+                await WriteError(context, 409, new { code = "concurrency_conflict", message = "Dane zmieniły się w tym czasie. Odśwież widok i ponów zmianę." });
             }
         });
         return app;
@@ -109,10 +121,34 @@ internal static class ApiPipeline
         return app;
     }
 
-    private static object SqlFailure(HttpContext context, SqlException error)
+    // SqlException wprost albo opakowany przez EF (DbUpdateException) — bez względu na miejsce w endpointach.
+    private static SqlException? Sql(Exception error) => error switch
     {
-        if (!context.Request.Path.StartsWithSegments(PasswordPolicyPath))
-            return new { code = "system_unavailable", message = (string?)null };
+        SqlException sql => sql,
+        Microsoft.EntityFrameworkCore.DbUpdateException { InnerException: SqlException sql } and not Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => sql,
+        _ => null
+    };
+
+    // Stabilizacja 2 (przegląd §6.1 A2): rodzaj awarii bazy rozpoznany po numerze. Blokada operacji (sp_getapplock,
+    // THROW 51000/51002) — 409, nic nie zapisano; zakleszczenie, przekroczony czas i niedostępność — 503 z prośbą
+    // o sprawdzenie stanu przed ponowieniem (zapis z wieloma krokami mógł się częściowo wykonać albo zakończyć tuż
+    // przed zerwaniem). Bez treści błędu SQL. Baza systemowa i polityka haseł — jak dotąd.
+    internal static (int Status, object Body) SqlFailure(HttpContext context, SqlException error)
+    {
+        if (context.Request.Path.StartsWithSegments(PasswordPolicyPath)) return (503, PasswordPolicyFailure(error));
+        var company = context.Request.Path.StartsWithSegments("/api/v1/companies");
+        return error.Number switch
+        {
+            51000 or 51002 => (409, new { code = "operation_busy", message = (string?)"Tę operację wykonuje w tej chwili ktoś inny. Nic nie zapisano — spróbuj za chwilę." }),
+            1205 => (503, new { code = "database_deadlock", message = (string?)"Operację przerwano z powodu jednoczesnej zmiany tych samych danych. Odśwież widok i sprawdź stan przed ponowieniem." }),
+            -2 => (503, new { code = "database_timeout", message = (string?)"Baza danych nie odpowiedziała w oczekiwanym czasie. Wynik operacji nie jest pewny — odśwież widok i sprawdź stan przed ponowieniem." }),
+            _ when company => (503, new { code = "company_database_unavailable", message = (string?)"Baza danych firmy jest chwilowo niedostępna albo odrzuciła operację. Odśwież widok i sprawdź stan przed ponowieniem." }),
+            _ => (503, new { code = "system_unavailable", message = (string?)null })
+        };
+    }
+
+    private static object PasswordPolicyFailure(SqlException error)
+    {
         return error.Number == 208
             ? new
             {

@@ -55,7 +55,12 @@ public sealed class JpkGatewayClient(IHttpClientFactory clients) : IJpkGatewayCl
         try
         {
             using var response = await http.SendAsync(request, timeout.Token);
-            // 400 i 500 według specyfikacji mają {Message, RequestId}; treści nie zapisujemy — tylko kod HTTP.
+            // Spec. 5.8.0, rozdz. 2.2.4: Status zwraca 200 (także dla nieznanego numeru — kod 300 w treści), 400 „nieprawidłowe
+            // zapytanie” i 500 „błędne przetwarzanie”. Stabilizacja 2: 400 dotyczy tego zapytania (numeru) — pozostałe deklaracje
+            // sprawdzamy dalej; 500, inne kody HTTP, przekroczenie czasu i błąd sieci — bramka niedostępna (koniec obiegu).
+            if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                throw new JpkGatewayRejectedException(null, "Bramka MF odrzuciła zapytanie o status tego numeru referencyjnego (HTTP 400" +
+                    (await GatewayMessage(response, timeout.Token) is { } detail ? ": " + detail : "") + "). Sprawdź numer referencyjny.");
             if (!response.IsSuccessStatusCode) throw new JpkGatewayException($"Bramka JPK: HTTP {(int)response.StatusCode}.");
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             using var json = await JsonDocument.ParseAsync(stream, default, timeout.Token);
@@ -101,6 +106,18 @@ public sealed class JpkGatewayClient(IHttpClientFactory clients) : IJpkGatewayCl
     }
 
     private static string? Text(JsonElement x, string name) => x.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    // Komunikat MF z odpowiedzi 400 ({Message, RequestId}) — skrócony; nieczytelna treść jest pomijana.
+    private static async Task<string?> GatewayMessage(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+            return json.RootElement.ValueKind == JsonValueKind.Object && Text(json.RootElement, "Message")?.Trim() is { Length: > 0 } message
+                ? message.Length <= 300 ? message : message[..300] : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     // Put Blob (Azure Storage): tylko oficjalny adres magazynu bramki i metoda PUT; adres z podpisem SAS nie trafia do logów.
     public async Task PutBlob(string environment, JpkUploadTarget target, byte[] content, string md5Base64, CancellationToken ct)

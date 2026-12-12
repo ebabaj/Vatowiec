@@ -107,26 +107,28 @@ public static class ContractorNameEndpoints
         else if (value.OperationId is null || value.OperationId == Guid.Empty || value.RowVersion is not null)
             errors["OperationId"] = ["Nowy wpis wymaga klucza tworzenia i braku RowVersion."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync();
+        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return Error(503, "audit_identity_unavailable", "Zapis zablokowany: brak identyfikacji wykonawcy.");
         var db = access.Context;
         var name = value.Name.Trim();
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { contractorId, value.ValidFrom, name }))));
-        await using var transaction = await db.Database.BeginTransactionAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         try
         {
-            await CompanyWriteLock.Acquire(db, "ContractorDetails");
-            var contractor = await db.Contractors.SingleOrDefaultAsync(x => x.Id == contractorId);
+            // Stabilizacja 2 (przegląd §6.1 A12): zerwane połączenie przerywa odczyty i oczekiwanie na blokadę; zapis i zatwierdzenie
+            // transakcji — bez anulowania (jedna transakcja, wynik nie może zostać przerwany w połowie zatwierdzania).
+            await CompanyWriteLock.Acquire(db, "ContractorDetails", http.RequestAborted);
+            var contractor = await db.Contractors.SingleOrDefaultAsync(x => x.Id == contractorId, http.RequestAborted);
             if (contractor is null) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
             if (!nameId.HasValue)
             {
                 var previous = await db.ContractorCreateOperations.SingleOrDefaultAsync(x => x.ActorId == http.UserId() && x.ActorIssuerId == issuer &&
-                    x.OperationKind == Kind && x.OperationId == value.OperationId);
+                    x.OperationKind == Kind && x.OperationId == value.OperationId, http.RequestAborted);
                 if (previous is not null) return previous.RequestHash == fingerprint ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
                     : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi. Odśwież listę.");
             }
-            var names = await db.ContractorNames.Where(x => x.ContractorId == contractorId).ToListAsync();
+            var names = await db.ContractorNames.Where(x => x.ContractorId == contractorId).ToListAsync(http.RequestAborted);
             var entity = nameId is { } id ? names.SingleOrDefault(x => x.Id == id) : null;
             if (nameId.HasValue && entity is null) return Error(404, "name_not_found", "Nie znaleziono wpisu historii nazwy.");
             var today = ContractorHistory.Today(clock.GetUtcNow());

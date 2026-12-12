@@ -184,7 +184,7 @@ public sealed class KsefTests
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ksef:KeyDirectory"] = directory }).Build(),
         new TestHost());
 
-    private static ServiceProvider Services(FakeKsef mf)
+    internal static ServiceProvider Services(FakeKsef mf)
     {
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
@@ -218,6 +218,10 @@ public sealed class KsefTests
         public JsonNode? ExportRequest { get; private set; }
         public string? ExportAuthorization { get; private set; }
         public string? PartAuthorization { get; private set; } = "not-called";
+        // Stabilizacja 2: wstrzykiwanie błędów — podmiana odpowiedzi dla ścieżki i treść „ZIP” przed zaszyfrowaniem.
+        public Func<string, HttpResponseMessage?>? Override { get; set; }
+        public byte[]? PlainOverride { get; set; }
+        public byte[]? PartOverride { get; set; }
         private byte[] parts1 = [], parts2 = [];
 
         public FakeKsef()
@@ -232,9 +236,11 @@ public sealed class KsefTests
             Requests.Add(uri);
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             var path = uri.AbsolutePath;
+            if (Override?.Invoke(path) is { } replaced) return replaced;
             if (uri.Host == "parts.ksef.test")
             {
                 PartAuthorization = request.Headers.Authorization?.ToString();
+                if (PartOverride is { } broken) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(broken) };
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(path.EndsWith("p1") ? parts1 : parts2) };
             }
             return path switch
@@ -284,7 +290,7 @@ public sealed class KsefTests
                 using var meta = archive.CreateEntry("_metadata.json").Open();
                 JsonSerializer.Serialize(meta, new KsefMetadataFile([.. Invoices.Select(x => x.Item1)]), KsefSync.Json);
             }
-            var plain = zip.ToArray();
+            var plain = PlainOverride ?? zip.ToArray();
             var half = plain.Length / 2;
             using var aes = Aes.Create();
             aes.Key = key;

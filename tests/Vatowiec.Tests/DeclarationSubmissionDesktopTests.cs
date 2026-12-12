@@ -98,12 +98,45 @@ public sealed class DeclarationSubmissionDesktopTests : IDisposable
     public void Amount_IsParsedInPolishFormat(string text, string? expected) =>
         Assert.Equal(expected is null ? null : decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), DeclarationSubmissionViewModel.ParseAmount(text));
 
+    // Stabilizacja 2 (decyzja właściciela 2026-12-12): przerwana wysyłka z wynikiem nieustalonym — zakończenie jako niewysłanej
+    // dopiero po wygaśnięciu sesji MF, z opisem ustalenia i potwierdzeniem.
+    [Fact]
+    public async Task UnresolvedSubmission_CanBeClosedAsUnsent_OnlyAfterSessionExpiry_WithNoteAndConfirmation()
+    {
+        var panel = Panel();
+        await panel.Load();
+        await panel.Create();
+        api.Interrupt(1, DateTimeOffset.UtcNow.AddMinutes(10));
+        await panel.Refresh();
+        Assert.False(panel.CanAbandonSubmission); // sesja MF otwarta — usługa może jeszcze dokończyć wysyłkę
+        Assert.Contains("przesyła plik", panel.CurrentText, StringComparison.Ordinal);
+
+        api.Interrupt(1, DateTimeOffset.UtcNow.AddMinutes(-1));
+        await panel.Refresh();
+        Assert.True(panel.CanAbandonSubmission);
+        Assert.Contains("nie jest ustalony", panel.CurrentText, StringComparison.Ordinal);
+        Assert.False(panel.CanCancel);
+        await panel.Abandon();
+        Assert.Empty(api.Abandoned); // bez opisu i potwierdzenia nic nie wysyłamy
+        panel.AbandonNote = "  ";
+        panel.AbandonConfirmed = true;
+        Assert.False(panel.CanAbandon);
+        panel.AbandonNote = " Infolinia: nie wpłynęła ";
+        Assert.True(panel.CanAbandon);
+        await panel.Abandon();
+        Assert.Equal(("Infolinia: nie wpłynęła", "AAAAAAAAAAE="), (api.Abandoned[0].Note, api.Abandoned[0].RowVersion));
+        Assert.Null(panel.Current);
+        Assert.False(panel.CanAbandonSubmission);
+        Assert.Contains("niewysłaną", messages[^1], StringComparison.Ordinal);
+    }
+
     private sealed class FakeApi : IVatowiecApiClient
     {
         public bool Production, NaturalPerson;
         public readonly List<DeclarationSubmissionRequest> Created = [];
         public readonly List<DeclarationSignedRequest> Signed = [];
         public readonly List<int> Cancelled = [];
+        public readonly List<DeclarationSubmissionAbandonRequest> Abandoned = [];
         private readonly List<DeclarationSubmissionResponse> submissions = [];
 
         private DeclarationSubmissionResponse Submission(int id, string method, string status) => new(id, 7,
@@ -140,6 +173,26 @@ public sealed class DeclarationSubmissionDesktopTests : IDisposable
             Cancelled.Add(submissionId);
             var index = submissions.FindIndex(x => x.Id == submissionId);
             submissions[index] = submissions[index] with { Status = DeclarationSubmissionStatuses.Cancelled };
+            return Task.FromResult(submissions[index]);
+        }
+
+        public void Interrupt(int submissionId, DateTimeOffset sessionExpires)
+        {
+            var index = submissions.FindIndex(x => x.Id == submissionId);
+            submissions[index] = submissions[index] with
+            {
+                Status = DeclarationSubmissionStatuses.Sending,
+                ReferenceNumber = "ref1",
+                SessionExpiresAtUtc = sessionExpires,
+                Error = "Wynik poprzedniej próby wysyłki nie jest ustalony."
+            };
+        }
+
+        public Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value)
+        {
+            Abandoned.Add(value);
+            var index = submissions.FindIndex(x => x.Id == submissionId);
+            submissions[index] = submissions[index] with { Status = DeclarationSubmissionStatuses.Failed, Error = "Zakończono ręcznie jako niewysłaną: " + value.Note };
             return Task.FromResult(submissions[index]);
         }
 

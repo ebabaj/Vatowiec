@@ -29,7 +29,8 @@ public sealed class FakturaXlKsefRow(FakturaXlKsefInvoice invoice) : EditorRow
 
 // ADR-053: DOKUMENTY → FakturaXL. Pobieranie miesiąca trwa w tle na serwerze (limity FakturaXL),
 // ekran odświeża postęp co kilka sekund; potem podgląd i zapis. Obok — faktury z KSeF do dodania do kosztów.
-public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report)
+public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
+    Action? sessionLost = null)
     : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
@@ -94,24 +95,20 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
         rows = [.. preview.Rows.Select(x => new FakturaXlRow(x))];
     }
 
-    // Odświeżanie postępu bez blokowania ekranu; po zakończeniu — podgląd.
+    // Odświeżanie postępu bez blokowania ekranu; po zakończeniu — podgląd. Błędy odświeżania — BackgroundPolling.
     private async Task Poll()
     {
         polling = true;
         try
         {
-            while (!closed && IsRunning)
+            await BackgroundPolling.Run(() => closed, () => IsRunning, PollInterval, async () =>
             {
-                await Task.Delay(PollInterval);
-                if (closed) break;
                 fetch = (await api.FakturaXlFetches(companyId)).FirstOrDefault(x => x.Id == fetch!.Id) ?? fetch;
                 if (fetch?.Status == "Ready") await ReadPreview();
                 ChangedAll();
-            }
+            }, report, "pobieranie z FakturaXL", sessionLost);
         }
-        catch (ApiException) { }
-        catch (HttpRequestException) { }
-        finally { polling = false; }
+        finally { polling = false; ChangedAll(); }
     }
 
     public Task Refresh() => run(async () =>
@@ -120,6 +117,7 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
         fetch = (await api.FakturaXlFetches(companyId)).FirstOrDefault(x => x.Id == fetch.Id) ?? fetch;
         if (fetch.Status == "Ready") await ReadPreview();
         ChangedAll();
+        if (IsRunning && !polling) _ = Poll(); // wznowienie odświeżania zatrzymanego po błędzie
     });
 
     public Task Save() => !CanSave ? Task.CompletedTask : run(async () =>

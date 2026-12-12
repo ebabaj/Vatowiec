@@ -26,7 +26,8 @@ public sealed class KsefInvoiceRow(KsefInvoiceItem item) : EditorRow
 // „Pobierz teraz”); tu przegląd, podgląd oryginału i świadome „Dodaj do dokumentów”. ADR-057 krok 5: wspólna
 // tabela — miesiąc według daty wystawienia albo wpływu do KSeF, sortowanie i autofiltr, porcje przy przewijaniu.
 public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
-    string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null)
+    string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null,
+    Action? sessionLost = null)
     : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
@@ -133,25 +134,20 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         if (!polling) _ = Poll();
     });
 
-    // Postęp pobierania bez blokowania ekranu; po zakończeniu — odświeżenie listy.
+    // Postęp pobierania bez blokowania ekranu; po zakończeniu — odświeżenie listy. Błędy odświeżania — BackgroundPolling.
     private async Task Poll()
     {
         polling = true;
         try
         {
-            while (!closed && IsDownloading)
+            await BackgroundPolling.Run(() => closed, () => IsDownloading, PollInterval, async () =>
             {
-                await Task.Delay(PollInterval);
-                if (closed) break;
                 await ReadDownload();
                 if (!IsDownloading) await ReadInvoices(0);
                 ChangedAll();
-            }
+            }, report, "pobieranie z KSeF", sessionLost);
         }
-        catch (ApiException) { }
-        catch (HttpRequestException) { }
-        catch (ArgumentException) { }
-        finally { polling = false; }
+        finally { polling = false; ChangedAll(); }
     }
 
     // Zaznacza wczytane wiersze, których nie ma w dokumentach (kolejne porcje — po przewinięciu).

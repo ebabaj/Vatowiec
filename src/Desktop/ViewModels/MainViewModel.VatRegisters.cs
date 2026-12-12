@@ -51,10 +51,15 @@ public sealed partial class MainViewModel
     }
 
     // „Pokaż dokument” z wiersza ewidencji — formularz dokumentu na ekranie DOKUMENTY.
+    // Stabilizacja 2 (przegląd §3.1 A18): odmowa (trwa operacja, niezapisane zmiany, brak prawa) — z komunikatem albo
+    // pytaniem o porzucenie zmian, po którym dokument otwiera się jak zwykle; nie znika bez śladu.
     public async Task OpenDocumentFromVatRegisters(int documentId)
     {
+        if (busy) { Report("Trwa inna operacja — otwórz dokument po jej zakończeniu."); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentFromVatRegisters(documentId); }); return; }
         await OpenDocuments();
         if (documents != null) await documents.OpenId(documentId);
+        else Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie.");
     }
 
     private string? VatRegisterPreference() => signedInLoginTarget is { } target ? loginPreferences.Find(target)?.VatRegisterChoice : null;

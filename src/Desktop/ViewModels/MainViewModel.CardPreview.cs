@@ -64,8 +64,9 @@ public sealed partial class MainViewModel
                 .OrderByDescending(x => x.ValidFrom ?? DateOnly.MinValue).ThenByDescending(x => x.IsDefault)
                 .Select(AddressText).FirstOrDefault();
         }
-        catch (ApiException) { }
-        catch (HttpRequestException) { }
+        // Stabilizacja 2 (przegląd §3.1 A17): odmowa lub awaria nie może wyglądać jak „brak adresu”.
+        catch (ApiException ex) { Report("Nie wczytano adresu rejestrowego do podglądu karty: " + ex.Message); }
+        catch (HttpRequestException) { Report("Nie wczytano adresu rejestrowego do podglądu karty: brak połączenia z serwerem."); }
         catch (NotSupportedException) { }
     }
 

@@ -27,9 +27,13 @@ public partial class DeclarationsView : UserControl
         });
         if (files.Count != 1) return null;
         await using var stream = await files[0].OpenReadAsync();
-        if (stream.CanSeek && stream.Length > MaxFileBytes) throw new ArgumentException("Plik jest większy niż 20 MB — tyle przyjmuje baza plików.");
+        // Stabilizacja 2 (przegląd §2.1 A8): za duży plik — zwykły komunikat, nie „nieoczekiwany błąd”; sprawdzane także po
+        // odczycie (strumień bez długości).
+        const string tooLarge = "Plik jest większy niż 20 MB — tyle przyjmuje baza plików. Nie wczytano pliku.";
+        if (stream.CanSeek && stream.Length > MaxFileBytes) { Model.ReportNotice(tooLarge); return null; }
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory);
+        if (memory.Length > MaxFileBytes) { Model.ReportNotice(tooLarge); return null; }
         return (files[0].Name, memory.ToArray(), files[0].TryGetLocalPath());
     }
 
@@ -62,6 +66,7 @@ public partial class DeclarationsView : UserControl
     private void SubmissionGovClick(object? s, RoutedEventArgs e) => Submission?.OpenSigningPage();
     private void SubmissionFolderClick(object? s, RoutedEventArgs e) => Submission?.OpenFolder();
     private void SubmissionCancelClick(object? s, RoutedEventArgs e) => Run(() => Submission?.Cancel() ?? Task.CompletedTask);
+    private void SubmissionAbandonClick(object? s, RoutedEventArgs e) => Run(() => Submission?.Abandon() ?? Task.CompletedTask);
     private void SubmissionCloseClick(object? s, RoutedEventArgs e) => Screen?.CloseSubmission();
     private void SubmissionRefreshClick(object? s, RoutedEventArgs e) => Run(async () =>
     {

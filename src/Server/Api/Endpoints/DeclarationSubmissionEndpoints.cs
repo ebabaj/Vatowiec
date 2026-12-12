@@ -11,7 +11,7 @@ using static Vatowiec.Api.Endpoints.EndpointResults;
 namespace Vatowiec.Api.Endpoints;
 
 // ADR-076: wysyłka deklaracji przez bramkę JPK MF (RAPORTY → Deklaracje → „Wyślij do MF”). Odczyt — ViewDocuments; zlecenie,
-// podpisany plik i anulowanie — prawo firmy SubmitDeclarations i CSRF. Środowisko bramki — Ustawienia instalacji → Integracje
+// podpisany plik, anulowanie i ręczne zakończenie — prawo firmy SubmitDeclarations i CSRF. Środowisko bramki — Ustawienia instalacji → Integracje
 // zewnętrzne (security.RegistryConfigurations, „JPK”), czytane przy każdym zleceniu. API nie łączy się z MF.
 public static class DeclarationSubmissionEndpoints
 {
@@ -23,6 +23,7 @@ public static class DeclarationSubmissionEndpoints
         root.MapGet("/declaration-submissions/{submissionId:int}/init-upload", InitUpload);
         root.MapPost("/declaration-submissions/{submissionId:int}/signed", Sign);
         root.MapPost("/declaration-submissions/{submissionId:int}/cancel", Cancel);
+        root.MapPost("/declaration-submissions/{submissionId:int}/abandon", Abandon);
     }
 
     private const CompanyPermission View = CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments;
@@ -95,5 +96,15 @@ public static class DeclarationSubmissionEndpoints
         try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
         if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
         return await DeclarationEndpoints.Run(async () => Results.Ok(await Service(access, system, clock).Cancel(submissionId, value, actor, http.RequestAborted)));
+    }
+
+    // Stabilizacja 2: przerwana wysyłka z wynikiem nieustalonym — ręczne zakończenie jako niewysłanej (prawo SubmitDeclarations).
+    private static async Task<IResult> Abandon(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest? value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
+        return await DeclarationEndpoints.Run(async () => Results.Ok(await Service(access, system, clock).Abandon(submissionId, value, actor, http.RequestAborted)));
     }
 }

@@ -22,6 +22,13 @@ public sealed partial class CompanyOperationExecutor
 
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    // Stabilizacja 2: uszkodzony albo obcy manifest to błąd danych kopii, nie awaria usługi — operacja wymaga uzgodnienia.
+    internal static async Task<BackupManifest?> ReadManifest(string manifestPath, CancellationToken ct)
+    {
+        try { return JsonSerializer.Deserialize<BackupManifest>(await File.ReadAllTextAsync(manifestPath, ct), ManifestJson); }
+        catch (JsonException) { throw new OperationFailure("backup_manifest_invalid", reconcile: true); }
+    }
+
     private async Task ExecuteBackup(CompanyOperation operation, CancellationToken ct)
     {
         var path = storage.FullPath(operation.BackupFileName ?? throw new OperationFailure("backup_path_invalid", reconcile: true));

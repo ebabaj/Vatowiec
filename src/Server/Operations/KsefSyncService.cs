@@ -41,11 +41,14 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
                 schedule.NextRunAtUtc = await RunCompany(registration, ct);
                 ran++;
             }
-            catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or InvalidOperationException
-                or DbUpdateException or OperationFailure)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception error)
             {
-                // Awaria bazy firmy lub konfiguracji połączenia: bez treści błędu (może zawierać szczegóły serwera).
-                logger.LogWarning("KSeF download for company {CompanyId} unavailable ({ErrorType})", schedule.CompanyId, error.GetType().Name);
+                // Awaria bazy firmy, konfiguracji połączenia albo błąd nieprzewidziany: bez treści błędu (może zawierać szczegóły
+                // serwera). Stabilizacja 2: każdy wyjątek odkłada tylko tę firmę — pozostałe firmy są pobierane dalej.
+                logger.Log(WorkerGuard.IsExpected(error) || error is InvalidOperationException or OperationFailure ? LogLevel.Warning : LogLevel.Error,
+                    "KSeF download for company {CompanyId} unavailable ({ErrorType} at {Location})", schedule.CompanyId,
+                    WorkerGuard.Describe(error), WorkerGuard.Location(error));
                 schedule.NextRunAtUtc = clock.GetUtcNow() + RetryAfterInfrastructureError;
             }
             await system.SaveChangesAsync(ct);
@@ -54,12 +57,17 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
     }
 
     // Zwraca termin następnego zajrzenia do firmy (null = pobieranie wyłączone i nic nie czeka).
+    // Stabilizacja 2: pobranie zawsze kończy się stanem Done albo Failed z kodem i opisem — także przy uszkodzonej paczce,
+    // błędzie deszyfrowania, nieczytelnej odpowiedzi KSeF i awarii bazy. Faktury i punkt kontrolny każdego okna są zapisane
+    // razem, więc pobranie przerwane w połowie jest „częściowe”: liczniki pokazują zapisane faktury, a następne pobranie
+    // zaczyna od ostatniego punktu kontrolnego (bez dziur i duplikatów). Niezapisane zmiany błędnego okna są porzucane.
     public async Task<DateTimeOffset?> RunCompany(CompanyDatabaseRegistration registration, CancellationToken ct)
     {
         await using var db = CompanyFactory?.Invoke(registration, registration.CompanyId) ?? new CompanyDbContext(
             new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(registration)).Options,
             new CompanyContext(registration.CompanyId));
         var now = clock.GetUtcNow();
+        await CloseInterrupted(db, now, registration.CompanyId, ct);
         var config = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
         var manual = await db.KsefDownloads.Where(x => x.Status == KsefDownloadStatus.Requested).OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
         if (config is null || (!config.IsEnabled && manual is null)) return null;
@@ -69,6 +77,7 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         if (manual is null) db.KsefDownloads.Add(download);
         download.Status = KsefDownloadStatus.Running; download.StartedAtUtc = now;
         await db.SaveChangesAsync(ct);
+        (string Code, string Text)? failure = null;
         try
         {
             if (config.ProtectedToken is null)
@@ -76,33 +85,37 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
             var nip = KsefSync.Nip(await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct))
                 ?? KsefSync.Nip(await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct))
                 ?? throw new KsefException("ksef_nip_missing", "Firma nie ma wpisanego NIP — KSeF wymaga NIP jako kontekstu logowania.");
-            var token = keys.Unseal(config.ProtectedToken);
+            string token;
+            try { token = keys.Unseal(config.ProtectedToken); }
+            catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or FormatException or ArgumentException)
+            {
+                throw new KsefException("ksef_token_unreadable", "Nie można odczytać zapisanego tokenu KSeF (zmienił się klucz usługi Operations albo zapis jest uszkodzony). Wpisz token ponownie w ustawieniach firmy.");
+            }
             var session = await client.Authenticate(config.Environment, nip, token, ct);
-            download.SalesCount = await Pull(db, config, download, session, KsefRoles.Seller, ct);
-            download.CostsCount = await Pull(db, config, download, session, KsefRoles.Buyer, ct);
+            await Pull(db, config, download, session, KsefRoles.Seller, ct);
+            await Pull(db, config, download, session, KsefRoles.Buyer, ct);
             download.Status = KsefDownloadStatus.Done;
             logger.LogInformation("KSeF download for company {CompanyId}: {Sales} sales, {Costs} costs",
                 registration.CompanyId, download.SalesCount, download.CostsCount);
         }
-        catch (KsefException error)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            download.Status = KsefDownloadStatus.Failed;
-            download.ErrorCode = error.Code.Length <= 50 ? error.Code : error.Code[..50];
-            download.ErrorText = error.Message.Length <= 500 ? error.Message : error.Message[..500];
-            logger.LogWarning("KSeF download for company {CompanyId} failed: {ErrorCode}", registration.CompanyId, error.Code);
+            await MarkStopped(db, download.Id);
+            throw;
         }
-        catch (HttpRequestException error)
+        catch (Exception error)
         {
+            failure = Failure(error);
+            logger.Log(error is KsefException or HttpRequestException or OperationCanceledException ? LogLevel.Warning : LogLevel.Error,
+                "KSeF download for company {CompanyId} failed: {ErrorCode} ({ErrorType} at {Location})", registration.CompanyId,
+                failure.Value.Code, WorkerGuard.Describe(error), WorkerGuard.Location(error));
+            // Porzucamy niezapisane zmiany okna, w którym wystąpił błąd; zapisane okna (faktury + punkt kontrolny) zostają.
+            db.ChangeTracker.Clear();
+            download = await db.KsefDownloads.SingleAsync(x => x.Id == download.Id, ct);
+            config = await db.KsefConfigurations.SingleAsync(ct);
             download.Status = KsefDownloadStatus.Failed;
-            download.ErrorCode = "ksef_network";
-            download.ErrorText = "Brak połączenia z KSeF. Spróbujemy przy następnym pobraniu.";
-            logger.LogWarning("KSeF download for company {CompanyId} failed: network ({ErrorType})", registration.CompanyId, error.GetType().Name);
-        }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
-        {
-            download.Status = KsefDownloadStatus.Failed;
-            download.ErrorCode = "ksef_timeout";
-            download.ErrorText = "KSeF nie odpowiedział w oczekiwanym czasie. Spróbujemy przy następnym pobraniu.";
+            download.ErrorCode = Limit(failure.Value.Code, 50);
+            download.ErrorText = Limit(failure.Value.Text, 500);
         }
         var finished = clock.GetUtcNow();
         download.FinishedAtUtc = finished;
@@ -112,13 +125,76 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         return pending ? finished : config.NextRunAtUtc;
     }
 
+    // Pobranie bez wyniku dłużej niż InterruptedAfter — przerwane (restart lub awaria usługi przed zapisem wyniku).
+    // Usługa Operations działa w jednym procesie i pobiera firmy po kolei, więc takie pobranie już nie trwa. Zamknięcie
+    // stanem Failed odblokowuje „Pobierz teraz” (API zwraca trwające pobranie zamiast tworzyć nowe). Pobieranie jest tylko
+    // odczytem z KSeF, a faktury i punkt kontrolny zapisuje się razem — kolejne pobranie wznowi od punktu kontrolnego.
+    public static readonly TimeSpan InterruptedAfter = TimeSpan.FromMinutes(30);
+
+    private async Task CloseInterrupted(CompanyDbContext db, DateTimeOffset now, Guid companyId, CancellationToken ct)
+    {
+        var limit = now - InterruptedAfter;
+        var stale = await db.KsefDownloads.Where(x => x.Status == KsefDownloadStatus.Running && (x.StartedAtUtc == null || x.StartedAtUtc < limit)).ToListAsync(ct);
+        if (stale.Count == 0) return;
+        foreach (var row in stale)
+        {
+            row.Status = KsefDownloadStatus.Failed;
+            row.ErrorCode = "ksef_interrupted";
+            row.ErrorText = InterruptedText;
+            row.FinishedAtUtc = now;
+        }
+        await db.SaveChangesAsync(ct);
+        logger.LogWarning("KSeF: {Count} interrupted download(s) closed for company {CompanyId}", stale.Count, companyId);
+    }
+
+    private const string InterruptedText = "Pobieranie przerwane (zatrzymanie lub awaria usługi VATowiec Operations). Faktury zapisane przed przerwą pozostają; " +
+        "następne pobranie zacznie od ostatniego punktu kontrolnego.";
+
+    // Zatrzymanie usługi w trakcie pobierania: próba zapisania stanu (krótko, bez tokenu usługi). Gdy się nie uda,
+    // pobranie zamknie CloseInterrupted przy następnym obiegu.
+    private async Task MarkStopped(CompanyDbContext db, int downloadId)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            db.ChangeTracker.Clear();
+            var row = await db.KsefDownloads.SingleOrDefaultAsync(x => x.Id == downloadId, timeout.Token);
+            if (row is not { Status: KsefDownloadStatus.Running }) return;
+            (row.Status, row.ErrorCode, row.ErrorText, row.FinishedAtUtc) = (KsefDownloadStatus.Failed, "ksef_interrupted", InterruptedText, clock.GetUtcNow());
+            await db.SaveChangesAsync(timeout.Token);
+        }
+        catch (Exception error) when (error is OperationCanceledException or Microsoft.Data.SqlClient.SqlException or DbUpdateException or InvalidOperationException)
+        {
+            logger.LogWarning("KSeF download {DownloadId}: state not saved on shutdown ({ErrorType})", downloadId, error.GetType().Name);
+        }
+    }
+
+    // Kod i opis błędu dla użytkownika — bez treści wyjątków spoza klienta KSeF (mogą zawierać szczegóły serwera).
+    public static (string Code, string Text) Failure(Exception error) => error switch
+    {
+        KsefException e => (e.Code, e.Message),
+        HttpRequestException => ("ksef_network", "Brak połączenia z KSeF. Spróbujemy przy następnym pobraniu."),
+        OperationCanceledException => ("ksef_timeout", "KSeF nie odpowiedział w oczekiwanym czasie. Spróbujemy przy następnym pobraniu."),
+        InvalidDataException => ("ksef_package_invalid", "Paczka faktur z KSeF jest uszkodzona (nieprawidłowe archiwum ZIP). Spróbujemy przy następnym pobraniu."),
+        System.Security.Cryptography.CryptographicException => ("ksef_package_decrypt", "Nie odszyfrowano paczki faktur z KSeF. Spróbujemy przy następnym pobraniu."),
+        System.Text.Json.JsonException or FormatException or InvalidCastException or ArgumentException or KeyNotFoundException or NullReferenceException =>
+            ("ksef_response_invalid", "KSeF zwrócił odpowiedź w nieoczekiwanej postaci. Spróbujemy przy następnym pobraniu."),
+        Microsoft.Data.SqlClient.SqlException or DbUpdateException => ("ksef_database",
+            "Nie zapisano pobranych faktur — baza firmy była chwilowo niedostępna. Faktury zapisane wcześniej pozostają; spróbujemy przy następnym pobraniu."),
+        _ => ("ksef_unexpected", $"Nieoczekiwany błąd podczas pobierania z KSeF ({error.GetType().Name}). Faktury zapisane przed błędem pozostają; " +
+            "spróbujemy przy następnym pobraniu. Jeśli błąd się powtarza, zgłoś go administratorowi.")
+    };
+
+    private static string Limit(string text, int max) => text.Length <= max ? text : text[..max];
+
     // Kolejne okna od punktu kontrolnego; faktury i nowy punkt kontrolny zapisujemy razem (jedna transakcja),
     // więc przerwane pobranie zacznie od ostatniego zapisanego miejsca, bez dziur i bez duplikatów.
-    private async Task<int> Pull(CompanyDbContext db, KsefConfiguration config, KsefDownload download, KsefSession session, string role, CancellationToken ct)
+    // Liczniki pobrania rosną razem z oknem (pobranie częściowe pokazuje, ile faktur zapisano przed błędem).
+    private async Task Pull(CompanyDbContext db, KsefConfiguration config, KsefDownload download, KsefSession session, string role, CancellationToken ct)
     {
         var sales = role == KsefRoles.Seller;
         var from = KsefSync.Start(sales ? config.SalesCheckpointUtc : config.CostsCheckpointUtc, config.DownloadFrom);
-        var added = 0;
+        if (sales) download.SalesCount ??= 0; else download.CostsCount ??= 0;
         for (var window = 0; window < MaxWindowsPerRole; window++)
         {
             var to = KsefSync.WindowEnd(from, clock.GetUtcNow());
@@ -127,6 +203,7 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
             var numbers = package.Invoices.Select(x => x.Metadata.KsefNumber.Trim()).Distinct().ToArray();
             var existing = (await db.KsefInvoices.Where(x => x.Role == role && numbers.Contains(x.KsefNumber)).Select(x => x.KsefNumber).ToListAsync(ct))
                 .ToHashSet(StringComparer.Ordinal);
+            var added = 0;
             foreach (var (metadata, content) in package.Invoices)
             {
                 if (!existing.Add(metadata.KsefNumber.Trim())) continue;
@@ -134,11 +211,11 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
                 added++;
             }
             var (checkpoint, more) = KsefSync.Next(from, to, package);
-            if (sales) config.SalesCheckpointUtc = checkpoint; else config.CostsCheckpointUtc = checkpoint;
+            if (sales) { config.SalesCheckpointUtc = checkpoint; download.SalesCount += added; }
+            else { config.CostsCheckpointUtc = checkpoint; download.CostsCount += added; }
             await db.SaveChangesAsync(ct);
             if (!more || checkpoint <= from) break;
             from = checkpoint;
         }
-        return added;
     }
 }

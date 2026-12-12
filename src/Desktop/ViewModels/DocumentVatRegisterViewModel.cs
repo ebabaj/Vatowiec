@@ -90,7 +90,8 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
                 .Select(x => new Choice(x.Id, x.Values.GetValueOrDefault("Name") ?? x.Values.GetValueOrDefault("Code") ?? $"#{x.Id}"))];
             Changed(nameof(MarginRates));
         }
-        catch (ApiException) { }
+        // Stabilizacja 2 (przegląd §3.1 A17): bez słowników listy wyboru są niepełne — użytkownik musi o tym wiedzieć.
+        catch (ApiException ex) { report("Nie wczytano słowników rejestrów VAT i stawek do zakładki „Rejestr VAT”: " + ex.Message); }
         catch (NotSupportedException) { }
     }
 
