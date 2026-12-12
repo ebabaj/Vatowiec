@@ -27,7 +27,11 @@ public interface ICompanyDatabaseContextFactory
 }
 public sealed class CompanyDatabaseContextFactory : ICompanyDatabaseContextFactory
 {
-    public CompanyDbContext Create(string connectionString, Guid companyId) => new(
+    public CompanyDbContext Create(string connectionString, Guid companyId) => For(connectionString, companyId);
+
+    // Jedno miejsce budowy kontekstu bazy firmy z gotowego połączenia (API i usługa Operations); połączenie i jego
+    // politykę wyznacza wywołujący (resolver API, OperationsConnections). Stabilizacja 3, przegląd §6.1.
+    public static CompanyDbContext For(string connectionString, Guid companyId) => new(
         new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connectionString).Options, new CompanyContext(companyId));
 }
 

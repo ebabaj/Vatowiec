@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Registries;
 using Vatowiec.Core.Infrastructure.Persistence;
@@ -55,7 +56,7 @@ public static class DataPortEndpoints
         if (!delete)
         {
             try { encrypted = protector.Protect(companyId, key!); }
-            catch (Exception e) when (e is CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException)
+            catch (Exception e) when (SecretErrors.IsUnreadable(e))
             { return Error(503, "key_protection_unavailable", "Nie można trwale zabezpieczyć klucza. Sprawdź konfigurację kryptograficzną serwera."); }
         }
         if (row == null) { row = new DataPortConfiguration(); db.DataPortConfigurations.Add(row); }

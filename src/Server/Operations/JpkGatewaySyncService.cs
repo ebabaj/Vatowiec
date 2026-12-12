@@ -54,9 +54,7 @@ public sealed class JpkGatewaySyncService(SystemDbContext system, OperationsConn
     public async Task<int> RunCompany(CompanyDatabaseRegistration registration, Guid issuer, CancellationToken ct, ISet<string>? unavailable = null)
     {
         unavailable ??= new HashSet<string>(StringComparer.Ordinal);
-        await using var db = CompanyFactory?.Invoke(registration) ?? new CompanyDbContext(
-            new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(registration)).Options,
-            new CompanyContext(registration.CompanyId));
+        await using var db = CompanyFactory?.Invoke(registration) ?? CompanyDatabaseContextFactory.For(connections.Company(registration), registration.CompanyId);
         var pending = await DeclarationService.GatewayPending(db, clock.GetUtcNow(), Interval, ct);
         if (pending.Length == 0) return 0;
         var service = new DeclarationService(db, new CompanyFileStorage(db, system, registration.CompanyId, clock), clock);

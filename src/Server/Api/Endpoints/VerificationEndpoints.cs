@@ -1,3 +1,4 @@
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Core.Infrastructure.Contractors;
 using System.Security.Claims;
 using System.Text.Json;
@@ -114,7 +115,7 @@ public static class VerificationEndpoints
             {
                 string? key = null;
                 try { key = protector.Unprotect(companyId, configuration.ProtectedApiKey); }
-                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
+                catch (Exception e) when (SecretErrors.IsUnreadable(e)) { }
                 result = key == null
                     ? new("Production", "Unknown", "NotConfigured", "dataport_key_unavailable", "Nie można odczytać chronionego klucza. Wpisz go ponownie w ustawieniach firmy.", null, new(), "dataport-rest-full-v1", false)
                     : await dataPort.Lookup(nip!, key, http.RequestAborted);

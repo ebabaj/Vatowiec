@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Api.Endpoints;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
@@ -103,7 +104,7 @@ public sealed class FakturaXlFetchWorker(FakturaXlFetchQueue queue, IServiceScop
         var protectedToken = await db.FakturaXlConfigurations.AsNoTracking().Select(x => x.ProtectedApiToken).SingleOrDefaultAsync(ct)
             ?? throw new FakturaXlException("token_missing", "Firma nie ma tokenu API FakturaXL. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → FakturaXL.");
         try { return services.GetRequiredService<IFakturaXlTokenProtector>().Unprotect(companyId, protectedToken); }
-        catch (Exception error) when (error is CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (SecretErrors.IsUnreadable(error))
         { throw new FakturaXlException("token_unavailable", "Nie można odczytać zabezpieczonego tokenu FakturaXL. Wpisz go ponownie w ustawieniach firmy."); }
     }
 

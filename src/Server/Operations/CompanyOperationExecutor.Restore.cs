@@ -286,7 +286,6 @@ public sealed partial class CompanyOperationExecutor
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private CompanyDbContext CompanyContextFor(CompanyOperation operation, string database) => new(
-        new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Database(operation, database)).Options,
-        new CompanyContext(operation.CompanyId));
+    private CompanyDbContext CompanyContextFor(CompanyOperation operation, string database) =>
+        CompanyDatabaseContextFactory.For(connections.Database(operation, database), operation.CompanyId);
 }

@@ -56,9 +56,7 @@ public sealed class JpkSubmissionService(SystemDbContext system, OperationsConne
     public async Task<int> RunCompany(CompanyDatabaseRegistration registration, Guid issuer, CancellationToken ct, ISet<string>? unavailable = null)
     {
         unavailable ??= new HashSet<string>(StringComparer.Ordinal);
-        await using var db = CompanyFactory?.Invoke(registration) ?? new CompanyDbContext(
-            new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(registration)).Options,
-            new CompanyContext(registration.CompanyId));
+        await using var db = CompanyFactory?.Invoke(registration) ?? CompanyDatabaseContextFactory.For(connections.Company(registration), registration.CompanyId);
         var due = await DeclarationSubmissionService.GatewayDue(db, clock.GetUtcNow(), StatusInterval, ct);
         if (due.Length == 0) return 0;
         var service = new DeclarationSubmissionService(db, new CompanyFileStorage(db, system, registration.CompanyId, clock), clock);

@@ -63,9 +63,7 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
     // zaczyna od ostatniego punktu kontrolnego (bez dziur i duplikatów). Niezapisane zmiany błędnego okna są porzucane.
     public async Task<DateTimeOffset?> RunCompany(CompanyDatabaseRegistration registration, CancellationToken ct)
     {
-        await using var db = CompanyFactory?.Invoke(registration, registration.CompanyId) ?? new CompanyDbContext(
-            new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(registration)).Options,
-            new CompanyContext(registration.CompanyId));
+        await using var db = CompanyFactory?.Invoke(registration, registration.CompanyId) ?? CompanyDatabaseContextFactory.For(connections.Company(registration), registration.CompanyId);
         var now = clock.GetUtcNow();
         await CloseInterrupted(db, now, registration.CompanyId, ct);
         var config = await db.KsefConfigurations.SingleOrDefaultAsync(ct);

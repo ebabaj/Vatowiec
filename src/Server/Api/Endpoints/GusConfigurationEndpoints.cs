@@ -1,3 +1,4 @@
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Api.Security;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -90,7 +91,7 @@ public static class GusConfigurationEndpoints
         if (!delete)
         {
             try { encrypted = protector.Protect(issuer, key!); }
-            catch (Exception error) when (error is CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException)
+            catch (Exception error) when (SecretErrors.IsUnreadable(error))
             { return Error(503, "key_protection_unavailable", "Nie można trwale zabezpieczyć klucza GUS. Sprawdź ochronę kryptograficzną serwera."); }
         }
         if (row == null) { row = new GusConfiguration(); system.GusConfigurations.Add(row); }

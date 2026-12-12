@@ -76,9 +76,8 @@ public sealed partial class CompanyOperationExecutor
             throw new OperationFailure("database_not_owned", reconcile: true);
     }
 
-    private CompanyDbContext CompanyContext(CompanyOperation operation) => new(
-        new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(operation)).Options,
-        new CompanyContext(operation.CompanyId));
+    private CompanyDbContext CompanyContext(CompanyOperation operation) =>
+        CompanyDatabaseContextFactory.For(connections.Company(operation), operation.CompanyId);
 
     private async Task ApplySchema(CompanyOperation operation, CancellationToken ct)
     {

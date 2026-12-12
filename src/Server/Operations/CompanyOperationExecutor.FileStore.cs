@@ -107,9 +107,7 @@ public sealed partial class CompanyOperationExecutor
 
     private async Task RegisterFileStore(CompanyOperation operation, CompanyDatabaseRegistration registration, short year, CancellationToken ct)
     {
-        await using var company = new CompanyDbContext(
-            new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connections.Company(registration)).Options,
-            new CompanyContext(operation.CompanyId));
+        await using var company = CompanyDatabaseContextFactory.For(connections.Company(registration), operation.CompanyId);
         var existing = await company.FileStores.SingleOrDefaultAsync(x => x.Year == year, ct);
         if (existing is not null)
         {
