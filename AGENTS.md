@@ -34,6 +34,20 @@ zewnętrznej kończy obieg tego środowiska bez zapisu. Odpytywanie w tle w klie
 Komunikaty: API przekazuje tylko opisy błędów biznesowych, klient pokazuje opis serwera dla kodów bez własnego tekstu;
 nigdy treść wyjątków, SQL, ścieżek serwera. Logi usług — typ wyjątku i miejsce w kodzie VATowca, bez treści.
 
+**Jedno źródło wspólnych mechanizmów (etap stabilizacyjny 3, 2026-12-12, [raport](docs/stabilizacja-etap-3.md)).** Nie twórz
+kopii: kody pól i oznaczeń JPK_V7 — `JpkV7Fields`; czas polski — `PolishTime` (z `TimeProvider`); prefiksy VAT UE —
+`TaxSchemeSeed.VatEuPrefixes`; odczyt XML MF — `MfXml` (czytnik zawsze `DtdProcessing.Prohibit`, bez `XmlResolver`);
+liczby wpisywane w kliencie — `UserNumbers` (`decimal`); strony rejestru — `VatRegisterSides`. Endpointy: CSRF
+`csrf.IsValidRequest(http)`, zlecający `http.Requester()`, wersja wiersza `EndpointResults.RowVersion`; blokady SQL
+wyłącznie `SqlAppLock`/`CompanyWriteLock`, rozpoznanie błędów SQL (51002 blokada a niezmienna historia) wyłącznie
+`SqlErrors`; kontekst bazy firmy poza API — `CompanyDatabaseContextFactory.For`; błędy odczytu kluczy —
+`SecretErrors.IsUnreadable`. Importery i zapis dokumentu są w `Core.Infrastructure/Imports` i `/Documents`
+(`DocumentStore`, `RelatedPartyMarker`), nie w `Api/Endpoints`. Nowy ekran klienta — własny model widoku z jawnymi
+zależnościami (wzór `CompanyTaxSettingsViewModel`), bez przekazywania całego `MainViewModel`. Testy tylko na danych
+fikcyjnych (bez NIP i nazw istniejących podmiotów); próby na plikach właściciela — `LocalSampleFact` (bez pliku:
+pominięte). Lokalne ustawienia API spoza repozytorium (np. nazwa hosta w `AllowedHosts`) — nieśledzony
+`src/Server/Api/appsettings.Local.json`.
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.
@@ -446,7 +460,7 @@ jeden kontakt na kontrahenta), data urodzenia w kontakcie; forma działalności 
 „Osobą fizyczną” (start: Sp. cywilna, Sp. z o.o., S.A., Stowarzyszenie, Fundacja). Kontakt: nowe pole „Imię”, dotychczasowe
 `Name` = „Nazwisko / nazwa kontaktu” (bez dzielenia istniejących nazw). Firma = osoba fizyczna → imię, nazwisko i data
 urodzenia z kontaktu „Właściciel”; inna forma → osoba niefizyczna (NIP i nazwa kontrahenta 0). Analiza: do JPK_V7M/V7K brakuje przede wszystkim ewidencji VAT z dokumentów i części deklaracyjnej
-(osobne ADR). Wdrożenie (§8 ADR): `RelatedPartyMarker` (Api) dopisuje TP we wszystkich ścieżkach zapisu dokumentu — nowa
+(osobne ADR). Wdrożenie (§8 ADR): `RelatedPartyMarker` (Core.Infrastructure/Documents) dopisuje TP we wszystkich ścieżkach zapisu dokumentu — nowa
 ścieżka zapisu dokumentu też musi go wywołać; administrator instalacji zmienia parametry tylko firmy, do której ma
 dostęp (jak harmonogram kopii); odczyty profilu w usłudze Operations (kopia, odtworzenie, usuwanie) wybierają tylko
 kolumny obecne w każdej wersji schematu — nie czytaj tam całej encji `CompanyProfile`. `Podmiot1` — razem z JPK_V7.

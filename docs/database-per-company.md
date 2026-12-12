@@ -123,7 +123,8 @@ z **osobnych, tymczasowych baz** `Vatowiec_System_Test`, `Vatowiec_Company_A_Tes
 2. tworzy trzy puste bazy testowe ze znacznikiem `Vatowiec.LocalTestPurpose =
    "VATowiec SQL test fixture v2"` (zastaną bazę o tej nazwie usuwa wyłącznie przy zgodnym
    znaczniku) i wykonuje w nich migracje System i firm,
-3. uruchamia `dotnet test` z filtrem `Category=SqlIntegration&FullyQualifiedName!~Personal`
+3. uruchamia `dotnet test` z filtrem `Category=SqlIntegration&FullyQualifiedName!~Personal&FullyQualifiedName!~OptionalLocalSample`
+   (próby na plikach właściciela spoza repozytorium — `LocalSampleFact` — uruchamia tylko właściciel ze zmienną)
    i flagami `VATOWIEC_DATABASE_PER_COMPANY_SQL`, `VATOWIEC_DEMO_RESET_AUTHORIZED`,
    `VATOWIEC_PRESERVED_VAT_SQL`, `VATOWIEC_PROVISIONING_SQL`; zmienne
    `ConnectionStrings__VatowiecSystemTest` / `VatowiecCompanyATest` / `VatowiecCompanyBTest`

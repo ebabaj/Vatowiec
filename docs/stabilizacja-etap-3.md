@@ -1,0 +1,347 @@
+# VATowiec Network — stabilizacja, etap 3: redukcja długu technicznego i uporządkowanie architektury
+
+Data: 2026-12-12. Wykonawca: agent (Claude), zlecenie właściciela „etap stabilizacyjny 3”.
+Punkt wyjścia: [przegląd kodu 2026-12-12](przeglad-kodu-2026-12-12.md), [etap 1](stabilizacja-etap-1.md),
+[etap 2](stabilizacja-etap-2.md), AGENTS.md i ADR. Zasada etapu: **bez zmian funkcjonalności, reguł biznesowych
+i wyglądu**; refaktoryzacje małymi krokami, każdy z buildem, testami i commitem (bez push).
+
+Commity etapu (od `6e7c8c9` do zamykającego raport), wszystkie z tytułem „Stabilizacja 3: …”:
+
+| Commit | Zakres |
+|---|---|
+| `6e7c8c9` | jedno źródło kodów pól JPK_V7 i czasu polskiego (§3.1, §3.2) |
+| `0354fc0` | wspólne prefiksy VAT UE, odczyt XML MF, liczby użytkownika (§3.3–§3.5) |
+| `2ccc582` | wspólne sprawdzanie CSRF, zlecający i wersja wiersza w endpointach (§5.2) |
+| `44d6b30` | jedna implementacja `sp_getapplock` i rozróżnienie błędu 51002 (§5.3) |
+| `6554e1f` | anulowanie żądania w kartach kontrahenta, weryfikacjach i `/me` (§5.4) |
+| `d89d5c5` | importery i zapis dokumentu w Core.Infrastructure (§5.1, ADR-046) |
+| `3f65218` | Ustawienia firmy → Podatki w osobnym modelu widoku (§4.1) |
+| `e763f9c` | jedno tworzenie kontekstu bazy firmy i lista błędów odczytu kluczy (§6.1, §6.2) |
+| `36e33d5` | bez danych rzeczywistych podmiotów w repozytorium (§7.1) |
+| `d36a95c` | próby na plikach właściciela widoczne jako pominięte (§7.2) |
+| `3706044` | testy HTTP wysyłki deklaracji do MF (§7.3) |
+| `90ef235` | informacje o licencjach (§7.4) |
+| `dfc9efe` | statusy ADR, arkusz ADR-049, zmienne testów w CONTRIBUTING (§7.5) |
+
+Statusy: **ZREALIZOWANO**, **JUŻ ZREALIZOWANO**, **NIE POTWIERDZONO** (problemu z przeglądu nie udało się
+potwierdzić), **ODŁOŻONO** (świadomie, z uzasadnieniem), **WYMAGA DECYZJI** (właściciela), **ZABLOKOWANO**.
+
+## Stan bazowy
+
+- Build Debug: 0 błędów, 0 ostrzeżeń.
+- Testy bez SQL (bez Personal): **931 zaliczonych, 0 niezaliczonych, 190 pominiętych** (1121) — jak po etapie 2.
+- Testy SQL (runner `DatabaseTools test`): 183/183 po etapie 2.
+- `MainViewModel` (wszystkie pliki częściowe): **5647 wierszy**, `MainViewModel.cs` 372.
+- `src/Server/Api/Endpoints`: 37 plików, w tym 4 importery i logika zapisu dokumentu.
+
+## 1. Stałe i mechanizmy wspólne (§3)
+
+### §3.1 Kody pól JPK_V7 — ZREALIZOWANO
+
+- Przed: kody pól i oznaczeń JPK_V7(3) (GTU, procedury, typy dowodu, pary pól netto/VAT, pola deklaracji, stawki
+  krajowe, pola odliczenia) powtarzały się w `JpkV7Writer`, deklaracji, `JpkV7Rows`, `VatJpkOrder`,
+  `VatBadDebtCalculator`, `VatEntryRules` i imporcie JPK.
+- Po: jedynym źródłem jest `JpkV7Fields` (SharedContracts, `DocumentContracts.cs`): `RowPairs`, `DomesticRatePairs`,
+  `Gtu`, `SaleProcedures`, `DocumentTypes`, `KsefMarkers`, `DeclarationSources` i pozostałe listy.
+- Testy (`Stabilization3Tests`): kolejność i komplet pól porównane z oficjalnym XSD V7M/V7K wbudowanym w program,
+  wartości identyczne jak przed zmianą. Warstwy: Application, Infrastructure, Api — bez zmian kontraktów API.
+- Ryzyko: brak (wartości porównane z XSD). Nowe pole JPK dopisuje się wyłącznie w `JpkV7Fields`.
+
+### §3.2 Czas polski — ZREALIZOWANO
+
+- Przed: siedem własnych implementacji strefy Europe/Warsaw (KSeF, NBP, kartoteka, deklaracje, wysyłka, plik JPK,
+  klient).
+- Po: `PolishTime` (SharedContracts): `Zone` (IANA z zapasową nazwą Windows), `Local`, `Date`, `Today(TimeProvider)`,
+  `FromLocal`, `IsAmbiguous`, `StartOfDay`.
+- Testy: przełom doby, miesiąca i roku, zmiana czasu letniego i zimowego.
+- Zmiany zachowania (poprawki zgodne z intencją, opisane w commicie): sprawdzenie daty urodzenia kontaktu liczy
+  „dziś” według czasu polskiego zamiast strefy serwera. Domyślne daty w polach klienta (`DateTime.Today`) zostały
+  lokalne dla komputera użytkownika — świadomie, to podpowiedź w formularzu, nie reguła.
+
+### §3.3 Prefiksy VAT UE — ZREALIZOWANO
+
+`TaxSchemeSeed.VatEuPrefixes` zamiast pięciu kopii (JPK_V7, import JPK, JPK_FA, FakturaXL, weryfikacja VIES).
+Test zgodności listy z regułami ADR-021/027.
+
+### §3.4 Wspólny odczyt XML — ZREALIZOWANO (zakres ograniczony)
+
+- `MfXml` (Core.Application): element po nazwie lokalnej, tekst, liczba `xsd:decimal`, data `xsd:date` — w parserach
+  JPK_V7, JPK_FA, deklaracji i odpowiedzi bramki. Odczyt nie zastępuje braków wartościami domyślnymi.
+- `XmlReaderSettings` (`DtdProcessing.Prohibit`, `XmlResolver = null`) **zostały przy każdym parserze** — parsery
+  różnią się opcjami (`IgnoreComments`, `MaxCharactersInDocument`, walidacja XSD); wspólna fabryka ukryłaby te
+  różnice. Wymóg bezpieczeństwa opisuje komentarz `MfXml`.
+- FakturaXL zostaje z własnymi odczytami (inne reguły liczb i dat).
+
+### §3.5 Liczby wpisywane przez użytkownika — ZREALIZOWANO
+
+`UserNumbers` (Desktop) — odstępy grupujące cyfry i przecinek/kropka; wyłącznie `decimal`. Reguły pól (pełne złote,
+kwota przychodu) bez zmian. Poprawka z przeglądu §2.1 A10: zakres filtra przyjmuje twardą spację skopiowaną z komórki.
+
+### §3.6 Pozostałe stałe — częściowo ZREALIZOWANO, reszta uzasadniona
+
+- `VatRegisterSides` (kontrakt API) zamiast literałów `Sale`/`Purchase`, z testem zgodności z Domain.
+- `VatEntryEventKind` (Domain) i `VatEntryEventKinds` (kontrakt) zostają osobno — test sprawdza równość wartości.
+- Symbole rodzajów dokumentów (`FS`, `KR`…) i kody słowników **nie** zostały przeniesione do stałych w kodzie: to
+  kody pozycji słowników w bazie firmy, edytowalne przez użytkownika (ADR-049); stała w kodzie sugerowałaby, że
+  wolno na nich polegać.
+
+## 2. Klient — MainViewModel (§4)
+
+### §4.1 Wydzielenie obszarów — ZREALIZOWANO dla „Podatki”, ODŁOŻONO dla trzech obszarów
+
+- **Ustawienia firmy → Podatki — ZREALIZOWANO.** `CompanyTaxSettingsViewModel` (214 wierszy) przejął stan i akcje
+  (forma JPK, urzędy skarbowe, współczynniki odliczenia, zapis z potwierdzeniem). Zależności jawne w konstruktorze:
+  `run` (wspólne wykonanie z obsługą błędów), `report`, `isScreenOpen`, `isBusy` — bez przekazywania całego
+  `MainViewModel`. W `MainViewModel.TaxSettings.cs` zostało 15 wierszy (było 196). AXAML: tylko `DataContext`
+  i `x:DataType` sekcji (wiązania kompilowane sprawdzają je przy budowaniu); układ bez zmian. Testy:
+  `CompanyTaxSettingsDesktopTests` (2) i `TaxProfileTests`. **Nie sprawdzono wzrokowo w uruchomionym programie.**
+- **Użytkownicy i polityka haseł, operacje firm i kopie, waluty i kursy — ODŁOŻONO.** Każdy z tych obszarów korzysta
+  z infrastruktury tabel w `MainViewModel` (`View`, `SortOf`, `FiltersOf`, `VisibleCurrencyRows`), z flag ekranu
+  (`IsCompanySelection` zależy od `gusSettings`, `usersSettings`, `passwordPolicyScreen`, `companyOperationsScreen`,
+  `serverCertificate`, `exchangeRateAdministration`), z `HasUnsavedChanges` i z gałęzi 403 w `Run()`, która zeruje
+  ekrany administracji. Wydzielenie wymaga najpierw wspólnego obiektu „tabela ekranu” i jawnego stanu ekranu (§4.2),
+  inaczej nowe modele dostałyby kilkanaście delegatów do `MainViewModel` — gorzej niż dziś. Koszt i ryzyko
+  regresji nawigacji nieproporcjonalne do etapu bez zmian funkcjonalnych.
+- Po etapie: `MainViewModel` — **5466 wierszy** (−181), `MainViewModel.cs` 372.
+
+### §4.2 Stan aktywnego ekranu — ODŁOŻONO
+
+Aktywny ekran wyznacza kilkanaście pól logicznych i odwołań (np. `IsCompanySelection`). Zastąpienie ich jednym
+stanem zmienia nawigację, zamykanie ekranów i ochronę szkiców — to zmiana zachowania, której nie da się w pełni
+pokryć istniejącymi testami. Proponowany kierunek na osobny etap: enum/rekord `ActiveScreen` + jeden punkt
+przełączania z ochroną szkiców; najpierw testy nawigacji.
+
+### §4.3 `ChangedAll` — ODŁOŻONO (częściowo bezpieczne miejsce zmienione)
+
+`ChangedAll()` (232 wywołania) powiadamia o wszystkich właściwościach. Zastąpienie precyzyjnymi powiadomieniami
+wymaga ustalenia zależności każdej właściwości — błąd daje nieodświeżony widok, którego testy nie wykrywają.
+Zmieniono tylko to, co wymagało wydzielenie modelu podatków: `ChangedAll()` odświeża też `TaxSettings`.
+
+### §4.4 Koszt `IsDirty` (JSON) — NIE POTWIERDZONO
+
+`IsDirty` porównuje JSON stanu w `DocumentEditor`, `DetailEditor`, słownikach dokumentów i edytorach finansów.
+Żaden z nich nie jest wiązany w AXAML — są liczone tylko przy nawigacji i zamykaniu (`HasUnsavedChanges`,
+`RequestDiscard`), a nie przy każdym naciśnięciu klawisza. Problem wydajności nie wystąpi w zwykłej pracy; bez
+pomiaru na dużym dokumencie nie zmieniano mechanizmu.
+
+## 3. Serwer — API i Infrastructure (§5)
+
+### §5.1 Importery poza `Api/Endpoints` — ZREALIZOWANO
+
+- Przeniesione bez zmian algorytmów (`git mv`, zmiana tylko przestrzeni nazw i widoczności `internal`→`public`):
+  `KsefDocumentImporter`, `FakturaXlImporter`, `JpkFaImporter`, `VatRegisterImporter` →
+  `Core.Infrastructure/Imports`; `RelatedPartyMarker` → `Core.Infrastructure/Documents`;
+  `ContractorDetailMapping` → `Core.Infrastructure/Contractors`.
+- Nowe: `DocumentFaSource` (wydzielony z `DocumentPdfEndpoints`), `DocumentStore` (wczytanie dokumentu, widoki stron
+  i rachunków, pusty dokument, zastąpienie tabel zależnych — wydzielone z `DocumentEndpoints`, który ma teraz 307
+  wierszy). `ContractorSnapshots.Address` korzysta z tej samej mapy (identyczny JSON audytu).
+- W API zostało `VatRegisterEndpoints.ImportItems` — zależy od kolejki GUS w pamięci procesu API
+  (`VatRegisterGusQueue`); przeniesienie wymaga osobnego interfejsu kolejki — ODŁOŻONO.
+- `src/Server/Api/Endpoints`: 31 plików (było 37); w API nie ma już importerów.
+
+### §5.2 Wspólne mechanizmy endpointów — ZREALIZOWANO
+
+`EndpointResults`: `IsValidRequest(IAntiforgery, HttpContext)`, `CsrfInvalid()`, `Requester(HttpContext)`,
+`RowVersion(string?)`. Zastąpiono ok. 45 bloków `try/catch` CSRF (komunikaty zachowane co do znaku — policzone
+przed i po), prywatne kopie `ValidCsrf`/`Csrf`/`Requester` w 8 plikach i 8 bloków dekodowania wersji wiersza.
+Trasy, kody statusu, kody błędów i JSON bez zmian. Zostały: dwa wywołania `ValidateRequestAsync` w
+`CurrencyEndpoints` (filtr grupy zamienia wyjątek na własną odpowiedź) i trzy różne funkcje „aktor” (różne typy
+rekordów audytu) — świadomie.
+
+### §5.3 `sp_getapplock` i błąd 51002 — ZREALIZOWANO bez zmiany schematu
+
+- Przed: 13 miejsc z własnym SQL `sp_getapplock`; numer 51002 oznaczał zarówno „blokada zajęta”, jak i błędy
+  wyzwalaczy niezmiennej historii, a `ApiPipeline` odpowiadał na oba „operacja w toku”.
+- Po: `SqlAppLock.Acquire`/`AcquireOperation` (parametry SQL zamiast sklejania; czas oczekiwania jak dotąd) i
+  `SqlErrors` (`IsLockUnavailable`, `IsCompanyLockUnavailable`, `IsImmutableHistory` — rozpoznanie po numerze **i**
+  treści). `CompanyWriteLock` korzysta z `SqlAppLock`. Naruszenie niezmiennej historii daje teraz 503
+  `company_database_unavailable`/`system_unavailable` zamiast mylącego 409 `operation_busy`. Wyzwalaczy i schematu nie
+  zmieniano; ochrona niezmienności bez zmian.
+- Został `PersonalBootstrapDefaults` (Personal wstrzymany). Testy: `Stabilization3SqlTests` (rozróżnienie błędów,
+  rzeczywista rywalizacja o blokadę na dwóch połączeniach).
+
+### §5.4 `CancellationToken` — ZREALIZOWANO
+
+`ContractorDetailEndpoints` (odczyty, transakcja, blokada, zapis), `VerificationEndpoints` (odczyty przed wywołaniem
+rejestru) i `/me` przekazują `RequestAborted`. Zatwierdzenie transakcji i zapis wyniku po wywołaniu rejestru —
+**bez** anulowania (przerwane zatwierdzenie dałoby wynik nieznany; komentarz w kodzie). Pozostało: `UserManager`
+(`GetUserAsync`/`GetRolesAsync`) nie przyjmuje tokenu — ograniczenie ASP.NET Identity.
+
+## 4. Infrastruktura i nazewnictwo (§6)
+
+### §6.1 Tworzenie `CompanyDbContext` — ZREALIZOWANO
+
+`CompanyDatabaseContextFactory.For(connectionString, companyId)` — jedno miejsce opcji kontekstu bazy firmy; używa go
+fabryka API i sześć miejsc usługi Operations (baza plików, provisioning, odtworzenie, status bramki, wysyłka, KSeF).
+
+### §6.2 Lista błędów odczytu kluczy — ZREALIZOWANO
+
+`SecretErrors.IsUnreadable` (Data Protection/DPAPI: `CryptographicException`, `InvalidOperationException`,
+`IOException`, `UnauthorizedAccessException`) w DataPort, GUS, weryfikacjach i FakturaXL (proces w tle).
+`FakturaXlEndpoints` zostaje z własną listą (dodatkowo `SecurityException`). `WorkerGuard`, `BackgroundPolling`
+i `ApiPipeline` bez zmian projektu.
+
+### §6.3 Nazewnictwo — ODŁOŻONO (bez zmian)
+
+`LegacyMigrations`/`LegacyCompanyMigrations` to udokumentowane archiwum migracji (ADR-014/019,
+`database-per-company.md`) — zostają. `ContractorCreateOperations` obsługuje dziś idempotencję wszystkich kartotek
+(`OperationKind`) — nazwa myląca, ale zmiana nazwy tabeli jest poza zakresem etapu (zakaz zmian schematu).
+
+## 5. Testy, dane, licencje, dokumentacja (§7)
+
+### §7.1 Dane rzeczywistych podmiotów — ZREALIZOWANO (z ograniczeniem historii)
+
+- Z testów i `tools/database/…/RegistryProbe.cs` usunięto numery NIP istniejących podmiotów (zastąpione fikcyjnymi
+  z poprawną sumą kontrolną) i nazwy prawdziwych firm i komputerów (`Przyklad`, `Biuro`, `Firma_C/D/E`).
+  Dokumentacja, ADR i AGENTS.md — te same zamiany; oficjalnych przykładów MF (`MfSamples`) nie zmieniano.
+- `appsettings.json` API: `AllowedHosts` tylko lokalne nazwy. Nazwa hosta serwera właściciela trafiła do
+  nieśledzonego `src/Server/Api/appsettings.Local.json` (utworzony na tym komputerze, żeby środowisko właściciela
+  działało jak dotąd); `LocalSettings` wczytuje go po plikach `appsettings*.json`, przed zmiennymi środowiskowymi.
+  Test `LocalSettingsOverrideJsonButNotEnvironment`.
+- **Pozostaje:** historia Git zawiera dawne dane (bez przepisywania historii — polecenie). Skrypty Personal
+  (`tools/personal`, `tools/release`) nadal zawierają nazwę hosta właściciela — Personal wstrzymany, nie zmieniano.
+
+### §7.2 Testy bez asercji — ZREALIZOWANO
+
+`LocalSampleFact(zmienna, preservedVatSql)`: cztery próby na plikach właściciela, które bez pliku „przechodziły”
+na pusto, są teraz **pominięte** z powodem. Dlatego liczba pominiętych testów wzrosła o 2 (z 192 na 194) przy
+spadku zaliczonych o 2 — to nie regresja, tylko uczciwy wynik. Runner `DatabaseTools test` wymaga zera pominięć, więc
+jego filtr pomija próby `OptionalLocalSample*` (uruchamia je tylko właściciel ze zmienną; opis w
+`database-per-company.md`). W pełnym przebiegu SQL liczba testów spada przez to o 2 — wcześniej przechodziły na pusto.
+
+### §7.3 Testy HTTP wysyłki deklaracji — ZREALIZOWANO
+
+`DeclarationSubmissionApiSqlTests` (SQL, `VATOWIEC_PROVISIONING_SQL=1`, własna firma i baza plików usuwane po teście,
+zmiany System wycofywane, **bez połączeń z MF** — wynik nieustalony ustawiany wprost w bazie firmy):
+brak sesji (401); użytkownik bez dostępu i cudza ścieżka firmy (403 `company_access_denied`); odczyt opcji i listy
+bez prawa wysyłki, a plik metadanych, zlecenie, anulowanie i „Zakończ jako niewysłaną” tylko z
+`SubmitDeclarations`; brak CSRF (400, nic nie zapisane); PRODUKCJA bez potwierdzenia (400); idempotencja zlecenia
+(201, potem 200 z tym samym Id); druga wysyłka w toku (409); nieaktualna wersja wiersza (409
+`declaration_submission_changed`); niedozwolone zmiany stanu (anulowanie anulowanej, podpis anulowanej,
+„niewysłana” bez numeru sesji, anulowanie wysyłki w toku); wynik nieustalony: sesja MF otwarta (409
+`declaration_submission_session_open`), usługa właśnie sprawdza (409 `declaration_submission_busy`), powodzenie
+z opisem i zachowanym numerem sesji; status deklaracji bez zmian; audyt zmian wysyłek; nowe zlecenie po zakończeniu.
+Izolacja firm sprawdzona ścieżką z cudzym `CompanyId` (osobna druga firma nie była potrzebna: identyfikator wysyłki
+jest zawsze rozwiązywany w bazie firmy z trasy po kontroli dostępu).
+
+### §7.4 Licencje — ZREALIZOWANO, jedna sprawa WYMAGA DECYZJI
+
+- `licenses/THIRD-PARTY-NOTICES.md`: Avalonia 12.1.4 (MIT), MicroCom.Runtime (MIT), Tmds.DBus.Protocol (MIT),
+  SkiaSharp 3.119.4 i HarfBuzzSharp 8.3.1.3 (MIT, wraz z plikiem informacji o składnikach bibliotek natywnych),
+  ANGLE z `Avalonia.Angle.Windows.Natives` (**BSD-3-Clause**, pełny tekst w pliku informacji, bo jest dołączany do
+  programów), pakiety Microsoft serwera (MIT). Źródło: `.nuspec` i teksty licencji z pakietów w przypiętych wersjach
+  (bez aktualizacji). Teksty skopiowane do `licenses/SkiaSharp`, `licenses/ANGLE`, `licenses/Microsoft.*`.
+- **WYMAGA DECYZJI:** `Microsoft.Identity.Client.NativeInterop 0.20.6` (`msalruntime*.dll`, zależność przechodnia
+  `Microsoft.Data.SqlClient 6.1.8` → `Microsoft.Identity.Client.Broker`) ma „Microsoft Software License Terms”, których
+  pkt 3e zabrania rozpowszechniania tego oprogramowania. VATowiec go nie używa (SQL Server uwierzytelnia Windows).
+  Przed instalatorem serwera trzeba zdecydować, czy wyłączyć te pliki z publikacji (np. wykluczenie zasobów
+  natywnych pakietu) — to zmiana budowania, nie wersji. `Microsoft.Data.SqlClient.SNI.runtime` ma warunki Microsoft
+  pozwalające rozpowszechniać bibliotekę w aplikacji (pkt 3 „Distributable Code”) — opisane w pliku informacji.
+- Nowych plików licencji nie dodano do listy kopiowanej do klienta (`Directory.Build.targets`), bo zmieniłoby to
+  zawartość okna POMOC → Licencje; plik `THIRD-PARTY-NOTICES.md` (dołączany do każdego programu) zawiera wszystkie
+  wymagane informacje. Dołączenie plików do klienta — do decyzji przy wydaniu.
+
+### §7.5 Dokumentacja — ZREALIZOWANO
+
+Statusy ADR-051 i ADR-055 („wdrożony”, z odesłaniem do punktów wdrożenia), ADR-052 „wdrożony według decyzji
+właściciela” z uwagą, że formalnego przyjęcia nie zapisano (**do potwierdzenia przez właściciela**). Martwe
+odnośniki do nieśledzonego arkusza ADR-049 zastąpione nazwą pliku z informacją, że jest poza repozytorium (pliku
+nie odtwarzano). CONTRIBUTING: brakujące zmienne `VATOWIEC_KSEF_PDF`, `VATOWIEC_JPK_SAMPLE`,
+`VATOWIEC_JPK_FA_SAMPLES`, `VATOWIEC_REAL_POLICY_API`, `VATOWIEC_POLICY_TRACE`, zasada danych fikcyjnych
+w testach i `appsettings.Local.json`.
+
+## 6. Wyniki zachowane z etapów 1–2 (§8)
+
+Nie zmieniano: integralności danych podatkowych, walidacji kursów, dat podatkowych, generowania JPK (wartości pól
+porównane z XSD i stanem przed zmianą), idempotencji (klucze operacji), odzyskiwania i izolacji usługi Operations,
+komunikatów błędów i postępu, limitu 20 MB pliku JPK, wysyłek z wynikiem nieustalonym (teraz dodatkowo objętych
+testami HTTP) ani zasady ADR-066 (program nigdy sam nie wpisuje rachunku do dokumentu — `DocumentStore` przeniesiono
+bez zmian logiki).
+
+## 7. Architektura przed i po
+
+| | Przed | Po |
+|---|---|---|
+| `MainViewModel` (wszystkie pliki) | 5647 wierszy | 5466 wierszy |
+| Modele wydzielone w etapie | — | `CompanyTaxSettingsViewModel` |
+| Importery w API | 4 (+ zapis dokumentu, znacznik TP, źródło FA) | 0 (`Core.Infrastructure/Imports`, `/Documents`); w API tylko `VatRegisterEndpoints.ImportItems` |
+| Pliki `Api/Endpoints` | 37 | 31 |
+| Czas polski | 7 implementacji | `PolishTime` |
+| Kody pól JPK_V7 | kopie w 7 miejscach | `JpkV7Fields` |
+| Prefiksy VAT UE | 5 kopii | `TaxSchemeSeed.VatEuPrefixes` |
+| `sp_getapplock` w kodzie C# | 13 miejsc | `SqlAppLock` (+ Personal) |
+| CSRF w endpointach | ~64 wywołania z własnym `try/catch` | `EndpointResults.IsValidRequest` (2 wyjątki) |
+| Opcje `CompanyDbContext` | 7 miejsc | `CompanyDatabaseContextFactory.For` |
+
+Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
+
+## 8. Wyniki testów po zmianach (weryfikacja końcowa, 2026-12-12)
+
+| Sprawdzenie | Przed etapem | Po etapie |
+|---|---|---|
+| Build Debug całego rozwiązania | 0 błędów, 0 ostrzeżeń | 0 błędów, 0 ostrzeżeń |
+| Testy bez SQL (`FullyQualifiedName!~Personal`) | 931 / 0 / 190 (1121) | **954 / 0 / 195 (1149)** — zaliczone / niezaliczone / pominięte |
+| Pełny przebieg SQL (`DatabaseTools test`) | 183 / 183 | **184 / 184, 0 pominiętych** |
+| `dotnet format --verify-no-changes` | czysto | czysto (kod wyjścia 0) |
+| `git diff --check` | czysto | czysto |
+
+- Testy bez SQL: +28 testów (o 23 więcej zaliczonych; wspólne mechanizmy, czas polski, kolejność pól z XSD, `LocalSettings`,
+  model podatków klienta i inne); +5 pominiętych to 3 nowe testy SQL (pomijane bez flag SQL) i 2 próby na plikach
+  właściciela, które wcześniej „przechodziły” na pusto (§7.2).
+- SQL: +3 nowe testy (`Stabilization3SqlTests` ×2, `DeclarationSubmissionApiSqlTests`), −2 próby na plikach
+  właściciela wyłączone z filtra runnera (§7.2). Pierwszy przebieg po zmianach (przed poprawką filtra) dał 184
+  zaliczone, 0 niezaliczonych, 2 pominięte — runner słusznie go odrzucił; po poprawce: 184/184.
+- Po przebiegach na serwerze SQL zostały wyłącznie developerskie bazy sprzed etapu; bazy testowe i bazy firm
+  tworzone przez testy zostały usunięte przez testy i runner.
+- Oczekiwanych wyników istniejących testów nie zmieniano; zmiany w testach to przestrzenie nazw po przeniesieniu
+  klas, dane fikcyjne zamiast rzeczywistych (§7.1) i atrybut `LocalSampleFact` (§7.2).
+- Raz, na początku etapu, przez zbyt szeroki filtr (`~Vat`) uruchomiono również testy Personal (bez skutków dla
+  baz Network) — potem każdy przebieg wykluczał Personal.
+- **Nie sprawdzono:** wyglądu ekranu Ustawienia firmy → Podatki w uruchomionym programie (wiązania sprawdza
+  kompilator, logikę — testy modelu widoku); natywnych testów okna (`VATOWIEC_REAL_UI`), PDF KSeF
+  (`VATOWIEC_KSEF_PDF`) i prób na plikach właściciela — wymagają środowiska lub plików właściciela.
+
+## 9. Jak budować nowe moduły i ekrany bez odtwarzania długu
+
+1. **Endpoint = HTTP.** Przypadek użycia w usłudze `Core.Infrastructure` (z `CompanyDbContext`), obliczenia
+   w `Core.Application` (bez EF). W endpointach: `csrf.IsValidRequest(http)`, `http.Requester()`,
+   `EndpointResults.RowVersion(...)`, `Error(...)` — bez kopiowania `try/catch`.
+2. **Blokady** tylko `SqlAppLock`/`CompanyWriteLock`; rozpoznanie błędu SQL tylko `SqlErrors`. Nowy numer błędu
+   blokady — w `SqlErrors`, nie jako literał.
+3. **Kontekst bazy firmy** tylko przez `CompanyDatabaseResolver` (API) albo `CompanyDatabaseContextFactory.For`
+   (Operations, testy).
+4. **Stałe formatów MF** (pola JPK, oznaczenia, prefiksy VAT UE) — w istniejących źródłach (`JpkV7Fields`,
+   `TaxSchemeSeed`); odczyt XML MF przez `MfXml` z czytnikiem `DtdProcessing.Prohibit` i bez `XmlResolver`.
+   Kody słowników firmy nie są stałymi.
+5. **Data i czas polski** tylko `PolishTime` z `TimeProvider` (testowalny zegar).
+6. **Liczby wpisywane w kliencie** — `UserNumbers`, wyłącznie `decimal`.
+7. **Nowy ekran klienta** = własny model widoku z jawnymi zależnościami (wzór: `CompanyTaxSettingsViewModel`:
+   `run`, `report`, warunki ekranu), sekcja AXAML z `DataContext` i `x:DataType` modelu; nie kolejny plik
+   częściowy `MainViewModel` i nie przekazywanie całego `MainViewModel`.
+8. **Odczyty w endpointach** przyjmują `http.RequestAborted`; zatwierdzenie transakcji po zmianach zewnętrznych —
+   bez anulowania.
+9. **Testy** na danych fikcyjnych; próby na plikach właściciela — `LocalSampleFact` (pominięte bez pliku); testy
+   HTTP z kontrolą dostępu, CSRF i wersji wiersza dla każdej nowej ścieżki zapisu.
+10. **Lokalne ustawienia środowiska** (np. nazwa hosta) — `appsettings.Local.json`, nie pliki śledzone.
+
+## 10. Dług pozostały
+
+- `MainViewModel`: użytkownicy i polityka haseł, operacje firm i kopie, waluty i kursy (§4.1) — po wydzieleniu
+  wspólnego obiektu tabeli ekranu i jawnego stanu ekranu (§4.2).
+- `ChangedAll` (§4.3) — precyzyjne powiadomienia przy kolejnych wydzieleniach, ekran po ekranie.
+- `VatRegisterEndpoints.ImportItems` w API (kolejka GUS w pamięci).
+- Różne funkcje „aktor” audytu w endpointach deklaracji, ewidencji i słowników.
+- `XmlReaderSettings` powtarzane przy parserach (świadomie, różne opcje).
+- Nazwa `ContractorCreateOperations` (idempotencja wszystkich kartotek).
+- Historia Git z dawnymi danymi; skrypty Personal z nazwą hosta.
+- `UserManager` bez tokenu anulowania.
+- Pozostałe punkty przeglądu kodu spoza zakresu §3–§7 zlecenia — bez zmian.
+
+## 11. Decyzje właściciela potrzebne
+
+1. **Licencja `msalruntime` (Microsoft.Identity.Client.NativeInterop)** — czy przed instalatorem serwera wyłączyć te
+   pliki z publikacji (§7.4).
+2. **ADR-052** — potwierdzić formalne przyjęcie (dziś: „wdrożony według decyzji właściciela”).
+3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu.
+4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
+   operacje firm.

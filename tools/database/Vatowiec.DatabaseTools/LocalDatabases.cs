@@ -250,9 +250,10 @@ internal static class LocalDatabases
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
-            // Wszystkie testy SQL (kategoria SqlIntegration); Personal jest wstrzymany (AGENTS.md).
+            // Wszystkie testy SQL (kategoria SqlIntegration); Personal jest wstrzymany (AGENTS.md). Próby na plikach właściciela
+            // spoza repozytorium (OptionalLocalSample*, LocalSampleFact) uruchamia tylko właściciel ze zmienną — bez niej są pominięte.
             foreach (var argument in new[] { "test", "Vatowiec.slnx", "-c", "Debug", "--no-build",
-                         "--filter", "Category=SqlIntegration&FullyQualifiedName!~Personal", "--logger", "console;verbosity=minimal",
+                         "--filter", "Category=SqlIntegration&FullyQualifiedName!~Personal&FullyQualifiedName!~OptionalLocalSample", "--logger", "console;verbosity=minimal",
                          "--logger", $"trx;LogFileName={reportName}", "--results-directory", reportDirectory })
                 start.ArgumentList.Add(argument);
             start.Environment["DOTNET_ENVIRONMENT"] = "Development";
