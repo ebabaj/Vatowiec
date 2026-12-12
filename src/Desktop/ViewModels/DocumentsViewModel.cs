@@ -143,8 +143,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         if (row.Contractor?.Id is not { } contractor) { report("Najpierw wybierz kontrahenta rachunku."); return; }
         var accounts = await api.Details(companyId, contractor, "bank-accounts", 0, 100);
+        if (row.Contractor?.Id != contractor) return;
+        if (accounts is null || accounts.Any(x => x?.Data is null || x.ContractorId != contractor || x.Kind != "bank-accounts" ||
+            x.Id <= 0 || string.IsNullOrWhiteSpace(x.Data.AccountNumber)) || accounts.Select(x => x.Id).Distinct().Count() != accounts.Length)
+            throw new ArgumentException("Nieprawidłowa odpowiedź podczas pobierania rachunków kontrahenta.");
         row.Accounts = accounts.Select(x => new Choice(x.Id, DocumentEditor.AccountLabel(x))).ToArray();
-        row.Account = row.Accounts.FirstOrDefault();
+        row.Account = row.Accounts.SingleOrDefault(x => x.Id == row.Account?.Id);
         report(row.Accounts.Length == 0 ? "Ten kontrahent nie ma rachunków w kartotece." : $"Rachunki kontrahenta: {row.Accounts.Length}.");
     });
 
@@ -193,6 +197,14 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Save() => run(async () =>
     {
         if (editor is null || !CanEdit) return;
+        var current = editor;
+        Task filling;
+        do
+        {
+            filling = current.BankAccountFilling;
+            await filling;
+        } while (filling != current.BankAccountFilling);
+        if (editor != current) return;
         var data = editor.Data();
         var saved = editor.IsNew
             ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))

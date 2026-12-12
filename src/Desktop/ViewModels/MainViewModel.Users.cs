@@ -13,7 +13,8 @@ public sealed partial class MainViewModel
         get => showArchivedUsers;
         set
         {
-            if (busy || value == showArchivedUsers) return;
+            if (value == showArchivedUsers) return;
+            if (RefuseBusyChange()) { Changed(nameof(ShowArchivedUsers)); return; }
             void Apply() { showArchivedUsers = value; NewUserName = ""; _ = Run(ReadAdminUsers); }
             if (HasAdminChanges) { RequestDiscard(Apply); Changed(nameof(ShowArchivedUsers)); } else Apply();
         }
@@ -84,7 +85,8 @@ public sealed partial class MainViewModel
         get => selectedAdminUser;
         set
         {
-            if (busy || value == null || value.Id == selectedAdminUser?.Id || !adminUsers.Any(x => x.Id == value.Id)) return;
+            if (value == null || value.Id == selectedAdminUser?.Id || !adminUsers.Any(x => x.Id == value.Id)) return;
+            if (RefuseBusyChange()) { Changed(nameof(SelectedAdminUser)); return; }
             void Select() { selectedAdminUser = value; _ = Run(ReadAdminUser); }
             if (HasAdminChanges) { RequestDiscard(() => { NewUserName = ""; Select(); }); Changed(nameof(SelectedAdminUser)); }
             else Select();

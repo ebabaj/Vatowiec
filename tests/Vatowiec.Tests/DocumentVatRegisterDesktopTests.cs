@@ -15,6 +15,9 @@ public sealed class DocumentVatRegisterDesktopTests
         public readonly List<(int Id, VatEntryUpdateRequest Value)> Updates = [];
         public readonly List<int> Withdrawn = [];
         public VatCoverageRequest? Reviewed;
+        public bool Batch { get; init; }
+        public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) =>
+            Task.FromResult(Enumerable.Range(1, 5).Select(id => new VatPendingDocument(id, "FS", $"FV{id}", null, null, null, null, null, "None", 0, 0)).ToArray());
         public void Dispose() { }
         public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
         public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
@@ -38,12 +41,14 @@ public sealed class DocumentVatRegisterDesktopTests
         {
             Proposals.Add(value);
             return Task.FromResult(new VatEntryProposal(documentId, "DOC=", [new("Sale", 1, 202611, new(2026, 11, 19), null, null, false, [new("K_19", 100)], [], [], [])],
-                [new(1, 1, "Usługa", 100, 23, 1, 1, null, new(2026, 12, 1), false, [])], ["Miesiąc według zasad ogólnych."]));
+                [new(1, 1, "Usługa", 100, 23, 1, 1, null, new(2026, 12, 1), false, [])], ["Miesiąc według zasad ogólnych."], Batch && documentId == 2 ? ["Brak stawki"] : []));
         }
         public Task<VatDocumentRegister> VatEntrySave(Guid companyId, int documentId, VatEntrySaveRequest value)
         {
             Saves.Add(value);
-            if (Saves.Count == 1) throw new ApiException(503, "Utracono połączenie.");
+            if (Batch && documentId == 3) throw new ApiException(409, "Konflikt");
+            if (Batch && documentId == 4) throw new TaskCanceledException();
+            if (!Batch && Saves.Count == 1) throw new ApiException(503, "Utracono połączenie.");
             return Task.FromResult(State(Entry(5, 202611)));
         }
         public Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value)
@@ -126,5 +131,53 @@ public sealed class DocumentVatRegisterDesktopTests
         Assert.Null(DocumentVatRegisterViewModel.ParsePeriod("2026-13"));
         Assert.Equal(new DateOnly(2026, 11, 5), DocumentVatRegisterViewModel.ParseDate("05.11.2026"));
         Assert.Null(DocumentVatRegisterViewModel.ParseDate("31.02.2026"));
+    }
+
+    [Fact]
+    public async Task Stability_BatchReportsAllOutcomes()
+    {
+        var api = new FakeApi { Batch = true };
+        var messages = new List<string>();
+        var screen = new VatRegistersViewModel(api, Guid.Empty, true, f => f(), messages.Add);
+        await screen.LoadPending();
+        screen.SelectAllPending(true);
+        await screen.RegisterSelected();
+        Assert.Equal(3, api.Saves.Count);
+        Assert.All(screen.PendingRows, row => Assert.NotNull(row.Result));
+        foreach (var phrase in new[] { "zapisano 1", "pominięto 1", "błędy 1", "nieustalony 1", "niewykonane 1" })
+            Assert.Contains(phrase, messages.Last());
+    }
+
+    [Fact]
+    public async Task Stability_EqualAmountDoesNotWrite()
+    {
+        var api = new FakeApi();
+        var screen = new VatRegistersViewModel(api, Guid.Empty, true, f => f(), _ => { });
+        var row = new VatEntryTableRowView(new(1, 1, "Sale", 1, null, 202612, null, null, "FS", "1", null, null, null,
+            null, null, "Regular", true, null, false, null, "AA==", [new("K_19", 1234.56m)], [], 0));
+        await screen.WriteCell(row, "K_19", "1234,56");
+        Assert.Empty(api.Updates);
+    }
+
+    [Fact]
+    public async Task Stability_BusyAndInvalidVatCellRetainText()
+    {
+        var api = new FakeApi();
+        var busy = true;
+        var messages = new List<string>();
+        var screen = new VatRegistersViewModel(api, Guid.Empty, true, f => busy ? Task.CompletedTask : f(), messages.Add, refuseChange: () => busy);
+        var row = new VatEntryTableRowView(new(1, 1, "Sale", 1, null, 202612, null, null, "FS", "1", null, null, null,
+            null, null, "Regular", true, null, false, null, "AA==", [new("K_19", 1m)], [], 0));
+        screen.Register = screen.Registers.Last();
+        screen.ShowPending = true;
+        Assert.False(screen.ShowPending);
+        Assert.True(screen.IsSale);
+        await screen.WriteCell(row, "K_19", "1234,56");
+        Assert.Equal("1234,56", Assert.Single(screen.CellStates).Value.Text);
+        Assert.Contains("Nie rozpoczęto", messages.Last());
+        busy = false;
+        await Assert.ThrowsAsync<ArgumentException>(() => screen.WriteCell(row, "K_19", "abc"));
+        Assert.Equal("abc", Assert.Single(screen.CellStates).Value.Text);
+        Assert.Empty(api.Updates);
     }
 }

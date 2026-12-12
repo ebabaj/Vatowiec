@@ -34,14 +34,17 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
     public string SalePeriod { get => salePeriod; set { salePeriod = value ?? ""; Changed(); } }
     public string PurchasePeriod { get => purchasePeriod; set { purchasePeriod = value ?? ""; Changed(); } }
     // §7.7: marża — pola widoczne, gdy propozycja ma kwotę brutto marży (SprzedazVAT_Marza).
-    private static readonly Choice DefaultMarginRate = new(null, "23% (domyślnie)");
+    private static readonly Choice DefaultMarginRate = new(null, "Wybierz stawkę");
     private string marginValue = "", marginNote = "";
-    private Choice marginRate = DefaultMarginRate;
+    private Choice marginRate = DefaultMarginRate, buyerRate = DefaultMarginRate;
+    private VatEntryProposalRequest? calculated;
+    public Choice BuyerRate { get => buyerRate; set { buyerRate = value ?? DefaultMarginRate; Changed(); } }
+    public bool HasBuyerRate => proposal?.Entries.Any(x => x.BuyerSide) == true || proposal?.HasBuyerRate == true;
     public Choice[] MarginRates { get; private set; } = [DefaultMarginRate];
     public string MarginValue { get => marginValue; set { marginValue = value ?? ""; Changed(); } }
     public Choice MarginRate { get => marginRate; set { marginRate = value ?? DefaultMarginRate; Changed(); } }
     public string MarginNote { get => marginNote; set { marginNote = value ?? ""; Changed(); } }
-    public bool HasMargin => proposal?.Entries.Any(x => x.Amounts.Any(a => a.Field == JpkV7Fields.SaleMargin)) == true;
+    public bool HasMargin => proposal?.HasMargin == true || proposal?.Entries.Any(x => x.Amounts.Any(a => a.Field == JpkV7Fields.SaleMargin)) == true;
     // §7.11: ulga na złe długi (sprzedaż, art. 89a) i korekta niezapłaconego zakupu (art. 89b) — wiersz korekty tej samej
     // faktury. Rodzaje zależą od wierszy dokumentu: zapłata tylko po wcześniejszym zmniejszeniu.
     private bool badDebtMode;
@@ -191,7 +194,7 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
             dates.Add(new(line.Ordinal, ParseDate(line.DateText) ?? throw new FormatException($"Pozycja {line.Ordinal}: data do ewidencji jako dd.mm.rrrr.")));
         decimal? bought = string.IsNullOrWhiteSpace(MarginValue) ? null : DocumentText.Decimal(MarginValue, "Wartość nabycia");
         return new(SaleRegister.Id, PurchaseRegister.Id, [.. dates], Period(SalePeriod, "Miesiąc sprzedaży"), Period(PurchasePeriod, "Miesiąc zakupu"),
-            MarginPurchaseValue: bought, MarginRateId: MarginRate.Id, MarginNote: string.IsNullOrWhiteSpace(MarginNote) ? null : MarginNote.Trim());
+            BuyerRateId: BuyerRate.Id, MarginPurchaseValue: bought, MarginRateId: MarginRate.Id, MarginNote: string.IsNullOrWhiteSpace(MarginNote) ? null : MarginNote.Trim());
     }
 
     // „Do ewidencji” / „Przelicz”: propozycja programu z bieżącymi wyborami (daty pozycji, rejestry, miesiące).
@@ -201,15 +204,19 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
         VatEntryProposalRequest request;
         try { request = Request(); }
         catch (Exception error) when (error is FormatException or ArgumentException) { report(error.Message); return; }
-        var edited = ProposalLines.ToDictionary(x => x.Ordinal, x => x.DateText);
+        var edited = ProposalLines.ToDictionary(x => x.Ordinal);
         proposal = await api.VatEntryPropose(companyId, documentId, request);
+        calculated = request;
         badDebtMode = false;
         operationId = Guid.NewGuid();
         ProposalEntries.Clear();
         foreach (var entry in proposal.Entries) ProposalEntries.Add(new VatProposalEntryRow(entry, registerNames));
         ProposalLines.Clear();
         foreach (var line in proposal.Lines)
-            ProposalLines.Add(new VatProposalLineRow(line, edited.TryGetValue(line.Ordinal, out var text) ? text : null));
+        {
+            var previous = edited.GetValueOrDefault(line.Ordinal);
+            ProposalLines.Add(new VatProposalLineRow(line, previous?.DateText, previous?.OriginalDateText));
+        }
         Warnings = string.Join(Environment.NewLine, proposal.Warnings);
         report(proposal.Entries.Length == 0 ? "Program nie proponuje wierszy — szczegóły w uwagach." : $"Propozycja: {proposal.Entries.Length} wierszy ewidencji. Sprawdź i zapisz.");
         ChangedProposal();
@@ -218,6 +225,17 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
     public Task SaveProposal() => run(async () =>
     {
         if (proposal is not { Entries.Length: > 0 } current || !CanEdit) return;
+        if (!badDebtMode && calculated is { } old)
+        {
+            VatEntryProposalRequest now;
+            try { now = Request(); }
+            catch (Exception error) when (error is FormatException or ArgumentException) { report(error.Message); return; }
+            if (old with { LineDates = null } != now with { LineDates = null } || !(old.LineDates ?? []).SequenceEqual(now.LineDates ?? []))
+            {
+                report("Zmieniono dane propozycji. Użyj „Przelicz” przed zapisem.");
+                return;
+            }
+        }
         Apply(await api.VatEntrySave(companyId, documentId, new VatEntrySaveRequest(operationId, current.DocumentRowVersion, current.Entries)));
         report($"Zapisano w ewidencji: {current.Entries.Length} wierszy.");
         CancelProposal();
@@ -264,7 +282,7 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
 
     private void ChangedProposal()
     {
-        Changed(nameof(HasProposal)); Changed(nameof(CanSaveProposal)); Changed(nameof(HasMargin));
+        Changed(nameof(HasProposal)); Changed(nameof(CanSaveProposal)); Changed(nameof(HasMargin)); Changed(nameof(HasBuyerRate));
     }
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -304,11 +322,11 @@ public sealed class VatProposalEntryRow(VatEntryDraft item, IReadOnlyDictionary<
         (item.Notes is { Length: > 0 } notes ? Environment.NewLine + notes : "");
 }
 
-public sealed class VatProposalLineRow(VatEntryProposalLine line, string? edited) : EditorRow
+public sealed class VatProposalLineRow(VatEntryProposalLine line, string? edited, string? original = null) : EditorRow
 {
     private string dateText = edited ?? DocumentText.Date(line.Date, "");
     public int Ordinal => line.Ordinal;
-    public string OriginalDateText { get; } = DocumentText.Date(line.Date, "");
+    public string OriginalDateText { get; } = original ?? DocumentText.Date(line.Date, "");
     public string Text { get; } = $"{line.Ordinal}. {line.Name ?? "(bez nazwy)"} · netto {DocumentText.Amount(line.NetAmount)}" +
         (line.LineSaleDate is { } own ? $" · data pozycji {DocumentText.Date(own, "")}" : " · bez daty pozycji") +
         (line.RegisteredIn.Length > 0 ? " · już ujęta: " + string.Join(", ", line.RegisteredIn.Select(VatRegisterText.Register)) : "");

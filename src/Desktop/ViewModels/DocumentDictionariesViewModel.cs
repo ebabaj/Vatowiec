@@ -77,7 +77,7 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
 // sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
     Func<Func<Task>, Task> run, Action<string> report, Func<string, Task>? tableSelected = null,
-    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null) : INotifyPropertyChanged
+    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentDictionaryDefinition[] definitions = [];
@@ -98,7 +98,12 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public DocumentDictionaryDefinition? Definition
     {
         get => definition;
-        set { if (value != null && value != definition) _ = run(() => Select(value)); }
+        set
+        {
+            if (value == null || value == definition) return;
+            if (KeepDraft()) { Changed(); return; }
+            _ = run(() => Select(value));
+        }
     }
     // Identyfikator tabeli bieżącego słownika (widok kolumn, sortowanie, filtry).
     public string? TableId => definition is null ? null : TableCatalog.DictionaryId(definition.Name);
@@ -171,16 +176,24 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         return (text.Length == 0 ? $"Wpis nr {row.Id}" : text) + active;
     }
 
+    private bool KeepDraft()
+    {
+        if (refuseChange?.Invoke() == true) return true;
+        if (!IsDirty) return false;
+        report("Słownik zawiera niezapisane zmiany. Zapisz wpis lub anuluj edycję.");
+        return true;
+    }
+
     public void New()
     {
-        if (definition is null || !CanEdit) return;
+        if (definition is null || !CanEdit || KeepDraft()) return;
         editing = null; operationId = Guid.NewGuid();
         Build(new Dictionary<string, string?>());
     }
 
     public void Open()
     {
-        if (definition is null || selected is null) return;
+        if (definition is null || selected is null || KeepDraft()) return;
         editing = selected.Row;
         Build(editing.Values);
     }

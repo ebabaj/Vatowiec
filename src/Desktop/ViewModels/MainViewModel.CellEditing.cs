@@ -49,6 +49,8 @@ public sealed partial class MainViewModel
     public static string CellKey(object row, string column) => row switch
     {
         ContractorResponse c => $"{c.Id}|{column}",
+        VatEntryTableRowView v => $"VAT:{v.Item.Id}|{column}",
+        DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         DetailTableRow d => $"{d.Detail.Kind}:{d.Detail.Id}|{column}",
         _ => ""
     };

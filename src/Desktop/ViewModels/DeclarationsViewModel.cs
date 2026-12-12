@@ -266,12 +266,17 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     }
 
     // Edycja w komórce (ADR-057): zapis jednego pola; konflikt tylko, gdy ktoś zmienił to samo pole.
-    public Task WriteCell(DeclarationRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask : run(async () =>
+    private readonly CellEdits edits = new(run, report);
+    public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
+
+    public Task WriteCell(DeclarationRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask :
+        edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
     {
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
         if ((text ?? "").Trim() == before) return;
         var updated = await api.WriteDeclarationField(companyId, row.Item.Id, new DeclarationFieldRequest(column, text, row.Seen(column)));
         Replace(updated);
+        report("Zapisano zmianę deklaracji.");
     });
 
     private async Task<T> Pending<T>(Func<Task<T>> call)

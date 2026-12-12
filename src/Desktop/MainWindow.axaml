@@ -520,12 +520,12 @@
             <TextBlock Text="{Binding TaxSettingsPermission}" Opacity="0.7" TextWrapping="Wrap"/>
             <TextBlock Text="Urząd skarbowy — VAT (wpisz fragment nazwy albo kod, potem wybierz z listy)" TextWrapping="Wrap"/>
             <WrapPanel>
-              <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" Watermark="szukaj, np. Podgórze" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
+              <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj, np. Podgórze" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
               <ComboBox ItemsSource="{Binding VatTaxOfficeChoices}" SelectedItem="{Binding VatTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOffice"/>
             </WrapPanel>
             <TextBlock Text="Urząd skarbowy — PIT/CIT" TextWrapping="Wrap"/>
             <WrapPanel>
-              <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" Watermark="szukaj" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
+              <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
               <ComboBox ItemsSource="{Binding IncomeTaxOfficeChoices}" SelectedItem="{Binding IncomeTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOffice"/>
             </WrapPanel>
             <WrapPanel>

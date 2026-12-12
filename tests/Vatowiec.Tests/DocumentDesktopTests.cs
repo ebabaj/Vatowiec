@@ -282,4 +282,86 @@ public sealed class DocumentDesktopTests
 
         object? Cell(int row, string column) => Vatowiec.Desktop.TableCells.Cell(screen.Rows[row], column);
     }
+
+    [Fact]
+    public async Task Stability_AccountRemovedBeforeLookupAndLateResponseIgnored()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        model.Documents!.New();
+        var editor = model.Documents.Editor!;
+        var c = editor.Choices;
+        var pending = new TaskCompletionSource<DetailResponse[]>();
+        DetailResponse Account(int id) => new(10 + id, Guid.Empty, id, "bank-accounts",
+            new() { AccountNumber = "PL00", CurrencyCode = "PLN", IsDefault = true, IsActive = true }, "AAAAAAAAAAE=");
+        editor.UseBankAccountLoader(id => id switch
+        {
+            1 => pending.Task,
+            2 => Task.FromException<DetailResponse[]>(new TaskCanceledException()),
+            3 => Task.FromException<DetailResponse[]>(new System.Text.Json.JsonException()),
+            4 => Task.FromResult(new[] { Account(0) }),
+            _ => Task.FromResult(new[] { Account(id) })
+        });
+        var seller = new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) };
+        editor.Parties.Add(seller);
+        editor.AddPayment();
+        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
+        Assert.Equal(10, Assert.Single(editor.BankAccounts).Account!.Id);
+        seller.Contractor = new Choice(1, "B");
+        var late = editor.BankAccountFilling;
+        Assert.Empty(editor.BankAccounts);
+        foreach (var id in new[] { 2, 3, 4 })
+        {
+            seller.Contractor = new Choice(id, "C");
+            await editor.BankAccountFilling;
+            Assert.Empty(editor.BankAccounts);
+        }
+        pending.SetResult([Account(1)]);
+        await late;
+        Assert.Empty(editor.BankAccounts);
+        seller.Contractor = c.Contractor(0);
+        editor.Payments.Clear();
+        Assert.Empty(editor.BankAccounts);
+    }
+
+    [Fact]
+    public async Task Stability_DirtyDictionarySurvivesNavigation()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocumentDictionaries("VatRates");
+        var screen = model.DocumentDictionaries!;
+        screen.Selected = Assert.Single(screen.Rows);
+        screen.Open();
+        var fields = screen.Fields!;
+        fields.Single(x => x.Column.Name == "Rate").Text = "12,5";
+        screen.Open();
+        screen.New();
+        screen.Definition = DocumentDictionaries.Find("Products");
+        Assert.Same(fields, screen.Fields);
+        Assert.True(screen.IsDirty);
+        Assert.Equal("VatRates", screen.Definition!.Name);
+        Assert.NotEmpty(model.Message);
+    }
+
+    [Fact]
+    public async Task Stability_KsefTimestampWarsawAndDst()
+    {
+        var model = await TableViewTests.Open(new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] });
+        await model.OpenDocuments();
+        model.Documents!.New();
+        var editor = model.Documents.Editor!;
+        foreach (var time in new[] { "2026-03-29 02:15:00", "2026-10-25 02:15:00" })
+        {
+            editor.KsefAssignedAt = time;
+            Assert.Throws<ArgumentException>(() => editor.Data());
+        }
+        editor.KsefAssignedAt = "2026-10-25T02:15:00.1234567+02:00";
+        var first = editor.Data().Header.KsefAssignedAt!.Value;
+        editor.KsefAssignedAt = "2026-10-25T02:15:00.1234567+01:00";
+        Assert.Equal(TimeSpan.FromHours(1), editor.Data().Header.KsefAssignedAt!.Value - first);
+        editor.KsefAssignedAt = "2026-07-01 01:15:00";
+        Assert.Equal(TimeSpan.FromHours(2), editor.Data().Header.KsefAssignedAt!.Value.Offset);
+    }
 }

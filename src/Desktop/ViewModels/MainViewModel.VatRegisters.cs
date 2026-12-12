@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, VatRegisterPreference(), SaveVatRegisterChoice,
-            SortOf, FiltersOf);
+            SortOf, FiltersOf, refuseChange: RefuseBusyChange);
         vatRegisters.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(VatRegistersViewModel.TableId) or "")

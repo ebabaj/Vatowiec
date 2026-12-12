@@ -36,6 +36,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DeclarationRow">
               <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationColumns}"
+                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Declarations.CellStates}"
                                   EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Declarations.EditableColumns, FallbackValue={x:Null}}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>

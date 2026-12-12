@@ -281,4 +281,22 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public Task Logout() => throw new NotSupportedException();
         public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) => throw new NotSupportedException();
     }
+
+    [Fact]
+    public async Task Stability_BusyCellKeepsDraftAndRetryClearsIt()
+    {
+        var busy = true;
+        var screen = new DeclarationsViewModel(api, Guid.NewGuid(), "Test", true, f => busy ? Task.CompletedTask : f(), messages.Add);
+        var row = new DeclarationRow(FakeApi.Item(7, null));
+        api.Items.Add(row.Item);
+        await screen.WriteCell(row, "Status", "wysł");
+        Assert.Empty(api.Fields);
+        Assert.Equal("wysł", Assert.Single(screen.CellStates).Value.Text);
+        Assert.Contains("Nie rozpoczęto", messages.Last());
+        busy = false;
+        await screen.Load();
+        await screen.WriteCell(screen.Rows[0], "Status", "wysł");
+        Assert.Empty(screen.CellStates);
+        Assert.Single(api.Fields);
+    }
 }

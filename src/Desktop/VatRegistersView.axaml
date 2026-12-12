@@ -45,6 +45,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:VatEntryTableRowView">
               <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
+                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CellStates}"
                                   EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.EditableColumns, FallbackValue={x:Null}}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>

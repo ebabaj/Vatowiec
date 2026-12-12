@@ -103,7 +103,7 @@ public sealed class VatImportConflictRow : EditorRow
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.
 // Postęp uzupełniania z GUS odświeżamy co kilka sekund, dopóki serwer go prowadzi.
 public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, bool canGus,
-    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private string? fileName;
@@ -181,6 +181,7 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         set
         {
             if (value?.Item.Id == selected?.Item.Id && value is not null) { selected = value; return; }
+            if (refuseChange?.Invoke() == true) { Changed(); return; }
             selected = value; problems = []; ChangedAll();
             if (value?.HasProblems == true) _ = run(ReadProblems);
         }

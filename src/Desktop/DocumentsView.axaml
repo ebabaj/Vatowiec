@@ -229,6 +229,7 @@
                 </ItemsControl>
                 <TextBlock Text="Rachunki na fakturze" FontWeight="SemiBold" Margin="0,8,0,0"/>
                 <Button Content="Dodaj rachunek" Click="AddAccountClick"/>
+                <TextBlock Text="{Binding AccountWarning}" Foreground="#B35C00" TextWrapping="Wrap"/>
                 <ItemsControl ItemsSource="{Binding BankAccounts}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:BankAccountRow">
@@ -397,6 +398,10 @@
                   <StackPanel Spacing="6" IsVisible="{Binding HasProposal}">
                     <TextBlock Text="Propozycja wierszy ewidencji (nic nie jest jeszcze zapisane)" FontWeight="SemiBold"/>
                     <SelectableTextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#B35C00" TextWrapping="Wrap"/>
+                    <StackPanel Classes="field" IsVisible="{Binding HasBuyerRate}">
+                      <TextBlock Text="Stawka VAT należnego dla pozycji bez ustalonej stawki"/>
+                      <ComboBox ItemsSource="{Binding MarginRates}" SelectedItem="{Binding BuyerRate, Mode=TwoWay}"/>
+                    </StackPanel>
                     <WrapPanel IsVisible="{Binding HasMargin}">
                       <StackPanel Classes="field"><TextBlock Text="Wartość nabycia (brutto, zł)"/>
                         <TextBox Text="{Binding MarginValue, Mode=TwoWay}" Width="140" PlaceholderText="puste — suma marż (WEW)"

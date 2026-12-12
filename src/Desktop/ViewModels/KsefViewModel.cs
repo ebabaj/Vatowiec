@@ -26,7 +26,7 @@ public sealed class KsefInvoiceRow(KsefInvoiceItem item) : EditorRow
 // „Pobierz teraz”); tu przegląd, podgląd oryginału i świadome „Dodaj do dokumentów”. ADR-057 krok 5: wspólna
 // tabela — miesiąc według daty wystawienia albo wpływu do KSeF, sortowanie i autofiltr, porcje przy przewijaniu.
 public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
-    string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null)
+    string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null)
     : INotifyPropertyChanged
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
@@ -46,7 +46,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanImport { get; } = canImport;
     public TablePeriodState Period => period ??= new TablePeriodState(DateKinds, dateKind, Show, k => dateKindChosen?.Invoke(k));
-    public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; role = value; Changed(); _ = Show(); } }
+    public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; if (refuseChange?.Invoke() == true) { Changed(); return; } role = value; Changed(); _ = Show(); } }
     public ObservableCollection<KsefInvoiceRow> Rows { get; } = [];
     // Wiersz wskazany w tabeli — dla „Oryginał XML”.
     public KsefInvoiceRow? Current { get => current; set { current = value; Changed(); Changed(nameof(CanShowXml)); PdfChanged(); } }

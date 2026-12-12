@@ -308,7 +308,7 @@ public sealed class BankAccountRow(DocumentChoices choices) : EditorRow
     public bool IsFactorAccount { get => factor; set => Set(ref factor, value); }
     public static BankAccountRow From(DocumentChoices c, DocumentBankAccountData x)
     {
-        var current = new Choice(x.ContractorBankAccountId, $"Rachunek nr {x.ContractorBankAccountId}");
+        var current = new Choice(x.ContractorBankAccountId, $"Zapisany rachunek (ID {x.ContractorBankAccountId})");
         return new(c) { Accounts = [current], Account = current, IsFactorAccount = x.IsFactorAccount };
     }
     public DocumentBankAccountData Data(int row) =>
@@ -410,7 +410,7 @@ public sealed class DocumentEditor : EditorRow
         Author = h.AuthorContractorId is { } a ? choices.Contractor(a) : DocumentChoices.None;
         IssueDate = DocumentText.Date(h.IssueDate); IssuePlace = h.IssuePlace ?? ""; Number = h.Number ?? ""; SaleDate = DocumentText.Date(h.SaleDate);
         PeriodFrom = DocumentText.Date(h.PeriodFrom); PeriodTo = DocumentText.Date(h.PeriodTo); TotalAmount = DocumentText.Format(h.TotalAmount);
-        KsefAssignedAt = h.KsefAssignedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "";
+        KsefAssignedAt = h.KsefAssignedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "";
         ReceivedDate = DocumentText.Date(h.ReceivedDate); Notes = h.Notes ?? ""; Description = h.Description ?? ""; InternalNumber = h.InternalNumber ?? "";
         foreach (var x in data.VatSummaries ?? []) VatSummaries.Add(VatSummaryRow.From(choices, x));
         foreach (var x in data.Parties ?? []) Parties.Add(PartyRow.From(choices, x));
@@ -483,8 +483,20 @@ public sealed class DocumentEditor : EditorRow
         var at = KsefAssignedAt.Trim();
         DateTimeOffset? assigned = null;
         if (at.Length > 0)
-            assigned = DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed) ? parsed
-                : throw new ArgumentException("Data nadania numeru KSeF: format rrrr-mm-dd gg:mm:ss.");
+        {
+            if (at.Length >= 17 && (at.EndsWith('Z') || at[^6] is '+' or '-' && at[^3] == ':') &&
+                DateTimeOffset.TryParseExact(at.Replace(' ', 'T'), ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mmK"],
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant)) assigned = instant;
+            else if (DateTime.TryParseExact(at.Replace(' ', 'T'), ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"],
+                         CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            {
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
+                if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+                    throw new ArgumentException("Niejednoznaczna lub nieistniejąca godzina w Polsce. Podaj czas z przesunięciem UTC.");
+                assigned = new DateTimeOffset(local, zone.GetUtcOffset(local));
+            }
+            else throw new ArgumentException("Data nadania numeru KSeF — wpisz polską datę i godzinę rrrr-mm-dd gg:mm:ss lub czas ISO z przesunięciem UTC.");
+        }
         return new DocumentData(
             new DocumentHeaderData(Kind?.Id ?? throw new ArgumentException("Wybierz rodzaj dokumentu."), DocumentText.Text(KsefNumber), Currency.Code,
                 Author.Id, DocumentText.Date(IssueDate), DocumentText.Text(IssuePlace), DocumentText.Text(Number), DocumentText.Date(SaleDate),
@@ -547,6 +559,7 @@ public sealed class DocumentEditor : EditorRow
     {
         foreach (var view in response?.PartyViews ?? []) partyViews[view.ContractorId] = view;
         partyViewsDate = response?.Data.Header.IssueDate;
+        watchedSeller = PartyChoices().Seller?.Id;
         foreach (var row in Parties) row.PropertyChanged += PartyRowChanged;
         Parties.CollectionChanged += (_, e) =>
         {
@@ -564,9 +577,12 @@ public sealed class DocumentEditor : EditorRow
 
     private (Choice? Seller, Choice? Buyer) PartyChoices()
     {
-        Choice? Pick(string code) =>
-            Choices.Lookups.PartyRoles.FirstOrDefault(x => x.Code == code) is { } role
-                ? Parties.FirstOrDefault(p => p.Role?.Id == role.Id && p.Contractor?.Id is not null)?.Contractor : null;
+        Choice? Pick(string code)
+        {
+            if (Choices.Lookups.PartyRoles.FirstOrDefault(x => x.Code == code) is not { } role) return null;
+            var parties = Parties.Where(p => p.Role?.Id == role.Id && p.Contractor?.Id is not null).ToArray();
+            return parties.Length == 1 ? parties[0].Contractor : null;
+        }
         return (Pick("Seller"), Pick("Buyer"));
     }
 
@@ -586,7 +602,12 @@ public sealed class DocumentEditor : EditorRow
 
     private void PartiesChanged()
     {
-        BankAccountTriggered();
+        var seller = PartyChoices().Seller?.Id;
+        if (seller != watchedSeller)
+        {
+            watchedSeller = seller;
+            BankAccountTriggered();
+        }
         if (partyLoader is null) return;
         ShowPartyBoxes();
         _ = RefreshPartyBoxes(false);
@@ -623,6 +644,9 @@ public sealed class DocumentEditor : EditorRow
     private readonly Dictionary<int, DetailResponse[]> sellerAccounts = [];
     private Func<int, Task<DetailResponse[]>>? accountLoader;
     private int accountVersion;
+    private int? watchedSeller;
+    private string? accountWarning;
+    public string? AccountWarning { get => accountWarning; private set => Set(ref accountWarning, value); }
     public Task BankAccountFilling { get; private set; } = Task.CompletedTask;
 
     public void UseBankAccountLoader(Func<int, Task<DetailResponse[]>> loader) => accountLoader = loader;
@@ -634,47 +658,69 @@ public sealed class DocumentEditor : EditorRow
         {
             foreach (var row in e.NewItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged += PaymentRowChanged;
             foreach (var row in e.OldItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged -= PaymentRowChanged;
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset ||
+                (e.NewItems?.OfType<PaymentRow>() ?? []).Concat(e.OldItems?.OfType<PaymentRow>() ?? []).Any(x => IsTransfer(x.Method.Code)))
+                BankAccountTriggered();
         };
     }
 
     private void PaymentRowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PaymentRow.Method) && sender is PaymentRow { Method.Code: { } code } && IsTransfer(code)) BankAccountTriggered();
+        if (e.PropertyName == nameof(PaymentRow.Method)) BankAccountTriggered();
     }
 
     private bool IsTransfer(string? code) => code is not null && Choices.Lookups.PaymentMethods.Any(x => x.Code == code && x.FaPaymentForm == TransferForm);
 
     private void BankAccountTriggered()
     {
-        if (accountLoader is null || !Payments.Any(x => IsTransfer(x.Method.Code))) return;
-        BankAccountFilling = FillBankAccount(++accountVersion);
+        var version = ++accountVersion;
+        foreach (var row in BankAccounts.Where(x => x.IsAutomatic && !x.IsFactorAccount).ToArray()) BankAccounts.Remove(row);
+        AccountWarning = null;
+        BankAccountFilling = accountLoader is not null && Payments.Any(x => IsTransfer(x.Method.Code))
+            ? FillBankAccount(version) : Task.CompletedTask;
     }
 
     private async Task FillBankAccount(int version)
     {
-        // Rachunek wskazany przez użytkownika (nie faktora) — zostaje.
-        if (BankAccounts.Any(x => !x.IsFactorAccount && !x.IsAutomatic)) return;
-        var seller = PartyChoices().Seller?.Id;
-        DetailResponse[] accounts = [];
-        if (seller is { } id && !sellerAccounts.TryGetValue(id, out accounts!))
+        bool Current() => version == accountVersion && !BankAccounts.Any(x => !x.IsFactorAccount && !x.IsAutomatic);
+        if (!Current()) return;
+        if (watchedSeller is not { } seller)
         {
-            try { accounts = sellerAccounts[id] = await accountLoader!(id); }
-            // Pomocnicze: bez dostępu do kartoteki rachunek wybiera się ręcznie.
-            catch (Services.ApiException) { return; }
-            catch (HttpRequestException) { return; }
-            catch (NotSupportedException) { return; }
-            if (version != accountVersion || BankAccounts.Any(x => !x.IsFactorAccount && !x.IsAutomatic)) return;
+            AccountWarning = "Do wyboru rachunku wskaż jednego sprzedawcę.";
+            return;
+        }
+        if (!sellerAccounts.TryGetValue(seller, out var accounts))
+        {
+            try
+            {
+                accounts = await accountLoader!(seller);
+                if (!Current()) return;
+                if (accounts is null || accounts.Any(x => x?.Data is null || x.Id <= 0 || x.ContractorId != seller ||
+                    x.Kind != "bank-accounts" || string.IsNullOrWhiteSpace(x.Data.AccountNumber)) ||
+                    accounts.Select(x => x.Id).Distinct().Count() != accounts.Length ||
+                    accounts.Where(x => x.Data.IsActive && x.Data.IsDefault)
+                        .GroupBy(x => x.Data.CurrencyCode, StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
+                    throw new System.Text.Json.JsonException();
+                sellerAccounts[seller] = accounts;
+            }
+            catch (Exception ex) when (ex is Services.ApiException or HttpRequestException or NotSupportedException or
+                OperationCanceledException or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
+            {
+                if (Current()) AccountWarning = "Nie udało się ustalić rachunku sprzedawcy. Sprawdź rachunek przed zapisem.";
+                return;
+            }
         }
         var code = Currency.Code ?? "PLN";
-        var active = (accounts ?? []).Where(x => x.Data.IsActive && x.Data.IsDefault).ToArray();
-        var chosen = active.FirstOrDefault(x => string.Equals(x.Data.CurrencyCode, code, StringComparison.OrdinalIgnoreCase))
-            ?? (code == "PLN" ? active.FirstOrDefault(x => x.Data.CurrencyCode is null) : null);
-        var automatic = BankAccounts.Where(x => !x.IsFactorAccount && x.IsAutomatic).ToList();
-        if (chosen is not null && automatic.Count == 1 && automatic[0].Account?.Id == chosen.Id) return;
-        foreach (var row in automatic) BankAccounts.Remove(row);
-        if (chosen is null || seller is null) return;
+        var active = accounts.Where(x => x.Data.IsActive && x.Data.IsDefault).ToArray();
+        var chosen = active.SingleOrDefault(x => string.Equals(x.Data.CurrencyCode, code, StringComparison.OrdinalIgnoreCase))
+            ?? (code == "PLN" ? active.SingleOrDefault(x => x.Data.CurrencyCode is null) : null);
+        if (chosen is null)
+        {
+            AccountWarning = "Brak domyślnego rachunku sprzedawcy dla waluty dokumentu.";
+            return;
+        }
         var choice = new Choice(chosen.Id, AccountLabel(chosen));
-        BankAccounts.Insert(0, new BankAccountRow(Choices) { Contractor = Choices.Contractor(seller.Value), Accounts = [choice], Account = choice, IsAutomatic = true });
+        BankAccounts.Insert(0, new BankAccountRow(Choices) { Contractor = Choices.Contractor(seller), Accounts = [choice], Account = choice, IsAutomatic = true });
     }
 
     public static string AccountLabel(DetailResponse x) => $"{x.Data.AccountNumber} · {x.Data.BankName ?? x.Data.Name ?? "rachunek"}";

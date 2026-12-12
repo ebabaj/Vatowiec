@@ -35,7 +35,13 @@ public sealed record VatEntryTableRowView(VatEntryTableItem Item) : ITableRowVal
 }
 
 // Dokument listy pomocniczej (poza ewidencją / ujęty częściowo) z zaznaczeniem do „Do ewidencji”.
-public sealed class VatPendingRow(VatPendingDocument item) : EditorRow, ITableRowValues
+internal interface IVatBatchRow
+{
+    bool Selected { get; set; }
+    string? Result { get; set; }
+}
+
+public sealed class VatPendingRow(VatPendingDocument item) : EditorRow, ITableRowValues, IVatBatchRow
 {
     private bool selected;
     private string? result;
@@ -61,7 +67,7 @@ public sealed class VatPendingRow(VatPendingDocument item) : EditorRow, ITableRo
 }
 
 // §7.11: podpowiedź ulgi na złe długi / korekty niezapłaconego zakupu z zaznaczeniem do wpisu zbiorczego.
-public sealed class VatBadDebtRow(VatBadDebtCandidate item) : EditorRow, ITableRowValues
+public sealed class VatBadDebtRow(VatBadDebtCandidate item) : EditorRow, ITableRowValues, IVatBatchRow
 {
     private bool selected;
     private string? result;
@@ -92,7 +98,7 @@ public sealed class VatBadDebtRow(VatBadDebtCandidate item) : EditorRow, ITableR
 // dla zaznaczonych (propozycja programu bez zmian — dokumenty z uwagami programu są pomijane do decyzji w dokumencie).
 public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
     string? choice = null, Action<string>? choiceSaved = null, Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null,
-    DateOnly? today = null) : INotifyPropertyChanged
+    DateOnly? today = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
 {
     public const int Chunk = MainViewModel.TableChunk;
     public const string PendingTableId = "VatPendingDocuments";
@@ -119,6 +125,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         set
         {
             if (value is null || value.Code == register.Code) return;
+            if (refuseChange?.Invoke() == true) { Changed(); return; }
             var sideChanged = Side(value) != Side(register);
             register = value; Changed(); Changed(nameof(TableId)); Changed(nameof(IsSale)); Changed(nameof(IsPurchase));
             if (codes.TryGetValue(value.Code!, out var saved)) choiceSaved?.Invoke(saved);
@@ -130,7 +137,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public string TableId => VatEntryTable.TableId(Side(register));
     public TablePeriodState Period => period ??= new TablePeriodState([TablePeriods.VatPeriod], TablePeriods.VatPeriod, Reload, _ => { },
         (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
-    public bool OnlyJpk { get => onlyJpk; set { if (onlyJpk == value) return; onlyJpk = value; Changed(); _ = Show(); } }
+    public bool OnlyJpk { get => onlyJpk; set { if (onlyJpk == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } onlyJpk = value; Changed(); _ = Show(); } }
     public ObservableCollection<VatEntryTableRowView> Rows { get; } = [];
     public VatEntryTableRowView? Current { get => current; set { current = value; Changed(); Changed(nameof(HasCurrent)); Changed(nameof(CanWithdraw)); Changed(nameof(CanOpenDocument)); } }
     public bool HasCurrent => current is not null;
@@ -153,13 +160,13 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public bool ShowPending
     {
         get => showPending;
-        set { if (showPending == value) return; showPending = value; if (value) showBadDebts = false; ChangedModes(); _ = Show(); }
+        set { if (showPending == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } showPending = value; if (value) showBadDebts = false; ChangedModes(); _ = Show(); }
     }
     // §7.11: lista podpowiedzi ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu (zakup).
     public bool ShowBadDebts
     {
         get => showBadDebts;
-        set { if (showBadDebts == value) return; showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
+        set { if (showBadDebts == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
     }
     private void ChangedModes() { Changed(nameof(ShowPending)); Changed(nameof(ShowBadDebts)); Changed(nameof(ShowEntries)); Changed(nameof(CanOpenDocument)); }
     public bool ShowEntries => !showPending && !showBadDebts;
@@ -238,7 +245,11 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     // ---- Edycja w komórkach ----
     public string[] EditableColumns => !CanEdit ? [] : ["Period", "Notes", .. VatEntryTable.Fields(IsSale)];
 
-    public Task WriteCell(VatEntryTableRowView row, string column, string? text) => !CanEdit ? Task.CompletedTask : run(async () =>
+    private readonly CellEdits edits = new(run, report);
+    public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
+
+    public Task WriteCell(VatEntryTableRowView row, string column, string? text) => !CanEdit ? Task.CompletedTask :
+        edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
     {
         var e = row.Item;
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
@@ -252,9 +263,11 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         else
         {
             var value = DocumentText.Decimal(text, column);
+            if (amounts.SingleOrDefault(a => a.Field == column)?.Amount == value) return;
             amounts.RemoveAll(a => a.Field == column);
             if (value is { } amount && amount != 0) amounts.Add(new VatRegisterAmountItem(column, amount));
         }
+        if (period == e.Period && column == "Period") return;
         var saved = await api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate,
             [.. amounts.OrderBy(a => JpkV7Fields.Order(a.Field))], e.Markers, e.ExportToJpk, e.ExclusionReason, notes));
         var manual = false;
@@ -275,7 +288,13 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             if (index >= 0) Rows[index] = replaced;
             if (current == row) Current = replaced;
         }
-        await ReadTotals();
+        else throw new JsonException("Odpowiedź nie zawiera zapisywanego wiersza.");
+        try { await ReadTotals(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or ApiException { StatusCode: not (401 or 403) })
+        {
+            report("Zapisano zmianę wiersza. Nie udało się odświeżyć sum — odśwież tabelę.");
+            return;
+        }
         report(column == "Period" ? $"Wiersz przeniesiony do miesiąca {VatRegisterText.Period(period)}. Lp. JPK przeliczy się po odświeżeniu."
             : column == "Notes" ? "Zapisano uwagę wiersza."
             : manual ? "Zapisano kwotę wiersza. Wiersz jest oznaczony jako zmieniony ręcznie — dokument jest „do sprawdzenia”." : "Zapisano kwotę wiersza.");
@@ -336,31 +355,25 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     {
         var side = Side(register);
         var selected = pendingAll.Where(x => x.Selected).ToList();
-        int saved = 0, skipped = 0, done = 0;
-        foreach (var row in selected)
+        await Batch("Do ewidencji", selected, async (row, writing) =>
         {
-            if (++done % 20 == 0) report($"Do ewidencji: {done} z {selected.Count}…");
-            try
+            var proposal = await api.VatEntryPropose(companyId, row.Item.DocumentId, new VatEntryProposalRequest());
+            var entries = proposal.Entries.Where(x => x.Register == side).ToArray();
+            if (entries.Length == 0)
             {
-                var proposal = await api.VatEntryPropose(companyId, row.Item.DocumentId, new VatEntryProposalRequest());
-                var entries = proposal.Entries.Where(x => x.Register == side).ToArray();
-                if (entries.Length == 0)
-                {
-                    row.Result = row.Item.State == VatCoverageStates.Unknown
-                        ? "pominięty — dokument jest już w ewidencji (wiersze z importu JPK); jeśli to cały dokument, użyj „Rozpatrzono w całości”"
-                        : "pominięty — program nie ma czego wpisać: " + string.Join(" ", proposal.Warnings);
-                    skipped++; continue;
-                }
-                var blocking = proposal.Blocking ?? proposal.Warnings;
-                if (blocking.Length > 0) { row.Result = "pominięty — wymaga decyzji: " + string.Join(" ", blocking); skipped++; continue; }
-                await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries));
-                row.Result = $"zapisano ({entries.Length} {(entries.Length == 1 ? "wiersz" : "wierszy")})" +
-                    (proposal.Warnings.Length > 0 ? "; uwagi: " + string.Join(" ", proposal.Warnings) : "");
-                row.Selected = false; saved++;
+                row.Result = row.Item.State == VatCoverageStates.Unknown
+                    ? "pominięty — dokument jest już w ewidencji (wiersze z importu JPK); jeśli to cały dokument, użyj „Rozpatrzono w całości”"
+                    : "pominięty — program nie ma czego wpisać: " + string.Join(" ", proposal.Warnings);
+                return false;
             }
-            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
-        }
-        report($"Do ewidencji: zapisano dokumentów {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+            var blocking = proposal.Blocking ?? proposal.Warnings;
+            if (blocking.Length > 0) { row.Result = "pominięty — wymaga decyzji: " + string.Join(" ", blocking); return false; }
+            writing();
+            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries));
+            row.Result = $"zapisano ({entries.Length} {(entries.Length == 1 ? "wiersz" : "wierszy")})" +
+                (proposal.Warnings.Length > 0 ? "; uwagi: " + string.Join(" ", proposal.Warnings) : "");
+            return true;
+        });
         await ShowResults();
     });
 
@@ -369,18 +382,13 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     {
         var side = Side(register);
         var selected = pendingAll.Where(x => x.Selected).ToList();
-        int saved = 0, skipped = 0, done = 0;
-        foreach (var row in selected)
+        await Batch("Rozpatrzono w całości", selected, async (row, writing) =>
         {
-            if (++done % 20 == 0) report($"Rozpatrzono w całości: {done} z {selected.Count}…");
-            try
-            {
-                await api.VatCoverageReview(companyId, row.Item.DocumentId, side, new VatCoverageRequest("Rozpatrzono zbiorczo (ekran Rejestry VAT)."));
-                row.Result = "rozpatrzono w całości"; row.Selected = false; saved++;
-            }
-            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
-        }
-        report($"Rozpatrzono w całości: dokumentów {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+            writing();
+            await api.VatCoverageReview(companyId, row.Item.DocumentId, side, new VatCoverageRequest("Rozpatrzono zbiorczo (ekran Rejestry VAT)."));
+            row.Result = "rozpatrzono w całości";
+            return true;
+        });
         await ShowResults();
     });
 
@@ -442,26 +450,20 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     {
         var kind = IsSale ? VatEntryEventKinds.BadDebt : VatEntryEventKinds.DebtorCorr;
         var selected = badDebtAll.Where(x => x.Selected).ToList();
-        int saved = 0, skipped = 0, done = 0;
-        foreach (var row in selected)
+        await Batch("Korekty złych długów", selected, async (row, writing) =>
         {
-            if (++done % 20 == 0) report($"Korekty złych długów: {done} z {selected.Count}…");
-            try
+            var proposal = await api.VatBadDebtPropose(companyId, row.Item.DocumentId, new VatBadDebtRequest(kind, null, row.Item.DueDate, null, null, null));
+            if (proposal.Entries.Length == 0 || (proposal.Blocking?.Length ?? 0) > 0)
             {
-                var proposal = await api.VatBadDebtPropose(companyId, row.Item.DocumentId, new VatBadDebtRequest(kind, null, row.Item.DueDate, null, null, null));
-                if (proposal.Entries.Length == 0 || (proposal.Blocking?.Length ?? 0) > 0)
-                {
-                    row.Result = "pominięty — " + string.Join(" ", proposal.Blocking is { Length: > 0 } b ? b : proposal.Warnings);
-                    skipped++; continue;
-                }
-                await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries));
-                var entry = proposal.Entries[0];
-                row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{a.Field} {DocumentText.Amount(a.Amount)}"));
-                row.Selected = false; saved++;
+                row.Result = "pominięty — " + string.Join(" ", proposal.Blocking is { Length: > 0 } b ? b : proposal.Warnings);
+                return false;
             }
-            catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { row.Result = "pominięty — " + ex.Message; skipped++; }
-        }
-        report($"Korekty złych długów: zapisano {saved}" + (skipped > 0 ? $", pominięto {skipped} (powód w kolumnie „Stan”)." : "."));
+            writing();
+            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries));
+            var entry = proposal.Entries[0];
+            row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{a.Field} {DocumentText.Amount(a.Amount)}"));
+            return true;
+        });
         badDebtAll = [.. badDebtAll.Select(x => { var row = WrapBadDebt(x.Item, x.Result); row.Selected = x.Selected; return row; })];
         currentBadDebt = null;
         await ArrangeBadDebts();
@@ -469,4 +471,46 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private void ChangedAll() => Changed(string.Empty);
+
+    private async Task Batch<T>(string title, List<T> selected, Func<T, Action, Task<bool>> apply) where T : IVatBatchRow
+    {
+        int saved = 0, skipped = 0, errors = 0, unknown = 0, done = 0;
+        ApiException? access = null;
+        foreach (var row in selected)
+        {
+            if (++done % 20 == 0) report($"{title} — {done} z {selected.Count}…");
+            var writing = false;
+            try
+            {
+                if (!await apply(row, () => writing = true)) { skipped++; continue; }
+                row.Selected = false;
+                saved++;
+            }
+            catch (ApiException ex) when (ex.StatusCode is >= 400 and < 500 and not 408)
+            {
+                errors++;
+                row.Result = "błąd — " + ex.Message;
+                if (ex.StatusCode is 401 or 403) { access = ex; break; }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or ApiException or TimeoutException)
+            {
+                if (writing)
+                {
+                    unknown++;
+                    row.Selected = false;
+                    row.Result = "wynik nieustalony — sprawdź ewidencję przed ponowieniem";
+                }
+                else
+                {
+                    errors++;
+                    row.Result = "błąd pobierania propozycji — nie rozpoczęto zapisu";
+                }
+                break;
+            }
+        }
+        foreach (var row in selected.Skip(done)) row.Result = "niewykonane";
+        var summary = $"{title} — zapisano {saved}, pominięto {skipped}, błędy {errors}, wynik nieustalony {unknown}, niewykonane {selected.Count - done}.";
+        if (access is not null) throw new ApiException(access.StatusCode, $"{summary} {access.Message}") { Code = access.Code };
+        report(summary);
+    }
 }

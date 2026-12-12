@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         var canImport = CanEditDocuments && CanEditContractors;
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
-        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters);
+        vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange);
         ChangedAll();
         return vatImport.Load();
     }
@@ -49,7 +49,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentDictionaries(name); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
-            ReadTableView, SortOf, FiltersOf);
+            ReadTableView, SortOf, FiltersOf, RefuseBusyChange);
         ChangedAll();
         return documentDictionaries.Load(name);
     }
@@ -70,10 +70,18 @@ public sealed partial class MainViewModel
     {
         if (busy) return;
         void Close() { ResetDocumentArea(); ChangedAll(); _ = NavigateContractors(); }
-        if (documents?.IsDirty == true || documentDictionaries?.IsDirty == true) RequestDiscard(Close); else Close();
+        if (HasDocumentChanges) RequestDiscard(Close); else Close();
     }
 
-    private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true;
+    private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true ||
+        vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
     private void ResetDocumentArea() { documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
-    private void Report(string text) => message = text;
+    private void Report(string text) { message = text; Changed(nameof(Message)); }
+
+    private bool RefuseBusyChange()
+    {
+        if (!busy) return false;
+        Report("Trwa inna operacja. Zmiana nie została wykonana.");
+        return true;
+    }
 }
