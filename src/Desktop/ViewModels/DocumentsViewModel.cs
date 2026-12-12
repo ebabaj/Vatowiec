@@ -59,6 +59,36 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         hasMore ? $"Wczytano {Rows.Count} dokumentów ({Period.Label}) — kolejne po przewinięciu" : $"Dokumentów: {Rows.Count} ({Period.Label})";
     public bool IsDirty => editor?.IsDirty == true;
 
+    // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
+    private DocumentCellWriter? cells;
+    private DocumentCellWriter Cells
+    {
+        get
+        {
+            if (cells != null) return cells;
+            cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report);
+            cells.StatesChanged += () => Changed(nameof(CellStates));
+            cells.RowReplaced += (old, fresh) =>
+            {
+                var index = Rows.IndexOf(old);
+                if (index < 0) return;
+                var wasSelected = ReferenceEquals(selected, old);
+                Rows[index] = fresh;
+                if (wasSelected) { selected = fresh; Changed(nameof(Selected)); }
+            };
+            return cells;
+        }
+    }
+    public string[] EditableColumns => Cells.EditableColumns;
+    public IReadOnlyDictionary<string, TableCellState> CellStates => Cells.States;
+    public Func<object, string, string?> CellLock => Cells.CellLock;
+    public Func<object, TableColumn, CellEditorSpec?> CellEditor => Cells.CellEditor;
+    // Zapis w toku albo wartość odrzucona w komórce — wyjście z ekranu pyta o porzucenie.
+    public bool HasPendingCells => cells?.States.Values.Any(s => s.Kind != "Saved") == true;
+    public Task WriteCell(DocumentListItem row, string column, string? text, CellChoice? choice) =>
+        Cells.Write(row, column, text, choice, () => Rows.FirstOrDefault(r => r.Id == row.Id));
+    public void StopCellWrites() => cells?.Stop();
+
     public Task Load() => run(async () =>
     {
         choices = new DocumentChoices(await api.DocumentLookups(companyId));
@@ -89,7 +119,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
-        if (start == 0) { Rows.Clear(); selected = null; pdf = null; }
+        if (start == 0) { Rows.Clear(); selected = null; pdf = null; cells?.KeepFailed(); }
         foreach (var row in found.Take(Chunk)) Rows.Add(row);
         hasMore = found.Length > Chunk; loadedKey = key;
         ChangedAll();

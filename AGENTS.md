@@ -68,6 +68,23 @@ rozpowszechniana tylko jako część aplikacji, jej licencja trafia do wyników 
 i musi być w instalatorze serwera. Zostajemy na **.NET 10 LTS i EF Core 10**; kolejna migracja platformy — od razu do
 **.NET 12 LTS**, bez .NET 11 (ten sam koniec wsparcia 14.11.2028); wtedy przejrzeć bezpośrednie odwołanie do SqlClient.
 
+**Standard interfejsu i tabel (etap 4.1–4.2, decyzje właściciela 2026-12-12, [ADR-079](docs/adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md),
+[raport](docs/stabilizacja-etap-4-1-2.md)).** Trzy zasady obowiązkowe każdego ekranu: (1) **główne operacje w pionowej
+kolumnie po prawej** (`WorkScreen` + `OperationColumn`, wymiary tylko w `WorkScreenMetrics`, „Zamknij” zawsze ostatni
+i wraca tam, skąd użytkownik przyszedł, bez dublowania przycisków); (2) **wszystkie tabele pozwalają edytować komórki**
+w granicach charakteru danych, reguł i uprawnień — tylko do odczytu: dane wyliczane, identyfikatory techniczne,
+historia, oryginał z KSeF, UPO, kursy NBP; zapis przez API z wersją, tylko zmienione pole, bez nadpisywania cudzych
+zmian, ta sama walidacja i zapis co formularz (formularze zostają); pola o skutkach księgowych — do decyzji właściciela;
+(3) **konfiguracja tabel jest ustawieniem użytkownika**, zapamiętywanym i odtwarzanym (kolumny na serwerze,
+powiększenie lokalnie; filtrów i sortowania nie utrwalamy). Powiększenie tabel jest jedno — w pasku stanu. Okno
+„Kolumny…” nie zamyka się po zmianie („Zastosuj”, „Zapisz i zamknij”, „Zamknij” odrzuca niezastosowane). Nowy ekran
+z tabelą: `WorkScreen` + `ConfigurableTable`, operacje i zapis komórek w modelu widoku ekranu (wzór
+`DocumentCellWriter`), nie w `MainViewModel`. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
+`dotnet test` (Avalonia `Setup` raz na proces).
+**Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
+etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,
+i **push**. Poza tym etapem obowiązuje zasada ogólna (§6 — commit/push tylko na jawne polecenie).
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.

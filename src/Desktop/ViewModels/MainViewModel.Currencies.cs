@@ -27,7 +27,8 @@ public sealed partial class MainViewModel
     public void CloseCurrencies()
     {
         if (busy || currencies?.CurrencyActivityPrompt == true) return;
-        void Close() { ResetCurrencyState(); ChangedAll(); _ = LoadContractors(); }
+        var closing = ClosingKey();
+        void Close() { ResetCurrencyState(); ChangedAll(); _ = GoBack(closing); }
         if (currencies?.IsDirty == true) RequestDiscard(Close); else Close();
     }
 

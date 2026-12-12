@@ -1,3 +1,5 @@
+using Vatowiec.SharedContracts;
+
 namespace Vatowiec.Desktop.ViewModels;
 
 // Stabilizacja 3 (§4.2): jeden stan aktywnego ekranu zamiast osobnej flagi każdego ekranu.
@@ -35,4 +37,79 @@ public sealed partial class MainViewModel
     {
         if (screen == value) screen = ActiveScreen.Dashboard;
     }
+
+    // ADR-079 (polecenie właściciela 2026-12-12): „Zamknij” wraca tam, skąd użytkownik przyszedł (np. dokumenty otwarte
+    // z pulpitu wracają na pulpit, a nie do kontrahentów). Każde przejście na inny ekran zapamiętuje, jak otworzyć
+    // poprzedni; zamknięcie otwiera ostatni zapamiętany (bez zapamiętywania samego powrotu). Bez historii — pulpit.
+    private readonly List<(string Key, Func<Task> Open)> returns = [];
+    private bool returnSuppressed;
+    public int ReturnDepth => returns.Count;
+    // Klucz ekranu, do którego wróciłoby „Zamknij” (do testów i opisu operacji).
+    public string? ReturnTarget => returns.Count > 0 ? returns[^1].Key : null;
+
+    private void RememberReturn()
+    {
+        if (returnSuppressed) { returnSuppressed = false; return; }
+        if (Current() is not { } back) return;
+        // Pulpit jest korzeniem: przejście z pulpitu zaczyna historię od nowa (ekran otwarty z pulpitu wraca na pulpit,
+        // także gdy wcześniej ekrany zamknięto wprost na pulpit, bez historii).
+        if (screen == ActiveScreen.Dashboard) returns.Clear();
+        if (returns.Count > 0 && returns[^1].Key == back.Key) return;
+        returns.Add(back);
+        if (returns.Count > 20) returns.RemoveAt(0);
+    }
+
+    private (string Key, Func<Task> Open)? Current() => screen switch
+    {
+        ActiveScreen.Dashboard => ("Dashboard", ShowDashboard),
+        ActiveScreen.Contractors => ("Contractors", NavigateContractors),
+        ActiveScreen.Currencies when currencies is { } c => (c.IsCurrencySettings ? "CurrencySettings" : "CurrencyRates", () => OpenCurrencies(c.IsCurrencySettings)),
+        ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
+        ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
+        ActiveScreen.DocumentArea when documents != null => ("Documents", OpenDocuments),
+        ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
+        ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),
+        ActiveScreen.DocumentArea when declarations != null => ("Declarations", OpenDeclarations),
+        ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
+        ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
+        ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
+        ActiveScreen.DocumentArea when documentDictionaries != null =>
+            ("Dictionaries", () => OpenDocumentDictionaries(documentDictionaries.TableId?[TableCatalog.DictionaryPrefix.Length..])),
+        _ => null
+    };
+
+    private Task ShowDashboard()
+    {
+        ClearNavigationDrafts();
+        Show(ActiveScreen.Dashboard);
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    // Klucz zamykanego ekranu — liczony przed zamknięciem (potem jego model już nie istnieje).
+    private string? ClosingKey() => Current()?.Key;
+
+    // Powrót do poprzedniego ekranu (bieżący ekran jest już zamknięty przez wywołującego). Wpisy zamykanego ekranu
+    // (np. ten sam ekran otwarty ponownie z menu) są pomijane — „Zamknij” nie otwiera ponownie tego samego ekranu.
+    private Task GoBack(string? closing)
+    {
+        while (returns.Count > 0 && returns[^1].Key == closing) returns.RemoveAt(returns.Count - 1);
+        if (returns.Count == 0) { Show(ActiveScreen.Dashboard); ChangedAll(); return Task.CompletedTask; }
+        var back = returns[^1].Open;
+        returns.RemoveAt(returns.Count - 1);
+        returnSuppressed = true;
+        var task = back();
+        returnSuppressed = false; // przejście już się odbyło (albo zostało odmówione) — flaga nie czeka na kolejne
+        return task;
+    }
+
+    private void ClearReturns() { returns.Clear(); returnSuppressed = false; }
+}
+
+public sealed partial class MainViewModel
+{
+    // ADR-079: ekrany na wspólnym szablonie mają własną kolumnę operacji; kolumna okna służy pozostałym (karta kontrahenta).
+    public bool UsesWindowOperations => IsWorkspace && !IsBrowsingWorkspace && !IsCurrencyScreen && !IsDocumentsScreen;
+    // Operacje kolumny okna tylko wtedy, gdy ekran nie ma własnej (te same przyciski nie mogą istnieć dwa razy).
+    public WorkspaceOperation[] WindowOperations => UsesWindowOperations ? WorkspaceOperations : [];
 }

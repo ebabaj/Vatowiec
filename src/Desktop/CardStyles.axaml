@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:desktop="using:Vatowiec.Desktop">
   <!-- ADR-059: czytelna karta kontrahenta — etykieta po lewej, wartość po prawej, sekcje z nagłówkami,
        w podglądzie pola wyglądają jak tekst (bez ramek), zakładki w zwykłym rozmiarze pisma. -->
   <Style Selector="TabControl.cardTabs TabItem">
@@ -7,12 +8,13 @@
     <Setter Property="MinHeight" Value="36"/>
     <Setter Property="Padding" Value="10,4"/>
   </Style>
-  <!-- Kolumna operacji po prawej: odstęp przed nową grupą działań. -->
+  <!-- Kolumna operacji po prawej (ADR-079: wymiary w WorkScreenMetrics): odstęp przed nową grupą działań. -->
   <Style Selector="Button.operation">
-    <Setter Property="Margin" Value="0,0,0,8"/>
+    <Setter Property="Margin" Value="{x:Static desktop:WorkScreenMetrics.OperationMargin}"/>
+    <Setter Property="MinHeight" Value="{x:Static desktop:WorkScreenMetrics.OperationButtonMinHeight}"/>
   </Style>
   <Style Selector="Button.operation.operationGap">
-    <Setter Property="Margin" Value="0,14,0,8"/>
+    <Setter Property="Margin" Value="{x:Static desktop:WorkScreenMetrics.OperationGapMargin}"/>
   </Style>
   <Style Selector="TextBlock.cardFacts">
     <Setter Property="Foreground" Value="#475467"/>

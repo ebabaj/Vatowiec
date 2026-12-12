@@ -12,7 +12,7 @@
         KeyDown="WindowKeyDown"
         WindowStartupLocation="CenterScreen">
   <Window.Resources><converters:FinanceCurrencyLabelConverter x:Key="FinanceCurrencyLabel"/></Window.Resources>
-  <Window.Styles><StyleInclude Source="/TableStyles.axaml"/><StyleInclude Source="/CardStyles.axaml"/></Window.Styles>
+  <Window.Styles><StyleInclude Source="/TableStyles.axaml"/><StyleInclude Source="/CardStyles.axaml"/><StyleInclude Source="/WorkScreenStyles.axaml"/></Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16" RowSpacing="8">
     <Menu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" AutomationProperties.AutomationId="ApplicationMenu">
       <Menu.ItemsPanel><ItemsPanelTemplate><desktop:ApplicationMenuPanel/></ItemsPanelTemplate></Menu.ItemsPanel>
@@ -64,11 +64,8 @@
     </Menu>
 
     <Grid Grid.Row="1" IsEnabled="{Binding CanUseForm}" ColumnDefinitions="*,Auto">
-      <ItemsControl Grid.Column="1" ItemsSource="{Binding WorkspaceOperations}" Margin="12,0,0,0" Width="170" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="WorkspaceOperations">
-        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WorkspaceOperation">
-          <Button Command="{Binding Command}" Classes="operation" Classes.operationGap="{Binding Gap}" AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Label}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10,10"><TextBlock Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
-        </DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <!-- ADR-079: kolumna operacji ekranów, które nie mają jeszcze wspólnego szablonu (np. karta kontrahenta). -->
+      <desktop:OperationColumn Grid.Column="1" ItemsSource="{Binding WindowOperations}" Margin="{x:Static desktop:WorkScreenMetrics.OperationColumnLeftMargin}" IsVisible="{Binding UsesWindowOperations}"/>
       <ScrollViewer IsVisible="{Binding IsLogin}">
         <StackPanel MaxWidth="460" HorizontalAlignment="Stretch" Spacing="10" Margin="0,24">
           <TextBlock Text="Zaloguj się" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12" />
@@ -139,76 +136,70 @@
         </Border>
       </StackPanel>
 
-      <Grid IsVisible="{Binding IsBrowsingWorkspace}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Kontrahenci" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="BackupReminder">
-            <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
-              <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
-              <WrapPanel>
-                <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
-                <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick" AutomationProperties.AutomationId="SnoozeBackupReminder"/>
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-        <StackPanel Grid.Row="1" Spacing="10">
-        <!-- ADR-058: „Nowy” zaczyna się od NIP albo numeru VAT UE (baza firmy, potem GUS/VIES). -->
-        <Border x:Name="NewContractorStartPanel" IsVisible="{Binding IsNewContractorStart}" BorderBrush="#1F6FEB" BorderThickness="1" CornerRadius="4" Padding="12" AutomationProperties.AutomationId="NewContractorStart">
+      <!-- ADR-079: kartoteka kontrahentów na wspólnym szablonie ekranu (tytuł, wyszukiwanie, tabela, komunikat, operacje). -->
+      <desktop:WorkScreen IsVisible="{Binding IsBrowsingWorkspace}" Title="Kontrahenci" Operations="{Binding WorkspaceOperations}" AutomationProperties.AutomationId="ContractorsScreen">
+        <desktop:WorkScreen.Toolbar>
           <StackPanel Spacing="8">
-            <TextBlock Text="Nowy kontrahent" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="Wpisz NIP albo numer VAT UE. Program poszuka kontrahenta w bazie firmy (także spoza kartoteki), a nieznanego pobierze z GUS (NIP) albo VIES (VAT UE). Do kartoteki trafia kontrahent z nadanym kodem."/>
-            <WrapPanel>
-              <TextBox x:Name="NewContractorNumberInput" Text="{Binding NewContractorNumber, Mode=TwoWay}" Width="260" MaxLength="40" PlaceholderText="NIP lub numer VAT UE" KeyDown="NewContractorNumberKeyDown" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorNumber"/>
-              <Button Content="Dalej" Click="StartNewContractorClick" Margin="0,0,8,0" AutomationProperties.AutomationId="StartNewContractor"/>
-              <Button Content="Bez NIP — wpisz ręcznie" Click="NewContractorManuallyClick" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorManually"/>
-              <Button Content="Anuluj" Click="CancelNewContractorClick" AutomationProperties.AutomationId="CancelNewContractor"/>
-            </WrapPanel>
+            <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="BackupReminder">
+              <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
+                <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
+                <WrapPanel>
+                  <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
+                  <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick" AutomationProperties.AutomationId="SnoozeBackupReminder"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <!-- ADR-058: „Nowy” zaczyna się od NIP albo numeru VAT UE (baza firmy, potem GUS/VIES). -->
+            <Border x:Name="NewContractorStartPanel" IsVisible="{Binding IsNewContractorStart}" BorderBrush="#1F6FEB" BorderThickness="1" CornerRadius="4" Padding="12" AutomationProperties.AutomationId="NewContractorStart">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Nowy kontrahent" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="Wpisz NIP albo numer VAT UE. Program poszuka kontrahenta w bazie firmy (także spoza kartoteki), a nieznanego pobierze z GUS (NIP) albo VIES (VAT UE). Do kartoteki trafia kontrahent z nadanym kodem."/>
+                <WrapPanel>
+                  <TextBox x:Name="NewContractorNumberInput" Text="{Binding NewContractorNumber, Mode=TwoWay}" Width="260" MaxLength="40" PlaceholderText="NIP lub numer VAT UE" KeyDown="NewContractorNumberKeyDown" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorNumber"/>
+                  <Button Content="Dalej" Click="StartNewContractorClick" Margin="0,0,8,0" AutomationProperties.AutomationId="StartNewContractor"/>
+                  <Button Content="Bez NIP — wpisz ręcznie" Click="NewContractorManuallyClick" Margin="0,0,8,0" AutomationProperties.AutomationId="NewContractorManually"/>
+                  <Button Content="Anuluj" Click="CancelNewContractorClick" AutomationProperties.AutomationId="CancelNewContractor"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <!-- Wyszukiwanie i filtr nad tabelą; „Szukaj” dotyczy pola wyszukiwania (Enter działa tak samo). -->
+            <Grid IsVisible="{Binding CanBrowse}" ColumnDefinitions="*,150,Auto,Auto" ColumnSpacing="10">
+              <TextBox x:Name="SearchInput" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" PlaceholderText="Szukaj w widocznych kolumnach (Ctrl+F)" AutomationProperties.AutomationId="ContractorSearch" />
+              <ComboBox Grid.Column="1" SelectedIndex="{Binding FilterActivity, Mode=TwoWay}" HorizontalAlignment="Stretch" ToolTip.Tip="Status" AutomationProperties.AutomationId="FilterActivity">
+                <ComboBoxItem Content="Wszyscy" /><ComboBoxItem Content="Aktywni" /><ComboBoxItem Content="Nieaktywni" />
+              </ComboBox>
+              <CheckBox Grid.Column="2" Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Center"
+                        ToolTip.Tip="Kontrahenci bez kodu — zapisani w bazie przy dokumentach (np. z importu), ale nie w kartotece." AutomationProperties.AutomationId="ShowOutsideContractors" />
+              <Button Grid.Column="3" Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Center" AutomationProperties.AutomationId="SearchContractors" />
+            </Grid>
+            <TextBlock Text="Brak uprawnień do kartoteki kontrahentów." IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
+            <!-- ADR-057 krok 4: konflikt pola przy edycji w komórce — porównanie i świadomy wybór. -->
+            <Border IsVisible="{Binding HasContractorFieldConflict}" BorderBrush="Orange" BorderThickness="2" Padding="10" AutomationProperties.AutomationId="FieldConflict">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Inna osoba zmieniła to pole. Wybierz, którą wartość zachować." FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
+                  <TextBlock Text="Pole"/><TextBlock Grid.Column="1" Text="{Binding ContractorFieldConflict.Field}" TextWrapping="Wrap"/>
+                  <TextBlock Grid.Row="1" Text="Przed zmianą"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ContractorFieldConflict.Before}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictBefore"/>
+                  <TextBlock Grid.Row="2" Text="Moja"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ContractorFieldConflict.Mine}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictMine"/>
+                  <TextBlock Grid.Row="3" Text="Serwer"/><TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictServer"><Run Text="{Binding ContractorFieldConflict.Server}"/><Run Text="  "/><Run Text="{Binding ContractorFieldConflict.ChangedBy}" FontStyle="Italic"/></TextBlock>
+                </Grid>
+                <WrapPanel>
+                  <Button Content="Zapisz moją" Click="KeepMineFieldClick" AutomationProperties.AutomationId="KeepMineField"/>
+                  <Button Content="Zostaw z serwera" Click="KeepServerFieldClick" AutomationProperties.AutomationId="KeepServerField"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
-        </Border>
-        <Grid IsVisible="{Binding CanBrowse}" ColumnDefinitions="*,150,Auto,Auto" ColumnSpacing="10">
-          <StackPanel Spacing="4">
-            <TextBlock Text="Szukaj w widocznych kolumnach (Ctrl+F)" />
-            <TextBox x:Name="SearchInput" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" AutomationProperties.AutomationId="ContractorSearch" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="Status" />
-            <ComboBox SelectedIndex="{Binding FilterActivity, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="FilterActivity">
-              <ComboBoxItem Content="Wszyscy" /><ComboBoxItem Content="Aktywni" /><ComboBoxItem Content="Nieaktywni" />
-            </ComboBox>
-          </StackPanel>
-          <CheckBox Grid.Column="2" Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Bottom"
-                    ToolTip.Tip="Kontrahenci bez kodu — zapisani w bazie przy dokumentach (np. z importu), ale nie w kartotece." AutomationProperties.AutomationId="ShowOutsideContractors" />
-          <Button Grid.Column="3" Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Bottom" AutomationProperties.AutomationId="SearchContractors" />
-        </Grid>
-        </StackPanel>
-        <TextBlock Grid.Row="2" Text="Brak uprawnień do kartoteki kontrahentów."
-                   IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
-        <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding CanViewContractors}">
-          <TextBlock Text="{Binding ContractorStatus}" />
-          <!-- ADR-057 krok 4: konflikt pola przy edycji w komórce — porównanie i świadomy wybór. -->
-          <Border IsVisible="{Binding HasContractorFieldConflict}" BorderBrush="Orange" BorderThickness="2" Padding="10" AutomationProperties.AutomationId="FieldConflict">
-            <StackPanel Spacing="6">
-              <TextBlock Text="Inna osoba zmieniła to pole. Wybierz, którą wartość zachować." FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
-                <TextBlock Text="Pole"/><TextBlock Grid.Column="1" Text="{Binding ContractorFieldConflict.Field}" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="1" Text="Przed zmianą"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ContractorFieldConflict.Before}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictBefore"/>
-                <TextBlock Grid.Row="2" Text="Moja"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ContractorFieldConflict.Mine}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictMine"/>
-                <TextBlock Grid.Row="3" Text="Serwer"/><TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictServer"><Run Text="{Binding ContractorFieldConflict.Server}"/><Run Text="  "/><Run Text="{Binding ContractorFieldConflict.ChangedBy}" FontStyle="Italic"/></TextBlock>
-              </Grid>
-              <WrapPanel>
-                <Button Content="Zapisz moją" Click="KeepMineFieldClick" AutomationProperties.AutomationId="KeepMineField"/>
-                <Button Content="Zostaw z serwera" Click="KeepServerFieldClick" AutomationProperties.AutomationId="KeepServerField"/>
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-        <Grid Grid.Row="3" IsVisible="{Binding CanViewContractors}">
-          <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Sort="{Binding ContractorSort}" Filters="{Binding ContractorFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="ContractorColumnsClick" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
+        </desktop:WorkScreen.Toolbar>
+        <desktop:WorkScreen.Footer>
+          <TextBlock Classes="screenFooter" Text="{Binding ContractorStatus}" IsVisible="{Binding CanViewContractors}" AutomationProperties.AutomationId="ContractorStatus"/>
+        </desktop:WorkScreen.Footer>
+        <Grid IsVisible="{Binding CanViewContractors}">
+          <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Sort="{Binding ContractorSort}" Filters="{Binding ContractorFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="ContractorColumnsClick" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
           <ListBox ItemsSource="{Binding Contractors}" SelectedItem="{Binding SelectedContractor, Mode=TwoWay}" DoubleTapped="ContractorDoubleTapped" AutomationProperties.AutomationId="Contractors" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="contracts:ContractorResponse">
-                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellStates}" CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellLock}" CellWarning="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellWarning}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorColumns}" EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorEditableColumns}" CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellStates}" CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellLock}" CellWarning="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellWarning}" CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).ContractorCellEditor}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
             <ListBox.Styles>
@@ -217,16 +208,33 @@
           </ListBox>
           </desktop:ConfigurableTable>
         </Grid>
-      </Grid>
+      </desktop:WorkScreen>
 
-      <Grid IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsCurrencyScreen}" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
-        <StackPanel Spacing="5">
-          <TextBlock Text="{Binding CurrencyScreenTitle}" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
-          <WrapPanel><Button Content="Kursy zapisane" Click="CurrencyRatesTabClick" AutomationProperties.AutomationId="RatesTab"/><Button Content="Odśwież słownik" Click="RefreshCurrenciesClick" AutomationProperties.AutomationId="RefreshCurrencies"/><Button Content="Waluty firmy" Click="CurrencySettingsTabClick" AutomationProperties.AutomationId="CurrencySettingsTab"/><Button Content="Wróć do kontrahentów" Click="CloseCurrenciesClick" AutomationProperties.AutomationId="CloseCurrencies"/></WrapPanel>
-        </StackPanel>
-        <TextBlock Grid.Row="1" Text="Kursy NBP (tabele A, B i C, wszystkie waluty) są wspólne dla całej instalacji. Pobiera je automatycznie usługa VATowiec Operations, codziennie około 13:00, także zaległe dni po przerwie w pracy serwera. Daty oznaczają publikacje NBP. PLN nie wymaga kursu." TextWrapping="Wrap" Opacity="0.75"/>
-        <Grid Grid.Row="3" IsVisible="{Binding IsCurrencySettings}" ColumnDefinitions="*,*" ColumnSpacing="18">
+      <!-- ADR-079: Kursy walut NBP i Waluty firmy na wspólnym szablonie ekranu; operacje (także przełączenie widoku) po prawej. -->
+      <desktop:WorkScreen IsVisible="{Binding IsCurrencyScreen}" Title="{Binding Currencies.CurrencyScreenTitle}" Operations="{Binding WorkspaceOperations}" AutomationProperties.AutomationId="CurrencyScreen">
+        <desktop:WorkScreen.Toolbar>
+          <StackPanel Spacing="6" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
+            <TextBlock Text="Kursy NBP (tabele A, B i C, wszystkie waluty) są wspólne dla całej instalacji. Pobiera je automatycznie usługa VATowiec Operations, codziennie około 13:00, także zaległe dni po przerwie w pracy serwera. Daty oznaczają publikacje NBP. PLN nie wymaga kursu." TextWrapping="Wrap" Opacity="0.75"/>
+            <WrapPanel IsVisible="{Binding IsRateList}">
+              <ComboBox Width="300" ItemsSource="{Binding RateCurrencyChoices}" SelectedItem="{Binding SelectedRateCurrency, Mode=OneWay}" SelectionChanged="RateCurrencySelectionChanged" ToolTip.Tip="{Binding SelectedRateCurrency}" Margin="0,0,8,4" AutomationProperties.AutomationId="RateCurrencyFilter"/>
+              <CheckBox Content="Pokaż nieaktywne (archiwum)" IsChecked="{Binding ShowInactiveRateCurrencies, Mode=OneWay}" Click="ShowInactiveRateCurrenciesClick" Margin="0,0,8,4" AutomationProperties.AutomationId="ShowInactiveRateCurrencies"/>
+              <ComboBox SelectedIndex="{Binding RateTableFilter, Mode=TwoWay}" Margin="0,0,8,4" AutomationProperties.AutomationId="RateTableFilter"><ComboBoxItem Content="Wszystkie tabele"/><ComboBoxItem Content="A — średni"/><ComboBoxItem Content="B — średni"/><ComboBoxItem Content="C — kupna/sprzedaży"/></ComboBox>
+              <DatePicker SelectedDate="{Binding RateFromFilter, Mode=TwoWay}" Margin="0,0,8,4" AutomationProperties.AutomationId="RateFilterFrom"/><DatePicker SelectedDate="{Binding RateToFilter, Mode=TwoWay}" Margin="0,0,8,4" AutomationProperties.AutomationId="RateFilterTo"/>
+              <Button Content="Filtruj" Click="FilterRatesClick" Margin="0,0,8,4" AutomationProperties.AutomationId="FilterRates"/><Button Content="Wyczyść filtry" Click="ClearRateFiltersClick" Margin="0,0,8,4"/>
+            </WrapPanel>
+          </StackPanel>
+        </desktop:WorkScreen.Toolbar>
+        <desktop:WorkScreen.Footer>
+          <StackPanel Spacing="4" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
+            <TextBlock Classes="screenFooter" Text="{Binding RateCountLabel}" IsVisible="{Binding IsRateList}" AutomationProperties.AutomationId="RateCount"/>
+            <TextBlock Classes="screenFooter" Text="{Binding StoredRateDates}" IsVisible="{Binding IsRateList}" Opacity="0.75"/>
+            <ScrollViewer MaxHeight="230" IsVisible="{Binding IsCurrencySettings}"><StackPanel Spacing="8">
+              <Expander Header="Historia zmian walut firmy"><StackPanel><WrapPanel><Button Content="Odśwież historię" Click="CurrencyHistoryClick"/><Button Content="Poprzednie" Click="PreviousCurrencyHistoryClick" IsEnabled="{Binding HasPreviousCurrencyHistory}"/><Button Content="Następne" Click="NextCurrencyHistoryClick" IsEnabled="{Binding HasNextCurrencyHistory}"/></WrapPanel><HeaderedContentControl Classes="tableSection" Header="Operacje walutowe"><ListBox ItemsSource="{Binding CurrencyHistoryRows}" SelectedItem="{Binding SelectedCurrencyHistory, Mode=TwoWay}" MaxHeight="150" AutomationProperties.AutomationId="CurrencyHistory"/></HeaderedContentControl></StackPanel></Expander>
+            </StackPanel></ScrollViewer>
+          </StackPanel>
+        </desktop:WorkScreen.Footer>
+        <Grid DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
+        <Grid IsVisible="{Binding IsCurrencySettings}" ColumnDefinitions="*,*" ColumnSpacing="18">
           <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
             <TextBox Text="{Binding CurrencySearch, Mode=TwoWay}" PlaceholderText="Szukaj kodu lub nazwy waluty" AutomationProperties.AutomationId="CurrencySearch"/>
             <StackPanel Grid.Row="1" Spacing="5">
@@ -237,7 +245,7 @@
               </WrapPanel>
               <TextBlock Text="{Binding CurrencySelectionCount}" AutomationProperties.AutomationId="CurrencySelectionCount"/>
             </StackPanel>
-            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencySort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
+            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencySort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
             <ListBox ItemsSource="{Binding VisibleCurrencySelections}" SelectedItem="{Binding SelectedCurrencySelection, Mode=TwoWay}" AutomationProperties.AutomationId="CurrencyList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CurrencySelection">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -274,24 +282,11 @@
             <TextBlock Text="Aktywność decyduje, które waluty ta firma widzi na listach wyboru. Kursy NBP wszystkich walut są dostępne niezależnie od niej i nie są usuwane. PLN zawsze pozostaje aktywny, bez kursu NBP." TextWrapping="Wrap"/>
           </StackPanel></ScrollViewer>
         </Grid>
-        <Grid Grid.Row="3" IsVisible="{Binding IsRateList}" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
-          <WrapPanel>
-            <ComboBox Width="300" ItemsSource="{Binding RateCurrencyChoices}" SelectedItem="{Binding SelectedRateCurrency, Mode=OneWay}" SelectionChanged="RateCurrencySelectionChanged" ToolTip.Tip="{Binding SelectedRateCurrency}" AutomationProperties.AutomationId="RateCurrencyFilter"/>
-            <CheckBox Content="Pokaż nieaktywne (archiwum)" IsChecked="{Binding ShowInactiveRateCurrencies, Mode=OneWay}" Click="ShowInactiveRateCurrenciesClick" AutomationProperties.AutomationId="ShowInactiveRateCurrencies"/>
-            <ComboBox SelectedIndex="{Binding RateTableFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateTableFilter"><ComboBoxItem Content="Wszystkie tabele"/><ComboBoxItem Content="A — średni"/><ComboBoxItem Content="B — średni"/><ComboBoxItem Content="C — kupna/sprzedaży"/></ComboBox>
-            <DatePicker SelectedDate="{Binding RateFromFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterFrom"/><DatePicker SelectedDate="{Binding RateToFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterTo"/>
-            <Button Content="Filtruj" Click="FilterRatesClick" AutomationProperties.AutomationId="FilterRates"/><Button Content="Wyczyść filtry" Click="ClearRateFiltersClick"/>
-          </WrapPanel>
-          <desktop:ConfigurableTable Grid.Row="1" TableId="CurrencyRates" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
+          <desktop:ConfigurableTable IsVisible="{Binding IsRateList}" TableId="CurrencyRates" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
             <ListBox ItemsSource="{Binding RateRows}" AutomationProperties.AutomationId="RateList" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RateResponse"><desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
           </desktop:ConfigurableTable>
-          <TextBlock Grid.Row="2" Text="{Binding RateCountLabel}" AutomationProperties.AutomationId="RateCount"/>
-          <TextBlock Grid.Row="3" Text="{Binding StoredRateDates}" TextWrapping="Wrap" Opacity="0.75"/>
         </Grid>
-        <ScrollViewer Grid.Row="4" MaxHeight="230"><StackPanel Spacing="8">
-          <Expander Header="Historia zmian walut firmy"><StackPanel><WrapPanel><Button Content="Odśwież historię" Click="CurrencyHistoryClick"/><Button Content="Poprzednie" Click="PreviousCurrencyHistoryClick" IsEnabled="{Binding HasPreviousCurrencyHistory}"/><Button Content="Następne" Click="NextCurrencyHistoryClick" IsEnabled="{Binding HasNextCurrencyHistory}"/></WrapPanel><HeaderedContentControl Classes="tableSection" Header="Operacje walutowe"><ListBox ItemsSource="{Binding CurrencyHistoryRows}" SelectedItem="{Binding SelectedCurrencyHistory, Mode=TwoWay}" MaxHeight="150" AutomationProperties.AutomationId="CurrencyHistory"/></HeaderedContentControl></StackPanel></Expander>
-        </StackPanel></ScrollViewer>
-      </Grid>
+      </desktop:WorkScreen>
       <ScrollViewer IsVisible="{Binding IsGusSettings}">
         <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left" DataContext="{Binding InstallationSettings}" x:DataType="vm:InstallationSettingsViewModel">
           <Button Content="Użytkownicy i uprawnienia" Click="UsersSettingsClick" AutomationProperties.AutomationId="OpenUsers"/>
@@ -747,7 +742,7 @@
             </WrapPanel>
           </StackPanel>
           <Grid Grid.Row="1" RowDefinitions="*,Auto" MinHeight="150" IsVisible="{Binding Card.HasSavedContractor}">
-            <desktop:ConfigurableTable x:Name="DetailTable" TableId="{Binding DetailTableId}" Columns="{Binding DetailColumns}" View="{Binding DetailTable}" Sort="{Binding DetailSort}" Filters="{Binding DetailFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="DetailColumnsClick" SettingsId="DetailColumns" SettingsLabel="Konfiguracja kolumn pozycji kontrahenta">
+            <desktop:ConfigurableTable x:Name="DetailTable" TableId="{Binding DetailTableId}" Columns="{Binding DetailColumns}" View="{Binding DetailTable}" Sort="{Binding DetailSort}" Filters="{Binding DetailFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="DetailColumnsClick" SettingsId="DetailColumns" SettingsLabel="Konfiguracja kolumn pozycji kontrahenta">
               <ListBox x:Name="DetailRowsList" ItemsSource="{Binding Card.DetailTableRows}" SelectedItem="{Binding Card.SelectedDetailRow, Mode=TwoWay}" DoubleTapped="DetailDoubleTapped" KeyDown="DetailRowsKeyDown" AutomationProperties.AutomationId="DetailRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:DetailTableRow">
@@ -966,7 +961,7 @@
                  AutomationProperties.AutomationId="StatusMessage" />
     </StackPanel>
     <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,6" AutomationProperties.AutomationId="SessionStatusBar">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
         <WrapPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
           <TextBlock Text=" | "/>
@@ -979,29 +974,43 @@
                 ToolTip.Tip="{Binding KsefNoticeDetails}" AutomationProperties.AutomationId="KsefNotice">
           <desktop:MarqueeText Text="{Binding KsefNoticeText}" Foreground="{Binding KsefNoticeForeground}" Speed="45"/>
         </Border>
+        <!-- ADR-079: jedno powiększenie wszystkich tabel — po prawej w pasku stanu (makieta „New Screen”). -->
+        <desktop:TableZoomBar Grid.Column="2" Zoom="{Binding TableZoom, Mode=TwoWay}" IsVisible="{Binding IsWorkspace}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusZoom"/>
       </Grid>
     </Border>
-    <Border Grid.RowSpan="4" IsVisible="{Binding IsColumnSettingsOpen}" Background="{DynamicResource SystemControlBackgroundAltHighBrush}" BorderBrush="#2A7DB1" BorderThickness="2" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="700" MaxHeight="600" AutomationProperties.AutomationId="ColumnSettingsDialog">
-      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+    <!-- ADR-079: okno „Kolumny…” — wspólne dla wszystkich tabel; nie zamyka się po zmianie zaznaczenia ani po „Zastosuj”. -->
+    <Border Grid.RowSpan="4" IsVisible="{Binding IsColumnSettingsOpen}" Background="{DynamicResource SystemControlBackgroundAltHighBrush}" BorderBrush="#2A7DB1" BorderThickness="2" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="780" MaxHeight="680" AutomationProperties.AutomationId="ColumnSettingsDialog">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
         <TextBlock Text="{Binding ColumnSettingsTitle}" FontSize="22" FontWeight="SemiBold" AutomationProperties.AutomationId="ColumnSettingsTitle"/>
         <TextBlock Grid.Row="1" Text="{Binding ColumnSettingsSource}"/>
-        <ScrollViewer Grid.Row="2" MaxHeight="330"><ItemsControl ItemsSource="{Binding ColumnChoices}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ColumnChoice">
-          <Grid ColumnDefinitions="*,110,Auto,Auto" ColumnSpacing="5" Margin="0,2">
-            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding Column.CanHide}"/>
+        <WrapPanel Grid.Row="2" IsEnabled="{Binding CanInteract}">
+          <TextBox Text="{Binding ColumnSearch, Mode=TwoWay}" PlaceholderText="Szukaj kolumny" Width="220" Margin="0,0,8,0" AutomationProperties.AutomationId="ColumnSearch"/>
+          <Button Content="Zaznacz wszystkie" Click="SelectAllColumnsClick" Margin="0,0,8,0" AutomationProperties.AutomationId="SelectAllColumns"/>
+          <Button Content="Odznacz wszystkie" Click="SelectNoColumnsClick" Margin="0,0,8,0" ToolTip.Tip="Kolumny obowiązkowe zostają zaznaczone" AutomationProperties.AutomationId="SelectNoColumns"/>
+          <Button Content="Przywróć domyślne" Click="DefaultColumnsClick" ToolTip.Tip="Układ fabryczny tabeli — w oknie; zapisuje go „Zastosuj”" AutomationProperties.AutomationId="DefaultColumns"/>
+        </WrapPanel>
+        <ScrollViewer Grid.Row="3" MaxHeight="360"><ItemsControl ItemsSource="{Binding ColumnChoices}" Margin="0,0,18,0" AutomationProperties.AutomationId="ColumnChoices"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ColumnChoice">
+          <Grid ColumnDefinitions="*,110,Auto,Auto" ColumnSpacing="5" Margin="0,2" IsVisible="{Binding IsShown}">
+            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding Column.CanHide}" ToolTip.Tip="{Binding Column.CanHide, Converter={x:Static desktop:ColumnHints.Mandatory}}" ToolTip.ShowOnDisabled="True"/>
             <NumericUpDown Grid.Column="1" Value="{Binding Width, Mode=TwoWay}" Minimum="64" Maximum="1200" Increment="8" FormatString="0.#" ToolTip.Tip="Szerokość w jednostkach logicznych interfejsu"/>
             <Button Grid.Column="2" Content="W górę" Click="ColumnUpClick"/>
             <Button Grid.Column="3" Content="W dół" Click="ColumnDownClick"/>
           </Grid>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
-        <StackPanel Grid.Row="3" Spacing="8" IsEnabled="{Binding CanInteract}">
-          <WrapPanel><Button Content="Zapisz mój widok" Click="SaveMyColumnsClick" AutomationProperties.AutomationId="SaveMyColumns"/><Button Content="Resetuj mój widok" Click="ResetMyColumnsClick" AutomationProperties.AutomationId="ResetMyColumns"/></WrapPanel>
-          <WrapPanel IsVisible="{Binding IsInstallationAdministrator}"><Button Content="Zapisz jako domyślny dla wszystkich" Click="SaveInstallationColumnsClick" AutomationProperties.AutomationId="SaveInstallationColumns"/><Button Content="Resetuj domyślny widok instalacji" Click="ResetInstallationColumnsClick" AutomationProperties.AutomationId="ResetInstallationColumns"/></WrapPanel>
+        <StackPanel Grid.Row="4" Spacing="8" IsEnabled="{Binding CanInteract}">
+          <WrapPanel>
+            <Button Content="Zastosuj" Click="SaveMyColumnsClick" Margin="0,0,8,0" ToolTip.Tip="Zapisuje mój widok tabeli; okno zostaje otwarte" AutomationProperties.AutomationId="SaveMyColumns"/>
+            <Button Content="Zapisz i zamknij" Click="SaveAndCloseColumnsClick" Margin="0,0,8,0" AutomationProperties.AutomationId="SaveAndCloseColumns"/>
+            <Button Content="Resetuj mój widok" Click="ResetMyColumnsClick" ToolTip.Tip="Usuwa mój widok — obowiązuje domyślny widok instalacji albo fabryczny" AutomationProperties.AutomationId="ResetMyColumns"/>
+          </WrapPanel>
+          <WrapPanel IsVisible="{Binding IsInstallationAdministrator}"><Button Content="Zapisz jako domyślny dla wszystkich" Click="SaveInstallationColumnsClick" Margin="0,0,8,0" AutomationProperties.AutomationId="SaveInstallationColumns"/><Button Content="Resetuj domyślny widok instalacji" Click="ResetInstallationColumnsClick" AutomationProperties.AutomationId="ResetInstallationColumns"/></WrapPanel>
+          <TextBlock Text="Niezastosowane zmiany — „Zamknij” je odrzuci." IsVisible="{Binding HasUnappliedColumns}" Foreground="#B35C00" AutomationProperties.AutomationId="UnappliedColumns"/>
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
           <Button Content="Zamknij" Click="CloseColumnSettingsClick" AutomationProperties.AutomationId="CloseColumnSettings"/>
         </StackPanel>
       </Grid>
     </Border>
     <Border Grid.RowSpan="4" IsVisible="{Binding DiscardPrompt}" Background="#EEFFFFFF" BorderBrush="#B77816" BorderThickness="2" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
-      <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany w formularzu zostaną utracone. Zapisane wcześniej pozycje pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
+      <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany, których nie zapisano — w formularzu albo w komórkach tabeli (zapis w toku, błąd, konflikt) — zostaną utracone. Dane zapisane wcześniej pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
     </Border>  </Grid>
 </Window>

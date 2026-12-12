@@ -38,24 +38,24 @@
       </Border>
     </DataTemplate>
   </UserControl.Resources>
-  <Grid RowDefinitions="Auto,*" RowSpacing="10" DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
-    <TextBlock Text="Dokumenty" FontSize="22" FontWeight="SemiBold"/>
-
-    <!-- Lista dokumentów (ADR-057 krok 5: wspólna tabela, miesiąc według wybranej daty) -->
-    <Grid Grid.Row="1" IsVisible="{Binding IsBrowsing}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
-      <WrapPanel>
-        <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Numer, numer ewidencyjny, KSeF lub opis" Width="300" MaxLength="256" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentSearch"/>
-        <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="150" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentDirection"/>
-        <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="260" Margin="0,0,8,0" AutomationProperties.AutomationId="DocumentKindFilter"/>
-        <Button Content="Szukaj" Click="SearchClick" AutomationProperties.AutomationId="SearchDocuments"/>
-        <Button Content="Nowy dokument" Click="NewClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="NewDocument"/>
-        <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}" AutomationProperties.AutomationId="OpenDocument"/>
-        <Button Content="Wizualizacja PDF" Click="PdfClick" IsEnabled="{Binding CanShowPdf}" ToolTip.Tip="{Binding PdfHint}" ToolTip.ShowOnDisabled="True"
-                AutomationProperties.AutomationId="DocumentPdfShow"/>
-        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDocuments"/>
-      </WrapPanel>
-      <desktop:TablePeriodBar Grid.Row="1" DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document"/>
-      <desktop:ConfigurableTable Grid.Row="2" Name="DocumentTable" TableId="Documents"
+  <!-- ADR-079: wspólny szablon ekranu — tytuł, pasek wyszukiwania i okresu (makieta właściciela „New Screen”), tabela,
+       komunikat pod tabelą i kolumna operacji po prawej (MainViewModel.DocumentOperations; „Zamknij” zawsze ostatni). -->
+  <Grid DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
+    <desktop:WorkScreen IsVisible="{Binding IsBrowsing}" Title="Dokumenty" AutomationProperties.AutomationId="DocumentsScreen"
+                        Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
+      <desktop:WorkScreen.Toolbar>
+        <WrapPanel>
+          <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Numer, numer ewidencyjny, KSeF lub opis" Width="280" MaxLength="256" Margin="0,0,8,4"
+                   KeyDown="SearchKeyDown" ToolTip.Tip="Enter — szukaj" AutomationProperties.AutomationId="DocumentSearch"/>
+          <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="140" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
+          <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="230" Margin="0,0,16,4" AutomationProperties.AutomationId="DocumentKindFilter"/>
+          <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" Margin="0,0,0,4"/>
+        </WrapPanel>
+      </desktop:WorkScreen.Toolbar>
+      <desktop:WorkScreen.Footer>
+        <TextBlock Classes="screenFooter" Text="{Binding Status}" AutomationProperties.AutomationId="DocumentStatus"/>
+      </desktop:WorkScreen.Footer>
+      <desktop:ConfigurableTable Name="DocumentTable" TableId="Documents"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentTable}"
                                  Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSort}"
@@ -66,19 +66,31 @@
                  AutomationProperties.AutomationId="DocumentRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="contracts:DocumentListItem">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"/>
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.EditableColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
+                                  CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-      <TextBlock Grid.Row="3" Text="{Binding Status}" VerticalAlignment="Center" AutomationProperties.AutomationId="DocumentStatus"/>
-    </Grid>
+    </desktop:WorkScreen>
 
-    <!-- Formularz dokumentu -->
-    <Grid Grid.Row="1" IsVisible="{Binding IsEditing}" RowDefinitions="*,Auto" RowSpacing="8">
+    <!-- Formularz dokumentu: działania (Zapisz, Odśwież, PDF, Usuń, Zamknij) w kolumnie operacji po prawej. -->
+    <desktop:WorkScreen IsVisible="{Binding IsEditing}" Title="{Binding Editor.Title}" AutomationProperties.AutomationId="DocumentEditorScreen"
+                        Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
+      <desktop:WorkScreen.Footer>
+        <WrapPanel>
+          <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="0,0,8,0" IsVisible="{Binding CanSearchContractors}"
+                   AutomationProperties.AutomationId="DocumentContractorSearch"/>
+          <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding CanSearchContractors}"/>
+          <CheckBox Content="Potwierdzam usunięcie dokumentu" IsChecked="{Binding ConfirmDelete, Mode=TwoWay}" IsVisible="{Binding CanEdit}" IsEnabled="{Binding !Editor.IsNew}" Margin="24,0,8,0"
+                    AutomationProperties.AutomationId="ConfirmDocumentDelete"/>
+        </WrapPanel>
+      </desktop:WorkScreen.Footer>
       <ScrollViewer>
         <StackPanel Spacing="10" DataContext="{Binding Editor}" x:DataType="vm:DocumentEditor">
-          <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/>
           <TextBlock Text="{Binding Technical}" Opacity="0.7" TextWrapping="Wrap"/>
           <TextBlock Text="Wymagany jest tylko rodzaj dokumentu. Pozostałe pola wpisz tak, jak są na dokumencie — program nie sprawdza zgodności kwot." Opacity="0.7" TextWrapping="Wrap"/>
           <!-- ADR-061: podstawowe dane sprzedawcy i nabywcy (strony wybiera się na zakładce Strony). -->
@@ -442,17 +454,6 @@
           </TabControl>
         </StackPanel>
       </ScrollViewer>
-      <WrapPanel Grid.Row="1">
-        <Button Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" AutomationProperties.AutomationId="SaveDocument"/>
-        <Button Content="Odśwież z bazy" Click="ReloadClick" IsEnabled="{Binding !Editor.IsNew}"/>
-        <Button Content="Wizualizacja PDF" Click="PdfClick" IsEnabled="{Binding CanShowPdf}" ToolTip.Tip="{Binding PdfHint}" ToolTip.ShowOnDisabled="True"
-                AutomationProperties.AutomationId="DocumentEditorPdfShow"/>
-        <Button Content="Zamknij" Click="CloseEditorClick" AutomationProperties.AutomationId="CloseDocument"/>
-        <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="16,0,8,0" IsVisible="{Binding CanSearchContractors}"/>
-        <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding CanSearchContractors}"/>
-        <CheckBox Content="Potwierdzam usunięcie" IsChecked="{Binding ConfirmDelete, Mode=TwoWay}" IsVisible="{Binding CanEdit}" IsEnabled="{Binding !Editor.IsNew}" Margin="24,0,8,0"/>
-        <Button Content="Usuń dokument" Click="DeleteClick" IsEnabled="{Binding CanDelete}" AutomationProperties.AutomationId="DeleteDocument"/>
-      </WrapPanel>
-    </Grid>
+    </desktop:WorkScreen>
   </Grid>
 </UserControl>

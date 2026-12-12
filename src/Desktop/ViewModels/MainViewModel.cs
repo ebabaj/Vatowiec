@@ -177,7 +177,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         contractorLoad = new(); var token = contractorLoad.Token;
         var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors") + "|" + ShowOutsideContractors);
         if (filter != loadedFilter || offset != contractors.Count) offset = 0;
-        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; ResetCellEditing(); }
+        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; KeepFailedCellStates(); }
         IsContractorLoading = true;
         ChangedAll();
         try
@@ -191,6 +191,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             foreach (var row in rows.Take(TableChunk)) contractors.Add(row);
             if (offset == 0 && reselectContractorId is { } reselect) { selectedContractor = contractors.FirstOrDefault(x => x.Id == reselect); reselectContractorId = null; }
             hasNextPage = rows.Length > TableChunk; loadedFilter = filter; contractorsLoaded = true;
+            if (offset == 0) _ = LoadCellDictionaries(client, companyId);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (IsExpected(ex))
@@ -336,7 +337,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelContractorLoading();
         ResetTableViews();
         ResetTableSorts();
-        ResetTableFilters(); ResetCellEditing();
+        ResetTableFilters(); ResetCellEditing(); ClearReturns();
         profile = null;
         Leave(ActiveScreen.Contractors);
         contractors.Clear();

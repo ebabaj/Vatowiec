@@ -65,13 +65,13 @@ public sealed class TableCellEditTests
         Assert.True(model.HasContractorFieldConflict);
         Assert.Equal(("Kod", "K7", "K7-MOJ", "K7-SERWER"), (conflict.Field, conflict.Before, conflict.Mine, conflict.Server));
         Assert.StartsWith("kolega, ", conflict.ChangedBy);
-        Assert.Equal("Error", model.ContractorCellStates["7|Code"].Kind);
+        Assert.Equal("Conflict", model.ContractorCellStates["7|Code"].Kind); // ADR-079: osobny stan konfliktu
         api.FieldWrite = r => new(server with { Code = r.Value!, RowVersion = "AAAAAAAAAAQ=" });
         await model.KeepMineFieldValue();
         var retry = api.FieldWrites[^1];
         Assert.Equal(("K7-MOJ", "K7-SERWER", "AAAAAAAAAAM="), (retry.Value, retry.Seen, retry.RowVersion));
         Assert.Equal("K7-MOJ", Assert.Single(model.Contractors).Code);
-        Assert.False(model.HasContractorFieldConflict); Assert.False(model.ContractorCellStates.ContainsKey("7|Code"));
+        Assert.False(model.HasContractorFieldConflict); Assert.Equal("Saved", model.ContractorCellStates["7|Code"].Kind); // ADR-079: „zapisano” — krótko
 
         // „Zostaw z serwera”: wiersz z serwera, bez kolejnego zapisu.
         row = Assert.Single(model.Contractors);

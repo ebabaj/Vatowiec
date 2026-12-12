@@ -1,0 +1,36 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:desktop="using:Vatowiec.Desktop">
+  <!-- ADR-079: wspólny szablon ekranu roboczego. Wymiary — WorkScreenMetrics (jedno miejsce). -->
+  <Style Selector="desktop|WorkScreen">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{x:Static desktop:WorkScreenMetrics.OperationColumnGap}">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="{x:Static desktop:WorkScreenMetrics.SectionSpacing}">
+            <TextBlock Classes="screenTitle" Text="{TemplateBinding Title}" AutomationProperties.AutomationId="ScreenTitle"/>
+            <ContentPresenter Grid.Row="1" Name="PART_Toolbar" Content="{TemplateBinding Toolbar}"
+                              IsVisible="{Binding $parent[desktop:WorkScreen].Toolbar, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <ContentPresenter Grid.Row="2" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <ContentPresenter Grid.Row="3" Name="PART_Footer" Content="{TemplateBinding Footer}"
+                              IsVisible="{Binding $parent[desktop:WorkScreen].Footer, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+          </Grid>
+          <desktop:OperationColumn Grid.Column="1" ItemsSource="{TemplateBinding Operations}"
+                                   IsVisible="{Binding $parent[desktop:WorkScreen].Operations, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TextBlock.screenTitle">
+    <Setter Property="FontSize" Value="{x:Static desktop:WorkScreenMetrics.TitleFontSize}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <!-- Komunikat pod obszarem roboczym (np. liczba dokumentów). -->
+  <Style Selector="TextBlock.screenFooter">
+    <Setter Property="Opacity" Value="0.85"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+</Styles>

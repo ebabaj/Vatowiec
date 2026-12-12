@@ -10,15 +10,10 @@ using Avalonia.Metadata;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
-
-public sealed class ColumnVisibilityEventArgs(string columnId, bool visible) : EventArgs
-{
-    public string ColumnId { get; } = columnId;
-    public bool Visible { get; } = visible;
-}
 
 public sealed class ColumnSortEventArgs(string columnId, bool add) : EventArgs
 {
@@ -62,6 +57,8 @@ public sealed class ConfigurableTable : Grid
         AvaloniaProperty.RegisterAttached<ConfigurableTable, Control, string?>("CurrentColumn", inherits: true);
     public static string? GetCurrentColumn(Control control) => control.GetValue(CurrentColumnProperty);
     public string? CurrentColumn { get => GetValue(CurrentColumnProperty); set => SetValue(CurrentColumnProperty, value); }
+    public static readonly StyledProperty<bool> ShowZoomProperty = AvaloniaProperty.Register<ConfigurableTable, bool>(nameof(ShowZoom));
+    public bool ShowZoom { get => GetValue(ShowZoomProperty); set => SetValue(ShowZoomProperty, value); }
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ConfigurableTable, double>(nameof(Zoom), TableZoomLevels.Default,
             defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
@@ -79,18 +76,7 @@ public sealed class ConfigurableTable : Grid
     };
     private readonly Grid header;
     private readonly LayoutTransformControl scaled = new();
-    private readonly Slider zoom = new()
-    {
-        Minimum = TableZoomLevels.Minimum,
-        Maximum = TableZoomLevels.Maximum,
-        TickFrequency = TableZoomLevels.Step,
-        IsSnapToTickEnabled = true,
-        SmallChange = TableZoomLevels.Step,
-        LargeChange = 10,
-        Width = 140,
-        VerticalAlignment = VerticalAlignment.Center
-    };
-    private readonly Button zoomReset = new() { MinWidth = 56, Padding = new Thickness(6, 2) };
+    private readonly TableZoomBar zoomBar = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0), IsVisible = false };
 
     public TableColumn[]? Columns { get => GetValue(ColumnsProperty); set => SetValue(ColumnsProperty, value); }
     // Pełny widok tabeli (wszystkie dostępne kolumny i ich widoczność) — dla menu nagłówka.
@@ -113,7 +99,6 @@ public sealed class ConfigurableTable : Grid
     public event EventHandler<RoutedEventArgs>? ConfigureColumns;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutCommitted;
-    public event EventHandler<ColumnVisibilityEventArgs>? ColumnVisibilityChanged;
     public event EventHandler<ColumnSortEventArgs>? SortRequested;
     // Wiersze przewinięte blisko końca — czas doczytać kolejną porcję.
     public event EventHandler? MoreRowsRequested;
@@ -154,17 +139,9 @@ public sealed class ConfigurableTable : Grid
         scaled.ClipToBounds = true;
         Children.Add(scaled);
 
-        var minus = new Button { Content = "−", Width = 28, Padding = new Thickness(0, 2) };
-        var plus = new Button { Content = "+", Width = 28, Padding = new Thickness(0, 2) };
-        AutomationProperties.SetName(minus, "Pomniejsz tabelę"); AutomationProperties.SetName(plus, "Powiększ tabelę");
-        AutomationProperties.SetName(zoom, "Powiększenie tabeli"); AutomationProperties.SetName(zoomReset, "Powiększenie 100%");
-        ToolTip.SetTip(zoomReset, "Przywróć 100%");
-        minus.Click += (_, _) => Zoom = TableZoomLevels.Normalize(Zoom - TableZoomLevels.Step);
-        plus.Click += (_, _) => Zoom = TableZoomLevels.Normalize(Zoom + TableZoomLevels.Step);
-        zoomReset.Click += (_, _) => Zoom = TableZoomLevels.Default;
-        zoom.ValueChanged += (_, e) => { if (Math.Abs(e.NewValue - Zoom) > 0.01) Zoom = TableZoomLevels.Normalize(e.NewValue); };
-        var zoomBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
-        zoomBar.Children.Add(minus); zoomBar.Children.Add(zoom); zoomBar.Children.Add(plus); zoomBar.Children.Add(zoomReset);
+        // ADR-079: powiększenie tabel jest jedno — suwak w pasku stanu okna (makieta właściciela). Własny suwak tabeli
+        // (ShowZoom) tylko dla tabeli poza oknem głównym.
+        zoomBar.Bind(TableZoomBar.ZoomProperty, new Avalonia.Data.Binding(nameof(Zoom)) { Source = this, Mode = Avalonia.Data.BindingMode.TwoWay });
         SetRow(zoomBar, 1);
         Children.Add(zoomBar);
         ApplyZoom();
@@ -194,41 +171,20 @@ public sealed class ConfigurableTable : Grid
         };
     }
 
-    // Menu prawego przycisku na nagłówku: widoczność kolumn (od razu) i pełne ustawienia widoku.
+    // Menu prawego przycisku na nagłówku (ADR-079): „Kolumny…” otwiera okno wyboru kolumn, które nie zamyka się po każdej
+    // zmianie zaznaczenia (dawna podlista zamykała menu po każdym kliknięciu — uwaga właściciela), oraz usunięcie filtrów.
     private ContextMenu HeaderMenu()
     {
         var menu = new ContextMenu();
-        var columns = new MenuItem { Header = "Kolumny" };
-        AutomationProperties.SetAutomationId(columns, (SettingsId ?? TableId) + "Menu");
-        if (View is { } view)
-        {
-            var visible = view.VisibleColumns.ToHashSet(StringComparer.Ordinal);
-            var order = view.ColumnOrder ?? view.Columns.OrderBy(c => c.Order).Select(c => c.Id).ToArray();
-            foreach (var column in order.Select(id => view.Columns.FirstOrDefault(c => c.Id == id)).OfType<TableColumn>())
-            {
-                var shown = visible.Contains(column.Id);
-                var item = new MenuItem
-                {
-                    Header = column.Label,
-                    ToggleType = MenuItemToggleType.CheckBox,
-                    IsChecked = shown,
-                    IsEnabled = !shown || (column.CanHide && visible.Count > 1)
-                };
-                item.Click += (_, _) => ColumnVisibilityChanged?.Invoke(this, new(column.Id, !shown));
-                columns.Items.Add(item);
-            }
-        }
+        var columns = new MenuItem { Header = "Kolumny…" };
+        if (SettingsId != null) AutomationProperties.SetAutomationId(columns, SettingsId);
+        if (SettingsLabel != null) AutomationProperties.SetName(columns, SettingsLabel);
+        columns.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
         menu.Items.Add(columns);
         var clear = new MenuItem { Header = "Usuń wszystkie filtry", IsEnabled = Filters is { Length: > 0 } };
         AutomationProperties.SetAutomationId(clear, (SettingsId ?? TableId) + "ClearFilters");
         clear.Click += (_, _) => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
         menu.Items.Add(clear);
-        menu.Items.Add(new Separator());
-        var settings = new MenuItem { Header = "Ustawienia widoku…" };
-        if (SettingsId != null) AutomationProperties.SetAutomationId(settings, SettingsId);
-        if (SettingsLabel != null) AutomationProperties.SetName(settings, SettingsLabel);
-        settings.Click += (_, e) => ConfigureColumns?.Invoke(this, e);
-        menu.Items.Add(settings);
         return menu;
     }
 
@@ -269,10 +225,19 @@ public sealed class ConfigurableTable : Grid
     }
 
     // Po zatwierdzeniu komórki z klawiatury: kursor na ten sam albo sąsiedni wiersz / kolumnę.
+    // ADR-079: Tab / Shift+Tab przechodzi do następnej / poprzedniej komórki edytowalnej tego wiersza (pomija
+    // kolumny tylko do odczytu i zablokowane) i od razu ją edytuje — kolejne pola wpisuje się bez myszy.
     internal void AfterCellEdit(TableCells cells, TableCells.Move move)
     {
         if (body.Content is not ListBox list) return;
-        if (move is TableCells.Move.Left or TableCells.Move.Right) MoveCurrent(move == TableCells.Move.Left ? -1 : 1);
+        string? nextEditable = null;
+        if (move is TableCells.Move.Left or TableCells.Move.Right)
+        {
+            var step = move == TableCells.Move.Left ? -1 : 1;
+            nextEditable = NextEditable(cells, step);
+            if (nextEditable == null) MoveCurrent(step);
+            else MoveCurrent(Array.FindIndex(Columns!, c => c.Id == nextEditable) - Array.FindIndex(Columns!, c => c.Id == Current()));
+        }
         var index = list.SelectedIndex;
         if (move == TableCells.Move.Up && index > 0) list.SelectedIndex = index - 1;
         if (move == TableCells.Move.Down && index >= 0 && index < list.ItemCount - 1) list.SelectedIndex = index + 1;
@@ -281,7 +246,34 @@ public sealed class ConfigurableTable : Grid
             if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
             if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
             else cells.Focus();
+            if (nextEditable != null) SelectedCells(list)?.BeginEdit(nextEditable);
         });
+    }
+
+    private string? NextEditable(TableCells cells, int step)
+    {
+        if (Columns is not { Length: > 0 } columns || cells.Value is not { } row || cells.EditableColumns is not { Length: > 0 } editable) return null;
+        for (var i = Array.FindIndex(columns, c => c.Id == Current()) + step; i >= 0 && i < columns.Length; i += step)
+            if (editable.Contains(columns[i].Id, StringComparer.Ordinal) && cells.CellLock?.Invoke(row, columns[i].Id) == null) return columns[i].Id;
+        return null;
+    }
+
+    // ADR-079: lokalne stany walidacji komórek (wartość, której nie dało się wysłać do zapisu) — klucz MainViewModel.CellKey.
+    // Trzyma je tabela, nie wiersz: wiersze są tworzone na nowo przy przewijaniu i odświeżeniu, a błąd ma zostać.
+    private Dictionary<string, TableCellState> localStates = new(StringComparer.Ordinal);
+    public bool HasLocalCellStates => localStates.Count > 0;
+    public TableCellState? LocalCellState(string key) => localStates.GetValueOrDefault(key);
+    public void SetLocalCellState(string key, TableCellState? state)
+    {
+        if (key.Length == 0) return;
+        if (state == null) localStates.Remove(key); else localStates[key] = state;
+    }
+    // Zmiana firmy, wylogowanie — wiersze innej bazy mogą mieć te same identyfikatory.
+    public void ClearLocalCellStates()
+    {
+        if (localStates.Count == 0) return;
+        localStates = new(StringComparer.Ordinal);
+        foreach (var row in body.GetVisualDescendants().OfType<TableCells>()) row.Refresh();
     }
 
     // Pionowe przewijanie należy do listy wierszy (jej własny ScrollViewer), nie do nagłówka.
@@ -296,8 +288,6 @@ public sealed class ConfigurableTable : Grid
     {
         var value = TableZoomLevels.Normalize(Zoom);
         scaled.LayoutTransform = new ScaleTransform(value / 100d, value / 100d);
-        if (Math.Abs(zoom.Value - value) > 0.01) zoom.Value = value;
-        zoomReset.Content = $"{value}%";
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -308,6 +298,7 @@ public sealed class ConfigurableTable : Grid
         if (change.Property == HeaderBackgroundProperty) header.Background = HeaderBackground;
         if (change.Property == HeaderInsetProperty) cells.Margin = new Thickness(HeaderInset, 0, 0, 0);
         if (change.Property == ZoomProperty) ApplyZoom();
+        if (change.Property == ShowZoomProperty) zoomBar.IsVisible = ShowZoom;
         if (change.Property == SortProperty) cells.Sort = Sort;
         if (change.Property == FiltersProperty) cells.Filters = Filters;
     }

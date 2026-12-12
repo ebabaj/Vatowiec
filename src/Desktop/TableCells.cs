@@ -2,6 +2,8 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -47,6 +49,10 @@ public sealed class TableCells : StackPanel
     public static readonly RoutedEvent<TableCellLockedEventArgs> CellLockedEvent =
         RoutedEvent.Register<TableCells, TableCellLockedEventArgs>(nameof(CellLocked), RoutingStrategies.Bubble);
     public event EventHandler<TableCellLockedEventArgs>? CellLocked { add => AddHandler(CellLockedEvent, value); remove => RemoveHandler(CellLockedEvent, value); }
+    // ADR-079: rodzaj edytora komórki (słownik, wyszukiwanie odwołania…) — null: według typu kolumny.
+    public static readonly StyledProperty<Func<object, TableColumn, CellEditorSpec?>?> CellEditorProperty =
+        AvaloniaProperty.Register<TableCells, Func<object, TableColumn, CellEditorSpec?>?>(nameof(CellEditor));
+    public Func<object, TableColumn, CellEditorSpec?>? CellEditor { get => GetValue(CellEditorProperty); set => SetValue(CellEditorProperty, value); }
     public Control? Editor { get; private set; }
     private bool editing;
     public event EventHandler<ColumnLayoutEventArgs>? LayoutPreview;
@@ -99,11 +105,11 @@ public sealed class TableCells : StackPanel
         if (editing || Value == null || Columns?.FirstOrDefault(c => c.Id == columnId) is not { } column ||
             EditableColumns?.Contains(columnId, StringComparer.Ordinal) != true || !cellsById.TryGetValue(columnId, out var cell)) return false;
         if (CellLock?.Invoke(Value, columnId) is { } locked) { RaiseEvent(new TableCellLockedEventArgs(Value, column, locked)); return true; }
-        TableCellState? state = null;
-        CellStates?.TryGetValue(MainViewModel.CellKey(Value, columnId), out state);
-        BeginEdit(cell, column, state, initialText);
+        BeginEdit(cell, column, StateOf(Value, columnId), initialText);
         return true;
     }
+
+    internal void Refresh() { if (!editing) Rebuild(); }
 
     private void Rebuild()
     {
@@ -114,9 +120,8 @@ public sealed class TableCells : StackPanel
         {
             var header = Value == null;
             var value = Value is CurrencySelection selection ? selection.Currency : Value;
-            TableCellState? state = null;
-            if (!header) CellStates?.TryGetValue(MainViewModel.CellKey(value!, column.Id), out state);
-            var text = header ? column.Label : state is { Kind: "Saving" or "Error" } ? Format(StateValue(state.Text, column), column) : Format(Cell(value!, column.Id), column);
+            var state = header ? null : StateOf(value!, column.Id);
+            var text = header ? column.Label : state is { Kind: "Saving" } || Failed(state) ? Format(StateValue(state!.Text, column), column) : Format(Cell(value!, column.Id), column);
             // ADR-061 (decyzja właściciela 2026-12-05): wiersz i nagłówek w jednej linii; ucięty tekst — dymek.
             var label = new TextBlock
             {
@@ -195,11 +200,15 @@ public sealed class TableCells : StackPanel
                 panel.Children.Add(mark); panel.Children.Add(label); cell.Child = panel;
             }
             else cell.Child = label;
-            if (state is { Kind: "Saving" }) label.Classes.Add("tableCellSaving");
-            if (state is { Kind: "Error" })
+            if (state is { Kind: "Saving" }) { label.Classes.Add("tableCellSaving"); ToolTip.SetTip(cell, state.Message); }
+            if (state is { Kind: "Saved" }) { cell.Classes.Add("tableCellSaved"); ToolTip.SetTip(cell, state.Message); }
+            if (Failed(state))
             {
-                // Wartość odrzucona zostaje w komórce; komunikat w dymku ramki.
+                // ADR-079: wartość odrzucona zostaje w komórce do decyzji użytkownika; komunikat w dymku ramki.
+                // Konflikt i wynik nieustalony mają własny wygląd (nie wiadomo, co jest w bazie).
                 cell.Classes.Add("tableCellError");
+                if (state!.Kind == "Conflict") cell.Classes.Add("tableCellConflict");
+                if (state.Kind == "Unknown") cell.Classes.Add("tableCellUnknown");
                 ToolTip.SetTip(cell, state.Message);
             }
             if (!header)
@@ -215,7 +224,7 @@ public sealed class TableCells : StackPanel
             {
                 // Zablokowana: bez edytora, z wyjaśnieniem w dymku i komunikatem przy próbie edycji.
                 cell.Classes.Add("tableCellLocked");
-                if (state is not { Kind: "Error" }) ToolTip.SetTip(cell, lockMessage);
+                if (!Failed(state)) ToolTip.SetTip(cell, lockMessage);
                 var lockedColumn = column; var lockedRow = value!;
                 cell.AddHandler(PointerPressedEvent, (_, e) =>
                 {
@@ -244,49 +253,248 @@ public sealed class TableCells : StackPanel
 
     private static object? StateValue(string? text, TableColumn column) => column.DataType == "Boolean" && text is "true" or "false" ? text == "true" : text;
 
+    // ADR-079: stany komórki, w których wartość odrzucona zostaje w komórce do decyzji użytkownika.
+    internal static bool Failed(TableCellState? state) => state is { Kind: "Error" or "Validation" or "Conflict" or "Unknown" };
+
+    private CellEditorSpec EditorFor(TableColumn column) => (Value != null ? CellEditor?.Invoke(Value, column) : null) ?? CellEditorSpec.For(column);
+
+    // Stan komórki: z modelu (zapis, błąd serwera) albo lokalny stan walidacji tabeli (wartość, której nie dało się
+    // nawet wysłać — np. błędna data). Lokalny stan przeżywa odświeżenie listy, bo klucz to rekord i kolumna.
+    private TableCellState? StateOf(object value, string column)
+    {
+        var key = MainViewModel.CellKey(value, column);
+        TableCellState? state = null;
+        CellStates?.TryGetValue(key, out state);
+        return state ?? (key.Length > 0 ? this.FindAncestorOfType<ConfigurableTable>()?.LocalCellState(key) : null);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (!editing && Value != null && this.FindAncestorOfType<ConfigurableTable>()?.HasLocalCellStates == true) Rebuild();
+    }
+
     private void BeginEdit(Border cell, TableColumn column, TableCellState? state, string? initialText = null)
     {
         if (editing || Value == null) return;
         editing = true;
         this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, column.Id);
-        var current = state is { Kind: "Saving" or "Error" } ? state.Text : TableFilters.Canonical(Cell(Value, column.Id));
-        if (column.DataType == "Boolean")
+        var spec = EditorFor(column);
+        var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : TableFilters.Canonical(Cell(Value, column.Id));
+        Control editor = spec.Kind switch
         {
-            var (yes, no) = column.Format == "Activity" ? ("Aktywny", "Nieaktywny") : ("Tak", "Nie");
-            var combo = new ComboBox { ItemsSource = new[] { yes, no }, SelectedIndex = current == "false" ? 1 : 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-            Avalonia.Automation.AutomationProperties.SetAutomationId(combo, "CellEditor");
-            combo.SelectionChanged += (_, _) => Commit(column, combo.SelectedIndex == 0 ? "true" : "false", Move.Stay);
-            combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Cancel(true));
-            combo.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(true); } };
-            cell.Child = combo; Editor = combo;
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Editor == combo) { combo.Focus(); combo.IsDropDownOpen = true; } });
-            return;
-        }
-        var box = new TextBox { Text = initialText ?? current ?? "", VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            CellEditorKinds.Boolean => BooleanEditor(column, current, initialText),
+            CellEditorKinds.Choice => ChoiceEditor(column, spec, current, initialText),
+            CellEditorKinds.Lookup => LookupEditor(column, spec, current, initialText),
+            CellEditorKinds.Date => DateEditor(column, current, initialText),
+            _ => TextEditor(column, spec.Kind, current, initialText)
+        };
+        Avalonia.Automation.AutomationProperties.SetAutomationId(editor, "CellEditor");
+        cell.Child = editor; Editor = editor;
+    }
+
+    // Klawisze wspólne edytorów: Enter zatwierdza i zostaje w komórce, Tab / Shift+Tab — zatwierdza i przechodzi do
+    // następnej / poprzedniej komórki edytowalnej, ↑/↓ (tylko pola tekstowe) — wiersz wyżej / niżej.
+    private static Move? EditKey(KeyEventArgs e, bool arrows) => e.Key switch
+    {
+        Key.Enter => Move.Stay,
+        Key.Up when arrows => Move.Up,
+        Key.Down when arrows => Move.Down,
+        Key.Tab => e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.Left : Move.Right,
+        _ => null
+    };
+
+    private void Focus(Control editor, Action? after = null) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (Editor == null || !(Editor == editor || Editor.IsVisualAncestorOf(editor))) return;
+        editor.Focus(); after?.Invoke();
+    });
+
+    private TextBox TextEditor(TableColumn column, string kind, string? current, string? initialText)
+    {
+        var box = new TextBox { Text = initialText ?? CellValues.EditText(kind, current), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
         box.Classes.Add("tableCellEditor");
-        Avalonia.Automation.AutomationProperties.SetAutomationId(box, "CellEditor");
-        // Enter zatwierdza i zostaje w komórce, strzałki ↑/↓ — wiersz wyżej/niżej, Tab — następna kolumna, Esc — rezygnacja.
+        if (kind is CellEditorKinds.Decimal or CellEditorKinds.Integer) box.TextAlignment = TextAlignment.Right;
         box.KeyDown += (_, e) =>
         {
-            var move = e.Key switch
-            {
-                Avalonia.Input.Key.Enter => Move.Stay,
-                Avalonia.Input.Key.Up => Move.Up,
-                Avalonia.Input.Key.Down => Move.Down,
-                Avalonia.Input.Key.Tab => e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) ? Move.Left : Move.Right,
-                _ => (Move?)null
-            };
-            if (move is { } m) { e.Handled = true; Commit(column, box.Text, m); }
-            else if (e.Key == Avalonia.Input.Key.Escape) { e.Handled = true; Cancel(true); }
+            if (EditKey(e, true) is { } move) { e.Handled = true; TryCommit(column, kind, box, box.Text, move); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
         };
-        box.LostFocus += (_, _) => Commit(column, box.Text, null);
-        cell.Child = box; Editor = box;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        box.LostFocus += (_, _) => CommitOrKeepInvalid(column, kind, box.Text);
+        Focus(box, () => { if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0; });
+        return box;
+    }
+
+    // Data: wpisanie z klawiatury (dd.mm.rrrr, także bez kropek) albo wybór w kalendarzu (przycisk, Alt+↓, F4).
+    private Control DateEditor(TableColumn column, string? current, string? initialText)
+    {
+        var box = new TextBox { Text = initialText ?? CellValues.EditText(CellEditorKinds.Date, current), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        box.Classes.Add("tableCellEditor");
+        var calendar = new Avalonia.Controls.Calendar { SelectionMode = CalendarSelectionMode.SingleDate, IsTodayHighlighted = true };
+        Avalonia.Automation.AutomationProperties.SetAutomationId(calendar, "CellEditorCalendar");
+        var flyout = new Flyout { Content = calendar, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var button = new Button { Content = "▾", Focusable = false, Padding = new Thickness(4, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(button, "Wybierz datę z kalendarza");
+        Avalonia.Automation.AutomationProperties.SetAutomationId(button, "CellEditorCalendarButton");
+        ToolTip.SetTip(button, "Kalendarz (Alt+↓)");
+        var panel = new DockPanel();
+        DockPanel.SetDock(button, Avalonia.Controls.Dock.Right);
+        panel.Children.Add(button); panel.Children.Add(box);
+        var picked = false;
+        void Open()
         {
-            if (Editor != box) return;
-            box.Focus();
-            if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0;
+            if (CellValues.TryDate(box.Text ?? "", out var shown)) { calendar.SelectedDate = shown.ToDateTime(TimeOnly.MinValue); calendar.DisplayDate = calendar.SelectedDate.Value; }
+            flyout.ShowAt(box);
+        }
+        button.Click += (_, e) => { e.Handled = true; Open(); };
+        calendar.SelectedDatesChanged += (_, _) =>
+        {
+            if (!flyout.IsOpen || calendar.SelectedDate is not { } date) return;
+            picked = true; box.Text = DateOnly.FromDateTime(date).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            flyout.Hide();
+            TryCommit(column, CellEditorKinds.Date, box, box.Text, Move.Stay);
+        };
+        flyout.Closed += (_, _) => { if (editing && !picked) Focus(box); };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F4 || e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt)) { e.Handled = true; Open(); return; }
+            if (EditKey(e, true) is { } move) { e.Handled = true; TryCommit(column, CellEditorKinds.Date, box, box.Text, move); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
+        };
+        // Przejście do kalendarza nie kończy edycji; opuszczenie komórki — tak.
+        box.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!editing || flyout.IsOpen || box.IsFocused) return;
+            CommitOrKeepInvalid(column, CellEditorKinds.Date, box.Text);
         });
+        Focus(box, () => { if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0; });
+        return panel;
+    }
+
+    // Wartość logiczna: pole wyboru. Spacja albo kliknięcie zmienia i od razu zapisuje (zmiana jest kompletna).
+    private CheckBox BooleanEditor(TableColumn column, string? current, string? initialText)
+    {
+        var box = new CheckBox { IsChecked = current == "true", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Margin = new Thickness(4, 0) };
+        if (column.Format == "Activity") box.Content = current == "true" ? "Aktywny" : "Nieaktywny";
+        var before = box.IsChecked;
+        box.IsCheckedChanged += (_, _) => { if (box.IsChecked != before) Commit(column, box.IsChecked == true ? "true" : "false", Move.Stay); };
+        box.KeyDown += (_, e) =>
+        {
+            if (EditKey(e, false) is { } move) { e.Handled = true; Commit(column, box.IsChecked == true ? "true" : "false", move); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
+        };
+        box.LostFocus += (_, _) => Cancel(false);
+        Focus(box, () => { if (initialText == " ") box.IsChecked = !box.IsChecked; });
+        return box;
+    }
+
+    // Słownik: wyłącznie pozycja z listy (wartość pozycji, nie wpisany tekst). Lista otwiera się od razu; pisanie
+    // zaznacza pierwszą pozycję zaczynającą się od wpisanego tekstu.
+    private ComboBox ChoiceEditor(TableColumn column, CellEditorSpec spec, string? current, string? initialText)
+    {
+        var choices = spec.Choices ?? [];
+        var initial = choices.FirstOrDefault(c => string.Equals(c.Value, current, StringComparison.Ordinal)) ??
+            choices.FirstOrDefault(c => string.Equals(c.Label, current, StringComparison.OrdinalIgnoreCase));
+        var combo = new ComboBox { ItemsSource = choices, SelectedItem = initial, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        combo.Classes.Add("tableCellChoice");
+        if (!string.IsNullOrEmpty(initialText) &&
+            choices.FirstOrDefault(c => c.Label.StartsWith(initialText, StringComparison.CurrentCultureIgnoreCase)) is { } typed) combo.SelectedItem = typed;
+        void Finish(Move move)
+        {
+            if (combo.SelectedItem is CellChoice chosen && !ReferenceEquals(chosen, initial)) Commit(column, chosen.Value, move, chosen);
+            else if (move is Move.Left or Move.Right) Commit(column, initial?.Value ?? current, move, initial);
+            else Cancel(true);
+        }
+        combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (editing && Editor == combo) Finish(Move.Stay); });
+        combo.KeyDown += (_, e) =>
+        {
+            if (combo.IsDropDownOpen) return;
+            if (EditKey(e, false) is { } move) { e.Handled = true; Finish(move); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
+        };
+        combo.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (editing && Editor == combo && !combo.IsDropDownOpen && !combo.IsKeyboardFocusWithin) Finish(Move.Stay);
+        });
+        Focus(combo, () => combo.IsDropDownOpen = true);
+        return combo;
+    }
+
+    // Odwołanie (np. kontrahent): wyszukiwanie po wpisanym tekście, zapis tylko pozycji wybranej z podpowiedzi.
+    private AutoCompleteBox LookupEditor(TableColumn column, CellEditorSpec spec, string? current, string? initialText)
+    {
+        var box = new AutoCompleteBox
+        {
+            Text = initialText ?? current ?? "",
+            MinimumPrefixLength = 2,
+            MinimumPopulateDelay = TimeSpan.FromMilliseconds(250),
+            FilterMode = AutoCompleteFilterMode.None,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+        };
+        box.Classes.Add("tableCellLookup");
+        if (spec.Search is { } search) box.AsyncPopulator = async (text, token) => (await search(text ?? "", token)).Cast<object>();
+        void Finish(Move move)
+        {
+            var text = box.Text?.Trim() ?? "";
+            if (box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Commit(column, chosen.Value, move, chosen);
+            else if (text == (current ?? "")) { if (move is Move.Left or Move.Right) Commit(column, current, move); else Cancel(true); }
+            else if (text.Length == 0) Commit(column, null, move);
+            else Invalid(box, "Wybierz pozycję z listy podpowiedzi (wpisz co najmniej 2 znaki). Esc — rezygnacja.");
+        }
+        box.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (editing && Editor == box && box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Finish(Move.Stay);
+        });
+        box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (box.IsDropDownOpen) return;
+            if (EditKey(e, false) is { } move) { e.Handled = true; Finish(move); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
+        }, RoutingStrategies.Tunnel);
+        box.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!editing || Editor != box || box.IsDropDownOpen || box.IsKeyboardFocusWithin) return;
+            if (box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Finish(Move.Stay);
+            else if ((box.Text?.Trim() ?? "") == (current ?? "")) Cancel(false);
+            else KeepInvalid(column, box.Text, "Nie wybrano pozycji z listy podpowiedzi — wartość nie została zapisana.");
+        });
+        Focus(box, () => { if (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } inner) { if (initialText is null) inner.SelectAll(); else inner.CaretIndex = inner.Text?.Length ?? 0; } });
+        return box;
+    }
+
+    // Enter/Tab z wartością, której nie da się zapisać: edytor zostaje otwarty z czerwoną ramką i opisem błędu.
+    private void TryCommit(TableColumn column, string kind, Control box, string? text, Move move)
+    {
+        var (value, error) = CellValues.Normalize(kind, text);
+        if (error != null) { Invalid(box, error); return; }
+        Commit(column, value, move);
+    }
+
+    private static void Invalid(Control box, string error)
+    {
+        box.Classes.Add("tableCellInvalid");
+        ToolTip.SetTip(box, error);
+        ToolTip.SetIsOpen(box, true);
+    }
+
+    // Opuszczenie komórki: poprawna wartość — zapis; niepoprawna — zostaje w komórce jako błąd walidacji (nie znika).
+    private void CommitOrKeepInvalid(TableColumn column, string kind, string? text)
+    {
+        if (!editing) return;
+        var (value, error) = CellValues.Normalize(kind, text);
+        if (error != null) KeepInvalid(column, text, error);
+        else Commit(column, value, null);
+    }
+
+    private void KeepInvalid(TableColumn column, string? text, string error)
+    {
+        if (!editing || Value == null) return;
+        var key = MainViewModel.CellKey(Value, column.Id);
+        var table = this.FindAncestorOfType<ConfigurableTable>();
+        if (key.Length == 0 || table == null) { Cancel(false); return; }
+        editing = false; Editor = null;
+        table.SetLocalCellState(key, new("Validation", text, error));
+        Rebuild();
     }
 
     public enum Move { Stay, Up, Down, Left, Right }
@@ -294,14 +502,15 @@ public sealed class TableCells : StackPanel
     // Zatwierdzenie: model zapisuje komórkę (pomija wartość bez zmian); wiersz z chwili zatwierdzenia.
     // Po zatwierdzeniu z klawiatury kursor wraca na wiersz (albo sąsiedni) — można iść dalej strzałkami.
     public void Commit(TableColumn column, string? text) => Commit(column, text, null);
-    private void Commit(TableColumn column, string? text, Move? move)
+    private void Commit(TableColumn column, string? text, Move? move, CellChoice? choice = null)
     {
         if (!editing) return;
         editing = false; Editor = null;
         var row = Value;
         var table = this.FindAncestorOfType<ConfigurableTable>();
+        if (row != null) table?.SetLocalCellState(MainViewModel.CellKey(row, column.Id), null);
         Rebuild();
-        if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text));
+        if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text, choice));
         if (move is { } m) table?.AfterCellEdit(this, m);
     }
 
@@ -311,6 +520,9 @@ public sealed class TableCells : StackPanel
         if (!editing) return;
         editing = false; Editor = null;
         var table = this.FindAncestorOfType<ConfigurableTable>();
+        // Esc: rezygnacja — także z wartości odrzuconej walidacją (wraca zapisana wartość).
+        if (refocus && Value != null && ConfigurableTable.GetCurrentColumn(this) is { } current)
+            table?.SetLocalCellState(MainViewModel.CellKey(Value, current), null);
         Rebuild();
         if (refocus) table?.AfterCellEdit(this, Move.Stay);
     }
@@ -334,8 +546,11 @@ public sealed class TableCells : StackPanel
     };
 }
 
-public sealed class TableCellEditEventArgs(object row, TableColumn column, string? text) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellCommittedEvent)
+// Text — wartość w postaci kanonicznej (data yyyy-MM-dd, liczba z kropką, "true"/"false", wartość pozycji słownika);
+// Choice — wybrana pozycja słownika lub odwołania (null przy wartości wpisanej).
+public sealed class TableCellEditEventArgs(object row, TableColumn column, string? text, CellChoice? choice = null) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellCommittedEvent)
 {
+    public CellChoice? Choice { get; } = choice;
     public object Row { get; } = row;
     public TableColumn Column { get; } = column;
     public string? Text { get; } = text;

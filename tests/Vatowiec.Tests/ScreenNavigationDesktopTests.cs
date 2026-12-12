@@ -3,7 +3,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Tests;
 
 // Stabilizacja 3 (§4.2): jeden stan aktywnego ekranu — w każdej chwili widać najwyżej jeden ekran,
-// zamknięcie ekranu wraca tam, dokąd wracało przed wydzieleniem (pulpit, kartoteka albo ustawienia instalacji).
+// zamknięcie ekranu wraca tam, skąd użytkownik przyszedł (ADR-079; ustawienia firmy i instalacji — jak dotąd).
 public sealed partial class DesktopTests
 {
     private static string[] VisibleScreens(MainViewModel model) => new (string Name, bool Visible)[]
@@ -52,12 +52,16 @@ public sealed partial class DesktopTests
     }
 
     [Fact]
-    public async Task DocumentArea_IsOneScreen_AndClosesToContractors()
+    public async Task DocumentArea_IsOneScreen_AndClosesToPreviousScreen()
     {
         using var model = await TableViewTests.Open(new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments"] });
         await model.OpenDocuments(); AssertScreen(model, "Dokumenty");
         await model.OpenDocumentDictionaries(); AssertScreen(model, "Słowniki dokumentów");
         Assert.Null(model.Documents);
+        // ADR-079: „Zamknij” wraca tam, skąd użytkownik przyszedł — słowniki otwarte z dokumentów wracają do dokumentów,
+        // a dokumenty otwarte z kartoteki — do kartoteki.
+        model.CloseDocumentArea(); await WaitIdle(model);
+        AssertScreen(model, "Dokumenty");
         model.CloseDocumentArea(); await WaitIdle(model);
         AssertScreen(model, "Kontrahenci");
         await model.OpenDocuments(); await model.OpenCurrencies();

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Vatowiec.Desktop.ViewModels;
@@ -39,14 +40,19 @@ public partial class MainWindow : Window
             else if (e.Row is DetailTableRow detail) Run(() => model.Card?.WriteDetailCell(detail, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
+            else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
         AddHandler(TableCells.CellLockedEvent, (_, e) => model.ReportLockedCell(e.Message));
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
-        WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable);
+        WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable); WireTable(VatRegistersScreen.BadDebtTable);
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
+        // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
+        model.FileOpener = OpenInDefaultProgram;
+        // ADR-079: zmiana firmy — lokalne stany walidacji komórek dotyczą wierszy poprzedniej bazy.
+        model.CompanyDataCleared += (_, _) => { foreach (var table in this.GetVisualDescendants().OfType<ConfigurableTable>()) table.ClearLocalCellStates(); };
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
         NewContractorStartPanel.PropertyChanged += (_, e) =>
         {
@@ -307,10 +313,6 @@ public partial class MainWindow : Window
     {
         if (sender is ConfigurableTable table) await model.ChangeTableLayout(table.TableId, e.ColumnId, e.BeforeColumnId, e.Width);
     });
-    private void TableColumnVisibilityChanged(object? sender, ColumnVisibilityEventArgs e) => Run(async () =>
-    {
-        if (sender is ConfigurableTable table) await model.ChangeColumnVisibility(table.TableId, e.ColumnId, e.Visible);
-    });
     // ADR-057 krok 3: lejek w nagłówku otwiera autofiltr kolumny; menu nagłówka czyści wszystkie filtry.
     public TableFilterFlyout? OpenedFilter { get; private set; }
     private void TableFilterRequested(object? sender, ColumnFilterEventArgs e)
@@ -338,11 +340,15 @@ public partial class MainWindow : Window
         { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     });
+    private async Task OpenInDefaultProgram(string path)
+    {
+        if (Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
+            model.ReportNotice($"Nie udało się otworzyć pliku PDF w domyślnym programie (czy jest zainstalowany program do plików PDF?). Plik zapisano: {path}");
+    }
     private void WireTable(ConfigurableTable table)
     {
         table.FilterRequested += TableFilterRequested;
         table.ClearFiltersRequested += TableClearFiltersRequested;
-        table.ColumnVisibilityChanged += TableColumnVisibilityChanged;
         table.SortRequested += TableSortRequested;
         table.MoreRowsRequested += TableMoreRowsRequested;
         table.LayoutPreview += TableLayoutPreview;
@@ -359,6 +365,10 @@ public partial class MainWindow : Window
     private void SaveInstallationColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns(installation: true));
     private void ResetInstallationColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveColumns(installation: true, reset: true));
     private void CloseColumnSettingsClick(object? sender, RoutedEventArgs e) => model.CloseColumnSettings();
+    private void SaveAndCloseColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveAndCloseColumns());
+    private void SelectAllColumnsClick(object? sender, RoutedEventArgs e) => model.SelectAllColumns(true);
+    private void SelectNoColumnsClick(object? sender, RoutedEventArgs e) => model.SelectAllColumns(false);
+    private void DefaultColumnsClick(object? sender, RoutedEventArgs e) => model.DefaultColumnChoices();
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
@@ -560,6 +570,13 @@ public partial class MainWindow : Window
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.CloseCurrencies(); }
             else if (model.Currencies is { IsCurrencySettings: true } currencies && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await currencies.SaveCurrencySettings(); }
+            return;
+        }
+        // ADR-079: formularz dokumentu — Ctrl+S zapisuje, Esc zamyka (wraca do listy; zmiany chroni pytanie o porzucenie).
+        if (model.IsDocumentsScreen && model.Documents is { IsEditing: true } documents)
+        {
+            if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await documents.Save(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; model.CloseDocumentEditor(); }
             return;
         }
         if (model.Card is { IsMainTab: false } card)

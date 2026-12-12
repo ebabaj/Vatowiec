@@ -40,6 +40,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument);
+        WatchDocuments(documents);
         ChangedAll();
         return documents.Load();
     }
@@ -71,13 +72,15 @@ public sealed partial class MainViewModel
     public void CloseDocumentArea()
     {
         if (busy) return;
-        void Close() { ResetDocumentArea(); ChangedAll(); _ = NavigateContractors(); }
+        // ADR-079: powrót tam, skąd przyszedł użytkownik (wcześniej zawsze kartoteka kontrahentów).
+        var closing = ClosingKey();
+        void Close() { ResetDocumentArea(); ChangedAll(); _ = GoBack(closing); }
         if (HasDocumentChanges) RequestDiscard(Close); else Close();
     }
 
-    private bool HasDocumentChanges => documents?.IsDirty == true || documentDictionaries?.IsDirty == true ||
+    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -102,4 +105,39 @@ public sealed partial class MainViewModel
         Report("Trwa inna operacja. Zmiana nie została wykonana.");
         return true;
     }
+}
+
+// ADR-079: operacje ekranu DOKUMENTY w kolumnie po prawej (lista i formularz dokumentu) — wzór: makieta właściciela.
+public sealed partial class MainViewModel
+{
+    // Otwarcie pliku w domyślnym programie (np. PDF) — podaje okno (dostęp do systemu); bez niego wizualizacja niedostępna.
+    public Func<string, Task>? FileOpener { get; set; }
+
+    public WorkspaceOperation[] DocumentOperations => documents is not { } d ? [] : d.IsEditing ? [
+        DocumentOperation("Zapisz (Ctrl+S)", "SaveDocument", () => Fire(d.Save), () => d.CanSave),
+        DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }),
+        DocumentOperation("Wizualizacja PDF", "DocumentEditorPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
+        DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
+            hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
+        CloseOperation("CloseDocument", CloseDocumentEditor, "Zamknij dokument (Esc)")
+    ] : [
+        DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
+        DocumentOperation("Pokaż / edytuj (Enter)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),
+        DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
+        DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true, gap: true),
+        ColumnsOperation("Documents", "DocumentColumnsOperation", () => true),
+        CloseOperation("CloseDocuments", CloseDocumentArea)
+    ];
+
+    private WorkspaceOperation DocumentOperation(string label, string id, Action action, Func<bool> enabled, bool gap = false, string? hint = null) =>
+        new(label, new WorkspaceCommand(action, () => CanInteract && enabled()), id, gap, hint);
+
+    // Błąd działania z kolumny operacji — komunikat w oknie (UiActions), nie zgubiony wyjątek zadania.
+    private void Fire(Func<Task> action) => UiActions.Run(action, ReportUnexpectedError);
+
+    private Task ShowDocumentPdf(DocumentsViewModel screen) => FileOpener is { } open ? screen.ShowPdf(open) : Task.CompletedTask;
+
+    // Zmiany stanu ekranu dokumentów (zaznaczenie, formularz, PDF) odświeżają kolumnę operacji.
+    private void WatchDocuments(DocumentsViewModel screen) =>
+        screen.PropertyChanged += (_, _) => { if (documents == screen) Changed(nameof(DocumentOperations)); };
 }

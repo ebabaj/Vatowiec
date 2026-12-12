@@ -25,7 +25,7 @@ public sealed class CurrenciesViewModel(
     public bool IsRateList => isOpen() && !currencySettings;
     public bool CanConfigureCurrencies => IsCurrencySettings && canManage();
     public bool CanEditCurrencySettings => CanConfigureCurrencies && !CurrencyActivityPrompt;
-    public string CurrencyScreenTitle => currencySettings ? "Ustawienia firmy → Waluty" : "Słowniki → Kursy walut NBP";
+    public string CurrencyScreenTitle => currencySettings ? "Waluty firmy" : "Kursy walut NBP";
     public bool IsDirty => CurrencyEditor?.IsDirty == true;
     public CurrencyResponse[] CurrencyRows { get; private set; } = [];
     private CurrencyResponse[]? selectionSource;

@@ -61,7 +61,7 @@ internal static class TableUi
     {
         var menu = await OpenHeaderMenu(table);
         var settings = menu.Items.OfType<MenuItem>().Single(x => AutomationProperties.GetAutomationId(x) == table.SettingsId);
-        Assert.Equal("Ustawienia widoku…", settings.Header);
+        Assert.Equal("Kolumny…", settings.Header); // ADR-079: jedno wejście do okna kolumn
         settings.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); menu.Close();
         await Until(() => model.IsColumnSettingsOpen && !model.IsBusy);
     }

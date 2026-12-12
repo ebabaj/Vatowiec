@@ -215,23 +215,21 @@ public sealed class TableAppearanceUiTests
         Assert.Equal(ConfigurableTable.RowHeight, row.Bounds.Height, 1);
         var presenter = row.GetVisualDescendants().OfType<ContentPresenter>().Single(x => x.Name == "PART_ContentPresenter" && x.TemplatedParent == row);
         Assert.Equal(Color.Parse("#D8EAFE"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
-        // Menu nagłówka: lista kolumn z zaznaczeniem widoczności i wejście do ustawień widoku.
+        // ADR-079: menu nagłówka — jedno wejście „Kolumny…” (okno nie zamyka się po zmianie) i usunięcie filtrów.
         var menu = await TableUi.OpenHeaderMenu(table);
-        var columns = menu.Items.OfType<MenuItem>().First();
-        Assert.Equal("Kolumny", columns.Header);
-        Assert.Equal(table.View!.Columns.Length, columns.Items.Count);
-        Assert.Equal(table.Columns!.Length, columns.Items.OfType<MenuItem>().Count(x => x.IsChecked));
+        Assert.Equal(["Kolumny…", "Usuń wszystkie filtry"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string));
         menu.Close(); await Task.Delay(60);
         await TableUi.OpenSettings(table, model);
         Assert.Equal("Kolumny tabeli: " + TableDisplayNames.For(tableId), Find<TextBlock>(window, "ColumnSettingsTitle").Text);
         foreach (var choice in model.ColumnChoices) choice.IsSelected = choice.Column.Id == model.ColumnChoices[0].Column.Id;
         Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
-        Click(window, "CloseColumnSettings"); await Task.Delay(80);
+        Assert.True(model.IsColumnSettingsOpen); // „Zastosuj” zostawia okno otwarte
         Assert.Single(table.Columns!);
-        // Jedyna widoczna kolumna jest w menu wyłączona — nie da się ukryć ostatniej.
-        menu = await TableUi.OpenHeaderMenu(table);
-        Assert.False(menu.Items.OfType<MenuItem>().First().Items.OfType<MenuItem>().Single(x => x.IsChecked).IsEnabled);
-        menu.Close(); await Task.Delay(60);
+        // Ostatniej kolumny nie da się ukryć: „Odznacz wszystkie” i „Zastosuj” — komunikat, układ bez zmian.
+        Click(window, "SelectNoColumns"); Click(window, "SaveMyColumns"); await Until(() => !model.IsBusy);
+        Assert.Single(table.Columns!);
+        Click(window, "CloseColumnSettings"); await Task.Delay(80);
+        Assert.False(model.IsColumnSettingsOpen);
         SaveImage(window, Path.Combine(output, $"{tableId}-{width}.png"));
     }
 

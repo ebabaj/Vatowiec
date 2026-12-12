@@ -16,9 +16,13 @@ public partial class DocumentsView : UserControl
     private void Run(Func<Task> action) => UiActions.Run(action, error => Model.ReportUnexpectedError(error));
     private static T? Row<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
-    private void SearchClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Search() ?? Task.CompletedTask);
-    private void NewClick(object? s, RoutedEventArgs e) => Screen?.New();
-    private void OpenClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
+    // ADR-079: Enter w polu wyszukiwania szuka (działania ekranu są w kolumnie operacji — MainViewModel.DocumentOperations).
+    private void SearchKeyDown(object? s, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        Run(() => Screen?.Search() ?? Task.CompletedTask);
+    }
     private void RowDoubleTapped(object? s, TappedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
     // ADR-057: Enter na wierszu otwiera dokument (jak „Pokaż” w kartotece).
     private void RowsKeyDown(object? s, KeyEventArgs e)
@@ -27,18 +31,6 @@ public partial class DocumentsView : UserControl
         e.Handled = true;
         Run(() => Screen.Open());
     }
-    private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
-    private void SaveClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Save() ?? Task.CompletedTask);
-    private void ReloadClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Reload() ?? Task.CompletedTask);
-    private void DeleteClick(object? s, RoutedEventArgs e) => Run(() => Screen?.Delete() ?? Task.CompletedTask);
-    // ADR-065: wizualizacja PDF dokumentu (oryginał z KSeF albo dane dokumentu) w domyślnym programie PDF.
-    private void PdfClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ShowPdf(OpenFile) ?? Task.CompletedTask);
-    private async Task OpenFile(string path)
-    {
-        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
-            Model.ReportNotice($"Nie udało się otworzyć pliku PDF w domyślnym programie (czy jest zainstalowany program do plików PDF?). Plik zapisano: {path}");
-    }
-    private void CloseEditorClick(object? s, RoutedEventArgs e) => Model.CloseDocumentEditor();
     private void SearchContractorsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.SearchContractors() ?? Task.CompletedTask);
     private void LoadAccountsClick(object? s, RoutedEventArgs e) => Run(() => Row<BankAccountRow>(s) is { } row && Screen is { } screen ? screen.LoadAccounts(row) : Task.CompletedTask);
 

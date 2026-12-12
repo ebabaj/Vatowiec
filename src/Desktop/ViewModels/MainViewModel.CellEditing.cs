@@ -49,47 +49,85 @@ public sealed partial class MainViewModel
     public static string CellKey(object row, string column) => row switch
     {
         ContractorResponse c => $"{c.Id}|{column}",
+        DocumentListItem d => DocumentCellWriter.Key(d, column),
         VatEntryTableRowView v => $"VAT:{v.Item.Id}|{column}",
         DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         DetailTableRow d => $"{d.Detail.Kind}:{d.Detail.Id}|{column}",
         _ => ""
     };
 
-    public async Task WriteContractorCell(ContractorResponse row, string column, string? text)
+    // ADR-079: zapis komórki kontrahenta przez wspólną kolejkę rekordu — kolejna zmiana tego samego kontrahenta
+    // wychodzi dopiero po odpowiedzi na poprzednią, z jego aktualną wersją.
+    private readonly CellWriteQueue contractorWrites = new();
+    private readonly Dictionary<string, string?> contractorOwnWrites = new(StringComparer.Ordinal);
+
+    public Task WriteContractorCell(ContractorResponse row, string column, string? text)
     {
-        if (api == null || profile == null || !ContractorEditableColumns.Contains(column, StringComparer.Ordinal)) return;
+        if (api == null || profile == null || !ContractorEditableColumns.Contains(column, StringComparer.Ordinal)) return Task.CompletedTask;
         var client = api; var companyId = profile.CompanyId;
         var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         var seen = ContractorFields.Value(row, column);
         var key = CellKey(row, column);
-        if (value == seen)
+        var pending = contractorCellStates.GetValueOrDefault(key) is { Kind: "Saving" };
+        if (!pending && value == ContractorFields.Value(contractors.FirstOrDefault(c => c.Id == row.Id) ?? row, column))
         {
-            // Powrót do zapisanej wartości kasuje błąd komórki — nic do zapisu.
-            if (contractorCellStates.ContainsKey(key)) SetCellState(key, null);
-            return;
+            // Wartość jak zapisana — nic do zapisu; powrót do niej kasuje błąd komórki (ostrzeżenie zapisanej wartości zostaje).
+            if (TableCells.Failed(contractorCellStates.GetValueOrDefault(key))) SetCellState(key, null);
+            return Task.CompletedTask;
         }
-        SetCellState(key, new("Saving", value, "Zapisywanie…"));
-        try
+        var saving = new TableCellState("Saving", value, "Zapisywanie…");
+        SetCellState(key, saving);
+        return contractorWrites.Enqueue($"{companyId}|{row.Id}", async () =>
         {
-            var result = await client.WriteContractorField(companyId, row.Id, new(column, value, seen, row.RowVersion));
             if (profile?.CompanyId != companyId) return;
-            ReplaceContractor(result.Contractor);
-            SetCellState(key, result.Warning == null ? null : new("Warning", null, result.Warning));
-        }
-        catch (Exception failure) when (IsExpected(failure) && profile?.CompanyId == companyId)
-        {
-            if (failure is ApiException { StatusCode: 401 }) { ResetSession(); return; }
-            var error = failure as ApiException;
-            SetCellState(key, new("Error", value, error?.Message ?? "Nie połączono z API. Wartość nie została zapisana."));
-            if (error?.FieldConflict is { } conflict)
+            // Wiersz w chwili wysłania: wersja po poprzednich zapisach tego kontrahenta. Gdy poprzedni zapis (nasz)
+            // zmienił to samo pole, „widziana” jest wartość z tamtego zapisu, nie sprzed niego.
+            var latest = contractors.FirstOrDefault(c => c.Id == row.Id) ?? row;
+            var seenNow = contractorOwnWrites.TryGetValue(key, out var own) && ContractorFields.Value(latest, column) == own ? own : seen;
+            if (value == ContractorFields.Value(latest, column) && seenNow == value)
             {
-                var label = ContractorColumns.FirstOrDefault(c => c.Id == column)?.Label ?? column;
-                var by = conflict.ChangedBy == null ? "" : conflict.ChangedBy +
-                    (conflict.ChangedAtUtc is { } at ? ", " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("pl-PL")) : "");
-                ContractorFieldConflict = new(row.Id, column, label, Display(column, seen), Display(column, value),
-                    Display(column, conflict.Server), by, value, conflict.Current);
+                if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) SetCellState(key, null);
+                return;
             }
-            ChangedAll();
+            try
+            {
+                var result = await client.WriteContractorField(companyId, row.Id, new(column, value, seenNow, latest.RowVersion));
+                if (profile?.CompanyId != companyId) return;
+                contractorOwnWrites[key] = value;
+                ReplaceContractor(result.Contractor);
+                if (!ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) return; // nowsza zmiana tej komórki
+                if (result.Warning != null) SetCellState(key, new("Warning", null, result.Warning));
+                else ShowSaved(key);
+            }
+            catch (Exception failure) when (IsExpected(failure) && profile?.CompanyId == companyId)
+            {
+                if (failure is ApiException { StatusCode: 401 }) { ResetSession(); return; }
+                var error = failure as ApiException;
+                var kind = error == null && CellWriteQueue.IsUnknownOutcome(failure) ? "Unknown" : error?.FieldConflict != null ? "Conflict" : "Error";
+                SetCellState(key, new(kind, value, kind == "Unknown" ? CellWriteQueue.UnknownMessage : error?.Message ?? "Nie połączono z API. Wartość nie została zapisana."));
+                if (error?.FieldConflict is { } conflict)
+                {
+                    var label = ContractorColumns.FirstOrDefault(c => c.Id == column)?.Label ?? column;
+                    var by = conflict.ChangedBy == null ? "" : conflict.ChangedBy +
+                        (conflict.ChangedAtUtc is { } at ? ", " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("pl-PL")) : "");
+                    ContractorFieldConflict = new(row.Id, column, label, Display(column, seenNow), Display(column, value),
+                        Display(column, conflict.Server), by, value, conflict.Current);
+                }
+                ChangedAll();
+            }
+        });
+    }
+
+    // „Zapisano” — krótko, potem komórka wraca do zwykłego wyglądu (o ile w międzyczasie nic się nie zmieniło).
+    private void ShowSaved(string key)
+    {
+        var saved = new TableCellState("Saved", null, "Zapisano");
+        SetCellState(key, saved);
+        _ = HideSaved();
+        async Task HideSaved()
+        {
+            await Task.Delay(CellWriteQueue.SavedVisibleFor);
+            if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saved)) SetCellState(key, null);
         }
     }
 
@@ -146,6 +184,44 @@ public sealed partial class MainViewModel
     {
         contractorCellStates = new Dictionary<string, TableCellState>();
         ContractorFieldConflict = null;
+        contractorWrites.Reset();
+        contractorOwnWrites.Clear();
+        cellLegalForms = [];
+        CompanyDataCleared?.Invoke(this, EventArgs.Empty);
+    }
+
+    // Tabele trzymają lokalne stany walidacji komórek — przy zmianie firmy okno je czyści.
+    public event EventHandler? CompanyDataCleared;
+
+    // ADR-079: odświeżenie listy nie kasuje wartości odrzuconych (błąd, konflikt, wynik nieustalony) — zostają w komórce
+    // do decyzji użytkownika; znikają tylko stany przejściowe.
+    private void KeepFailedCellStates()
+    {
+        var kept = contractorCellStates.Where(s => TableCells.Failed(s.Value)).ToDictionary(s => s.Key, s => s.Value);
+        if (kept.Count == contractorCellStates.Count) return;
+        contractorCellStates = kept;
+        Changed(nameof(ContractorCellStates));
+    }
+
+    // ADR-079: edytory komórek tabeli kontrahentów. Forma działalności — wyłącznie pozycja słownika firmy (serwer
+    // zamienia nazwę na Id); pozostałe kolumny według typu (tekst, Tak/Nie). Słownik wczytywany razem z listą.
+    private ContractorDictionaryItemResponse[] cellLegalForms = [];
+    private Func<object, TableColumn, CellEditorSpec?>? contractorCellEditor;
+    public Func<object, TableColumn, CellEditorSpec?> ContractorCellEditor => contractorCellEditor ??= (row, column) =>
+        column.Id != "LegalForm" ? null : new CellEditorSpec(CellEditorKinds.Choice,
+            [new CellChoice(null, "(brak)"), .. cellLegalForms
+                .Where(f => f.IsActive || f.Name == (row as ContractorResponse)?.LegalFormName)
+                .Select(f => new CellChoice(f.Name, f.Name))]);
+
+    private async Task LoadCellDictionaries(IVatowiecApiClient client, Guid companyId)
+    {
+        if (!CanEditContractors) return;
+        try
+        {
+            var forms = await client.ContractorDictionary(companyId, ContractorDictionaries.LegalForms);
+            if (profile?.CompanyId == companyId) cellLegalForms = forms;
+        }
+        catch (Exception failure) when (IsExpected(failure)) { /* bez słownika lista formy jest pusta; karta wczyta go sama */ }
     }
 
     private static string Display(string column, string? value) => value switch

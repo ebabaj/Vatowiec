@@ -84,6 +84,31 @@
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
   </Style>
+  <!-- ADR-079: pozostałe stany komórki — zapisano (krótko), konflikt, wynik nieustalony; edytor z wartością niepoprawną. -->
+  <Style Selector="Border.tableGridCell.tableCellSaved">
+    <Setter Property="Background" Value="#E6F4EA"/>
+  </Style>
+  <Style Selector="Border.tableGridCell.tableCellConflict">
+    <Setter Property="BorderBrush" Value="#8A3FC4"/>
+    <Setter Property="Background" Value="#F3EAFB"/>
+  </Style>
+  <Style Selector="Border.tableGridCell.tableCellUnknown">
+    <Setter Property="BorderBrush" Value="#C77700"/>
+    <Setter Property="Background" Value="#FFF4E0"/>
+  </Style>
+  <Style Selector="TextBox.tableCellEditor.tableCellInvalid">
+    <Setter Property="BorderBrush" Value="#D13438"/>
+    <Setter Property="BorderThickness" Value="2"/>
+  </Style>
+  <Style Selector="ComboBox.tableCellChoice, AutoCompleteBox.tableCellLookup">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="5,0"/>
+    <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
+  </Style>
+  <Style Selector="AutoCompleteBox.tableCellLookup.tableCellInvalid">
+    <Setter Property="BorderBrush" Value="#D13438"/>
+    <Setter Property="BorderThickness" Value="2"/>
+  </Style>
   <Style Selector="TextBlock.tableSortMarker">
     <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
   </Style>
