@@ -115,37 +115,47 @@ ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-# Pakiety Microsoft (.NET, ASP.NET Core, EF Core, SQL Server, Azure)
+# Pakiety Microsoft (.NET, ASP.NET Core, EF Core, SQL Server)
 
 Serwer (API i usługa Operations) i narzędzia używają niezmodyfikowanych pakietów Microsoft.
 Pakiety wskazane bezpośrednio w `Directory.Packages.props` (wersje 10.0.16):
 `Microsoft.AspNetCore.OpenApi`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore`,
 `Microsoft.EntityFrameworkCore.SqlServer`, `Microsoft.EntityFrameworkCore.Design` (tylko przy
 budowaniu), `Microsoft.Extensions.Hosting.WindowsServices`, `System.Security.Cryptography.Pkcs`,
-`System.Security.Cryptography.Xml`, a także pakiety zależne, m.in. `Microsoft.Data.SqlClient
-6.1.8`, `Microsoft.SqlServer.Server 1.0.0`, `Microsoft.OpenApi 2.13.0`, `Azure.Core 1.50.0`,
-`Azure.Identity 1.17.1`, `System.ClientModel 1.8.0`, `Microsoft.Identity.Client 4.84.2`
-(z `Broker` i `Extensions.Msal`), `Microsoft.IdentityModel.* 7.7.1/8.14.0`,
-`System.Configuration.ConfigurationManager 9.0.21`, `System.Security.Cryptography.ProtectedData
-9.0.21`, `Microsoft.Bcl.AsyncInterfaces 8.0.0`, `System.Memory.Data 8.0.1` — © Microsoft
-Corporation, licencja **MIT** (wyrażenie licencji w `.nuspec` każdego pakietu).
-Teksty licencji MIT repozytoriów źródłowych (dotnet, SqlClient, Azure SDK, MSAL, IdentityModel,
-OpenAPI.NET) zebrano wcześniej dla instalatora Personal — dla wcześniejszych wersji pakietów,
-z commitami w `sources.json` — w [Personal/](Personal/).
+`System.Security.Cryptography.Xml`, oraz `Microsoft.Data.SqlClient 7.1.2` (ADR-077), a także
+pakiety zależne: `Microsoft.Data.SqlClient.Extensions.Abstractions 7.1.2`,
+`Microsoft.Data.SqlClient.Internal.Logging 7.1.2`, `Microsoft.SqlServer.Server 1.0.0`,
+`Microsoft.OpenApi 2.13.0`, `Microsoft.IdentityModel.* 8.16.0` i
+`System.IdentityModel.Tokens.Jwt 8.16.0` (w SqlClient — atestacja enklaw Always Encrypted),
+`Microsoft.Bcl.Cryptography 9.0.21`, `System.Configuration.ConfigurationManager 9.0.21`,
+`System.Security.Cryptography.ProtectedData 9.0.21` — © Microsoft Corporation, licencja **MIT**
+(wyrażenie licencji w `.nuspec` każdego pakietu).
+Teksty licencji MIT repozytoriów źródłowych (dotnet, SqlClient, IdentityModel, OpenAPI.NET)
+zebrano wcześniej dla instalatora Personal — dla wcześniejszych wersji pakietów, z commitami
+w `sources.json` — w [Personal/](Personal/).
 
-Dwa pakiety zależne `Microsoft.Data.SqlClient` mają **własne warunki licencyjne Microsoft
-(nie MIT)**, dołączone do pakietów:
+Od ADR-077 (SqlClient 7.1.x) programy **nie zawierają** pakietów uwierzytelniania Microsoft
+Entra ID: `Azure.Core`, `Azure.Identity`, `System.ClientModel`, `Microsoft.Identity.Client`
+(z `Broker` i `Extensions.Msal`) ani `Microsoft.Identity.Client.NativeInterop`
+(`msalruntime.dll`), której warunki zabraniały rozpowszechniania. Nie dodawaj pakietu
+`Microsoft.Data.SqlClient.Extensions.Azure` bez decyzji właściciela i ponownej analizy licencji.
 
-- **Microsoft.Data.SqlClient.SNI.runtime 6.0.3** (`Microsoft.Data.SqlClient.SNI.dll`) —
-  „Microsoft Software License Terms — Microsoft.Data.SqlClient.SNI Library”; pozwala
-  rozpowszechniać bibliotekę jako część aplikacji na warunkach pkt 3 („Distributable Code”):
-  [Microsoft.Data.SqlClient.SNI/LICENSE.txt](Microsoft.Data.SqlClient.SNI/LICENSE.txt).
-- **Microsoft.Identity.Client.NativeInterop 0.20.6** (`msalruntime*.dll`, przez
-  `Microsoft.Identity.Client.Broker`) — „Microsoft Software License Terms”:
-  [Microsoft.Identity.Client.NativeInterop/LICENSE.txt](Microsoft.Identity.Client.NativeInterop/LICENSE.txt).
-  VATowiec nie używa logowania przez broker Microsoft Entra (połączenia z SQL Server
-  uwierzytelnia Windows). Sposób dystrybucji tej biblioteki w przyszłym instalatorze serwera
-  wymaga decyzji (zob. `docs/stabilizacja-etap-3.md`).
+Jeden pakiet zależny `Microsoft.Data.SqlClient` ma **własne warunki licencyjne Microsoft
+(nie MIT)**, dołączone do pakietu:
+
+- **Microsoft.Data.SqlClient.SNI.runtime 7.1.2** (`Microsoft.Data.SqlClient.SNI.dll`, tylko
+  Windows) — „Microsoft Software License Terms — Microsoft.Data.SqlClient.SNI Library”:
+  [Microsoft.Data.SqlClient.SNI/LICENSE.txt](Microsoft.Data.SqlClient.SNI/LICENSE.txt)
+  (tekst jak w wersji 6.0.3). Biblioteka jest „Distributable Code” (pkt 3): wolno ją
+  rozpowszechniać w postaci wynikowej **jako część aplikacji, nie osobno**. Rozpowszechniający
+  musi: objąć dystrybutorów i użytkowników końcowych warunkami chroniącymi bibliotekę co
+  najmniej tak jak ta licencja, zwolnić Microsoft z odpowiedzialności za roszczenia związane
+  z dystrybucją lub użyciem aplikacji (poza roszczeniami dotyczącymi wyłącznie samej
+  niezmienionej biblioteki), nie używać znaków towarowych Microsoft w nazwie ani w sposób
+  sugerujący poparcie Microsoft, nie usuwać informacji Microsoft. Licencja MIT VATowca obejmuje
+  tylko kod VATowca; ta biblioteka zachowuje warunki Microsoft. Tekst licencji jest kopiowany
+  do `licenses/` w wyniku budowania i publikacji API i usługi Operations
+  (`Directory.Build.targets`); przyszły instalator serwera musi go zawierać i wskazać.
 
 Testy (`Microsoft.NET.Test.Sdk`, `Microsoft.AspNetCore.Mvc.Testing`, xUnit, `Avalonia.Headless`)
 nie trafiają do programów.

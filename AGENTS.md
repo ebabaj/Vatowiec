@@ -48,6 +48,17 @@ fikcyjnych (bez NIP i nazw istniejących podmiotów); próby na plikach właści
 pominięte). Lokalne ustawienia API spoza repozytorium (np. nazwa hosta w `AllowedHosts`) — nieśledzony
 `src/Server/Api/appsettings.Local.json`.
 
+**SqlClient i platforma ([ADR-077](docs/adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md), decyzje właściciela 2026-12-12).**
+VATowiec nie przewiduje uwierzytelniania SQL Server przez Microsoft Entra ID. `Microsoft.Data.SqlClient` utrzymujemy
+w **linii 7.1.x** (bezpośrednie odwołanie w `Vatowiec.Core.Infrastructure`, nadpisuje 6.1.x z EF Core 10) — bez
+pakietów Azure/MSAL i `msalruntime.dll`, której licencja zabrania rozpowszechniania. Aktualizacje poprawkowe
+i bezpieczeństwa w linii 7.1.x są dozwolone po buildzie i pełnej regresji z runnerem SQL; **przejście na kolejną linię
+(7.2, 8.0…) wymaga analizy zgodności** z EF Core 10. Nie dodawaj `Microsoft.Data.SqlClient.Extensions.Azure` ani innych
+pakietów Entra ID bez decyzji właściciela. Natywna `Microsoft.Data.SqlClient.SNI.dll` ma warunki Microsoft (nie MIT):
+rozpowszechniana tylko jako część aplikacji, jej licencja trafia do wyników API i Operations (`Directory.Build.targets`)
+i musi być w instalatorze serwera. Zostajemy na **.NET 10 LTS i EF Core 10**; kolejna migracja platformy — od razu do
+**.NET 12 LTS**, bez .NET 11 (ten sam koniec wsparcia 14.11.2028); wtedy przejrzeć bezpośrednie odwołanie do SqlClient.
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.

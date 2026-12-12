@@ -538,12 +538,12 @@ przed datą, z numerem/źródłem. Bez faktur, reguł podatkowych i różnic kur
 
 | Element | Decyzja / status | Uzasadnienie |
 |---|---|---|
-| Język i runtime | **C# / .NET 10** [PROPOZYCJA] | Wydajne tworzenie, testowanie i utrzymanie aplikacji biznesowej |
+| Język i runtime | **C# / .NET 10 LTS** [USTALONE 2026-12-12, ADR-077: zostajemy na .NET 10; następna platforma od razu .NET 12 LTS, bez .NET 11] | Wydajne tworzenie, testowanie i utrzymanie aplikacji biznesowej |
 | Klient desktopowy | **Avalonia UI** [PROPOZYCJA] | Windows i Linux, dobre tabele i formularze |
 | Serwer | **ASP.NET Core Web API** [PROPOZYCJA] | Centralna logika, autoryzacja, dostęp z wielu stanowisk, integracje |
 | Bazy danych | **Microsoft SQL Server 2025 Express** [USTALONE co do SQL Server i database-per-company, wersja PROPOZYCJA] | Baza systemowa i niezależne, transakcyjne bazy firmowe; możliwe różne instancje |
 | Rozszerzanie bazy | **SQL Server Standard** bez zmian aplikacji [PROPOZYCJA] | Skalowanie po wyczerpaniu limitów Express |
-| Dostęp do danych | **EF Core** dla CRUD/migracji + jawne SQL, gdy potrzebne [PROPOZYCJA] | Zachowujemy pełną kontrolę nad zapytaniami i wydajnością |
+| Dostęp do danych | **EF Core** dla CRUD/migracji + jawne SQL, gdy potrzebne [PROPOZYCJA]; EF Core 10 z `Microsoft.Data.SqlClient` 7.1.x, bez uwierzytelniania Microsoft Entra ID (ADR-077) | Zachowujemy pełną kontrolę nad zapytaniami i wydajnością |
 | Testy | **xUnit**, testy integracyjne na prawdziwym SQL Server [PROPOZYCJA] | Powtarzalna kontrola obliczeń i transakcji |
 | API | OpenAPI, wersjonowane endpointy + zdarzenia integracyjne | Możliwość rozbudowy programu bez modyfikacji rdzenia |
 | Licencja źródeł | **MIT** [USTALONE 2026-11-22, ADR-002] | Open source bez ograniczeń łączenia z odrębnymi komponentami; zależności zachowują własne licencje |

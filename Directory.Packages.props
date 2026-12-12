@@ -13,6 +13,9 @@
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <!-- ADR-077: SqlClient z linii 7.1.x (bez zależności Azure/Entra ID i msalruntime) zamiast 6.1.x z EF Core 10.
+         Tylko poprawki 7.1.x; kolejna linia (7.2, 8.0) wymaga analizy zgodności. -->
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <!-- Poprawka dla zależności SqlClient: GHSA-846f-f764-76mx i GHSA-2fmv-rv2c-59x7. -->

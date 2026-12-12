@@ -237,6 +237,8 @@ jest zawsze rozwiązywany w bazie firmy z trasy po kontroli dostępu).
   Przed instalatorem serwera trzeba zdecydować, czy wyłączyć te pliki z publikacji (np. wykluczenie zasobów
   natywnych pakietu) — to zmiana budowania, nie wersji. `Microsoft.Data.SqlClient.SNI.runtime` ma warunki Microsoft
   pozwalające rozpowszechniać bibliotekę w aplikacji (pkt 3 „Distributable Code”) — opisane w pliku informacji.
+  **Rozstrzygnięte 2026-12-12 ([ADR-077](adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md)):** SqlClient 7.1.2 bez zależności
+  Entra ID — `msalruntime.dll` i pakiety Azure/MSAL zniknęły z publikacji API i Operations.
 - Nowych plików licencji nie dodano do listy kopiowanej do klienta (`Directory.Build.targets`), bo zmieniłoby to
   zawartość okna POMOC → Licencje; plik `THIRD-PARTY-NOTICES.md` (dołączany do każdego programu) zawiera wszystkie
   wymagane informacje. Dołączenie plików do klienta — do decyzji przy wydaniu.
@@ -340,7 +342,8 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 ## 11. Decyzje właściciela potrzebne
 
 1. **Licencja `msalruntime` (Microsoft.Identity.Client.NativeInterop)** — czy przed instalatorem serwera wyłączyć te
-   pliki z publikacji (§7.4).
+   pliki z publikacji (§7.4). **Rozstrzygnięte 2026-12-12:** wariant A — SqlClient 7.1.2 przy EF Core 10
+   ([ADR-077](adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md)).
 2. **ADR-052** — potwierdzić formalne przyjęcie (dziś: „wdrożony według decyzji właściciela”).
 3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →

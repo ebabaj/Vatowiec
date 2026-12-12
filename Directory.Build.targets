@@ -8,6 +8,11 @@
     <Content Include="$(MSBuildThisFileDirectory)licenses/libphonenumber-csharp/LICENSE.txt"
              Link="licenses/libphonenumber-csharp/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- ADR-077: serwer rozpowszechnia Microsoft.Data.SqlClient.SNI.dll — warunki Microsoft (nie MIT) muszą mu towarzyszyć. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Vatowiec.Api' Or '$(MSBuildProjectName)' == 'Vatowiec.Operations'">
+    <Content Include="$(MSBuildThisFileDirectory)licenses/Microsoft.Data.SqlClient.SNI/LICENSE.txt"
+             Link="licenses/Microsoft.Data.SqlClient.SNI/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <!-- ADR-056: POMOC → Licencje w kliencie pokazuje licencję VATowca i bibliotek interfejsu. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Vatowiec.Desktop'">
     <Content Include="$(MSBuildThisFileDirectory)LICENSE"
