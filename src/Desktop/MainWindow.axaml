@@ -431,7 +431,7 @@
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer IsVisible="{Binding IsPasswordPolicyScreen}">
-        <StackPanel MaxWidth="740" HorizontalAlignment="Left" Spacing="14">
+        <StackPanel MaxWidth="740" HorizontalAlignment="Left" Spacing="14" DataContext="{Binding PasswordPolicyScreen}" x:DataType="vm:PasswordPolicyViewModel">
           <TextBlock Text="Ustawienia instalacji → Bezpieczeństwo → Polityka haseł" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock Text="Wspólne wymagania dla wszystkich użytkowników i firm. Zmiana obowiązuje przy następnym ustawieniu hasła; nie zmienia dotychczasowych haseł i nie wylogowuje użytkowników." TextWrapping="Wrap"/>
           <TextBlock IsVisible="{Binding !HasPasswordPolicy}" Text="Nie wczytano konfiguracji z bazy systemowej instalacji. Formularz pozostaje niedostępny; sprawdź komunikat i wybierz Odśwież." TextWrapping="Wrap" AutomationProperties.AutomationId="PasswordPolicyNotLoaded"/>

@@ -220,17 +220,17 @@ public partial class MainWindow : Window
     });
     private async Task SavePasswordPolicy()
     {
-        if (model.PasswordPolicyEditor == null) return;
-        var confirm = model.PasswordPolicyEditor.IsEnabled || await AdministrationDialogs.Confirm(this,
+        if (model.PasswordPolicyScreen is not { PasswordPolicyEditor: { } editor } screen) return;
+        var confirm = editor.IsEnabled || await AdministrationDialogs.Confirm(this,
             "Wyłączyć wymagania złożoności haseł w całej instalacji? Nie będzie ograniczeń długości ani klas znaków. Historia i ważność hasła pozostają niezależne.");
-        if (confirm) await model.SavePasswordPolicy(!model.PasswordPolicyEditor.IsEnabled);
+        if (confirm) await screen.SavePasswordPolicy(!editor.IsEnabled);
     }
     private void SavePasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => SavePasswordPolicy());
-    private void RefreshPasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshPasswordPolicy());
+    private void RefreshPasswordPolicyClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.RefreshPasswordPolicy() ?? Task.CompletedTask);
     private void ClosePasswordPolicyClick(object? sender, RoutedEventArgs e) => model.ClosePasswordPolicy();
-    private void PolicyHistoryPreviousClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadPolicyHistory(-1));
-    private void PolicyHistoryRefreshClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadPolicyHistory(0));
-    private void PolicyHistoryNextClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadPolicyHistory(1));
+    private void PolicyHistoryPreviousClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(-1) ?? Task.CompletedTask);
+    private void PolicyHistoryRefreshClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(0) ?? Task.CompletedTask);
+    private void PolicyHistoryNextClick(object? sender, RoutedEventArgs e) => Run(() => model.PasswordPolicyScreen?.LoadPolicyHistory(1) ?? Task.CompletedTask);
     private void OwnPasswordClick(object? sender, RoutedEventArgs e) => model.OpenOwnPasswordChange();
     private void ClearOwnPasswords() { OwnCurrentPassword.Text = ""; OwnNewPassword.Text = ""; OwnRepeatPassword.Text = ""; }
     private void CancelOwnPasswordClick(object? sender, RoutedEventArgs e) { ClearOwnPasswords(); model.CancelOwnPasswordChange(); }

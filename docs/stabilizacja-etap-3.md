@@ -449,3 +449,16 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
 - Testy przepięte na `model.CompanyBackups`; nowy natywny test okna
   `DesktopTests.Backups_ReminderAndScreen_BindToCompanyBackupsModel_InRealWindow` (`VATOWIEC_REAL_UI=1`): pasek
   przypomnienia na pulpicie, ekran kopii, lista częstotliwości, zapis harmonogramu z okna i powrót — zaliczony.
+
+### Krok 6 — polityka haseł — ZREALIZOWANO
+
+- Polecenie właściciela 2026-12-12: „zrób wszystkie punkty ze stabilizacji 3 — do końca”. `PasswordPolicyViewModel`
+  (Ustawienia instalacji → Bezpieczeństwo → Polityka haseł) przejął formularz polityki, zapis, odświeżenie z pytaniem
+  o porzucenie zmian i historię zmian ze stronicowaniem; w `MainViewModel.PasswordPolicy.cs` zostały otwarcie
+  i zamknięcie ekranu (z pytaniem o porzucenie zmian).
+- Zależności jawne: API, `ScreenHost`, warunki „ekran otwarty” i „administrator instalacji”, powiadomienie
+  o niezapisanych zmianach okna. Model powstaje przy otwarciu ekranu i znika przy zamknięciu, odmowie 403 i końcu
+  sesji. Potwierdzenie wyłączenia złożoności (okno dialogowe) — jak dotąd w `MainWindow`, na modelu ekranu
+  pobranym przed dialogiem.
+- AXAML: panel ekranu z `DataContext="{Binding PasswordPolicyScreen}"`. Testy przepięte na
+  `model.PasswordPolicyScreen`; natywny test `InstallationSecurityUiTests` (`VATOWIEC_REAL_UI=1`) — zaliczony.

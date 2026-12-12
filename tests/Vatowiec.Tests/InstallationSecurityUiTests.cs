@@ -43,8 +43,8 @@ public sealed class InstallationSecurityUiTests
                             Find<NumericUpDown>(window, "PasswordMinimumLength").Value = 8;
                             Find<CheckBox>(window, "PasswordRequireUppercase").IsChecked = false;
                             Find<CheckBox>(window, "PasswordRequireDigit").IsChecked = false;
-                            Assert.Equal(8, model.PasswordPolicyEditor!.MinimumLength);
-                            Assert.True(model.PasswordPolicyEditor.RequireLowercase && model.PasswordPolicyEditor.RequireSpecialCharacter);
+                            Assert.Equal(8, model.PasswordPolicyScreen!.PasswordPolicyEditor!.MinimumLength);
+                            Assert.True(model.PasswordPolicyScreen!.PasswordPolicyEditor.RequireLowercase && model.PasswordPolicyScreen!.PasswordPolicyEditor.RequireSpecialCharacter);
                             Assert.True(model.HasUnsavedChanges);
                             Click(window, "SavePasswordPolicy"); await Until(() => api.PolicyWrites == 1 && !model.IsBusy);
                             Assert.False(model.HasUnsavedChanges);
@@ -60,7 +60,7 @@ public sealed class InstallationSecurityUiTests
                             Find<CheckBox>(window, "EnforcePasswordExpiration").IsChecked = true;
                             Find<NumericUpDown>(window, "PasswordValidityDays").Value = 30;
                             Assert.True(Find<NumericUpDown>(window, "PreviousPasswordCount").IsEffectivelyEnabled);
-                            Assert.True(model.CanSavePasswordPolicy);
+                            Assert.True(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
                             Click(window, "SavePasswordPolicy"); await Dialog(lifetime, "ConfirmAdministration");
                             await Until(() => api.PolicyWrites == 3 && !model.IsBusy);
                             Assert.True(api.Policy.PreventPasswordReuse && api.Policy.EnforcePasswordExpiration);

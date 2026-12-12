@@ -51,11 +51,11 @@ public sealed partial class UserAdministrationSqlTests
                 Assert.True(model.IsInstallationAdministrator); await model.OpenPasswordPolicy();
                 await Until(() => window.GetVisualDescendants().OfType<CheckBox>().Any(x =>
                     AutomationProperties.GetAutomationId(x) == "PasswordPolicyEnabled" && x.IsEffectivelyVisible));
-                Assert.True(model.HasPasswordPolicy && model.HasPolicyHistory);
+                Assert.True(model.PasswordPolicyScreen!.HasPasswordPolicy && model.PasswordPolicyScreen!.HasPolicyHistory);
                 TracePolicyApi("GET policy and audit history loaded in native window.");
                 Assert.False(Find<Button>(window, "SavePasswordPolicy").IsEffectivelyEnabled);
                 var loaded = (await transport.PasswordPolicy());
-                Assert.Equal(loaded.MinimumLength, model.PasswordPolicyEditor!.MinimumLength);
+                Assert.Equal(loaded.MinimumLength, model.PasswordPolicyScreen!.PasswordPolicyEditor!.MinimumLength);
                 Assert.Equal(loaded.RequireDigit, Find<CheckBox>(window, "PasswordRequireDigit").IsChecked);
                 // Only this connection-bound, rollback-only configuration can observe the changes.
                 if (!loaded.IsEnabled) Find<CheckBox>(window, "PasswordPolicyEnabled").IsChecked = true;
@@ -76,10 +76,10 @@ public sealed partial class UserAdministrationSqlTests
                 await Until(() => window.GetVisualDescendants().OfType<Button>().Any(x =>
                     AutomationProperties.GetAutomationId(x) == "OpenPasswordPolicy" && x.IsEffectivelyVisible));
                 Click(window, "OpenPasswordPolicy");
-                await Until(() => !model.IsBusy && model.IsPasswordPolicyScreen && model.HasPasswordPolicy);
-                Assert.Equal(changedLength, model.PasswordPolicyEditor!.MinimumLength);
-                Assert.True(model.HasPolicyHistory); Assert.False(model.CanSavePasswordPolicy);
-                Assert.Contains(model.PasswordPolicyHistory, x => x.Actor.Contains(actor.UserName!, StringComparison.Ordinal));
+                await Until(() => !model.IsBusy && model.IsPasswordPolicyScreen && model.PasswordPolicyScreen!.HasPasswordPolicy);
+                Assert.Equal(changedLength, model.PasswordPolicyScreen!.PasswordPolicyEditor!.MinimumLength);
+                Assert.True(model.PasswordPolicyScreen!.HasPolicyHistory); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
+                Assert.Contains(model.PasswordPolicyScreen!.PasswordPolicyHistory, x => x.Actor.Contains(actor.UserName!, StringComparison.Ordinal));
                 TracePolicyApi("Screen reopened; saved values and real audit entry verified.");
                 Click(window, "ClosePasswordPolicy");
                 await model.OpenUsersSettings();

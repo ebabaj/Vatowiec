@@ -13,20 +13,20 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true, PolicyError = new ApiException(503, "Brak schematu polityki haseł w bazie systemowej.") };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenPasswordPolicy();
-        Assert.True(model.IsPasswordPolicyScreen); Assert.Null(model.PasswordPolicyEditor);
-        Assert.False(model.HasPasswordPolicy || model.CanSavePasswordPolicy || model.HasPolicyHistory);
-        await model.SavePasswordPolicy(false); Assert.Equal(0, api.PolicyWrites);
-        api.PolicyError = null; await model.RefreshPasswordPolicy();
-        Assert.True(model.HasPasswordPolicy && model.HasPolicyHistory); Assert.Equal(17, model.PasswordPolicyEditor!.MinimumLength);
-        Assert.False(model.CanSavePasswordPolicy); model.PasswordPolicyEditor.RequireDigit = false;
-        Assert.True(model.CanSavePasswordPolicy); model.PasswordPolicyEditor.MinimumLength = 0; Assert.False(model.CanSavePasswordPolicy);
-        model.PasswordPolicyEditor.MinimumLength = 17; Assert.True(model.CanSavePasswordPolicy);
-        var reads = api.PolicyReads; await model.SavePasswordPolicy(false);
-        Assert.Equal(reads + 1, api.PolicyReads); Assert.False(model.CanSavePasswordPolicy || model.HasUnsavedChanges);
+        Assert.True(model.IsPasswordPolicyScreen); Assert.Null(model.PasswordPolicyScreen!.PasswordPolicyEditor);
+        Assert.False(model.PasswordPolicyScreen!.HasPasswordPolicy || model.PasswordPolicyScreen!.CanSavePasswordPolicy || model.PasswordPolicyScreen!.HasPolicyHistory);
+        await model.PasswordPolicyScreen!.SavePasswordPolicy(false); Assert.Equal(0, api.PolicyWrites);
+        api.PolicyError = null; await model.PasswordPolicyScreen!.RefreshPasswordPolicy();
+        Assert.True(model.PasswordPolicyScreen!.HasPasswordPolicy && model.PasswordPolicyScreen!.HasPolicyHistory); Assert.Equal(17, model.PasswordPolicyScreen!.PasswordPolicyEditor!.MinimumLength);
+        Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy); model.PasswordPolicyScreen!.PasswordPolicyEditor.RequireDigit = false;
+        Assert.True(model.PasswordPolicyScreen!.CanSavePasswordPolicy); model.PasswordPolicyScreen!.PasswordPolicyEditor.MinimumLength = 0; Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
+        model.PasswordPolicyScreen!.PasswordPolicyEditor.MinimumLength = 17; Assert.True(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
+        var reads = api.PolicyReads; await model.PasswordPolicyScreen!.SavePasswordPolicy(false);
+        Assert.Equal(reads + 1, api.PolicyReads); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy || model.HasUnsavedChanges);
         model.ClosePasswordPolicy(); await model.OpenPasswordPolicy();
-        Assert.False(model.PasswordPolicyEditor!.RequireDigit); Assert.False(model.CanSavePasswordPolicy);
-        api.PolicyError = new ApiException(503, "Brak rekordu konfiguracji."); await model.RefreshPasswordPolicy();
-        Assert.Null(model.PasswordPolicyEditor); Assert.False(model.HasPasswordPolicy || model.CanSavePasswordPolicy || model.HasPolicyHistory);
+        Assert.False(model.PasswordPolicyScreen!.PasswordPolicyEditor!.RequireDigit); Assert.False(model.PasswordPolicyScreen!.CanSavePasswordPolicy);
+        api.PolicyError = new ApiException(503, "Brak rekordu konfiguracji."); await model.PasswordPolicyScreen!.RefreshPasswordPolicy();
+        Assert.Null(model.PasswordPolicyScreen!.PasswordPolicyEditor); Assert.False(model.PasswordPolicyScreen!.HasPasswordPolicy || model.PasswordPolicyScreen!.CanSavePasswordPolicy || model.PasswordPolicyScreen!.HasPolicyHistory);
     }
     [Fact]
     public async Task PolicyHistoryFailureIsExplicitAndDoesNotReplaceLoadedConfiguration()
@@ -34,9 +34,9 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true, PolicyHistoryError = new ApiException(503, "Historia polityki jest niedostępna.") };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenPasswordPolicy();
-        Assert.True(model.HasPasswordPolicy); Assert.False(model.HasPolicyHistory);
-        Assert.Contains("Historia", model.Message); api.PolicyHistoryError = null; await model.LoadPolicyHistory(0);
-        Assert.True(model.HasPolicyHistory && model.IsPolicyHistoryEmpty); Assert.Equal("", model.Message);
+        Assert.True(model.PasswordPolicyScreen!.HasPasswordPolicy); Assert.False(model.PasswordPolicyScreen!.HasPolicyHistory);
+        Assert.Contains("Historia", model.Message); api.PolicyHistoryError = null; await model.PasswordPolicyScreen!.LoadPolicyHistory(0);
+        Assert.True(model.PasswordPolicyScreen!.HasPolicyHistory && model.PasswordPolicyScreen!.IsPolicyHistoryEmpty); Assert.Equal("", model.Message);
     }
     [Fact]
     public async Task SystemDatabaseErrorsNeverClaimCompanyDatabaseFailure()
