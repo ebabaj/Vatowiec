@@ -3,20 +3,22 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
-using static Vatowiec.Api.Endpoints.VatRegisterImporter;
+using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-052: import faktur sprzedaży z JPK_FA. Faktura nowa — pełny dokument; faktura już w kartotece
 // bez pozycji (np. z JPK_V7) — uzupełnienie; z pozycjami — bez zmian. Adres nabywcy z datą
 // „obowiązuje od” tylko dla kontrahentów bez adresu rejestrowego. Wierszy rejestru VAT nie tworzymy.
-internal sealed class JpkFaImporter(CompanyDbContext db)
+public sealed class JpkFaImporter(CompanyDbContext db)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal sealed class PlannedInvoice(JpkFaInvoice invoice, PlannedContractor? buyer, int? existingId, bool complete)
+    public sealed class PlannedInvoice(JpkFaInvoice invoice, PlannedContractor? buyer, int? existingId, bool complete)
     {
         public JpkFaInvoice Invoice { get; } = invoice;
         public PlannedContractor? Buyer { get; } = buyer;
@@ -27,9 +29,9 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
         public int Id => ExistingId ?? Created!.Id;
     }
 
-    internal sealed record PlannedAddress(PlannedContractor Contractor, JpkFaAddress Address, DateOnly? ValidFrom, bool IsDefault);
+    public sealed record PlannedAddress(PlannedContractor Contractor, JpkFaAddress Address, DateOnly? ValidFrom, bool IsDefault);
 
-    internal sealed class Plan
+    public sealed class Plan
     {
         public required JpkFaFile File { get; init; }
         public required string Hash { get; init; }
@@ -202,7 +204,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
             await AddChildren(planned, lookups, byNumber, replaceSummary: false, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
-            var data = (await DocumentEndpoints.Load(db, Guid.Empty, planned.Id, ct))!.Data;
+            var data = (await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data;
             db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, null, JsonSerializer.Serialize(data, Json)));
         }
         await db.SaveChangesAsync(ct);
@@ -211,7 +213,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
         foreach (var planned in plan.Invoices.Where(x => x.ExistingId is not null && !x.Complete))
         {
             var invoice = planned.Invoice;
-            var before = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
+            var before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
             var document = await db.Documents.SingleAsync(x => x.Id == planned.Id, ct);
             document.DocumentKindId = kinds[JpkFaMapping.KindSymbol(invoice)];
             document.IssueDate ??= invoice.IssueDate;
@@ -222,7 +224,7 @@ internal sealed class JpkFaImporter(CompanyDbContext db)
             await AddChildren(planned, lookups, byNumber, replaceSummary: true, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
-            var after = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
+            var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, before, after));
         }
         await db.SaveChangesAsync(ct);

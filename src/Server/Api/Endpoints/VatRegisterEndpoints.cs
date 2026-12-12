@@ -6,6 +6,7 @@ using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
@@ -51,7 +52,7 @@ public static class VatRegisterEndpoints
     private static async Task<IResult> List(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, VatRegisterGusQueue queue)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
-        return Results.Json(await VatRegisterImporter.Items(access.Context, companyId, queue, Recent(access.Context), http.RequestAborted), Json);
+        return Results.Json(await VatRegisterEndpoints.ImportItems(access.Context, companyId, queue, Recent(access.Context), http.RequestAborted), Json);
     }
 
     private static async Task<IResult> Preview(Guid companyId, VatImportRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -72,7 +73,7 @@ public static class VatRegisterEndpoints
         if (parsed.File is null) return Rejected(parsed.Errors);
         var (plan, errors) = await new VatRegisterImporter(db).Analyze(parsed.File, bytes!, ct);
         if (plan is null) return Rejected(errors);
-        var previous = await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => plan.PreviousImports.Contains(x.Id)), ct);
+        var previous = await VatRegisterEndpoints.ImportItems(db, companyId, queue, db.VatRegisterImports.Where(x => plan.PreviousImports.Contains(x.Id)), ct);
         return Results.Json(VatRegisterImporter.Preview(plan, previous, parsed.Warnings), Json);
     }
 
@@ -134,7 +135,7 @@ public static class VatRegisterEndpoints
                     import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
                         $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct, decisions);
                 }
-                var item = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+                var item = (await VatRegisterEndpoints.ImportItems(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
                 db.ContractorCreateOperations.Add(new ContractorCreateOperation(operation, actor, issuer, hash, null, JsonSerializer.Serialize(item, Json), OperationKind));
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -149,7 +150,7 @@ public static class VatRegisterEndpoints
             }
         }
         if (value.EnrichFromGus) queue.Enqueue(new VatRegisterGusJob(companyId, import.Id, actor, issuer, actorName));
-        var result = (await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+        var result = (await VatRegisterEndpoints.ImportItems(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
         return Results.Json(result, Json, statusCode: 201);
     }
 
@@ -169,7 +170,7 @@ public static class VatRegisterEndpoints
             .ExecuteUpdateAsync(x => x.SetProperty(y => y.GusStatus, VatRegisterGusStatus.Pending), ct);
         if (!queue.IsRunning(companyId, importId))
             queue.Enqueue(new VatRegisterGusJob(companyId, importId, http.UserId(), issuer, actorName));
-        return Results.Json((await VatRegisterImporter.Items(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == importId), ct)).Single(), Json);
+        return Results.Json((await VatRegisterEndpoints.ImportItems(db, companyId, queue, db.VatRegisterImports.Where(x => x.Id == importId), ct)).Single(), Json);
     }
 
     // ADR-051: kontrahenci z importu nieuzupełnieni z GUS — z przyczyną słowami i, przy kilku
@@ -240,5 +241,21 @@ public static class VatRegisterEndpoints
         try { return Results.Json((await new VatEntryService(access.Context, clock).Read(documentId, http.RequestAborted)).Entries, Json); }
         // Stabilizacja 2 (przegląd §6.1 A3): komunikat zgodny z kodem błędu, nie stałe „nie znaleziono dokumentu”.
         catch (VatEntryException error) { return Error(error.Status, error.Code, error.Message); }
+    }
+
+    // Lista importów z postępem uzupełniania z GUS — stan kolejki jest w pamięci procesu API (VatRegisterGusQueue),
+    // dlatego zostaje przy endpointach, a nie w imporcie (stabilizacja 3, §5.1).
+    internal static async Task<VatImportItem[]> ImportItems(CompanyDbContext db, Guid companyId, VatRegisterGusQueue queue, IQueryable<VatRegisterImport> query, CancellationToken ct)
+    {
+        var rows = await query.AsNoTracking().ToListAsync(ct);
+        var ids = rows.Select(x => x.Id).ToList();
+        var states = await db.VatRegisterImportContractors.AsNoTracking().Where(x => ids.Contains(x.ImportId))
+            .GroupBy(x => new { x.ImportId, x.GusStatus }).Select(x => new { x.Key.ImportId, x.Key.GusStatus, Count = x.Count() }).ToListAsync(ct);
+        int Count(int id, string status) => states.Where(x => x.ImportId == id && x.GusStatus == status).Sum(x => x.Count);
+        return [.. rows.Select(x => new VatImportItem(x.Id, x.Period, x.FormCode, x.Purpose, x.FileName, x.SystemName, x.CreatedAtUtc, x.ActorName,
+            x.SaleRows, x.PurchaseRows, x.DocumentsCreated, x.ContractorsCreated, x.EnrichFromGus, x.ReplacedByImportId,
+            new VatImportGusProgress(Count(x.Id, VatRegisterGusStatus.Pending), Count(x.Id, VatRegisterGusStatus.Done), Count(x.Id, VatRegisterGusStatus.NotFound),
+                Count(x.Id, VatRegisterGusStatus.Failed), Count(x.Id, VatRegisterGusStatus.Skipped), queue.IsRunning(companyId, x.Id), queue.StopReason(companyId, x.Id),
+                Count(x.Id, VatRegisterGusStatus.Choice)), x.DocumentsCompleted, x.DateFrom, x.DateTo))];
     }
 }

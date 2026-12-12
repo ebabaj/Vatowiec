@@ -1,24 +1,24 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-051: plan i wykonanie importu rejestru VAT z pliku JPK. Plan liczymy od nowa w transakcji
 // zapisu, żeby podgląd i zapis korzystały z tych samych reguł, a zapis z aktualnego stanu bazy.
-internal sealed class VatRegisterImporter(CompanyDbContext db)
+public sealed class VatRegisterImporter(CompanyDbContext db)
 {
     public const int SellerRole = 1, BuyerRole = 2, RegisteredAddressType = 1;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal sealed record ContractorKey(string Country, string? TaxId, string? VatEuId);
+    public sealed record ContractorKey(string Country, string? TaxId, string? VatEuId);
 
-    internal sealed class PlannedContractor(ContractorKey key, string name, int? existingId)
+    public sealed class PlannedContractor(ContractorKey key, string name, int? existingId)
     {
         public bool Ambiguous { get; init; }
         public ContractorKey Key { get; } = key;
@@ -33,7 +33,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         public bool GusCandidate => ExistingId is null && Key.Country == "PL" && Key.TaxId is { Length: 10 } tax && tax.All(char.IsAsciiDigit);
     }
 
-    internal sealed class PlannedDocument(JpkVatRow first, PlannedContractor? contractor, bool purchase, int? existingId)
+    public sealed class PlannedDocument(JpkVatRow first, PlannedContractor? contractor, bool purchase, int? existingId)
     {
         public JpkVatRow First { get; } = first;
         public PlannedContractor? Contractor { get; } = contractor;
@@ -43,7 +43,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         public int Id => ExistingId ?? Created!.Id;
     }
 
-    internal sealed class Plan
+    public sealed class Plan
     {
         public required JpkVatFile File { get; init; }
         public required string Hash { get; init; }
@@ -336,24 +336,10 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         return import;
     }
 
-    public static async Task<VatImportItem[]> Items(CompanyDbContext db, Guid companyId, VatRegisterGusQueue queue, IQueryable<VatRegisterImport> query, CancellationToken ct)
-    {
-        var rows = await query.AsNoTracking().ToListAsync(ct);
-        var ids = rows.Select(x => x.Id).ToList();
-        var states = await db.VatRegisterImportContractors.AsNoTracking().Where(x => ids.Contains(x.ImportId))
-            .GroupBy(x => new { x.ImportId, x.GusStatus }).Select(x => new { x.Key.ImportId, x.Key.GusStatus, Count = x.Count() }).ToListAsync(ct);
-        int Count(int id, string status) => states.Where(x => x.ImportId == id && x.GusStatus == status).Sum(x => x.Count);
-        return [.. rows.Select(x => new VatImportItem(x.Id, x.Period, x.FormCode, x.Purpose, x.FileName, x.SystemName, x.CreatedAtUtc, x.ActorName,
-            x.SaleRows, x.PurchaseRows, x.DocumentsCreated, x.ContractorsCreated, x.EnrichFromGus, x.ReplacedByImportId,
-            new VatImportGusProgress(Count(x.Id, VatRegisterGusStatus.Pending), Count(x.Id, VatRegisterGusStatus.Done), Count(x.Id, VatRegisterGusStatus.NotFound),
-                Count(x.Id, VatRegisterGusStatus.Failed), Count(x.Id, VatRegisterGusStatus.Skipped), queue.IsRunning(companyId, x.Id), queue.StopReason(companyId, x.Id),
-                Count(x.Id, VatRegisterGusStatus.Choice)), x.DocumentsCompleted, x.DateFrom, x.DateTo))];
-    }
-
     // ---- Wspólne dla importu JPK_V7 i JPK_FA (ADR-051, ADR-052) ----
 
     // NIP pliku musi być NIP-em firmy (z profilu albo kontrahenta 0); bez NIP firmy — ostrzeżenie.
-    internal static async Task<string?> CheckCompany(CompanyDbContext db, string? fileNip, List<string> warnings, CancellationToken ct)
+    public static async Task<string?> CheckCompany(CompanyDbContext db, string? fileNip, List<string> warnings, CancellationToken ct)
     {
         var profile = await db.CompanyProfiles.AsNoTracking().Select(x => x.Nip).SingleOrDefaultAsync(ct);
         var own = await db.Contractors.AsNoTracking().Where(x => x.Id == Contractor.OwnCompanyId).Select(x => x.TaxId).SingleOrDefaultAsync(ct);
@@ -362,14 +348,14 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
         return Digits(fileNip) != companyNip ? "Plik dotyczy innego podatnika (NIP w pliku nie zgadza się z NIP firmy)." : null;
     }
 
-    internal static async Task<string?> MissingKinds(CompanyDbContext db, string[] symbols, CancellationToken ct)
+    public static async Task<string?> MissingKinds(CompanyDbContext db, string[] symbols, CancellationToken ct)
     {
         var kinds = await db.DocumentKinds.AsNoTracking().Select(x => x.Symbol).ToListAsync(ct);
         return symbols.FirstOrDefault(x => !kinds.Contains(x)) is { } missing ? $"Brak rodzaju dokumentu {missing} w słowniku rodzajów." : null;
     }
 
     // Kartoteka kontrahentów do dopasowania po kraju i numerze; nowi kontrahenci są planowani raz na klucz.
-    internal sealed class ContractorIndex
+    public sealed class ContractorIndex
     {
         private readonly ILookup<(string, string), int> byTax;
         private readonly ILookup<string, int> byVat;
@@ -409,7 +395,7 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
 
     // Kontrahenci: bez kodu (ADR-058 — kod nadaje wyłącznie użytkownik, kontrahent z importu jest poza
     // kartoteką, tylko w bazie przy dokumentach); historia zmian i kolejka GUS importu.
-    internal static async Task CreateContractors(CompanyDbContext db, IEnumerable<PlannedContractor> contractors, int importId, bool enrich,
+    public static async Task CreateContractors(CompanyDbContext db, IEnumerable<PlannedContractor> contractors, int importId, bool enrich,
         Guid actor, Guid issuer, string actorName, string correlation, DateTimeOffset now, CancellationToken ct)
     {
         var created = contractors.Where(x => x.ExistingId is null).ToList();
@@ -444,13 +430,13 @@ internal sealed class VatRegisterImporter(CompanyDbContext db)
     }
 
     // Ta sama migawka kontrahenta co ContractorEndpoints (ContractorSnapshots, wersja 4 — ADR-067).
-    internal static string ContractorSnapshot(Contractor row) => Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Json(row);
+    public static string ContractorSnapshot(Contractor row) => Vatowiec.Core.Infrastructure.Contractors.ContractorSnapshots.Json(row);
 
     private static string? Digits(string? value) => value is null ? null : new string(value.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : null;
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];
 
     // Plan zapisu jest ponownie sprawdzany po uzyskaniu blokad DocumentCreate i VatRegister.
-    internal static async Task<string?> ReplacementConflict(CompanyDbContext db, IEnumerable<int> targets, bool fromKsef, CancellationToken ct)
+    public static async Task<string?> ReplacementConflict(CompanyDbContext db, IEnumerable<int> targets, bool fromKsef, CancellationToken ct)
     {
         var ids = targets.ToList();
         if (ids.Count == 0) return null;

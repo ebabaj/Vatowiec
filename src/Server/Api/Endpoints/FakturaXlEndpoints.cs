@@ -7,6 +7,7 @@ using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
@@ -180,7 +181,7 @@ public static class FakturaXlEndpoints
             await db.SaveChangesAsync(ct);
             await db.FakturaXlFetchDocuments.Where(x => x.FetchId == fetchId).ExecuteDeleteAsync(ct);
             await transaction.CommitAsync(ct);
-            var item = (await VatRegisterImporter.Items(db, companyId, gus, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+            var item = (await VatRegisterEndpoints.ImportItems(db, companyId, gus, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
             return Results.Json(item, Json);
         }
         catch (Exception error) when (error is DbUpdateException or SqlException)

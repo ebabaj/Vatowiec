@@ -3,9 +3,11 @@ using Vatowiec.Core.Domain;
 using Vatowiec.Core.Application;
 using Vatowiec.SharedContracts;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Contractors;
 
-internal static class ContractorDetailMapping
+// Pozycje karty kontrahenta (adresy, kontakty, rachunki): odpowiedź API i migawka audytu — wspólne dla API, importów
+// i usług (stabilizacja 3, §5.1).
+public static class ContractorDetailMapping
 {
     public static string Type(string kind) => kind switch
     {

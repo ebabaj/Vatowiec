@@ -325,7 +325,7 @@ public static class ContractorSnapshots
 {
     // Migawka pozycji adresu — ta sama postać co zapis pozycji karty (DetailValues).
     public static string Address(ContractorAddress row) =>
-        JsonSerializer.Serialize(JsonSerializer.SerializeToElement(row).Deserialize<DetailValues>());
+        ContractorDetailMapping.Snapshot(row);
 
     // Migawka danych głównych do audit.ContractorChanges — wersja 4 (ADR-067: TP i forma działalności).
     public const int Version = 4;

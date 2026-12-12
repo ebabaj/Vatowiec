@@ -7,9 +7,10 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
-using static Vatowiec.Api.Endpoints.ContractorDetailMapping;
+using static Vatowiec.Core.Infrastructure.Contractors.ContractorDetailMapping;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
 

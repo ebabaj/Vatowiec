@@ -300,9 +300,9 @@ public sealed class VatRegisterImportSqlTests
         var parsed = JpkVatParser.Parse(new MemoryStream(bytes));
         Assert.Empty(parsed.Errors);
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var (plan, errors) = await new Vatowiec.Api.Endpoints.VatRegisterImporter(db).Analyze(parsed.File!, bytes, default);
+        var (plan, errors) = await new Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter(db).Analyze(parsed.File!, bytes, default);
         Assert.Empty(errors);
-        var import = await new Vatowiec.Api.Endpoints.VatRegisterImporter(db).Execute(plan!, Path.GetFileName(path), false, Guid.NewGuid(), Guid.NewGuid(), "fixture-jpk-sample",
+        var import = await new Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter(db).Execute(plan!, Path.GetFileName(path), false, Guid.NewGuid(), Guid.NewGuid(), "fixture-jpk-sample",
             "fixture-jpk-sample", DateTimeOffset.UtcNow, default);
         Assert.Equal(parsed.File!.Sales.Count + parsed.File.Purchases.Count, await db.VatRegisterEntries.CountAsync(x => x.ImportId == import.Id));
         Console.WriteLine($"JPK sample: {import.DocumentsCreated} dokumentów, {import.ContractorsCreated} kontrahentów, {watch.Elapsed.TotalSeconds:0.0} s");
@@ -314,7 +314,7 @@ public sealed class VatRegisterImportSqlTests
     {
         await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
         using var db = new Contexts(first).Create("", A);
-        var importer = new Vatowiec.Api.Endpoints.VatRegisterImporter(db);
+        var importer = new Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter(db);
         var sample = JpkVatParser.Parse(new MemoryStream(Encoding.UTF8.GetBytes(JpkVatTests.Sample("1111111111")))).File!;
         var a = sample.Purchases[0] with { DocumentNumber = "TEST-IDENTITY-2099" };
         var b = sample.Purchases[1] with { DocumentNumber = a.DocumentNumber };

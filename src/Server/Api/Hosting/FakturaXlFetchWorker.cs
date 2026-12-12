@@ -7,6 +7,7 @@ using Vatowiec.Api.Endpoints;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 
 namespace Vatowiec.Api.Hosting;

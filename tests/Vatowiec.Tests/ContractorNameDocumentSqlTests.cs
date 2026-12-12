@@ -114,7 +114,7 @@ public sealed class ContractorNameDocumentSqlTests
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
 
         // Import: nowy kontrahent widziany pod dwiema nazwami — wersje od dat dokumentów.
-        var index = await VatRegisterImporter.ContractorIndex.Load(db, default);
+        var index = await Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter.ContractorIndex.Load(db, default);
         var nip = "9" + Random.Shared.NextInt64(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture); // fikcyjny, spoza kartoteki
         index.For(("PL", nip, null), "Import Stara", new DateOnly(2099, 2, 1));
         var planned = index.For(("PL", nip, null), "Import Nowa", new DateOnly(2099, 5, 15))!;
@@ -122,7 +122,7 @@ public sealed class ContractorNameDocumentSqlTests
         Assert.Null(planned.ExistingId);
         var import = new VatRegisterImport { Period = 209902, FormCode = "TEST", FileName = "fixture", FileHash = new string('0', 64), ActorId = owner.Id, ActorIssuerId = Guid.NewGuid(), ActorName = "fixture" };
         db.VatRegisterImports.Add(import); await db.SaveChangesAsync();
-        await VatRegisterImporter.CreateContractors(db, index.Planned, import.Id, false, owner.Id, Guid.NewGuid(), "fixture", "fixture", DateTimeOffset.UtcNow, default);
+        await Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter.CreateContractors(db, index.Planned, import.Id, false, owner.Id, Guid.NewGuid(), "fixture", "fixture", DateTimeOffset.UtcNow, default);
         await db.SaveChangesAsync();
         var names = await db.ContractorNames.Where(x => x.ContractorId == planned.Id).OrderBy(x => x.ValidFrom).Select(x => new { x.ValidFrom, x.Name }).ToListAsync();
         Assert.Equal(new[] { (ContractorName.Always, "Import Stara"), (new DateOnly(2099, 5, 15), "Import Nowa") }, names.Select(x => (x.ValidFrom, x.Name)));

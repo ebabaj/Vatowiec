@@ -4,23 +4,25 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
-using static Vatowiec.Api.Endpoints.VatRegisterImporter;
+using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-053: zapis dokumentów pobranych z FakturaXL. Dokument nowy — pełny zapis; jest w kartotece bez
 // pozycji — uzupełnienie; pobrany wcześniej i zmieniony w FakturaXL — nadpisanie, chyba że ktoś go
 // poprawił w Vatowcu (decyzja 5). Wierszy rejestru VAT nie zmieniamy.
-internal sealed class FakturaXlImporter(CompanyDbContext db)
+public sealed class FakturaXlImporter(CompanyDbContext db)
 {
     public const string FormCode = "FAKTURAXL";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal sealed record Staged(long ExternalId, bool IsCost, string Xml, string Hash);
+    public sealed record Staged(long ExternalId, bool IsCost, string Xml, string Hash);
 
-    internal sealed class Item(Staged staged, FxlDocument doc, PlannedContractor? contractor)
+    public sealed class Item(Staged staged, FxlDocument doc, PlannedContractor? contractor)
     {
         public Staged Staged { get; } = staged;
         public FxlDocument Doc { get; } = doc;
@@ -32,7 +34,7 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
         public bool Writes => Action is "New" or "Fill" or "Update";
     }
 
-    internal sealed class Plan
+    public sealed class Plan
     {
         public List<Item> Items { get; } = [];
         public List<PlannedContractor> Contractors { get; } = [];
@@ -181,7 +183,7 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
             }
             else
             {
-                before = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
+                before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
                 document = await db.Documents.SingleAsync(x => x.Id == item.DocumentId, ct);
                 db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             }
@@ -191,9 +193,9 @@ internal sealed class FakturaXlImporter(CompanyDbContext db)
             document.Number = h.Number; document.SaleDate = h.SaleDate; document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt;
             document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
             await db.SaveChangesAsync(ct);
-            if (item.Action != "New") await DocumentEndpoints.DeleteChildren(db, document.Id, ct);
-            await DocumentEndpoints.AddChildren(db, document.Id, data, ct);
-            var after = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
+            if (item.Action != "New") await DocumentStore.DeleteChildren(db, document.Id, ct);
+            await DocumentStore.AddChildren(db, document.Id, data, ct);
+            var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, now, correlation, before, after));
             if (item.Link is { } link)
             {

@@ -1,14 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Documents;
 
 // ADR-067 §3.1: nabywca oznaczony w kartotece jako podmiot powiązany → serwer dopisuje do zapisywanego
 // dokumentu sprzedaży opis TP (FA(3) „TP”, dalej JPK). Każda wartość opisu TP wpisana przez użytkownika
 // (także „0”) ma pierwszeństwo. Dokumentów zapisanych wcześniej oznaczenie nie zmienia — tylko nowe zapisy.
-internal static class RelatedPartyMarker
+public static class RelatedPartyMarker
 {
     public const string Code = "TP";
 

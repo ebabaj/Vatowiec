@@ -3,21 +3,23 @@ using System.Xml;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
-using static Vatowiec.Api.Endpoints.VatRegisterImporter;
+using static Vatowiec.Core.Infrastructure.Imports.VatRegisterImporter;
 
-namespace Vatowiec.Api.Endpoints;
+namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-055 decyzja 7: faktura ze skrzynki KSeF → dokument Vatowca. Dokument już jest (np. z FakturaXL albo JPK) —
 // treść z KSeF go zastępuje, chyba że był poprawiany ręcznie w Vatowcu po ostatnim zapisie z importu.
-internal sealed class KsefDocumentImporter(CompanyDbContext db)
+public sealed class KsefDocumentImporter(CompanyDbContext db)
 {
     public const string FormCode = "KSEF";
     public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal sealed class Item(KsefInvoice row, KsefFaInvoice? fa, PlannedContractor? contractor, FxlParty? party)
+    public sealed class Item(KsefInvoice row, KsefFaInvoice? fa, PlannedContractor? contractor, FxlParty? party)
     {
         public KsefInvoice Row { get; } = row;
         public KsefFaInvoice? Fa { get; } = fa;
@@ -30,7 +32,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
         public bool Writes => Problem is null && Action is "New" or "Replace";
     }
 
-    internal sealed class Plan
+    public sealed class Plan
     {
         public List<Item> Items { get; } = [];
         public List<PlannedContractor> Contractors { get; } = [];
@@ -176,7 +178,7 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
             }
             else
             {
-                before = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
+                before = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, item.DocumentId!.Value, ct))!.Data, Json);
                 document = await db.Documents.SingleAsync(x => x.Id == item.DocumentId, ct);
                 db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             }
@@ -186,9 +188,9 @@ internal sealed class KsefDocumentImporter(CompanyDbContext db)
             document.Number = h.Number; document.SaleDate = h.SaleDate; document.PeriodFrom = h.PeriodFrom; document.PeriodTo = h.PeriodTo;
             document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt; document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
             await db.SaveChangesAsync(ct);
-            if (item.Action != "New") await DocumentEndpoints.DeleteChildren(db, document.Id, ct);
-            await DocumentEndpoints.AddChildren(db, document.Id, data, ct);
-            var after = JsonSerializer.Serialize((await DocumentEndpoints.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
+            if (item.Action != "New") await DocumentStore.DeleteChildren(db, document.Id, ct);
+            await DocumentStore.AddChildren(db, document.Id, data, ct);
+            var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, document.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, now, correlation, before, after));
             // Powiązanie skrzynki z dokumentem (wyzwalacz pozwala zmieniać tylko to i dane listy).
             await db.KsefInvoices.Where(x => x.DocumentId == document.Id && x.Id != item.Row.Id)
