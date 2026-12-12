@@ -47,8 +47,7 @@ public static class VerificationEndpoints
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewContractors | CompanyPermission.VerifyRegistries,
             host.IsDevelopment(), http.RequestAborted);
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (value.OperationId == Guid.Empty || value.Operation is not ("DataPort" or "Gus" or "Vies" or "MfTaxpayer" or "MfAccount" or "MfStatus"))
             return Error(400, "verification_invalid", "Nieprawidłowy rodzaj lub identyfikator sprawdzenia.");
         var db = access.Context; var actor = http.UserId();

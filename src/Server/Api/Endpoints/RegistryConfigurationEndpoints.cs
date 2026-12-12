@@ -28,8 +28,7 @@ public static class RegistryConfigurationEndpoints
     private static async Task<IResult> Save(string source, RegistryConfigurationRequest value, HttpContext http,
         SystemDbContext system, IAntiforgery csrf, TimeProvider clock)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (source is not ("GUS" or "MF" or "VIES" or "JPK")) return Error(400, "registry_invalid", "Wybierz GUS, MF, VIES albo bramkę JPK.");
         var errors = new Dictionary<string, string[]>();
         if (value.Environment is not ("Test" or "Production")) errors["Environment"] = ["Wybierz TEST lub PRODUKCJA."];
@@ -41,8 +40,7 @@ public static class RegistryConfigurationEndpoints
             if (!RegistrySettings.IsAllowedUrl(source, mode, url?.Trim(), wl2))
                 errors[field] = [$"Dozwolony jest wyłącznie oficjalny adres HTTPS: {RegistrySettings.OfficialUrl(source, mode, wl2)} (bez parametrów, fragmentów i danych logowania)."];
         }
-        byte[] version = [];
-        try { version = Convert.FromBase64String(value.RowVersion ?? ""); } catch (FormatException) { }
+        var version = EndpointResults.RowVersion(value.RowVersion);
         if (version.Length != 8) errors["RowVersion"] = ["Odśwież ustawienia — brak prawidłowej wersji."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         if (value.Environment == "Production" && !value.ConfirmProduction)

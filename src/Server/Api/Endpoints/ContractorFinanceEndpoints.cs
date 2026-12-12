@@ -87,7 +87,7 @@ public static class ContractorFinanceEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var errors = terms != null ? terms.Data == null ? new Dictionary<string, string[]> { ["Data"] = ["Brak danych warunków."] } : FinanceValidation.Terms(terms.Data) : limit != null ? FinanceValidation.Limit(limit) : new();
         if (contractorId.HasValue && !TradeDirection.IsValid(direction!)) errors["Direction"] = ["Wybierz Sprzedaż lub Zakup."];
         if (method != null && (!FinanceValidation.Method(method.Code) || string.IsNullOrWhiteSpace(method.Name) || method.Name.Trim().Length > 100 || methodRoute != null && methodRoute != method.Code))
@@ -95,8 +95,7 @@ public static class ContractorFinanceEndpoints
         var version = terms?.RowVersion ?? limit?.RowVersion ?? method?.RowVersion;
         var operation = terms?.OperationId ?? limit?.OperationId ?? method?.OperationId;
         var create = kind == "ContractorTradeTerms" ? version == null : kind == "PaymentMethod" ? methodRoute == null : id == 0;
-        byte[] bytes = [];
-        try { bytes = Convert.FromBase64String(version ?? ""); } catch (FormatException) { }
+        var bytes = EndpointResults.RowVersion(version);
         if (create ? version != null || operation is null || operation == Guid.Empty : bytes.Length != 8 || operation.HasValue)
             errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież formularz."];
         if (limit != null && (id < 0 || id != limit.Id)) errors["Id"] = ["Id pozycji nie pasuje do adresu."];

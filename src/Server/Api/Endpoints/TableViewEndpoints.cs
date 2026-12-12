@@ -58,8 +58,7 @@ public static class TableViewEndpoints
     private static async Task<IResult> Write(Guid companyId, string tableId, TableViewRequest value, bool global,
         HttpContext http, SystemDbContext db, IAntiforgery csrf, TimeProvider clock)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (value.PageSize.HasValue && (!TableCatalog.PageSizes.Contains(value.PageSize.Value) || global) ||
             value.Reset && (value.Columns != null || value.PageSize != null || value.ColumnOrder != null || value.ColumnWidths != null) ||
             !value.Reset && value.Columns == null && value.PageSize == null && value.ColumnOrder == null && value.ColumnWidths == null)

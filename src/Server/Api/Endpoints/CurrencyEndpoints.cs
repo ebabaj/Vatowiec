@@ -40,12 +40,12 @@ public static class CurrencyEndpoints
         group.MapGet("", (ExchangeRateAdministrationService service, HttpContext http) => Handle(() => service.Read(http.RequestAborted)));
         group.MapGet("/history", (ExchangeRateAdministrationService service, HttpContext http, int offset = 0) => Handle(() => service.History(offset, http.RequestAborted)));
         group.MapPost("/run", async (HttpContext http, IAntiforgery csrf, ExchangeRateAdministrationService service) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => service.RequestRun(Requester(http), http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => service.RequestRun(http.Requester(), http.RequestAborted)) : EndpointResults.CsrfInvalid());
         group.MapPut("/history-start", async (ExchangeRateHistoryStartRequest value, HttpContext http, IAntiforgery csrf, ExchangeRateAdministrationService service) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => service.SetHistoryStart(Requester(http), value, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => service.SetHistoryStart(http.Requester(), value, http.RequestAborted)) : EndpointResults.CsrfInvalid());
         group.MapPost("/conflicts/{conflictId:long}/resolve", async (long conflictId, ExchangeRateConflictResolution value, HttpContext http, IAntiforgery csrf,
             ExchangeRateAdministrationService service) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => service.Resolve(Requester(http), conflictId, value, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => service.Resolve(http.Requester(), conflictId, value, http.RequestAborted)) : EndpointResults.CsrfInvalid());
     }
 
     private static async Task<IResult> Handle<T>(Func<Task<T>> action)
@@ -56,14 +56,7 @@ public static class CurrencyEndpoints
         catch (DbUpdateException) { return Results.Json(new { code = "currency_save_failed", message = "Nie zapisano zmiany; zmiany i historię wycofano." }, statusCode: 503); }
     }
 
-    private static async Task<bool> ValidCsrf(IAntiforgery csrf, HttpContext http)
-    {
-        try { await csrf.ValidateRequestAsync(http); return true; }
-        catch (AntiforgeryValidationException) { return false; }
-    }
 
-    private static OperationRequester Requester(HttpContext http) => new(http.UserId(), http.User.Identity?.Name ?? "");
-    private static IResult Csrf() => Results.Json(new { code = "csrf_invalid", message = "Nie udało się potwierdzić żądania." }, statusCode: 400);
 
     private static Task<AuthorizedCompanyDatabase> Access(Guid company, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, CompanyPermission permission) =>
         resolver.Resolve(http.UserId(), company, permission, env.IsDevelopment(), http.RequestAborted);

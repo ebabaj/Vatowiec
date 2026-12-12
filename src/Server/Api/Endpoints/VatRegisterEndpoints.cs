@@ -58,7 +58,7 @@ public static class VatRegisterEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, VatRegisterGusQueue queue)
     {
         await using var access = await Resolve(companyId, http, resolver, env, ImportRights);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var db = access.Context; var ct = http.RequestAborted;
         if (IsInvoiceFile(value))
         {
@@ -81,7 +81,7 @@ public static class VatRegisterEndpoints
     {
         var rights = ImportRights | (value?.EnrichFromGus == true ? CompanyPermission.VerifyRegistries : CompanyPermission.None);
         await using var access = await Resolve(companyId, http, resolver, env, rights);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value?.OperationId is not { } operation || operation == Guid.Empty)
             return Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["OperationId"] = ["Brak klucza operacji importu."] } }, statusCode: 400);
         var invoiceFile = IsInvoiceFile(value);
@@ -157,7 +157,7 @@ public static class VatRegisterEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, VatRegisterGusQueue queue)
     {
         await using var access = await Resolve(companyId, http, resolver, env, ImportRights | CompanyPermission.VerifyRegistries);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var db = access.Context; var ct = http.RequestAborted;
         if (!await db.VatRegisterImports.AnyAsync(x => x.Id == importId, ct)) return Error(404, "vat_import_not_found", "Nie znaleziono importu.");
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
@@ -207,7 +207,7 @@ public static class VatRegisterEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, ImportRights | CompanyPermission.VerifyRegistries);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
         var actorName = http.User.Identity?.Name;

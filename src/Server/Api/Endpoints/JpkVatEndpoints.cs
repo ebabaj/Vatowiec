@@ -44,7 +44,7 @@ public static class JpkVatEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, resolver, env, false);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         return await Run(async () => Results.Ok(await Service(access, system, clock).Preview(value, http.RequestAborted)));
     }
 
@@ -52,7 +52,7 @@ public static class JpkVatEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
         var name = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(name))

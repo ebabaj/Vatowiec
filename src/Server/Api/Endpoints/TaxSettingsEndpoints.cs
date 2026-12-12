@@ -40,8 +40,7 @@ public static class TaxSettingsEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), http.RequestAborted);
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (!await CanEdit(access, system, http))
             return Error(403, "tax_settings_permission_denied", "Parametry podatkowe firmy zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
         var errors = new Dictionary<string, string[]>();
@@ -97,8 +96,7 @@ public static class TaxSettingsEndpoints
     {
         var ct = http.RequestAborted;
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (!await CanEdit(access, system, http))
             return Error(403, "tax_settings_permission_denied", "Współczynnik zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
         var errors = new Dictionary<string, string[]>();

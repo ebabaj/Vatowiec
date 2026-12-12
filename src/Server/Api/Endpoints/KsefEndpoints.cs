@@ -44,12 +44,6 @@ public static class KsefEndpoints
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
         CompanyPermission rights) => resolver.Resolve(http.UserId(), companyId, rights, env.IsDevelopment(), http.RequestAborted);
 
-    private static async Task<IResult?> Csrf(HttpContext http, IAntiforgery csrf)
-    {
-        try { await csrf.ValidateRequestAsync(http); return null; }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
-    }
-
     internal static KsefDownloadItem Item(KsefDownload x) => new(x.Id, x.Trigger, x.Status, x.RequestedAtUtc, x.StartedAtUtc, x.FinishedAtUtc,
         x.SalesCount, x.CostsCount, x.ErrorCode, x.ErrorText, x.ActorName);
 
@@ -84,7 +78,7 @@ public static class KsefEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Settings);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         if (value is null || !KsefEnvironments.All.Contains(value.Environment))
             return Error(400, "ksef_environment_invalid", "Wybierz środowisko KSeF: produkcyjne, przedprodukcyjne albo testowe.");
         if (value.IntervalMinutes is < KsefConfiguration.MinInterval or > KsefConfiguration.MaxInterval)
@@ -128,7 +122,7 @@ public static class KsefEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Settings);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         if (value is not { Confirm: true }) return Error(400, "confirmation_required", "Potwierdź usunięcie tokenu KSeF.");
         var db = access.Context; var ct = http.RequestAborted;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -154,7 +148,7 @@ public static class KsefEndpoints
         IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var db = access.Context; var ct = http.RequestAborted;
         if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null, ct))
             return Error(400, "ksef_token_missing", "Firma nie ma tokenu KSeF. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
@@ -210,7 +204,7 @@ public static class KsefEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         if (KsefTableQuery.Search(access.Context, value, null) is not { } table)
             return Error(400, "ksef_search_invalid", "Nieprawidłowy okres, rola, sortowanie, filtr lub porcja listy faktur.");
         var rows = await TableSorting.Apply(table.Rows, value.Sort ?? [], KsefTableQuery.SortKey, KsefTableQuery.UniqueKey, table.Leading)
@@ -224,7 +218,7 @@ public static class KsefEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var column = TableCatalog.KsefInvoices.Columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
             KsefTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column) is not { } table)
@@ -274,7 +268,7 @@ public static class KsefEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var (plan, error) = await new KsefDocumentImporter(access.Context).Analyze(Ids(value), http.RequestAborted);
         return plan is null ? Error(400, "ksef_documents_invalid", error!) : Results.Json(KsefDocumentImporter.Preview(plan), Json);
     }
@@ -283,7 +277,7 @@ public static class KsefEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
-        if (await Csrf(http, csrf) is { } invalid) return invalid;
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
         var actorName = http.User.Identity?.Name;

@@ -50,7 +50,7 @@ public static class ContractorDetailEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, IBankAccountValidator validator, IBankDirectory directory)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (string.IsNullOrWhiteSpace(value.AccountNumber) || value.AccountNumber.Length > 100)
             return Error(400, "validation_failed", "Wpisz numer rachunku, najwyżej 100 znaków.");
         if (!await access.Context.Contractors.AnyAsync(x => x.Id == contractorId))
@@ -68,8 +68,6 @@ public static class ContractorDetailEndpoints
         IWebHostEnvironment env, bool edit) => resolver.Resolve(http.UserId(), id,
         CompanyPermission.ViewContractors | (edit ? CompanyPermission.EditContractors : CompanyPermission.None), env.IsDevelopment(), http.RequestAborted);
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private static async Task<bool> Csrf(IAntiforgery csrf, HttpContext http)
-    { try { await csrf.ValidateRequestAsync(http); return true; } catch (AntiforgeryValidationException) { return false; } }
     private static async Task<List<object>> Rows(CompanyDbContext db, int contractorId, string kind, int offset, int limit)
     {
         return kind switch
@@ -104,7 +102,7 @@ public static class ContractorDetailEndpoints
         HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock, IBankAccountValidator validator)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.Data is null) return Error(400, "validation_failed", "Brak danych formularza.");
         var data = value.Data;
         if (kind == "bank-accounts" && data.AccountNumber is not null)
@@ -114,7 +112,7 @@ public static class ContractorDetailEndpoints
         if (detailId.HasValue)
         {
             if (value.Id != detailId || detailId <= 0) errors["Id"] = ["Niezgodny identyfikator pozycji."];
-            try { version = Convert.FromBase64String(value.RowVersion ?? ""); } catch (FormatException) { }
+            version = EndpointResults.RowVersion(value.RowVersion);
             if (version.Length != 8) errors["RowVersion"] = ["Otwórz pozycję ponownie, aby pobrać jej wersję."];
             if (value.OperationId.HasValue) errors["OperationId"] = ["Klucz tworzenia nie dotyczy edycji."];
         }
@@ -232,7 +230,7 @@ public static class ContractorDetailEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.OperationId == Guid.Empty || string.IsNullOrWhiteSpace(value.Name) || value.Name.Trim().Length > 100)
             return Error(400, "invalid_address_type", "Nazwa rodzaju jest wymagana, najwyżej 100 znaków.");
         var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync();

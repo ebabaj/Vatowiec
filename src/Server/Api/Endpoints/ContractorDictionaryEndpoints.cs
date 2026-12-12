@@ -73,7 +73,7 @@ public static class ContractorDictionaryEndpoints
     {
         if (!ContractorDictionaries.All.Contains(name)) return Error(404, "dictionary_not_found", "Nie ma takiego słownika kartoteki.");
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.OperationId == Guid.Empty) return Error(400, "validation_failed", "Brak klucza operacji. Odśwież widok.");
         if (ContractorDictionaries.ValidateName(value.Name) is { } invalid) return Error(400, "validation_failed", invalid);
         var (issuer, actorName) = await Actor(system, http);
@@ -111,7 +111,7 @@ public static class ContractorDictionaryEndpoints
     {
         if (!ContractorDictionaries.All.Contains(name)) return Error(404, "dictionary_not_found", "Nie ma takiego słownika kartoteki.");
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (ContractorDictionaries.ValidateName(value.Name) is { } invalid) return Error(400, "validation_failed", invalid);
         var (issuer, actorName) = await Actor(system, http);
         if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
@@ -144,7 +144,7 @@ public static class ContractorDictionaryEndpoints
     {
         if (!ContractorDictionaries.All.Contains(name)) return Error(404, "dictionary_not_found", "Nie ma takiego słownika kartoteki.");
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await Csrf(csrf, http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var (issuer, actorName) = await Actor(system, http);
         if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
         var db = access.Context;
@@ -181,6 +181,4 @@ public static class ContractorDictionaryEndpoints
     private static IResult Exists() => Error(409, "dictionary_item_exists", "Taka pozycja już jest w słowniku.");
     private static IResult Stale() => Error(409, "dictionary_item_stale", "Ktoś zmienił słownik. Odśwież go i ponów zmianę.");
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private static async Task<bool> Csrf(IAntiforgery csrf, HttpContext http)
-    { try { await csrf.ValidateRequestAsync(http); return true; } catch (AntiforgeryValidationException) { return false; } }
 }

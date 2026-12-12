@@ -33,10 +33,10 @@ public static class CompanyOperationEndpoints
         group.MapPost("/{operationId:guid}/retry", Retry);
         group.MapPost("/delete", async (DeleteCompanyRequest value, HttpContext http, IAntiforgery csrf, CompanyOperationRequests requests) =>
         {
-            if (!await ValidCsrf(csrf, http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+            if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
             try
             {
-                var (operation, created) = await requests.RequestDelete(Requester(http), value.OperationKey, value.CompanyId,
+                var (operation, created) = await requests.RequestDelete(http.Requester(), value.OperationKey, value.CompanyId,
                     value.CreateArchive, value.ConfirmWithoutArchive, http.RequestAborted);
                 return created ? Results.Json(Response(operation), statusCode: 202) : Results.Ok(Response(operation));
             }
@@ -45,22 +45,22 @@ public static class CompanyOperationEndpoints
         group.MapPost("/{operationId:guid}/cancel", async (Guid operationId, CompanyOperationRetryRequest value, HttpContext http,
             IAntiforgery csrf, CompanyOperationRequests requests) =>
         {
-            if (!await ValidCsrf(csrf, http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
-            try { return Results.Ok(Response(await requests.Cancel(Requester(http), operationId, value.RowVersion, http.RequestAborted))); }
+            if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+            try { return Results.Ok(Response(await requests.Cancel(http.Requester(), operationId, value.RowVersion, http.RequestAborted))); }
             catch (CompanyOperationException error) { return Error(error.Status, error.Code, error.Message); }
         });
 
         group.MapPost("/restore", async (RestoreCompanyRequest value, HttpContext http, IAntiforgery csrf, CompanyOperationRequests requests,
             IConfiguration configuration) =>
         {
-            if (!await ValidCsrf(csrf, http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+            if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
             // Serwer docelowy dla firmy usuniętej lub przenoszonej: wskazany profil albo jedyny skonfigurowany.
             var profiles = Profiles(configuration);
             var profile = value.ConnectionProfileKey is { } key ? profiles.SingleOrDefault(x => x.Key == key)
                 : profiles.Length == 1 ? profiles[0] : null;
             try
             {
-                var (operation, created) = await requests.RequestRestore(Requester(http), value, profile?.ServerName, profile?.Key, http.RequestAborted,
+                var (operation, created) = await requests.RequestRestore(http.Requester(), value, profile?.ServerName, profile?.Key, http.RequestAborted,
                     profile is null ? null : (name, ct) => DatabaseExists(configuration, profile.Key, name, ct));
                 return created ? Results.Json(Response(operation), statusCode: 202) : Results.Ok(Response(operation));
             }
@@ -84,12 +84,12 @@ public static class CompanyOperationEndpoints
     private static async Task<IResult> Provision(ProvisionCompanyRequest value, HttpContext http, IAntiforgery csrf,
         CompanyOperationRequests requests, IConfiguration configuration)
     {
-        if (!await ValidCsrf(csrf, http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         var profile = Profiles(configuration).SingleOrDefault(x => x.Key == value.ConnectionProfileKey?.Trim());
         if (profile is null) return Error(400, "server_profile_invalid", "Wybierz serwer baz danych z listy skonfigurowanych na serwerze API.");
         try
         {
-            var (operation, created) = await requests.RequestProvision(Requester(http), value.OperationKey, value.CompanyName,
+            var (operation, created) = await requests.RequestProvision(http.Requester(), value.OperationKey, value.CompanyName,
                 profile.Key, profile.ServerName, http.RequestAborted, (name, ct) => DatabaseExists(configuration, profile.Key, name, ct));
             return created ? Results.Json(Response(operation), statusCode: 202) : Results.Ok(Response(operation));
         }
@@ -114,8 +114,8 @@ public static class CompanyOperationEndpoints
     private static async Task<IResult> Retry(Guid operationId, CompanyOperationRetryRequest value, HttpContext http,
         IAntiforgery csrf, CompanyOperationRequests requests)
     {
-        if (!await ValidCsrf(csrf, http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
-        try { return Results.Ok(Response(await requests.Retry(Requester(http), operationId, value.RowVersion, http.RequestAborted))); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        try { return Results.Ok(Response(await requests.Retry(http.Requester(), operationId, value.RowVersion, http.RequestAborted))); }
         catch (CompanyOperationException error) { return Error(error.Status, error.Code, error.Message); }
     }
 
@@ -129,14 +129,7 @@ public static class CompanyOperationEndpoints
         .Where(x => x is not null && x.Key.Length <= 128 && !string.IsNullOrWhiteSpace(x.ServerName))
         .Select(x => x!).OrderBy(x => x.Key, StringComparer.Ordinal).ToArray();
 
-    private static async Task<bool> ValidCsrf(IAntiforgery csrf, HttpContext http)
-    {
-        try { await csrf.ValidateRequestAsync(http); return true; }
-        catch (AntiforgeryValidationException) { return false; }
-    }
 
-    private static OperationRequester Requester(HttpContext http) =>
-        new(http.UserId(), http.User.Identity?.Name ?? "");
 
     internal static CompanyOperationResponse Response(CompanyOperation x) => new(x.Id, x.Kind, x.CompanyId, x.CompanyName, x.Stage,
         x.Status, x.Attempt, x.LastErrorCode, x.RequestedByName, x.CreatedAtUtc, x.UpdatedAtUtc, x.CompletedAtUtc,

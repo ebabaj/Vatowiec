@@ -113,8 +113,7 @@ public static class ContractorEndpoints
     private static async Task<IResult> ColumnValues(Guid companyId, ContractorColumnValuesRequest value, HttpContext http,
         CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         await using var db = await Resolve(companyId, http, resolver, environment);
         var table = value.Table;
         if (table?.VisibleColumns == null || value.Search?.Length > 128 || table.Query?.Length > 128)
@@ -130,8 +129,7 @@ public static class ContractorEndpoints
     private static async Task<IResult> Search(Guid companyId, ContractorSearchRequest value, HttpContext http,
         CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
             value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside);
     }
@@ -160,8 +158,7 @@ public static class ContractorEndpoints
     {
         await using var db = await Resolve(companyId, context, resolver, environment, edit: true);
         if (!CanPesel(db) && value.Pesel is not null) return PeselDenied();
-        try { await csrf.ValidateRequestAsync(context); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(context)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         var errors = ContractorValidation.Validate(value);
         if (errors.Count > 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         return Results.Ok(await identifiers.Check(db.Context, companyId, context.UserId(), value, context.RequestAborted));
@@ -172,8 +169,7 @@ public static class ContractorEndpoints
     {
         await using var db = await Resolve(companyId, context, resolver, environment, edit: true);
         if (!CanPesel(db) && value.Pesel is not null) return PeselDenied();
-        try { await csrf.ValidateRequestAsync(context); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie."); }
+        if (!await csrf.IsValidRequest(context)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie.");
         var errors = ContractorValidation.Validate(value);
         byte[] version = [];
         if (contractorId.HasValue)
@@ -182,8 +178,7 @@ public static class ContractorEndpoints
             if (contractorId < 0 || contractorId != value.Id) errors["Id"] = ["Identyfikator formularza nie pasuje do adresu."];
             if (contractorId == Contractor.OwnCompanyId && !value.IsActive) errors["IsActive"] = ["Twojej firmy (kontrahent 0) nie można wyłączyć."];
             if (value.OperationId.HasValue) errors["OperationId"] = ["Klucz tworzenia nie dotyczy edycji."];
-            try { version = Convert.FromBase64String(value.RowVersion ?? ""); }
-            catch (FormatException) { }
+            version = EndpointResults.RowVersion(value.RowVersion);
             if (version.Length != 8) errors["RowVersion"] = ["Brak prawidłowej wersji. Otwórz kontrahenta ponownie."];
         }
         else
@@ -302,8 +297,7 @@ public static class ContractorEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system, ContractorFieldWriter writer)
     {
         await using var db = await Resolve(companyId, context, resolver, environment, edit: true);
-        try { await csrf.ValidateRequestAsync(context); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie."); }
+        if (!await csrf.IsValidRequest(context)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie.");
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(context.RequestAborted);
         var actorName = context.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))

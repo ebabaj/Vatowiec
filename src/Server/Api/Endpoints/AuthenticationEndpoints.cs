@@ -29,7 +29,7 @@ public static class AuthenticationEndpoints
             SystemDbContext system, TimeProvider clock, SessionLifetime lifetime, DummyPassword dummy,
             ILoggerFactory loggers, IPasswordPolicyProvider policies) =>
         {
-            if (!await ValidCsrf(context, csrf)) return Results.BadRequest(new { code = "csrf_invalid" });
+            if (!await csrf.IsValidRequest(context)) return Results.BadRequest(new { code = "csrf_invalid" });
             if (string.IsNullOrWhiteSpace(request.UserName) || request.UserName.Length > 256 ||
                 string.IsNullOrEmpty(request.Password) || request.Password.Length > 1024)
                 return Results.Json(new { code = "invalid_credentials" }, statusCode: 401);
@@ -74,7 +74,7 @@ public static class AuthenticationEndpoints
 
         group.MapPost("/logout", async (HttpContext context, IAntiforgery csrf, SystemDbContext system, TimeProvider clock, ILoggerFactory loggers) =>
         {
-            if (!await ValidCsrf(context, csrf)) return Results.BadRequest(new { code = "csrf_invalid" });
+            if (!await csrf.IsValidRequest(context)) return Results.BadRequest(new { code = "csrf_invalid" });
             var sessionId = Guid.Parse(context.User.FindFirstValue(ApiSecurity.SessionClaim)!);
             var userId = context.UserId();
             // Warunek jest także ochroną przed unieważnieniem cudzej sesji.
@@ -103,9 +103,4 @@ public static class AuthenticationEndpoints
         }).RequireAuthorization();
     }
 
-    private static async Task<bool> ValidCsrf(HttpContext context, IAntiforgery csrf)
-    {
-        try { await csrf.ValidateRequestAsync(context); return true; }
-        catch (AntiforgeryValidationException) { return false; }
-    }
 }

@@ -39,8 +39,7 @@ public static class DataPortEndpoints
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId,
             CompanyPermission.ViewProfile | CompanyPermission.ManageCompanyIntegrations, env.IsDevelopment(), http.RequestAborted);
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (delete && !confirmed) return Error(400, "confirmation_required", "Potwierdź usunięcie klucza.");
         key = key?.Trim();
         if (!delete && (string.IsNullOrEmpty(key) || key.Length > 4096 || key.Any(c => c < 33 || c > 126)))

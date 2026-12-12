@@ -42,8 +42,7 @@ public static class GusConfigurationEndpoints
     private static async Task<IResult> SaveNameMatch(SaveGusNameMatchRequest value, HttpContext http, SystemDbContext system,
         RegistrySettings settings, IAntiforgery csrf)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (value.Threshold is < 1 or > 100) return Error(400, "gus_threshold_invalid", "Próg zgodności nazwy: liczba od 1 do 100 (%).");
         string mode;
         try { mode = settings.Mode("GUS"); }
@@ -70,8 +69,7 @@ public static class GusConfigurationEndpoints
     private static async Task<IResult> Write(string? key, string? version, bool delete, bool confirm, HttpContext http,
         SystemDbContext system, RegistrySettings settings, IAntiforgery csrf, IGusKeyProtector protector, ILoggerFactory logs)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         string mode;
         try { mode = settings.Mode("GUS"); }
         catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji. Sprawdź migracje i Ustawienia instalacji → Integracje zewnętrzne."); }

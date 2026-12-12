@@ -58,7 +58,7 @@ public static class ContractorNameEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var errors = ContractorNameValidation.Validate(value.ValidFrom, value.Name);
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         var db = access.Context;
@@ -96,12 +96,12 @@ public static class ContractorNameEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var errors = ContractorNameValidation.Validate(value.ValidFrom, value.Name);
         byte[] version = [];
         if (nameId.HasValue)
         {
-            try { version = Convert.FromBase64String(value.RowVersion ?? ""); } catch (FormatException) { }
+            version = EndpointResults.RowVersion(value.RowVersion);
             if (version.Length != 8 || value.OperationId.HasValue) errors["RowVersion"] = ["Otwórz wpis ponownie, aby pobrać jego wersję."];
         }
         else if (value.OperationId is null || value.OperationId == Guid.Empty || value.RowVersion is not null)

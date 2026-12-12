@@ -16,19 +16,19 @@ public static class CompanyBackupEndpoints
             Handle(() => backups.Status(http.UserId(), companyId, http.RequestAborted)));
         group.MapPost("", async (Guid companyId, CompanyBackupRequest value, HttpContext http, IAntiforgery csrf, CompanyBackupService backups) =>
         {
-            if (!await ValidCsrf(csrf, http)) return Csrf();
+            if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
             try
             {
-                var (operation, created) = await backups.Request(Requester(http), companyId, value.OperationKey, http.RequestAborted);
+                var (operation, created) = await backups.Request(http.Requester(), companyId, value.OperationKey, http.RequestAborted);
                 var response = CompanyBackupService.Response(operation);
                 return created ? Results.Json(response, statusCode: 202) : Results.Ok(response);
             }
             catch (CompanyOperationException error) { return Error(error); }
         });
         group.MapPut("/schedule", async (Guid companyId, CompanyBackupScheduleRequest value, HttpContext http, IAntiforgery csrf, CompanyBackupService backups) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => backups.SaveSchedule(Requester(http), companyId, value, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => backups.SaveSchedule(http.Requester(), companyId, value, http.RequestAborted)) : EndpointResults.CsrfInvalid());
         group.MapPost("/reminder/snooze", async (Guid companyId, HttpContext http, IAntiforgery csrf, CompanyBackupService backups) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => backups.Snooze(http.UserId(), companyId, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => backups.Snooze(http.UserId(), companyId, http.RequestAborted)) : EndpointResults.CsrfInvalid());
     }
 
     public static void MapBackupPolicy(this WebApplication app)
@@ -36,7 +36,7 @@ public static class CompanyBackupEndpoints
         var group = app.MapGroup("/api/v1/installation/backup-policy").RequireAuthorization(InstallationAdministration.Policy);
         group.MapGet("", (CompanyBackupService backups, CancellationToken ct) => Handle(() => backups.ReadPolicy(ct)));
         group.MapPut("", async (BackupPolicyRequest value, HttpContext http, IAntiforgery csrf, CompanyBackupService backups) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => backups.SavePolicy(Requester(http), value, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => backups.SavePolicy(http.Requester(), value, http.RequestAborted)) : EndpointResults.CsrfInvalid());
     }
 
     private static async Task<IResult> Handle<T>(Func<Task<T>> action)
@@ -45,14 +45,7 @@ public static class CompanyBackupEndpoints
         catch (CompanyOperationException error) { return Error(error); }
     }
 
-    private static async Task<bool> ValidCsrf(IAntiforgery csrf, HttpContext http)
-    {
-        try { await csrf.ValidateRequestAsync(http); return true; }
-        catch (AntiforgeryValidationException) { return false; }
-    }
 
-    private static OperationRequester Requester(HttpContext http) => new(http.UserId(), http.User.Identity?.Name ?? "");
-    private static IResult Csrf() => Results.Json(new { code = "csrf_invalid", message = "Nie udało się potwierdzić żądania." }, statusCode: 400);
     private static IResult Error(CompanyOperationException error) =>
         Results.Json(new { code = error.Code, message = error.Message }, statusCode: error.Status);
 }

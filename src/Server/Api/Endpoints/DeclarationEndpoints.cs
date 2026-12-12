@@ -68,7 +68,7 @@ public static class DeclarationEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
         return await Run(async () =>
         {
@@ -81,7 +81,7 @@ public static class DeclarationEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
         return await Run(async () => Results.Ok(await Service(access, system, clock).UpdateField(id, value, actor, http.RequestAborted)));
     }
@@ -90,7 +90,7 @@ public static class DeclarationEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
         return await Run(async () => Results.Ok(await Service(access, system, clock).AttachUpo(id, value, actor, http.RequestAborted)));
     }
@@ -99,7 +99,7 @@ public static class DeclarationEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
         return await Run(async () =>
         {

@@ -58,7 +58,7 @@ public static class FakturaXlEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, IFakturaXlTokenProtector protector)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewProfile | CompanyPermission.ManageCompanyIntegrations);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (delete && !confirmed) return Error(400, "confirmation_required", "Potwierdź usunięcie tokenu.");
         token = token?.Trim();
         if (!delete && (string.IsNullOrEmpty(token) || token.Length > 4096 || token.Any(c => c < 33 || c > 126)))
@@ -100,7 +100,7 @@ public static class FakturaXlEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, FakturaXlFetchQueue queue)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value is null || value.Period / 100 is < 2000 or > 9999 || value.Period % 100 is < 1 or > 12)
             return Error(400, "fakturaxl_period_invalid", "Podaj miesiąc w postaci RRRRMM.");
         var db = access.Context; var ct = http.RequestAborted;
@@ -150,7 +150,7 @@ public static class FakturaXlEndpoints
         IAntiforgery csrf, SystemDbContext system, TimeProvider clock, VatRegisterGusQueue gus)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
         var actorName = http.User.Identity?.Name;
@@ -232,7 +232,7 @@ public static class FakturaXlEndpoints
         IFakturaXlClient client, IServiceProvider services)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value?.KpirKind is not (0 or 1)) return Error(400, "fakturaxl_kpir_invalid", "Wybierz rodzaj kosztu: towary handlowe albo pozostałe wydatki.");
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);

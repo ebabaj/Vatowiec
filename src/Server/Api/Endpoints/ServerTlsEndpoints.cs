@@ -18,18 +18,18 @@ public static class ServerTlsEndpoints
             Handle(() => service.Read(provider.Status, http.RequestAborted)));
         group.MapPut("", async (ServerTlsRequest value, HttpContext http, IAntiforgery csrf, ServerTlsService service,
             ServerCertificateProvider provider, IServerCertificateSource source, TimeProvider clock) =>
-            await ValidCsrf(csrf, http) ? await Handle(async () =>
+            await csrf.IsValidRequest(http) ? await Handle(async () =>
             {
-                var response = await service.Save(Requester(http), value,
+                var response = await service.Save(http.Requester(), value,
                     (names, issuer) => OwnCertificateSelection.Select(source.Candidates(), names, issuer, clock.GetUtcNow()),
                     provider.Status, http.RequestAborted);
                 // Natychmiastowe przełączenie zamiast czekania na odświeżenie co 30 s.
                 if (provider.Managed) { await provider.Refresh(http.RequestAborted); response = response with { Served = provider.Status }; }
                 return response;
-            }) : Csrf());
+            }) : EndpointResults.CsrfInvalid());
         group.MapPost("/ca-replacement", async (ServerTlsCaReplacementRequest value, HttpContext http, IAntiforgery csrf,
             ServerTlsService service, ServerCertificateProvider provider) =>
-            await ValidCsrf(csrf, http) ? await Handle(() => service.RequestCaReplacement(Requester(http), value, provider.Status, http.RequestAborted)) : Csrf());
+            await csrf.IsValidRequest(http) ? await Handle(() => service.RequestCaReplacement(http.Requester(), value, provider.Status, http.RequestAborted)) : EndpointResults.CsrfInvalid());
         group.MapGet("/connection-file", (ServerTlsService service, HttpContext http) =>
             Handle(() => service.ConnectionFile(new Uri(http.Request.Scheme + "://" + http.Request.Host.Value + "/"), Environment.MachineName, http.RequestAborted)));
     }
@@ -40,12 +40,5 @@ public static class ServerTlsEndpoints
         catch (ServerTlsException error) { return Results.Json(new { code = error.Code, message = error.Message }, statusCode: error.Status); }
     }
 
-    private static async Task<bool> ValidCsrf(IAntiforgery csrf, HttpContext http)
-    {
-        try { await csrf.ValidateRequestAsync(http); return true; }
-        catch (AntiforgeryValidationException) { return false; }
-    }
 
-    private static OperationRequester Requester(HttpContext http) => new(http.UserId(), http.User.Identity?.Name ?? "");
-    private static IResult Csrf() => Results.Json(new { code = "csrf_invalid", message = "Nie udało się potwierdzić żądania." }, statusCode: 400);
 }

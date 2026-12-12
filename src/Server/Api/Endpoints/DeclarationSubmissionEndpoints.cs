@@ -62,7 +62,7 @@ public static class DeclarationSubmissionEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
         var environment = await Environment(system, http.RequestAborted);
         if (environment is null) return Error(503, "jpk_gateway_not_configured", "Brak ustawień bramki JPK. Sprawdź migracje bazy systemowej.");
@@ -84,7 +84,7 @@ public static class DeclarationSubmissionEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
         return await DeclarationEndpoints.Run(async () => Results.Ok(await Service(access, system, clock).Sign(submissionId, value, actor, http.RequestAborted)));
     }
@@ -93,7 +93,7 @@ public static class DeclarationSubmissionEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
         return await DeclarationEndpoints.Run(async () => Results.Ok(await Service(access, system, clock).Cancel(submissionId, value, actor, http.RequestAborted)));
     }
@@ -103,7 +103,7 @@ public static class DeclarationSubmissionEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await DeclarationEndpoints.Actor(http, system) is not { } actor) return DeclarationEndpoints.NoActor();
         return await DeclarationEndpoints.Run(async () => Results.Ok(await Service(access, system, clock).Abandon(submissionId, value, actor, http.RequestAborted)));
     }

@@ -74,7 +74,7 @@ public static class DocumentEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (DocumentTableQuery.Search(access.Context, value, null) is not { } table)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         var ordered = value.Period is null && (value.Sort ?? []).Length == 0
@@ -92,7 +92,7 @@ public static class DocumentEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var column = TableCatalog.Documents.Columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
             DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column) is not { } table)
@@ -186,7 +186,7 @@ public static class DocumentEndpoints
         IWebHostEnvironment env, IAntiforgery csrf)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.ContractorIds is null || value.ContractorIds.Length > 20) return Invalid(new() { ["contractorIds"] = ["Podaj od 0 do 20 kontrahentów."] });
         return Results.Ok(await PartyViews(access.Context, value.ContractorIds, value.IssueDate, http.RequestAborted));
     }
@@ -212,11 +212,10 @@ public static class DocumentEndpoints
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var errors = DocumentValidation.Validate(value?.Data);
         var create = documentId is null;
-        byte[] version = [];
-        try { version = Convert.FromBase64String(value?.RowVersion ?? ""); } catch (FormatException) { }
+        var version = EndpointResults.RowVersion(value?.RowVersion);
         if (create ? value?.RowVersion is not null || value?.OperationId is null || value.OperationId == Guid.Empty : version.Length != 8 || value!.OperationId.HasValue)
             errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież dokument."];
         if (errors.Count > 0) return Invalid(errors);
@@ -438,9 +437,8 @@ public static class DocumentEndpoints
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
-        try { await csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
-        byte[] version = [];
-        try { version = Convert.FromBase64String(rowVersion ?? ""); } catch (FormatException) { }
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        var version = EndpointResults.RowVersion(rowVersion);
         if (version.Length != 8) return Invalid(new() { ["RowVersion"] = ["Brak bieżącej wersji dokumentu. Odśwież listę."] });
         var db = access.Context; var ct = http.RequestAborted;
         var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);

@@ -76,8 +76,7 @@ public static class UserAdministrationEndpoints
     private static Guid Session(HttpContext http) => Guid.Parse(http.User.FindFirstValue(ApiSecurity.SessionClaim)!);
     private static async Task<IResult> Write<T>(HttpContext http, IAntiforgery csrf, Func<Task<T>> action, bool passwordPolicy = false)
     {
-        try { await csrf.ValidateRequestAsync(http); }
-        catch (AntiforgeryValidationException) { return Results.Json(new { code = "csrf_invalid" }, statusCode: 400); }
+        if (!await csrf.IsValidRequest(http)) return Results.Json(new { code = "csrf_invalid" }, statusCode: 400);
         return await Execute(action, passwordPolicy);
     }
     private static async Task<IResult> Execute<T>(Func<Task<T>> action, bool passwordPolicy = false)

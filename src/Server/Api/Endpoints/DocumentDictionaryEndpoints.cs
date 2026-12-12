@@ -84,7 +84,7 @@ public static class DocumentDictionaryEndpoints
     private static async Task<IResult> Search<T>(DocumentDictionaryDefinition definition, SearchCall call) where T : class
     {
         await using var access = await DocumentEndpoints.Resolve(call.CompanyId, call.Http, call.Resolver, call.Env, false);
-        try { await call.Csrf.ValidateRequestAsync(call.Http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await call.Csrf.IsValidRequest(call.Http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var ct = call.Http.RequestAborted;
         var table = TableCatalog.Find(TableCatalog.DictionaryId(definition.Name))!;
         if (call.Column is { } columnId)
@@ -162,12 +162,11 @@ public static class DocumentDictionaryEndpoints
     {
         var http = call.Http;
         await using var access = await DocumentEndpoints.Resolve(call.CompanyId, http, call.Resolver, call.Env, true);
-        try { await call.Csrf.ValidateRequestAsync(http); } catch (AntiforgeryValidationException) { return Error(400, "csrf_invalid", "Nie potwierdzono żądania."); }
+        if (!await call.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var value = call.Value;
         var errors = DocumentDictionaries.Validate(definition, value?.Values);
         var create = call.Id is null;
-        byte[] version = [];
-        try { version = Convert.FromBase64String(value?.RowVersion ?? ""); } catch (FormatException) { }
+        var version = EndpointResults.RowVersion(value?.RowVersion);
         if (create ? value?.RowVersion is not null || value?.OperationId is null || value.OperationId == Guid.Empty : version.Length != 8 || value!.OperationId.HasValue)
             errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież słownik."];
         if (errors.Count > 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
