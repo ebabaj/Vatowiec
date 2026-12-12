@@ -718,6 +718,13 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 
 `VAT-009` i `VAT-003`: uruchomienie wymaga zaakceptowanej listy scenariuszy (WDT/WNT, import usług, eksport itd.). **JPK_V7M/V7K jest obecnie także nośnikiem części deklaracyjnej** — nie tworzymy bez potrzeby równoległego modułu „deklaracja VAT-7” według historycznej instrukcji.
 
+**Integralność dokumentów i ewidencji (12 grudnia 2026).** Import rozróżnia sprzedawców także przed
+powiązaniem z kartoteką. Niejednoznaczność źródła i próba zastąpienia dokumentu ujętego w VAT wymagają
+rozstrzygnięcia przez operatora. Brak daty decydującej o okresie lub stawki potrzebnej do obliczenia
+VAT wstrzymuje wyliczenie. Dotyczy to również wpisów zbiorczych. Utrata danych przy eksporcie oraz
+brak daty właściwej dla korekty podstawy opodatkowania blokują wygenerowanie pliku.
+[Weryfikacja i testy etapu 1](docs/stabilizacja-etap-1.md).
+
 ### 6.6. KSeF
 
 | ID | Wymaganie | Priorytet |

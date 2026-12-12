@@ -395,8 +395,8 @@ Dokument zakupu tworzy dwa wiersze (§3.2 pkt 2), każdy ze swoim miesiącem:
   wiersza należnego. Przesunięcie odliczenia na później **nie przesuwa** wiersza należnego.
 
 **Kwoty:** faktura zagraniczna zwykle nie ma polskiego VAT ani `VatAmountPLN`. Program liczy VAT należny od
-podstawy w złotych według **polskiej stawki wybranej przez użytkownika** w oknie „Do ewidencji” (podpowiedź: stawka
-pozycji albo 23%), np. podstawa 1 000 zł × 23% = 230 zł należnego; odliczenie według rejestru zakupu (np. 100% →
+podstawy w złotych według stawki pozycji, a przy jej braku według **polskiej stawki wybranej przez użytkownika**
+w oknie „Do ewidencji” (doprecyzowanie z 12 grudnia 2026), np. podstawa 1 000 zł × 23% = 230 zł należnego; odliczenie według rejestru zakupu (np. 100% →
 230 zł, 50% → 115 zł, 0% → wiersz zakupu poza JPK, należny zostaje). Brak podstawy w złotych albo stawki → program
 nie podpowiada zera, tylko prosi o wpis ręczny.
 
@@ -532,7 +532,7 @@ stopka dokumentu ma wtedy brutto w `NetAmount`, ADR-049). Przykład: komis kupi�
   0.00”).
 
 Marży nie da się wyliczyć z faktury (nie ma na niej ceny zakupu). Dlatego okno „Do ewidencji” dla dokumentu
-z kategorią marży ma pole **„Wartość nabycia (brutto)”** i **stawkę** (podpowiedź 23%, do zmiany — stawka właściwa
+z kategorią marży ma pole **„Wartość nabycia (brutto)”** i **stawkę** (wybór operatora — stawka właściwa
 dla towaru albo usługi). Program liczy: marża = brutto − wartość nabycia; VAT = marża × stawka / (100 + stawka),
 zaokrąglony do grosza (przy marży ujemnej 0,00); podstawa = marża − VAT. Pola stawki bierze z wiersza mapy KR dla
 wybranej stawki.
@@ -1230,8 +1230,8 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
   prawa, jedno zaokrąglenie; okno bieżącego odliczenia — tylko ostrzeżenie. (Ostrzeżenie „okres już rozliczony”
   liczone z terminu złożenia JPK usunięto 2026-12-11 — decyzja właściciela: o zamknięciu okresu decyduje użytkownik;
   wróci z tabelą zamkniętych okresów, osobny temat poza tym ADR.) Nabycia
-  z polami nabywcy — dodatkowy wiersz sprzedaży; stawka VAT należnego: wybrana w oknie, inaczej stawka grupy,
-  inaczej 23% z ostrzeżeniem. Dla okresów przed lutym 2026 kwoty nie są wyliczane. FP — miesiąc wystawienia.
+  z polami nabywcy — dodatkowy wiersz sprzedaży; zastosowanie ma stawka grupy lub jawny wybór
+  dla grup bez ustalonej stawki. Bez stawki nie ma propozycji po żadnej stronie. Dla okresów przed lutym 2026 kwoty nie są wyliczane. FP — miesiąc wystawienia.
 - Strona z wierszem bez przypisanych pozycji (np. import JPK) — propozycja nie obejmuje jej pozycji (ochrona przed
   podwójnym ujęciem); użytkownik najpierw wycofuje tamte wiersze albo dopisuje kwoty ręcznie.
 - Ręczna zmiana kwot wiersza z objętą częścią stopki bez nowej podstawy — znacznik `ManualChangedAtUtc` i stan
@@ -1266,7 +1266,7 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
 - „Do ewidencji (zaznaczone)”: dla każdego zaznaczonego dokumentu propozycja programu i zapis bez zmian. Dokument
   jest pomijany (powód w kolumnie „Stan”), gdy propozycja ma uwagi wymagające decyzji (`VatEntryProposal.Blocking`:
   brak rejestru lub dat, pozycja bez kategorii pominięta obok pozycji z kategorią, brak mapy pól, różnice zaokrągleń,
-  brak kursu lub współczynnika, domyślna stawka 23% VAT należnego, termin odliczenia). Uwagi informacyjne (miesiąc
+  brak kursu lub współczynnika, brak stawki VAT należnego, termin odliczenia). Uwagi informacyjne (miesiąc
   według zasad ogólnych, kwoty ze stopki przy pozycjach bez kategorii, FP, procedura poza JPK, rejestr 0%, przyjęte
   oznaczenie MK) wpisu nie wstrzymują i trafiają do kolumny „Stan” razem z wynikiem. Zgłoszenie właściciela
   2026-12-11 (Madline, październik: „daję do ewidencji i nic”): uwaga „okres już rozliczony” (liczona z terminu JPK)
@@ -1298,7 +1298,7 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
     w okresie przyczyny — art. 30a ust. 1a, 29a ust. 15a, 86 ust. 19c).
   Powiązanie z fakturą pierwotną — `doc.DocumentRelations` (skutek, okres korygowany) i okresy jej wierszy
   `Regular`/`Imported`. Wiersz „Korekta” liczy się do kompletności własnego dokumentu.
-- **Marża (§7.7)** — pole „Wartość nabycia (brutto)” i stawka (domyślnie 23%) w zakładce dokumentu, gdy propozycja
+- **Marża (§7.7)** — pole „Wartość nabycia (brutto)” i stawka (wybór wymagany przy podaniu kwoty nabycia) w zakładce dokumentu, gdy propozycja
   ma `SprzedazVAT_Marza`. Marża = brutto − nabycie; VAT = marża × p/(100+p), zaokrąglony; podstawa = marża − VAT;
   marża ujemna — podstawa ujemna, VAT 0,00. Pola stawki z mapy kategorii `KR` (np. `K_19`/`K_20`), oznaczenie
   `MR_T`/`MR_UZ` z mapy. Pusta wartość nabycia — wiersz tylko z brutto i uwaga wstrzymująca (suma marż wpisywana

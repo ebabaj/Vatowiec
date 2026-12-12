@@ -1,7 +1,15 @@
 # AGENTS.md — instrukcje dla agentów (Codex, Claude) i współautorów
 
 Projekt: **Otwarty następca VATowca** (nazwa robocza).  
-Główne źródło wymagań: [`SPECYFIKACJA.md`](./SPECYFIKACJA.md).  
+Główne źródło wymagań: [`SPECYFIKACJA.md`](./SPECYFIKACJA.md).
+
+**Integralność danych podatkowych i dokumentów.** VATowiec nie może samodzielnie zgadywać,
+zastępować, pomijać, scalać ani modyfikować danych mających wpływ na rozliczenia podatkowe,
+płatności lub integralność dokumentacji księgowej. Dotyczy to także importu, integracji
+zewnętrznych i generowania XML. Program zgłasza brak lub niejednoznaczność danych i wstrzymuje
+operację, gdy nie można ustalić jej prawidłowego wyniku. Operator świadomie zatwierdza
+proponowane wartości. Wyjątkiem są wartości domyślne i przekształcenia jednoznacznie wynikające
+z przepisów, specyfikacji technicznych lub zaakceptowanych reguł biznesowych.
 
 **Zapis ustaleń (2026-11-22):** ten plik jest jedynym miejscem zapisu zasad
 pracy i ustaleń właściciela dla wszystkich agentów i współautorów.
