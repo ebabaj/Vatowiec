@@ -166,11 +166,10 @@ public sealed class JpkFaImportSqlTests
 
     // Lokalna próba na prawdziwych plikach właściciela (poza repozytorium), wycofywana:
     // VATOWIEC_JPK_FA_SAMPLES=ścieżki oddzielone średnikiem. Fikcyjna firma A nie ma NIP.
-    [PreservedVatSqlFact]
+    [LocalSampleFact("VATOWIEC_JPK_FA_SAMPLES", preservedVatSql: true)]
     public async Task OptionalLocalSamples_ImportWithinRolledBackTransaction()
     {
         var paths = (Environment.GetEnvironmentVariable("VATOWIEC_JPK_FA_SAMPLES") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
-        if (paths.Length == 0) return;
         await using var central = await PreservedSystemTransaction.Open();
         await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
         using var db = new Contexts(first).Create("", A);

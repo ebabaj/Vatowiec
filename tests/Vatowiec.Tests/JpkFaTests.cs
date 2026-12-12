@@ -130,7 +130,7 @@ public sealed class JpkFaTests
     }
 
     // Lokalna próba na prawdziwych plikach właściciela (poza repozytorium): VATOWIEC_JPK_FA_SAMPLES=ścieżki;oddzielone.
-    [Fact]
+    [LocalSampleFact("VATOWIEC_JPK_FA_SAMPLES")]
     public void OptionalLocalSamples_ParseWithoutErrors()
     {
         foreach (var path in (Environment.GetEnvironmentVariable("VATOWIEC_JPK_FA_SAMPLES") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))

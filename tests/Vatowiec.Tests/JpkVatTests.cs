@@ -105,11 +105,10 @@ public sealed class JpkVatTests
     }
 
     // Lokalna próba na prawdziwym pliku właściciela (poza repozytorium): VATOWIEC_JPK_SAMPLE=ścieżka.
-    [Fact]
+    [LocalSampleFact("VATOWIEC_JPK_SAMPLE")]
     public void OptionalLocalSample_ParsesWithoutErrors()
     {
-        var path = Environment.GetEnvironmentVariable("VATOWIEC_JPK_SAMPLE");
-        if (string.IsNullOrWhiteSpace(path)) return;
+        var path = Environment.GetEnvironmentVariable("VATOWIEC_JPK_SAMPLE")!;
         using var stream = File.OpenRead(path);
         var result = JpkVatParser.Parse(stream);
         Assert.Empty(result.Errors);

@@ -286,11 +286,10 @@ public sealed class VatRegisterImportSqlTests
 
     // Lokalna próba wydajności na prawdziwym pliku właściciela (poza repozytorium), wycofywana:
     // VATOWIEC_JPK_SAMPLE=ścieżka. Fikcyjna firma A nie ma NIP, więc zgodność NIP jest tylko ostrzeżeniem.
-    [PreservedVatSqlFact]
+    [LocalSampleFact("VATOWIEC_JPK_SAMPLE", preservedVatSql: true)]
     public async Task OptionalLocalSample_ImportsWithinRolledBackTransaction()
     {
-        var path = Environment.GetEnvironmentVariable("VATOWIEC_JPK_SAMPLE");
-        if (string.IsNullOrWhiteSpace(path)) return;
+        var path = Environment.GetEnvironmentVariable("VATOWIEC_JPK_SAMPLE")!;
         await using var central = await PreservedSystemTransaction.Open();
         await using var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev");
         var factory = new Contexts(first);

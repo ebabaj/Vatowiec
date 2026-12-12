@@ -20,7 +20,10 @@ internal static class LocalSettings
                 index = i;
         sources.Insert(index + 1, new JsonConfigurationSource
         {
-            Path = FileName, Optional = true, ReloadOnChange = false, FileProvider = contentRoot
+            Path = FileName,
+            Optional = true,
+            ReloadOnChange = false,
+            FileProvider = contentRoot
         });
     }
 }
