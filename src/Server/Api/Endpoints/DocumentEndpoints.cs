@@ -141,7 +141,22 @@ public static class DocumentEndpoints
                 .Select(x => new DocumentExchangeRateData(x.ExchangeRateKindId, x.Rate, x.DocumentLineId is { } l ? lineIndex[l] : null,
                     x.DocumentPaymentId is { } p ? paymentIndex[p] : null, x.RateDate, x.RateTable)).ToArray());
         return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
-        { PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct) };
+        {
+            PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
+            BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct)
+        };
+    }
+
+    // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): rachunek dokumentu — aktualny numer z kartoteki (ten sam,
+    // który trafia do pliku FA(3) i wizualizacji PDF z tabel), nie kopia z chwili zapisu dokumentu.
+    private static async Task<DocumentBankAccountView[]> BankAccountViews(CompanyDbContext db, DocumentBankAccountData[] accounts, CancellationToken ct)
+    {
+        var ids = accounts.Select(x => x.ContractorBankAccountId).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        return await db.ContractorBankAccounts.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Join(db.Contractors.AsNoTracking(), a => a.ContractorId, c => c.Id, (a, c) =>
+                new DocumentBankAccountView(a.Id, a.ContractorId, c.Name, a.AccountNumber, a.BankName, a.Name, a.CurrencyCode))
+            .ToArrayAsync(ct);
     }
 
     // ADR-050: nazwa i adresy (rejestrowy, korespondencyjny) stron na dzień wystawienia dokumentu;

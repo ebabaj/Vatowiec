@@ -305,6 +305,16 @@ public sealed class KsefApiSqlTests
             using var typedResponse = await client.PostAsJsonAsync($"{root}/documents", new DocumentWriteRequest(typed, OperationId: Guid.NewGuid()));
             Assert.Equal(HttpStatusCode.Created, typedResponse.StatusCode);
             var typedId = (await typedResponse.Content.ReadFromJsonAsync<DocumentResponse>(Web))!.Id;
+            // ADR-066 §7: przelew bez wybranego rachunku — plik podaje domyślny rachunek sprzedawcy z kartoteki (dokument bez rachunku).
+            var ownDefaults = await db.ContractorBankAccounts.AsNoTracking()
+                .Where(x => x.ContractorId == Contractor.OwnCompanyId && x.IsActive && x.IsDefault).ToListAsync();
+            var expectedAccount = BankAccountDefaults.Choose(ownDefaults, x => x.IsActive && x.IsDefault, x => x.CurrencyCode, "PLN");
+            if (expectedAccount is null)
+            {
+                expectedAccount = new ContractorBankAccount(Contractor.OwnCompanyId, "61 1090 1014 0000 0712 1981 2874", "PLN") { IsDefault = true };
+                db.ContractorBankAccounts.Add(expectedAccount); await db.SaveChangesAsync();
+            }
+            Assert.Empty(await db.DocumentBankAccounts.Where(x => x.DocumentId == typedId).ToListAsync());
             check = (await client.GetFromJsonAsync<DocumentPdfCheck>($"{root}/documents/{typedId}/pdf-check", Web))!;
             Assert.True(check.Available, string.Join("; ", check.Problems));
             using (var fromTables = await client.GetAsync($"{root}/documents/{typedId}/pdf"))
@@ -315,7 +325,10 @@ public sealed class KsefApiSqlTests
                 var fa = KsefFa.Parse(built.Xml);
                 Assert.Equal(("FV TABELE/1", KsefTests.CompanyNip, BuyerNip, 123m), (fa.Number, fa.Seller.TaxId, fa.Buyer.TaxId, fa.Total));
                 Assert.Empty(KsefFaSchema.Validate(System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(built.Xml))));
+                var xml = Encoding.UTF8.GetString(built.Xml);
+                Assert.Contains($"<NrRB>{string.Concat(expectedAccount.AccountNumber.Where(c => !char.IsWhiteSpace(c) && c != '-'))}</NrRB>", xml);
             }
+            Assert.Empty(await db.DocumentBankAccounts.Where(x => x.DocumentId == typedId).ToListAsync()); // dokument bez zmian
             // Numer KSeF w nagłówku (np. z FakturaXL) bez oryginału w skrzynce — numer w wizualizacji, bez kodu QR.
             const string headerKsef = "1111111111-20261201-0123456789AB-01";
             var typedRow = await db.Documents.SingleAsync(x => x.Id == typedId);

@@ -115,8 +115,35 @@ public sealed class DocumentDesktopTests
 
     // ADR-066: przelew — domyślny rachunek sprzedawcy w walucie dokumentu wstawia się sam i zmienia z walutą;
     // rachunek wybrany przez użytkownika jest ważniejszy.
+    // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): zapisany dokument pokazuje aktualny numer rachunku z kartoteki
+    // i jego kontrahenta, a nie „ID”; samo otwarcie nie jest zmianą dokumentu.
     [Fact]
-    public async Task Documents_TransferTakesSellerDefaultAccountForCurrency_UserChoiceWins()
+    public async Task Documents_SavedBankAccountShowsCurrentNumberFromContractorFile()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.OpenedDocument = new DocumentResponse(7, Guid.Empty,
+            new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026"), BankAccounts: [new(31), new(32, IsFactorAccount: true)]),
+            "FV1/2026", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE=")
+        {
+            BankAccountViews = [new(31, 5, "Dostawca X", "PL22 2222 2222 2222 2222 2222 2222", "Bank Testowy", null, "PLN")]
+        };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        await screen.OpenId(7);
+        var editor = screen.Editor!;
+        Assert.Equal("PL22 2222 2222 2222 2222 2222 2222 · Bank Testowy", editor.BankAccounts[0].Account!.Label);
+        Assert.Equal((5, "Dostawca X"), (editor.BankAccounts[0].Contractor!.Id, editor.BankAccounts[0].Contractor!.Label));
+        Assert.Equal("Zapisany rachunek (ID 32)", editor.BankAccounts[1].Account!.Label); // brak w kartotece — tylko numer porządkowy
+        Assert.Equal([31, 32], editor.Data().BankAccounts!.Select(x => x.ContractorBankAccountId));
+        Assert.False(screen.IsDirty);
+    }
+
+    // ADR-066, zmiana decyzji właściciela 2026-12-12: program nie wpisuje rachunku do dokumentu. Bez wybranego rachunku
+    // formularz pokazuje domyślny rachunek sprzedawcy z kartoteki w walucie dokumentu — tylko jako informację; rachunek
+    // wybrany przez użytkownika trafia do dokumentu.
+    [Fact]
+    public async Task Documents_NoAccountChosen_ShowsSellerDefaultAccountWithoutWritingIt()
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
         var company = Guid.Empty;
@@ -135,38 +162,41 @@ public sealed class DocumentDesktopTests
         screen.New();
         var editor = screen.Editor!;
         var c = editor.Choices;
+        Assert.Contains("po wskazaniu jednego sprzedawcy", editor.DefaultAccountText, StringComparison.Ordinal);
+
+        // Sprzedawca wskazany: domyślny rachunek PLN (pierwszeństwo przed rachunkiem bez waluty) — tylko napis.
         editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) });
+        await editor.DefaultAccountLoading;
+        Assert.Contains("PL11 1111 1111 1111 1111 1111 1111", editor.DefaultAccountText, StringComparison.Ordinal);
+        Assert.Contains("Nie jest zapisany w dokumencie", editor.DefaultAccountText, StringComparison.Ordinal);
         editor.AddPayment();
+        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER"); // przelew niczego nie wpisuje
+        Assert.Empty(editor.BankAccounts);
+        Assert.Empty(editor.Data().BankAccounts ?? []);
+
+        // Zmiana waluty zmienia tylko pokazany rachunek.
+        editor.Currency = c.Currencies.Single(x => x.Code == "EUR");
+        await editor.DefaultAccountLoading;
+        Assert.Contains("DE22 2222", editor.DefaultAccountText, StringComparison.Ordinal);
         Assert.Empty(editor.BankAccounts);
 
-        // Wybranie przelewu: waluta pusta = PLN, domyślny rachunek PLN (pierwszeństwo przed rachunkiem bez waluty).
-        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
-        await editor.BankAccountFilling;
-        Assert.Equal(21, Assert.Single(editor.BankAccounts).Account!.Id);
-        Assert.Equal(21, Assert.Single(editor.Data().BankAccounts!).ContractorBankAccountId);
+        // Rachunek wybrany przez użytkownika trafia do dokumentu, a napis o domyślnym znika.
+        var own = new Choice(24, "PL44 · własny wybór");
+        editor.BankAccounts.Add(new BankAccountRow(c) { Contractor = c.Contractor(0), Accounts = [own], Account = own });
+        Assert.False(editor.HasDefaultAccountText);
+        editor.Currency = c.Currencies.Single(x => x.Code == "PLN");
+        await editor.DefaultAccountLoading;
+        Assert.False(editor.HasDefaultAccountText);
+        Assert.Equal(24, Assert.Single(editor.Data().BankAccounts!).ContractorBankAccountId);
 
-        // Zmiana waluty wymienia rachunek wstawiony przez program.
-        editor.Currency = c.Currencies.Single(x => x.Code == "EUR");
-        await editor.BankAccountFilling;
-        Assert.Equal(22, Assert.Single(editor.BankAccounts).Account!.Id);
-
-        // Bez domyślnego rachunku PLN — domyślny rachunek bez waluty.
+        // Bez domyślnego rachunku PLN — pokazany domyślny rachunek bez waluty.
         api.BankAccountsByContractor[0] = [.. api.BankAccountsByContractor[0].Where(x => x.Id != 21)];
         screen.New();
         editor = screen.Editor!;
         editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) });
-        editor.AddPayment();
-        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
-        await editor.BankAccountFilling;
-        Assert.Equal(20, Assert.Single(editor.BankAccounts).Account!.Id);
-
-        // Rachunek wybrany przez użytkownika zostaje przy zmianie waluty.
-        var own = new Choice(24, "PL44 · własny wybór");
-        editor.BankAccounts[0].Accounts = [own];
-        editor.BankAccounts[0].Account = own;
-        editor.Currency = c.Currencies.Single(x => x.Code == "EUR");
-        await editor.BankAccountFilling;
-        Assert.Equal(24, Assert.Single(editor.BankAccounts).Account!.Id);
+        await editor.DefaultAccountLoading;
+        Assert.Contains("PL00 0000", editor.DefaultAccountText, StringComparison.Ordinal);
+        Assert.Empty(editor.BankAccounts);
 
         // Otwarcie zapisanego dokumentu niczego nie dopisuje.
         await screen.OpenId(7);
@@ -284,7 +314,7 @@ public sealed class DocumentDesktopTests
     }
 
     [Fact]
-    public async Task Stability_AccountRemovedBeforeLookupAndLateResponseIgnored()
+    public async Task Stability_DefaultAccountLookupFailuresAndLateResponseIgnored()
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
         var model = await TableViewTests.Open(api);
@@ -294,34 +324,31 @@ public sealed class DocumentDesktopTests
         var c = editor.Choices;
         var pending = new TaskCompletionSource<DetailResponse[]>();
         DetailResponse Account(int id) => new(10 + id, Guid.Empty, id, "bank-accounts",
-            new() { AccountNumber = "PL00", CurrencyCode = "PLN", IsDefault = true, IsActive = true }, "AAAAAAAAAAE=");
+            new() { AccountNumber = "PL0" + id, CurrencyCode = "PLN", IsDefault = true, IsActive = true }, "AAAAAAAAAAE=");
         editor.UseBankAccountLoader(id => id switch
         {
             1 => pending.Task,
             2 => Task.FromException<DetailResponse[]>(new TaskCanceledException()),
             3 => Task.FromException<DetailResponse[]>(new System.Text.Json.JsonException()),
-            4 => Task.FromResult(new[] { Account(0) }),
+            4 => Task.FromResult(new[] { Account(0) }), // rachunek innego kontrahenta — odpowiedź odrzucona
             _ => Task.FromResult(new[] { Account(id) })
         });
         var seller = new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) };
         editor.Parties.Add(seller);
-        editor.AddPayment();
-        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
-        Assert.Equal(10, Assert.Single(editor.BankAccounts).Account!.Id);
+        await editor.DefaultAccountLoading;
+        Assert.Contains("PL00 · rachunek", editor.DefaultAccountText, StringComparison.Ordinal);
         seller.Contractor = new Choice(1, "B");
-        var late = editor.BankAccountFilling;
-        Assert.Empty(editor.BankAccounts);
+        var late = editor.DefaultAccountLoading;
+        Assert.False(editor.HasDefaultAccountText);
         foreach (var id in new[] { 2, 3, 4 })
         {
             seller.Contractor = new Choice(id, "C");
-            await editor.BankAccountFilling;
-            Assert.Empty(editor.BankAccounts);
+            await editor.DefaultAccountLoading;
+            Assert.Contains("Nie udało się odczytać", editor.DefaultAccountText, StringComparison.Ordinal);
         }
         pending.SetResult([Account(1)]);
         await late;
-        Assert.Empty(editor.BankAccounts);
-        seller.Contractor = c.Contractor(0);
-        editor.Payments.Clear();
+        Assert.DoesNotContain("PL01", editor.DefaultAccountText, StringComparison.Ordinal); // spóźniona odpowiedź pominięta
         Assert.Empty(editor.BankAccounts);
     }
 

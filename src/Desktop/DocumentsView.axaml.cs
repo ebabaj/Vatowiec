@@ -36,7 +36,7 @@ public partial class DocumentsView : UserControl
     private async Task OpenFile(string path)
     {
         if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
-            Model.ReportUnexpectedError(new InvalidOperationException($"Nie udało się otworzyć pliku PDF: {path}"));
+            Model.ReportNotice($"Nie udało się otworzyć pliku PDF w domyślnym programie (czy jest zainstalowany program do plików PDF?). Plik zapisano: {path}");
     }
     private void CloseEditorClick(object? s, RoutedEventArgs e) => Model.CloseDocumentEditor();
     private void SearchContractorsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.SearchContractors() ?? Task.CompletedTask);

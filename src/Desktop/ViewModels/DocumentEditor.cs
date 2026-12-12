@@ -103,11 +103,12 @@ public sealed class DocumentChoices
     public ObservableCollection<Choice> PaymentChoices { get; } = [None];
     public Choice Find(IEnumerable<Choice> list, int? id) => id is null ? None : list.FirstOrDefault(x => x.Id == id) ?? new Choice(id, $"Nr {id} (nieaktywny lub spoza listy)");
     public TextChoice Find(IEnumerable<TextChoice> list, string? code) => list.FirstOrDefault(x => x.Code == code) ?? new TextChoice(code, code ?? "(brak)");
-    public Choice Contractor(int id)
+    public Choice Contractor(int id) => Contractor(id, null);
+    public Choice Contractor(int id, string? name)
     {
         var found = Contractors.FirstOrDefault(x => x.Id == id);
         if (found != null) return found;
-        found = new Choice(id, id == 0 ? "Twoja firma (kontrahent 0)" : $"Kontrahent nr {id}");
+        found = new Choice(id, id == 0 ? "Twoja firma (kontrahent 0)" : string.IsNullOrWhiteSpace(name) ? $"Kontrahent nr {id}" : name);
         Contractors.Add(found); return found;
     }
 }
@@ -299,17 +300,23 @@ public sealed class BankAccountRow(DocumentChoices choices) : EditorRow
 {
     private Choice? contractor, account; private bool factor; private Choice[] accounts = [];
     public DocumentChoices Choices { get; } = choices;
-    // ADR-066: rachunek wstawiony przez program (domyślny rachunek sprzedawcy) — program może go wymienić;
-    // rachunku wybranego przez użytkownika nie rusza.
-    public bool IsAutomatic { get; set; }
     public Choice? Contractor { get => contractor; set => Set(ref contractor, value); }
     public Choice[] Accounts { get => accounts; set => Set(ref accounts, value); }
-    public Choice? Account { get => account; set { if (account != value) IsAutomatic = false; Set(ref account, value); } }
+    public Choice? Account { get => account; set => Set(ref account, value); }
     public bool IsFactorAccount { get => factor; set => Set(ref factor, value); }
-    public static BankAccountRow From(DocumentChoices c, DocumentBankAccountData x)
+    // Stabilizacja 2, A14: numer i kontrahent z aktualnych danych kartoteki (DocumentResponse.BankAccountViews); bez nich
+    // (np. rachunek usunięty z kartoteki) — sam numer porządkowy rachunku.
+    public static BankAccountRow From(DocumentChoices c, DocumentBankAccountData x, DocumentBankAccountView? view = null)
     {
-        var current = new Choice(x.ContractorBankAccountId, $"Zapisany rachunek (ID {x.ContractorBankAccountId})");
-        return new(c) { Accounts = [current], Account = current, IsFactorAccount = x.IsFactorAccount };
+        var current = new Choice(x.ContractorBankAccountId, view is null ? $"Zapisany rachunek (ID {x.ContractorBankAccountId})"
+            : DocumentEditor.AccountLabel(view.AccountNumber, view.BankName, view.Name));
+        return new(c)
+        {
+            Contractor = view is null ? null : c.Contractor(view.ContractorId, view.ContractorName),
+            Accounts = [current],
+            Account = current,
+            IsFactorAccount = x.IsFactorAccount
+        };
     }
     public DocumentBankAccountData Data(int row) =>
         new(Account?.Id ?? throw new ArgumentException($"Rachunki, wiersz {row + 1}: wybierz rachunek kontrahenta."), IsFactorAccount);
@@ -416,11 +423,12 @@ public sealed class DocumentEditor : EditorRow
         foreach (var x in data.Parties ?? []) Parties.Add(PartyRow.From(choices, x));
         foreach (var x in data.Relations ?? []) Relations.Add(RelationRow.From(choices, x));
         foreach (var x in data.Descriptions ?? []) Descriptions.Add(DescriptionRow.From(choices, x));
-        foreach (var x in data.BankAccounts ?? []) BankAccounts.Add(BankAccountRow.From(choices, x));
+        foreach (var x in data.BankAccounts ?? [])
+            BankAccounts.Add(BankAccountRow.From(choices, x, response?.BankAccountViews.FirstOrDefault(v => v.ContractorBankAccountId == x.ContractorBankAccountId)));
         foreach (var x in data.Settlements ?? []) Settlements.Add(SettlementRow.From(choices, x));
         foreach (var x in data.ExchangeRates ?? []) ExchangeRates.Add(RateRow.From(choices, x));
         WatchParties(response);
-        WatchPayments();
+        WatchBankAccounts();
         original = Snapshot();
     }
 
@@ -444,7 +452,7 @@ public sealed class DocumentEditor : EditorRow
     public TextChoice Currency
     {
         get => currency;
-        set { var old = currency; Set(ref currency, value ?? Choices.Currencies[0]); if (old != currency) BankAccountTriggered(); }
+        set { var old = currency; Set(ref currency, value ?? Choices.Currencies[0]); if (old != currency) DefaultAccountTriggered(); }
     }
     public Choice Author { get => author; set => Set(ref author, value ?? DocumentChoices.None); }
     public DateTime? IssueDate { get => issueDate; set { Set(ref issueDate, value); PartiesChanged(); } }
@@ -606,7 +614,7 @@ public sealed class DocumentEditor : EditorRow
         if (seller != watchedSeller)
         {
             watchedSeller = seller;
-            BankAccountTriggered();
+            DefaultAccountTriggered();
         }
         if (partyLoader is null) return;
         ShowPartyBoxes();
@@ -636,57 +644,60 @@ public sealed class DocumentEditor : EditorRow
         ShowPartyBoxes();
     }
 
-    // ADR-066: przy przelewie rachunek do zapłaty to domyślny rachunek sprzedawcy z kartoteki w walucie dokumentu
-    // (PLN albo brak waluty — także domyślny rachunek bez waluty). Program wstawia go sam, gdy użytkownik wybierze
-    // formę płatności „przelew” (FA(3): forma 6), i wymienia przy zmianie waluty lub sprzedawcy. Rachunek wybrany
-    // przez użytkownika jest ważniejszy — wtedy program niczego nie zmienia. Otwarcie dokumentu niczego nie zmienia.
-    private const byte TransferForm = 6;
+    // ADR-066, zmiana decyzji właściciela 2026-12-12: program NIE wpisuje rachunku do dokumentu. Rachunek do zapłaty wybiera
+    // użytkownik — albo nie wybiera, wtedy dokument nie ma rachunku. Bez wybranego rachunku formularz tylko POKAZUJE domyślny
+    // rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN albo brak waluty — także domyślny rachunek bez waluty). To
+    // informacja z kartoteki na dziś, nie dane dokumentu: nie trafia do zapisu. Przy przelewie ten sam rachunek (ta sama reguła
+    // BankAccountDefaults) podaje serwer w pliku FA(3) i wizualizacji PDF — ADR-066 §7.
     private readonly Dictionary<int, DetailResponse[]> sellerAccounts = [];
     private Func<int, Task<DetailResponse[]>>? accountLoader;
     private int accountVersion;
     private int? watchedSeller;
-    private string? accountWarning;
-    public string? AccountWarning { get => accountWarning; private set => Set(ref accountWarning, value); }
-    public Task BankAccountFilling { get; private set; } = Task.CompletedTask;
-
-    public void UseBankAccountLoader(Func<int, Task<DetailResponse[]>> loader) => accountLoader = loader;
-
-    private void WatchPayments()
+    private string? defaultAccountText;
+    public string? DefaultAccountText
     {
-        foreach (var row in Payments) row.PropertyChanged += PaymentRowChanged;
-        Payments.CollectionChanged += (_, e) =>
+        get => defaultAccountText;
+        private set { Set(ref defaultAccountText, value); Notify(nameof(HasDefaultAccountText)); }
+    }
+    public bool HasDefaultAccountText => !string.IsNullOrEmpty(defaultAccountText);
+    public Task DefaultAccountLoading { get; private set; } = Task.CompletedTask;
+
+    public void UseBankAccountLoader(Func<int, Task<DetailResponse[]>> loader)
+    {
+        accountLoader = loader;
+        DefaultAccountTriggered();
+    }
+
+    private void WatchBankAccounts()
+    {
+        foreach (var row in BankAccounts) row.PropertyChanged += BankAccountRowChanged;
+        BankAccounts.CollectionChanged += (_, e) =>
         {
-            foreach (var row in e.NewItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged += PaymentRowChanged;
-            foreach (var row in e.OldItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged -= PaymentRowChanged;
-            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset ||
-                (e.NewItems?.OfType<PaymentRow>() ?? []).Concat(e.OldItems?.OfType<PaymentRow>() ?? []).Any(x => IsTransfer(x.Method.Code)))
-                BankAccountTriggered();
+            foreach (var row in e.NewItems?.OfType<BankAccountRow>() ?? []) row.PropertyChanged += BankAccountRowChanged;
+            foreach (var row in e.OldItems?.OfType<BankAccountRow>() ?? []) row.PropertyChanged -= BankAccountRowChanged;
+            DefaultAccountTriggered();
         };
     }
 
-    private void PaymentRowChanged(object? sender, PropertyChangedEventArgs e)
+    private void BankAccountRowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PaymentRow.Method)) BankAccountTriggered();
+        if (e.PropertyName == nameof(BankAccountRow.Account)) DefaultAccountTriggered();
     }
 
-    private bool IsTransfer(string? code) => code is not null && Choices.Lookups.PaymentMethods.Any(x => x.Code == code && x.FaPaymentForm == TransferForm);
-
-    private void BankAccountTriggered()
+    private void DefaultAccountTriggered()
     {
         var version = ++accountVersion;
-        foreach (var row in BankAccounts.Where(x => x.IsAutomatic && !x.IsFactorAccount).ToArray()) BankAccounts.Remove(row);
-        AccountWarning = null;
-        BankAccountFilling = accountLoader is not null && Payments.Any(x => IsTransfer(x.Method.Code))
-            ? FillBankAccount(version) : Task.CompletedTask;
+        DefaultAccountText = null;
+        DefaultAccountLoading = accountLoader is not null && !BankAccounts.Any(x => x.Account is not null)
+            ? ShowDefaultAccount(version) : Task.CompletedTask;
     }
 
-    private async Task FillBankAccount(int version)
+    private async Task ShowDefaultAccount(int version)
     {
-        bool Current() => version == accountVersion && !BankAccounts.Any(x => !x.IsFactorAccount && !x.IsAutomatic);
-        if (!Current()) return;
+        bool Current() => version == accountVersion;
         if (watchedSeller is not { } seller)
         {
-            AccountWarning = "Do wyboru rachunku wskaż jednego sprzedawcę.";
+            DefaultAccountText = "Nie wybrano rachunku do zapłaty. Domyślny rachunek z kartoteki program pokaże po wskazaniu jednego sprzedawcy.";
             return;
         }
         if (!sellerAccounts.TryGetValue(seller, out var accounts))
@@ -706,24 +717,19 @@ public sealed class DocumentEditor : EditorRow
             catch (Exception ex) when (ex is Services.ApiException or HttpRequestException or NotSupportedException or
                 OperationCanceledException or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
             {
-                if (Current()) AccountWarning = "Nie udało się ustalić rachunku sprzedawcy. Sprawdź rachunek przed zapisem.";
+                if (Current()) DefaultAccountText = "Nie wybrano rachunku do zapłaty. Nie udało się odczytać domyślnego rachunku sprzedawcy z kartoteki.";
                 return;
             }
         }
-        var code = Currency.Code ?? "PLN";
-        var active = accounts.Where(x => x.Data.IsActive && x.Data.IsDefault).ToArray();
-        var chosen = active.SingleOrDefault(x => string.Equals(x.Data.CurrencyCode, code, StringComparison.OrdinalIgnoreCase))
-            ?? (code == "PLN" ? active.SingleOrDefault(x => x.Data.CurrencyCode is null) : null);
-        if (chosen is null)
-        {
-            AccountWarning = "Brak domyślnego rachunku sprzedawcy dla waluty dokumentu.";
-            return;
-        }
-        var choice = new Choice(chosen.Id, AccountLabel(chosen));
-        BankAccounts.Insert(0, new BankAccountRow(Choices) { Contractor = Choices.Contractor(seller), Accounts = [choice], Account = choice, IsAutomatic = true });
+        if (!Current()) return;
+        var chosen = BankAccountDefaults.Choose(accounts, x => x.Data.IsActive && x.Data.IsDefault, x => x.Data.CurrencyCode, Currency.Code);
+        DefaultAccountText = chosen is null
+            ? "Nie wybrano rachunku do zapłaty. Sprzedawca nie ma w kartotece domyślnego rachunku w walucie dokumentu."
+            : $"Nie wybrano rachunku do zapłaty — domyślny rachunek sprzedawcy z kartoteki: {AccountLabel(chosen)}. Nie jest zapisany w dokumencie; przy przelewie program poda go w pliku FA(3) i wizualizacji PDF.";
     }
 
-    public static string AccountLabel(DetailResponse x) => $"{x.Data.AccountNumber} · {x.Data.BankName ?? x.Data.Name ?? "rachunek"}";
+    public static string AccountLabel(DetailResponse x) => AccountLabel(x.Data.AccountNumber!, x.Data.BankName, x.Data.Name);
+    public static string AccountLabel(string number, string? bankName, string? name) => $"{number} · {bankName ?? name ?? "rachunek"}";
 
     // ADR-051: wiersze rejestru VAT dokumentu — tylko do odczytu, ładowane osobno.
     private string[] vatRegister = [];

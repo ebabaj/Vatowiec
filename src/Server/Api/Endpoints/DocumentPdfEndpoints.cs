@@ -155,6 +155,21 @@ internal static class DocumentFaSource
 
         var accountIds = (data.BankAccounts ?? []).Select(x => x.ContractorBankAccountId).ToList();
         var accounts = await db.ContractorBankAccounts.AsNoTracking().Where(x => accountIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        List<FaBankAccount> faAccounts = [.. (data.BankAccounts ?? []).Where(x => accounts.ContainsKey(x.ContractorBankAccountId))
+            .Select(x => (Account: accounts[x.ContractorBankAccountId], x.IsFactorAccount))
+            .Select(x => new FaBankAccount(x.Account.AccountNumber, x.Account.Bic, x.Account.BankName, x.Account.Name, x.IsFactorAccount))];
+        // ADR-066 §7 (decyzja właściciela 2026-12-12): przelew bez wybranego rachunku — plik podaje domyślny rachunek sprzedawcy
+        // z kartoteki (na dziś, reguła BankAccountDefaults). Dokument się nie zmienia; jeden sprzedawca, inaczej bez rachunku.
+        var transfer = (data.Payments ?? []).Any(p => p.PaymentMethodCode is { } code && methods.TryGetValue(code, out var method) &&
+            method.Form == BankAccountDefaults.TransferForm);
+        var sellerRole = roles.Values.FirstOrDefault(r => r.Code == "Seller")?.Id;
+        var sellers = parties.Where(p => p.PartyRoleId == sellerRole).Select(p => p.ContractorId).Distinct().ToArray();
+        if ((data.BankAccounts ?? []).Length == 0 && transfer && sellers is [var seller])
+        {
+            var defaults = await db.ContractorBankAccounts.AsNoTracking().Where(x => x.ContractorId == seller && x.IsActive && x.IsDefault).ToListAsync(ct);
+            if (BankAccountDefaults.Choose(defaults, x => x.IsActive && x.IsDefault, x => x.CurrencyCode, h.CurrencyCode) is { } chosen)
+                faAccounts.Add(new FaBankAccount(chosen.AccountNumber, chosen.Bic, chosen.BankName, chosen.Name, false));
+        }
         var document = new FaDocument(kind.Symbol, kind.InvoiceKind, h.CurrencyCode, h.IssueDate, h.IssuePlace, h.Number, h.SaleDate, h.PeriodFrom, h.PeriodTo,
             h.TotalAmount, lines,
             [.. (data.VatSummaries ?? []).Select(x => new FaVatSummary(x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount, x.VatAmountPLN))],
@@ -162,8 +177,7 @@ internal static class DocumentFaSource
             [.. (data.Descriptions ?? []).Select(x => descriptionKinds.TryGetValue(x.DescriptionKindId, out var k)
                 ? new FaDescription(k.FaField, k.Name ?? k.Code, x.LineIndex, x.Key, x.Value, x.ReferenceDate)
                 : new FaDescription(null, "opis", x.LineIndex, x.Key, x.Value, x.ReferenceDate))],
-            [.. (data.BankAccounts ?? []).Where(x => accounts.ContainsKey(x.ContractorBankAccountId)).Select(x => (Account: accounts[x.ContractorBankAccountId], x.IsFactorAccount))
-                .Select(x => new FaBankAccount(x.Account.AccountNumber, x.Account.Bic, x.Account.BankName, x.Account.Name, x.IsFactorAccount))],
+            faAccounts,
             [.. (data.Payments ?? []).Select((x, i) => new FaPayment(x.PaymentKind, x.Date, x.Amount, x.PaymentMethodCode, x.TermCount, x.TermUnit, x.TermEvent,
                 RateOf("ADVANCE_PAYMENT", r => r.PaymentIndex == i)))],
             [.. (data.Settlements ?? []).Select(x => new FaSettlement(x.SettlementKind, x.Amount, x.Reason))],

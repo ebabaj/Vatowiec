@@ -89,6 +89,18 @@ public sealed class ContractorNameDocumentSqlTests
         var julyDocument = (await client.GetFromJsonAsync<DocumentResponse>($"/api/v1/companies/{A}/documents/{july.Id}", Web))!;
         Assert.Contains(julyDocument.PartyViews, x => x.ContractorId == Contractor.OwnCompanyId); // autor — Twoja firma
 
+        // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): rachunek dokumentu — aktualny numer z kartoteki; zmiana numeru
+        // w kartotece (pismo kontrahenta o nowym rachunku) jest widoczna także na zapisanym wcześniej dokumencie. Nazwa kontrahenta — na dziś.
+        var account = new ContractorBankAccount(contractor.Id, "PL11111111111111111111111111", "PLN") { BankName = "Bank X1" };
+        db.ContractorBankAccounts.Add(account); await db.SaveChangesAsync();
+        db.DocumentBankAccounts.Add(new DocumentBankAccount { DocumentId = july.Id, ContractorBankAccountId = account.Id }); await db.SaveChangesAsync();
+        var shown = Assert.Single((await client.GetFromJsonAsync<DocumentResponse>($"/api/v1/companies/{A}/documents/{july.Id}", Web))!.BankAccountViews);
+        Assert.Equal((account.Id, contractor.Id, "Stara Nazwa", "PL11111111111111111111111111", "Bank X1", "PLN"),
+            (shown.ContractorBankAccountId, shown.ContractorId, shown.ContractorName, shown.AccountNumber, shown.BankName, shown.CurrencyCode));
+        account.SetNumberAndCurrency("PL22222222222222222222222222", "PLN"); await db.SaveChangesAsync();
+        Assert.Equal("PL22222222222222222222222222", Assert.Single((await client.GetFromJsonAsync<DocumentResponse>(
+            $"/api/v1/companies/{A}/documents/{july.Id}", Web))!.BankAccountViews).AccountNumber);
+
         // ADR-061: okienka stron — dane niezapisanego wyboru (nazwa na dzień, kod i kraj z kartoteki).
         using var views = await client.PostAsJsonAsync($"/api/v1/companies/{A}/documents/party-views",
             new DocumentPartyViewsRequest([contractor.Id, Contractor.OwnCompanyId, -5], new(2099, 7, 1)));

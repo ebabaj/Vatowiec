@@ -381,7 +381,9 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         DocumentValueRequests.Add(value);
         return Task.FromResult(new TableColumnValuesResponse(value.Column, [new("FS", DocumentList.Length)], false));
     }
-    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(new DocumentResponse(documentId, companyId,
+    // Dokument zwracany przy otwarciu (null — domyślny).
+    public DocumentResponse? OpenedDocument;
+    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(OpenedDocument ?? new DocumentResponse(documentId, companyId,
         new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026"), Lines: [new(1, Name: "Usługa", NetAmount: 100m)]), "FV1/2026",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE="));
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value)

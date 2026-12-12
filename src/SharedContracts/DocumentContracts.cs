@@ -45,6 +45,10 @@ public sealed record DocumentDescriptionData(int DescriptionKindId, int? LineInd
 
 public sealed record DocumentBankAccountData(int ContractorBankAccountId, bool IsFactorAccount = false);
 
+// Aktualne dane rachunku z kartoteki kontrahenta (tylko do odczytu) — do pokazania numeru w formularzu dokumentu.
+public sealed record DocumentBankAccountView(int ContractorBankAccountId, int ContractorId, string? ContractorName, string AccountNumber,
+    string? BankName, string? Name, string? CurrencyCode);
+
 public sealed record DocumentPaymentData(string PaymentKind, DateOnly? Date = null, decimal? Amount = null, string? PaymentMethodCode = null,
     int? TermCount = null, string? TermUnit = null, string? TermEvent = null);
 
@@ -109,6 +113,9 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, string RowVersion)
 {
     public DocumentPartyView[] PartyViews { get; init; } = [];
+    // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): rachunki dokumentu z aktualnymi danymi z kartoteki — dokument trzyma
+    // tylko odnośnik, więc zmiana numeru rachunku w kartotece (np. pismo kontrahenta o nowym rachunku) widać też na starych dokumentach.
+    public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
 }
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,

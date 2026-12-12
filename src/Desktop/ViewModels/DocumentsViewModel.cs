@@ -185,10 +185,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             await panel.LoadRegisters();
             return;
         }
-        catch (ApiException) { }
+        catch (ApiException) { } // starsze API bez działań ewidencji — niżej sam odczyt wierszy
         catch (NotSupportedException) { }
+        // Stabilizacja 2 (przegląd §3.1 A17): odmowa albo błąd odczytu nie może wyglądać jak „brak wierszy ewidencji”.
         try { target.SetVatRegister(await api.DocumentVatRegister(companyId, id)); }
-        catch (ApiException) { }
+        catch (ApiException ex) { report("Nie wczytano zakładki „Rejestr VAT”: " + ex.Message); }
         catch (NotSupportedException) { }
     }
 
@@ -197,14 +198,6 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Save() => run(async () =>
     {
         if (editor is null || !CanEdit) return;
-        var current = editor;
-        Task filling;
-        do
-        {
-            filling = current.BankAccountFilling;
-            await filling;
-        } while (filling != current.BankAccountFilling);
-        if (editor != current) return;
         var data = editor.Data();
         var saved = editor.IsNew
             ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))
@@ -280,10 +273,15 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             await Task.Delay(PdfCheckDelay, token);
             result = await api.DocumentPdfCheck(companyId, id);
         }
-        catch (OperationCanceledException) { return; }
+        // Stabilizacja 2 (przegląd §3.1 A9): anulowanie (inny dokument) ≠ przekroczony czas żądania (TaskCanceledException
+        // bez anulowania tokenu) — po przekroczeniu czasu przycisk dostaje opis zamiast stałego „sprawdzania”.
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (NotSupportedException) { return; }
         catch (ApiException ex) { result = new(id, false, null, null, [ex.Message]); }
         catch (HttpRequestException) { result = new(id, false, null, null, ["Brak połączenia z serwerem."]); }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        { result = new(id, false, null, null, ["Serwer nie odpowiedział w oczekiwanym czasie. Wybierz dokument ponownie, żeby sprawdzić jeszcze raz."]); }
+        catch (System.Text.Json.JsonException) { result = new(id, false, null, null, ["Serwer zwrócił nieczytelną odpowiedź."]); }
         if (token.IsCancellationRequested || PdfDocumentId != id) return;
         pdf = result;
         Changed(nameof(CanShowPdf)); Changed(nameof(PdfHint));

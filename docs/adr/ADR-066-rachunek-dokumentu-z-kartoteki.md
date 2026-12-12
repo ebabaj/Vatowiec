@@ -1,6 +1,9 @@
 # ADR-066: rachunek bankowy dokumentu — domyślny rachunek sprzedawcy przy przelewie
 
 Data: 2026-12-07. **Status: PRZYJĘTY przez właściciela 2026-12-07, wdrożony** (formularz dokumentu).
+**Zmieniony decyzją właściciela 2026-12-12 (§6): program nie wpisuje rachunku do dokumentu — tylko pokazuje domyślny.**
+**Przy przelewie bez wybranego rachunku plik FA(3) i wizualizacja PDF podają domyślny rachunek z kartoteki (§7).**
+Punkty 2.4, 2.5 i 3 (wstawianie i wymiana rachunku, `IsAutomatic`) są nieaktualne; 2.1–2.3 (który rachunek jest domyślny) obowiązują.
 
 Powiązane: ADR-049 (`doc.DocumentBankAccounts` wskazuje `core.ContractorBankAccounts`), ADR-018 §3.9 i
 AGENTS.md (najwyżej jeden domyślny rachunek na kontrahenta i grupę waluty, także grupę bez waluty),
@@ -54,3 +57,38 @@ bez waluty, wybór użytkownika zostaje przy zmianie waluty, otwarcie dokumentu 
 - Uzupełnianie rachunku w dokumentach już zapisanych (np. z FakturaXL) — tylko przez działanie użytkownika
   w formularzu.
 - Rachunek faktora (`IsFactorAccount`) — zawsze ręcznie.
+
+## 6. Zmiana decyzji (właściciel, 2026-12-12)
+
+> Wprowadzam fakturę, mogę ale nie muszę wybrać rachunek do zapłaty. Jak nie wybiorę to w dokumencie jest null
+> i program pokazuje domyślny z kartoteki kontrahenta, a jak wybiorę to ten który wybrałem. Nie powinno być tak,
+> że program sam po cichu wpisuje do dokumentu domyślny rachunek bankowy.
+
+1. **Program nigdy sam nie wpisuje rachunku do dokumentu** — ani przy wyborze przelewu, ani przy zmianie waluty
+   czy sprzedawcy. `doc.DocumentBankAccounts` zawiera wyłącznie rachunki wybrane przez użytkownika (albo
+   zapisane przez import z treści faktury).
+2. **Bez wybranego rachunku formularz pokazuje** (napis pod „Rachunki na fakturze”) domyślny rachunek sprzedawcy
+   z kartoteki według pkt 2.2–2.3 — na dziś, przy każdej zmianie waluty i sprzedawcy, niezależnie od formy płatności.
+   Napis nie jest daną dokumentu: nie zmienia zapisu ani porównania zmian. Po wybraniu rachunku napis znika.
+3. Wybrany rachunek dokument trzyma jako odnośnik do kartoteki i pokazuje jego aktualny numer (stabilizacja 2, A14).
+4. Zapisanych wcześniej dokumentów nie zmieniamy: rachunku wstawionego kiedyś przez program nie da się odróżnić
+   od wybranego (znacznik był tylko w pamięci), więc zostaje — usunąć go może użytkownik.
+5. Rozwiązanie: `DocumentEditor.DefaultAccountText`/`DefaultAccountLoading` (Desktop), odczyt rachunków jak w §3;
+   bez zmian API i bazy. Testy: `DocumentDesktopTests.Documents_NoAccountChosen_ShowsSellerDefaultAccountWithoutWritingIt`,
+   `Stability_DefaultAccountLookupFailuresAndLateResponseIgnored`.
+6. Plik FA(3) i wizualizacja PDF — §7.
+
+## 7. Rachunek w pliku FA(3) i wizualizacji PDF (właściciel, 2026-12-12)
+
+> Tak, jeśli przelew to mają podawać domyślny rachunek z kartoteki kontrahenta.
+
+1. Dokument **bez żadnego rachunku**, z formą płatności „przelew” (forma FA(3) = 6 w którymkolwiek wierszu płatności)
+   i z jednym sprzedawcą: plik FA(3) budowany z tabel (`DocumentFaSource`, także wizualizacja PDF i jej sprawdzenie)
+   podaje w `Platnosc/RachunekBankowy` domyślny rachunek sprzedawcy z kartoteki — na dziś, według reguły pkt 2.3.
+2. Dokument w bazie się nie zmienia (`doc.DocumentBankAccounts` zostaje puste). Rachunek wybrany przez użytkownika ma
+   pierwszeństwo — wtedy plik podaje tylko wybrane rachunki.
+3. Brak domyślnego rachunku dla waluty, kilka pasujących albo kilku sprzedawców — plik bez rachunku (program nie zgaduje).
+4. Regułę wyboru ma jedno miejsce: `BankAccountDefaults.Choose` (SharedContracts) — używają jej formularz (napis)
+   i serwer. Oryginał faktury z KSeF nie podlega tej regule (zawsze treść wystawcy).
+5. Testy: `BankAccountDefaultsTests`, `KsefApiSqlTests` (przelew bez rachunku — `NrRB` domyślnego rachunku w pliku
+   zgodnym z XSD, dokument bez rachunku).
