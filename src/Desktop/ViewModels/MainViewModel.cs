@@ -54,6 +54,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public string CurrentCompany => profile?.Name ?? "";
     public string SessionExpiry => session is null ? "" : $"Sesja do: {session.ExpiresAtUtc.ToLocalTime():HH:mm}";
     public string Message => message;
+    // ADR-079: kolor komunikatu według rodzaju. Rodzaj nadany jawnie (błąd z Run, ostrzeżenie o zablokowanej komórce)
+    // obowiązuje, dopóki komunikat ma ten sam tekst; inny tekst — rozpoznanie MessageTones.Infer.
+    private (string Text, MessageTone Tone)? messageTone;
+    public MessageTone MessageTone => messageTone is { } tagged && tagged.Text == message ? tagged.Tone : MessageTones.Infer(message);
+    public Avalonia.Media.IBrush MessageBrush => MessageTones.Brush(MessageTone);
+    private void MarkMessage(MessageTone tone) => messageTone = (message, tone);
     public CompanyResponse[] Companies => companies;
     public CompanyResponse? SelectedCompany
     {
@@ -205,6 +211,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             else if (ex is ApiException { StatusCode: 403 }) ClearCompanyData();
             message = ex is ApiException error ? error.Message : "Nie można połączyć się z API i wczytać kartoteki. Sprawdź połączenie i wybierz Odśwież.";
+            MarkMessage(MessageTone.Error);
             ChangedAll();
         }
         finally { if (generation == contractorLoadGeneration) { IsContractorLoading = false; ChangedAll(); } }
@@ -269,14 +276,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         busy = true;
         message = "";
         ChangedAll();
+        var failed = false;
         try { await action(); }
         catch (ApiException ex)
         {
+            failed = true;
             if (ex.StatusCode == 403 && ex.Code == "user_password_change_required")
             {
                 ClearCompanyData(); ResetUsersSettings(); ResetGusSettings(); ResetPasswordPolicy();
                 if (session != null) session = session with { MustChangePassword = true };
                 message = "Hasło wymaga zmiany. Ustaw własne hasło przed dalszą pracą.";
+                failed = false;
                 return;
             }
             if (ex.StatusCode == 403 && (IsUsersSettings || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen))
@@ -293,10 +303,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             message = ex.Message;
         }
-        catch (LocalLoginStorageException ex) { message = ex.Message; }
-        catch (ArgumentException ex) { message = ex.Message; }
+        catch (LocalLoginStorageException ex) { failed = true; message = ex.Message; }
+        catch (ArgumentException ex) { failed = true; message = ex.Message; }
         catch (Exception ex) when (IsExpected(ex))
         {
+            failed = true;
             message = IsPersonal ? ex switch
             {
                 TaskCanceledException => "Przekroczono czas oczekiwania na lokalne API Personal. Sprawdź ostatni zapis; zamknij program i uruchom ponownie.",
@@ -316,7 +327,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             busy = false;
             if (disposed) ResetSession();
-            if (personalFailure != null) { ResetSession(); message = personalFailure; }
+            if (personalFailure != null) { ResetSession(); message = personalFailure; failed = true; }
+            if (failed) MarkMessage(MessageTone.Error);
             CheckExpiry();
             ChangedAll();
         }
@@ -328,6 +340,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         message = "Wystąpił nieoczekiwany błąd programu (" + error.GetType().Name + "). Operacja mogła nie zostać wykonana. " +
             "Odśwież dane przed ponowieniem; jeśli błąd się powtarza, zgłoś go administratorowi.";
+        MarkMessage(MessageTone.Error);
         ChangedAll();
     }
 
@@ -363,7 +376,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         selectedCompany = null;
         ClearCompanyData();
     }
-    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void Changed([CallerMemberName] string? name = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name == nameof(Message)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MessageBrush)));
+    }
     private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); card?.Refresh(); }
     public void Dispose()
     {

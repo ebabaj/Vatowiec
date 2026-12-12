@@ -76,7 +76,7 @@ w granicach charakteru danych, reguł i uprawnień — tylko do odczytu: dane wy
 historia, oryginał z KSeF, UPO, kursy NBP; zapis przez API z wersją, tylko zmienione pole, bez nadpisywania cudzych
 zmian, ta sama walidacja i zapis co formularz (formularze zostają); pola o skutkach księgowych — do decyzji właściciela;
 (3) **konfiguracja tabel jest ustawieniem użytkownika**, zapamiętywanym i odtwarzanym (kolumny na serwerze,
-powiększenie lokalnie; filtrów i sortowania nie utrwalamy). Powiększenie tabel jest jedno — w pasku stanu. Okno
+powiększenie lokalnie; filtrów i sortowania nie utrwalamy). Powiększenie tabel jest jedno — w pasku stanu (wąskim). Uwagi właściciela 2026-12-12 (ADR-079 §8): pasek filtrów w jednej linii, filtry działają od razu, okres symbolicznie (`TablePeriods.ShortLabel`, zakres z dwóch kalendarzy miesięcy), komunikaty — informacja zielona, ostrzeżenie pomarańczowe, błąd czerwony (`MessageTones`). Okno
 „Kolumny…” nie zamyka się po zmianie („Zastosuj”, „Zapisz i zamknij”, „Zamknij” odrzuca niezastosowane). Nowy ekran
 z tabelą: `WorkScreen` + `ConfigurableTable`, operacje i zapis komórek w modelu widoku ekranu (wzór
 `DocumentCellWriter`), nie w `MainViewModel`. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym

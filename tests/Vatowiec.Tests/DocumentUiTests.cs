@@ -42,7 +42,7 @@ public sealed class DocumentUiTests
                         var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "Documents" && x.IsEffectivelyVisible);
                         Assert.Equal(model.DocumentColumns.Select(c => c.Label), table.HeaderCells.Children.OfType<Border>().Select(b => b.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tableColumnTitle")).Text));
                         Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FV 1/2026" && x.IsEffectivelyVisible);
-                        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == Vatowiec.SharedContracts.TablePeriods.MonthLabel(model.Documents!.Period.Value.From) && x.IsEffectivelyVisible);
+                        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == model.Documents!.Period.ShortLabel && x.IsEffectivelyVisible);
                         Save(window, Path.Combine(output, "documents-list.png"));
                         model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);

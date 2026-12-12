@@ -179,3 +179,23 @@ Przebieg końcowy (2026-12-12, standardowy Debug):
   przy przenoszeniu listy kontrahentów do osobnego modelu widoku.
 - Pozostałe ekrany (KSeF, słowniki, użytkownicy, importy, deklaracje, ewidencja VAT, waluty firmy) — szablon
   `WorkScreen` przy najbliższej zmianie obszaru.
+
+## 11. Uwagi właściciela po wdrożeniu (2026-12-12)
+
+Zgłoszone na zrzucie ekranu Dokumentów i poprawione (ADR-079 §8):
+
+1. **Filtry nie działały** — wybór „Zakup” i rodzaju FZ nie zmieniał listy (nadal faktury FS): po usunięciu „Szukaj”
+   zmiana kierunku i rodzaju nie odświeżała listy. Teraz lista czyta się od razu.
+2. **Pasek filtrów w jednej linii** — węższe pole szukania i listy, okres `11.2026` zamiast „listopad 2026”, zakres
+   symbolicznie (`01–03.2026`, `2026`), wybierany w dwóch kalendarzach miesięcy; usunięte „według:” i pole „zakres do”.
+3. **Wąski pasek stanu** — jedna linia, mniejsza czcionka i suwak.
+4. **Kolory komunikatów** — informacja zielona, ostrzeżenie pomarańczowe, błąd czerwony.
+
+Testy: nowe `ScreenToolbarTests` (16 przypadków: zapis okresu, zakres z dwóch kalendarzy i strzałki, filtry czytające
+listę od razu, rozpoznanie wagi komunikatu, błąd z operacji i ostrzeżenie blokady komórki); natywny
+`PilotScreensUiTests` rozszerzony o pasek Dokumentów przy 1280×720 (wszystkie pola w jednej linii, filtr kierunku
+czyta listę, zakres 01–03 wybrany kliknięciami w kalendarzach). `dotnet test` bez Personal — **993 zaliczone,
+0 niezaliczonych, 202 pominięte**; natywne `PilotScreensUiTests`, `DocumentUiTests`, `WorkspaceUiTests`,
+`TableAppearanceUiTests`, `WorkspaceLayoutUiTests`, `ColumnLayoutUiTests`, `VatImportUiTests` — zaliczone.
+Nowe zrzuty: `documents-toolbar-1280x720.png`, `documents-period-range-picker.png` (okno kalendarzy renderowane
+osobno — jest oknem podręcznym); pozostałe zrzuty w `docs/screens/etap-4/` odświeżone.

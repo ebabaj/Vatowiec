@@ -957,11 +957,11 @@
         </StackPanel>
       </StackPanel>
       <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="4" />
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}"
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}"
                  AutomationProperties.AutomationId="StatusMessage" />
     </StackPanel>
-    <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,6" AutomationProperties.AutomationId="SessionStatusBar">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+    <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,1" MinHeight="24" AutomationProperties.AutomationId="SessionStatusBar">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" TextElement.FontSize="12">
         <WrapPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
           <TextBlock Text=" | "/>
@@ -1005,7 +1005,7 @@
           </WrapPanel>
           <WrapPanel IsVisible="{Binding IsInstallationAdministrator}"><Button Content="Zapisz jako domyślny dla wszystkich" Click="SaveInstallationColumnsClick" Margin="0,0,8,0" AutomationProperties.AutomationId="SaveInstallationColumns"/><Button Content="Resetuj domyślny widok instalacji" Click="ResetInstallationColumnsClick" AutomationProperties.AutomationId="ResetInstallationColumns"/></WrapPanel>
           <TextBlock Text="Niezastosowane zmiany — „Zamknij” je odrzuci." IsVisible="{Binding HasUnappliedColumns}" Foreground="#B35C00" AutomationProperties.AutomationId="UnappliedColumns"/>
-          <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}"/>
           <Button Content="Zamknij" Click="CloseColumnSettingsClick" AutomationProperties.AutomationId="CloseColumnSettings"/>
         </StackPanel>
       </Grid>

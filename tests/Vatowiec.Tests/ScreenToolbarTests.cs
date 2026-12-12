@@ -1,0 +1,88 @@
+using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-079 (uwagi właściciela 2026-12-12 do ekranu Dokumenty): filtry kierunku i rodzaju działają od razu, okres na pasku
+// jest zwarty („11.2026”, zakres symbolicznie) i ustawia się dwoma kalendarzami, komunikaty mają kolor według rodzaju.
+public sealed class ScreenToolbarTests
+{
+    [Theory]
+    [InlineData(202611, 202611, "11.2026")]
+    [InlineData(202601, 202612, "2026")]
+    [InlineData(202501, 202612, "2025–2026")]
+    [InlineData(202601, 202603, "01–03.2026")]
+    [InlineData(202511, 202602, "11.2025–02.2026")]
+    public void ShortLabel_IsCompact(int from, int to, string expected) => Assert.Equal(expected, TablePeriods.ShortLabel(from, to));
+
+    [Fact]
+    public async Task PeriodState_SetsRangeFromTwoCalendars_AndArrowsMoveWholeRange()
+    {
+        var reads = 0;
+        var state = new TablePeriodState(TablePeriods.DateKinds, null, () => { reads++; return Task.CompletedTask; }, _ => { }, new DateOnly(2026, 11, 15));
+        Assert.Equal("11.2026", state.ShortLabel);
+        await state.SetRange(202606, 202604); // odwrócona kolejność — zamieniona
+        Assert.Equal((202604, 202606, true, "04–06.2026"), (state.Value.From, state.Value.To, state.IsRange, state.ShortLabel));
+        await state.Next(); // kwartał → następny kwartał
+        Assert.Equal((202607, 202609), (state.Value.From, state.Value.To));
+        await state.SetRange(202601, 202612);
+        await state.Previous(); // rok → poprzedni rok
+        Assert.Equal("2025", state.ShortLabel);
+        await state.SetRange(202503, 202503); // ten sam miesiąc — jeden miesiąc
+        Assert.False(state.IsRange); Assert.Equal("03.2025", state.ShortLabel);
+        await state.Next();
+        Assert.Equal("04.2025", state.ShortLabel);
+        var before = reads;
+        await state.SetRange(202504, 202504); // bez zmiany — lista nie jest czytana ponownie
+        Assert.Equal(before, reads);
+    }
+
+    [Fact]
+    public async Task Documents_DirectionAndKindFilterReloadListImmediately()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        var searches = api.DocumentSearches.Count;
+        screen.Direction = DocumentsViewModel.Directions.Single(x => x.Code == "Purchase");
+        Assert.Equal(searches + 1, api.DocumentSearches.Count);
+        Assert.Equal(("Purchase", 0), (api.DocumentSearches[^1].Direction, api.DocumentSearches[^1].Offset));
+        screen.KindFilter = screen.KindFilters[1];
+        Assert.Equal(searches + 2, api.DocumentSearches.Count);
+        Assert.Equal(screen.KindFilters[1].Id, api.DocumentSearches[^1].DocumentKindId);
+        // Chwilowy pusty wybór (odświeżenie listy w polu) i ta sama wartość niczego nie zmieniają.
+        screen.KindFilter = null!; screen.Direction = DocumentsViewModel.Directions.Single(x => x.Code == "Purchase");
+        Assert.Equal(searches + 2, api.DocumentSearches.Count);
+        Assert.Equal(screen.KindFilters[1], screen.KindFilter);
+    }
+
+    [Theory]
+    [InlineData("Zapisano widok tabeli.", MessageTone.Info)]
+    [InlineData("Usunięto firmę domyślną.", MessageTone.Info)]
+    [InlineData("Wybierz co najmniej jedną kolumnę.", MessageTone.Warning)]
+    [InlineData("Hasło wymaga zmiany. Ustaw własne hasło przed dalszą pracą.", MessageTone.Warning)]
+    [InlineData("Zamknięto okno kolumn bez zastosowania zmian — tabela ma poprzedni układ.", MessageTone.Warning)]
+    [InlineData("Nie można połączyć się z API. Sprawdź adres HTTPS serwera.", MessageTone.Error)]
+    [InlineData("Odmowa zapisu układu. Odśwież dostęp do firmy lub zmień wymagane hasło.", MessageTone.Error)]
+    [InlineData("Brak uprawnień do kartoteki kontrahentów.", MessageTone.Error)]
+    public void MessageTone_IsRecognizedFromText(string text, MessageTone expected) => Assert.Equal(expected, MessageTones.Infer(text));
+
+    [Fact]
+    public async Task MessageTone_ErrorFromRun_AndWarningForLockedCell()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        model.ReportLockedCell(DocumentCellWriter.KsefLockMessage);
+        Assert.Equal(MessageTone.Warning, model.MessageTone);
+        model.ReportUnexpectedError(new InvalidOperationException());
+        Assert.Equal(MessageTone.Error, model.MessageTone);
+        Assert.Same(MessageTones.ErrorBrush, model.MessageBrush);
+        // Błąd serwera z treścią biznesową bez „oznak błędu” w tekście — nadal czerwony, bo pochodzi z obsługi wyjątku.
+        api.SearchError = new ApiException(409, "Kod jest już używany przez innego kontrahenta.");
+        await model.LoadContractors();
+        Assert.Equal("Kod jest już używany przez innego kontrahenta.", model.Message);
+        Assert.Equal(MessageTone.Error, model.MessageTone);
+    }
+}

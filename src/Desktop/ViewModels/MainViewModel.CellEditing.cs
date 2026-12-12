@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
             ? text : null;
 
     // Próba edycji zablokowanej komórki — komunikat w pasku stanu.
-    public void ReportLockedCell(string text) { message = text; Changed(nameof(Message)); }
+    public void ReportLockedCell(string text) { message = text; MarkMessage(MessageTone.Warning); Changed(nameof(Message)); }
 
     public ContractorFieldConflictView? ContractorFieldConflict { get; private set; }
     public bool HasContractorFieldConflict => ContractorFieldConflict != null;

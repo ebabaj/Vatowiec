@@ -31,6 +31,10 @@ public sealed class TablePeriodState : INotifyPropertyChanged
     public string FromLabel => TablePeriods.MonthLabel(from);
     public string ToLabel => TablePeriods.MonthLabel(isRange ? to : from);
     public string Label => TablePeriods.Label(Value);
+    // Pasek nad tabelą: zwarty zapis („11.2026”, „2026”, „01–03.2026”); pełny opis — w komunikacie pod tabelą.
+    public string ShortLabel => TablePeriods.ShortLabel(from, isRange ? to : from);
+    public int From => from;
+    public int To => isRange ? to : from;
 
     public TextChoice Kind
     {
@@ -49,16 +53,29 @@ public sealed class TablePeriodState : INotifyPropertyChanged
         set { if (value == isRange) return; isRange = value; to = from; Notify(); _ = changed(); }
     }
 
+    // ◀ / ▶ — jeden miesiąc albo cały zakres o jego długość (kwartał → następny kwartał, rok → następny rok).
     public Task Previous() => Move(-1);
     public Task Next() => Move(1);
 
-    private Task Move(int delta)
+    private Task Move(int direction)
     {
-        var next = TablePeriods.Shift(from, delta);
-        if (!TablePeriods.ValidMonth(next)) return Task.CompletedTask;
-        from = next;
-        if (!isRange || to < from) to = from;
-        else if (TablePeriods.Months(from, to) > TablePeriods.MaxMonths) to = TablePeriods.Shift(from, TablePeriods.MaxMonths - 1);
+        var length = isRange ? TablePeriods.Months(from, to) : 1;
+        var nextFrom = TablePeriods.Shift(from, direction * length);
+        var nextTo = TablePeriods.Shift(isRange ? to : from, direction * length);
+        if (!TablePeriods.ValidMonth(nextFrom) || !TablePeriods.ValidMonth(nextTo)) return Task.CompletedTask;
+        from = nextFrom; to = nextTo;
+        Notify();
+        return changed();
+    }
+
+    // Zakres z dwóch kalendarzy miesięcy (od – do). Ten sam miesiąc = jeden miesiąc; odwrócona kolejność jest zamieniana.
+    public Task SetRange(int first, int last)
+    {
+        if (first > last) (first, last) = (last, first);
+        if (!TablePeriods.ValidMonth(first) || !TablePeriods.ValidMonth(last) || TablePeriods.Months(first, last) > TablePeriods.MaxMonths)
+            return Task.CompletedTask;
+        if (first == from && last == To) return Task.CompletedTask;
+        from = first; to = last; isRange = first != last;
         Notify();
         return changed();
     }

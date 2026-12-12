@@ -22,10 +22,11 @@ public sealed class TableZoomBar : StackPanel
         IsSnapToTickEnabled = true,
         SmallChange = TableZoomLevels.Step,
         LargeChange = 10,
-        Width = 140,
+        Width = 150,
         VerticalAlignment = VerticalAlignment.Center
     };
-    private readonly Button reset = new() { MinWidth = 56, Padding = new Thickness(6, 2) };
+    // Zwarte przyciski — pasek stanu ma jedną niską linię (uwaga właściciela 2026-12-12: „pasek stanu wąziutki”).
+    private readonly Button reset = Small(null, 48);
 
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
     public Slider Slider => slider;
@@ -35,8 +36,8 @@ public sealed class TableZoomBar : StackPanel
         Orientation = Orientation.Horizontal;
         Spacing = 4;
         VerticalAlignment = VerticalAlignment.Center;
-        var minus = new Button { Content = "−", Width = 28, Padding = new Thickness(0, 2) };
-        var plus = new Button { Content = "+", Width = 28, Padding = new Thickness(0, 2) };
+        var minus = Small("−", 24);
+        var plus = Small("+", 24);
         AutomationProperties.SetName(minus, "Pomniejsz tabelę"); AutomationProperties.SetName(plus, "Powiększ tabelę");
         AutomationProperties.SetName(slider, "Powiększenie tabeli"); AutomationProperties.SetName(reset, "Powiększenie 100%");
         ToolTip.SetTip(reset, "Przywróć 100%");
@@ -45,9 +46,24 @@ public sealed class TableZoomBar : StackPanel
         plus.Click += (_, _) => Zoom = TableZoomLevels.Normalize(Zoom + TableZoomLevels.Step);
         reset.Click += (_, _) => Zoom = TableZoomLevels.Default;
         slider.ValueChanged += (_, e) => { if (Math.Abs(e.NewValue - Zoom) > 0.01) Zoom = TableZoomLevels.Normalize(e.NewValue); };
-        Children.Add(minus); Children.Add(slider); Children.Add(plus); Children.Add(reset);
+        // Suwak motywu Fluent ma stałą wysokość szablonu — w niskim pasku stanu jest zmniejszony skalą (70 %).
+        var compact = new LayoutTransformControl { LayoutTransform = new Avalonia.Media.ScaleTransform(0.7, 0.7), Child = slider, VerticalAlignment = VerticalAlignment.Center };
+        Children.Add(minus); Children.Add(compact); Children.Add(plus); Children.Add(reset);
         Apply();
     }
+
+    private static Button Small(string? text, double width) => new()
+    {
+        Content = text,
+        MinWidth = width,
+        Height = 20,
+        MinHeight = 0,
+        Padding = new Thickness(4, 0),
+        FontSize = 12,
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalContentAlignment = HorizontalAlignment.Center,
+        VerticalContentAlignment = VerticalAlignment.Center
+    };
 
     private void Apply()
     {

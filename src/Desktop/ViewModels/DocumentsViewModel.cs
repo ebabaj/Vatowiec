@@ -33,7 +33,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool CanEdit { get; } = canEdit;
     public bool CanSearchContractors { get; } = canSearchContractors;
     public DocumentChoices? Choices => choices;
-    public Choice[] KindFilters => choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
+    private Choice[]? kindFilters;
+    public Choice[] KindFilters => kindFilters ??= choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
     public TablePeriodState Period => period ??= new TablePeriodState(TablePeriods.DateKinds, dateKind, Search, k => dateKindChosen?.Invoke(k));
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
     public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); PdfTargetChanged(); } }
@@ -51,8 +52,18 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool CanDelete => CanEdit && editor is { IsNew: false } && confirmDelete;
     public bool ConfirmDelete { get => confirmDelete; set { confirmDelete = value; Changed(); Changed(nameof(CanDelete)); } }
     public string SearchText { get => searchText; set { searchText = value; Changed(); } }
-    public TextChoice Direction { get => direction; set { direction = value ?? Directions[0]; Changed(); } }
-    public Choice KindFilter { get => kindFilter; set { kindFilter = value ?? AllKinds; Changed(); } }
+    // Kierunek i rodzaj zawężają listę od razu (bez osobnego „Szukaj” — ADR-079); ta sama wartość nie czyta listy ponownie,
+    // a pusty wybór (chwilowo przy odświeżeniu listy rodzajów) nie zmienia filtra.
+    public TextChoice Direction
+    {
+        get => direction;
+        set { if (value is not { } chosen || chosen.Code == direction.Code) return; direction = chosen; Changed(); _ = Search(); }
+    }
+    public Choice KindFilter
+    {
+        get => kindFilter;
+        set { if (value is not { } chosen || chosen.Id == kindFilter.Id) return; kindFilter = chosen; Changed(); _ = Search(); }
+    }
     public string ContractorSearch { get => contractorSearch; set { contractorSearch = value; Changed(); } }
     public bool HasMore => hasMore;
     public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." :
@@ -91,7 +102,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public Task Load() => run(async () =>
     {
-        choices = new DocumentChoices(await api.DocumentLookups(companyId));
+        choices = new DocumentChoices(await api.DocumentLookups(companyId)); kindFilters = null;
         await LoadContractors(null);
         await ReadRows(0);
         ChangedAll();

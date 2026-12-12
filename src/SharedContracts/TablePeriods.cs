@@ -44,6 +44,20 @@ public static class TablePeriods
     public static string MonthLabel(int month) =>
         CultureInfo.GetCultureInfo("pl-PL").DateTimeFormat.MonthNames[month % 100 - 1] + " " + (month / 100).ToString(CultureInfo.InvariantCulture);
 
+    // Zwarty zapis okresu na pasku nad tabelą (uwaga właściciela 2026-12-12: „11 zamiast listopad”, zakres symbolicznie):
+    // „11.2026”, „01–03.2026”, cały rok „2026”, pełne lata „2025–2026”, inaczej „11.2025–02.2026”.
+    public static string ShortMonth(int month) =>
+        (month % 100).ToString("00", CultureInfo.InvariantCulture) + "." + (month / 100).ToString(CultureInfo.InvariantCulture);
+
+    public static string ShortLabel(int from, int to)
+    {
+        static string Year(int month) => (month / 100).ToString(CultureInfo.InvariantCulture);
+        if (from == to) return ShortMonth(from);
+        if (from % 100 == 1 && to % 100 == 12) return from / 100 == to / 100 ? Year(from) : Year(from) + "–" + Year(to);
+        if (from / 100 == to / 100) return (from % 100).ToString("00", CultureInfo.InvariantCulture) + "–" + ShortMonth(to);
+        return ShortMonth(from) + "–" + ShortMonth(to);
+    }
+
     public static string Label(TablePeriod period) =>
         (period.From == period.To ? MonthLabel(period.From) : MonthLabel(period.From) + " – " + MonthLabel(period.To)) + " · " + KindLabel(period.DateKind);
 }

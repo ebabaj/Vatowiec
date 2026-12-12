@@ -56,6 +56,7 @@ public sealed class PilotScreensUiTests
                         await Start(window, model);
                         log.AppendLine($"Skala systemu Windows podczas testu: {window.RenderScaling:0.##}");
                         await Layouts(window, model, output, log);
+                        await DocumentToolbar(window, model, api, output);
                         await DocumentCells(window, model, api);
                         await ContractorCells(window, model, api, output);
                         await RatesReadOnly(window, model);
@@ -192,6 +193,50 @@ public sealed class PilotScreensUiTests
         Assert.True(footer.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(footer.Text), $"{listId}: brak komunikatu pod tabelą");
         Assert.True(footer.TranslatePoint(default, window)!.Value.Y >= table.TranslatePoint(new Point(0, table.Bounds.Height), window)!.Value.Y - 0.5);
         return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — „{footer.Text}”";
+    }
+
+    // --- Pasek filtrów Dokumentów: jedna linia, filtry od razu, zakres z dwóch kalendarzy ---------------------------------
+
+    private static async Task DocumentToolbar(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        await Resize(window, 1280, 720);
+        await model.OpenDocuments(); await Task.Delay(200);
+        // Uwaga właściciela 2026-12-12: pasek filtrów w jednej linii (przy 1280×720).
+        static double Middle(Window w, Control c) => c.TranslatePoint(new Point(0, c.Bounds.Height / 2), w)!.Value.Y;
+        var search = Find<TextBox>(window, "DocumentSearch");
+        var line = Middle(window, search);
+        foreach (var id in new[] { "DocumentDirection", "DocumentKindFilter", "DocumentPeriodKind" })
+            Assert.Equal(line, Middle(window, Find<ComboBox>(window, id)), 3.0);
+        Assert.Equal(line, Middle(window, Find<Button>(window, "DocumentPeriodFrom")), 3.0);
+        Assert.Equal(model.Documents!.Period.ShortLabel, Find<Button>(window, "DocumentPeriodFrom").Content);
+        // Kierunek zawęża listę od razu, bez osobnego „Szukaj”.
+        var searches = api.DocumentSearches.Count;
+        Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions.Single(x => x.Code == "Purchase");
+        await Until(() => api.DocumentSearches.Count == searches + 1 && !model.IsBusy);
+        Assert.Equal("Purchase", api.DocumentSearches[^1].Direction);
+        Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions[0];
+        await Until(() => api.DocumentSearches.Count == searches + 2 && !model.IsBusy);
+        // Zakres: kliknięcie okresu otwiera dwa kalendarze miesięcy; wybór od–do i „Zastosuj”.
+        var bar = window.GetVisualDescendants().OfType<TablePeriodBar>().Single(x => x.IsEffectivelyVisible);
+        Click(window, "DocumentPeriodFrom");
+        await Until(() => bar.RangePicker.IsEffectivelyVisible && TopLevel.GetTopLevel(bar.RangePicker) is not null);
+        await Task.Delay(150);
+        Control Picker(string id) => bar.RangePicker.GetVisualDescendants().OfType<Control>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var year = model.Documents.Period.From / 100;
+        Picker("DocumentPeriodStart01").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Picker("DocumentPeriodEnd03").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(100);
+        var popup = TopLevel.GetTopLevel(bar.RangePicker)!;
+        using (var bitmap = new RenderTargetBitmap(new PixelSize((int)popup.Bounds.Width, (int)popup.Bounds.Height)))
+        { bitmap.Render(popup); bitmap.Save(Path.Combine(output, "documents-period-range-picker.png"), PngBitmapEncoderOptions.Default); }
+        Picker("DocumentPeriodApply").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Until(() => api.DocumentSearches[^1].Period is { } p && p.From == year * 100 + 1 && p.To == year * 100 + 3 && !model.IsBusy);
+        Assert.Equal($"01–03.{year}", model.Documents.Period.ShortLabel);
+        await Task.Delay(150);
+        Save(window, Path.Combine(output, "documents-toolbar-1280x720.png"), 1);
+        await model.Documents.Period.SetRange(model.Documents.Period.From, model.Documents.Period.From);
+        model.CloseDocumentArea(); await Task.Delay(100);
+        await Resize(window, 1440, 900);
     }
 
     // --- Edycja komórek: Dokumenty -----------------------------------------------------------------------------------

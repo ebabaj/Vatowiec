@@ -133,3 +133,20 @@ i skala Windows — bez osobnej obsługi). Menu prawego przycisku nagłówka: **
   wyniku nieustalonego), **Kursy NBP** (tylko do odczytu, szablon ekranu).
 - Testy: `CellEditingStandardTests`, natywny `PilotScreensUiTests` (zrzuty 1280×720, 1440×900, 1920×1080, powiększenia
   80/100/125 %, skale 100/125/150 %), poprawione testy nawigacji i wyglądu tabel.
+
+## 8. Pasek filtrów, pasek stanu i kolory komunikatów (uwagi właściciela 2026-12-12)
+
+- **Filtry działają od razu**: zmiana kierunku i rodzaju dokumentu czyta listę natychmiast (po usunięciu przycisku
+  „Szukaj” filtry przestały odświeżać listę — błąd zgłoszony przez właściciela zrzutem). Ta sama wartość nie czyta
+  listy ponownie; pusty wybór chwilowo pojawiający się przy odświeżeniu listy rodzajów nie zmienia filtra.
+- **Pasek filtrów mieści się w jednej linii** (sprawdzone przy 1280×720): węższe pole szukania i listy, okres zapisany
+  symbolicznie — `11.2026` (miesiąc), `01–03.2026` (zakres w roku), `2026` (cały rok), `2025–2026` (pełne lata),
+  `11.2025–02.2026` (inny zakres); jedyne miejsce tego zapisu — `TablePeriods.ShortLabel`. Strzałki przesuwają miesiąc
+  albo cały zakres o jego długość. Kliknięcie okresu otwiera dwa kalendarze miesięcy („Od”, „Do”) ze skrótami „Jeden
+  miesiąc”, „Kwartał”, „Cały rok” oraz „Zastosuj”/„Anuluj” (`TablePeriodBar`, `TablePeriodState.SetRange`); ten sam
+  pasek mają KSeF i Rejestry VAT. Pełna nazwa okresu — w podpowiedzi.
+- **Pasek stanu wąski** (jedna linia, czcionka 12, mały suwak powiększenia).
+- **Kolor komunikatu według wagi**: informacja zielona, ostrzeżenie pomarańczowe, błąd czerwony (`MessageTones`,
+  `MainViewModel.MessageBrush`). Błąd oznacza wspólny wykonawca operacji (`Run`, nieoczekiwany wyjątek), blokadę
+  komórki — ostrzeżenie; pozostałe komunikaty program rozpoznaje po treści (`MessageTones.Infer`). Nowy komunikat
+  o niepowodzeniu ma przechodzić przez `Run` albo `MarkMessage(MessageTone.Error)` — nie zostawiaj go zielonym.

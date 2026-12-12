@@ -45,10 +45,10 @@
                         Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
       <desktop:WorkScreen.Toolbar>
         <WrapPanel>
-          <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Numer, numer ewidencyjny, KSeF lub opis" Width="280" MaxLength="256" Margin="0,0,8,4"
-                   KeyDown="SearchKeyDown" ToolTip.Tip="Enter — szukaj" AutomationProperties.AutomationId="DocumentSearch"/>
-          <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="140" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
-          <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="230" Margin="0,0,16,4" AutomationProperties.AutomationId="DocumentKindFilter"/>
+          <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Szukaj: numer, KSeF, opis" Width="190" MaxLength="256" Margin="0,0,8,4"
+                   KeyDown="SearchKeyDown" ToolTip.Tip="Numer, numer ewidencyjny, numer KSeF lub opis — Enter szuka" AutomationProperties.AutomationId="DocumentSearch"/>
+          <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="120" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
+          <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="180" Margin="0,0,12,4" ToolTip.Tip="Rodzaj dokumentu" AutomationProperties.AutomationId="DocumentKindFilter"/>
           <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" Margin="0,0,0,4"/>
         </WrapPanel>
       </desktop:WorkScreen.Toolbar>
