@@ -52,6 +52,104 @@ obok programu w `ksef-pdf\licenses\` (zbierane przy każdej budowie).
 - Nakładka `tools/ksef-pdf/cli.ts` jest częścią VATowca (MIT). Do budowy używany jest
   esbuild 0.28.2 (MIT), który nie trafia do programu.
 
+# Biblioteki interfejsu klienta (Avalonia i zależności)
+
+Klient `Vatowiec.Desktop` używa niezmodyfikowanych pakietów NuGet. Licencje według plików
+`.nuspec` i tekstów licencji w pakietach wersji przypiętych w `Directory.Packages.props`
+(sprawdzone 2026-12-12; wersji nie zmieniano).
+
+- **Avalonia 12.1.4** (`Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent` i pakiety
+  zależne: `Avalonia.Skia`, `Avalonia.HarfBuzz`, `Avalonia.Win32`, `Avalonia.X11`,
+  `Avalonia.Native`, `Avalonia.FreeDesktop`, `Avalonia.FreeDesktop.AtSpi`,
+  `Avalonia.Remote.Protocol`; `Avalonia.BuildServices 11.3.2` tylko przy budowaniu) —
+  The AvaloniaUI Project, licencja **MIT**: [Avalonia/LICENSE.txt](Avalonia/LICENSE.txt).
+  https://github.com/AvaloniaUI/Avalonia
+- **MicroCom.Runtime 0.11.6** — Nikita Tsukanov, licencja **MIT**:
+  [MicroCom/LICENSE.txt](MicroCom/LICENSE.txt).
+- **Tmds.DBus.Protocol 0.94.1** — Tom Deseyn i współautorzy, licencja **MIT**:
+  [Tmds.DBus/LICENSE.txt](Tmds.DBus/LICENSE.txt).
+- **SkiaSharp 3.119.4** i **HarfBuzzSharp 8.3.1.3** (z pakietami `NativeAssets` dla systemów)
+  — Xamarin, Inc. / Microsoft Corporation, licencja **MIT** (oba pakiety mają ten sam tekst):
+  [SkiaSharp/LICENSE.txt](SkiaSharp/LICENSE.txt). Biblioteki natywne `libSkiaSharp`
+  i `libHarfBuzzSharp` zawierają składniki innych projektów (m.in. Skia, HarfBuzz, FreeType,
+  libpng, zlib, libjpeg-turbo, libwebp, Expat) na licencjach wymienionych w pliku
+  dostarczonym w pakietach `NativeAssets`:
+  [SkiaSharp/THIRD-PARTY-NOTICES.txt](SkiaSharp/THIRD-PARTY-NOTICES.txt)
+  (ten sam plik w SkiaSharp i HarfBuzzSharp). https://github.com/mono/SkiaSharp
+- **Avalonia.Angle.Windows.Natives 2.1.27548.20260419** (`av_libglesv2.dll`, ANGLE —
+  OpenGL ES na Direct3D w Windows) — licencja **BSD-3-Clause** projektu ANGLE, pełny tekst
+  w [ANGLE/LICENSE.txt](ANGLE/LICENSE.txt):
+
+```text
+Copyright 2018 The ANGLE Project Authors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+    Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+    Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following
+    disclaimer in the documentation and/or other materials provided
+    with the distribution.
+
+    Neither the name of TransGaming Inc., Google Inc., 3DLabs Inc.
+    Ltd., nor the names of their contributors may be used to endorse
+    or promote products derived from this software without specific
+    prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+# Pakiety Microsoft (.NET, ASP.NET Core, EF Core, SQL Server, Azure)
+
+Serwer (API i usługa Operations) i narzędzia używają niezmodyfikowanych pakietów Microsoft.
+Pakiety wskazane bezpośrednio w `Directory.Packages.props` (wersje 10.0.16):
+`Microsoft.AspNetCore.OpenApi`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore`,
+`Microsoft.EntityFrameworkCore.SqlServer`, `Microsoft.EntityFrameworkCore.Design` (tylko przy
+budowaniu), `Microsoft.Extensions.Hosting.WindowsServices`, `System.Security.Cryptography.Pkcs`,
+`System.Security.Cryptography.Xml`, a także pakiety zależne, m.in. `Microsoft.Data.SqlClient
+6.1.8`, `Microsoft.SqlServer.Server 1.0.0`, `Microsoft.OpenApi 2.13.0`, `Azure.Core 1.50.0`,
+`Azure.Identity 1.17.1`, `System.ClientModel 1.8.0`, `Microsoft.Identity.Client 4.84.2`
+(z `Broker` i `Extensions.Msal`), `Microsoft.IdentityModel.* 7.7.1/8.14.0`,
+`System.Configuration.ConfigurationManager 9.0.21`, `System.Security.Cryptography.ProtectedData
+9.0.21`, `Microsoft.Bcl.AsyncInterfaces 8.0.0`, `System.Memory.Data 8.0.1` — © Microsoft
+Corporation, licencja **MIT** (wyrażenie licencji w `.nuspec` każdego pakietu).
+Teksty licencji MIT repozytoriów źródłowych (dotnet, SqlClient, Azure SDK, MSAL, IdentityModel,
+OpenAPI.NET) zebrano wcześniej dla instalatora Personal — dla wcześniejszych wersji pakietów,
+z commitami w `sources.json` — w [Personal/](Personal/).
+
+Dwa pakiety zależne `Microsoft.Data.SqlClient` mają **własne warunki licencyjne Microsoft
+(nie MIT)**, dołączone do pakietów:
+
+- **Microsoft.Data.SqlClient.SNI.runtime 6.0.3** (`Microsoft.Data.SqlClient.SNI.dll`) —
+  „Microsoft Software License Terms — Microsoft.Data.SqlClient.SNI Library”; pozwala
+  rozpowszechniać bibliotekę jako część aplikacji na warunkach pkt 3 („Distributable Code”):
+  [Microsoft.Data.SqlClient.SNI/LICENSE.txt](Microsoft.Data.SqlClient.SNI/LICENSE.txt).
+- **Microsoft.Identity.Client.NativeInterop 0.20.6** (`msalruntime*.dll`, przez
+  `Microsoft.Identity.Client.Broker`) — „Microsoft Software License Terms”:
+  [Microsoft.Identity.Client.NativeInterop/LICENSE.txt](Microsoft.Identity.Client.NativeInterop/LICENSE.txt).
+  VATowiec nie używa logowania przez broker Microsoft Entra (połączenia z SQL Server
+  uwierzytelnia Windows). Sposób dystrybucji tej biblioteki w przyszłym instalatorze serwera
+  wymaga decyzji (zob. `docs/stabilizacja-etap-3.md`).
+
+Testy (`Microsoft.NET.Test.Sdk`, `Microsoft.AspNetCore.Mvc.Testing`, xUnit, `Avalonia.Headless`)
+nie trafiają do programów.
+
 # Znaki towarowe i grafiki w oknie „O programie”
 
 Grafiki wymienione w tej sekcji **nie są objęte licencją MIT** programu VATowiec.
