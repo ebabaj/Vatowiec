@@ -122,7 +122,7 @@ public sealed partial class MainViewModel
     public bool CanAcceptWarnings => selectedCompany?.Permissions.Contains("AcceptWarnings", StringComparer.Ordinal) == true;
     public bool DiscardPrompt => discardAction is not null;
     public bool CanUseForm => !busy && !DiscardPrompt && !IsColumnSettingsOpen && !IsPersonalUnavailable;
-    public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || HasAdminChanges || HasFinanceChanges || currencies?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
+    public bool HasUnsavedChanges => HasPendingTableLayouts || PasswordPolicyEditor?.IsDirty == true || users?.HasAdminChanges == true || HasFinanceChanges || currencies?.IsDirty == true || ServerCertificate?.IsDirty == true || ExchangeRateAdministration?.IsDirty == true || editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || !string.IsNullOrEmpty(NewAddressTypeName) || HasDocumentChanges;
     public AddressTypeResponse[] AddressTypes { get; private set; } = [];
     // ADR-067: słownik stanowisk kontaktu (pusty wybór = bez stanowiska).
     public ContractorDictionaryItemResponse[] ContactPositions { get; private set; } = [];

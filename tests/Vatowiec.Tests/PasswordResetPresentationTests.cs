@@ -14,8 +14,8 @@ public sealed partial class DesktopTests
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var api = new FakeApi { InstallationAdmin = true, ResetGate = gate };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
-        var reset = model.ResetAdminPassword(generated ? null : "CustomFixture!2a");
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
+        var reset = model.Users!.ResetAdminPassword(generated ? null : "CustomFixture!2a");
         Assert.True(model.IsBusy); Assert.Equal("", model.Message); Assert.False(reset.IsCompleted);
         gate.SetResult(); var response = await reset;
         Assert.NotNull(response); Assert.Equal(generated, response.IsGenerated); Assert.True(response.User.User.MustChangePassword);
@@ -28,10 +28,10 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
-        Assert.NotNull(await model.ResetAdminPassword("FirstFixture!2a"));
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
+        Assert.NotNull(await model.Users!.ResetAdminPassword("FirstFixture!2a"));
         api.ResetError = new ApiException(400, "Hasło nie spełnia aktualnej polityki.");
-        Assert.Null(await model.ResetAdminPassword("RejectedFixture"));
+        Assert.Null(await model.Users!.ResetAdminPassword("RejectedFixture"));
         Assert.Equal("Hasło nie spełnia aktualnej polityki.", model.Message);
         Assert.DoesNotContain("zostało zmienione", model.Message);
     }

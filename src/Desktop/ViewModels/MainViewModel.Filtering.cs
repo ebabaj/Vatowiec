@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
         "Currencies" => currencies?.Arrange() ?? Task.CompletedTask,
         "Documents" => documents?.Search() ?? Task.CompletedTask,
         "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
-        "Users" => ArrangeAdminUsers(),
+        "Users" => users?.Arrange() ?? Task.CompletedTask,
         "VatImports" => vatImport?.Arrange() ?? Task.CompletedTask,
         DeclarationsViewModel.TableId => declarations?.Arrange() ?? Task.CompletedTask,
         VatRegistersViewModel.PendingTableId => vatRegisters?.ArrangePending() ?? Task.CompletedTask,
@@ -96,12 +96,6 @@ public sealed partial class MainViewModel
         return ReloadTable(tableId);
     }
 
-    private Task ArrangeAdminUsers()
-    {
-        Changed(nameof(AdminUserRows));
-        return Task.CompletedTask;
-    }
-
     private void ResetTableFilters()
     {
         tableFilters.Clear();
@@ -113,8 +107,8 @@ public sealed partial class MainViewModel
     // Wartości kolumny z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
     public async Task<TableColumnValuesResponse> ColumnValues(string tableId, string columnId, string? search)
     {
-        if (tableId == "Users" && IsUsersSettings)
-            return LocalTable.Values(adminUsers, TableCatalog.Users, columnId, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray(), search, UserValue);
+        if (tableId == "Users" && IsUsersSettings && users != null)
+            return users.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
         if (api == null || profile == null) throw new ApiException(401, "Sesja wygasła.");
         var companyId = profile.CompanyId;
         var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();

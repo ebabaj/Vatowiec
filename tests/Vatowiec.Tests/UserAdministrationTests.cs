@@ -55,16 +55,16 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenUsersSettings();
-        var stableList = model.AdminUsers;
-        model.SelectedAdminUser = model.AdminUsers[0]; Assert.True(model.HasAdminUser);
-        model.AdminCompanyAccess[0].HasAccess = true; Assert.True(model.HasUnsavedChanges);
-        model.SelectedAdminUser = model.AdminUsers[1]; Assert.True(model.DiscardPrompt); Assert.Equal(api.AdminOne, model.SelectedAdminUser!.Id);
+        var stableList = model.Users!.AdminUsers;
+        model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0]; Assert.True(model.Users!.HasAdminUser);
+        model.Users!.AdminCompanyAccess[0].HasAccess = true; Assert.True(model.HasUnsavedChanges);
+        model.Users!.SelectedAdminUser = model.Users!.AdminUsers[1]; Assert.True(model.DiscardPrompt); Assert.Equal(api.AdminOne, model.Users!.SelectedAdminUser!.Id);
         model.KeepEditing(); api.AdminConflict = true;
-        await model.SaveAdminUserAccess(); Assert.True(model.HasUnsavedChanges); Assert.Contains("zmienił", model.Message);
-        api.AdminConflict = false; await model.SaveAdminUserAccess(); Assert.False(model.HasUnsavedChanges);
-        Assert.Same(stableList, model.AdminUsers); Assert.Equal(api.AdminOne, model.SelectedAdminUser!.Id);
-        model.SelectedAdminUser = null; Assert.Equal(api.AdminOne, model.SelectedAdminUser!.Id); // Ignore transient control rebinding.
-        model.AdminCompanyAccess[1].HasAccess = true; model.CloseUsersSettings(); Assert.True(model.DiscardPrompt);
+        await model.Users!.SaveAdminUserAccess(); Assert.True(model.HasUnsavedChanges); Assert.Contains("zmienił", model.Message);
+        api.AdminConflict = false; await model.Users!.SaveAdminUserAccess(); Assert.False(model.HasUnsavedChanges);
+        Assert.Same(stableList, model.Users!.AdminUsers); Assert.Equal(api.AdminOne, model.Users!.SelectedAdminUser!.Id);
+        model.Users!.SelectedAdminUser = null; Assert.Equal(api.AdminOne, model.Users!.SelectedAdminUser!.Id); // Ignore transient control rebinding.
+        model.Users!.AdminCompanyAccess[1].HasAccess = true; model.CloseUsersSettings(); Assert.True(model.DiscardPrompt);
         model.ConfirmDiscard(); Assert.False(model.IsUsersSettings); Assert.False(model.HasUnsavedChanges);
         using var denied = new MainViewModel(_ => new FakeApi()) { UserName = "ordinary" };
         await denied.Login("fixture-password"); await denied.OpenUsersSettings(); Assert.False(denied.IsUsersSettings);
@@ -84,9 +84,9 @@ public sealed partial class DesktopTests
     public async Task AdministrationStateClearsWhenServerDeniesRoleOrRevokesSession()
     {
         var api = new FakeApi { InstallationAdmin = true }; using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
-        api.AdminError = new ApiException(403, "Brak roli."); await model.RefreshAdminUser();
-        Assert.False(model.IsUsersSettings); Assert.False(model.IsInstallationAdministrator); Assert.Empty(model.AdminCompanyAccess);
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
+        api.AdminError = new ApiException(403, "Brak roli."); await model.Users!.RefreshAdminUser();
+        Assert.False(model.IsUsersSettings); Assert.False(model.IsInstallationAdministrator); Assert.Null(model.Users);
     }
     [Fact]
     public async Task UserList_LoadsEveryPageThenSortsAndFiltersInMemory()
@@ -94,16 +94,16 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true, ExtraUsers = 120 }; using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenUsersSettings();
         // ADR-057 krok 6b: bez stron — 122 konta wczytane trzema porcjami.
-        Assert.Equal(122, model.AdminUsers.Count); Assert.Equal(3, api.UserPageReads); Assert.Equal(122, model.AdminUserRows.Length);
+        Assert.Equal(122, model.Users!.AdminUsers.Count); Assert.Equal(3, api.UserPageReads); Assert.Equal(122, model.Users!.AdminUserRows.Length);
         await model.ChangeSort("Users", "DisplayName", false); await model.ChangeSort("Users", "DisplayName", false);
-        Assert.Equal(new[] { "reader", "operator", "konto-120" }, model.AdminUserRows.Take(3).Select(x => x.DisplayName));
+        Assert.Equal(new[] { "reader", "operator", "konto-120" }, model.Users!.AdminUserRows.Take(3).Select(x => x.DisplayName));
         await model.ApplyFilter("Users", "IsBlocked", new("IsBlocked", ["true"]));
-        Assert.Equal(12, model.AdminUserRows.Length); Assert.All(model.AdminUserRows, x => Assert.True(x.IsBlocked));
-        Assert.Equal("konto-120", model.AdminUserRows[0].DisplayName);
+        Assert.Equal(12, model.Users!.AdminUserRows.Length); Assert.All(model.Users!.AdminUserRows, x => Assert.True(x.IsBlocked));
+        Assert.Equal("konto-120", model.Users!.AdminUserRows[0].DisplayName);
         var values = await model.ColumnValues("Users", "IsBlocked", null);
         Assert.Equal(new[] { ("false", 110), ("true", 12) }, values.Values.Select(v => (v.Value!, v.Count)).OrderBy(v => v.Item1));
         Assert.Equal(3, api.UserPageReads);
-        await model.ClearFilters("Users"); Assert.Equal(122, model.AdminUserRows.Length);
+        await model.ClearFilters("Users"); Assert.Equal(122, model.Users!.AdminUserRows.Length);
     }
     private sealed partial class FakeApi
     {

@@ -4,7 +4,7 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.UserAdministrationView" x:DataType="vm:MainViewModel">
-  <Grid MaxWidth="1280" HorizontalAlignment="Stretch" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+  <Grid DataContext="{Binding Users}" x:DataType="vm:UsersViewModel" MaxWidth="1280" HorizontalAlignment="Stretch" RowDefinitions="Auto,Auto,*" RowSpacing="12">
     <WrapPanel><Button Content="Wróć do ustawień instalacji" Click="BackClick" AutomationProperties.AutomationId="CloseUsers"/><TextBlock Text="Użytkownicy i uprawnienia" FontSize="22" Margin="12,0" VerticalAlignment="Center"/></WrapPanel>
     <TextBlock Grid.Row="1" Text="{Binding AdminDirtyStatus}" Foreground="#9A6700" AutomationProperties.AutomationId="UserDirtyStatus"/>
     <Grid Grid.Row="2" ColumnDefinitions="440,20,*">
@@ -12,8 +12,8 @@
         <TextBox Text="{Binding AdminSearch, Mode=TwoWay}" MaxLength="256" PlaceholderText="Szukaj loginu" KeyDown="SearchKeyDown" AutomationProperties.AutomationId="UserSearch"/>
         <WrapPanel Grid.Row="1"><Button Content="Szukaj" Click="SearchClick" AutomationProperties.AutomationId="SearchUsers"/><CheckBox Content="Pokaż usuniętych" IsChecked="{Binding ShowArchivedUsers, Mode=TwoWay}" Margin="8,0" AutomationProperties.AutomationId="ShowArchivedUsers"/></WrapPanel>
         <!-- ADR-057 krok 6b: wspólna tabela — wszystkie konta wg wyszukiwania, sortowanie i autofiltr w pamięci. -->
-        <desktop:ConfigurableTable Grid.Row="2" Name="UserTable" TableId="Users" Columns="{Binding UserColumns}" View="{Binding UserTable}"
-                                   Sort="{Binding UserSort}" Filters="{Binding UserFilters}" Zoom="{Binding TableZoom}"
+        <desktop:ConfigurableTable Grid.Row="2" Name="UserTable" TableId="Users" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserFilters}" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                    SettingsId="UserColumns" SettingsLabel="Konfiguracja kolumn listy użytkowników">
           <ListBox ItemsSource="{Binding AdminUserRows}" SelectedItem="{Binding SelectedAdminUser, Mode=OneWay}" SelectionChanged="UserSelectionChanged"
                    AutomationProperties.AutomationId="UsersList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">

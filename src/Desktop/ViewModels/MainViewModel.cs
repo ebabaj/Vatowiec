@@ -329,7 +329,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ChangedAll();
     }
 
-    private static bool IsExpected(Exception ex) => ex is ApiException or HttpRequestException or TaskCanceledException or JsonException;
+    internal static bool IsExpected(Exception ex) => ex is ApiException or HttpRequestException or TaskCanceledException or JsonException;
     private void ClearCompanyData()
     {
         CancelContractorLoading();
@@ -362,7 +362,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearCompanyData();
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); }
+    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); }
     public void Dispose()
     {
         disposed = true;

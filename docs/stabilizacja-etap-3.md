@@ -396,3 +396,18 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
   i po wygaśnięciu sesji sprawdzany jako brak modelu ekranu). Natywne testy okna (`VATOWIEC_REAL_UI=1`):
   `TableAppearanceUiTests` (zbiorcze zaznaczanie walut w prawdziwym oknie), `ColumnLayoutUiTests`,
   `WorkspaceLayoutUiTests` — zaliczone, każdy w osobnym przebiegu (jedna aplikacja Avalonia na proces).
+
+### Krok 3 — użytkownicy i uprawnienia — ZREALIZOWANO
+
+- `UsersViewModel` (257 wierszy) przejął administrację kont: lista kont z wyszukiwaniem i archiwum, szczegóły,
+  prawa do firm, rola administratora instalacji (z obsługą niepotwierdzonego zapisu), tworzenie, reset hasła,
+  blokada, usunięcie i przywrócenie konta, historia zmian. `MainViewModel.ArchivedUsers.cs` usunięty, w
+  `MainViewModel.Users.cs` zostały nawigacja ekranu i zmiana własnego hasła (ekran sesji, nie administracji).
+- Zależności jawne: API, `ScreenHost`, warunki „ekran otwarty” i „administrator instalacji”, bieżący login (blokada
+  zmian własnego konta), odmowa zmiany w trakcie operacji, `TableAccess` tabeli kont i powiadomienie o niezapisanych
+  zmianach okna. Model powstaje przy otwarciu ekranu i znika przy zamknięciu, odmowie 403 i końcu sesji.
+- `UserAdministrationView`: główna siatka z `DataContext="{Binding Users}"` i `x:DataType="vm:UsersViewModel"`,
+  tabela okna przez `$parent[Window]`; obsługi zdarzeń biorą model ekranu raz, przed oknem dialogowym — gdy sesja
+  wygaśnie w trakcie dialogu, polecenie nic nie robi (jak dotąd: model sprawdza, czy ekran jest otwarty).
+- Testy przepięte na `model.Users`; stan po odmowie i po wymuszonej zmianie hasła sprawdzany jako brak modelu
+  ekranu. Natywny test okna `InstallationSecurityUiTests` (`VATOWIEC_REAL_UI=1`) — zaliczony.

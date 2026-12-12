@@ -547,7 +547,7 @@ public partial class MainWindow : Window
         if (model.IsUsersSettings)
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.CloseUsersSettings(); }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await model.SaveAdminUserAccess(); }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S && model.Users is { } users) { e.Handled = true; await users.SaveAdminUserAccess(); }
             return;
         }
         if (model.IsOwnPasswordChange)

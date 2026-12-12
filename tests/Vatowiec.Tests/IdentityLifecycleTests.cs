@@ -60,9 +60,9 @@ public sealed partial class DesktopTests
     public async Task ExpiredPasswordResponseSwitchesExistingDesktopSessionToRestrictedForm()
     {
         var api = new FakeApi { InstallationAdmin = true }; using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
+        await model.Login("fixture"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
         api.AdminError = new ApiException(403, "Zmień hasło.") { Code = "user_password_change_required" };
-        await model.RefreshAdminUser(); Assert.True(model.IsOwnPasswordChange); Assert.False(model.IsUsersSettings);
-        Assert.False(model.IsCompanySelection); Assert.Empty(model.AdminCompanyAccess);
+        await model.Users!.RefreshAdminUser(); Assert.True(model.IsOwnPasswordChange); Assert.False(model.IsUsersSettings);
+        Assert.False(model.IsCompanySelection); Assert.Null(model.Users);
     }
 }

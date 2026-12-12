@@ -73,18 +73,18 @@ public sealed class InstallationSecurityUiTests
                             await Until(() => window.GetVisualDescendants().OfType<ListBox>()
                                 .Any(x => AutomationProperties.GetAutomationId(x) == "UsersList" && x.IsEffectivelyVisible));
                             Find<ListBox>(window, "UsersList").SelectedIndex = 0;
-                            await Until(() => model.HasAdminUser && !model.IsBusy);
+                            await Until(() => model.Users?.HasAdminUser == true && !model.IsBusy);
                             Find<CheckBox>(window, "AdministratorRole").IsChecked = true;
-                            Assert.True(model.HasRoleChanges && model.CanSaveAdministratorRole);
+                            Assert.True(model.Users!.HasRoleChanges && model.Users!.CanSaveAdministratorRole);
                             Click(window, "SaveAdministratorRole"); await Dialog(lifetime, "CancelAdministration");
-                            Assert.Equal(0, api.RoleWrites); Assert.True(model.HasRoleChanges);
+                            Assert.Equal(0, api.RoleWrites); Assert.True(model.Users!.HasRoleChanges);
                             api.FailRole = true;
                             Click(window, "SaveAdministratorRole"); await Dialog(lifetime, "ConfirmAdministration");
                             await Until(() => !model.IsBusy && model.Message.Contains("Nie potwierdzono zapisu", StringComparison.Ordinal));
                             Assert.False(Find<CheckBox>(window, "AdministratorRole").IsChecked);
                             Assert.False(Find<CheckBox>(window, "AdministratorRole").IsEffectivelyEnabled);
                             Assert.Contains("nie został potwierdzony", Find<TextBlock>(window, "AdminRoleStatus").Text);
-                            api.FailRole = false; await model.RefreshAdminUser();
+                            api.FailRole = false; await model.Users!.RefreshAdminUser();
                             Find<CheckBox>(window, "AdministratorRole").IsChecked = true;
                             Click(window, "SaveAdministratorRole"); await Dialog(lifetime, "ConfirmAdministration");
                             await Until(() => api.RoleWrites == 1 && !model.IsBusy);

@@ -51,23 +51,23 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
-        model.AdministratorRole = true;
-        Assert.Contains("niezapisaną propozycję", model.AdminRoleStatus);
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
+        model.Users!.AdministratorRole = true;
+        Assert.Contains("niezapisaną propozycję", model.Users!.AdminRoleStatus);
         api.RoleError = status == 0 ? new HttpRequestException("diagnostics") : new ApiException(status, status == 409 ? "Konflikt wersji użytkownika." : "Brak operacji w API.");
-        await model.SaveAdministratorRole();
-        Assert.False(model.AdministratorRole); Assert.False(model.CanEditAdministratorRole); Assert.False(model.CanSaveAdministratorRole);
-        Assert.False(model.HasRoleChanges); Assert.Contains("nie został potwierdzony", model.AdminRoleStatus);
+        await model.Users!.SaveAdministratorRole();
+        Assert.False(model.Users!.AdministratorRole); Assert.False(model.Users!.CanEditAdministratorRole); Assert.False(model.Users!.CanSaveAdministratorRole);
+        Assert.False(model.Users!.HasRoleChanges); Assert.Contains("nie został potwierdzony", model.Users!.AdminRoleStatus);
         Assert.Contains("Nie potwierdzono zapisu roli", model.Message); Assert.DoesNotContain("Zapisano rolę", model.Message);
         Assert.DoesNotContain("kontrahent", model.Message); Assert.DoesNotContain("diagnostics", model.Message);
         if (status == 0) Assert.Contains("połączyć się z API", model.Message);
         // Starting a fresh read clears the previous operation's error, then permits a new proposal.
-        api.RoleError = null; await model.RefreshAdminUser();
-        Assert.Equal("", model.Message); Assert.True(model.CanEditAdministratorRole);
-        model.AdministratorRole = true; var reads = api.UserDetailReads;
-        await model.SaveAdministratorRole();
-        Assert.Equal(reads + 1, api.UserDetailReads); Assert.True(model.AdministratorRole);
-        Assert.False(model.HasUnsavedChanges); Assert.Equal("Brak niezapisanych zmian", model.AdminDirtyStatus);
+        api.RoleError = null; await model.Users!.RefreshAdminUser();
+        Assert.Equal("", model.Message); Assert.True(model.Users!.CanEditAdministratorRole);
+        model.Users!.AdministratorRole = true; var reads = api.UserDetailReads;
+        await model.Users!.SaveAdministratorRole();
+        Assert.Equal(reads + 1, api.UserDetailReads); Assert.True(model.Users!.AdministratorRole);
+        Assert.False(model.HasUnsavedChanges); Assert.Equal("Brak niezapisanych zmian", model.Users!.AdminDirtyStatus);
         Assert.Contains("odczytano aktualny stan z serwera", model.Message); Assert.DoesNotContain("Nie potwierdzono", model.Message);
     }
 
@@ -76,11 +76,11 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true, RoleReadbackOverride = false };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
-        model.AdministratorRole = true; await model.SaveAdministratorRole();
-        Assert.False(model.AdministratorRole); Assert.False(model.HasUnsavedChanges);
-        Assert.Contains("różni się", model.Message); Assert.Contains("bez roli", model.AdminRoleStatus);
-        Assert.False(model.SelectedAdminUser!.IsInstallationAdministrator);
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
+        model.Users!.AdministratorRole = true; await model.Users!.SaveAdministratorRole();
+        Assert.False(model.Users!.AdministratorRole); Assert.False(model.HasUnsavedChanges);
+        Assert.Contains("różni się", model.Message); Assert.Contains("bez roli", model.Users!.AdminRoleStatus);
+        Assert.False(model.Users!.SelectedAdminUser!.IsInstallationAdministrator);
     }
 
     [Theory]
@@ -90,13 +90,13 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
-        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.SelectedAdminUser = model.AdminUsers[0];
+        await model.Login("fixture-password"); await model.OpenUsersSettings(); model.Users!.SelectedAdminUser = model.Users!.AdminUsers[0];
         if (readback) api.RoleReadbackError = new ApiException(404, "Brak użytkownika.");
         else api.HistoryError = new ApiException(404, "Brak operacji historii w API.");
-        model.AdministratorRole = true; await model.SaveAdministratorRole();
-        Assert.True(model.AdministratorRole); Assert.False(model.HasUnsavedChanges);
+        model.Users!.AdministratorRole = true; await model.Users!.SaveAdministratorRole();
+        Assert.True(model.Users!.AdministratorRole); Assert.False(model.HasUnsavedChanges);
         Assert.Contains(readback ? "nie udało się ponownie odczytać" : "nie udało się odświeżyć historii", model.Message);
         Assert.DoesNotContain("Zapisano rolę systemową", model.Message);
-        Assert.Equal(!readback, model.CanEditAdministratorRole);
+        Assert.Equal(!readback, model.Users!.CanEditAdministratorRole);
     }
 }
