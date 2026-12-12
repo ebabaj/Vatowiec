@@ -31,9 +31,9 @@ public sealed class TaxProfileTests
     [Fact]
     public void DesktopSearchKey_IgnoresPolishLettersAndCase()
     {
-        Assert.Equal(MainViewModel.TaxOfficeSearchKey("KRAKÓW-PODGÓRZE"), MainViewModel.TaxOfficeSearchKey("krakow-podgorze"));
-        Assert.Equal("BOLESLAWCU", MainViewModel.TaxOfficeSearchKey(" Bolesławcu "));
-        Assert.Equal("", MainViewModel.TaxOfficeSearchKey("  "));
+        Assert.Equal(CompanyTaxSettingsViewModel.TaxOfficeSearchKey("KRAKÓW-PODGÓRZE"), CompanyTaxSettingsViewModel.TaxOfficeSearchKey("krakow-podgorze"));
+        Assert.Equal("BOLESLAWCU", CompanyTaxSettingsViewModel.TaxOfficeSearchKey(" Bolesławcu "));
+        Assert.Equal("", CompanyTaxSettingsViewModel.TaxOfficeSearchKey("  "));
     }
 
     [Fact]

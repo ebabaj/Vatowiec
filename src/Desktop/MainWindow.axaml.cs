@@ -467,14 +467,14 @@ public partial class MainWindow : Window
         return Task.CompletedTask;
     });
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
-    private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveTaxSettings());
-    private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.ConfirmTaxSettings());
-    private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.AddVatDeductionProportionYear();
+    private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Save());
+    private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Confirm());
+    private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddVatDeductionProportionYear();
     private void SaveVatDeductionProportionClick(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ViewModels.VatDeductionProportionRow row) Run(() => model.SaveVatDeductionProportion(row));
+        if ((sender as Control)?.DataContext is ViewModels.VatDeductionProportionRow row) Run(() => model.TaxSettings.SaveVatDeductionProportion(row));
     }
-    private void CancelInactiveTaxOfficeClick(object? sender, RoutedEventArgs e) => model.CancelInactiveTaxOffice();
+    private void CancelInactiveTaxOfficeClick(object? sender, RoutedEventArgs e) => model.TaxSettings.CancelInactiveTaxOffice();
     private void DataPortWebsiteClick(object? sender, RoutedEventArgs e)
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dataport.pl/api") { UseShellExecute = true }); }

@@ -362,7 +362,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearCompanyData();
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() => Changed(string.Empty);
+    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); }
     public void Dispose()
     {
         disposed = true;

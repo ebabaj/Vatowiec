@@ -515,30 +515,30 @@
       <ScrollViewer IsVisible="{Binding IsDataPortSettings}">
         <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left">
           <Button Content="Ustawienia firmy → Waluty" Click="CurrencySettingsClick" IsVisible="{Binding CanViewRates}" AutomationProperties.AutomationId="CurrencySettings"/>
-          <StackPanel IsVisible="{Binding HasTaxSettings}" Spacing="8">
+          <StackPanel DataContext="{Binding TaxSettings}" x:DataType="vm:CompanyTaxSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="8">
             <TextBlock Text="Ustawienia firmy → Podatki" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding TaxSettingsPermission}" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Permission}" Opacity="0.7" TextWrapping="Wrap"/>
             <TextBlock Text="Urząd skarbowy — VAT (wpisz fragment nazwy albo kod, potem wybierz z listy)" TextWrapping="Wrap"/>
             <WrapPanel>
-              <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj, np. Podgórze" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
-              <ComboBox ItemsSource="{Binding VatTaxOfficeChoices}" SelectedItem="{Binding VatTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="VatTaxOffice"/>
+              <TextBox Text="{Binding VatTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj, np. Podgórze" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="VatTaxOfficeSearch"/>
+              <ComboBox ItemsSource="{Binding VatTaxOfficeChoices}" SelectedItem="{Binding VatTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="VatTaxOffice"/>
             </WrapPanel>
             <TextBlock Text="Urząd skarbowy — PIT/CIT" TextWrapping="Wrap"/>
             <WrapPanel>
-              <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
-              <ComboBox ItemsSource="{Binding IncomeTaxOfficeChoices}" SelectedItem="{Binding IncomeTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="IncomeTaxOffice"/>
+              <TextBox Text="{Binding IncomeTaxOfficeSearch, Mode=TwoWay}" PlaceholderText="szukaj" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="IncomeTaxOfficeSearch"/>
+              <ComboBox ItemsSource="{Binding IncomeTaxOfficeChoices}" SelectedItem="{Binding IncomeTaxOffice, Mode=TwoWay}" Width="480" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="IncomeTaxOffice"/>
             </WrapPanel>
             <WrapPanel>
               <TextBlock Text="Rodzaj pliku JPK_VAT" VerticalAlignment="Center" Margin="0,0,8,0"/>
-              <ComboBox ItemsSource="{x:Static vm:MainViewModel.JpkVatFormChoices}" SelectedItem="{Binding JpkVatForm, Mode=TwoWay}" Width="240" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="JpkVatForm"/>
+              <ComboBox ItemsSource="{x:Static vm:CompanyTaxSettingsViewModel.JpkVatFormChoices}" SelectedItem="{Binding JpkVatForm, Mode=TwoWay}" Width="240" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="JpkVatForm"/>
             </WrapPanel>
             <TextBlock Text="Faktura z kilkoma datami sprzedaży" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
-            <CheckBox IsChecked="{Binding JpkMergeEntryParts, Mode=TwoWay}" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="JpkMergeEntryParts">
+            <CheckBox IsChecked="{Binding JpkMergeEntryParts, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="JpkMergeEntryParts">
               <TextBlock Text="W pliku JPK pokazuj taką fakturę jednym wierszem w miesiącu (z sumą kwot)" TextWrapping="Wrap"/>
             </CheckBox>
             <TextBlock Opacity="0.7" TextWrapping="Wrap"
                        Text="Przykład: faktura z 10 grudnia za usługi z 3, 12 i 20 listopada. W ewidencji VAT w Vatowcu ma zawsze trzy wiersze — po jednym na każdą datę sprzedaży. Zaznaczone: w pliku JPK za listopad będzie jeden wiersz z sumą trzech kwot. Odznaczone: trzy wiersze, każdy ze swoją datą sprzedaży. Przepisy tego nie rozstrzygają, więc wybór należy do firmy."/>
-            <WrapPanel><Button Content="Zapisz parametry podatkowe" Click="SaveTaxSettingsClick" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="SaveTaxSettings"/></WrapPanel>
+            <WrapPanel><Button Content="Zapisz parametry podatkowe" Click="SaveTaxSettingsClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="SaveTaxSettings"/></WrapPanel>
             <StackPanel IsVisible="{Binding ConfirmInactiveTaxOffice}" Spacing="8">
               <TextBlock Text="Wybranego urzędu nie ma w aktualnym słowniku MF. Zapisać mimo to?" TextWrapping="Wrap"/>
               <WrapPanel><Button Content="Zapisz mimo to" Click="ConfirmTaxSettingsClick"/><Button Content="Anuluj" Click="CancelInactiveTaxOfficeClick"/></WrapPanel>
@@ -556,15 +556,15 @@
                 <DataTemplate x:DataType="vm:VatDeductionProportionRow">
                   <Grid ColumnDefinitions="80,110,110,*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
                     <TextBox Text="{Binding Year, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
-                    <TextBox Grid.Column="1" Text="{Binding Preliminary, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).CanEditTaxSettings}"/>
-                    <TextBox Grid.Column="2" Text="{Binding Final, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).CanEditTaxSettings}"/>
-                    <TextBox Grid.Column="3" Text="{Binding Notes, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).CanEditTaxSettings}"/>
-                    <Button Grid.Column="4" Content="Zapisz rok" Click="SaveVatDeductionProportionClick" IsEnabled="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).CanEditTaxSettings}"/>
+                    <TextBox Grid.Column="1" Text="{Binding Preliminary, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <TextBox Grid.Column="2" Text="{Binding Final, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <TextBox Grid.Column="3" Text="{Binding Notes, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <Button Grid.Column="4" Content="Zapisz rok" Click="SaveVatDeductionProportionClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <WrapPanel><Button Content="Dodaj rok" Click="AddVatDeductionProportionClick" IsEnabled="{Binding CanEditTaxSettings}" AutomationProperties.AutomationId="AddVatDeductionProportion"/></WrapPanel>
+            <WrapPanel><Button Content="Dodaj rok" Click="AddVatDeductionProportionClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddVatDeductionProportion"/></WrapPanel>
           </StackPanel>
           <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap"/>
