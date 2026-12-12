@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             if (e.Property == IsVisibleProperty && e.NewValue is true) Avalonia.Threading.Dispatcher.UIThread.Post(() => NewContractorNumberInput.Focus());
         };
         model.PropertyChanged += (_, _) => { if (!model.IsDataPortSettings) { DataPortKeyInput.Text = ""; FakturaXlTokenInput.Text = ""; KsefTokenInput.Text = ""; } };
-        model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || !model.IsGusServiceSelected || model.IsBusy) GusKeyInput.Text = ""; };
+        model.PropertyChanged += (_, _) => { if (!model.IsGusSettings || model.InstallationSettings?.IsGusServiceSelected != true || model.IsBusy) GusKeyInput.Text = ""; };
         // ADR-059: klawiatura — po zmianie ekranu (lista, karta) albo zamknięciu menu kursor trafia do treści:
         // na zaznaczony wiersz tabeli albo do karty. Strzałki chodzą po wierszach, a nie otwierają menu.
         model.PropertyChanged += (_, _) => ScheduleContentFocus(false);
@@ -395,18 +395,18 @@ public partial class MainWindow : Window
     private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Save); }
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
-    private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveRegistryConfiguration());
-    private void RefreshRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshRegistryConfigurations());
+    private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveRegistryConfiguration() ?? Task.CompletedTask);
+    private void RefreshRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.RefreshRegistryConfigurations() ?? Task.CompletedTask);
     private void SaveGusKeyClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var key = GusKeyInput.Text ?? ""; GusKeyInput.Text = "";
-        await model.SaveGusKey(key);
+        if (model.InstallationSettings is { } settings) await settings.SaveGusKey(key);
     });
-    private void RefreshGusStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { GusKeyInput.Text = ""; await model.RefreshGusStatus(); });
-    private void SaveGusNameMatchClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveGusNameMatch());
-    private void RequestGusDeleteClick(object? sender, RoutedEventArgs e) { GusKeyInput.Text = ""; model.RequestGusDelete(); }
-    private void DeleteGusKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteGusKey());
-    private void CancelGusDeleteClick(object? sender, RoutedEventArgs e) => model.CancelGusDelete();
+    private void RefreshGusStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { GusKeyInput.Text = ""; if (model.InstallationSettings is { } settings) await settings.RefreshGusStatus(); });
+    private void SaveGusNameMatchClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveGusNameMatch() ?? Task.CompletedTask);
+    private void RequestGusDeleteClick(object? sender, RoutedEventArgs e) { GusKeyInput.Text = ""; model.InstallationSettings?.RequestGusDelete(); }
+    private void DeleteGusKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.DeleteGusKey() ?? Task.CompletedTask);
+    private void CancelGusDeleteClick(object? sender, RoutedEventArgs e) => model.InstallationSettings?.CancelGusDelete();
     private void CloseGusSettingsClick(object? sender, RoutedEventArgs e) => model.CloseGusSettings();
     private void GusWebsiteClick(object? sender, RoutedEventArgs e)
     {

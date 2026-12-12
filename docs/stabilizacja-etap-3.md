@@ -462,3 +462,18 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
   pobranym przed dialogiem.
 - AXAML: panel ekranu z `DataContext="{Binding PasswordPolicyScreen}"`. Testy przepięte na
   `model.PasswordPolicyScreen`; natywny test `InstallationSecurityUiTests` (`VATOWIEC_REAL_UI=1`) — zaliczony.
+
+### Krok 7 — Ustawienia instalacji (integracje zewnętrzne i klucz GUS) — ZREALIZOWANO
+
+- `InstallationSettingsViewModel` przejął wybór usługi (GUS, MF, VIES, bramka JPK), edytor środowiska i adresów
+  z potwierdzeniem PRODUKCJI, wspólny produkcyjny klucz GUS (zapis, usunięcie z potwierdzeniem, stan) i próg
+  zgodności nazwy. W `MainViewModel.Gus.cs` zostały rola administratora instalacji, warunki otwarcia oraz otwarcie
+  i zamknięcie Ustawień instalacji (z ochroną niezapisanych zmian).
+- Model żyje od otwarcia Ustawień instalacji do ich opuszczenia (zamknięcie, odmowa 403, koniec sesji) — także gdy
+  otwarty jest ekran podrzędny; po jego zamknięciu wraca ten sam stan, jak dotąd.
+- AXAML: panel ekranu z `DataContext="{Binding InstallationSettings}"`; czyszczenie pola klucza GUS w `MainWindow`
+  reaguje jak dotąd na każdą zmianę okna. Testy przepięte na `model.InstallationSettings`; trzy testy, które czytały
+  stan po zamknięciu lub odmowie, sprawdzają teraz brak modelu ekranu (stan wyczyszczony).
+- Natywne testy wydzielonych ekranów zebrane w `ExtractedScreensUiTests.cs` (wspólne uruchomienie okna); nowy
+  `InstallationSettings_BindToInstallationSettingsModel_InRealWindow`: stan i środowisko GUS, zmiana usługi
+  w liście (pola WL2 dla MF), zapis klucza z okna, zamknięcie — zaliczony; `InstallationSecurityUiTests` — zaliczony.

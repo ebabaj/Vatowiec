@@ -12,23 +12,23 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { InstallationAdmin = true };
         using var model = await Open(api); await model.OpenGusSettings();
-        Assert.Equal("GUS", model.RegistrySettingsEditor!.Source); Assert.True(model.IsGusServiceSelected);
-        model.RegistryServiceIndex = 1; Assert.Equal("MF", model.RegistrySettingsEditor!.Source);
-        Assert.True(model.RegistrySettingsEditor.IsMf); Assert.False(model.IsGusServiceSelected);
-        var mf = model.RegistrySettingsEditor; mf.SelectedEnvironment = 1;
-        await model.SaveRegistryConfiguration(); Assert.Empty(api.RegistrySaves); Assert.Contains("potwierdzenie", model.Message);
-        mf.ConfirmProduction = true; await model.SaveRegistryConfiguration();
+        Assert.Equal("GUS", model.InstallationSettings!.RegistrySettingsEditor!.Source); Assert.True(model.InstallationSettings!.IsGusServiceSelected);
+        model.InstallationSettings!.RegistryServiceIndex = 1; Assert.Equal("MF", model.InstallationSettings!.RegistrySettingsEditor!.Source);
+        Assert.True(model.InstallationSettings!.RegistrySettingsEditor.IsMf); Assert.False(model.InstallationSettings!.IsGusServiceSelected);
+        var mf = model.InstallationSettings!.RegistrySettingsEditor; mf.SelectedEnvironment = 1;
+        await model.InstallationSettings!.SaveRegistryConfiguration(); Assert.Empty(api.RegistrySaves); Assert.Contains("potwierdzenie", model.Message);
+        mf.ConfirmProduction = true; await model.InstallationSettings!.SaveRegistryConfiguration();
         Assert.Single(api.RegistrySaves); Assert.Equal("Production", api.RegistrySaves[0].Environment);
-        Assert.Contains("bez restartu", model.Message); Assert.False(model.RegistrySettingsEditor!.ConfirmProduction);
+        Assert.Contains("bez restartu", model.Message); Assert.False(model.InstallationSettings!.RegistrySettingsEditor!.ConfirmProduction);
         Assert.Equal("Production", api.RegistryRows.Single(x => x.Source == "MF").Environment);
         Assert.Equal("Test", api.RegistryRows.Single(x => x.Source == "GUS").Environment);
         Assert.Equal(0, api.GusSaves); Assert.Equal(0, api.KeySaves);
-        model.RegistryServiceIndex = 2; Assert.Equal("VIES", model.RegistrySettingsEditor!.Source);
-        model.RegistrySettingsEditor.TestUrl = "https://evil.invalid/";
+        model.InstallationSettings!.RegistryServiceIndex = 2; Assert.Equal("VIES", model.InstallationSettings!.RegistrySettingsEditor!.Source);
+        model.InstallationSettings!.RegistrySettingsEditor.TestUrl = "https://evil.invalid/";
         api.RegistrySaveError = new ApiException(400, "Dozwolony jest wyłącznie oficjalny adres HTTPS.");
-        await model.SaveRegistryConfiguration(); Assert.Contains("oficjalny adres HTTPS", model.Message);
-        await model.RefreshRegistryConfigurations(); Assert.Equal(RegistrySettings.ViesTest, model.RegistrySettingsEditor!.TestUrl);
-        model.CloseGusSettings(); Assert.Null(model.RegistrySettingsEditor);
+        await model.InstallationSettings!.SaveRegistryConfiguration(); Assert.Contains("oficjalny adres HTTPS", model.Message);
+        await model.InstallationSettings!.RefreshRegistryConfigurations(); Assert.Equal(RegistrySettings.ViesTest, model.InstallationSettings!.RegistrySettingsEditor!.TestUrl);
+        model.CloseGusSettings(); Assert.Null(model.InstallationSettings);
     }
     [Fact]
     public async Task RegistrySettingsClientUsesCentralRouteFreshCsrfAndSurfacesUrlErrors()

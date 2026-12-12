@@ -16,13 +16,13 @@ public sealed partial class DesktopTests
         await model.Login("fake-password");
         Assert.True(model.IsCompanySelection); Assert.True(model.CanOpenGusSettings);
         await model.OpenGusSettings(); Assert.True(model.IsGusSettings); Assert.False(model.IsCompanySelection);
-        Assert.Equal("Nie skonfigurowano", model.GusStatus);
-        await model.SaveGusKey("fake-key"); Assert.Equal(1, api.GusSaves); Assert.Equal("Skonfigurowano", model.GusStatus);
+        Assert.Equal("Nie skonfigurowano", model.InstallationSettings!.GusStatus);
+        await model.InstallationSettings!.SaveGusKey("fake-key"); Assert.Equal(1, api.GusSaves); Assert.Equal("Skonfigurowano", model.InstallationSettings!.GusStatus);
         Assert.DoesNotContain("fake-key", model.Message); Assert.Contains("całej instalacji", model.Message);
-        await model.DeleteGusKey(); Assert.Equal(0, api.GusDeletes);
-        model.RequestGusDelete(); model.CancelGusDelete(); await model.DeleteGusKey(); Assert.Equal(0, api.GusDeletes);
-        model.RequestGusDelete(); await model.DeleteGusKey(); Assert.Equal(1, api.GusDeletes);
-        Assert.Equal("Nie skonfigurowano", model.GusStatus);
+        await model.InstallationSettings!.DeleteGusKey(); Assert.Equal(0, api.GusDeletes);
+        model.InstallationSettings!.RequestGusDelete(); model.InstallationSettings!.CancelGusDelete(); await model.InstallationSettings!.DeleteGusKey(); Assert.Equal(0, api.GusDeletes);
+        model.InstallationSettings!.RequestGusDelete(); await model.InstallationSettings!.DeleteGusKey(); Assert.Equal(1, api.GusDeletes);
+        Assert.Equal("Nie skonfigurowano", model.InstallationSettings!.GusStatus);
         model.CloseGusSettings(); Assert.True(model.IsCompanySelection); Assert.False(model.IsGusSettings);
         Assert.Equal(0, api.KeySaves); Assert.Equal(0, api.KeyDeletes);
     }
@@ -32,7 +32,7 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
         using var model = await Open(api);
         Assert.False(model.CanOpenGusSettings);
-        await model.OpenGusSettings(); await model.SaveGusKey("fake-key");
+        await model.OpenGusSettings(); Assert.Null(model.InstallationSettings);
         Assert.False(model.IsGusSettings); Assert.Equal(0, api.GusSaves);
     }
     [Fact]
@@ -41,9 +41,9 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         using var model = await Open(api);
         await model.OpenGusSettings(); Assert.False(model.IsBrowsingWorkspace);
-        api.GusForbidden = true; await model.RefreshGusStatus();
+        api.GusForbidden = true; await model.InstallationSettings!.RefreshGusStatus();
         Assert.False(model.IsGusSettings); Assert.False(model.IsInstallationAdministrator);
-        Assert.Equal("Stan niepobrany", model.GusStatus);
+        Assert.Null(model.InstallationSettings);
         await model.Logout(); Assert.True(model.IsLogin);
     }
     [Fact]

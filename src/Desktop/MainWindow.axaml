@@ -293,7 +293,7 @@
         </StackPanel></ScrollViewer>
       </Grid>
       <ScrollViewer IsVisible="{Binding IsGusSettings}">
-        <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left">
+        <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left" DataContext="{Binding InstallationSettings}" x:DataType="vm:InstallationSettingsViewModel">
           <Button Content="Użytkownicy i uprawnienia" Click="UsersSettingsClick" AutomationProperties.AutomationId="OpenUsers"/>
           <Button Content="Bezpieczeństwo → Polityka haseł" Click="PasswordPolicyClick" AutomationProperties.AutomationId="OpenPasswordPolicy"/>
           <Button Content="Bezpieczeństwo → Certyfikat serwera" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
