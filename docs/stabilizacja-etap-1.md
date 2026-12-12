@@ -52,8 +52,8 @@ Dokumenty były wcześniej wstawiane wprost, z pominięciem historii rzeczywiste
 |---|---|---|
 | P0 §3.1 A8 | NAPRAWIONY | Stary rachunek automatyczny pozostawał do czasu powodzenia odczytu. Teraz znika przed oczekiwaniem. Numer kolejny żądania, kontrola sprzedawcy, rodzaju, Id, numeru rachunku i unikalności domyślnych wartości odrzucają spóźnione lub wadliwe odpowiedzi. Awaria jest widoczna. Program czeka przed zapisem i chroni wybór ręczny oraz rachunek faktora. |
 | P0 §3.1 A12 | NAPRAWIONY | Zmiana daty odświeżała także dobór rachunku. Teraz sam odczyt danych historycznych stron bez zmiany sprzedawcy nie wywołuje doboru. |
-| P0 §3.1 A13 | WYMAGA DECYZJI | ADR-066 nie rozstrzyga wycofania ostatniego przelewu. Przyjęto usunięcie tylko bieżącej automatycznej podpowiedzi i unieważnienie trwającego odczytu. Właściciel może wybrać pozostawienie podpowiedzi po zmianie metody. |
-| P0 §3.1 A14 | WYMAGA DECYZJI | Zapisany dokument przesyła Id rachunku bez numeru i właściciela. Etykieta wyraźnie wskazuje Id. Otwarcie nie zmienia danych. Do wyboru pozostaje odczyt prezentacyjny aktualnego numeru z uprawnieniami albo zachowanie numeru z chwili dokumentu. Druga opcja wymaga projektu przechowywania historii. |
+| P0 §3.1 A13 | NIEAKTUALNE 2026-12-12 (program nie wpisuje rachunku — ADR-066 §6, [etap 2](stabilizacja-etap-2.md)) | ADR-066 nie rozstrzyga wycofania ostatniego przelewu. Przyjęto usunięcie tylko bieżącej automatycznej podpowiedzi i unieważnienie trwającego odczytu. Właściciel może wybrać pozostawienie podpowiedzi po zmianie metody. |
+| P0 §3.1 A14 | NAPRAWIONY 2026-12-12 (aktualny numer z kartoteki, [etap 2](stabilizacja-etap-2.md)) | Zapisany dokument przesyła Id rachunku bez numeru i właściciela. Etykieta wyraźnie wskazuje Id. Otwarcie nie zmienia danych. Do wyboru pozostaje odczyt prezentacyjny aktualnego numeru z uprawnieniami albo zachowanie numeru z chwili dokumentu. Druga opcja wymaga projektu przechowywania historii. |
 
 Pliki Desktop obejmują `DocumentEditor.cs`, `DocumentsViewModel.cs`, `DocumentsView.axaml`.
 Testy w `DocumentDesktopTests.cs` sprawdzają opóźnienie, awarię, obcy rachunek, zmianę metody,

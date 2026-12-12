@@ -52,8 +52,18 @@ inaczej operacja kończy się błędem `server_profile_*`.
 ```powershell
 dotnet publish src/Server/Operations -c Debug -o <katalog-usługi>
 sc.exe create "VATowiec Operations" binPath= "<katalog-usługi>\Vatowiec.Operations.exe" start= auto obj= "<DOMENA\konto-usługi>" password= "<hasło>"
+sc.exe failure "VATowiec Operations" reset= 86400 actions= restart/60000/restart/60000/restart/300000
+sc.exe failureflag "VATowiec Operations" 1
 sc.exe start "VATowiec Operations"
 ```
+
+Odzyskiwanie po awarii (decyzja właściciela 2026-12-12, etap stabilizacyjny 2): Windows uruchamia
+usługę ponownie po minucie (pierwsza i druga awaria), potem po 5 minutach; licznik awarii zeruje się
+po dobie bez awarii. `failureflag 1` obejmuje także zatrzymanie z błędem — usługa po błędzie, którego
+nie obsłuży granica `WorkerGuard` (np. błędna konfiguracja), kończy się kodem wyjścia 1. Zwykłe
+zatrzymanie (`sc.exe stop`) nie uruchamia jej ponownie. Sprawdzenie: `sc.exe qfailure "VATowiec Operations"`.
+Ponowne uruchomienie nie naprawi błędu konfiguracji — przyczynę wskazuje dziennik zdarzeń Windows
+(Application) i logi usługi.
 
 Konfigurację (`ConnectionStrings:VatowiecSystem`, `OperationsConnections:*`,
 `Operations:BackupRoot` — patrz [kopie zapasowe](company-backups.md)) podaj w

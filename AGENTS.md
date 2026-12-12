@@ -18,6 +18,22 @@ zawiera własnych reguł. Nowe ustalenia z rozmów dopisuj tutaj; decyzje
 architektoniczne dodatkowo jako ADR w `docs/adr/`, a ustalenia produktowe
 w `SPECYFIKACJA.md`.
 
+**Odporność na awarie (etap stabilizacyjny 2, 2026-12-12, [raport](docs/stabilizacja-etap-2.md)).** Awaria jednej
+integracji lub zadania nie zatrzymuje pozostałych: każdy proces roboczy usługi Operations działa we własnej pętli
+za granicą błędu `WorkerGuard` (przerwa 30 s → 15 min, kolejka operacji firm najwyżej 1 min); nie przywracaj
+`BackgroundServiceExceptionBehavior.Ignore` i nie dodawaj pętli bez granicy. Zatrzymanie usługi (anulowanie tokenu
+hosta) nie jest błędem i nie jest ponawiane. Nie raportuj powodzenia, gdy wynik jest nieznany: przerwana operacja
+kończy się stanem z kodem (np. `ksef_interrupted`, `operation_interrupted`) albo „wymaga wyjaśnienia”, a wysyłka
+z zapisanym numerem sesji nigdy nie otwiera nowej sesji bez rozstrzygnięcia statusu. Decyzje właściciela 2026-12-12: wysyłkę z wynikiem
+nieustalonym użytkownik może „Zakończyć jako niewysłaną” (opis ustalenia, potwierdzenie, audyt) — serwer przyjmuje to tylko po
+wygaśnięciu sesji MF i poza sprawdzaniem przez usługę; usługa Operations ma odzyskiwanie Windows (restart po awarii,
+`sc.exe failure`/`failureflag` w docs/company-provisioning.md — przyszły instalator serwera ma je ustawiać). Błąd jednego dokumentu (np.
+HTTP 400 bramki dla jednego numeru) zapisuje się przy tym dokumencie, a kolejka idzie dalej; niedostępność usługi
+zewnętrznej kończy obieg tego środowiska bez zapisu. Odpytywanie w tle w kliencie — wyłącznie przez
+`BackgroundPolling` (rozpoznanie błędów, ponowienia z przerwą, 401 kończy sesję bez automatycznego logowania).
+Komunikaty: API przekazuje tylko opisy błędów biznesowych, klient pokazuje opis serwera dla kodów bez własnego tekstu;
+nigdy treść wyjątków, SQL, ścieżek serwera. Logi usług — typ wyjątku i miejsce w kodzie VATowca, bez treści.
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.
@@ -407,11 +423,16 @@ z FakturaXL), ale **nigdy kodu QR** — link KOD I zawiera SHA-256 oryginalnego 
 (fałszywy kod QR). `cli.ts`: `--qr-url` wymaga `--ksef-number`, sam numer dozwolony. Każdy PDF z tabel ma znak wodny
 (decyzja właściciela): bez numeru KSeF „WERSJA ROBOCZA”, z numerem bez oryginału „KOPIA — NIE ORYGINAŁ Z KSeF” (`DocumentPdfWatermarks`,
 wbudowana opcja `watermark` generatora MF przez `--watermark`); oryginał z KSeF bez znaku. Nie usuwaj znaku wodnego.
-**ADR-066 (przyjęty i wdrożony 2026-12-07, [rachunek dokumentu](docs/adr/ADR-066-rachunek-dokumentu-z-kartoteki.md)):**
-decyzja właściciela — przelew (forma płatności z „forma FA(3)” = 6) **sam wstawia domyślny rachunek sprzedawcy** z kartoteki
-w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta — tylko jej rachunek) i wymienia
-go przy zmianie waluty/sprzedawcy, bez pytań. Rachunek wybrany przez użytkownika jest ważniejszy (program go nie rusza);
-otwarcie dokumentu niczego nie zmienia. Logika w `DocumentEditor` (Desktop), znacznik `BankAccountRow.IsAutomatic` tylko w pamięci.
+**ADR-066 (przyjęty 2026-12-07, zmieniony decyzją właściciela 2026-12-12, [rachunek dokumentu](docs/adr/ADR-066-rachunek-dokumentu-z-kartoteki.md)):**
+**program nigdy sam nie wpisuje rachunku bankowego do dokumentu** (także przy przelewie, zmianie waluty czy sprzedawcy) —
+rachunek do zapłaty wybiera użytkownik albo dokument go nie ma. Bez wybranego rachunku formularz tylko **pokazuje** domyślny
+rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta —
+tylko jej rachunek) jako napis, nie daną dokumentu (`DocumentEditor.DefaultAccountText`). Przy przelewie (forma FA(3) = 6)
+bez wybranego rachunku plik FA(3) i wizualizacja PDF z tabel podają ten domyślny rachunek, a dokument się nie zmienia; regułę
+wyboru ma wyłącznie `BankAccountDefaults` (SharedContracts) — nie powielaj jej. Nie przywracaj automatycznego
+wstawiania (dawne `BankAccountRow.IsAutomatic`). Wybrany rachunek dokument trzyma jako odnośnik i pokazuje jego **aktualny**
+numer (`DocumentResponse.BankAccountViews`) — poprawienie numeru w kartotece (np. pismo kontrahenta o nowym rachunku) ma być
+widoczne na starych dokumentach; nie dodawaj kopii numeru w dokumencie bez decyzji właściciela.
 **ADR-067 (przyjęty przez właściciela i krok 1 wdrożony 2026-12-07, [TP, urzędy skarbowe, forma JPK](docs/adr/ADR-067-tp-urzedy-skarbowe-i-forma-jpk.md)):**
 decyzje właściciela — oznaczenie „podmiot powiązany (TP)” w kartotece kontrahenta **bez dat od–do** (historia tylko w audycie),
 przenoszone automatycznie do dokumentu (opis TP) i dalej do JPK; forma JPK (V7M/V7K) — jedno ustawienie bez okresu
