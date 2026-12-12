@@ -4,7 +4,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-public sealed partial class MainViewModel
+public sealed partial class ContractorCardViewModel
 {
     private IdentifierPreview? identifierPreview;
     private RegistryEnvironmentResponse registryEnvironment = new("Test", "Test", "Test");
@@ -32,7 +32,7 @@ public sealed partial class MainViewModel
     private void ObserveIdentifierEdits()
     {
         identifierPreview = null;
-        if (editor is not null) editor.PropertyChanged += (_, _) => ChangedAll();
+        if (editor is not null) editor.PropertyChanged += (_, _) => host.ChangedAll();
     }
     public string TaxIdAssessment => Assessment("TaxId");
     public string VatEuIdAssessment => Assessment("VatEuId");
@@ -47,8 +47,8 @@ public sealed partial class MainViewModel
         ? "ŚRODOWISKO PRODUKCYJNE. " : "ŚRODOWISKO TESTOWE / MOCK — bez potwierdzenia produkcyjnego. ") + registryEnvironment.Label;
     public bool IsVerificationsTab => tab == 4;
     public bool IsDetailTab => tab is >= 1 and <= 3;
-    public bool CanVerify => HasSavedContractor && selectedCompany?.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal) == true;
-    public DateTimeOffset? VerificationDate { get; set; } = DateTimeOffset.Now.Date;
+    public bool CanVerify => HasSavedContractor && access.HasPermission("VerifyRegistries");
+    public DateTimeOffset? VerificationDate { get => memory.VerificationDate; set => memory.VerificationDate = value; }
     public VerificationResponse[] VerificationRows { get; private set; } = [];
     public bool HasPreviousVerifications => verificationOffset > 0;
     public bool HasNextVerifications { get; private set; }
@@ -62,7 +62,7 @@ public sealed partial class MainViewModel
             selectedVerification = value;
             selectedGusCandidate = value is null ? null : NameSimilarity.Suggested(value.Data);
             ClearRegistryChoices();
-            ChangedAll();
+            host.ChangedAll();
         }
     }
 
@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
     public RegistryCandidate? SelectedGusCandidate
     {
         get => selectedGusCandidate;
-        set { if (busy) return; selectedGusCandidate = value; ChangedAll(); }
+        set { if (busy) return; selectedGusCandidate = value; host.ChangedAll(); }
     }
     private RegistryData? GusSource => selectedVerification is null ? null
         : HasGusCandidates ? selectedGusCandidate?.Data() : selectedVerification.Data;
@@ -119,15 +119,16 @@ public sealed partial class MainViewModel
     public string GusComparison => $"Obecna nazwa: {editor?.Name}\nNazwa ze źródła: {GusSource?.Name}\n" +
         (GusSource is { } source && HasGusCandidates ? $"Adres wybranego podmiotu: {source.Street} {source.BuildingNo} {source.ApartmentNo} {source.PostalCode} {source.City}\n" : "") +
         "Adresy istniejące pozostaną bez zmian. Wybrane pola pobranego adresu trafią do nowego, niezapisanego szkicu adresu.";
-    public Task CheckIdentifiers() => Run(async () =>
+    public Task CheckIdentifiers() => host.Run(async () =>
     {
-        if (api is null || profile is null || editor is null || !CanModifyContractor) return;
+        if (editor is null || !CanModifyContractor) return;
         var errors = ContractorValidation.Validate(editor.Request()); editor.SetErrors(errors);
         if (errors.Count != 0) throw new ArgumentException("Uzupełnij wymagane pola formularza.");
-        identifierPreview = await api.ValidateIdentifiers(profile.CompanyId, editor.Request());
-        ApplyIdentifierPreview(identifierPreview); message = "Pokazano znormalizowane wartości i zakres kontroli. Nie wykonano zapytania do rejestru.";
+        identifierPreview = await api.ValidateIdentifiers(companyId, editor.Request());
+        ApplyIdentifierPreview(identifierPreview); host.Report("Pokazano znormalizowane wartości i zakres kontroli. Nie wykonano zapytania do rejestru.");
     });
-    private bool ApplyIdentifierPreview(IdentifierPreview preview)
+    internal void ShowIdentifierPreview(IdentifierPreview preview) { identifierPreview = preview; ApplyIdentifierPreview(preview); }
+    internal bool ApplyIdentifierPreview(IdentifierPreview preview)
     {
         if (editor is null) return false;
         assessedCountry = editor.CountryCode;
@@ -145,14 +146,14 @@ public sealed partial class MainViewModel
         }
         return changed;
     }
-    public Task LoadVerifications() => Run(() => LoadVerificationPage(0));
-    public Task NextVerifications() => Run(() => LoadVerificationPage(verificationOffset + 50));
-    public Task PreviousVerifications() => Run(() => LoadVerificationPage(Math.Max(0, verificationOffset - 50)));
+    public Task LoadVerifications() => host.Run(() => LoadVerificationPage(0));
+    public Task NextVerifications() => host.Run(() => LoadVerificationPage(verificationOffset + 50));
+    public Task PreviousVerifications() => host.Run(() => LoadVerificationPage(Math.Max(0, verificationOffset - 50)));
     private async Task LoadVerificationPage(int offset)
     {
-        if (api is null || profile is null || !HasSavedContractor) return;
-        registryEnvironment = await api.RegistryEnvironments(profile.CompanyId);
-        var rows = await api.Verifications(profile.CompanyId, editor!.Id, offset);
+        if (!HasSavedContractor) return;
+        registryEnvironment = await api.RegistryEnvironments(companyId);
+        var rows = await api.Verifications(companyId, editor!.Id, offset);
         foreach (var row in rows) CheckVerification(row);
         VerificationRows = rows.Take(50).ToArray(); HasNextVerifications = rows.Length > 50; verificationOffset = offset;
         selectedVerification = VerificationRows.SingleOrDefault(x => x.Id == selectedVerification?.Id);
@@ -161,15 +162,15 @@ public sealed partial class MainViewModel
     }
     private void CheckVerification(VerificationResponse row)
     {
-        if (profile is null || editor is null || row.CompanyId != profile.CompanyId || row.ContractorId != editor.Id)
+        if (editor is null || row.CompanyId != companyId || row.ContractorId != editor.Id)
             throw new ApiException(502, "Odpowiedź historii dotyczy innej firmy lub kontrahenta.");
     }
-    public Task VerifyRegistry(string operation) => Run(() => VerifyRegistryCore(operation));
+    public Task VerifyRegistry(string operation) => host.Run(() => VerifyRegistryCore(operation));
     // ADR-059: sprawdzić można zawsze — w podglądzie i w edycji, także niezapisane numery z formularza (serwer zapisuje
     // w historii faktycznie sprawdzone numery). W edycji dane z rejestru od razu trafiają do szkicu; zapis — decyzja użytkownika.
-    private async Task VerifyRegistryCore(string operation)
+    internal async Task VerifyRegistryCore(string operation)
     {
-        if (!CanVerify || api is null || profile is null || editor is null) return;
+        if (!CanVerify || editor is null) return;
         var bank = operation == "MfAccount" ? SelectedDetail : null;
         if (operation == "MfAccount" && bank?.Kind != "bank-accounts") throw new ArgumentException("Zaznacz zapisany rachunek do sprawdzenia.");
         if (operation == "MfAccount" && detailEditor?.IsDirty == true) throw new ArgumentException("Najpierw zapisz lub porzuć zmiany rachunku — wykaz MF sprawdza zapisany rachunek.");
@@ -180,7 +181,7 @@ public sealed partial class MainViewModel
             TaxId: draft ? editor.TaxId : null, VatEuId: draft ? editor.VatEuId : null, CountryCode: draft ? editor.CountryCode : null);
         var payload = JsonSerializer.Serialize(value);
         if (pendingVerificationPayload != payload) { pendingVerificationId = Guid.NewGuid(); pendingVerificationPayload = payload; }
-        var result = await api.Verify(profile.CompanyId, editor.Id, value with { OperationId = pendingVerificationId });
+        var result = await api.Verify(companyId, editor.Id, value with { OperationId = pendingVerificationId });
         CheckVerification(result); pendingVerificationPayload = null;
         await LoadVerificationPage(0);
         selectedVerification = VerificationRows.SingleOrDefault(x => x.Id == result.Id) ?? result;
@@ -191,20 +192,21 @@ public sealed partial class MainViewModel
         {
             // Edycja: wszystko, co zwrócił rejestr, od razu do szkicu; użytkownik widzi zmiany w formularzu i decyduje o zapisie.
             var filled = await FillFromRegistry(result.Data);
-            message = filled.Count == 0 ? $"{source}: {result.Message} Dane z rejestru zgodne z kartą."
-                : $"Uzupełniono z {source}: {string.Join(", ", filled)}. Niczego nie zapisano — sprawdź i zapisz (Ctrl+S).";
+            host.Report(filled.Count == 0 ? $"{source}: {result.Message} Dane z rejestru zgodne z kartą."
+                : $"Uzupełniono z {source}: {string.Join(", ", filled)}. Niczego nie zapisano — sprawdź i zapisz (Ctrl+S).");
             if (tab is not (0 or 1)) tab = 0;
         }
         else
         {
             // Podgląd, błąd usługi albo kilka podmiotów do wyboru — wynik na zakładce Weryfikacje.
             tab = 4;
-            message = HasGusCandidates ? $"{source} zwrócił kilka podmiotów — wybierz właściwy i przenieś dane do szkicu." : $"{source}: {result.Message}";
+            host.Report(HasGusCandidates ? $"{source} zwrócił kilka podmiotów — wybierz właściwy i przenieś dane do szkicu." : $"{source}: {result.Message}");
         }
-        ChangedAll();
+        host.ChangedAll();
     }
     // Adres z rejestru czeka jako szkic nowego adresu; zapisuje się razem z danymi głównymi (Zapisz).
     private bool registryAddressDraft;
+    internal bool HasRegistryAddressDraft => registryAddressDraft;
     public string RegistryAddressNote => registryAddressDraft && detailEditor is { Kind: "addresses" } a
         ? string.Join(" ", new[] { a.Street, a.BuildingNo, a.ApartmentNo is { Length: > 0 } ap ? "/ " + ap : null, a.PostalCode, a.City, a.CountryCode }.Where(x => !string.IsNullOrWhiteSpace(x)))
         : "";
@@ -212,7 +214,7 @@ public sealed partial class MainViewModel
     public void DiscardRegistryAddress()
     {
         if (busy || !registryAddressDraft) return;
-        registryAddressDraft = false; ClearDetailDraft(); message = "Odrzucono adres z rejestru."; ChangedAll();
+        registryAddressDraft = false; ClearDetailDraft(); host.Report("Odrzucono adres z rejestru."); host.ChangedAll();
     }
     private async Task<List<string>> FillFromRegistry(RegistryData data)
     {
@@ -224,7 +226,7 @@ public sealed partial class MainViewModel
         if (Has(data.Regon) && Same(data.Regon) != Same(editor.Regon)) { editor.Regon = data.Regon!.Trim(); filled.Add("REGON"); }
         if (!(Has(data.Street) || Has(data.City) || Has(data.PostalCode)) || detailEditor?.IsDirty == true && !registryAddressDraft) return filled;
         // Adres: nowy szkic tylko, gdy kontrahent nie ma już takiego aktywnego adresu (istniejące adresy bez zmian — ADR-050).
-        var existing = api is null || profile is null || editor.IsNew ? [] : await api.Details(profile.CompanyId, editor.Id, "addresses", 0, 100);
+        var existing = editor.IsNew ? [] : await api.Details(companyId, editor.Id, "addresses", 0, 100);
         string Key(string? street, string? building, string? apartment, string? postal, string? city) => Same($"{street}|{building}|{apartment}|{postal}|{city}");
         var key = Key(data.Street, data.BuildingNo, data.ApartmentNo, data.PostalCode, data.City);
         if (existing.Any(x => x.Data.IsActive && Key(x.Data.Street, x.Data.BuildingNo, x.Data.ApartmentNo, x.Data.PostalCode, x.Data.City) == key)) return filled;
@@ -268,8 +270,8 @@ public sealed partial class MainViewModel
             registryAddressDraft = true;
         }
         tab = 0;
-        message = "Przeniesiono wybrane wartości do szkicu (dane główne; adres zapisze się razem z nimi). Niczego jeszcze nie zapisano — sprawdź i zapisz (Ctrl+S).";
-        ChangedAll();
+        host.Report("Przeniesiono wybrane wartości do szkicu (dane główne; adres zapisze się razem z nimi). Niczego jeszcze nie zapisano — sprawdź i zapisz (Ctrl+S).");
+        host.ChangedAll();
     }
     private void ResetVerifications()
     {

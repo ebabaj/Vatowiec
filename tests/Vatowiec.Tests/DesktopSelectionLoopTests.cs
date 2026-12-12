@@ -12,14 +12,22 @@ public sealed partial class DesktopTests
     public void DictionarySelection_WithoutChange_DoesNotRefreshAllBindings()
     {
         using var model = new MainViewModel(_ => new FakeApi()) { UserName = "operator" };
-        var raised = 0;
-        model.PropertyChanged += (_, _) => raised++;
+        Assert.Null(model.Card); // bez otwartej karty listy wyboru nie istnieją
 
-        model.SelectedLegalForm = ContractorDictionaryItemResponse.None;
-        model.SelectedContactPosition = ContractorDictionaryItemResponse.None;
-        model.SelectedLegalForm = model.SelectedLegalForm;
-        model.SelectedContactPosition = model.SelectedContactPosition;
+        var refreshed = 0;
+        var host = new ScreenHost(run => run(), _ => { }, () => refreshed++, () => false, () => false, _ => { });
+        var card = new ContractorCardViewModel(new FakeApi(), A, host, new ContractorCardMemory(), new ContractorCardAccess(
+            () => true, _ => false, new TableAccess(() => [], () => []), _ => Task.CompletedTask, _ => Task.CompletedTask,
+            _ => { }, () => { }, () => { }, () => { }));
+        var raised = 0;
+        card.PropertyChanged += (_, _) => raised++;
+
+        card.SelectedLegalForm = ContractorDictionaryItemResponse.None;
+        card.SelectedContactPosition = ContractorDictionaryItemResponse.None;
+        card.SelectedLegalForm = card.SelectedLegalForm;
+        card.SelectedContactPosition = card.SelectedContactPosition;
 
         Assert.Equal(0, raised);
+        Assert.Equal(0, refreshed);
     }
 }

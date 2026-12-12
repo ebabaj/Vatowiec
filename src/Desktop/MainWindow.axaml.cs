@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         AddHandler(TableCells.CellCommittedEvent, (_, e) =>
         {
             if (e.Row is ContractorResponse row) Run(() => model.WriteContractorCell(row, e.Column.Id, e.Text));
-            else if (e.Row is DetailTableRow detail) Run(() => model.WriteDetailCell(detail, e.Column.Id, e.Text)); // ADR-060
+            else if (e.Row is DetailTableRow detail) Run(() => model.Card?.WriteDetailCell(detail, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
         });
@@ -107,20 +107,20 @@ public partial class MainWindow : Window
         if (ApplicationMenu.IsOpen || model.DiscardPrompt) return;
         var lists = this.GetVisualDescendants().OfType<ConfigurableTable>().Where(t => t.IsEffectivelyVisible)
             .Select(t => t.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.IsEffectivelyVisible)).OfType<ListBox>().ToList();
-        var draft = model.DetailEditor is { } open ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(open) : 0;
-        var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Editor?.Id}|{model.SelectedTab}|{draft}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
+        var draft = model.Card?.DetailEditor is { } open ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(open) : 0;
+        var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Card?.Editor?.Id}|{model.Card?.SelectedTab}|{draft}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
         if (!force && key == contentKey) return;
         contentKey = key;
         // Nie zabieramy kursora z pola, w którym użytkownik pisze (wyszukiwanie, edycja komórki, filtr w okienku).
         var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
         if (!force && focused is not null && (focused is TextBox && focused.IsEffectivelyVisible || !this.IsVisualAncestorOf(focused))) return;
-        if (model.IsEditing)
+        if (model.Card is { } card)
         {
-            if (model.CanModifyContractor && model.IsMainTab) ContractorCodeInput.Focus(NavigationMethod.Tab);
+            if (card.CanModifyContractor && card.IsMainTab) ContractorCodeInput.Focus(NavigationMethod.Tab);
             // ADR-060: otwarta pozycja — pierwsze pole formularza; bez niej — wiersz tabeli pozycji.
-            else if (model.IsDetailTab && model.IsDetailEditing && model.CanEditDetails)
-                (model.IsBankTab ? DetailAccountNumberInput : model.IsContactsTab ? DetailNameInput : (Control)DetailStreetInput).Focus(NavigationMethod.Tab);
-            else if (model.IsDetailTab && DetailRowsList.IsEffectivelyVisible && DetailRowsList.ItemCount > 0) FocusRow(DetailRowsList);
+            else if (card.IsDetailTab && card.IsDetailEditing && card.CanEditDetails)
+                (card.IsBankTab ? DetailAccountNumberInput : card.IsContactsTab ? DetailNameInput : (Control)DetailStreetInput).Focus(NavigationMethod.Tab);
+            else if (card.IsDetailTab && DetailRowsList.IsEffectivelyVisible && DetailRowsList.ItemCount > 0) FocusRow(DetailRowsList);
             else ContractorTabs.Focus(NavigationMethod.Tab);
             return;
         }
@@ -248,7 +248,7 @@ public partial class MainWindow : Window
     private void FinanceDirectionSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not ComboBox box || !(box.IsDropDownOpen || box.IsKeyboardFocusWithin)) return;
-        if (model.Finance is not { } finance) return;
+        if (model.Card?.Finance is not { } finance) return;
         finance.FinanceDirectionIndex = box.SelectedIndex;
         // A guarded/rejected switch must also restore the control's visual value.
         if (box.SelectedIndex != finance.FinanceDirectionIndex)
@@ -259,17 +259,17 @@ public partial class MainWindow : Window
     private void TradePaymentSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: Vatowiec.SharedContracts.PaymentMethodResponse item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedTradePayment = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Card?.Finance is { } finance) finance.SelectedTradePayment = item;
     }
     private void TradeCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: Vatowiec.SharedContracts.FinanceCurrency item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedTradeCurrency = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Card?.Finance is { } finance) finance.SelectedTradeCurrency = item;
     }
     private void LimitCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: FinanceCurrency item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Finance is { } finance) finance.SelectedLimitCurrency = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Card?.Finance is { } finance) finance.SelectedLimitCurrency = item;
     }
     private void RateCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -384,16 +384,16 @@ public partial class MainWindow : Window
     });
     private void KeepMineFieldClick(object? sender, RoutedEventArgs e) => Run(() => model.KeepMineFieldValue());
     private void KeepServerFieldClick(object? sender, RoutedEventArgs e) => model.KeepServerFieldValue();
-    private void ValidateBankAccountClick(object? sender, RoutedEventArgs e) => Run(() => model.ValidateBankAccount());
-    private void ApplyBankNameClick(object? sender, RoutedEventArgs e) => model.ApplyBankNameProposal();
-    private void ApplyBankBicClick(object? sender, RoutedEventArgs e) => model.ApplyBankBicProposal();
-    private void AcceptIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.AcceptIdentifierWarning());
+    private void ValidateBankAccountClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.ValidateBankAccount() ?? Task.CompletedTask);
+    private void ApplyBankNameClick(object? sender, RoutedEventArgs e) => model.Card?.ApplyBankNameProposal();
+    private void ApplyBankBicClick(object? sender, RoutedEventArgs e) => model.Card?.ApplyBankBicProposal();
+    private void AcceptIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AcceptIdentifierWarning() ?? Task.CompletedTask);
     // ADR-050: historia nazwy kontrahenta.
-    private void NameHistoryNewClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartNew();
-    private void NameHistoryEditClick(object? sender, RoutedEventArgs e) => model.NameHistory?.StartEdit();
-    private void NameHistoryCancelClick(object? sender, RoutedEventArgs e) => model.NameHistory?.Cancel();
-    private void NameHistoryRefreshClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Load); }
-    private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.NameHistory is { } history) Run(history.Save); }
+    private void NameHistoryNewClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.StartNew();
+    private void NameHistoryEditClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.StartEdit();
+    private void NameHistoryCancelClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.Cancel();
+    private void NameHistoryRefreshClick(object? sender, RoutedEventArgs e) { if (model.Card?.NameHistory is { } history) Run(history.Load); }
+    private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.Card?.NameHistory is { } history) Run(history.Save); }
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
     private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveRegistryConfiguration() ?? Task.CompletedTask);
@@ -481,52 +481,52 @@ public partial class MainWindow : Window
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dataport.pl/api") { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { /* URL remains visible for manual navigation. */ }
     }
-    private void VerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadVerifications());
-    private void PreviousVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousVerifications());
-    private void NextVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextVerifications());
-    private void ApplyGusClick(object? sender, RoutedEventArgs e) => model.ApplyGusSelection();
-    private void DiscardRegistryAddressClick(object? sender, RoutedEventArgs e) => model.DiscardRegistryAddress();
-    private void SaveTermsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SaveTradeTerms() ?? Task.CompletedTask);
-    private void CancelTermsClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelTradeTerms();
-    private void RefreshFinanceClick(object? sender, RoutedEventArgs e) => model.Finance?.RefreshFinance();
-    private void NewLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.NewCreditLimit();
-    private void EditLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.EditCreditLimit();
-    private void SaveLimitClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SaveCreditLimit() ?? Task.CompletedTask);
-    private void CancelLimitClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelCreditLimit();
-    private void NextLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.NextCreditLimits() ?? Task.CompletedTask);
-    private void PreviousLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.PreviousCreditLimits() ?? Task.CompletedTask);
-    private void NewPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.NewPaymentMethod();
-    private void EditPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.EditPaymentMethod();
-    private void SavePaymentMethodClick(object? sender, RoutedEventArgs e) => Run(() => model.Finance?.SavePaymentMethod() ?? Task.CompletedTask);
-    private void CancelPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Finance?.CancelPaymentMethod();
-    private void ReloadFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Finance?.ResolveFinanceConflict(false);
-    private void KeepFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Finance?.ResolveFinanceConflict(true);
-    private void ReloadConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(false);
-    private void KeepConflictClick(object? sender, RoutedEventArgs e) => model.ResolveConflict(true);
-    private void SearchParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.SearchParents());
-    private void NextParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.NextParents());
-    private void PreviousParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousParents());
-    private void ChooseParentClick(object? sender, RoutedEventArgs e) => model.ChooseParent();
-    private void ClearParentClick(object? sender, RoutedEventArgs e) => model.ClearParent();
+    private void VerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.LoadVerifications() ?? Task.CompletedTask);
+    private void PreviousVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.PreviousVerifications() ?? Task.CompletedTask);
+    private void NextVerificationsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.NextVerifications() ?? Task.CompletedTask);
+    private void ApplyGusClick(object? sender, RoutedEventArgs e) => model.Card?.ApplyGusSelection();
+    private void DiscardRegistryAddressClick(object? sender, RoutedEventArgs e) => model.Card?.DiscardRegistryAddress();
+    private void SaveTermsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.Finance?.SaveTradeTerms() ?? Task.CompletedTask);
+    private void CancelTermsClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.CancelTradeTerms();
+    private void RefreshFinanceClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.RefreshFinance();
+    private void NewLimitClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.NewCreditLimit();
+    private void EditLimitClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.EditCreditLimit();
+    private void SaveLimitClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.Finance?.SaveCreditLimit() ?? Task.CompletedTask);
+    private void CancelLimitClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.CancelCreditLimit();
+    private void NextLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.Finance?.NextCreditLimits() ?? Task.CompletedTask);
+    private void PreviousLimitsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.Finance?.PreviousCreditLimits() ?? Task.CompletedTask);
+    private void NewPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.NewPaymentMethod();
+    private void EditPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.EditPaymentMethod();
+    private void SavePaymentMethodClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.Finance?.SavePaymentMethod() ?? Task.CompletedTask);
+    private void CancelPaymentMethodClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.CancelPaymentMethod();
+    private void ReloadFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.ResolveFinanceConflict(false);
+    private void KeepFinanceConflictClick(object? sender, RoutedEventArgs e) => model.Card?.Finance?.ResolveFinanceConflict(true);
+    private void ReloadConflictClick(object? sender, RoutedEventArgs e) => model.Card?.ResolveConflict(false);
+    private void KeepConflictClick(object? sender, RoutedEventArgs e) => model.Card?.ResolveConflict(true);
+    private void SearchParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.SearchParents() ?? Task.CompletedTask);
+    private void NextParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.NextParents() ?? Task.CompletedTask);
+    private void PreviousParentsClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.PreviousParents() ?? Task.CompletedTask);
+    private void ChooseParentClick(object? sender, RoutedEventArgs e) => model.Card?.ChooseParent();
+    private void ClearParentClick(object? sender, RoutedEventArgs e) => model.Card?.ClearParent();
     private void OpenChildClick(object? sender, RoutedEventArgs e) => model.OpenSelectedChild();
     private void ChildDoubleTapped(object? sender, TappedEventArgs e) => model.OpenSelectedChild();
-    private void NextChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.NextChildren());
-    private void PreviousChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousChildren());
-    private void DetailDoubleTapped(object? sender, TappedEventArgs e) => Run(() => model.EditDetail());
+    private void NextChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.NextChildren() ?? Task.CompletedTask);
+    private void PreviousChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.PreviousChildren() ?? Task.CompletedTask);
+    private void DetailDoubleTapped(object? sender, TappedEventArgs e) => Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
     // ADR-060: Enter na wierszu pozycji otwiera jej szczegóły (edycja komórki obsługuje Enter sama).
     private void DetailRowsKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
-        e.Handled = true; Run(() => model.EditDetail());
+        e.Handled = true; Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
     }
     private void DetailColumnsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenColumnSettings(model.DetailTableId));
-    private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.AddAddressType());
-    private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.AddContactPosition());
-    private void AddLegalFormClick(object? sender, RoutedEventArgs e) => Run(() => model.AddLegalForm());
-    private void AcceptBankWarningClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveDetail(true));
-    private void CancelBankWarningClick(object? sender, RoutedEventArgs e) => model.CancelBankWarning();
-    private void ReloadDetailConflictClick(object? sender, RoutedEventArgs e) => model.ResolveDetailConflict(false);
-    private void KeepDetailConflictClick(object? sender, RoutedEventArgs e) => model.ResolveDetailConflict(true);
+    private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddAddressType() ?? Task.CompletedTask);
+    private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddContactPosition() ?? Task.CompletedTask);
+    private void AddLegalFormClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddLegalForm() ?? Task.CompletedTask);
+    private void AcceptBankWarningClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.SaveDetail(true) ?? Task.CompletedTask);
+    private void CancelBankWarningClick(object? sender, RoutedEventArgs e) => model.Card?.CancelBankWarning();
+    private void ReloadDetailConflictClick(object? sender, RoutedEventArgs e) => model.Card?.ResolveDetailConflict(false);
+    private void KeepDetailConflictClick(object? sender, RoutedEventArgs e) => model.Card?.ResolveDetailConflict(true);
     private void DiscardClick(object? sender, RoutedEventArgs e) => model.ConfirmDiscard();
     private void KeepEditingClick(object? sender, RoutedEventArgs e) => model.KeepEditing();
     private void SearchKeyDown(object? sender, KeyEventArgs e) => Run(async () =>
@@ -562,25 +562,25 @@ public partial class MainWindow : Window
             else if (model.Currencies is { IsCurrencySettings: true } currencies && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await currencies.SaveCurrencySettings(); }
             return;
         }
-        if (model.IsEditing && !model.IsMainTab)
+        if (model.Card is { IsMainTab: false } card)
         {
-            if (model.IsFinanceTab)
+            if (card.IsFinanceTab)
             {
-                if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; if (model.Finance is { } finance) await finance.SaveTradeTerms(); }
-                else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; model.Finance?.NewCreditLimit(); }
-                else if (e.Key == Key.F2) { e.Handled = true; model.Finance?.EditCreditLimit(); }
+                if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; if (card.Finance is { } finance) await finance.SaveTradeTerms(); }
+                else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; card.Finance?.NewCreditLimit(); }
+                else if (e.Key == Key.F2) { e.Handled = true; card.Finance?.EditCreditLimit(); }
                 else if (e.Key == Key.Escape) { e.Handled = true; model.CancelEditor(); }
                 return;
             }
-            if (model.IsVerificationsTab) { if (e.Key == Key.Escape) model.CancelEditor(); return; }
-            if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await model.SaveDetail(); }
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; await model.AddDetail(); }
-            else if (e.Key == Key.F2) { e.Handled = true; await model.EditDetail(); }
-            else if (e.Key == Key.Escape) { e.Handled = true; if (model.IsDetailEditing) model.CancelDetail(); else model.CancelEditor(); }
+            if (card.IsVerificationsTab) { if (e.Key == Key.Escape) model.CancelEditor(); return; }
+            if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await card.SaveDetail(); }
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; await card.AddDetail(); }
+            else if (e.Key == Key.F2) { e.Handled = true; await card.EditDetail(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; if (card.IsDetailEditing) card.CancelDetail(); else model.CancelEditor(); }
             return;
         }
         if (model.IsEditing && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S)
-        { e.Handled = true; await model.SaveContractor(); }
+        { e.Handled = true; if (model.Card is { } open) await open.SaveContractor(); }
         else if (model.IsEditing && e.Key == Key.Escape)
         { e.Handled = true; model.CancelEditor(); }
         else if (model.CanBrowse && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)

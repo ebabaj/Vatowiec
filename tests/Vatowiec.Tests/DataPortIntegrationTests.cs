@@ -186,13 +186,13 @@ public sealed partial class AuthenticationIntegrationTests
         var key = "fake-" + Guid.NewGuid().ToString("N"); await model.CompanyIntegrations!.SaveDataPortKey(key); Assert.Equal("Skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
         model.CloseDataPortSettings(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
         // ADR-059: w edycji dane z rejestru od razu w szkicu (nazwa, nowy adres); zapis — decyzja użytkownika.
-        await model.VerifyRegistry("DataPort"); Assert.True(model.CanImportGus, model.Message);
-        Assert.Equal("Fikcyjna nazwa DataPort", model.Editor!.Name); Assert.Equal("Testowa", model.DetailEditor!.Street);
-        Assert.Contains("DataPort (dane GUS)", model.VerificationSummary);
+        await model.Card!.VerifyRegistry("DataPort"); Assert.True(model.Card!.CanImportGus, model.Message);
+        Assert.Equal("Fikcyjna nazwa DataPort", model.Card!.Editor!.Name); Assert.Equal("Testowa", model.Card!.DetailEditor!.Street);
+        Assert.Contains("DataPort (dane GUS)", model.Card!.VerificationSummary);
         await using (var db = Company(false, companyA)) Assert.Empty(await db.ContractorChanges.ToListAsync());
-        await model.SaveContractor();
-        Assert.True(model.HasIdentifierWarning); // Imported data must not bypass warnings about existing identifiers.
-        await model.AcceptIdentifierWarning(); Assert.True(model.IsEditing, model.Message); Assert.False(model.HasUnsavedChanges, model.Message);
+        await model.Card!.SaveContractor();
+        Assert.True(model.Card!.HasIdentifierWarning); // Imported data must not bypass warnings about existing identifiers.
+        await model.Card!.AcceptIdentifierWarning(); Assert.True(model.IsEditing, model.Message); Assert.False(model.HasUnsavedChanges, model.Message);
         await using (var db = Company(false, companyA))
         {
             Assert.Equal("Fikcyjna nazwa DataPort", (await db.Contractors.SingleAsync(x => x.Id != 0)).Name);

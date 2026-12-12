@@ -257,32 +257,32 @@ public sealed partial class AuthenticationIntegrationTests
         await model.LoadContractors();
         model.SelectedContractor = model.Contractors.Single(x => x.Code == "GROUP");
         await model.EditContractor();
-        Assert.Equal("TEST-TAX", model.Editor!.TaxId);
-        Assert.Equal("TEST-VAT", model.Editor.VatEuId);
-        Assert.Equal("TEST-IDWEW", model.Editor.KsefIdWew);
+        Assert.Equal("TEST-TAX", model.Card!.Editor!.TaxId);
+        Assert.Equal("TEST-VAT", model.Card!.Editor.VatEuId);
+        Assert.Equal("TEST-IDWEW", model.Card!.Editor.KsefIdWew);
         model.CancelEditor();
         await model.LoadContractors(); // ADR-042: zamknięcie edytora odświeża listę w tle.
         model.SelectedContractor = model.Contractors.Single(x => x.Id == contractorId);
         await model.EditContractor();
-        model.ParentSearch = "GROUP";
-        await model.SearchParents();
-        model.SelectedParentCandidate = Assert.Single(model.ParentCandidates);
-        model.ChooseParent();
-        Assert.NotNull(model.Editor!.ParentId);
-        await model.SaveContractor();
+        model.Card!.ParentSearch = "GROUP";
+        await model.Card!.SearchParents();
+        model.Card!.SelectedParentCandidate = Assert.Single(model.Card!.ParentCandidates);
+        model.Card!.ChooseParent();
+        Assert.NotNull(model.Card!.Editor!.ParentId);
+        await model.Card!.SaveContractor();
         Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing);
         await model.LoadContractors();
         model.SelectedContractor = model.Contractors.Single(x => x.Id == contractorId);
         await model.EditContractor();
-        model.SelectedTab = 2;
+        model.Card!.SelectedTab = 2;
         // SelectTab uruchamia asynchroniczny odczyt; poczekaj na zakończenie transportu.
         for (var i = 0; model.IsBusy && i < 100; i++) await Task.Delay(10);
-        model.NewDetail();
-        model.DetailEditor!.Name = "Księgowość";
-        model.DetailEditor.Email = "demo@example.invalid";
-        await model.SaveDetail();
-        Assert.Single(model.DetailRows);
+        model.Card!.NewDetail();
+        model.Card!.DetailEditor!.Name = "Księgowość";
+        model.Card!.DetailEditor.Email = "demo@example.invalid";
+        await model.Card!.SaveDetail();
+        Assert.Single(model.Card!.DetailRows);
         model.CancelEditor();
         await model.ChangeCompany();
         using (var scope = application!.Services.CreateScope())
@@ -295,9 +295,9 @@ public sealed partial class AuthenticationIntegrationTests
         model.SelectedContractor = Assert.Single(model.Contractors);
         await model.ShowContractor(); // ADR-042: firma tylko do odczytu — jawny podgląd zamiast edycji.
         Assert.True(model.IsEditing);
-        Assert.False(model.CanEditDetails);
-        model.SelectedTab = 2;
+        Assert.False(model.Card!.CanEditDetails);
+        model.Card!.SelectedTab = 2;
         for (var i = 0; model.IsBusy && i < 100; i++) await Task.Delay(10);
-        Assert.Empty(model.DetailRows);
+        Assert.Empty(model.Card!.DetailRows);
     }
 }

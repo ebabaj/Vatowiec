@@ -14,15 +14,15 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"], SaveError = new HttpRequestException() };
         using var model = await Open(api);
         model.NewContractorManually();
-        model.Editor!.Code = "RETRY";
-        model.Editor.Name = "Fikcyjna pozycja";
-        var id = model.Editor.OperationId;
-        await model.SaveContractor();
+        model.Card!.Editor!.Code = "RETRY";
+        model.Card!.Editor.Name = "Fikcyjna pozycja";
+        var id = model.Card!.Editor.OperationId;
+        await model.Card!.SaveContractor();
         Assert.True(model.IsEditing);
-        Assert.Equal(id, model.Editor.OperationId);
-        Assert.Equal("RETRY", model.Editor.Code);
+        Assert.Equal(id, model.Card!.Editor.OperationId);
+        Assert.Equal("RETRY", model.Card!.Editor.Code);
         api.SaveError = null;
-        await model.SaveContractor();
+        await model.Card!.SaveContractor();
         Assert.Equal(new[] { id, id }, api.Writes.Select(x => x.OperationId!.Value));
         // ADR-059: po zapisie karta zostaje otwarta z zapisanymi danymi; Esc zamyka.
         Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
@@ -36,14 +36,14 @@ public sealed partial class DesktopTests
         using var model = await Open(api);
         model.NewContractorManually();
         Assert.True(model.IsEditing);
-        await model.SaveContractor();
+        await model.Card!.SaveContractor();
         Assert.Empty(api.Writes);
         Assert.Contains("Nazwa", model.Message); Assert.DoesNotContain("Kod", model.Message);
-        model.Editor!.Code = "FICTIONAL";
-        model.Editor.Name = "Fikcyjny kontrahent";
-        Assert.Empty(model.Editor.TaxId);
-        model.Editor.IsActive = false;
-        await model.SaveContractor();
+        model.Card!.Editor!.Code = "FICTIONAL";
+        model.Card!.Editor.Name = "Fikcyjny kontrahent";
+        Assert.Empty(model.Card!.Editor.TaxId);
+        model.Card!.Editor.IsActive = false;
+        await model.Card!.SaveContractor();
         Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
         Assert.False(Assert.Single(api.Writes).IsActive);
         Assert.Contains("Zapisano", model.Message);
@@ -56,8 +56,7 @@ public sealed partial class DesktopTests
         Assert.False(model.CanEditContractors);
         model.NewContractorManually();
         Assert.False(model.IsEditing);
-        await model.SaveContractor();
-        Assert.False(model.IsEditing);
+        Assert.Null(model.Card); // bez otwartej karty nie ma czego zapisać
     }
 
     [Fact]
@@ -68,24 +67,24 @@ public sealed partial class DesktopTests
         using var model = await Open(api);
         model.SelectedContractor = current;
         await model.EditContractor();
-        model.Editor!.Name = "Moja zmiana";
-        var originalVersion = model.Editor.RowVersion;
+        model.Card!.Editor!.Name = "Moja zmiana";
+        var originalVersion = model.Card!.Editor.RowVersion;
         api.SaveError = new ApiException(409, "Konflikt") { Code = "contractor_conflict", Current = current };
-        await model.SaveContractor();
-        Assert.True(model.HasConflict);
-        Assert.False(model.CanSaveContractor);
-        Assert.Equal("Moja zmiana", model.Editor.Name);
-        Assert.Equal(originalVersion, model.Editor.RowVersion);
-        await model.SaveContractor();
+        await model.Card!.SaveContractor();
+        Assert.True(model.Card!.HasConflict);
+        Assert.False(model.Card!.CanSaveContractor);
+        Assert.Equal("Moja zmiana", model.Card!.Editor.Name);
+        Assert.Equal(originalVersion, model.Card!.Editor.RowVersion);
+        await model.Card!.SaveContractor();
         Assert.Single(api.Writes);
-        model.ResolveConflict(true);
-        Assert.Equal(current.RowVersion, model.Editor.RowVersion);
-        Assert.Equal("Moja zmiana", model.Editor.Name);
+        model.Card!.ResolveConflict(true);
+        Assert.Equal(current.RowVersion, model.Card!.Editor.RowVersion);
+        Assert.Equal("Moja zmiana", model.Card!.Editor.Name);
         Assert.Single(api.Writes); // Rozstrzygnięcie nie wykonuje automatycznego zapisu.
         api.SaveError = null;
-        await model.SaveContractor();
+        await model.Card!.SaveContractor();
         Assert.Equal(2, api.Writes.Count);
-        Assert.True(model.IsEditing); Assert.False(model.HasConflict); Assert.False(model.HasUnsavedChanges);
+        Assert.True(model.IsEditing); Assert.False(model.Card!.HasConflict); Assert.False(model.HasUnsavedChanges);
     }
 
     [Fact]
@@ -97,12 +96,12 @@ public sealed partial class DesktopTests
         model.SelectedContractor = row;
         await model.EditContractor();
         api.SaveError = new ApiException(409, "Konflikt") { Code = "contractor_conflict", Current = row };
-        await model.SaveContractor();
-        model.ResolveConflict(false);
-        Assert.Equal(row.Name, model.Editor!.Name);
-        Assert.False(model.Editor.IsActive);
-        Assert.Equal(row.RowVersion, model.Editor.RowVersion);
-        Assert.False(model.HasConflict);
+        await model.Card!.SaveContractor();
+        model.Card!.ResolveConflict(false);
+        Assert.Equal(row.Name, model.Card!.Editor!.Name);
+        Assert.False(model.Card!.Editor.IsActive);
+        Assert.Equal(row.RowVersion, model.Card!.Editor.RowVersion);
+        Assert.False(model.Card!.HasConflict);
     }
 
     [Theory]
@@ -113,10 +112,10 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] };
         using var model = await Open(api);
         model.NewContractorManually();
-        model.Editor!.Code = "TEST";
-        model.Editor.Name = "Fikcyjna nazwa";
+        model.Card!.Editor!.Code = "TEST";
+        model.Card!.Editor.Name = "Fikcyjna nazwa";
         api.SaveError = new ApiException(status, "Odmowa");
-        await model.SaveContractor();
+        await model.Card!.SaveContractor();
         Assert.False(model.IsEditing);
         Assert.Empty(model.Contractors);
         Assert.Equal(status == 401, model.IsLogin);

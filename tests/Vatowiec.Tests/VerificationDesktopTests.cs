@@ -12,15 +12,15 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"], VerificationResult = VerificationFixture("VIES", "Vies") };
         using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
-        await model.VerifyRegistry("Vies"); var previous = model.SelectedVerification;
+        await model.Card!.VerifyRegistry("Vies"); var previous = model.Card!.SelectedVerification;
         Assert.NotNull(previous);
-        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(model.VerificationRows)) model.SelectedVerification = previous; };
+        var card = model.Card!; card.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(card.VerificationRows)) card.SelectedVerification = previous; };
         api.VerificationResult = VerificationFixture("MF", "MfTaxpayer");
-        await model.VerifyRegistry("MfTaxpayer");
-        Assert.Equal(api.VerificationResult.Id, model.SelectedVerification!.Id);
-        Assert.Contains("MF/MfTaxpayer", model.VerificationSummary);
-        await model.LoadVerifications();
-        Assert.Equal(api.VerificationResult.Id, model.SelectedVerification!.Id);
+        await model.Card!.VerifyRegistry("MfTaxpayer");
+        Assert.Equal(api.VerificationResult.Id, model.Card!.SelectedVerification!.Id);
+        Assert.Contains("MF/MfTaxpayer", model.Card!.VerificationSummary);
+        await model.Card!.LoadVerifications();
+        Assert.Equal(api.VerificationResult.Id, model.Card!.SelectedVerification!.Id);
     }
     [Fact]
     public async Task Gus_InEditFillsDraftAutomatically_InPreviewOnlyShowsResult()
@@ -33,21 +33,21 @@ public sealed partial class DesktopTests
         };
         using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL", RowVersion: "AAAAAAAAAAE=");
         await model.ShowContractor();
-        Assert.True(model.IsContractorReadOnly); Assert.True(model.CanVerify);
-        var original = model.Editor!.Name;
-        await model.VerifyRegistry("Gus");
-        Assert.Equal(original, model.Editor!.Name); Assert.True(model.IsVerificationsTab); Assert.False(model.HasUnsavedChanges);
+        Assert.True(model.IsContractorReadOnly); Assert.True(model.Card!.CanVerify);
+        var original = model.Card!.Editor!.Name;
+        await model.Card!.VerifyRegistry("Gus");
+        Assert.Equal(original, model.Card!.Editor!.Name); Assert.True(model.Card!.IsVerificationsTab); Assert.False(model.HasUnsavedChanges);
         Assert.Null(api.VerifyRequests[^1].TaxId); // podgląd — numery zapisane
-        Assert.Contains(model.VerificationFields, x => x.Label == "REGON" && x.Value == "123456785");
+        Assert.Contains(model.Card!.VerificationFields, x => x.Label == "REGON" && x.Value == "123456785");
         model.CancelEditor();
 
         await model.EditContractor();
-        model.Editor!.TaxId = "123-456-32-18"; // niezapisany numer — sprawdzany bez zapisu
+        model.Card!.Editor!.TaxId = "123-456-32-18"; // niezapisany numer — sprawdzany bez zapisu
         api.VerificationResult = api.VerificationResult! with { Id = Guid.NewGuid() };
-        await model.VerifyRegistry("Gus");
+        await model.Card!.VerifyRegistry("Gus");
         Assert.Equal("123-456-32-18", api.VerifyRequests[^1].TaxId); Assert.Equal("PL", api.VerifyRequests[^1].CountryCode);
-        Assert.Equal("Fikcyjna nazwa z GUS", model.Editor.Name); Assert.Equal("123456785", model.Editor.Regon);
-        Assert.True(model.IsMainTab); Assert.Empty(api.Writes); Assert.True(model.HasUnsavedChanges);
+        Assert.Equal("Fikcyjna nazwa z GUS", model.Card!.Editor.Name); Assert.Equal("123456785", model.Card!.Editor.Regon);
+        Assert.True(model.Card!.IsMainTab); Assert.Empty(api.Writes); Assert.True(model.HasUnsavedChanges);
         Assert.Contains("Uzupełniono z GUS", model.Message);
     }
     [Fact]
@@ -64,13 +64,13 @@ public sealed partial class DesktopTests
         };
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "VerifyRegistries"], VerificationResult = several };
         using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
-        await model.VerifyRegistry("Gus");
-        Assert.True(model.HasGusCandidates); Assert.Equal("1", model.SelectedGusCandidate?.Regon); Assert.True(model.CanImportGus);
-        model.SelectedGusCandidate = model.GusCandidates[1];
-        Assert.Contains("ul. Boczna", model.GusComparison);
-        model.UseGusCity = true; model.ApplyGusSelection();
-        Assert.Equal("Oddział", model.DetailEditor!.City); Assert.Empty(api.Writes);
-        model.SelectedGusCandidate = null;
-        Assert.False(model.CanImportGus);
+        await model.Card!.VerifyRegistry("Gus");
+        Assert.True(model.Card!.HasGusCandidates); Assert.Equal("1", model.Card!.SelectedGusCandidate?.Regon); Assert.True(model.Card!.CanImportGus);
+        model.Card!.SelectedGusCandidate = model.Card!.GusCandidates[1];
+        Assert.Contains("ul. Boczna", model.Card!.GusComparison);
+        model.Card!.UseGusCity = true; model.Card!.ApplyGusSelection();
+        Assert.Equal("Oddział", model.Card!.DetailEditor!.City); Assert.Empty(api.Writes);
+        model.Card!.SelectedGusCandidate = null;
+        Assert.False(model.Card!.CanImportGus);
     }
 }

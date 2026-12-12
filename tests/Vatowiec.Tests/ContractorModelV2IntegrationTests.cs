@@ -20,10 +20,10 @@ public sealed partial class AuthenticationIntegrationTests
         model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
         await model.OpenCompany(); await model.NavigateContractors();
         model.NewContractorManually();
-        model.Editor!.Code = "DESKTOP-V2";
-        model.Editor.Name = "Fikcyjna kartoteka Avalonia";
-        Assert.Equal(0, model.Editor.Id);
-        await model.SaveContractor();
+        model.Card!.Editor!.Code = "DESKTOP-V2";
+        model.Card!.Editor.Name = "Fikcyjna kartoteka Avalonia";
+        Assert.Equal(0, model.Card!.Editor.Id);
+        await model.Card!.SaveContractor();
         Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing, model.Message);
         model.SearchText = "DESKTOP-V2";
@@ -32,8 +32,8 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.True(saved.Id > 0);
         model.SelectedContractor = saved;
         await model.EditContractor();
-        model.Editor!.Name = "Fikcyjna edycja Avalonia";
-        await model.SaveContractor();
+        model.Card!.Editor!.Name = "Fikcyjna edycja Avalonia";
+        await model.Card!.SaveContractor();
         Assert.False(model.HasUnsavedChanges, model.Message); model.CancelEditor(); // ADR-059: karta zostaje otwarta po zapisie.
         Assert.False(model.IsEditing, model.Message);
         await model.LoadContractors();

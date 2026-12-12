@@ -53,9 +53,9 @@ public sealed partial class DesktopTests
         var write = Assert.Single(api.Writes);
         Assert.Null(write.Code); Assert.Equal(FictionalNip, write.TaxId); Assert.Equal("PL", write.CountryCode);
         Assert.True(model.IsEditing); Assert.False(model.IsNewContractorStart);
-        Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Editor!.Name);
-        Assert.Equal("123456785", model.Editor.Regon);
-        Assert.Equal("Testowo", model.DetailEditor?.City);
+        Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Card!.Editor!.Name);
+        Assert.Equal("123456785", model.Card!.Editor.Regon);
+        Assert.Equal("Testowo", model.Card!.DetailEditor?.City);
         Assert.Contains("spoza kartoteki", model.Message);
         Assert.Contains("Nadaj kod", model.Message);
     }
@@ -76,9 +76,9 @@ public sealed partial class DesktopTests
         await model.StartNewContractor();
 
         Assert.Empty(api.Writes);
-        Assert.True(model.IsEditing); Assert.Equal(7, model.Editor!.Id);
+        Assert.True(model.IsEditing); Assert.Equal(7, model.Card!.Editor!.Id);
         // ADR-059: karta w edycji — dane z GUS od razu w szkicu, zapis należy do użytkownika.
-        Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Editor.Name); Assert.True(model.HasUnsavedChanges);
+        Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Card!.Editor.Name); Assert.True(model.HasUnsavedChanges);
         Assert.Contains("poza kartoteką", model.Message);
         Assert.Contains("Uzupełniono z GUS", model.Message);
     }
@@ -94,8 +94,8 @@ public sealed partial class DesktopTests
         Assert.Contains("Wpisz NIP", model.Message); Assert.Empty(api.Searches);
         model.NewContractorManually();
         Assert.True(model.IsEditing);
-        model.Editor!.Name = "Osoba prywatna (fikcyjna)";
-        await model.SaveContractor();
+        model.Card!.Editor!.Name = "Osoba prywatna (fikcyjna)";
+        await model.Card!.SaveContractor();
         Assert.True(string.IsNullOrEmpty(Assert.Single(api.Writes).Code));
         Assert.Contains("nie w kartotece", model.Message);
     }
@@ -137,17 +137,17 @@ public sealed class DocumentPartyRegisterTests
         Assert.False(document.Seller.HasContractor);
 
         await screen.OpenContractorCard(5, true);
-        Assert.True(model.IsEditing); Assert.False(model.IsContractorReadOnly); Assert.True(model.IsCodeRequired);
+        Assert.True(model.IsEditing); Assert.False(model.IsContractorReadOnly); Assert.True(model.Card!.IsCodeRequired);
         Assert.False(model.IsDocumentsScreen); Assert.True(model.IsCardFromDocument);
         Assert.Contains(model.WorkspaceOperations, x => x.Label == "Wróć do dokumentu (Esc)");
 
         // Bez kodu zapis jest wstrzymany — kontrahent nie trafiłby do kartoteki.
-        await model.SaveContractor();
-        Assert.Equal(0, api.Writes); Assert.False(string.IsNullOrEmpty(model.Editor!.CodeError));
+        await model.Card!.SaveContractor();
+        Assert.Equal(0, api.Writes); Assert.False(string.IsNullOrEmpty(model.Card!.Editor!.CodeError));
 
-        model.Editor.Code = "ALFA";
-        await model.SaveContractor();
-        Assert.Equal(1, api.Writes); Assert.False(model.IsCodeRequired); Assert.True(model.IsEditing);
+        model.Card!.Editor.Code = "ALFA";
+        await model.Card!.SaveContractor();
+        Assert.Equal(1, api.Writes); Assert.False(model.Card!.IsCodeRequired); Assert.True(model.IsEditing);
         Assert.Contains("z kodem ALFA", model.Message);
 
         // Niezapisany dokument nie blokuje powrotu; wracamy do tego samego dokumentu z odświeżonym okienkiem.
@@ -167,7 +167,7 @@ public sealed class DocumentPartyRegisterTests
         await model.OpenDocuments();
         var screen = Assert.IsType<DocumentsViewModel>(model.Documents);
         await screen.OpenContractorCard(5, false);
-        Assert.True(model.IsContractorReadOnly); Assert.False(model.IsCodeRequired); Assert.True(model.IsCardFromDocument);
+        Assert.True(model.IsContractorReadOnly); Assert.False(model.Card!.IsCodeRequired); Assert.True(model.IsCardFromDocument);
         model.CancelEditor();
         Assert.True(model.IsDocumentsScreen); Assert.Contains("Wrócono do dokumentu", model.Message);
     }

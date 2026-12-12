@@ -35,3 +35,25 @@ Osobny etap wdrożenia i osobny commit — po wdrożeniu
    ręcznie, z nazwą.
 5. **„Zapisz dane kontrahenta”** (nadanie kodu) dostępne także z dokumentu, przy stronie
    dokumentu (sprzedawca, nabywca…).
+
+## Docelowy wygląd karty (właściciel, 2026-12-12)
+
+Właściciel pokazał makietę karty kontrahenta (zrzut ekranu z danymi przykładowymi, poza repozytorium) i polecił:
+„Właśnie tak powinna wyglądać karta.” Makieta jest wzorem do wdrożenia w osobnym kroku — **jeszcze nie wdrożona**;
+wydzielenie modelu karty (stabilizacja 3, §12 krok 10) wyglądu nie zmieniało.
+
+Elementy makiety:
+
+- nagłówek: nazwa kontrahenta z plakietką kodu; pod nią wiersze Dane / Numery / Adres (jak dziś w podglądzie);
+- zielony panel „Wynik sprawdzenia w rejestrach — {data}” z podsumowaniem biała lista MF / GUS / VIES;
+- zakładki: Adresy, Kontakty, Rachunki, Historia nazwy, Warunki płatności, Weryfikacje, Historia zmian;
+- Historia nazwy z kolumną „Na dokumentach” (liczba dokumentów) i uwagą, że dokument pokazuje nazwę i adres
+  obowiązujące w dniu wystawienia;
+- kolumna działań po prawej: Edytuj, Sprawdź w GUS, Sprawdź na białej liście MF, Sprawdź w VIES, Sprawdź w DataPort,
+  Zamknij.
+
+Różnice względem programu (stan 2026-12-12): brak panelu podsumowania rejestrów; zakładki nazywają się „Rachunki
+bankowe” i „Finansowe”, w innej kolejności, bez „Historii zmian” (audyt zmian kartoteki nie ma dziś ekranu); historia
+nazwy nie pokazuje liczby dokumentów; działania rejestrów mają inne nazwy i podział (np. „Pobierz z GUS”, „Podatnik
+VAT (MF)”, „Status VAT (WL2)”). Zakres, który z tych różnic zmienia działanie (podsumowanie rejestrów, liczby
+dokumentów, ekran historii zmian), wymaga ustaleń z właścicielem przed wdrożeniem.

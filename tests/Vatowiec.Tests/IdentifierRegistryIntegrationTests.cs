@@ -194,11 +194,11 @@ public sealed partial class AuthenticationIntegrationTests
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA);
         await model.OpenCompany(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
-        var originalName = model.Editor!.Name;
-        await model.VerifyRegistry("Gus"); Assert.True(model.IsVerificationsTab); Assert.Contains("Mock", model.VerificationSummary);
-        Assert.Equal(originalName, model.Editor!.Name); Assert.False(model.CanImportGus); // Atrapa nie udaje danych urzędu.
-        model.SelectedTab = 0; model.Editor.TaxId = "DEMO?WARNING"; await model.CheckIdentifiers();
-        Assert.True(model.HasIdentifierWarning); await model.SaveContractor(); Assert.True(model.IsEditing);
-        await model.AcceptIdentifierWarning(); Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
+        var originalName = model.Card!.Editor!.Name;
+        await model.Card!.VerifyRegistry("Gus"); Assert.True(model.Card!.IsVerificationsTab); Assert.Contains("Mock", model.Card!.VerificationSummary);
+        Assert.Equal(originalName, model.Card!.Editor!.Name); Assert.False(model.Card!.CanImportGus); // Atrapa nie udaje danych urzędu.
+        model.Card!.SelectedTab = 0; model.Card!.Editor.TaxId = "DEMO?WARNING"; await model.Card!.CheckIdentifiers();
+        Assert.True(model.Card!.HasIdentifierWarning); await model.Card!.SaveContractor(); Assert.True(model.IsEditing);
+        await model.Card!.AcceptIdentifierWarning(); Assert.True(model.IsEditing); Assert.False(model.HasUnsavedChanges);
     }
 }

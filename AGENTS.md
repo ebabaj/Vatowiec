@@ -45,7 +45,10 @@ wyłącznie `SqlAppLock`/`CompanyWriteLock`, rozpoznanie błędów SQL (51002 bl
 (`DocumentStore`, `RelatedPartyMarker`), nie w `Api/Endpoints`. Nowy ekran klienta — własny model widoku z jawnymi
 zależnościami (wzór `CompanyTaxSettingsViewModel`), bez przekazywania całego `MainViewModel`. Kolejność dalszych wydzieleń z
 `MainViewModel` (decyzja właściciela 2026-12-12): wspólny stan aktywnego ekranu → waluty → użytkownicy → operacje firm. Aktywny ekran klienta to jedno pole `ActiveScreen`
-(`MainViewModel.Screen.cs`, `Show`/`Leave`) — nowy ekran dodaje wartość, nie kolejną flagę `bool`. Testy tylko na danych
+(`MainViewModel.Screen.cs`, `Show`/`Leave`) — nowy ekran dodaje wartość, nie kolejną flagę `bool`. Karta kontrahenta (polecenie właściciela 2026-12-12 „wydziel rdzeń karty”) to `ContractorCardViewModel` (`MainViewModel.Card`,
+zależności `ContractorCardAccess`, wartości pamiętane między kartami jednej firmy — `ContractorCardMemory`) — nowe funkcje karty
+dopisuj tam, nie w `MainViewModel`; wiązania AXAML karty z przedrostkiem `Card.`. Docelowy wygląd karty — makieta właściciela
+2026-12-12 („właśnie tak powinna wyglądać karta”, opis w [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md)), do wdrożenia osobno. Testy tylko na danych
 fikcyjnych (bez NIP i nazw istniejących podmiotów); próby na plikach właściciela — `LocalSampleFact` (bez pliku:
 pominięte). Lokalne ustawienia API spoza repozytorium (np. nazwa hosta w `AllowedHosts`) — nieśledzony
 `src/Server/Api/appsettings.Local.json`.

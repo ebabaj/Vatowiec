@@ -70,60 +70,60 @@ public sealed partial class DesktopTests
 {
     private static async Task<MainViewModel> FinanceForm(FakeApi api)
     {
-        var model = await OpenDetailForm(api); model.SelectedTab = 5;
+        var model = await OpenDetailForm(api); model.Card!.SelectedTab = 5;
         // Fake transport completes synchronously; avoids fire-and-forget timing in this test.
-        Assert.NotNull(model.Finance!.TradeTermsEditor); return model;
+        Assert.NotNull(model.Card!.Finance!.TradeTermsEditor); return model;
     }
     [Fact]
     public async Task FinanceSaveDoesNotSaveMainDraftAndDirectionsAreIndependent()
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] };
         using var model = await FinanceForm(api);
-        var main = model.Editor!; main.Name = "Niezapisana nazwa";
-        model.Finance!.TradeTermsEditor!.Days = "14"; await model.Finance!.SaveTradeTerms();
-        Assert.Empty(api.Writes); Assert.Same(main, model.Editor); Assert.Equal("Niezapisana nazwa", main.Name); Assert.True(main.IsDirty);
-        await model.SaveContractor(); Assert.Empty(api.Writes); // Root shortcut cannot save while on Finance.
-        model.Finance!.FinanceDirectionIndex = 1; Assert.Equal("Purchase", model.Finance!.FinanceDirection); Assert.Empty(model.Finance!.TradeTermsEditor!.Days);
-        model.Finance!.TradeTermsEditor.Days = "30"; await model.Finance!.SaveTradeTerms();
-        model.Finance!.FinanceDirectionIndex = 0; Assert.Equal("14", model.Finance!.TradeTermsEditor!.Days);
+        var main = model.Card!.Editor!; main.Name = "Niezapisana nazwa";
+        model.Card!.Finance!.TradeTermsEditor!.Days = "14"; await model.Card!.Finance!.SaveTradeTerms();
+        Assert.Empty(api.Writes); Assert.Same(main, model.Card!.Editor); Assert.Equal("Niezapisana nazwa", main.Name); Assert.True(main.IsDirty);
+        await model.Card!.SaveContractor(); Assert.Empty(api.Writes); // Root shortcut cannot save while on Finance.
+        model.Card!.Finance!.FinanceDirectionIndex = 1; Assert.Equal("Purchase", model.Card!.Finance!.FinanceDirection); Assert.Empty(model.Card!.Finance!.TradeTermsEditor!.Days);
+        model.Card!.Finance!.TradeTermsEditor.Days = "30"; await model.Card!.Finance!.SaveTradeTerms();
+        model.Card!.Finance!.FinanceDirectionIndex = 0; Assert.Equal("14", model.Card!.Finance!.TradeTermsEditor!.Days);
         Assert.Equal(new[] { "Sale", "Purchase" }, api.TermWrites.Select(x => x.Direction));
     }
     [Fact]
     public async Task DirtyFinanceGuardsDirectionTabsRefreshAndClose()
     {
         using var model = await FinanceForm(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] });
-        model.Finance!.TradeTermsEditor!.Notes = "Niezapisane warunki";
-        model.Finance!.FinanceDirectionIndex = 1; Assert.True(model.DiscardPrompt); Assert.Equal("Sale", model.Finance!.FinanceDirection);
-        model.KeepEditing(); Assert.Equal("Niezapisane warunki", model.Finance!.TradeTermsEditor.Notes);
-        model.SelectedTab = 1; Assert.True(model.DiscardPrompt); Assert.Equal(5, model.SelectedTab); model.KeepEditing();
-        model.Finance!.RefreshFinance(); Assert.True(model.DiscardPrompt); model.KeepEditing();
+        model.Card!.Finance!.TradeTermsEditor!.Notes = "Niezapisane warunki";
+        model.Card!.Finance!.FinanceDirectionIndex = 1; Assert.True(model.DiscardPrompt); Assert.Equal("Sale", model.Card!.Finance!.FinanceDirection);
+        model.KeepEditing(); Assert.Equal("Niezapisane warunki", model.Card!.Finance!.TradeTermsEditor.Notes);
+        model.Card!.SelectedTab = 1; Assert.True(model.DiscardPrompt); Assert.Equal(5, model.Card!.SelectedTab); model.KeepEditing();
+        model.Card!.Finance!.RefreshFinance(); Assert.True(model.DiscardPrompt); model.KeepEditing();
         model.CancelEditor(); Assert.True(model.DiscardPrompt); model.KeepEditing();
-        model.Finance!.FinanceDirectionIndex = 1; model.ConfirmDiscard(); Assert.Equal("Purchase", model.Finance!.FinanceDirection); Assert.Empty(model.Finance!.TradeTermsEditor!.Notes);
+        model.Card!.Finance!.FinanceDirectionIndex = 1; model.ConfirmDiscard(); Assert.Equal("Purchase", model.Card!.Finance!.FinanceDirection); Assert.Empty(model.Card!.Finance!.TradeTermsEditor!.Notes);
     }
     [Fact]
     public async Task FinanceConflictsKeepBothVersionsAndRequireExplicitRetry()
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] };
         using var model = await FinanceForm(api);
-        model.Finance!.TradeTermsEditor!.Days = "14";
-        api.FinanceError = new Vatowiec.Desktop.Services.ApiException(409, "Konflikt") { Code = "finance_conflict", FinanceCurrent = new(new(42, A, model.Editor!.Id, "Sale", new(30), "AAAAAAAAAAI="), null, null) };
-        await model.Finance!.SaveTradeTerms(); Assert.True(model.Finance!.HasFinanceConflict); Assert.Equal("14", model.Finance!.TradeTermsEditor.Days); Assert.False(model.Finance!.CanSaveFinance);
-        model.Finance!.ResolveFinanceConflict(true); Assert.Equal("AAAAAAAAAAI=", model.Finance!.TradeTermsEditor.RowVersion); Assert.Equal("14", model.Finance!.TradeTermsEditor.Days); Assert.False(model.Finance!.HasFinanceConflict);
-        api.FinanceError = null; await model.Finance!.SaveTradeTerms(); Assert.False(model.Finance!.TradeTermsEditor.IsDirty); Assert.Empty(api.Writes);
-        model.Finance!.NewCreditLimit(); model.Finance!.CreditLimitEditor!.CurrencyCode = "EUR"; model.Finance!.CreditLimitEditor.Amount = "100,25";
-        await model.Finance!.SaveCreditLimit(); Assert.Null(model.Finance!.CreditLimitEditor); Assert.Single(model.Finance!.CreditLimits); Assert.Equal(100.25m, model.Finance!.CreditLimits[0].Amount);
-        model.Finance!.NewPaymentMethod(); var code = model.Finance!.PaymentMethodEditor!.Code; model.Finance!.PaymentMethodEditor.Name = "Płatność testowa"; await model.Finance!.SavePaymentMethod();
-        Assert.Contains(model.Finance!.PaymentMethods, x => x.Code == code && x.Name == "Płatność testowa"); Assert.Equal("14", model.Finance!.TradeTermsEditor.Days);
+        model.Card!.Finance!.TradeTermsEditor!.Days = "14";
+        api.FinanceError = new Vatowiec.Desktop.Services.ApiException(409, "Konflikt") { Code = "finance_conflict", FinanceCurrent = new(new(42, A, model.Card!.Editor!.Id, "Sale", new(30), "AAAAAAAAAAI="), null, null) };
+        await model.Card!.Finance!.SaveTradeTerms(); Assert.True(model.Card!.Finance!.HasFinanceConflict); Assert.Equal("14", model.Card!.Finance!.TradeTermsEditor.Days); Assert.False(model.Card!.Finance!.CanSaveFinance);
+        model.Card!.Finance!.ResolveFinanceConflict(true); Assert.Equal("AAAAAAAAAAI=", model.Card!.Finance!.TradeTermsEditor.RowVersion); Assert.Equal("14", model.Card!.Finance!.TradeTermsEditor.Days); Assert.False(model.Card!.Finance!.HasFinanceConflict);
+        api.FinanceError = null; await model.Card!.Finance!.SaveTradeTerms(); Assert.False(model.Card!.Finance!.TradeTermsEditor.IsDirty); Assert.Empty(api.Writes);
+        model.Card!.Finance!.NewCreditLimit(); model.Card!.Finance!.CreditLimitEditor!.CurrencyCode = "EUR"; model.Card!.Finance!.CreditLimitEditor.Amount = "100,25";
+        await model.Card!.Finance!.SaveCreditLimit(); Assert.Null(model.Card!.Finance!.CreditLimitEditor); Assert.Single(model.Card!.Finance!.CreditLimits); Assert.Equal(100.25m, model.Card!.Finance!.CreditLimits[0].Amount);
+        model.Card!.Finance!.NewPaymentMethod(); var code = model.Card!.Finance!.PaymentMethodEditor!.Code; model.Card!.Finance!.PaymentMethodEditor.Name = "Płatność testowa"; await model.Card!.Finance!.SavePaymentMethod();
+        Assert.Contains(model.Card!.Finance!.PaymentMethods, x => x.Code == code && x.Name == "Płatność testowa"); Assert.Equal("14", model.Card!.Finance!.TradeTermsEditor.Days);
     }
     [Fact]
     public async Task FinanceReaderCannotWriteAndUnsavedContractorHasNoFinanceApiCalls()
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors"] };
-        using var model = await FinanceForm(api); Assert.False(model.Finance!.CanEditFinance);
-        model.Finance!.TradeTermsEditor!.Days = "20"; await model.Finance!.SaveTradeTerms(); model.Finance!.NewCreditLimit(); model.Finance!.NewPaymentMethod();
-        Assert.Empty(api.TermWrites); Assert.Null(model.Finance!.CreditLimitEditor); Assert.Null(model.Finance!.PaymentMethodEditor);
+        using var model = await FinanceForm(api); Assert.False(model.Card!.Finance!.CanEditFinance);
+        model.Card!.Finance!.TradeTermsEditor!.Days = "20"; await model.Card!.Finance!.SaveTradeTerms(); model.Card!.Finance!.NewCreditLimit(); model.Card!.Finance!.NewPaymentMethod();
+        Assert.Empty(api.TermWrites); Assert.Null(model.Card!.Finance!.CreditLimitEditor); Assert.Null(model.Card!.Finance!.PaymentMethodEditor);
         using var other = await Open(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors"] });
-        other.NewContractorManually(); other.SelectedTab = 5; Assert.False(other.HasSavedContractor); Assert.Null(other.Finance!.TradeTermsEditor); Assert.False(other.Finance!.CanEditFinance);
+        other.NewContractorManually(); other.Card!.SelectedTab = 5; Assert.False(other.Card!.HasSavedContractor); Assert.Null(other.Card!.Finance!.TradeTermsEditor); Assert.False(other.Card!.Finance!.CanEditFinance);
     }
     private sealed partial class FakeApi
     {

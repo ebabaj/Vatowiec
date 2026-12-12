@@ -133,12 +133,12 @@ public sealed class TableViewTests
         Assert.Contains("Sesja do:", model.StatusBarText);
         Assert.False(model.CanShowSelectedContractor); Assert.False(model.CanEditSelectedContractor);
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
-        Assert.True(model.IsContractorReadOnly); Assert.False(model.CanModifyContractor); Assert.False(model.CanSaveContractor);
-        Assert.True(model.CanStartContractorEdit); var version = model.Editor!.RowVersion;
-        await model.SaveContractor(); await model.AcceptIdentifierWarning(); model.NewDetail(); await model.AddAddressType();
-        Assert.Equal(0, api.Writes); Assert.False(model.IsDetailEditing);
-        await model.StartContractorEdit(); Assert.False(model.IsContractorReadOnly); Assert.True(model.CanSaveContractor);
-        Assert.Equal(version, model.Editor!.RowVersion);
+        Assert.True(model.IsContractorReadOnly); Assert.False(model.Card!.CanModifyContractor); Assert.False(model.Card!.CanSaveContractor);
+        Assert.True(model.Card!.CanStartContractorEdit); var version = model.Card!.Editor!.RowVersion;
+        await model.Card!.SaveContractor(); await model.Card!.AcceptIdentifierWarning(); model.Card!.NewDetail(); await model.Card!.AddAddressType();
+        Assert.Equal(0, api.Writes); Assert.False(model.Card!.IsDetailEditing);
+        await model.StartContractorEdit(); Assert.False(model.IsContractorReadOnly); Assert.True(model.Card!.CanSaveContractor);
+        Assert.Equal(version, model.Card!.Editor!.RowVersion);
         await model.Logout(); Assert.Empty(model.StatusBarText); Assert.Empty(model.Contractors);
     }
 
@@ -147,8 +147,8 @@ public sealed class TableViewTests
     {
         var api = new WorkspaceTestApi { Editable = false }; using var model = await Open(api);
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
-        Assert.True(model.IsContractorReadOnly); Assert.False(model.CanStartContractorEdit); Assert.Empty(model.DetailEditableColumns);
-        await model.StartContractorEdit(); await model.SaveContractor(); Assert.Equal(0, api.Writes);
+        Assert.True(model.IsContractorReadOnly); Assert.False(model.Card!.CanStartContractorEdit); Assert.Empty(model.Card!.DetailEditableColumns);
+        await model.StartContractorEdit(); await model.Card!.SaveContractor(); Assert.Equal(0, api.Writes);
         model.CancelEditor(); model.NewContractorManually(); Assert.False(model.IsEditing);
     }
 
@@ -159,30 +159,30 @@ public sealed class TableViewTests
     {
         var api = new WorkspaceTestApi { ContractorHasDocuments = true }; using var model = await Open(api);
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
-        Assert.True(model.IsContractorPreview); Assert.True(model.IsAddressesTab); Assert.False(model.IsMainTabAvailable);
-        Assert.False(model.IsContractorForm); Assert.False(model.ShowContractorFacts); Assert.NotEmpty(model.DetailRows);
-        Assert.Contains("BuildingNo", model.DetailEditableColumns); Assert.DoesNotContain("AddressType", model.DetailEditableColumns); // komórki pozycji w podglądzie
-        await model.WriteDetailCell(model.DetailTableRows[0], "BuildingNo", "14");
+        Assert.True(model.Card!.IsContractorPreview); Assert.True(model.Card!.IsAddressesTab); Assert.False(model.Card!.IsMainTabAvailable);
+        Assert.False(model.Card!.IsContractorForm); Assert.False(model.Card!.ShowContractorFacts); Assert.NotEmpty(model.Card!.DetailRows);
+        Assert.Contains("BuildingNo", model.Card!.DetailEditableColumns); Assert.DoesNotContain("AddressType", model.Card!.DetailEditableColumns); // komórki pozycji w podglądzie
+        await model.Card!.WriteDetailCell(model.Card!.DetailTableRows[0], "BuildingNo", "14");
         Assert.Equal("14", Assert.Single(api.DetailWrites).Data.BuildingNo); Assert.True(model.IsContractorReadOnly);
-        Assert.Equal(["Dane", "Numery", "Adres"], model.ContractorPreview.Select(x => x.Title));
-        Assert.Equal(["NIP", "VAT UE", "REGON", "IDWew"], model.ContractorPreview[1].Facts.Select(x => x.Label));
-        Assert.Equal("—", model.ContractorPreview[1].Facts[1].Value); // VAT UE pusty — wiersz zawsze ten sam
-        var address = Assert.Single(model.ContractorPreview[2].Facts); // tylko rejestrowy, bez korespondencyjnego
+        Assert.Equal(["Dane", "Numery", "Adres"], model.Card!.ContractorPreview.Select(x => x.Title));
+        Assert.Equal(["NIP", "VAT UE", "REGON", "IDWew"], model.Card!.ContractorPreview[1].Facts.Select(x => x.Label));
+        Assert.Equal("—", model.Card!.ContractorPreview[1].Facts[1].Value); // VAT UE pusty — wiersz zawsze ten sam
+        var address = Assert.Single(model.Card!.ContractorPreview[2].Facts); // tylko rejestrowy, bez korespondencyjnego
         Assert.Equal(("Rejestrowy", "ul. Fikcyjna 12A/4, 00-001 Testowo"), (address.Label, address.Value));
 
         await model.StartContractorEdit();
-        Assert.True(model.IsMainTab); Assert.True(model.IsMainTabAvailable); Assert.True(model.IsContractorForm);
-        Assert.False(model.CanModifyTaxId); Assert.False(model.CanModifyKsefIdWew); Assert.True(model.CanModifyVatEuId);
-        Assert.True(model.CanModifyContractor); Assert.Contains("załóż nowego kontrahenta", model.IdentityLockNotice);
+        Assert.True(model.Card!.IsMainTab); Assert.True(model.Card!.IsMainTabAvailable); Assert.True(model.Card!.IsContractorForm);
+        Assert.False(model.Card!.CanModifyTaxId); Assert.False(model.Card!.CanModifyKsefIdWew); Assert.True(model.Card!.CanModifyVatEuId);
+        Assert.True(model.Card!.CanModifyContractor); Assert.Contains("załóż nowego kontrahenta", model.Card!.IdentityLockNotice);
         model.CancelEditor();
 
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor();
-        model.SelectedTab = 2; await Task.Yield();
-        await model.StartContractorEdit(); Assert.True(model.IsContactsTab); model.CancelEditor();
+        model.Card!.SelectedTab = 2; await Task.Yield();
+        await model.StartContractorEdit(); Assert.True(model.Card!.IsContactsTab); model.CancelEditor();
 
         api.ContractorHasDocuments = false;
         model.SelectedContractor = model.Contractors[0]; await model.ShowContractor(); await model.StartContractorEdit();
-        Assert.True(model.CanModifyTaxId); Assert.Empty(model.IdentityLockNotice);
+        Assert.True(model.Card!.CanModifyTaxId); Assert.Empty(model.Card!.IdentityLockNotice);
 
         var row = model.Contractors[0] with { HasDocuments = true, IdentifierWarnings = new() { ["TaxId"] = "Błędna suma kontrolna." } };
         Assert.Contains("nowego kontrahenta", model.ContractorCellLock(row, "TaxId"));

@@ -93,10 +93,10 @@ public sealed partial class DesktopTests
         Assert.False(ordinary.CanManagePesel);
         using var model = await Open(new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "ManageContractorPesel"] });
         Assert.True(model.CanManagePesel); model.NewContractorManually();
-        model.Editor!.Regon = "000000023"; model.Editor.Krs = "0000000023"; model.Editor.Bdo = "000000023"; model.Editor.Pesel = "00000000017";
-        Assert.True(model.Editor.IsDirty);
-        var value = model.Editor.Request(); Assert.Equal("000000023", value.Regon); Assert.Equal("00000000017", value.Pesel);
-        model.Editor.Pesel = ""; Assert.Null(model.Editor.Request().Pesel);
+        model.Card!.Editor!.Regon = "000000023"; model.Card!.Editor.Krs = "0000000023"; model.Card!.Editor.Bdo = "000000023"; model.Card!.Editor.Pesel = "00000000017";
+        Assert.True(model.Card!.Editor.IsDirty);
+        var value = model.Card!.Editor.Request(); Assert.Equal("000000023", value.Regon); Assert.Equal("00000000017", value.Pesel);
+        model.Card!.Editor.Pesel = ""; Assert.Null(model.Card!.Editor.Request().Pesel);
         var loaded = new Vatowiec.Desktop.ViewModels.ContractorEditor(new(1, A, "FAKE", "Fikcyjny", "PL", Regon: value.Regon, Krs: value.Krs, Bdo: value.Bdo, Pesel: value.Pesel));
         Assert.Equal(value.Regon, loaded.Regon); Assert.Equal(value.Pesel, loaded.Pesel); Assert.False(loaded.IsDirty);
     }

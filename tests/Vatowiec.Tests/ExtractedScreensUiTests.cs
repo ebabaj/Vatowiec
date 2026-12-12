@@ -111,7 +111,7 @@ public sealed partial class DesktopTests
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
             model.SelectedContractor = new(4132, A, "DEMO", "Fikcyjny kontrahent testu wiązań", "PL");
             await model.EditContractor();
-            model.SelectedTab = 5;
+            model.Card!.SelectedTab = 5;
             var days = await Shown<TextBox>(window, "TradePaymentDays");
             await Until(() => days.Text == "30");
             Assert.Equal(0, Find<ComboBox>(window, "FinanceDirection").SelectedIndex);
@@ -120,15 +120,53 @@ public sealed partial class DesktopTests
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "Najpierw zapisz nowego kontrahenta w zakładce Dane główne.");
             var limits = Find<ListBox>(window, "CreditLimits");
             await Until(() => limits.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "USD (nieaktywna)"));
-            model.Finance!.FinanceDirectionIndex = 1;
+            model.Card!.Finance!.FinanceDirectionIndex = 1;
             await Until(() => days.Text == "45" && Find<ComboBox>(window, "FinanceDirection").SelectedIndex == 1);
             days.Text = "60";
-            Assert.Equal("60", model.Finance!.TradeTermsEditor!.Days);
+            Assert.Equal("60", model.Card!.Finance!.TradeTermsEditor!.Days);
             Click(window, "SaveTradeTerms");
             await Until(() => api.TermWrites.Count == 1);
             Assert.Equal(("Purchase", (int?)60), (api.TermWrites[0].Direction, api.TermWrites[0].Request.Data.PaymentDays));
-            model.SelectedTab = 0;
-            await Until(() => model.Finance == null && !days.IsEffectivelyVisible);
+            model.Card!.SelectedTab = 0;
+            await Until(() => model.Card!.Finance == null && !days.IsEffectivelyVisible);
+        });
+    }
+
+    // §12 krok 10: rdzeń karty kontrahenta — podgląd, tabela pozycji, przejście do edycji w tym samym modelu karty,
+    // pole formularza powiązane ze szkicem i zamknięcie z pytaniem o porzucenie zmian.
+    [RealSecurityUiFact]
+    public Task ContractorCard_BindsToCardModel_InRealWindow()
+    {
+        var api = new FakeApi
+        {
+            Permissions = ["ViewProfile", "ViewContractors", "EditContractors"],
+            ContractorRow = (company, id) => new(id, company, "KARTA", "Fikcyjny kontrahent karty", "PL", RowVersion: "AAAAAAAAAAE=")
+        };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
+            model.SelectedContractor = new(41, A, "KARTA", "Fikcyjny kontrahent karty", "PL");
+            await model.ShowContractor();
+            var card = Assert.IsType<ContractorCardViewModel>(model.Card);
+            var heading = await Shown<TextBlock>(window, "CurrentContractor");
+            Assert.Equal("Fikcyjny kontrahent karty", heading.Text);
+            await Shown<ItemsControl>(window, "ContractorPreview");
+            await Shown<TextBlock>(window, "ContractorReadOnly");
+            var status = await Shown<TextBlock>(window, "DetailRowsStatus");
+            await Until(() => status.Text == "Brak pozycji.");
+            await model.StartContractorEdit();
+            Assert.Same(card, model.Card);
+            var code = await Shown<TextBox>(window, "ContractorCode");
+            Assert.Equal("KARTA", code.Text);
+            var name = Find<TextBox>(window, "ContractorName");
+            name.Text = "Fikcyjna nowa nazwa";
+            Assert.Equal("Fikcyjna nowa nazwa", card.Editor!.Name);
+            Assert.True(card.HasCardChanges);
+            model.CancelEditor();
+            Assert.True(model.DiscardPrompt);
+            model.ConfirmDiscard();
+            await Until(() => model.Card == null && !code.IsEffectivelyVisible);
+            Assert.False(model.IsEditing);
         });
     }
 

@@ -2,7 +2,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-public sealed partial class MainViewModel
+public sealed partial class ContractorCardViewModel
 {
     private string? proposedBankName;
     private string[] bankBicChoices = [];
@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
         if (!CanUseBankProposal || proposedBankName is null) return;
         detailEditor!.BankName = proposedBankName;
         proposedBankName = null;
-        ChangedAll();
+        host.ChangedAll();
     }
     public void ApplyBankBicProposal()
     {
@@ -63,7 +63,7 @@ public sealed partial class MainViewModel
         detailEditor!.Bic = selectedBankBic;
         bankBicChoices = [];
         selectedBankBic = null;
-        ChangedAll();
+        host.ChangedAll();
     }
     private void ResetBankLookup()
     {

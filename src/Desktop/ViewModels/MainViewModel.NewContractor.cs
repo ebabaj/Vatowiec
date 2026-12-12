@@ -64,7 +64,7 @@ public sealed partial class MainViewModel
         {
             // Błędny numer albo duplikat — ręczny formularz z numerem i ostrzeżeniem; decyduje użytkownik.
             OpenNewContractorForm(e => { e.CountryCode = country; e.TaxId = taxId ?? ""; e.VatEuId = vatEuId ?? ""; });
-            identifierPreview = preview; ApplyIdentifierPreview(preview);
+            card?.ShowIdentifierPreview(preview);
             message = "Numer wymaga sprawdzenia — zobacz ostrzeżenia przy identyfikatorach. Uzupełnij dane i zapisz świadomie.";
             return;
         }
@@ -92,8 +92,8 @@ public sealed partial class MainViewModel
     // (ADR-059); zapis — decyzja użytkownika.
     private async Task<string?> CheckRegistry(string operation)
     {
-        if (!CanVerify) return "Bez prawa do sprawdzania w rejestrach — uzupełnij dane ręcznie.";
-        try { await VerifyRegistryCore(operation); }
+        if (card is not { CanVerify: true } open) return "Bez prawa do sprawdzania w rejestrach — uzupełnij dane ręcznie.";
+        try { await open.VerifyRegistryCore(operation); }
         catch (ApiException ex) { return $"Nie sprawdzono w {(operation == "Gus" ? "GUS" : "VIES")}: {ex.Message}"; }
         return message;
     }

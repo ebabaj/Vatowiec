@@ -15,15 +15,15 @@ public sealed partial class DesktopTests
             { Data = new(Name: "Fikcyjna nazwa DataPort", Street: "Testowa", City: "Miasto testowe", CountryCode: "PL") }
         };
         using var model = await Open(api); model.SelectedContractor = new(1, A, "TEST", "Fikcyjny", "PL"); await model.EditContractor();
-        await model.VerifyRegistry("DataPort");
-        Assert.Contains("DataPort (dane GUS)", model.VerificationSummary); Assert.Empty(api.Writes); Assert.Empty(api.DetailWrites);
-        Assert.Equal("Fikcyjna nazwa DataPort", model.Editor!.Name);
-        Assert.Equal("Testowa", model.DetailEditor!.Street); Assert.Equal("Miasto testowe", model.DetailEditor.City);
-        Assert.True(model.HasRegistryAddressNote); Assert.Contains("Testowa", model.RegistryAddressNote);
-        Assert.True(model.CanSaveContractor);
-        await model.SaveContractor();
+        await model.Card!.VerifyRegistry("DataPort");
+        Assert.Contains("DataPort (dane GUS)", model.Card!.VerificationSummary); Assert.Empty(api.Writes); Assert.Empty(api.DetailWrites);
+        Assert.Equal("Fikcyjna nazwa DataPort", model.Card!.Editor!.Name);
+        Assert.Equal("Testowa", model.Card!.DetailEditor!.Street); Assert.Equal("Miasto testowe", model.Card!.DetailEditor.City);
+        Assert.True(model.Card!.HasRegistryAddressNote); Assert.Contains("Testowa", model.Card!.RegistryAddressNote);
+        Assert.True(model.Card!.CanSaveContractor);
+        await model.Card!.SaveContractor();
         Assert.Single(api.Writes); Assert.Equal("Testowa", Assert.Single(api.DetailWrites).Data.Street);
-        Assert.True(model.IsEditing); Assert.False(model.HasRegistryAddressNote);
+        Assert.True(model.IsEditing); Assert.False(model.Card!.HasRegistryAddressNote);
     }
     [Fact]
     public async Task DataPortSettings_SaveRotateConfirmDeleteAndClearOnCompanyChange()

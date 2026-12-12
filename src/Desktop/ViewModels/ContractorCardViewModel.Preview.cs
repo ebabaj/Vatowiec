@@ -10,7 +10,7 @@ public sealed record CardFactGroup(string Title, CardFact[] Facts);
 // kraj, status), Numery (NIP, VAT UE, REGON; pozostałe tylko wypełnione) i Adres (tylko rejestrowy). Pod nimi
 // zakładki Adresy, Kontakty, Rachunki, Weryfikacje, Finansowe, Historia nazwy — bez zakładki „Dane główne”.
 // Formularz z polami jest tylko w edycji. Sprawdzenie w wykazie MF z podglądu — na dziś.
-public sealed partial class MainViewModel
+public sealed partial class ContractorCardViewModel
 {
     // Pierwsza zakładka podglądu (zakładka 0 „Dane główne” jest tylko w edycji).
     public const int PreviewFirstTab = 1;
@@ -18,7 +18,7 @@ public sealed partial class MainViewModel
 
     public bool IsContractorPreview => IsContractorReadOnly;
     public bool IsContractorForm => IsMainTab && !IsContractorReadOnly;
-    public bool ShowContractorFacts => IsEditing && !IsContractorReadOnly;
+    public bool ShowContractorFacts => !IsContractorReadOnly;
     public bool IsMainTabAvailable => !IsContractorReadOnly;
 
     public CardFactGroup[] ContractorPreview
@@ -54,19 +54,19 @@ public sealed partial class MainViewModel
     private async Task LoadPreviewExtras()
     {
         previewAddress = null;
-        if (api is null || profile is null || editor is not { IsNew: false } current) return;
+        if (editor is not { IsNew: false } current) return;
         try
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
-            var addresses = await api.Details(profile.CompanyId, current.Id, "addresses", 0, 100);
+            var addresses = await api.Details(companyId, current.Id, "addresses", 0, 100);
             previewAddress = addresses.Select(x => x.Data)
                 .Where(x => x.AddressTypeId == 1 && x.IsActive && (x.ValidFrom is null || x.ValidFrom <= today))
                 .OrderByDescending(x => x.ValidFrom ?? DateOnly.MinValue).ThenByDescending(x => x.IsDefault)
                 .Select(AddressText).FirstOrDefault();
         }
         // Stabilizacja 2 (przegląd §3.1 A17): odmowa lub awaria nie może wyglądać jak „brak adresu”.
-        catch (ApiException ex) { Report("Nie wczytano adresu rejestrowego do podglądu karty: " + ex.Message); }
-        catch (HttpRequestException) { Report("Nie wczytano adresu rejestrowego do podglądu karty: brak połączenia z serwerem."); }
+        catch (ApiException ex) { host.Report("Nie wczytano adresu rejestrowego do podglądu karty: " + ex.Message); }
+        catch (HttpRequestException) { host.Report("Nie wczytano adresu rejestrowego do podglądu karty: brak połączenia z serwerem."); }
         catch (NotSupportedException) { }
     }
 

@@ -144,7 +144,7 @@ public sealed partial class MainViewModel
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
-        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : IsEditing ? ContractorCardOperations() : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
+        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : card is { } open ? ContractorCardOperations(open) : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
         Operation("Odśwież", () => _ = c.RefreshCurrencies(), () => !c.CurrencyActivityPrompt),
         Operation("Aktywuj", () => c.BeginCurrencyActivity(true), () => c.CanStartCurrencyActivity),
         Operation("Dezaktywuj", () => c.BeginCurrencyActivity(false), () => c.CanStartCurrencyActivity)
@@ -154,41 +154,41 @@ public sealed partial class MainViewModel
         }) : [];
     // ADR-059: wszystkie działania karty kontrahenta w kolumnie po prawej — w podglądzie i w edycji.
     // Sprawdzenie w rejestrach jest dostępne zawsze (także w podglądzie i dla niezapisanych numerów).
-    private WorkspaceOperation[] ContractorCardOperations()
+    private WorkspaceOperation[] ContractorCardOperations(ContractorCardViewModel card)
     {
         List<WorkspaceOperation> list = [];
         WorkspaceOperation Op(string label, string id, Action action, Func<bool> enabled, bool gap = false) =>
             new(label, new WorkspaceCommand(action, () => CanInteract && enabled()), id, gap);
-        if (IsContractorReadOnly) list.Add(Op("Edytuj", "EditContractor", () => _ = StartContractorEdit(), () => CanStartContractorEdit));
+        if (card.IsContractorReadOnly) list.Add(Op("Edytuj", "EditContractor", () => _ = StartContractorEdit(), () => card.CanStartContractorEdit));
         else
         {
-            if (IsMainTab) list.Add(Op("Zapisz (Ctrl+S)", "SaveContractor", () => _ = SaveContractor(), () => CanSaveContractor));
-            if (IsDetailTab && IsDetailEditing)
+            if (card.IsMainTab) list.Add(Op("Zapisz (Ctrl+S)", "SaveContractor", () => _ = card.SaveContractor(), () => card.CanSaveContractor));
+            if (card.IsDetailTab && card.IsDetailEditing)
             {
-                list.Add(Op("Zapisz pozycję", "SaveDetail", () => _ = SaveDetail(), () => CanSaveDetail));
-                list.Add(Op("Anuluj pozycję", "CancelDetail", CancelDetail, () => true));
+                list.Add(Op("Zapisz pozycję", "SaveDetail", () => _ = card.SaveDetail(), () => card.CanSaveDetail));
+                list.Add(Op("Anuluj pozycję", "CancelDetail", card.CancelDetail, () => true));
             }
-            if (IsMainTab) list.Add(Op("Sprawdź numery", "ValidateIdentifiers", () => _ = CheckIdentifiers(), () => CanModifyContractor));
+            if (card.IsMainTab) list.Add(Op("Sprawdź numery", "ValidateIdentifiers", () => _ = card.CheckIdentifiers(), () => card.CanModifyContractor));
         }
         // ADR-060: pozycje (adresy, kontakty, rachunki) — dodanie (w podglądzie przechodzi w edycję),
         // szczegóły zaznaczonej, odświeżenie listy.
-        if (IsDetailTab && HasSavedContractor)
+        if (card.IsDetailTab && card.HasSavedContractor)
         {
             var first = list.Count > 0;
-            var canAdd = CanEditDetails || CanStartContractorEdit;
-            if (canAdd) list.Add(Op(tab switch { 1 => "Dodaj adres (Ctrl+N)", 2 => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
-                "NewDetail", () => _ = AddDetail(), () => true, gap: first));
-            list.Add(Op("Szczegóły (Enter)", "EditDetail", () => _ = EditDetail(), () => SelectedDetail is not null, gap: first && !canAdd));
-            list.Add(Op("Odśwież", "RefreshDetails", () => _ = LoadDetails(), () => true));
-            if (IsBankTab) list.Add(Op("Rachunek w wykazie VAT (MF)", "VerifyMfAccount", () => _ = VerifyRegistry("MfAccount"),
-                () => CanVerify && SelectedDetail is not null));
+            var canAdd = card.CanEditDetails || card.CanStartContractorEdit;
+            if (canAdd) list.Add(Op(card.Tab switch { 1 => "Dodaj adres (Ctrl+N)", 2 => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
+                "NewDetail", () => _ = card.AddDetail(), () => true, gap: first));
+            list.Add(Op("Szczegóły (Enter)", "EditDetail", () => _ = card.EditDetail(), () => card.SelectedDetail is not null, gap: first && !canAdd));
+            list.Add(Op("Odśwież", "RefreshDetails", () => _ = card.LoadDetails(), () => true));
+            if (card.IsBankTab) list.Add(Op("Rachunek w wykazie VAT (MF)", "VerifyMfAccount", () => _ = card.VerifyRegistry("MfAccount"),
+                () => card.CanVerify && card.SelectedDetail is not null));
         }
-        list.Add(Op("Pobierz z GUS", "VerifyGus", () => _ = VerifyRegistry("Gus"), () => CanVerify, gap: true));
-        list.Add(Op("Sprawdź VAT UE", "VerifyVies", () => _ = VerifyRegistry("Vies"), () => CanVerify));
-        list.Add(Op("Podatnik VAT (MF)", "VerifyMfTaxpayer", () => _ = VerifyRegistry("MfTaxpayer"), () => CanVerify));
-        list.Add(Op("Status VAT (WL2)", "VerifyMfStatus", () => _ = VerifyRegistry("MfStatus"), () => CanVerify));
-        list.Add(Op("DataPort (GUS)", "VerifyDataPort", () => _ = VerifyRegistry("DataPort"), () => CanVerify));
-        list.Add(Op(cardFromDocument ? "Wróć do dokumentu (Esc)" : "Zamknij (Esc)", "CancelContractor", CancelEditor, () => true, gap: true));
+        list.Add(Op("Pobierz z GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
+        list.Add(Op("Sprawdź VAT UE", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));
+        list.Add(Op("Podatnik VAT (MF)", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
+        list.Add(Op("Status VAT (WL2)", "VerifyMfStatus", () => _ = card.VerifyRegistry("MfStatus"), () => card.CanVerify));
+        list.Add(Op("DataPort (GUS)", "VerifyDataPort", () => _ = card.VerifyRegistry("DataPort"), () => card.CanVerify));
+        list.Add(Op(card.IsCardFromDocument ? "Wróć do dokumentu (Esc)" : "Zamknij (Esc)", "CancelContractor", CancelEditor, () => true, gap: true));
         return [.. list];
     }
     private WorkspaceOperation Operation(string label, Action action, Func<bool> enabled) => new(label,
@@ -213,7 +213,7 @@ public sealed partial class MainViewModel
     {
         DiscardPendingTableLayouts();
         Show(ActiveScreen.Dashboard);
-        editor = null; contractorReadOnly = false; cardFromDocument = false; codeRequired = false; ResetDetails(); ResetCurrencyState(); ResetDataPortSettings();
+        CloseCard(); ResetCurrencyState(); ResetDataPortSettings();
         ResetGusSettings(); ResetUsersSettings(); ResetPasswordPolicy(); ResetDocumentArea();
     }
 }

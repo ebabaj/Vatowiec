@@ -43,7 +43,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
         _ when IsVatEntryTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
-        _ when tableId == DetailTableId && IsDetailTab => DetailColumns,
+        _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
         _ => []
     };
 
@@ -62,7 +62,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => vatRegisters?.ArrangeBadDebts() ?? Task.CompletedTask,
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
-        _ when tableId == DetailTableId && IsDetailTab => ArrangeDetails(),
+        _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.ArrangeDetails(),
         _ => Task.CompletedTask
     };
 
@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
             VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),
             VatRegistersViewModel.BadDebtTableId when vatRegisters != null => vatRegisters.BadDebtColumnValues(columnId, search, others),
             _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),
-            _ when tableId == DetailTableId && IsDetailTab => DetailColumnValues(columnId, search, others),
+            _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.DetailColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" when currencies != null => currencies.ColumnValues(columnId, search, others),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")

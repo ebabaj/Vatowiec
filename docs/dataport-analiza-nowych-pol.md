@@ -21,7 +21,7 @@ Obecnie oba nowe pola są pomijane, a dotychczasowe pobieranie działa dalej.
   województwa ani powiatu. Nowe wartości nie trafiają do podglądu ani historii
   pobrania. Historia przechowuje uporządkowany wynik adaptera, bez całej
   odpowiedzi dostawcy.
-- [Przenoszenie danych do szkicu](../src/Desktop/ViewModels/MainViewModel.Verifications.cs)
+- [Przenoszenie danych do szkicu](../src/Desktop/ViewModels/ContractorCardViewModel.Verifications.cs)
   obejmuje wybrane pola nazwy i adresu, ale nie województwo ani powiat.
   Zapis wymaga osobnego działania użytkownika; pobranie nie nadpisuje
   istniejących adresów.

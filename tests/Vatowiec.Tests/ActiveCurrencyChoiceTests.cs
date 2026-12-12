@@ -33,33 +33,33 @@ public sealed partial class DesktopTests
         var api = SavedFinanceApi(); api.FinanceLookupOverride = ActiveFinanceLookups();
         api.termData["Sale"] = api.termData["Sale"] with { Data = new(30, "TRANSFER", "USD") };
         api.limitData.Add(new(9, A, 4132, "Sale", "USD", 2500m, true, "AAAAAAAAAAQ="));
-        using var model = await OpenSavedFinance(api); model.SelectedTab = 5;
-        Assert.Equal(new[] { "", "PLN", "EUR", "USD" }, model.Finance!.TradeCurrencyChoices.Select(x => x.Code));
-        var usd = model.Finance!.SelectedTradeCurrency!; Assert.False(usd.IsActive); Assert.Contains("nieaktywna", usd.ToString());
-        var choices = model.Finance!.TradeCurrencyChoices;
-        model.Finance!.SelectedTradeCurrency = null; model.Finance!.SelectedTradeCurrency = usd;
-        Assert.Same(choices, model.Finance!.TradeCurrencyChoices); Assert.False(model.Finance!.HasFinanceChanges);
-        model.Finance!.NewCreditLimit(); Assert.Equal(new[] { "PLN", "EUR" }, model.Finance!.LimitCurrencyChoices.Select(x => x.Code));
-        model.Finance!.SelectedLimitCurrency = usd; Assert.Equal("", model.Finance!.CreditLimitEditor!.CurrencyCode);
-        model.Finance!.SelectedCreditLimit = model.Finance!.CreditLimits.Single(); model.Finance!.EditCreditLimit();
-        Assert.Equal("USD", model.Finance!.SelectedLimitCurrency!.Code); Assert.False(model.Finance!.SelectedLimitCurrency.IsActive);
-        Assert.False(model.Finance!.CreditLimitEditor!.IsDirty); Assert.Equal(2500m, model.Finance!.CreditLimitEditor.Request("Sale").Amount);
-        var finance = model.Finance!;
+        using var model = await OpenSavedFinance(api); model.Card!.SelectedTab = 5;
+        Assert.Equal(new[] { "", "PLN", "EUR", "USD" }, model.Card!.Finance!.TradeCurrencyChoices.Select(x => x.Code));
+        var usd = model.Card!.Finance!.SelectedTradeCurrency!; Assert.False(usd.IsActive); Assert.Contains("nieaktywna", usd.ToString());
+        var choices = model.Card!.Finance!.TradeCurrencyChoices;
+        model.Card!.Finance!.SelectedTradeCurrency = null; model.Card!.Finance!.SelectedTradeCurrency = usd;
+        Assert.Same(choices, model.Card!.Finance!.TradeCurrencyChoices); Assert.False(model.Card!.Finance!.HasFinanceChanges);
+        model.Card!.Finance!.NewCreditLimit(); Assert.Equal(new[] { "PLN", "EUR" }, model.Card!.Finance!.LimitCurrencyChoices.Select(x => x.Code));
+        model.Card!.Finance!.SelectedLimitCurrency = usd; Assert.Equal("", model.Card!.Finance!.CreditLimitEditor!.CurrencyCode);
+        model.Card!.Finance!.SelectedCreditLimit = model.Card!.Finance!.CreditLimits.Single(); model.Card!.Finance!.EditCreditLimit();
+        Assert.Equal("USD", model.Card!.Finance!.SelectedLimitCurrency!.Code); Assert.False(model.Card!.Finance!.SelectedLimitCurrency.IsActive);
+        Assert.False(model.Card!.Finance!.CreditLimitEditor!.IsDirty); Assert.Equal(2500m, model.Card!.Finance!.CreditLimitEditor.Request("Sale").Amount);
+        var finance = model.Card!.Finance!;
         finance.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(finance.LimitCurrencyChoices)) finance.SelectedLimitCurrency = new("PLN", "rebind", true); };
-        model.Finance!.NewPaymentMethod(); model.Finance!.PaymentMethodEditor!.Name = "Testowy sposób"; await model.Finance!.SavePaymentMethod();
-        Assert.Equal("USD", model.Finance!.CreditLimitEditor.CurrencyCode); Assert.False(model.Finance!.CreditLimitEditor.IsDirty);
-        model.Finance!.SelectedLimitCurrency = null; Assert.Equal("USD", model.Finance!.CreditLimitEditor.CurrencyCode);
-        model.Finance!.SelectedLimitCurrency = model.Finance!.LimitCurrencyChoices.Single(x => x.Code == "EUR");
-        model.Finance!.SelectedLimitCurrency = usd; Assert.Equal("EUR", model.Finance!.CreditLimitEditor.CurrencyCode);
-        model.Finance!.CancelCreditLimit(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard();
-        Assert.Equal("USD", model.Finance!.TradeTermsEditor!.CurrencyCode); Assert.False(model.Finance!.TradeTermsEditor.IsDirty);
-        model.Finance!.SelectedTradeCurrency = model.Finance!.TradeCurrencyChoices.Single(x => x.Code == "EUR");
-        model.Finance!.SelectedTradeCurrency = usd; Assert.Equal("EUR", model.Finance!.TradeTermsEditor.CurrencyCode);
-        model.SelectedTab = 0; Assert.True(model.DiscardPrompt); model.KeepEditing();
-        Assert.Equal("EUR", model.Finance!.TradeTermsEditor.CurrencyCode);
+        model.Card!.Finance!.NewPaymentMethod(); model.Card!.Finance!.PaymentMethodEditor!.Name = "Testowy sposób"; await model.Card!.Finance!.SavePaymentMethod();
+        Assert.Equal("USD", model.Card!.Finance!.CreditLimitEditor.CurrencyCode); Assert.False(model.Card!.Finance!.CreditLimitEditor.IsDirty);
+        model.Card!.Finance!.SelectedLimitCurrency = null; Assert.Equal("USD", model.Card!.Finance!.CreditLimitEditor.CurrencyCode);
+        model.Card!.Finance!.SelectedLimitCurrency = model.Card!.Finance!.LimitCurrencyChoices.Single(x => x.Code == "EUR");
+        model.Card!.Finance!.SelectedLimitCurrency = usd; Assert.Equal("EUR", model.Card!.Finance!.CreditLimitEditor.CurrencyCode);
+        model.Card!.Finance!.CancelCreditLimit(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard();
+        Assert.Equal("USD", model.Card!.Finance!.TradeTermsEditor!.CurrencyCode); Assert.False(model.Card!.Finance!.TradeTermsEditor.IsDirty);
+        model.Card!.Finance!.SelectedTradeCurrency = model.Card!.Finance!.TradeCurrencyChoices.Single(x => x.Code == "EUR");
+        model.Card!.Finance!.SelectedTradeCurrency = usd; Assert.Equal("EUR", model.Card!.Finance!.TradeTermsEditor.CurrencyCode);
+        model.Card!.SelectedTab = 0; Assert.True(model.DiscardPrompt); model.KeepEditing();
+        Assert.Equal("EUR", model.Card!.Finance!.TradeTermsEditor.CurrencyCode);
         Assert.Empty(api.TermWrites); Assert.Empty(api.Writes);
         var converter = new FinanceCurrencyLabelConverter();
-        Assert.Equal("USD (nieaktywna)", converter.Convert(["USD", model.Finance!.FinanceCurrencies], typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.Equal("USD (nieaktywna)", converter.Convert(["USD", model.Card!.Finance!.FinanceCurrencies], typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -67,13 +67,13 @@ public sealed partial class DesktopTests
     {
         var api = SavedFinanceApi(); api.FinanceLookupOverride = ActiveFinanceLookups();
         api.termData["Sale"] = api.termData["Sale"] with { Data = new(30, "TRANSFER", "USD") };
-        using var model = await OpenSavedFinance(api); model.SelectedTab = 5;
-        Assert.False(model.Finance!.HasUnknownTradeCodes); Assert.True(model.Finance!.CanSaveTradeTerms);
-        model.Finance!.TradeTermsEditor!.Notes = "Zmieniono wyłącznie uwagi"; await model.Finance!.SaveTradeTerms();
+        using var model = await OpenSavedFinance(api); model.Card!.SelectedTab = 5;
+        Assert.False(model.Card!.Finance!.HasUnknownTradeCodes); Assert.True(model.Card!.Finance!.CanSaveTradeTerms);
+        model.Card!.Finance!.TradeTermsEditor!.Notes = "Zmieniono wyłącznie uwagi"; await model.Card!.Finance!.SaveTradeTerms();
         Assert.Equal("USD", Assert.Single(api.TermWrites).Request.Data.CurrencyCode);
-        model.SelectedTab = 0; model.SelectedTab = 5;
-        Assert.Equal("USD", model.Finance!.SelectedTradeCurrency!.Code); Assert.False(model.Finance!.SelectedTradeCurrency.IsActive);
-        Assert.False(model.Finance!.HasFinanceChanges); Assert.False(model.DiscardPrompt);
+        model.Card!.SelectedTab = 0; model.Card!.SelectedTab = 5;
+        Assert.Equal("USD", model.Card!.Finance!.SelectedTradeCurrency!.Code); Assert.False(model.Card!.Finance!.SelectedTradeCurrency.IsActive);
+        Assert.False(model.Card!.Finance!.HasFinanceChanges); Assert.False(model.DiscardPrompt);
         Assert.Empty(api.Writes);
     }
 
@@ -81,15 +81,15 @@ public sealed partial class DesktopTests
     public async Task FinanceActiveCurrencyChoices_AreStableOnRefreshAndDoNotCreateFalseChanges()
     {
         var api = SavedFinanceApi(); api.FinanceLookupOverride = ActiveFinanceLookups();
-        using var model = await OpenSavedFinance(api); model.SelectedTab = 5;
-        Assert.Equal(new[] { "", "PLN", "EUR" }, model.Finance!.TradeCurrencyChoices.Select(x => x.Code));
-        var choices = model.Finance!.TradeCurrencyChoices;
-        model.Finance!.TradeTermsEditor!.Notes = "zmiana"; Assert.Same(choices, model.Finance!.TradeCurrencyChoices);
-        model.Finance!.CancelTradeTerms(); model.ConfirmDiscard();
-        model.Finance!.RefreshFinance(); Assert.False(model.Finance!.HasFinanceChanges); Assert.Equal("PLN", model.Finance!.SelectedTradeCurrency!.Code);
-        model.Finance!.NewCreditLimit(); Assert.Same(model.Finance!.LimitCurrencyChoices, model.Finance!.LimitCurrencyChoices);
-        Assert.Equal(new[] { "PLN", "EUR" }, model.Finance!.LimitCurrencyChoices.Select(x => x.Code));
-        Assert.False(model.Finance!.HasFinanceChanges); Assert.Empty(api.TermWrites); Assert.Empty(api.Writes);
+        using var model = await OpenSavedFinance(api); model.Card!.SelectedTab = 5;
+        Assert.Equal(new[] { "", "PLN", "EUR" }, model.Card!.Finance!.TradeCurrencyChoices.Select(x => x.Code));
+        var choices = model.Card!.Finance!.TradeCurrencyChoices;
+        model.Card!.Finance!.TradeTermsEditor!.Notes = "zmiana"; Assert.Same(choices, model.Card!.Finance!.TradeCurrencyChoices);
+        model.Card!.Finance!.CancelTradeTerms(); model.ConfirmDiscard();
+        model.Card!.Finance!.RefreshFinance(); Assert.False(model.Card!.Finance!.HasFinanceChanges); Assert.Equal("PLN", model.Card!.Finance!.SelectedTradeCurrency!.Code);
+        model.Card!.Finance!.NewCreditLimit(); Assert.Same(model.Card!.Finance!.LimitCurrencyChoices, model.Card!.Finance!.LimitCurrencyChoices);
+        Assert.Equal(new[] { "PLN", "EUR" }, model.Card!.Finance!.LimitCurrencyChoices.Select(x => x.Code));
+        Assert.False(model.Card!.Finance!.HasFinanceChanges); Assert.Empty(api.TermWrites); Assert.Empty(api.Writes);
     }
 
     private static FakeApi ActiveRateApi()

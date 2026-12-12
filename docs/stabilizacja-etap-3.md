@@ -333,9 +333,8 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 Stan po rozliczeniu z 2026-12-12 (§12, §13):
 
 - `MainViewModel`: wydzielono stan ekranu, waluty, użytkowników, operacje firm, kopie zapasowe, politykę haseł,
-  Ustawienia instalacji, integracje firmy i finanse karty kontrahenta (§12). Został rdzeń karty kontrahenta —
-  świadomie, do decyzji właściciela (§13.6, §11 pkt 5).
-- `ChangedAll` (§4.3) — razem z rdzeniem karty (§13.6).
+  Ustawienia instalacji, integracje firmy, finanse karty kontrahenta i rdzeń karty kontrahenta (§12, krok 10).
+- `ChangedAll` (§4.3) — zostaje; uzasadnienie w §13.6.
 - ~~`VatRegisterEndpoints.ImportItems` w API~~ — przeniesione (§13.1).
 - ~~Różne funkcje „aktor” audytu w endpointach~~ — jedna (§13.2).
 - ~~`XmlReaderSettings` powtarzane przy parserach~~ — zostają przy parserach, pilnuje ich test (§13.5).
@@ -356,7 +355,8 @@ Stan po rozliczeniu z 2026-12-12 (§12, §13):
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
    operacje firm. **Rozstrzygnięte 2026-12-12:** właściciel zaakceptował tę kolejność.
 5. **Rdzeń karty kontrahenta** — czy wydzielić go z `MainViewModel` jako osobne zadanie (jeden model karty
-   przejmujący szkic karty i część infrastruktury tabel; §13.6). Otwarte.
+   przejmujący szkic karty i część infrastruktury tabel; §13.6). **Rozstrzygnięte 2026-12-12:** właściciel
+   polecił „wydziel rdzeń karty” — §12, krok 10.
 6. **Nazwa tabeli `core.ContractorCreateOperations`** — czy zmienić ją migracją wszystkich baz firm (np. na nazwę
    ogólną dla idempotencji operacji; §13.6). Otwarte.
 
@@ -520,6 +520,47 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
   zadziałał. Nowy natywny `ContractorFinance_BindsToFinanceModel_InRealWindow`: warunki w polach, wybrany sposób
   płatności, etykieta nieaktywnej waluty limitu, zmiana kierunku, wpis w polu, zapis i wyjście z zakładki — zaliczony.
 
+### Krok 10 — rdzeń karty kontrahenta — ZREALIZOWANO
+
+Polecenie właściciela 2026-12-12: „wydziel rdzeń karty” (rozstrzyga §11 pkt 5).
+
+- `ContractorCardViewModel` (pliki `ContractorCardViewModel*.cs`) przejął całą kartę: szkic danych głównych z kontrolą
+  numerów, zapisem i konfliktem wersji, zakładki (dane główne, adresy, kontakty, rachunki, weryfikacje, finanse,
+  historia nazwy), szkic pozycji z kontrolą rachunku i propozycjami NBP EWIB, tabelę pozycji z edycją w komórkach
+  (ADR-060/062), sprawdzanie w rejestrach z uzupełnianiem szkicu (ADR-059), podgląd (ADR-061/062), jednostkę
+  nadrzędną i podmioty grupy, słowniki form działalności, stanowisk i rodzajów adresu. Finanse
+  (`ContractorFinanceViewModel`) i historia nazwy (`ContractorNameHistoryViewModel`) są teraz modelami karty.
+  Szkice `ContractorEditor` i `DetailEditor` — `ContractorCardEditors.cs`.
+- W `MainViewModel` zostały: lista kartoteki, otwieranie i zamykanie karty (`Card`, `IsEditing => card is not null`),
+  „Nowy” od NIP (używa `Card.VerifyRegistryCore`), karta z dokumentu, pytanie o porzucenie zmian, układ tabeli
+  pozycji (widoki tabel okna: `DetailTableId`, kolumny, sortowanie, autofiltr) i otwarcie podmiotu grupy.
+- Zależności karty jawne: API, firma, `ScreenHost` oraz `ContractorCardAccess` — prawa (edycja kartoteki, prawa firmy
+  po nazwie), sortowanie i autofiltr tabeli pozycji, wczytanie widoku tabeli, przejście z podglądu do edycji,
+  zapamiętanie zapisanego kontrahenta na liście, odświeżenie panelu operacji, koniec sesji po 401 i zamknięcie
+  pytania o porzucenie zmian. Bez przekazywania `MainViewModel`.
+- Zachowanie bez zmian:
+  - model karty żyje od otwarcia do zamknięcia; przejście z podglądu do edycji, otwarcie podmiotu grupy i „Nowy” od
+    NIP dla znanego numeru dzieją się w tym samym modelu (jak dotąd w oknie);
+  - zamknięcie karty (także nawigacja, karta z dokumentu, koniec sesji, zmiana firmy) usuwa model i pytanie
+    o porzucenie zmian; spóźniona odpowiedź zapisu w komórce zamkniętej karty niczego nie zmienia (`Detach`);
+  - wartości, które okno pamiętało między kartami — data stanu wykazu MF, wpisane i niezapisane nazwy nowej formy
+    działalności i stanowiska, klucze idempotencji ich dodania i ostatnio wczytane słowniki — są w
+    `ContractorCardMemory`, wspólnej dla kart jednej firmy.
+- Jedna świadoma różnica: `ContractorCardMemory` powstaje od nowa przy zmianie firmy. Wcześniej te wartości
+  przechodziły do kolejnej firmy (np. formularz nowego kontrahenta mógł pokazać słownik form działalności poprzedniej
+  firmy) — to była usterka izolacji firm w kliencie, nie zamierzone działanie.
+- AXAML: wiązania karty z przedrostkiem `Card.` (bez zmiany `DataContext` sekcji, żeby powiększenie tabel, układ kolumn
+  i pozostałe wiązania okna działały jak dotąd); w szablonie wiersza pozycji `$parent[Window]…Card.DetailEditableColumns`
+  i `…Card.DetailCellStates`, w finansach `…Card.HasSavedContractor` i `…Card.Finance.FinanceCurrencies`. Wygląd bez
+  zmian. Obsługi zdarzeń i skróty klawiszowe karty wywołują `model.Card`.
+- Testy przepięte na `model.Card!`. Trzy testy zakładały kartę bez jej otwarcia — sprawdzają teraz, że po zamknięciu
+  karty nie ma modelu (szkic nowego rodzaju adresu znika razem z nim), a test pętli list wyboru działa na samym modelu
+  karty i sprawdza też brak `ChangedAll`. Nowy natywny `ContractorCard_BindsToCardModel_InRealWindow`: podgląd,
+  tabela pozycji, przejście do edycji w tym samym modelu, pole nazwy w szkicu, zamknięcie z pytaniem — zaliczony.
+- Przy okazji: natywny `NativeAvalonia_LoginMenuStatusColumnsAndReadOnlyKeyboard` oczekiwał 7 pozycji menu, a od
+  ab4f281 (menu RAPORTY, 2026-12-11) jest ich 8 — oczekiwanie poprawione; reszta testu (także karta) zaliczona.
+- `MainViewModel` (wszystkie pliki): 2634 wiersze (przed krokiem 3977); model karty z szkicami — 1472 wiersze.
+
 ## 13. Rozliczenie długu z §10 (2026-12-12)
 
 Polecenie właściciela 2026-12-12: „zrób wszystkie punkty ze stabilizacji 3 — do końca. Rób commity i pushe.” Zasada
@@ -570,17 +611,11 @@ etapu bez zmian: bez zmian działania, reguł i wyglądu (wyjątek opisany przy 
 
 ### §13.6 Punkty zostawione świadomie — z uzasadnieniem
 
-- **Rdzeń karty kontrahenta w `MainViewModel`** (dane główne, adresy/kontakty/rachunki, weryfikacje i kontrola
-  numerów, nowy kontrahent, karta z dokumentu, edycja w komórkach tabeli kontrahentów): te obszary pracują na jednym
-  szkicu karty (`editor`, szkic pozycji `detailEditor`, zakładka `tab`) — np. sprawdzenie w rejestrze z dowolnej
-  zakładki wpisuje nazwę i REGON do danych głównych, tworzy szkic adresu i przełącza zakładkę (ADR-059) — oraz na
-  wspólnej infrastrukturze tabel okna (sortowanie, autofiltr, układ kolumn, aktywna komórka; ADR-057/061/062).
-  Wydzielenie wymaga jednego modelu karty, który przejmie szkic i część infrastruktury tabel — to przebudowa,
-  a nie refaktoryzacja bez zmian działania. Wydzielono zakładki o własnym stanie: historię nazwy (wcześniej)
-  i finanse (krok 9). **Do decyzji właściciela** (§11 pkt 5) jako osobne zadanie.
+- ~~**Rdzeń karty kontrahenta w `MainViewModel`**~~ — wydzielony 2026-12-12 na polecenie właściciela (§12, krok 10).
 - **`ChangedAll` (§4.3)** — każdy wydzielony model ma własne powiadomienia; okno nadal odświeża wszystko jednym
-  zdarzeniem `MainViewModel`. Zastąpienie go precyzyjnymi powiadomieniami w pozostałym `MainViewModel` (rdzeń karty)
-  ma sens dopiero razem z jego wydzieleniem — inaczej każde pominięte powiadomienie to niewidoczny błąd w oknie.
+  zdarzeniem `MainViewModel`, a ono odświeża modele ekranów (`Refresh`, od kroku 10 także kartę). Po wydzieleniu
+  karty precyzyjne powiadomienia są możliwe model po modelu, ale to zmiana działania okna (każde pominięte
+  powiadomienie to niewidoczny błąd), nie refaktoryzacja — zostaje do osobnego zadania z testami natywnymi ekranów.
 - **Nazwa tabeli `core.ContractorCreateOperations`** (idempotencja wszystkich kartotek i dokumentów, `OperationKind`)
   — zmiana nazwy to migracja schematu każdej bazy firmy (i Personal) oraz zmiana zapisów w AGENTS.md i ADR; etap
   wyklucza zmiany schematu. **Do decyzji właściciela** (§11 pkt 6).
@@ -601,3 +636,14 @@ etapu bez zmian: bez zmian działania, reguł i wyglądu (wyjątek opisany przy 
 | `MainViewModel` (wszystkie pliki) | 3977 wierszy (przed etapem 5647) |
 
 Nie sprawdzono wzrokowo w uruchomionym programie — wiązania okna sprawdzają testy natywne kroków 2–9.
+
+Po kroku 10 (rdzeń karty kontrahenta, zmiana wyłącznie w kliencie):
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Build Debug całego rozwiązania | 0 błędów, 0 ostrzeżeń |
+| Testy bez SQL (`FullyQualifiedName!~Personal`) | **958 / 0 / 200 (1158)** — doszedł jeden test natywny (pomijany bez `VATOWIEC_REAL_UI`) |
+| Natywne testy okna (`VATOWIEC_REAL_UI=1`, każdy osobno, 12) | zaliczone; `Network_NativeMouseResize…` (mysz, zależny od czasu) nie przeszedł przy pierwszym uruchomieniu, przy trzech kolejnych zaliczony |
+| Pełny przebieg SQL | nie uruchamiano — zmiana nie dotyka serwera ani baz |
+| `dotnet format --verify-no-changes`, `git diff --check` | czysto |
+| `MainViewModel` (wszystkie pliki) | 2634 wiersze |

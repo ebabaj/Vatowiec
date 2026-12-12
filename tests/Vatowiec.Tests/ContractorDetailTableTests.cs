@@ -17,7 +17,7 @@ public sealed partial class DesktopTests
         var model = await Open(api);
         model.SelectedContractor = new ContractorResponse(1, A, "TEST", "Fikcyjny kontrahent", "PL");
         if (edit) await model.EditContractor(); else await model.ShowContractor();
-        model.SelectedTab = 1;
+        model.Card!.SelectedTab = 1;
         return model;
     }
 
@@ -27,18 +27,18 @@ public sealed partial class DesktopTests
         var address = Address(5, "Fikcyjna", "Testowo");
         var api = new FakeApi { Permissions = EditPermissions, DetailData = [address] };
         using var model = await OpenAddresses(api);
-        var row = Assert.Single(model.DetailTableRows);
-        Assert.Contains("BuildingNo", model.DetailEditableColumns);
-        Assert.DoesNotContain("AddressType", model.DetailEditableColumns);
+        var row = Assert.Single(model.Card!.DetailTableRows);
+        Assert.Contains("BuildingNo", model.Card!.DetailEditableColumns);
+        Assert.DoesNotContain("AddressType", model.Card!.DetailEditableColumns);
 
-        await model.WriteDetailCell(row, "BuildingNo", " 12A ");
+        await model.Card!.WriteDetailCell(row, "BuildingNo", " 12A ");
 
         var write = Assert.Single(api.DetailWrites);
         Assert.Equal(5, write.Id);
         Assert.Equal(address.RowVersion, write.RowVersion);
         Assert.Equal("12A", write.Data.BuildingNo);
         Assert.Equal("Fikcyjna", write.Data.Street);
-        Assert.Empty(model.DetailCellStates);
+        Assert.Empty(model.Card!.DetailCellStates);
     }
 
     [Fact]
@@ -47,24 +47,24 @@ public sealed partial class DesktopTests
         var address = Address(5, "Fikcyjna", "Testowo");
         var api = new FakeApi { Permissions = EditPermissions, DetailData = [address] };
         using var model = await OpenAddresses(api);
-        var row = Assert.Single(model.DetailTableRows);
+        var row = Assert.Single(model.Card!.DetailTableRows);
 
         // Ktoś zmienił ulicę — mój numer lokalu zapisuje się na świeżej wersji, ulica z serwera zostaje.
         var other = Address(5, "Zmieniona przez kogoś", "Testowo", version: "AAAAAAAAAAI=");
         api.DetailSaveErrors.Enqueue(new ApiException(409, "Konflikt") { Code = "detail_conflict", DetailCurrent = other });
-        await model.WriteDetailCell(row, "ApartmentNo", "3");
+        await model.Card!.WriteDetailCell(row, "ApartmentNo", "3");
         Assert.Equal(2, api.DetailWrites.Count);
         Assert.Equal(other.RowVersion, api.DetailWrites[1].RowVersion);
         Assert.Equal("Zmieniona przez kogoś", api.DetailWrites[1].Data.Street);
         Assert.Equal("3", api.DetailWrites[1].Data.ApartmentNo);
-        Assert.Empty(model.DetailCellStates);
+        Assert.Empty(model.Card!.DetailCellStates);
 
         // Ktoś zmienił ten sam numer lokalu — niczego nie nadpisujemy, wartość zostaje w komórce z komunikatem.
         var same = Address(5, "Fikcyjna", "Testowo", apartment: "7", version: "AAAAAAAAAAM=");
         api.DetailSaveErrors.Enqueue(new ApiException(409, "Konflikt") { Code = "detail_conflict", DetailCurrent = same });
-        await model.WriteDetailCell(model.DetailTableRows[0], "ApartmentNo", "9");
+        await model.Card!.WriteDetailCell(model.Card!.DetailTableRows[0], "ApartmentNo", "9");
         Assert.Equal(3, api.DetailWrites.Count);
-        var state = model.DetailCellStates[MainViewModel.CellKey(model.DetailTableRows[0], "ApartmentNo")];
+        var state = model.Card!.DetailCellStates[MainViewModel.CellKey(model.Card!.DetailTableRows[0], "ApartmentNo")];
         Assert.Equal("Error", state.Kind);
         Assert.Equal("9", state.Text);
         Assert.Contains("7", state.Message);
@@ -76,17 +76,17 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = EditPermissions, DetailData = [Address(5, "Fikcyjna", "Testowo")] };
         using (var model = await OpenAddresses(api))
         {
-            await model.WriteDetailCell(model.DetailTableRows[0], "ValidFrom", "32.13.2026");
+            await model.Card!.WriteDetailCell(model.Card!.DetailTableRows[0], "ValidFrom", "32.13.2026");
             Assert.Empty(api.DetailWrites);
-            Assert.Equal("Error", Assert.Single(model.DetailCellStates).Value.Kind);
-            await model.WriteDetailCell(model.DetailTableRows[0], "ValidFrom", "01.02.2026");
+            Assert.Equal("Error", Assert.Single(model.Card!.DetailCellStates).Value.Kind);
+            await model.Card!.WriteDetailCell(model.Card!.DetailTableRows[0], "ValidFrom", "01.02.2026");
             Assert.Equal(new DateOnly(2026, 2, 1), Assert.Single(api.DetailWrites).Data.ValidFrom);
-            Assert.Empty(model.DetailCellStates);
+            Assert.Empty(model.Card!.DetailCellStates);
         }
         using var preview = await OpenAddresses(new FakeApi { Permissions = EditPermissions, DetailData = [Address(5, "Fikcyjna", "Testowo")] }, edit: false);
-        Assert.Single(preview.DetailTableRows);
+        Assert.Single(preview.Card!.DetailTableRows);
         // ADR-062 (decyzja właściciela 2026-12-05): komórki pozycji edytuje się także w podglądzie karty — z prawem edycji.
-        Assert.Contains("City", preview.DetailEditableColumns); Assert.True(preview.IsContractorReadOnly);
+        Assert.Contains("City", preview.Card!.DetailEditableColumns); Assert.True(preview.IsContractorReadOnly);
     }
 
     [Fact]
@@ -95,9 +95,9 @@ public sealed partial class DesktopTests
         var api = new FakeApi { Permissions = EditPermissions, DetailData = [Address(1, "A", "Warszawa"), Address(2, "B", "Kraków"), Address(3, "C", "Gdańsk")] };
         using var model = await OpenAddresses(api);
         await model.ChangeSort(model.DetailTableId, "City", false);
-        Assert.Equal(new[] { 3, 2, 1 }, model.DetailTableRows.Select(x => x.Detail.Id));
+        Assert.Equal(new[] { 3, 2, 1 }, model.Card!.DetailTableRows.Select(x => x.Detail.Id));
         await model.ApplyFilter(model.DetailTableId, "City", new TableFilter("City", Values: ["Kraków"]));
-        Assert.Equal(2, Assert.Single(model.DetailTableRows).Detail.Id);
-        Assert.Contains("1 z 3", model.DetailRowsStatus);
+        Assert.Equal(2, Assert.Single(model.Card!.DetailTableRows).Detail.Id);
+        Assert.Contains("1 z 3", model.Card!.DetailRowsStatus);
     }
 }

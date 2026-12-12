@@ -50,11 +50,11 @@ public sealed class DesktopStartupSmokeTests
                             Assert.True(model.IsContractorReadOnly);
                             await model.StartContractorEdit(); await Settle();
                             Assert.False(model.IsContractorReadOnly);
-                            model.SelectedTab = 2; await Settle();
-                            Assert.True(model.IsContactsTab);
-                            model.NewDetail(); await Settle();
-                            Assert.True(model.IsDetailEditing);
-                            model.CancelDetail(); await Settle();
+                            model.Card!.SelectedTab = 2; await Settle();
+                            Assert.True(model.Card!.IsContactsTab);
+                            model.Card!.NewDetail(); await Settle();
+                            Assert.True(model.Card!.IsDetailEditing);
+                            model.Card!.CancelDetail(); await Settle();
                             model.CancelEditor(); if (model.DiscardPrompt) model.ConfirmDiscard(); await Settle();
                             Assert.False(model.IsEditing);
                             await model.Logout(); await Settle();

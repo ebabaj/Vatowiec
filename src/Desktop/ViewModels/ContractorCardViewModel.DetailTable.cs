@@ -24,24 +24,22 @@ public sealed class DetailTableRow(DetailResponse detail, string? addressTypeNam
 // jest niewiele), edycja w komórce przez zwykły zapis pozycji z kontrolą wersji i audytem. Konflikt dotyczy
 // pola: gdy ktoś w międzyczasie zmienił inne pole tej pozycji, zapis ponawia się na świeżej wersji; gdy to samo
 // pole — wartość zostaje w komórce z komunikatem i niczego nie nadpisujemy.
-public sealed partial class MainViewModel
+public sealed partial class ContractorCardViewModel
 {
     private const int DetailRowsLimit = 2000;
+    private bool detached;
+    // Karta zamknięta albo zastąpiona — spóźnione odpowiedzi zapisu w komórce nie zmieniają już stanu ekranu.
+    internal void Detach() => detached = true;
     private DetailTableRow[] detailTableRows = [];
     private IReadOnlyDictionary<string, TableCellState> detailCellStates = new Dictionary<string, TableCellState>();
     private string[] detailEditableColumns = [];
 
-    public string DetailTableId => TableCatalog.ContractorDetails(DetailKind).Id;
-    public TableViewResponse DetailTable => View(DetailTableId);
-    public TableColumn[] DetailColumns => Visible(DetailTable);
-    public TableSort[] DetailSort => SortOf(DetailTableId);
-    public TableFilter[] DetailFilters => FiltersOf(DetailTableId);
     public DetailTableRow[] DetailTableRows => detailTableRows;
     public IReadOnlyDictionary<string, TableCellState> DetailCellStates => detailCellStates;
     public DetailTableRow? SelectedDetailRow
     {
         get => SelectedDetail is { } selected ? detailTableRows.FirstOrDefault(r => r.Detail.Id == selected.Id) : null;
-        set { SelectedDetail = value?.Detail; Changed(); Changed(nameof(WorkspaceOperations)); }
+        set { SelectedDetail = value?.Detail; Changed(); access.OperationsChanged(); }
     }
     public bool HasDetailRows => detailTableRows.Length > 0;
     public string DetailRowsStatus => !HasSavedContractor ? "" : DetailRows.Length == 0 ? "Brak pozycji." :
@@ -54,7 +52,7 @@ public sealed partial class MainViewModel
     {
         get
         {
-            string[] next = !CanEditContractors || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
+            string[] next = !access.CanEditContractors() || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
                 .Select(c => c.Id).Where(id => id is not ("AddressType" or "Position" or "AccountNumber" or "Validation")).ToArray();
             if (!next.SequenceEqual(detailEditableColumns, StringComparer.Ordinal)) detailEditableColumns = next;
             return detailEditableColumns;
@@ -68,19 +66,19 @@ public sealed partial class MainViewModel
 
     private async Task LoadDetailRows()
     {
-        if (api is null || profile is null || editor is not { IsNew: false }) return;
+        if (editor is not { IsNew: false }) return;
         var kind = DetailKind; var contractorId = editor.Id;
-        if (!tableViews.ContainsKey(DetailTableId)) await ReadTableView(DetailTableId);
+        await access.EnsureTableView(TableCatalog.ContractorDetails(kind).Id);
         var rows = new List<DetailResponse>();
         while (rows.Count < DetailRowsLimit)
         {
-            var chunk = await api.Details(profile.CompanyId, contractorId, kind, rows.Count, 100);
+            var chunk = await api.Details(companyId, contractorId, kind, rows.Count, 100);
             foreach (var row in chunk) CheckDetail(row);
             var added = chunk.Where(x => rows.All(r => r.Id != x.Id)).ToArray();
             rows.AddRange(added);
             if (chunk.Length < 100 || added.Length == 0) break;
         }
-        if (editor?.Id != contractorId || DetailKind != kind) return;
+        if (detached || editor?.Id != contractorId || DetailKind != kind) return;
         var selected = SelectedDetail?.Id;
         DetailRows = rows.Select(x => x.Kind == "addresses"
             ? x with { AddressTypeName = AddressTypes.SingleOrDefault(t => t.Id == x.Data.AddressTypeId)?.Name } : x).ToArray();
@@ -94,28 +92,28 @@ public sealed partial class MainViewModel
     private void ArrangeDetailRows()
     {
         var table = TableCatalog.ContractorDetails(DetailKind);
-        detailTableRows = LocalTable.Apply(DetailRows.Select(DetailRow), table, DetailSort, DetailFilters,
+        detailTableRows = LocalTable.Apply(DetailRows.Select(DetailRow), table, access.DetailTable.Sort(), access.DetailTable.Filters(),
             (row, column) => row.Cell(column));
         Changed(nameof(DetailTableRows)); Changed(nameof(SelectedDetailRow)); Changed(nameof(HasDetailRows)); Changed(nameof(DetailRowsStatus));
     }
 
-    private Task ArrangeDetails()
+    internal Task ArrangeDetails()
     {
         ArrangeDetailRows();
         return Task.CompletedTask;
     }
 
-    private TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
+    internal TableColumnValuesResponse DetailColumnValues(string columnId, string? search, TableFilter[] others) =>
         LocalTable.Values(DetailRows.Select(DetailRow), TableCatalog.ContractorDetails(DetailKind), columnId, others, search,
             (row, id) => row.Cell(id));
 
     public async Task WriteDetailCell(DetailTableRow row, string column, string? text)
     {
-        if (api is null || profile is null || editor is null || !DetailEditableColumns.Contains(column, StringComparer.Ordinal) || row.Detail.Kind != DetailKind) return;
-        var client = api; var companyId = profile.CompanyId; var contractorId = editor.Id;
+        if (detached || editor is null || !DetailEditableColumns.Contains(column, StringComparer.Ordinal) || row.Detail.Kind != DetailKind) return;
+        var client = api; var contractorId = editor.Id;
         var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         var seen = TableFilters.Canonical(row.Cell(column));
-        var key = CellKey(row, column);
+        var key = MainViewModel.CellKey(row, column);
         if (value == seen)
         {
             if (detailCellStates.ContainsKey(key)) SetDetailCellState(key, null);
@@ -127,12 +125,12 @@ public sealed partial class MainViewModel
         {
             failure = await SaveDetailField(client, companyId, contractorId, row.Detail, column, value, seen);
         }
-        catch (Exception error) when (IsExpected(error))
+        catch (Exception error) when (MainViewModel.IsExpected(error))
         {
-            if (error is ApiException { StatusCode: 401 }) { ResetSession(); return; }
+            if (error is ApiException { StatusCode: 401 }) { access.ResetSession(); return; }
             failure = (error as ApiException)?.Message ?? "Nie połączono z API. Wartość nie została zapisana.";
         }
-        if (profile?.CompanyId != companyId || editor?.Id != contractorId) return;
+        if (detached || editor?.Id != contractorId) return;
         SetDetailCellState(key, failure is null ? null : new("Error", value, failure));
         if (failure is null)
         {
@@ -141,9 +139,9 @@ public sealed partial class MainViewModel
             if (detailEditor is { IsDirty: false } open && open.Id == row.Detail.Id && DetailRows.FirstOrDefault(x => x.Id == open.Id) is { } fresh)
                 SetDetailEditor(new DetailEditor(fresh));
             if (IsContractorReadOnly && DetailKind == "addresses") await LoadPreviewExtras(); // adres rejestrowy w podsumowaniu
-            message = "Zapisano pole i audyt zmian.";
+            host.Report("Zapisano pole i audyt zmian.");
         }
-        ChangedAll();
+        host.ChangedAll();
     }
 
     // Zapis jednego pola przez zwykły zapis pozycji. Zwraca komunikat błędu albo null po zapisie.
