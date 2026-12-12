@@ -130,7 +130,8 @@ internal static class ApiPipeline
     };
 
     // Stabilizacja 2 (przegląd §6.1 A2): rodzaj awarii bazy rozpoznany po numerze. Blokada operacji (sp_getapplock,
-    // THROW 51000/51002) — 409, nic nie zapisano; zakleszczenie, przekroczony czas i niedostępność — 503 z prośbą
+    // THROW 51000/51002) — 409, nic nie zapisano (stabilizacja 3: ten sam numer z wyzwalacza niezmiennej historii
+    // to nie blokada — SqlErrors rozróżnia je po komunikacie; taki błąd idzie dalej jako 503); zakleszczenie, przekroczony czas i niedostępność — 503 z prośbą
     // o sprawdzenie stanu przed ponowieniem (zapis z wieloma krokami mógł się częściowo wykonać albo zakończyć tuż
     // przed zerwaniem). Bez treści błędu SQL. Baza systemowa i polityka haseł — jak dotąd.
     internal static (int Status, object Body) SqlFailure(HttpContext context, SqlException error)
@@ -139,7 +140,7 @@ internal static class ApiPipeline
         var company = context.Request.Path.StartsWithSegments("/api/v1/companies");
         return error.Number switch
         {
-            51000 or 51002 => (409, new { code = "operation_busy", message = (string?)"Tę operację wykonuje w tej chwili ktoś inny. Nic nie zapisano — spróbuj za chwilę." }),
+            _ when SqlErrors.IsLockUnavailable(error) => (409, new { code = "operation_busy", message = (string?)"Tę operację wykonuje w tej chwili ktoś inny. Nic nie zapisano — spróbuj za chwilę." }),
             1205 => (503, new { code = "database_deadlock", message = (string?)"Operację przerwano z powodu jednoczesnej zmiany tych samych danych. Odśwież widok i sprawdź stan przed ponowieniem." }),
             -2 => (503, new { code = "database_timeout", message = (string?)"Baza danych nie odpowiedziała w oczekiwanym czasie. Wynik operacji nie jest pewny — odśwież widok i sprawdź stan przed ponowieniem." }),
             _ when company => (503, new { code = "company_database_unavailable", message = (string?)"Baza danych firmy jest chwilowo niedostępna albo odrzuciła operację. Odśwież widok i sprawdź stan przed ponowieniem." }),

@@ -37,7 +37,7 @@ public static class JpkVatEndpoints
         {
             return error.Deleted ? Error(410, "file_store_deleted", error.Message) : Error(503, "file_store_unavailable", error.Message);
         }
-        catch (SqlException error) when (error.Number == 51002) { return Error(409, "declarations_busy", "Tabelę deklaracji zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
+        catch (SqlException error) when (SqlErrors.IsCompanyLockUnavailable(error)) { return Error(409, "declarations_busy", "Tabelę deklaracji zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
     }
 
     private static async Task<IResult> Preview(Guid companyId, JpkVatFileRequest? value, HttpContext http, CompanyDatabaseResolver resolver,

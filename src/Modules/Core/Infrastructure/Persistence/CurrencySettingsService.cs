@@ -36,7 +36,7 @@ public sealed class CurrencySettingsService(CompanyDbContext db, TimeProvider cl
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
     private async Task Lock()
     {
-        await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'CurrencyOperations', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000; IF @r<0 THROW 51000, 'Currency operation lock unavailable', 1;");
+        await SqlAppLock.AcquireOperation(db.Database, "CurrencyOperations", "Currency operation lock unavailable", 15000);
     }
     private async Task<CurrencyOperation?> Previous(CurrencyActor actor, Guid operation, string hash)
     {

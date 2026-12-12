@@ -112,7 +112,7 @@ public static class VatEntryEndpoints
         {
             return Error(409, "vat_entry_rejected", "Baza odrzuciła zapis ewidencji (np. słownik zmieniony w tym czasie). Odśwież dane i ponów.");
         }
-        catch (SqlException error) when (error.Number == 51002) { return Error(409, "vat_register_busy", "Ewidencję zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
+        catch (SqlException error) when (SqlErrors.IsCompanyLockUnavailable(error)) { return Error(409, "vat_register_busy", "Ewidencję zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
     }
 
     private static async Task<IResult> State(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)

@@ -48,7 +48,7 @@ public static class GusConfigurationEndpoints
         try { mode = settings.Mode("GUS"); }
         catch (InvalidOperationException) { return Error(503, "registry_configuration_invalid", "Brak prawidłowych ustawień GUS w bazie instalacji."); }
         await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
-        await system.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'GusConfiguration', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
+        await SqlAppLock.AcquireOperation(system.Database, "GusConfiguration", "Configuration lock unavailable", 10000, http.RequestAborted);
         var row = await system.GusConfigurations.SingleOrDefaultAsync(http.RequestAborted);
         if (value.RowVersion != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
             return Error(409, "configuration_stale", "Konfiguracja GUS zmieniła się. Odśwież stan przed ponownym zapisem.");
@@ -78,7 +78,7 @@ public static class GusConfigurationEndpoints
         if (!delete && (string.IsNullOrEmpty(key) || key.Length > 4096 || key.Any(c => c < 33 || c > 126) || key == RegistrySettings.GusTestApiKey))
             return Error(400, "gus_key_invalid", "Wpisz własny produkcyjny klucz GUS, bez spacji i znaków sterujących. Publiczny klucz TEST nie jest kluczem produkcyjnym.");
         await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
-        await system.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'GusConfiguration', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
+        await SqlAppLock.AcquireOperation(system.Database, "GusConfiguration", "Configuration lock unavailable", 10000, http.RequestAborted);
         var row = await system.GusConfigurations.SingleOrDefaultAsync(http.RequestAborted);
         if (version != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
             return Error(409, "configuration_stale", "Konfiguracja GUS zmieniła się. Odśwież stan przed ponownym zapisem.");

@@ -79,7 +79,7 @@ public sealed partial class UserAdministrationService(SystemDbContext db, UserMa
     }
     public static async Task Lock(SystemDbContext db, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'Vatowiec:UserAdministration', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r<0 THROW 51000, 'User administration unavailable', 1;", ct);
+        await SqlAppLock.AcquireOperation(db.Database, "Vatowiec:UserAdministration", "User administration unavailable", 10000, ct);
     }
     private async Task<ApplicationUser> Actor(Guid actor, Guid session, bool admin, CancellationToken ct)
     {

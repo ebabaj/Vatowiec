@@ -198,7 +198,7 @@ public sealed class ExchangeRateSyncService(SystemDbContext db, INbpClient nbp, 
     });
 
     internal static async Task Lock(SystemDbContext db, CancellationToken ct) =>
-        await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'ExchangeRateSync', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000; IF @r<0 THROW 51000, 'Exchange rate lock unavailable', 1;", ct);
+        await SqlAppLock.AcquireOperation(db.Database, "ExchangeRateSync", "Exchange rate lock unavailable", 15000, ct);
 
     private Task Lock(CancellationToken ct) => Lock(db, ct);
 

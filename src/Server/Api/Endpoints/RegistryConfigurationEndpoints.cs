@@ -48,7 +48,7 @@ public static class RegistryConfigurationEndpoints
                 ? "Potwierdź świadomy zapis ustawień PRODUKCJA. Deklaracje będą wysyłane do rzeczywistej bramki MF."
                 : "Potwierdź świadomy zapis ustawień PRODUKCJA. Zapytania będą wysyłane do rzeczywistego rejestru.");
         await using var transaction = await system.Database.BeginTransactionAsync(http.RequestAborted);
-        await system.Database.ExecuteSqlInterpolatedAsync($"DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource={"RegistryConfiguration:" + source}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r<0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
+        await SqlAppLock.AcquireOperation(system.Database, "RegistryConfiguration:" + source, "Configuration lock unavailable", 10000, http.RequestAborted);
         var row = await system.RegistryConfigurations.SingleOrDefaultAsync(x => x.Source == source, http.RequestAborted);
         if (row == null) return Error(503, "registry_configuration_missing", "Brak ustawień usługi. Sprawdź migracje bazy systemowej.");
         if (!row.RowVersion.SequenceEqual(version)) return Error(409, "configuration_stale", "Inny administrator zmienił ustawienia. Odśwież stan i ponownie sprawdź wartości.");

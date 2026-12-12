@@ -47,7 +47,7 @@ public static class DataPortEndpoints
         var db = access.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         // Serialize the absent singleton as well as replacements, without a distributed transaction.
-        await db.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'DataPortConfiguration', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Configuration lock unavailable', 1;", http.RequestAborted);
+        await SqlAppLock.AcquireOperation(db.Database, "DataPortConfiguration", "Configuration lock unavailable", 10000, http.RequestAborted);
         var row = await db.DataPortConfigurations.SingleOrDefaultAsync(http.RequestAborted);
         if (expectedVersion != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
             return Error(409, "configuration_stale", "Konfiguracja zmieniła się. Odśwież stan przed ponownym zapisem.");
