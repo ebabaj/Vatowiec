@@ -351,4 +351,4 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 3. **Dołączenie nowych plików licencji do klienta** (POMOC → Licencje) — przy najbliższym wydaniu. **Rozstrzygnięte
    2026-12-12:** dołączone.
 4. **Kolejność dalszych wydzieleń `MainViewModel`** — proponowana: stan aktywnego ekranu → waluty → użytkownicy →
-   operacje firm.
+   operacje firm. **Rozstrzygnięte 2026-12-12:** właściciel zaakceptował tę kolejność.
