@@ -76,7 +76,7 @@ public sealed class TableAppearanceUiTests
                             await CheckTable(window, model, "Contractors", "Contractors", output, width);
                             await model.OpenCurrencies(true); await Task.Delay(120);
                             await CheckTable(window, model, "Currencies", "CurrencyList", output, width);
-                            model.ShowCurrencySettings(false); await Task.Delay(120);
+                            model.Currencies!.ShowCurrencySettings(false); await Task.Delay(120);
                             await CheckTable(window, model, "CurrencyRates", "RateList", output, width);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }
@@ -164,24 +164,24 @@ public sealed class TableAppearanceUiTests
                         var checks = window.GetVisualDescendants().OfType<CheckBox>().Where(x => x.DataContext is CurrencySelection).ToArray();
                         Assert.Equal(3, checks.Length);
                         var usd = checks.Single(x => ((CurrencySelection)x.DataContext!).Code == "USD");
-                        PointerClick(usd); await Until(() => model.VisibleCurrencySelections.Single(c => c.Code == "USD").IsChecked);
+                        PointerClick(usd); await Until(() => model.Currencies!.VisibleCurrencySelections.Single(c => c.Code == "USD").IsChecked);
                         Assert.Contains("1 z 3", Find<TextBlock>(window, "CurrencySelectionCount").Text);
-                        Click(window, "SelectVisibleCurrencies"); Assert.All(model.VisibleCurrencySelections, c => Assert.True(c.IsChecked));
-                        Click(window, "ClearCurrencySelection"); Assert.All(model.VisibleCurrencySelections, c => Assert.False(c.IsChecked));
+                        Click(window, "SelectVisibleCurrencies"); Assert.All(model.Currencies!.VisibleCurrencySelections, c => Assert.True(c.IsChecked));
+                        Click(window, "ClearCurrencySelection"); Assert.All(model.Currencies!.VisibleCurrencySelections, c => Assert.False(c.IsChecked));
                         Find<TextBox>(window, "CurrencySearch").Text = "USD"; await Task.Delay(80);
-                        Click(window, "SelectVisibleCurrencies"); Assert.Equal("USD", Assert.Single(model.VisibleCurrencySelections, c => c.IsChecked).Code);
-                        Click(window, "SelectAllCurrencies"); Assert.Contains("3 z 3", model.CurrencySelectionCount);
-                        Click(window, "DeactivateCurrencies"); Assert.True(model.CurrencyActivityPrompt); Assert.Empty(writes);
-                        Click(window, "CancelCurrencyActivity"); Assert.False(model.CurrencyActivityPrompt); Assert.Empty(writes);
-                        Click(window, "DeactivateCurrencies"); Click(window, "ConfirmCurrencyActivity"); await Until(() => !model.IsBusy && !model.CurrencyActivityPrompt);
+                        Click(window, "SelectVisibleCurrencies"); Assert.Equal("USD", Assert.Single(model.Currencies!.VisibleCurrencySelections, c => c.IsChecked).Code);
+                        Click(window, "SelectAllCurrencies"); Assert.Contains("3 z 3", model.Currencies!.CurrencySelectionCount);
+                        Click(window, "DeactivateCurrencies"); Assert.True(model.Currencies!.CurrencyActivityPrompt); Assert.Empty(writes);
+                        Click(window, "CancelCurrencyActivity"); Assert.False(model.Currencies!.CurrencyActivityPrompt); Assert.Empty(writes);
+                        Click(window, "DeactivateCurrencies"); Click(window, "ConfirmCurrencyActivity"); await Until(() => !model.IsBusy && !model.Currencies!.CurrencyActivityPrompt);
                         Assert.False(Assert.Single(writes).IsActive); Assert.False(writes[0].All); Assert.Equal(3, writes[0].Currencies.Length);
-                        Assert.True(model.CurrencyRows.Single(c => c.Code == "PLN").IsActive);
-                        Assert.All(model.CurrencyRows.Where(c => c.Code != "PLN"), c => Assert.False(c.IsActive));
+                        Assert.True(model.Currencies!.CurrencyRows.Single(c => c.Code == "PLN").IsActive);
+                        Assert.All(model.Currencies!.CurrencyRows.Where(c => c.Code != "PLN"), c => Assert.False(c.IsActive));
                         Find<TextBox>(window, "CurrencySearch").Text = "";
-                        Click(window, "ActivateAllCurrencies"); Assert.True(model.CurrencyActivityPrompt);
-                        Click(window, "ConfirmCurrencyActivity"); await Until(() => !model.IsBusy && !model.CurrencyActivityPrompt);
+                        Click(window, "ActivateAllCurrencies"); Assert.True(model.Currencies!.CurrencyActivityPrompt);
+                        Click(window, "ConfirmCurrencyActivity"); await Until(() => !model.IsBusy && !model.Currencies!.CurrencyActivityPrompt);
                         Assert.Equal(2, writes.Count); Assert.True(writes[1].All && writes[1].IsActive && writes[1].Confirm);
-                        Assert.All(model.CurrencyRows, c => Assert.True(c.IsActive));
+                        Assert.All(model.Currencies!.CurrencyRows, c => Assert.True(c.IsActive));
                         SaveImage(window, Path.Combine(output, "currency-checkboxes.png"));
                         await model.Logout(); finished.TrySetResult();
                     }

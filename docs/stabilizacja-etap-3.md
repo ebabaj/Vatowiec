@@ -377,3 +377,22 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
   chwili widać dokładnie jeden ekran; powroty — ustawienia firmy, waluty i kopie → pulpit; obszar DOKUMENTY →
   kartoteka; ekrany ustawień instalacji → ustawienia instalacji; ustawienia instalacji przy otwartej firmie → pulpit,
   bez firmy → wybór firmy; zmiana firmy → wybór firmy. **Nie sprawdzono wzrokowo w uruchomionym programie.**
+
+### Krok 2 — waluty i kursy — ZREALIZOWANO
+
+- `CurrenciesViewModel` (374 wiersze) przejął stan i akcje ekranów „Słowniki → Kursy walut NBP” i „Ustawienia firmy →
+  Waluty”: słownik walut z zaznaczaniem i zbiorczą zmianą aktywności, edytor waluty, kursy doczytywane przy
+  przewijaniu, filtry kursów, historię zmian. W `MainViewModel.Currencies.cs` została nawigacja (35 wierszy, było 360):
+  otwarcie, zamknięcie, `IsCurrencyScreen`, `CanViewRates`. Model powstaje przy otwarciu ekranu i znika przy
+  zamknięciu, zmianie firmy i końcu sesji — zamiast zerowania kilkunastu pól.
+- Zależności jawne: API, firma, tryb ekranu, `ScreenHost` (nowy, wspólny dla kolejnych kroków: `Run`, komunikat,
+  odświeżenie okna, zajętość, pytanie o porzucenie zmian), warunki „ekran otwarty” i „prawo ManageCurrencies” oraz
+  `TableAccess` dwóch tabel (sortowanie i autofiltr trzyma nadal `MainViewModel`, jak dla dokumentów). Lista
+  i wartości autofiltru słownika walut liczą się wspólnym `LocalTable` (te same typy kolumn co dotąd).
+- AXAML: sekcja walut ma `DataContext="{Binding Currencies}"` i `x:DataType="vm:CurrenciesViewModel"`; wiązania tabel
+  okna (kolumny, widok, sortowanie, filtry, powiększenie) przez `$parent[Window]` — jak w widokach dokumentów. Układ bez
+  zmian.
+- Testy: wszystkie dotychczasowe testy walut przepięte na `model.Currencies` (bez zmiany oczekiwań; stan po zamknięciu
+  i po wygaśnięciu sesji sprawdzany jako brak modelu ekranu). Natywne testy okna (`VATOWIEC_REAL_UI=1`):
+  `TableAppearanceUiTests` (zbiorcze zaznaczanie walut w prawdziwym oknie), `ColumnLayoutUiTests`,
+  `WorkspaceLayoutUiTests` — zaliczone, każdy w osobnym przebiegu (jedna aplikacja Avalonia na proces).

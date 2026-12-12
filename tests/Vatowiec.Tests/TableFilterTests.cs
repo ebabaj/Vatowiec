@@ -121,11 +121,11 @@ public sealed class TableFilterTests
         var activity = await model.ColumnValues("Currencies", "IsActive", null);
         Assert.Equal(new[] { ("false", 1), ("true", 2) }, activity.Values.Select(v => (v.Value!, v.Count)));
         await model.ApplyFilter("Currencies", "IsActive", new("IsActive", ["true"]));
-        Assert.Equal(new[] { "EUR", "PLN" }, model.VisibleCurrencyRows.Select(x => x.Code).Order());
+        Assert.Equal(new[] { "EUR", "PLN" }, model.Currencies!.VisibleCurrencyRows.Select(x => x.Code).Order());
         var codes = await model.ColumnValues("Currencies", "Code", "u");
         Assert.Equal(new[] { "EUR" }, codes.Values.Select(v => v.Value)); // liczone przy filtrze statusu
         await model.ClearFilters("Currencies");
-        Assert.Equal(3, model.VisibleCurrencyRows.Length);
+        Assert.Equal(3, model.Currencies!.VisibleCurrencyRows.Length);
     }
 
     // ADR-057 krok 6b: listy w pamięci — liczby na liście wartości po wartości, data z godziną po dniu lokalnym.

@@ -103,23 +103,23 @@ public sealed partial class DesktopTests
     public async Task RateChoices_ActiveEurOnlyAndArchiveFindsUsdWithoutImportOrChangingOtherFilters()
     {
         var api = ActiveRateApi(); using var model = await Open(api); await model.OpenCurrencies();
-        Assert.Equal(new[] { "", "EUR" }, model.RateCurrencyChoices.Select(x => x.Code));
-        Assert.Equal("", model.SelectedRateCurrency!.Code); Assert.Single(model.RateRows); Assert.Equal(0, api.ArchiveCurrencyReads);
-        model.RateTableFilter = 1; model.RateFromFilter = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        model.RateToFilter = new(2026, 1, 31, 0, 0, 0, TimeSpan.Zero); model.RateDescending = false;
-        var stable = model.RateCurrencyChoices; await model.LoadRates(); Assert.Same(stable, model.RateCurrencyChoices);
-        await model.ShowInactiveCurrencies(true);
-        Assert.Equal(new[] { "", "EUR", "USD" }, model.RateCurrencyChoices.Select(x => x.Code));
-        var usd = model.RateCurrencyChoices.Single(x => x.Code == "USD"); Assert.Contains("nieaktywna", usd.ToString());
-        model.SelectedRateCurrency = usd; await model.LoadRates();
+        Assert.Equal(new[] { "", "EUR" }, model.Currencies!.RateCurrencyChoices.Select(x => x.Code));
+        Assert.Equal("", model.Currencies!.SelectedRateCurrency!.Code); Assert.Single(model.Currencies!.RateRows); Assert.Equal(0, api.ArchiveCurrencyReads);
+        model.Currencies!.RateTableFilter = 1; model.Currencies!.RateFromFilter = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        model.Currencies!.RateToFilter = new(2026, 1, 31, 0, 0, 0, TimeSpan.Zero); model.Currencies!.RateDescending = false;
+        var stable = model.Currencies!.RateCurrencyChoices; await model.Currencies!.LoadRates(); Assert.Same(stable, model.Currencies!.RateCurrencyChoices);
+        await model.Currencies!.ShowInactiveCurrencies(true);
+        Assert.Equal(new[] { "", "EUR", "USD" }, model.Currencies!.RateCurrencyChoices.Select(x => x.Code));
+        var usd = model.Currencies!.RateCurrencyChoices.Single(x => x.Code == "USD"); Assert.Contains("nieaktywna", usd.ToString());
+        model.Currencies!.SelectedRateCurrency = usd; await model.Currencies!.LoadRates();
         Assert.Equal("USD", api.LastRateQuery.Code); Assert.Equal("A", api.LastRateQuery.Table);
         Assert.Equal(new DateOnly(2026, 1, 1), api.LastRateQuery.From); Assert.Equal(new DateOnly(2026, 1, 31), api.LastRateQuery.To);
-        Assert.False(api.LastRateQuery.Descending); Assert.Equal("USD", Assert.Single(model.RateRows).CurrencyCode);
-        await model.ShowInactiveCurrencies(false); Assert.Equal("USD", model.RateCurrencyFilter!.Code);
-        model.SelectedRateCurrency = model.RateCurrencyChoices[0]; await model.LoadRates();
-        Assert.Null(api.LastRateQuery.Code); Assert.Single(model.RateRows);
-        Assert.Equal(new[] { "", "EUR" }, model.RateCurrencyChoices.Select(x => x.Code));
-        model.ShowCurrencySettings(true); Assert.Equal(4, model.CurrencyRows.Length); Assert.Contains(model.CurrencyRows, x => x.Code == "USD" && !x.IsActive);
+        Assert.False(api.LastRateQuery.Descending); Assert.Equal("USD", Assert.Single(model.Currencies!.RateRows).CurrencyCode);
+        await model.Currencies!.ShowInactiveCurrencies(false); Assert.Equal("USD", model.Currencies!.RateCurrencyFilter!.Code);
+        model.Currencies!.SelectedRateCurrency = model.Currencies!.RateCurrencyChoices[0]; await model.Currencies!.LoadRates();
+        Assert.Null(api.LastRateQuery.Code); Assert.Single(model.Currencies!.RateRows);
+        Assert.Equal(new[] { "", "EUR" }, model.Currencies!.RateCurrencyChoices.Select(x => x.Code));
+        model.Currencies!.ShowCurrencySettings(true); Assert.Equal(4, model.Currencies!.CurrencyRows.Length); Assert.Contains(model.Currencies!.CurrencyRows, x => x.Code == "USD" && !x.IsActive);
         Assert.Empty(api.ActivityWrites);
     }
 
@@ -127,18 +127,18 @@ public sealed partial class DesktopTests
     public async Task ActivityRefresh_PreservesExplicitCurrencyDateTableAndSortFiltersDuringChoiceRebinding()
     {
         var api = ActiveRateApi(); using var model = await Open(api); await model.OpenCurrencies(true);
-        model.SelectedRateCurrency = model.RateCurrencyChoices.Single(x => x.Code == "EUR");
-        model.RateTableFilter = 3; model.RateDescending = false;
-        var date = DateTimeOffset.Now.Date; model.RateFromFilter = date; model.RateToFilter = date;
-        model.PropertyChanged += (_, e) =>
+        model.Currencies!.SelectedRateCurrency = model.Currencies!.RateCurrencyChoices.Single(x => x.Code == "EUR");
+        model.Currencies!.RateTableFilter = 3; model.Currencies!.RateDescending = false;
+        var date = DateTimeOffset.Now.Date; model.Currencies!.RateFromFilter = date; model.Currencies!.RateToFilter = date;
+        model.Currencies!.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(model.RateCurrencyChoices)) { model.SelectedRateCurrency = model.RateCurrencyChoices[0]; model.RateCurrencyFilter = null; }
+            if (e.PropertyName == nameof(Vatowiec.Desktop.ViewModels.CurrenciesViewModel.RateCurrencyChoices)) { model.Currencies!.SelectedRateCurrency = model.Currencies!.RateCurrencyChoices[0]; model.Currencies!.RateCurrencyFilter = null; }
         };
         api.CurrencyData = api.CurrencyData!.Select(x => x.Code == "EUR" ? x with { IsActive = false } : x).ToArray();
-        await model.RefreshCurrencies();
-        Assert.Equal("EUR", model.SelectedRateCurrency!.Code); Assert.False(model.SelectedRateCurrency.IsActive);
-        Assert.Equal("EUR", model.RateCurrencyFilter!.Code); Assert.Equal(3, model.RateTableFilter);
-        Assert.Equal(date, model.RateFromFilter); Assert.Equal(date, model.RateToFilter); Assert.False(model.RateDescending);
+        await model.Currencies!.RefreshCurrencies();
+        Assert.Equal("EUR", model.Currencies!.SelectedRateCurrency!.Code); Assert.False(model.Currencies!.SelectedRateCurrency.IsActive);
+        Assert.Equal("EUR", model.Currencies!.RateCurrencyFilter!.Code); Assert.Equal(3, model.Currencies!.RateTableFilter);
+        Assert.Equal(date, model.Currencies!.RateFromFilter); Assert.Equal(date, model.Currencies!.RateToFilter); Assert.False(model.Currencies!.RateDescending);
         Assert.False(model.HasUnsavedChanges);
     }
 }

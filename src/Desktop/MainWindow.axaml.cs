@@ -154,15 +154,15 @@ public partial class MainWindow : Window
         await model.OpenClickedCompany(company);
     });
 
-    private void SelectVisibleCurrenciesClick(object? sender, RoutedEventArgs e) => model.SelectCurrencies(false);
-    private void SelectAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.SelectCurrencies(true);
-    private void ClearCurrencySelectionClick(object? sender, RoutedEventArgs e) => model.ClearCurrencySelection();
-    private void ActivateCurrenciesClick(object? sender, RoutedEventArgs e) => model.BeginCurrencyActivity(true);
-    private void DeactivateCurrenciesClick(object? sender, RoutedEventArgs e) => model.BeginCurrencyActivity(false);
-    private void ActivateAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.BeginCurrencyActivity(true, true);
-    private void DeactivateAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.BeginCurrencyActivity(false, true);
-    private void ConfirmCurrencyActivityClick(object? sender, RoutedEventArgs e) => Run(() => model.ConfirmCurrencyActivity());
-    private void CancelCurrencyActivityClick(object? sender, RoutedEventArgs e) => model.CancelCurrencyActivity();
+    private void SelectVisibleCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.SelectCurrencies(false);
+    private void SelectAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.SelectCurrencies(true);
+    private void ClearCurrencySelectionClick(object? sender, RoutedEventArgs e) => model.Currencies?.ClearCurrencySelection();
+    private void ActivateCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.BeginCurrencyActivity(true);
+    private void DeactivateCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.BeginCurrencyActivity(false);
+    private void ActivateAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.BeginCurrencyActivity(true, true);
+    private void DeactivateAllCurrenciesClick(object? sender, RoutedEventArgs e) => model.Currencies?.BeginCurrencyActivity(false, true);
+    private void ConfirmCurrencyActivityClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.ConfirmCurrencyActivity() ?? Task.CompletedTask);
+    private void CancelCurrencyActivityClick(object? sender, RoutedEventArgs e) => model.Currencies?.CancelCurrencyActivity();
 
     private async Task Login()
     {
@@ -273,11 +273,11 @@ public partial class MainWindow : Window
     private void RateCurrencySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: FinanceCurrency item } box &&
-            (box.IsDropDownOpen || box.IsKeyboardFocusWithin)) model.SelectedRateCurrency = item;
+            (box.IsDropDownOpen || box.IsKeyboardFocusWithin) && model.Currencies is { } currencies) currencies.SelectedRateCurrency = item;
     }
     private void ShowInactiveRateCurrenciesClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
-        if (sender is CheckBox box) await model.ShowInactiveCurrencies(box.IsChecked == true);
+        if (sender is CheckBox box && model.Currencies is { } currencies) await currencies.ShowInactiveCurrencies(box.IsChecked == true);
     });
     private void PasswordKeyDown(object? sender, KeyEventArgs e) => Run(async () =>
     {
@@ -330,7 +330,7 @@ public partial class MainWindow : Window
     private void TableMoreRowsRequested(object? sender, EventArgs e) => Run(() => (sender as ConfigurableTable)?.TableId switch
     {
         "Contractors" => model.LoadMoreContractors(),
-        "CurrencyRates" => model.LoadMoreRates(),
+        "CurrencyRates" => model.Currencies?.LoadMoreRates() ?? Task.CompletedTask,
         "Documents" => model.Documents?.LoadMore() ?? Task.CompletedTask,
         "KsefInvoices" => model.Ksef?.LoadMore() ?? Task.CompletedTask,
         VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId => model.VatRegisters?.LoadMore() ?? Task.CompletedTask,
@@ -415,17 +415,17 @@ public partial class MainWindow : Window
     }
     private void CurrenciesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCurrencies());
     private void CurrencySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenCurrencies(true));
-    private void CurrencyRatesTabClick(object? sender, RoutedEventArgs e) => model.ShowCurrencySettings(false);
-    private void CurrencySettingsTabClick(object? sender, RoutedEventArgs e) => model.ShowCurrencySettings(true);
+    private void CurrencyRatesTabClick(object? sender, RoutedEventArgs e) => model.Currencies?.ShowCurrencySettings(false);
+    private void CurrencySettingsTabClick(object? sender, RoutedEventArgs e) => model.Currencies?.ShowCurrencySettings(true);
     private void CloseCurrenciesClick(object? sender, RoutedEventArgs e) => model.CloseCurrencies();
-    private void SaveCurrencyClick(object? sender, RoutedEventArgs e) => Run(() => model.SaveCurrencySettings());
-    private void RefreshCurrenciesClick(object? sender, RoutedEventArgs e) => Run(() => model.RefreshCurrencies());
-    private void CancelCurrencyClick(object? sender, RoutedEventArgs e) => model.CancelCurrencyChanges();
-    private void FilterRatesClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadRates());
-    private void ClearRateFiltersClick(object? sender, RoutedEventArgs e) => Run(async () => { model.ClearRateFilters(); await model.LoadRates(); });
-    private void CurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.LoadCurrencyHistory());
-    private void PreviousCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.PreviousCurrencyHistory());
-    private void NextCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.NextCurrencyHistory());
+    private void SaveCurrencyClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.SaveCurrencySettings() ?? Task.CompletedTask);
+    private void RefreshCurrenciesClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.RefreshCurrencies() ?? Task.CompletedTask);
+    private void CancelCurrencyClick(object? sender, RoutedEventArgs e) => model.Currencies?.CancelCurrencyChanges();
+    private void FilterRatesClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.LoadRates() ?? Task.CompletedTask);
+    private void ClearRateFiltersClick(object? sender, RoutedEventArgs e) => Run(async () => { if (model.Currencies is { } currencies) { currencies.ClearRateFilters(); await currencies.LoadRates(); } });
+    private void CurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.LoadCurrencyHistory() ?? Task.CompletedTask);
+    private void PreviousCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.PreviousCurrencyHistory() ?? Task.CompletedTask);
+    private void NextCurrencyHistoryClick(object? sender, RoutedEventArgs e) => Run(() => model.Currencies?.NextCurrencyHistory() ?? Task.CompletedTask);
     private void SaveDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var key = DataPortKeyInput.Text ?? "";
@@ -558,7 +558,7 @@ public partial class MainWindow : Window
         if (model.IsCurrencyScreen)
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.CloseCurrencies(); }
-            else if (model.IsCurrencySettings && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await model.SaveCurrencySettings(); }
+            else if (model.Currencies is { IsCurrencySettings: true } currencies && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await currencies.SaveCurrencySettings(); }
             return;
         }
         if (model.IsEditing && !model.IsMainTab)

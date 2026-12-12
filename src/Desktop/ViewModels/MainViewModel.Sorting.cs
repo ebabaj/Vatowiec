@@ -30,11 +30,6 @@ public sealed partial class MainViewModel
         return ReloadTable(tableId);
     }
 
-    private Task SortCurrencies()
-    {
-        Changed(nameof(VisibleCurrencyRows)); Changed(nameof(VisibleCurrencySelections));
-        return Task.CompletedTask;
-    }
 
     private void ResetTableSorts()
     {

@@ -219,10 +219,10 @@
         </Grid>
       </Grid>
 
-      <Grid IsVisible="{Binding IsCurrencyScreen}" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+      <Grid IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsCurrencyScreen}" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
         <StackPanel Spacing="5">
           <TextBlock Text="{Binding CurrencyScreenTitle}" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
           <WrapPanel><Button Content="Kursy zapisane" Click="CurrencyRatesTabClick" AutomationProperties.AutomationId="RatesTab"/><Button Content="Odśwież słownik" Click="RefreshCurrenciesClick" AutomationProperties.AutomationId="RefreshCurrencies"/><Button Content="Waluty firmy" Click="CurrencySettingsTabClick" AutomationProperties.AutomationId="CurrencySettingsTab"/><Button Content="Wróć do kontrahentów" Click="CloseCurrenciesClick" AutomationProperties.AutomationId="CloseCurrencies"/></WrapPanel>
         </StackPanel>
         <TextBlock Grid.Row="1" Text="Kursy NBP (tabele A, B i C, wszystkie waluty) są wspólne dla całej instalacji. Pobiera je automatycznie usługa VATowiec Operations, codziennie około 13:00, także zaległe dni po przerwie w pracy serwera. Daty oznaczają publikacje NBP. PLN nie wymaga kursu." TextWrapping="Wrap" Opacity="0.75"/>
@@ -237,11 +237,11 @@
               </WrapPanel>
               <TextBlock Text="{Binding CurrencySelectionCount}" AutomationProperties.AutomationId="CurrencySelectionCount"/>
             </StackPanel>
-            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding CurrencyColumns}" View="{Binding CurrencyTable}" Sort="{Binding CurrencySort}" Filters="{Binding CurrencyFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
+            <desktop:ConfigurableTable Grid.Row="2" TableId="Currencies" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencySort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="CurrencyColumnsClick" SettingsId="CurrencyColumns" SettingsLabel="Konfiguracja kolumn walut" HeaderInset="28">
             <ListBox ItemsSource="{Binding VisibleCurrencySelections}" SelectedItem="{Binding SelectedCurrencySelection, Mode=TwoWay}" AutomationProperties.AutomationId="CurrencyList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CurrencySelection">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <CheckBox Width="20" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanStartCurrencyActivity}" AutomationProperties.AutomationId="CurrencyBulkCheck" AutomationProperties.Name="{Binding Code}"/>
+                  <CheckBox Width="20" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding $parent[ListBox].((vm:CurrenciesViewModel)DataContext).CanStartCurrencyActivity}" AutomationProperties.AutomationId="CurrencyBulkCheck" AutomationProperties.Name="{Binding Code}"/>
                   <desktop:TableCells Value="{Binding Currency}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrencyColumns}"/>
                 </StackPanel>
               </DataTemplate></ListBox.ItemTemplate>
@@ -260,7 +260,7 @@
             <Border IsVisible="{Binding CurrencyActivityPrompt}" BorderBrush="Orange" BorderThickness="2" Padding="10">
               <StackPanel Spacing="8">
                 <TextBlock Text="{Binding CurrencyActivityConfirmation}" TextWrapping="Wrap" AutomationProperties.AutomationId="CurrencyActivityConfirmation"/>
-                <WrapPanel IsEnabled="{Binding CanInteract}">
+                <WrapPanel IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanInteract}">
                   <Button Content="Potwierdź zmianę zbiorczą" Click="ConfirmCurrencyActivityClick" AutomationProperties.AutomationId="ConfirmCurrencyActivity"/>
                   <Button Content="Anuluj" Click="CancelCurrencyActivityClick" AutomationProperties.AutomationId="CancelCurrencyActivity"/>
                 </WrapPanel>
@@ -282,7 +282,7 @@
             <DatePicker SelectedDate="{Binding RateFromFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterFrom"/><DatePicker SelectedDate="{Binding RateToFilter, Mode=TwoWay}" AutomationProperties.AutomationId="RateFilterTo"/>
             <Button Content="Filtruj" Click="FilterRatesClick" AutomationProperties.AutomationId="FilterRates"/><Button Content="Wyczyść filtry" Click="ClearRateFiltersClick"/>
           </WrapPanel>
-          <desktop:ConfigurableTable Grid.Row="1" TableId="CurrencyRates" Columns="{Binding RateColumns}" View="{Binding RateTable}" Sort="{Binding RateSort}" Filters="{Binding RateFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
+          <desktop:ConfigurableTable Grid.Row="1" TableId="CurrencyRates" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateTable}" Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}" ColumnVisibilityChanged="TableColumnVisibilityChanged" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" ConfigureColumns="RateColumnsClick" SettingsId="RateColumns" SettingsLabel="Konfiguracja kolumn kursów">
             <ListBox ItemsSource="{Binding RateRows}" AutomationProperties.AutomationId="RateList" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:RateResponse"><desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RateColumns}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
           </desktop:ConfigurableTable>
           <TextBlock Grid.Row="2" Text="{Binding RateCountLabel}" AutomationProperties.AutomationId="RateCount"/>

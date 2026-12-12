@@ -372,13 +372,13 @@ public sealed partial class AuthenticationIntegrationTests
         using (var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" })
         {
             await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA); await model.OpenCompany();
-            await model.OpenCurrencies(true); Assert.True(model.IsCurrencySettings, model.Message);
-            Assert.Equal("EUR", model.CurrencyEditor!.Code); model.CurrencyEditor.IsActive = false; await model.SaveCurrencySettings();
-            Assert.False(model.CurrencyEditor.IsActive, model.Message); Assert.False(model.CurrencyRows.Single(x => x.Code == "EUR").IsActive);
-            model.ShowCurrencySettings(false); await model.LoadRates();
-            Assert.NotEmpty(model.RateRows); Assert.Contains("18.11.2026", model.StoredRateDates);
-            model.CloseCurrencies(); Assert.False(model.IsCurrencyScreen); Assert.Empty(model.RateRows);
-            await model.ChangeCompany(); Assert.Empty(model.CurrencyRows);
+            await model.OpenCurrencies(true); Assert.True(model.Currencies!.IsCurrencySettings, model.Message);
+            Assert.Equal("EUR", model.Currencies!.CurrencyEditor!.Code); model.Currencies!.CurrencyEditor.IsActive = false; await model.Currencies!.SaveCurrencySettings();
+            Assert.False(model.Currencies!.CurrencyEditor.IsActive, model.Message); Assert.False(model.Currencies!.CurrencyRows.Single(x => x.Code == "EUR").IsActive);
+            model.Currencies!.ShowCurrencySettings(false); await model.Currencies!.LoadRates();
+            Assert.NotEmpty(model.Currencies!.RateRows); Assert.Contains("18.11.2026", model.Currencies!.StoredRateDates);
+            model.CloseCurrencies(); Assert.False(model.IsCurrencyScreen); Assert.Null(model.Currencies);
+            await model.ChangeCompany(); Assert.Null(model.Currencies);
             Assert.False(model.IsInstallationAdministrator);
         }
         using (var admin = await RateAdministrator()) { }

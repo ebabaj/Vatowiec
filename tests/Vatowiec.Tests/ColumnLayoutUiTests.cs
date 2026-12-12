@@ -46,8 +46,8 @@ public sealed class ColumnLayoutUiTests
                             await model.OpenCurrencies(true); await Task.Delay(100);
                             await Exercise(window, model, api, "Currencies", "CurrencyList", output, scenario);
                             var check = window.GetVisualDescendants().OfType<CheckBox>().Single(x => x.DataContext is CurrencySelection);
-                            check.IsChecked = true; Assert.True(Assert.Single(model.VisibleCurrencySelections).IsChecked);
-                            model.ShowCurrencySettings(false); await Task.Delay(100);
+                            check.IsChecked = true; Assert.True(Assert.Single(model.Currencies!.VisibleCurrencySelections).IsChecked);
+                            model.Currencies!.ShowCurrencySettings(false); await Task.Delay(100);
                             await Exercise(window, model, api, "CurrencyRates", "RateList", output, scenario);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }

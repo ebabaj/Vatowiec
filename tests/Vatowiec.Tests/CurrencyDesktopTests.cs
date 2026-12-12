@@ -53,24 +53,24 @@ public sealed partial class DesktopTests
     public async Task BulkCurrencies_SelectionIsIndependentAndAllIncludesHiddenRows_PreservesFilterAndNoNbp()
     {
         var api = BulkApi(); using var model = await Open(api); await model.OpenCurrencies(true);
-        var editor = model.SelectedCurrency;
-        model.CurrencySearch = "USD"; model.SelectCurrencies(false);
-        Assert.Equal("USD", Assert.Single(model.VisibleCurrencySelections, x => x.IsChecked).Code);
-        Assert.Same(editor, model.SelectedCurrency);
-        model.SelectCurrencies(true); Assert.Contains("4 z 4", model.CurrencySelectionCount);
-        model.BeginCurrencyActivity(false); Assert.True(model.CurrencyActivityPrompt);
-        Assert.Contains("Do zmiany: 2", model.CurrencyActivityConfirmation); Assert.Empty(api.ActivityWrites);
-        model.CancelCurrencyActivity(); Assert.Empty(api.ActivityWrites);
-        model.BeginCurrencyActivity(false); await model.ConfirmCurrencyActivity();
+        var editor = model.Currencies!.SelectedCurrency;
+        model.Currencies!.CurrencySearch = "USD"; model.Currencies!.SelectCurrencies(false);
+        Assert.Equal("USD", Assert.Single(model.Currencies!.VisibleCurrencySelections, x => x.IsChecked).Code);
+        Assert.Same(editor, model.Currencies!.SelectedCurrency);
+        model.Currencies!.SelectCurrencies(true); Assert.Contains("4 z 4", model.Currencies!.CurrencySelectionCount);
+        model.Currencies!.BeginCurrencyActivity(false); Assert.True(model.Currencies!.CurrencyActivityPrompt);
+        Assert.Contains("Do zmiany: 2", model.Currencies!.CurrencyActivityConfirmation); Assert.Empty(api.ActivityWrites);
+        model.Currencies!.CancelCurrencyActivity(); Assert.Empty(api.ActivityWrites);
+        model.Currencies!.BeginCurrencyActivity(false); await model.Currencies!.ConfirmCurrencyActivity();
         Assert.Equal(4, Assert.Single(api.ActivityWrites).Currencies.Length);
-        Assert.Equal("USD", model.CurrencySearch); Assert.Single(model.VisibleCurrencyRows);
-        Assert.True(model.CurrencyRows.Single(x => x.Code == "PLN").IsActive);
-        Assert.All(model.CurrencyRows.Where(x => x.Code != "PLN"), x => Assert.False(x.IsActive));
-        model.ClearCurrencySelection(); Assert.Contains("0 z 4", model.CurrencySelectionCount);
-        model.BeginCurrencyActivity(true, true); await model.ConfirmCurrencyActivity();
+        Assert.Equal("USD", model.Currencies!.CurrencySearch); Assert.Single(model.Currencies!.VisibleCurrencyRows);
+        Assert.True(model.Currencies!.CurrencyRows.Single(x => x.Code == "PLN").IsActive);
+        Assert.All(model.Currencies!.CurrencyRows.Where(x => x.Code != "PLN"), x => Assert.False(x.IsActive));
+        model.Currencies!.ClearCurrencySelection(); Assert.Contains("0 z 4", model.Currencies!.CurrencySelectionCount);
+        model.Currencies!.BeginCurrencyActivity(true, true); await model.Currencies!.ConfirmCurrencyActivity();
         Assert.True(api.ActivityWrites.Last().All); Assert.Equal(4, api.ActivityWrites.Last().Currencies.Length);
-        Assert.All(model.CurrencyRows, x => Assert.True(x.IsActive));
-        model.BeginCurrencyActivity(false, true); Assert.Contains("PLN zostanie pominięty", model.CurrencyActivityConfirmation);
+        Assert.All(model.Currencies!.CurrencyRows, x => Assert.True(x.IsActive));
+        model.Currencies!.BeginCurrencyActivity(false, true); Assert.Contains("PLN zostanie pominięty", model.Currencies!.CurrencyActivityConfirmation);
     }
 
     [Theory]
@@ -80,25 +80,26 @@ public sealed partial class DesktopTests
     {
         var api = BulkApi(); api.ActivityError = new Vatowiec.Desktop.Services.ApiException(status, "test");
         using var model = await Open(api); await model.OpenCurrencies(true);
-        await model.ConfirmCurrencyActivity(); Assert.Empty(api.ActivityWrites);
-        model.BeginCurrencyActivity(false, true); await model.ConfirmCurrencyActivity();
-        Assert.True(model.CurrencyActivityPrompt); Assert.All(model.CurrencyRows, x => Assert.Equal(x.Code != "JPY", x.IsActive));
-        api.ActivityError = null; await model.ConfirmCurrencyActivity();
-        Assert.Equal(api.ActivityWrites[0], api.ActivityWrites[1]); Assert.False(model.CurrencyActivityPrompt);
+        await model.Currencies!.ConfirmCurrencyActivity(); Assert.Empty(api.ActivityWrites);
+        model.Currencies!.BeginCurrencyActivity(false, true); await model.Currencies!.ConfirmCurrencyActivity();
+        Assert.True(model.Currencies!.CurrencyActivityPrompt); Assert.All(model.Currencies!.CurrencyRows, x => Assert.Equal(x.Code != "JPY", x.IsActive));
+        api.ActivityError = null; await model.Currencies!.ConfirmCurrencyActivity();
+        Assert.Equal(api.ActivityWrites[0], api.ActivityWrites[1]); Assert.False(model.Currencies!.CurrencyActivityPrompt);
     }
 
     [Fact]
     public async Task BulkCurrencies_DirtyEditorReadOnlyAndExpiryPreventWrites()
     {
         var api = BulkApi(); using var model = await Open(api); await model.OpenCurrencies(true);
-        model.CurrencyEditor!.IsActive = !model.CurrencyEditor.IsActive; model.BeginCurrencyActivity(false, true);
-        Assert.False(model.CurrencyActivityPrompt); Assert.Contains("Najpierw", model.Message);
-        model.CancelCurrencyChanges(); model.BeginCurrencyActivity(false, true);
-        await model.Logout(); await model.ConfirmCurrencyActivity(); Assert.Empty(api.ActivityWrites);
-        using var reader = await Open(BulkApi(false)); await reader.OpenCurrencies(true);
-        reader.SelectCurrencies(true); reader.BeginCurrencyActivity(false, true); await reader.ConfirmCurrencyActivity();
-        Assert.False(reader.CurrencyActivityPrompt); Assert.False(reader.CanStartCurrencyActivity);
-        Assert.Contains("0 z 4", reader.CurrencySelectionCount);
+        model.Currencies!.CurrencyEditor!.IsActive = !model.Currencies!.CurrencyEditor.IsActive; model.Currencies!.BeginCurrencyActivity(false, true);
+        Assert.False(model.Currencies!.CurrencyActivityPrompt); Assert.Contains("Najpierw", model.Message);
+        model.Currencies!.CancelCurrencyChanges(); model.Currencies!.BeginCurrencyActivity(false, true);
+        var closed = model.Currencies!; await model.Logout(); Assert.Null(model.Currencies);
+        await closed.ConfirmCurrencyActivity(); Assert.Empty(api.ActivityWrites);
+        using var reader = await Open(BulkApi(false)); await reader.OpenCurrencies(true); var readerCurrencies = reader.Currencies!;
+        readerCurrencies.SelectCurrencies(true); readerCurrencies.BeginCurrencyActivity(false, true); await readerCurrencies.ConfirmCurrencyActivity();
+        Assert.False(readerCurrencies.CurrencyActivityPrompt); Assert.False(readerCurrencies.CanStartCurrencyActivity);
+        Assert.Contains("0 z 4", readerCurrencies.CurrencySelectionCount);
     }
 
     [Fact]
@@ -122,25 +123,25 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewExchangeRates", "ManageCurrencies"] };
         using var model = await Open(api); await model.OpenCurrencies(true);
-        var rows = model.VisibleCurrencyRows;
-        var selected = model.SelectedCurrency;
-        model.CurrencyEditor!.IsActive = !model.CurrencyEditor.IsActive;
-        Assert.Same(rows, model.VisibleCurrencyRows);
-        Assert.Same(selected, model.SelectedCurrency);
-        model.SelectedCurrency = null;
+        var rows = model.Currencies!.VisibleCurrencyRows;
+        var selected = model.Currencies!.SelectedCurrency;
+        model.Currencies!.CurrencyEditor!.IsActive = !model.Currencies!.CurrencyEditor.IsActive;
+        Assert.Same(rows, model.Currencies!.VisibleCurrencyRows);
+        Assert.Same(selected, model.Currencies!.SelectedCurrency);
+        model.Currencies!.SelectedCurrency = null;
         Assert.True(model.DiscardPrompt);
         var notifications = 0;
         model.PropertyChanged += (_, _) => notifications++;
-        model.SelectedCurrency = null;
+        model.Currencies!.SelectedCurrency = null;
         Assert.Equal(0, notifications);
-        Assert.Same(rows, model.VisibleCurrencyRows);
-        model.KeepEditing(); model.CancelCurrencyChanges();
-        model.SelectedCurrency = null;
-        Assert.Same(selected, model.SelectedCurrency);
-        Assert.NotNull(model.CurrencyEditor);
-        model.CurrencySearch = "EUR";
-        Assert.NotSame(rows, model.VisibleCurrencyRows);
-        Assert.All(model.VisibleCurrencyRows, x => Assert.Contains("EUR", x.Code));
+        Assert.Same(rows, model.Currencies!.VisibleCurrencyRows);
+        model.KeepEditing(); model.Currencies!.CancelCurrencyChanges();
+        model.Currencies!.SelectedCurrency = null;
+        Assert.Same(selected, model.Currencies!.SelectedCurrency);
+        Assert.NotNull(model.Currencies!.CurrencyEditor);
+        model.Currencies!.CurrencySearch = "EUR";
+        Assert.NotSame(rows, model.Currencies!.VisibleCurrencyRows);
+        Assert.All(model.Currencies!.VisibleCurrencyRows, x => Assert.Contains("EUR", x.Code));
     }
 
     [Fact]
@@ -148,14 +149,14 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "EditContractors", "ViewExchangeRates", "ManageCurrencies"] };
         using var model = await Open(api); await model.OpenCurrencies(true);
-        Assert.True(model.IsCurrencySettings); Assert.False(model.IsBrowsingWorkspace);
-        model.CurrencyEditor!.IsActive = !model.CurrencyEditor.IsActive; Assert.True(model.HasUnsavedChanges);
+        Assert.True(model.Currencies!.IsCurrencySettings); Assert.False(model.IsBrowsingWorkspace);
+        model.Currencies!.CurrencyEditor!.IsActive = !model.Currencies!.CurrencyEditor.IsActive; Assert.True(model.HasUnsavedChanges);
         model.CloseCurrencies(); Assert.True(model.DiscardPrompt); model.KeepEditing();
-        await model.SaveCurrencySettings(); Assert.Single(api.CurrencyWrites); Assert.False(model.HasUnsavedChanges);
-        model.ShowCurrencySettings(false); await model.LoadRates();
-        Assert.Contains("VATowiec Operations", model.StoredRateDates);
+        await model.Currencies!.SaveCurrencySettings(); Assert.Single(api.CurrencyWrites); Assert.False(model.HasUnsavedChanges);
+        model.Currencies!.ShowCurrencySettings(false); await model.Currencies!.LoadRates();
+        Assert.Contains("VATowiec Operations", model.Currencies!.StoredRateDates);
         model.NewContractorManually(); Assert.False(model.IsEditing);
-        model.CloseCurrencies(); Assert.False(model.IsCurrencyScreen); Assert.Empty(model.CurrencyRows);
+        model.CloseCurrencies(); Assert.False(model.IsCurrencyScreen); Assert.Null(model.Currencies);
         Assert.DoesNotContain(typeof(MainViewModel).GetMethods(), x => x.Name.Contains("Import", StringComparison.Ordinal) && x.Name.Contains("Nbp", StringComparison.Ordinal));
     }
     [Fact]
@@ -163,8 +164,8 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewExchangeRates"] };
         using var model = await Open(api); await model.OpenCurrencies(true);
-        Assert.False(model.CanConfigureCurrencies);
-        await model.SaveCurrencySettings();
+        Assert.False(model.Currencies!.CanConfigureCurrencies);
+        await model.Currencies!.SaveCurrencySettings();
         Assert.Empty(api.CurrencyWrites);
         Assert.False(model.IsInstallationAdministrator); await model.OpenExchangeRateAdministration();
         Assert.False(model.IsExchangeRateAdministrationScreen); Assert.Equal(0, api.ExchangeRateAdministrationReads);
@@ -175,8 +176,8 @@ public sealed partial class DesktopTests
         var clock = new Clock(); var api = new FakeApi { Permissions = ["ViewProfile", "ViewExchangeRates"], Expires = clock.Now.AddMinutes(1) };
         using var model = new MainViewModel(_ => api, clock) { UserName = "operator" };
         await model.Login("temporary"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.OpenCurrencies();
-        Assert.NotEmpty(model.CurrencyRows); clock.Now = clock.Now.AddMinutes(2); model.CheckExpiry();
-        Assert.True(model.IsLogin); Assert.Empty(model.CurrencyRows); Assert.Empty(model.RateRows); Assert.Empty(model.CurrencyHistoryRows); Assert.False(model.IsCurrencyScreen);
+        Assert.NotEmpty(model.Currencies!.CurrencyRows); clock.Now = clock.Now.AddMinutes(2); model.CheckExpiry();
+        Assert.True(model.IsLogin); Assert.Null(model.Currencies); Assert.False(model.IsCurrencyScreen);
     }
     [Fact]
     public async Task ExchangeRateAdministration_ShowsStatusResolvesWithConfirmationAndGuardsUnsavedStart()

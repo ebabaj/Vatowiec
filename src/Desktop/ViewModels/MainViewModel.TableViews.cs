@@ -144,13 +144,13 @@ public sealed partial class MainViewModel
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
-        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : IsEditing ? ContractorCardOperations() : IsCurrencyScreen ? (IsCurrencySettings ? new[] {
-        Operation("Odśwież", () => _ = RefreshCurrencies(), () => !CurrencyActivityPrompt),
-        Operation("Aktywuj", () => BeginCurrencyActivity(true), () => CanStartCurrencyActivity),
-        Operation("Dezaktywuj", () => BeginCurrencyActivity(false), () => CanStartCurrencyActivity)
+        Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse)] : IsEditing ? ContractorCardOperations() : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
+        Operation("Odśwież", () => _ = c.RefreshCurrencies(), () => !c.CurrencyActivityPrompt),
+        Operation("Aktywuj", () => c.BeginCurrencyActivity(true), () => c.CanStartCurrencyActivity),
+        Operation("Dezaktywuj", () => c.BeginCurrencyActivity(false), () => c.CanStartCurrencyActivity)
         } : new[] {
-        Operation("Odśwież", () => _ = LoadRates(), () => CanViewRates),
-        Operation("Ustawienia pobierania", () => ShowCurrencySettings(true), () => CanViewRates)
+        Operation("Odśwież", () => _ = c.LoadRates(), () => CanViewRates),
+        Operation("Ustawienia pobierania", () => c.ShowCurrencySettings(true), () => CanViewRates)
         }) : [];
     // ADR-059: wszystkie działania karty kontrahenta w kolumnie po prawej — w podglądzie i w edycji.
     // Sprawdzenie w rejestrach jest dostępne zawsze (także w podglądzie i dla niezapisanych numerów).

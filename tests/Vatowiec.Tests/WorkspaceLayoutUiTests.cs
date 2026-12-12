@@ -48,7 +48,7 @@ public sealed class WorkspaceLayoutUiTests
                             await VerifyHeader(window, model, "Contractors", output, scenario, measurements);
                             await model.OpenCurrencies(settings: true); await Task.Delay(100);
                             await VerifyHeader(window, model, "CurrencyList", output, scenario, measurements);
-                            model.ShowCurrencySettings(false); await Task.Delay(100);
+                            model.Currencies!.ShowCurrencySettings(false); await Task.Delay(100);
                             await VerifyHeader(window, model, "RateList", output, scenario, measurements);
                             model.CloseCurrencies(); await Task.Delay(100);
                         }

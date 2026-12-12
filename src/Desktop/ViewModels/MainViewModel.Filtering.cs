@@ -51,8 +51,8 @@ public sealed partial class MainViewModel
     private Task ReloadTable(string tableId) => tableId switch
     {
         "Contractors" => LoadContractors(),
-        "CurrencyRates" => LoadRates(),
-        "Currencies" => SortCurrencies(),
+        "CurrencyRates" => currencies?.LoadRates() ?? Task.CompletedTask,
+        "Currencies" => currencies?.Arrange() ?? Task.CompletedTask,
         "Documents" => documents?.Search() ?? Task.CompletedTask,
         "KsefInvoices" => ksef?.Show() ?? Task.CompletedTask,
         "Users" => ArrangeAdminUsers(),
@@ -122,8 +122,7 @@ public sealed partial class MainViewModel
         {
             "Contractors" => await api.ContractorColumnValues(companyId, new(new(SearchText.Trim(), Active: FilterActivity == 0 ? null : FilterActivity == 1,
                 VisibleColumns: ContractorTable.VisibleColumns, Filters: others.Length == 0 ? null : others, IncludeOutside: ShowOutsideContractors), columnId, search)),
-            "CurrencyRates" => await api.RateColumnValues(companyId, columnId, search, RateCurrencyFilter?.Code,
-                RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1], Date(RateFromFilter), Date(RateToFilter), others.Length == 0 ? null : others),
+            "CurrencyRates" when currencies != null => await currencies.RateColumnValues(columnId, search, others),
             "Documents" when documents != null => await documents.ColumnValues(columnId, search, others),
             "KsefInvoices" when ksef != null => await ksef.ColumnValues(columnId, search, others),
             "VatImports" when vatImport != null => vatImport.ColumnValues(columnId, search, others),
@@ -133,30 +132,11 @@ public sealed partial class MainViewModel
             _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),
             _ when tableId == DetailTableId && IsDetailTab => DetailColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
-            "Currencies" => LocalCurrencyValues(columnId, others, search),
+            "Currencies" when currencies != null => currencies.ColumnValues(columnId, search, others),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")
         };
         if (profile?.CompanyId != companyId || result.Column != columnId) throw new ApiException(502, "Odpowiedź dotyczy innej firmy lub kolumny.");
         return result;
     }
 
-    private TableColumnValuesResponse LocalCurrencyValues(string columnId, TableFilter[] others, string? search)
-    {
-        var column = CurrencyColumns.First(c => c.Id == columnId);
-        var values = CurrencyRowsMatching(others).Select(row => TableFilters.Canonical(CurrencyValue(row, columnId)))
-            .Where(v => string.IsNullOrWhiteSpace(search) || v != null && v.Contains(search.Trim(), StringComparison.CurrentCultureIgnoreCase))
-            .GroupBy(v => v).Select(g => new TableColumnValue(g.Key, g.Count())).OrderBy(v => v.Value == null).ThenBy(v => v.Value, StringComparer.CurrentCulture).ToArray();
-        return new(column.Id, values, false);
-    }
-
-    private static object? CurrencyValue(CurrencyResponse row, string column) => column switch
-    {
-        "Code" => row.Code,
-        "Name" => row.Name,
-        "IsActive" => row.IsActive,
-        _ => null
-    };
-
-    private IEnumerable<CurrencyResponse> CurrencyRowsMatching(TableFilter[] filters) =>
-        CurrencyRows.Where(row => filters.All(f => TableFilters.Matches(f, CurrencyColumns.First(c => c.Id == f.Column), CurrencyValue(row, f.Column))));
 }
