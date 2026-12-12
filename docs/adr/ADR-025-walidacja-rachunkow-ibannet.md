@@ -37,7 +37,8 @@ i potwierdzenie. Istniejące konflikty, izolacja i idempotencja pozostają.
 
 ## Aktualizacje i dystrybucja
 
-Dependabot sprawdza co tydzień tylko IbanNet, najwyżej jeden PR. Brak
+Dependabot sprawdza co tydzień tylko IbanNet, najwyżej jeden PR (od 2026-12-12 także poprawki
+`Microsoft.Data.SqlClient` 7.1.x — ADR-077; łącznie najwyżej dwa PR, po jednym na pakiet). Brak
 automatycznego zatwierdzania/scalania. Aktualizacja pakietu i reguł krajowych
 wymaga testów i publikacji nowej wersji VATowca; brak pobierania reguł w runtime.
 Licencja Apache-2.0 i informacja o autorze są kopiowane do build/publish programów

@@ -7,5 +7,13 @@ updates:
       day: monday
       timezone: Europe/Warsaw
     allow:
+      # ADR-025: walidacja rachunków bankowych.
       - dependency-name: IbanNet
-    open-pull-requests-limit: 1
+      # ADR-077: tylko poprawki w linii 7.1.x; kolejna linia (7.2, 8.0) wymaga analizy zgodności.
+      - dependency-name: Microsoft.Data.SqlClient
+    ignore:
+      - dependency-name: Microsoft.Data.SqlClient
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+    open-pull-requests-limit: 2

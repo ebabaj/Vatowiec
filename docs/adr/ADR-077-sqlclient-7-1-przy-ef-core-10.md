@@ -56,7 +56,9 @@ w programie, a wykluczanie plików z zależności jest kruche przy aktualizacjac
    i ponownej analizy licencji.
 4. Platforma: zostajemy na **.NET 10 LTS i EF Core 10**; kolejna migracja platformy — **bezpośrednio do .NET 12 LTS**
    (EF Core 12), przed końcem wsparcia .NET 10 (14.11.2028). Przy tej migracji SqlClient wróci pod kontrolę wersji
-   wymaganej przez EF Core i bezpośrednie odwołanie z pkt 1 trzeba przejrzeć (usunąć albo podnieść).
+. Dependabot (decyzja właściciela 2026-12-12, „dodaj”) co tydzień proponuje **tylko poprawki** SqlClient w linii
+   7.1.x (`.github/dependabot.yml`: `allow` z pominięciem `semver-major` i `semver-minor`), bez automatycznego scalania;
+   PR wymaga buildu i pełnej regresji z runnerem SQL przed scaleniem. Nową linię zgłasza tylko analiza z pkt 2.
 
 ## 4. Licencje
 
