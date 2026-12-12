@@ -92,3 +92,7 @@ public static class TableFilters
         _ => value.ToString()
     };
 }
+
+// ADR-079 §9–§10: liczba wierszy tabeli na pasku stanu — pasujących do kryteriów listy (szukanie, filtry ekranu,
+// autofiltr) i wszystkich w zakresie ekranu (np. okres, rejestr, rola). Liczy serwer tam, gdzie lista przychodzi porcjami.
+public sealed record TableCountResponse(int Matching, int Total);

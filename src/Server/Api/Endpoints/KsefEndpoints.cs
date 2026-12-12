@@ -35,6 +35,7 @@ public static class KsefEndpoints
         root.MapPost("/ksef/downloads", RequestDownload);
         root.MapGet("/ksef/invoices", Invoices);
         root.MapPost("/ksef/invoices/search", SearchInvoices);
+        root.MapPost("/ksef/invoices/count", CountInvoices);
         root.MapPost("/ksef/invoices/column-values", InvoiceColumnValues);
         root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
         root.MapGet("/ksef/invoices/{invoiceId:int}/pdf", Pdf);
@@ -215,6 +216,17 @@ public static class KsefEndpoints
         return Results.Json(rows.ToArray(), Json);
     }
 
+    // ADR-079 §10: liczba faktur na pasku stanu — pasujących do autofiltru i wszystkich tej roli w okresie.
+    private static async Task<IResult> CountInvoices(Guid companyId, KsefInvoiceSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
+        if (KsefTableQuery.Search(access.Context, value with { Offset = 0, Limit = 1 }, null) is not { } matching ||
+            KsefTableQuery.Search(access.Context, new KsefInvoiceSearchRequest(value.Role, value.Period, Limit: 1), null) is not { } all)
+            return Error(400, "ksef_search_invalid", "Nieprawidłowy okres, rola, sortowanie, filtr lub porcja listy faktur.");
+        return Results.Json(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)), Json);
+    }
     private static async Task<IResult> InvoiceColumnValues(Guid companyId, KsefColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf)
     {

@@ -104,7 +104,7 @@ public sealed class VatImportConflictRow : EditorRow
 // Postęp uzupełniania z GUS odświeżamy co kilka sekund, dopóki serwer go prowadzi.
 public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, bool canGus,
     Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null,
-    Action? sessionLost = null) : INotifyPropertyChanged
+    Action? sessionLost = null) : INotifyPropertyChanged, ICountedTable
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private string? fileName;
@@ -207,7 +207,10 @@ public sealed class VatImportViewModel(IVatowiecApiClient api, Guid companyId, b
         await ReadProblems();
     });
     public bool CanResumeGus => CanGus && selected?.CanResumeGus == true;
-    public string Status => all.Length == 0 ? "Brak importów." : imports.Length == all.Length ? $"Importy: {all.Length}" : $"Importy: {imports.Length} z {all.Length}";
+    // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba importów — na pasku stanu okna.
+    public string Status => all.Length == 0 ? "Brak importów." : "";
+    public string CountText => TableCounts.Text("Importy", TableCounts.Local(imports.Length, all.Length), imports.Length, false);
+    public string CountHint => TableCounts.Hint("Importy", "(ostatnie 100)", "autofiltr", TableCounts.Local(imports.Length, all.Length), false);
     // Szczegóły zaznaczonego importu pod tabelą (podsumowanie i stan uzupełniania z GUS).
     public string SelectedSummary => selected is { } row ? $"Nr {row.Item.Id} · {row.Summary}" + (row.Gus.Length > 0 ? Environment.NewLine + row.Gus : "") : "";
 

@@ -13,7 +13,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors,
     Func<Func<Task>, Task> run, Action<string> report, string? dateKind = null, Action<string>? dateKindChosen = null,
     Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, bool canEditContractors = false,
-    Func<int, bool, Task>? openContractor = null) : INotifyPropertyChanged
+    Func<int, bool, Task>? openContractor = null) : INotifyPropertyChanged, ICountedTable
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentChoices? choices;
@@ -68,13 +68,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool HasMore => hasMore;
     // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba dokumentów — na pasku stanu okna, pod tabelą tylko brak wyników.
     public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." : "";
-    private DocumentCountResponse? count;
-    public string CountText => count is { } c
-        ? c.Matching == c.Total ? $"Dokumenty: {c.Total}" : $"Dokumenty: {c.Matching} z {c.Total}"
-        : hasMore ? $"Dokumenty: {Rows.Count}+" : $"Dokumenty: {Rows.Count}";
-    public string CountHint => count is { } c && c.Matching != c.Total
-        ? $"{c.Matching} dokumentów spełnia kryteria (szukanie, kierunek, rodzaj, autofiltr) z {c.Total} w okresie {Period.Label}"
-        : $"Dokumenty w okresie {Period.Label}" + (hasMore && count is null ? " — kolejne wczytują się przy przewijaniu" : "");
+    private TableCountResponse? count;
+    public string CountText => IsBrowsing ? TableCounts.Text("Dokumenty", count, Rows.Count, hasMore) : "";
+    public string CountHint => IsBrowsing ? TableCounts.Hint("Dokumenty", $"w okresie {Period.Label}", "szukanie, kierunek, rodzaj, autofiltr", count, hasMore) : "";
     public bool IsDirty => editor?.IsDirty == true;
 
     // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
@@ -145,13 +141,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         PdfTargetChanged();
     }
 
-    // Starsze API bez liczenia — pasek pokazuje liczbę wczytanych wierszy.
-    private async Task<DocumentCountResponse?> Count(DocumentSearchRequest request)
-    {
-        try { return await api.CountDocuments(companyId, request); }
-        catch (NotSupportedException) { return null; }
-        catch (ApiException failure) when (failure.StatusCode is 404 or 405) { return null; }
-    }
+    private Task<TableCountResponse?> Count(DocumentSearchRequest request) => TableCounts.Read(() => api.CountDocuments(companyId, request));
+
 
     private async Task LoadContractors(string? text)
     {

@@ -77,7 +77,7 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
 // sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
     Func<Func<Task>, Task> run, Action<string> report, Func<string, Task>? tableSelected = null,
-    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
+    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged, ICountedTable
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentDictionaryDefinition[] definitions = [];
@@ -89,6 +89,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private string filter = "", original = "";
     private string? loadedKey;
     private bool hasMore;
+    private TableCountResponse? count;
     private readonly Dictionary<string, Choice[]> references = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string?>> referenceLabels = new(StringComparer.Ordinal);
 
@@ -115,8 +116,10 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public bool HasMore => hasMore;
     public string Filter { get => filter; set { filter = value; Changed(); } }
     public string EditorTitle => editing is null ? "Nowy wpis" : $"Wpis nr {editing.Id}";
-    public string Status => definition is null ? "" : Rows.Count == 0 ? "Brak wpisów." :
-        hasMore ? $"Wczytano {Rows.Count} wpisów — kolejne po przewinięciu" : $"Wpisy: {Rows.Count}";
+    // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba wpisów — na pasku stanu okna.
+    public string Status => definition is not null && Rows.Count == 0 ? "Brak wpisów." : "";
+    public string CountText => definition is null ? "" : TableCounts.Text("Wpisy", count, Rows.Count, hasMore);
+    public string CountHint => definition is null ? "" : TableCounts.Hint("Wpisy", $"słownika „{definition.Label}”", "filtr, autofiltr", count, hasMore);
     public bool IsDirty => fields != null && Snapshot() != original;
 
     public Task Load(string? name) => run(async () =>
@@ -165,6 +168,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         if (start == 0) { Rows.Clear(); selected = null; }
         foreach (var row in found.Take(Chunk)) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
         hasMore = found.Length > Chunk; loadedKey = key;
+        if (start == 0) count = await TableCounts.Read(() => api.CountDocumentDictionary(companyId, definition.Name, request with { Offset = 0, Limit = 1 }));
         ChangedAll();
     }
 

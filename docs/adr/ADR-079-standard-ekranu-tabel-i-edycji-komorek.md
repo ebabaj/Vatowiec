@@ -187,3 +187,41 @@ Uwagi do tabeli Dokumenty („już jest naprawdę dobrze, ale…”) i sposób w
   Wcześniej każda zmiana stanu ekranu odtwarzała przyciski, a wciśnięcie przycisku (zabranie fokusu tabeli) taką zmianę
   wywoływało — kliknięcie „Kolumny…” myszą ginęło między dwoma przyciskami (wykrył natywny test). Ukryta kolumna
   operacji nie trzyma przycisków.
+
+## 10. Wszystkie ekrany z tabelą na wzorze ekranu Dokumenty (polecenie właściciela 2026-12-12)
+
+Polecenie: „Tabela Dokumenty jest referencyjna — poproszę teraz wszystkie w tym samym stylu.” Ekran Dokumenty jest
+wzorcem; na ten sam szablon przeszły: **Faktury z KSeF, Rejestry VAT, Deklaracje, Import z JPK, Słowniki dokumentów
+i towary, Użytkownicy i uprawnienia**, a kartoteka kontrahentów i Waluty / Kursy NBP (już na `WorkScreen`) dostały
+liczbę wierszy na pasku stanu.
+
+- **Układ**: `WorkScreen` — tytuł, pasek filtrów w jednej linii (`Toolbar`), tabela, pod tabelą (`Footer`) tylko stan
+  pustej listy, błędu odczytu albo niezbędne sumy (np. sumy ewidencji VAT). Opisy, które były akapitem nad tabelą,
+  przeszły do dymków pól paska i operacji.
+- **Operacje** w kolumnie ekranu po prawej, „Kolumny…” przedostatnie, „Zamknij” zawsze ostatnie. Listę operacji buduje
+  właściwość `…Operations` w części `MainViewModel` danego ekranu (np. `KsefOperations`, `VatRegisterOperations`,
+  `DeclarationOperations`, `VatImportOperations`, `DictionaryOperations`, `UserOperations`) z tych samych klocków co
+  `DocumentOperations`: `DocumentOperation`, `Fire`, `ColumnsOperation`, `CloseOperation`. To cienkie opakowania —
+  same działania zostają w modelu widoku ekranu (wzór `DocumentsViewModel`). Zmiany stanu modelu ekranu odświeżają
+  kolumnę i pasek stanu przez `WatchScreen`. Kolumna operacji okna jest używana tylko, gdy ekran nie ma własnej
+  i lista operacji nie jest pusta (`UsesWindowOperations`).
+- **Panele kontekstowe zostają z własnymi przyciskami**: panel wysyłki deklaracji do MF, formularz wpisu słownika
+  (zapis i anulowanie — na górze kolumny operacji, gdy wpis jest otwarty), przywracanie usuniętego konta, historia
+  administracyjna ze stronicowaniem, wybór podmiotu z GUS przy imporcie, decyzja przy każdym konflikcie importu. To
+  działania jednego elementu, opisane obok — nie główne operacje ekranu.
+- **Wybór pliku i okna administracyjne z kolumny operacji**: okno programu podaje modelowi `FilePicker`
+  (`FilePickRequest` → `FilePickResult`, limit rozmiaru i komunikat „za duży plik” jak dotąd) i
+  `AdministrationPrompts` (`IAdministrationPrompts`: potwierdzenie, wybór i pokazanie hasła tymczasowego — te same
+  okna `AdministrationDialogs`). Bez okna (testy bez ekranu) operacje z plikiem i oknami są nieaktywne.
+- **Rejestry VAT**: przyciski przełączające „Dokumenty do ujęcia” i „Złe długi (90. dzień)” zastąpiła lista „Widok”
+  w pasku (Ewidencja / Dokumenty do ujęcia / Złe długi). Enter i dwukrotne kliknięcie wiersza otwierają dokument.
+- **Liczba wierszy na pasku stanu — jeden mechanizm**: ekran implementuje `ICountedTable` (`CountText`, `CountHint`),
+  teksty buduje `TableCounts` („Faktury: 12”, przy filtrach „Faktury: 3 z 12”, bez liczby z serwera — liczba wczytanych
+  z „+”), a okno pokazuje je dla aktywnego ekranu (`MainViewModel.StatusCountText`). Listy doczytywane porcjami liczy
+  serwer — nowe metody z odpowiedzią `TableCountResponse(Matching, Total)` (wspólny kontrakt, dawniej
+  `DocumentCountResponse`), te same kryteria i prawa co lista: `POST …/contractors/count`, `POST …/ksef/invoices/count`,
+  `POST …/document-dictionaries/{name}/count` (CSRF jak wyszukiwanie) i `GET …/exchange-rates/count` (jak lista kursów).
+  Tabele w pamięci (deklaracje, importy, użytkownicy, waluty firmy, dokumenty do ujęcia, złe długi) liczą lokalnie;
+  ewidencja VAT — z sum ewidencji. Przy listach z zaznaczaniem pasek dopisuje „· zaznaczone: N”.
+- Bez zmian schematu baz i bez nowych praw; edycja komórek pozostałych tabel — nadal osobno, decyzjami właściciela
+  (§2 pkt 2).

@@ -83,7 +83,7 @@ public sealed class TableFilterTests
         await model.ApplyFilter("Contractors", "Code", new("Code", ["FIXTURE"]));
         Assert.Equal(new[] { new TableFilter("Code", ["FIXTURE"]) }.Select(f => (f.Column, string.Join(",", f.Values!))),
             api.LastSearch!.Filters!.Select(f => (f.Column, string.Join(",", f.Values!))));
-        Assert.Equal(0, api.LastSearch.Offset); Assert.Contains("filtr kolumn: 1", model.ContractorStatus);
+        Assert.Equal(0, api.LastSearch.Offset); Assert.StartsWith("Kontrahenci: ", model.StatusCountText);
         await model.ApplyFilter("Contractors", "Name", new("Name", Empty: true));
         var values = await model.ColumnValues("Contractors", "Code", "FIX");
         Assert.Equal(3, values.Values.Length);

@@ -3,80 +3,61 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.VatRegistersView" x:DataType="vm:MainViewModel">
-  <!-- ADR-069 §8: DOKUMENTY → Rejestry VAT -->
-  <Grid DataContext="{Binding VatRegisters}" x:DataType="vm:VatRegistersViewModel" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" Margin="0,0,16,8">
-    <TextBlock Text="Rejestry VAT" FontSize="22" FontWeight="SemiBold"/>
-    <TextBlock Grid.Row="1" TextWrapping="Wrap" Opacity="0.75"
-               Text="Ewidencja VAT według miesięcy. Wiersz trafia do ewidencji tylko po „Do ewidencji” (w dokumencie albo na liście „Dokumenty do ujęcia”). Lp. JPK to numer wiersza w przyszłym pliku JPK za miesiąc — liczony dla całej sprzedaży albo całego zakupu."/>
-    <WrapPanel Grid.Row="2">
-      <ComboBox ItemsSource="{Binding Registers}" SelectedItem="{Binding Register, Mode=TwoWay}" Width="260" Margin="0,0,16,0" VerticalAlignment="Center"
-                AutomationProperties.AutomationId="VatRegisterChoice"/>
-      <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="VatRegister" Margin="0,0,16,0"/>
-      <CheckBox Content="Tylko wiersze do pliku JPK" IsChecked="{Binding OnlyJpk, Mode=TwoWay}" IsVisible="{Binding ShowEntries}" Margin="0,0,16,0"
-                AutomationProperties.AutomationId="VatRegisterOnlyJpk"/>
-      <ToggleButton Content="Dokumenty do ujęcia" IsChecked="{Binding ShowPending, Mode=TwoWay}" Margin="0,0,8,0"
-                    ToolTip.Tip="Dokumenty poza ewidencją, ujęte częściowo, „nie ustalono” (import) i „do sprawdzenia” — po wybranej stronie (sprzedaż / zakup)"
-                    AutomationProperties.AutomationId="VatRegisterPending"/>
-      <ToggleButton Content="Złe długi (90. dzień)" IsChecked="{Binding ShowBadDebts, Mode=TwoWay}" Margin="0,0,8,0"
-                    ToolTip.Tip="Faktury ujęte w ewidencji, których 90. dzień od terminu płatności przypada w wybranych miesiącach — podpowiedzi ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu (zakup)"
-                    AutomationProperties.AutomationId="VatRegisterBadDebts"/>
-      <Button Content="Odśwież" Click="ShowClick" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterShow"/>
-      <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="VatRegisterClose"/>
-    </WrapPanel>
-
-    <!-- Wiersze ewidencji -->
-    <Grid Grid.Row="3" IsVisible="{Binding ShowEntries}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+  <!-- ADR-069 §8, ADR-079 §10: DOKUMENTY → Rejestry VAT na szablonie ekranu Dokumenty — pasek filtrów w jednej linii (rejestr,
+       okres, widok), tabela widoku, pod nią tylko stan i sumy, operacje widoku w kolumnie po prawej, liczba wierszy na pasku stanu. -->
+  <desktop:WorkScreen DataContext="{Binding VatRegisters}" x:DataType="vm:VatRegistersViewModel" Title="Rejestry VAT" AutomationProperties.AutomationId="VatRegistersScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisterOperations}">
+    <desktop:WorkScreen.Toolbar>
       <WrapPanel>
-        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterOpenDocument"/>
-        <Button Content="Wycofaj z ewidencji" Click="WithdrawClick" IsEnabled="{Binding CanWithdraw}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatRegisterWithdraw"/>
-        <TextBlock Text="Miesiąc, kwoty i uwagi wiersza można poprawić w komórce (F2 albo dwukrotne kliknięcie)." IsVisible="{Binding CanEdit}"
-                   VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap"/>
+        <ComboBox ItemsSource="{Binding Registers}" SelectedItem="{Binding Register, Mode=TwoWay}" Width="200" Margin="0,0,8,4"
+                  ToolTip.Tip="Rejestr VAT (słownik rejestrów) albo cała sprzedaż / cały zakup" AutomationProperties.AutomationId="VatRegisterChoice"/>
+        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="VatRegister" Margin="0,0,12,4"/>
+        <ComboBox ItemsSource="{x:Static vm:VatRegistersViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
+                  ToolTip.Tip="Ewidencja VAT według miesięcy (wiersz trafia do ewidencji tylko po „Do ewidencji”; Lp. JPK — numer wiersza w pliku JPK za miesiąc). Dokumenty do ujęcia — poza ewidencją, ujęte częściowo, „nie ustalono” (import) i „do sprawdzenia”. Złe długi — faktury z 90. dniem od terminu płatności w wybranych miesiącach."
+                  AutomationProperties.AutomationId="VatRegisterView"/>
+        <CheckBox Content="Tylko do pliku JPK" IsChecked="{Binding OnlyJpk, Mode=TwoWay}" IsVisible="{Binding ShowEntries}" Margin="0,0,0,4"
+                  AutomationProperties.AutomationId="VatRegisterOnlyJpk"/>
       </WrapPanel>
-      <TextBlock Grid.Row="1" Text="{Binding ListStatus}" FontWeight="SemiBold" AutomationProperties.AutomationId="VatRegisterListStatus"/>
-      <desktop:ConfigurableTable Grid.Row="2" Name="EntryTable" TableId="{Binding TableId}" MinHeight="220"
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="VatRegisterListStatus"/>
+        <SelectableTextBlock Text="{Binding TotalsText}" TextWrapping="Wrap" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="VatRegisterTotals"
+                             ToolTip.Tip="Sumy całego wyniku (wszystkie wiersze wybranych miesięcy i filtrów, nie tylko wczytane). Wiersze FP są w liczbie wierszy, ale nie w kwotach."/>
+        <TextBlock Classes="screenFooter" Text="{Binding PendingStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowPending}" AutomationProperties.AutomationId="VatPendingStatus"/>
+        <TextBlock Classes="screenFooter" Text="{Binding BadDebtStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowBadDebts}" AutomationProperties.AutomationId="VatBadDebtStatus"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid>
+      <!-- Wiersze ewidencji: miesiąc, kwoty i uwagi edytowalne w komórce. -->
+      <desktop:ConfigurableTable Name="EntryTable" TableId="{Binding TableId}" IsVisible="{Binding ShowEntries}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryTableView}"
                                  Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntrySort}"
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="VatEntryColumns" SettingsLabel="Konfiguracja kolumn ewidencji VAT">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="EntryDoubleTapped"
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
                  AutomationProperties.AutomationId="VatRegisterRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:VatEntryTableRowView">
               <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
-                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CellStates}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.CellStates}"
                                   EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisters.EditableColumns, FallbackValue={x:Null}}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-      <SelectableTextBlock Grid.Row="3" Text="{Binding TotalsText}" TextWrapping="Wrap" AutomationProperties.AutomationId="VatRegisterTotals"
-                           ToolTip.Tip="Sumy całego wyniku (wszystkie wiersze wybranych miesięcy i filtrów, nie tylko wczytane). Wiersze FP są w liczbie wierszy, ale nie w kwotach."/>
-    </Grid>
 
-    <!-- Dokumenty do ujęcia (§7.1) -->
-    <Grid Grid.Row="3" IsVisible="{Binding ShowPending}" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-      <WrapPanel>
-        <Button Content="Zaznacz wszystkie" Click="SelectAllClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatPendingSelectAll"/>
-        <Button Content="Odznacz" Click="SelectNoneClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatPendingSelectNone"/>
-        <Button Content="Do ewidencji (zaznaczone)" Click="RegisterSelectedClick" IsEnabled="{Binding CanRegisterSelected}" Margin="0,0,8,0"
-                ToolTip.Tip="Zapisuje propozycję programu (rejestr z rodzaju dokumentu, podpowiedziany miesiąc). Pomija tylko dokumenty, przy których program potrzebuje Twojej decyzji (np. brak rejestru, kursu albo mapy pól) — powód widać w kolumnie „Stan”."
-                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatPendingRegister"/>
-        <Button Content="Rozpatrzono w całości (zaznaczone)" Click="ReviewSelectedClick" IsEnabled="{Binding CanRegisterSelected}" Margin="0,0,8,0"
-                ToolTip.Tip="Dla dokumentów, które są już w ewidencji (np. z importu JPK) albo świadomie nie trafiają do ewidencji: zdejmuje je z listy „do ujęcia”. Niczego nie dopisuje do ewidencji."
-                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatPendingReview"/>
-        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" AutomationProperties.AutomationId="VatPendingOpenDocument"/>
-      </WrapPanel>
-      <TextBlock Grid.Row="1" Text="{Binding PendingStatus}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="VatPendingStatus"/>
-      <desktop:ConfigurableTable Grid.Row="2" Name="PendingTable" TableId="VatPendingDocuments" HeaderInset="28" MinHeight="220"
+      <!-- Dokumenty do ujęcia (§7.1) -->
+      <desktop:ConfigurableTable Name="PendingTable" TableId="VatPendingDocuments" HeaderInset="28" IsVisible="{Binding ShowPending}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingTable}"
                                  Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingSort}"
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatPendingFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="VatPendingColumns" SettingsLabel="Konfiguracja kolumn listy dokumentów do ujęcia">
-        <ListBox ItemsSource="{Binding PendingRows}" SelectedItem="{Binding CurrentPending, Mode=TwoWay}" DoubleTapped="PendingDoubleTapped"
+        <ListBox ItemsSource="{Binding PendingRows}" SelectedItem="{Binding CurrentPending, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
                  AutomationProperties.AutomationId="VatPendingRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:VatPendingRow">
@@ -89,27 +70,16 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-    </Grid>
 
-    <!-- Złe długi (§7.11): podpowiedzi według 90. dnia od terminu płatności -->
-    <Grid Grid.Row="3" IsVisible="{Binding ShowBadDebts}" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-      <WrapPanel>
-        <Button Content="Zaznacz wszystkie" Click="SelectAllBadDebtsClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatBadDebtSelectAll"/>
-        <Button Content="Odznacz" Click="SelectNoBadDebtsClick" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0" AutomationProperties.AutomationId="VatBadDebtSelectNone"/>
-        <Button Content="{Binding BadDebtActionText}" Click="ApplyBadDebtsClick" IsEnabled="{Binding CanApplyBadDebts}" Margin="0,0,8,0"
-                ToolTip.Tip="Dla każdej zaznaczonej faktury zapisuje korektę całej kwoty w miesiącu 90. dnia (sprzedaż: pola stawek na minus, zakup: K_46). Część kwoty albo inny miesiąc — w zakładce „Rejestr VAT” dokumentu."
-                ToolTip.ShowOnDisabled="True" AutomationProperties.AutomationId="VatBadDebtApply"/>
-        <Button Content="Pokaż dokument" Click="OpenDocumentClick" IsEnabled="{Binding CanOpenDocument}" AutomationProperties.AutomationId="VatBadDebtOpenDocument"/>
-      </WrapPanel>
-      <TextBlock Grid.Row="1" Text="{Binding BadDebtStatus}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="VatBadDebtStatus"/>
-      <desktop:ConfigurableTable Grid.Row="2" Name="BadDebtTable" TableId="VatBadDebtCandidates" HeaderInset="28" MinHeight="220"
+      <!-- Złe długi (§7.11): podpowiedzi według 90. dnia od terminu płatności -->
+      <desktop:ConfigurableTable Name="BadDebtTable" TableId="VatBadDebtCandidates" HeaderInset="28" IsVisible="{Binding ShowBadDebts}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtTable}"
                                  Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtSort}"
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatBadDebtFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="VatBadDebtColumns" SettingsLabel="Konfiguracja kolumn listy złych długów">
-        <ListBox ItemsSource="{Binding BadDebtRows}" SelectedItem="{Binding CurrentBadDebt, Mode=TwoWay}" DoubleTapped="PendingDoubleTapped"
+        <ListBox ItemsSource="{Binding BadDebtRows}" SelectedItem="{Binding CurrentBadDebt, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
                  AutomationProperties.AutomationId="VatBadDebtRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:VatBadDebtRow">
@@ -123,5 +93,5 @@
         </ListBox>
       </desktop:ConfigurableTable>
     </Grid>
-  </Grid>
+  </desktop:WorkScreen>
 </UserControl>

@@ -148,22 +148,43 @@ public sealed class PilotScreensUiTests
             model.TableZoom = zoom;
             var tag = $"{width}x{height}-zoom{zoom}-scale{scale * 100:0}";
             await model.NavigateContractors(); await Task.Delay(150);
-            log.AppendLine($"{tag} kontrahenci: " + CheckScreen(window, model, "Contractors", "ContractorStatus"));
+            log.AppendLine($"{tag} kontrahenci: " + CheckScreen(window, model, "Contractors", "Kontrahenci:"));
             Save(window, Path.Combine(output, $"contractors-{tag}.png"), scale);
             await model.OpenDocuments(); await Task.Delay(200);
-            log.AppendLine($"{tag} dokumenty: " + CheckScreen(window, model, "DocumentRows", "DocumentStatus"));
+            log.AppendLine($"{tag} dokumenty: " + CheckScreen(window, model, "DocumentRows", "Dokumenty:"));
             Save(window, Path.Combine(output, $"documents-{tag}.png"), scale);
             model.CloseDocumentArea(); await Task.Delay(100);
             await model.OpenCurrencies(); await Task.Delay(200);
-            log.AppendLine($"{tag} kursy NBP: " + CheckScreen(window, model, "RateList", "RateCount"));
+            log.AppendLine($"{tag} kursy NBP: " + CheckScreen(window, model, "RateList", "Kursy:"));
             Save(window, Path.Combine(output, $"rates-{tag}.png"), scale);
             model.CloseCurrencies(); await Task.Delay(100);
+            // ADR-079 §10: pozostałe ekrany z tabelą na szablonie ekranu Dokumenty.
+            await model.OpenKsef(); await Task.Delay(200);
+            log.AppendLine($"{tag} faktury z KSeF: " + CheckScreen(window, model, "KsefRows", "Faktury:"));
+            Save(window, Path.Combine(output, $"ksef-{tag}.png"), scale);
+            model.CloseDocumentArea(); await Task.Delay(100);
+            await model.OpenVatImport(); await Task.Delay(200);
+            log.AppendLine($"{tag} import JPK: " + CheckScreen(window, model, "VatImports", "Importy:"));
+            Save(window, Path.Combine(output, $"vat-import-{tag}.png"), scale);
+            model.CloseDocumentArea(); await Task.Delay(100);
+            await model.OpenDocumentDictionaries(); await Task.Delay(200);
+            log.AppendLine($"{tag} słowniki: " + CheckScreen(window, model, "DictionaryRows", "Wpisy:"));
+            Save(window, Path.Combine(output, $"dictionaries-{tag}.png"), scale);
+            model.CloseDocumentArea(); await Task.Delay(100);
+            await model.OpenVatRegisters(); await Task.Delay(200);
+            log.AppendLine($"{tag} rejestry VAT: " + CheckScreen(window, model, "VatRegisterRows", "Wiersze ewidencji:"));
+            Save(window, Path.Combine(output, $"vat-registers-{tag}.png"), scale);
+            model.CloseDocumentArea(); await Task.Delay(100);
+            await model.OpenDeclarations(); await Task.Delay(200);
+            log.AppendLine($"{tag} deklaracje: " + CheckScreen(window, model, "Declarations", "Deklaracje:"));
+            Save(window, Path.Combine(output, $"declarations-{tag}.png"), scale);
+            model.CloseDocumentArea(); await Task.Delay(100);
         }
         model.TableZoom = 100;
         await Resize(window, 1440, 900);
     }
 
-    private static string CheckScreen(Window window, MainViewModel model, string listId, string footerId)
+    private static string CheckScreen(Window window, MainViewModel model, string listId, string countPrefix)
     {
         // Jedna widoczna kolumna operacji (te same przyciski nie mogą występować dwa razy).
         var column = Assert.Single(window.GetVisualDescendants().OfType<OperationColumn>(), x => x.IsEffectivelyVisible);
@@ -184,21 +205,16 @@ public sealed class PilotScreensUiTests
             Assert.True(corner.X <= window.Bounds.Width + 0.5 && corner.Y <= window.Bounds.Height + 0.5,
                 $"{listId}: przycisk {AutomationProperties.GetAutomationId(button)} poza oknem ({corner})");
         }
-        // Powiększenie tabel w pasku stanu, jedno dla programu; komunikat pod tabelą.
+        // Powiększenie tabel w pasku stanu, jedno dla programu.
         var zoom = Find<TableZoomBar>(window, "StatusZoom");
         Assert.True(zoom.IsEffectivelyVisible); Assert.Equal(model.TableZoom, zoom.Zoom);
         Assert.Equal(model.TableZoom, table.Zoom, 3);
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<TableZoomBar>(), x => x != zoom && x.IsEffectivelyVisible);
-        var footer = Find<TextBlock>(window, footerId);
-        // ADR-079 §9: liczba dokumentów jest na pasku stanu — pod tabelą dokumentów tylko „brak wyników”.
-        if (footerId == "DocumentStatus")
-        {
-            Assert.StartsWith("Dokumenty:", Find<TextBlock>(window, "StatusCount").Text);
-            return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — pasek stanu „{Find<TextBlock>(window, "StatusCount").Text}”";
-        }
-        Assert.True(footer.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(footer.Text), $"{listId}: brak komunikatu pod tabelą");
-        Assert.True(footer.TranslatePoint(default, window)!.Value.Y >= table.TranslatePoint(new Point(0, table.Bounds.Height), window)!.Value.Y - 0.5);
-        return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — „{footer.Text}”";
+        // ADR-079 §9–§10: liczba wierszy jest na pasku stanu okna (wszystkie ekrany) — pod tabelą tylko „brak wyników” i stany.
+        var count = Find<TextBlock>(window, "StatusCount");
+        Assert.True(count.IsEffectivelyVisible, $"{listId}: brak liczby wierszy na pasku stanu");
+        Assert.StartsWith(countPrefix, count.Text);
+        return string.Join(" | ", buttons.Select(b => ((WorkspaceOperation)b.DataContext!).Label)) + $" — pasek stanu „{count.Text}”";
     }
 
     // --- Pasek filtrów Dokumentów: jedna linia, filtry od razu, zakres z dwóch kalendarzy ---------------------------------
@@ -221,7 +237,7 @@ public sealed class PilotScreensUiTests
         await Until(() => api.DocumentSearches.Count == searches + 1 && !model.IsBusy);
         Assert.Equal("Purchase", api.DocumentSearches[^1].Direction);
         // Liczba dokumentów — na pasku stanu okna (pasujące z wszystkich w okresie), nie pod tabelą.
-        api.DocumentCount = new DocumentCountResponse(1, 5);
+        api.DocumentCount = new TableCountResponse(1, 5);
         Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions[0];
         await Until(() => api.DocumentSearches.Count == searches + 2 && !model.IsBusy);
         await Until(() => Find<TextBlock>(window, "StatusCount").Text == "Dokumenty: 1 z 5");

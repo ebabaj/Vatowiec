@@ -82,7 +82,7 @@ public sealed record LocalFilesRemoval(IReadOnlyList<string> Removed, string? Fa
 // ADR-072/073: RAPORTY → Deklaracje. Pliki deklaracji zapisuje program w Dokumenty\[Firma]\Raporty\JPK (ReportFolders),
 // kopię trzyma baza plików roku na serwerze. Podgląd HTML — JpkViewer (osobny program właściciela).
 public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId, string companyName, bool canEdit,
-    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null) : INotifyPropertyChanged, ICountedTable
 {
     public const string TableId = "Declarations";
     // Baza plików roku powstaje w usłudze Operations zwykle w kilka sekund: tyle prób z przerwą.
@@ -108,7 +108,10 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public DeclarationSubmissionViewModel? Submission => submission;
     public bool HasSubmission => submission is not null;
     public string Folder => ReportFolders.Jpk(companyName);
-    public string Status => all.Length == 0 ? "Brak deklaracji." : rows.Length == all.Length ? $"Deklaracje: {all.Length}" : $"Deklaracje: {rows.Length} z {all.Length}";
+    // ADR-079 §10: pod tabelą tylko stan pustej listy; liczba wierszy — na pasku stanu okna.
+    public string Status => all.Length == 0 ? "Brak deklaracji." : "";
+    public string CountText => TableCounts.Text("Deklaracje", TableCounts.Local(rows.Length, all.Length), rows.Length, false);
+    public string CountHint => TableCounts.Hint("Deklaracje", "firmy", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
     public string[] EditableColumns => !canEdit ? [] :
         ["DocumentNumber", "Status", "ReferenceNumber", "SentAtUtc", "UpoReceiptDate", "UpoReferenceNumber", "UpoDocumentHash",
          "UpoTaxOfficeCode", "FilePath", "ComputerName", "Notes"];

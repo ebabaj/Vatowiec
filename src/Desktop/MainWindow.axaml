@@ -194,7 +194,7 @@
           </StackPanel>
         </desktop:WorkScreen.Toolbar>
         <desktop:WorkScreen.Footer>
-          <TextBlock Classes="screenFooter" Text="{Binding ContractorStatus}" IsVisible="{Binding CanViewContractors}" AutomationProperties.AutomationId="ContractorStatus"/>
+          <TextBlock Classes="screenFooter" Text="{Binding ContractorStatus}" IsVisible="{Binding ContractorStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="ContractorStatus"/>
         </desktop:WorkScreen.Footer>
         <Grid IsVisible="{Binding CanViewContractors}">
           <desktop:ConfigurableTable TableId="Contractors" Columns="{Binding ContractorColumns}" View="{Binding ContractorTable}" Sort="{Binding ContractorSort}" Filters="{Binding ContractorFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" SortRequested="TableSortRequested" MoreRowsRequested="TableMoreRowsRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" SettingsId="ContractorColumns" SettingsLabel="Konfiguracja kolumn kontrahentów">
@@ -228,7 +228,6 @@
         </desktop:WorkScreen.Toolbar>
         <desktop:WorkScreen.Footer>
           <StackPanel Spacing="4" DataContext="{Binding Currencies}" x:DataType="vm:CurrenciesViewModel">
-            <TextBlock Classes="screenFooter" Text="{Binding RateCountLabel}" IsVisible="{Binding IsRateList}" AutomationProperties.AutomationId="RateCount"/>
             <TextBlock Classes="screenFooter" Text="{Binding StoredRateDates}" IsVisible="{Binding IsRateList}" Opacity="0.75"/>
             <ScrollViewer MaxHeight="230" IsVisible="{Binding IsCurrencySettings}"><StackPanel Spacing="8">
               <Expander Header="Historia zmian walut firmy"><StackPanel><WrapPanel><Button Content="Odśwież historię" Click="CurrencyHistoryClick"/><Button Content="Poprzednie" Click="PreviousCurrencyHistoryClick" IsEnabled="{Binding HasPreviousCurrencyHistory}"/><Button Content="Następne" Click="NextCurrencyHistoryClick" IsEnabled="{Binding HasNextCurrencyHistory}"/></WrapPanel><HeaderedContentControl Classes="tableSection" Header="Operacje walutowe"><ListBox ItemsSource="{Binding CurrencyHistoryRows}" SelectedItem="{Binding SelectedCurrencyHistory, Mode=TwoWay}" MaxHeight="150" AutomationProperties.AutomationId="CurrencyHistory"/></HeaderedContentControl></StackPanel></Expander>

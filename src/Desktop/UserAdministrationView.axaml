@@ -4,35 +4,39 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.UserAdministrationView" x:DataType="vm:MainViewModel">
-  <Grid DataContext="{Binding Users}" x:DataType="vm:UsersViewModel" MaxWidth="1280" HorizontalAlignment="Stretch" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-    <WrapPanel><Button Content="Wróć do ustawień instalacji" Click="BackClick" AutomationProperties.AutomationId="CloseUsers"/><TextBlock Text="Użytkownicy i uprawnienia" FontSize="22" Margin="12,0" VerticalAlignment="Center"/></WrapPanel>
-    <TextBlock Grid.Row="1" Text="{Binding AdminDirtyStatus}" Foreground="#9A6700" AutomationProperties.AutomationId="UserDirtyStatus"/>
-    <Grid Grid.Row="2" ColumnDefinitions="440,20,*">
-      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
-        <TextBox Text="{Binding AdminSearch, Mode=TwoWay}" MaxLength="256" PlaceholderText="Szukaj loginu" KeyDown="SearchKeyDown" AutomationProperties.AutomationId="UserSearch"/>
-        <WrapPanel Grid.Row="1"><Button Content="Szukaj" Click="SearchClick" AutomationProperties.AutomationId="SearchUsers"/><CheckBox Content="Pokaż usuniętych" IsChecked="{Binding ShowArchivedUsers, Mode=TwoWay}" Margin="8,0" AutomationProperties.AutomationId="ShowArchivedUsers"/></WrapPanel>
-        <!-- ADR-057 krok 6b: wspólna tabela — wszystkie konta wg wyszukiwania, sortowanie i autofiltr w pamięci. -->
-        <desktop:ConfigurableTable Grid.Row="2" Name="UserTable" TableId="Users" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserTable}"
-                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserFilters}" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
-                                   SettingsId="UserColumns" SettingsLabel="Konfiguracja kolumn listy użytkowników">
-          <ListBox ItemsSource="{Binding AdminUserRows}" SelectedItem="{Binding SelectedAdminUser, Mode=OneWay}" SelectionChanged="UserSelectionChanged"
-                   AutomationProperties.AutomationId="UsersList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:UserSummary">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserColumns}"/>
-            </DataTemplate></ListBox.ItemTemplate>
-          </ListBox>
-        </desktop:ConfigurableTable>
-      </Grid>
+  <!-- ADR-033/034/035: Ustawienia instalacji → Użytkownicy i uprawnienia. ADR-079 §10: szablon ekranu Dokumenty — pasek (szukanie,
+       usunięci), tabela kont i obok szczegóły zaznaczonego, operacje w kolumnie po prawej, liczba kont na pasku stanu. -->
+  <desktop:WorkScreen DataContext="{Binding Users}" x:DataType="vm:UsersViewModel" Title="Użytkownicy i uprawnienia" AutomationProperties.AutomationId="UsersScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <TextBox Text="{Binding AdminSearch, Mode=TwoWay}" MaxLength="256" PlaceholderText="Szukaj loginu" Width="220" Margin="0,0,12,4" KeyDown="SearchKeyDown"
+                 ToolTip.Tip="Login — Enter szuka" AutomationProperties.AutomationId="UserSearch"/>
+        <CheckBox Content="Pokaż usuniętych" IsChecked="{Binding ShowArchivedUsers, Mode=TwoWay}" Margin="0,0,12,4" AutomationProperties.AutomationId="ShowArchivedUsers"/>
+        <TextBlock Text="{Binding AdminDirtyStatus}" Foreground="#9A6700" VerticalAlignment="Center" Margin="0,0,0,4" IsVisible="{Binding HasAdminChanges}"
+                   AutomationProperties.AutomationId="UserDirtyStatus"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <Grid ColumnDefinitions="2*,16,3*">
+      <!-- ADR-057 krok 6b: wspólna tabela — wszystkie konta wg wyszukiwania, sortowanie i autofiltr w pamięci. -->
+      <desktop:ConfigurableTable Name="UserTable" TableId="Users" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserColumns}" View="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserSort}" Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserFilters}" Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="UserColumns" SettingsLabel="Konfiguracja kolumn listy użytkowników">
+        <ListBox ItemsSource="{Binding AdminUserRows}" SelectedItem="{Binding SelectedAdminUser, Mode=OneWay}" SelectionChanged="UserSelectionChanged"
+                 AutomationProperties.AutomationId="UsersList" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate><DataTemplate x:DataType="contracts:UserSummary">
+            <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).UserColumns}"/>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
       <ScrollViewer Grid.Column="2" HorizontalContentAlignment="Stretch">
-        <StackPanel Spacing="12" MaxWidth="720">
-          <TextBlock Text="Nowe konto" FontSize="18" FontWeight="SemiBold"/>
-          <TextBox Text="{Binding NewUserName, Mode=TwoWay}" MaxLength="256" PlaceholderText="Login nowego użytkownika" AutomationProperties.AutomationId="NewUserName"/>
-          <Button Content="Utwórz konto…" Click="CreateClick" IsEnabled="{Binding CanManageUsers}" AutomationProperties.AutomationId="CreateUser"/>
+        <StackPanel Spacing="12" MaxWidth="720" HorizontalAlignment="Left">
+          <TextBlock Text="Nowe konto" Classes="cardSection"/>
+          <TextBox Text="{Binding NewUserName, Mode=TwoWay}" MaxLength="256" PlaceholderText="Login nowego użytkownika — potem „Utwórz konto…”" AutomationProperties.AutomationId="NewUserName"/>
           <Separator/>
           <TextBlock Text="{Binding AdminAccountName}" FontSize="20" FontWeight="SemiBold" AutomationProperties.AutomationId="AdminAccountName"/>
           <TextBlock Text="{Binding AdminAccountStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="AdminAccountStatus"/>
           <StackPanel IsVisible="{Binding HasAdminUser}" Spacing="12">
-            <WrapPanel><Button Content="{Binding AdminBlockAction}" Click="BlockClick" IsEnabled="{Binding CanChangeSelectedAccount}" AutomationProperties.AutomationId="BlockUser"/><Button Content="Resetuj hasło…" Click="ResetClick" IsEnabled="{Binding CanChangeSelectedAccount}" AutomationProperties.AutomationId="ResetUserPassword"/><Button Content="Odśwież szczegóły" Click="RefreshClick" AutomationProperties.AutomationId="RefreshUser"/><Button Content="Usuń użytkownika…" Click="ArchiveClick" IsEnabled="{Binding CanArchiveUser}" AutomationProperties.AutomationId="ArchiveUser"/></WrapPanel>
             <Border IsVisible="{Binding IsArchivedAdminUser}" BorderBrush="#B42318" BorderThickness="1" Padding="10"><StackPanel Spacing="10">
               <TextBlock Text="{Binding ArchivedUserInfo}" TextWrapping="Wrap"/>
               <Button Content="To ta sama osoba — przywróć konto" Click="RestoreSameClick" IsEnabled="{Binding CanRestoreAdminUser}" AutomationProperties.AutomationId="RestoreSameUser"/>
@@ -43,7 +47,6 @@
             <CheckBox Content="Administrator instalacji" IsChecked="{Binding AdministratorRole, Mode=TwoWay}" IsEnabled="{Binding CanEditAdministratorRole}" AutomationProperties.AutomationId="AdministratorRole"/>
             <TextBlock Text="{Binding AdminRoleStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="AdminRoleStatus"/>
             <TextBlock Text="Zarządzanie użytkownikami i ustawieniami całej instalacji. Ta rola nie nadaje dostępu do danych firm. Zmiana wymaga osobnego potwierdzenia i unieważnia sesje tego użytkownika. Własną rolą nie można zarządzać w tym ekranie." TextWrapping="Wrap"/>
-            <Button Content="Zapisz rolę systemową…" Click="RoleClick" IsEnabled="{Binding CanSaveAdministratorRole}" AutomationProperties.AutomationId="SaveAdministratorRole"/>
             <TextBlock Text="Dostęp do firm" FontSize="18" FontWeight="SemiBold"/>
             <TextBlock Text="Zaznaczenie prawa dodaje wymagany odczyt. Odznaczenie wymaganego prawa wyłącza prawa zależne. Brak dostępu usuwa przypisanie; zapis unieważnia sesje użytkownika." TextWrapping="Wrap" Opacity="0.75"/>
             <ItemsControl ItemsSource="{Binding AdminCompanyAccess}" IsEnabled="{Binding CanChangeSelectedAccount}">
@@ -62,10 +65,9 @@
                 </Border>
               </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button Content="Zapisz uprawnienia" Click="SaveClick" IsEnabled="{Binding CanSaveUserAccess}" AutomationProperties.AutomationId="SaveUserAccess"/>
           </StackPanel>
           <Separator/>
-          <WrapPanel><TextBlock Text="Historia administracyjna" FontSize="18" VerticalAlignment="Center"/><Button Content="Odśwież historię" Click="HistoryClick"/></WrapPanel>
+          <WrapPanel><TextBlock Text="Historia administracyjna" Classes="cardSection" VerticalAlignment="Center" Margin="0,0,12,0"/><Button Content="Odśwież historię" Click="HistoryClick" AutomationProperties.AutomationId="RefreshUserHistory"/></WrapPanel>
           <HeaderedContentControl Classes="tableSection" Header="Zmiany administracyjne">
           <ItemsControl Classes="tableRecords" ItemsSource="{Binding AdminHistory}">
             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:UserAdministrationHistoryRow">
@@ -78,5 +80,5 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
-  </Grid>
+  </desktop:WorkScreen>
 </UserControl>

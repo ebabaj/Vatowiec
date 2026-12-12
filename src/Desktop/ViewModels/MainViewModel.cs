@@ -69,8 +69,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public System.Collections.ObjectModel.ObservableCollection<ContractorResponse> Contractors => contractors;
     public bool CanViewContractors => IsWorkspace && selectedCompany?.CanViewContractors == true;
     public bool CannotViewContractors => IsWorkspace && !CanViewContractors;
-    public string ContractorStatus => IsContractorLoading ? "Ładowanie kontrahentów…" : !contractorsLoaded ? "Nie wczytano danych. Wybierz Odśwież, aby ponowić."
-        : contractors.Count == 0 ? "Brak kontrahentów spełniających filtry." : ContractorCountLabel;
+    // ADR-079 §10: pod tabelą tylko ładowanie, błąd odczytu i brak wyników; liczba kontrahentów — na pasku stanu okna.
+    public string ContractorStatus => !CanViewContractors ? "" : IsContractorLoading ? "Ładowanie kontrahentów…" : !contractorsLoaded ? "Nie wczytano danych. Wybierz Odśwież, aby ponowić."
+        : contractors.Count == 0 ? "Brak kontrahentów spełniających filtry." : "";
 
     public async Task Login(string password)
     {
@@ -183,15 +184,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         contractorLoad = new(); var token = contractorLoad.Token;
         var filter = (SearchText.Trim(), FilterCountry.Trim(), FilterActivity, (TableSorts.Format(ContractorSort) ?? "") + "|" + FilterKey("Contractors") + "|" + ShowOutsideContractors);
         if (filter != loadedFilter || offset != contractors.Count) offset = 0;
-        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; KeepFailedCellStates(); }
+        if (offset == 0) { contractors.Clear(); selectedContractor = null; contractorsLoaded = false; contractorCount = null; KeepFailedCellStates(); }
         IsContractorLoading = true;
         ChangedAll();
         try
         {
-            var rows = await client.SearchContractors(companyId, new(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
+            var request = new ContractorSearchRequest(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
                 Offset: offset, Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
                 Sort: ContractorSort.Length == 0 ? null : ContractorSort, Filters: ContractorFilters.Length == 0 ? null : ContractorFilters,
-                IncludeOutside: ShowOutsideContractors), token);
+                IncludeOutside: ShowOutsideContractors);
+            var rows = await client.SearchContractors(companyId, request, token);
+            if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
+            // ADR-079 §10: liczba kontrahentów na pasku stanu (te same kryteria co lista).
+            if (offset == 0) contractorCount = await TableCounts.Read(() => client.CountContractors(companyId, request with { Offset = 0, Limit = 1 }));
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
             foreach (var row in rows.Take(TableChunk)) contractors.Add(row);

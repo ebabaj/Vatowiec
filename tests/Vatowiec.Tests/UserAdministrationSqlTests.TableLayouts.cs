@@ -58,7 +58,7 @@ public sealed partial class UserAdministrationSqlTests
         {
             new TableViewRequest(RowVersion: mine.UserVersion, ColumnWidths: new() { ["Pesel"] = 200 }),
             new TableViewRequest(RowVersion: mine.UserVersion, ColumnOrder: ["Code", "Pesel"]),
-            new TableViewRequest(RowVersion: mine.UserVersion, ColumnWidths: new() { ["Name"] = 63 }),
+            new TableViewRequest(RowVersion: mine.UserVersion, ColumnWidths: new() { ["Name"] = 23 }), // ADR-079 §9: kolumna min. 24 px
             new TableViewRequest(RowVersion: mine.UserVersion, ColumnWidths: new() { ["Name"] = 1201 }),
             new TableViewRequest(RowVersion: mine.UserVersion, ColumnOrder: ["Code", "Code"]),
             new TableViewRequest(RowVersion: mine.UserVersion, ColumnOrder: ["Removed"])

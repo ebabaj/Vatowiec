@@ -11,13 +11,14 @@ namespace Vatowiec.Desktop.ViewModels;
 // Stabilizacja 3 (§12 krok 2): wydzielony z MainViewModel; nawigacja (otwarcie, zamknięcie) zostaje w MainViewModel.
 public sealed class CurrenciesViewModel(
     IVatowiecApiClient api, Guid companyId, bool settings, ScreenHost host,
-    Func<bool> isOpen, Func<bool> canManage, TableAccess currencyTable, TableAccess rateTable) : INotifyPropertyChanged
+    Func<bool> isOpen, Func<bool> canManage, TableAccess currencyTable, TableAccess rateTable) : INotifyPropertyChanged, ICountedTable
 {
     private bool currencySettings = settings;
     private CurrencyResponse? selectedCurrency;
     private int currencyHistoryOffset;
     private string? loadedRateFilter;
     private CurrencyHistoryResponse? selectedCurrencyHistory;
+    private TableCountResponse? rateCount;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -243,7 +244,13 @@ public sealed class CurrenciesViewModel(
     // ADR-057: jedna lista doczytywana przy przewijaniu zamiast stron.
     public ObservableCollection<RateResponse> RateRows { get; } = [];
     public bool HasNextRates { get; private set; }
-    public string RateCountLabel => HasNextRates ? $"Wczytano {RateRows.Count} kursów — kolejne po przewinięciu" : $"Kursów: {RateRows.Count}";
+    // ADR-079 §10: liczba wierszy aktywnego widoku (waluty firmy albo kursy) na pasku stanu okna.
+    public string CountText => IsCurrencySettings
+        ? TableCounts.Text("Waluty", TableCounts.Local(VisibleCurrencyRows.Length, CurrencyRows.Length), VisibleCurrencyRows.Length, false)
+        : TableCounts.Text("Kursy", rateCount, RateRows.Count, HasNextRates);
+    public string CountHint => IsCurrencySettings
+        ? TableCounts.Hint("Waluty", "w słowniku firmy", "szukanie, autofiltr", TableCounts.Local(VisibleCurrencyRows.Length, CurrencyRows.Length), false)
+        : TableCounts.Hint("Kursy", "NBP w bazie instalacji", "waluta, tabela, daty, autofiltr", rateCount, HasNextRates);
     // ADR-048: kursy pobiera codziennie usługa VATowiec Operations; firma widzi stan ostatniego pobrania.
     public string StoredRateDates { get; private set; } = "";
     public CurrencyHistoryResponse[] CurrencyHistoryRows { get; private set; } = [];
@@ -310,6 +317,8 @@ public sealed class CurrenciesViewModel(
         if (page.CompanyId != companyId || page.Items.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "Kursy dotyczą innej firmy.");
         if (offset == 0) RateRows.Clear();
         foreach (var row in page.Items.Take(MainViewModel.TableChunk)) RateRows.Add(row);
+        if (offset == 0) rateCount = await TableCounts.Read(() => api.CountRates(companyId, RateCurrencyFilter?.Code, RateTableCode, Date(RateFromFilter), Date(RateToFilter),
+            rateFilters.Length == 0 ? null : rateFilters));
         HasNextRates = page.Items.Length > MainViewModel.TableChunk;
         loadedRateFilter = filter;
         StoredRateDates = (page.Sync?.Summary ?? $"Ostatnie tabele NBP: A {page.LastA:dd.MM.yyyy} · B {page.LastB:dd.MM.yyyy} · C {page.LastC:dd.MM.yyyy}.") +

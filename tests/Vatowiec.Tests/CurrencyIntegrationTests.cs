@@ -203,6 +203,10 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.NotNull(a.Sync!.LastSuccessUtc); Assert.Null(a.Sync.LastErrorCode);
         var eur = (await client.GetFromJsonAsync<RatePage>(RatePath() + "?code=EUR&table=C"))!;
         Assert.All(eur.Items, x => { Assert.Equal("EUR", x.CurrencyCode); Assert.Null(x.Mid); Assert.Equal(x.EffectiveDate.AddDays(-1), x.TradingDate); });
+        // ADR-079 §10: liczba kursów na pasek stanu — spełniające filtry z wszystkich kursów instalacji; prawo jak lista.
+        var rateCount = (await client.GetFromJsonAsync<TableCountResponse>(RatePath() + "/count?code=EUR&table=C"))!;
+        Assert.Equal(Math.Min(rateCount.Matching, 51), eur.Items.Length); Assert.True(rateCount.Total > rateCount.Matching);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(RatePath() + "/count?table=X")).StatusCode);
         var lookup = await client.GetFromJsonAsync<PublishedRate>(RatePath() + "/lookup?code=USD&table=A&date=2026-11-18&before=true");
         Assert.Equal(new DateOnly(2026, 11, 17), lookup!.EffectiveDate);
         var withRates = (await client.GetFromJsonAsync<CurrencyResponse[]>(CurrencyPath() + "?withRatesOnly=true"))!;
@@ -210,6 +214,7 @@ public sealed partial class AuthenticationIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(CurrencyPath(companyB) + "/EUR", new CurrencyWriteRequest(Guid.NewGuid(), "AA==", false))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(RatePath() + "?companyId=" + companyB)).StatusCode);
         using var reader = await Login("reader.test"); Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(RatePath())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(RatePath() + "/count")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(AdminRates)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(CurrencyPath() + "/EUR", new CurrencyWriteRequest(Guid.NewGuid(), "AA==", false))).StatusCode);

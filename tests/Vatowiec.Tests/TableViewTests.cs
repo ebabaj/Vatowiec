@@ -383,8 +383,8 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(DocumentList.Skip(value.Offset).Take(value.Limit).ToArray());
     }
     // ADR-079 §9: liczba dokumentów na pasek stanu (null — jak starsze API bez tej metody).
-    public DocumentCountResponse? DocumentCount;
-    public Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) =>
+    public TableCountResponse? DocumentCount;
+    public Task<TableCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) =>
         DocumentCount is { } count ? Task.FromResult(count) : throw new NotSupportedException();
     public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value)
     {
@@ -421,6 +421,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         {
             "VatRates" => [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
             "ProductGroups" => [new(4, new() { ["Code"] = "USL", ["Name"] = "Usługi", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "VatRegisters" => [new(1, new() { ["Code"] = "SPRZEDAZ", ["Name"] = "Sprzedaż", ["Kind"] = "Sale", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
             "Products" => [.. Enumerable.Range(1, ProductCount).Select(i => new DocumentDictionaryRow(i, new()
             {
                 ["Code"] = $"T{i}", ["Name"] = $"Towar {i}", ["ProductType"] = "Service", ["ProductGroupId"] = i == 1 ? "4" : null, ["IsActive"] = "true"
@@ -428,6 +429,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
             _ => []
         });
     public int ProductCount = 1;
+    // ADR-079 §10: Rejestry VAT i Deklaracje w teście wspólnego szablonu ekranów (puste listy).
+    public Task<VatEntryTableItem[]> SearchVatEntries(Guid companyId, VatEntrySearchRequest value) => Task.FromResult<VatEntryTableItem[]>([]);
+    public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
+    public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult<DeclarationResponse[]>([]);
     // ADR-057 krok 6: tabela słownika (porcje, sortowanie, filtr z nagłówka).
     public List<(string Name, DocumentDictionarySearchRequest Request)> DictionarySearches = [];
     public async Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value)

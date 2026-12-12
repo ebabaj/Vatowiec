@@ -98,7 +98,7 @@ public sealed class VatBadDebtRow(VatBadDebtCandidate item) : EditorRow, ITableR
 // dla zaznaczonych (propozycja programu bez zmian — dokumenty z uwagami programu są pomijane do decyzji w dokumencie).
 public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
     string? choice = null, Action<string>? choiceSaved = null, Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null,
-    DateOnly? today = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged
+    DateOnly? today = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged, ICountedTable
 {
     public const int Chunk = MainViewModel.TableChunk;
     public const string PendingTableId = "VatPendingDocuments";
@@ -111,6 +111,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private TablePeriodState? period;
     private VatEntryTableRowView? current;
     private VatEntryTotals? totals;
+    private int? allEntries;
     private VatPendingRow[] pendingAll = [];
     private VatBadDebtRow[] badDebtAll = [];
     private bool onlyJpk, hasMore, showPending, showBadDebts;
@@ -143,7 +144,8 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public bool HasCurrent => current is not null;
     public bool CanWithdraw => CanEdit && current is not null;
     public bool HasMore => hasMore;
-    public string ListStatus => Rows.Count == 0 ? $"Brak wierszy ewidencji ({Period.Label})." : hasMore ? $"Wczytano {Rows.Count} wierszy — kolejne po przewinięciu" : $"Wierszy: {Rows.Count}";
+    // ADR-079 §10: pod tabelą tylko brak wierszy (i sumy); liczba wierszy — na pasku stanu okna.
+    public string ListStatus => Rows.Count == 0 ? $"Brak wierszy ewidencji ({Period.Label})." : "";
     public string TotalsText
     {
         get
@@ -168,7 +170,21 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         get => showBadDebts;
         set { if (showBadDebts == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
     }
-    private void ChangedModes() { Changed(nameof(ShowPending)); Changed(nameof(ShowBadDebts)); Changed(nameof(ShowEntries)); Changed(nameof(CanOpenDocument)); }
+    private void ChangedModes() { Changed(nameof(ShowPending)); Changed(nameof(ShowBadDebts)); Changed(nameof(ShowEntries)); Changed(nameof(CanOpenDocument)); Changed(nameof(View)); }
+    // ADR-079 §10: widok ekranu w pasku filtrów (jedna lista zamiast przełączników) — ewidencja albo lista pomocnicza.
+    public static readonly TextChoice[] Views = [new("Entries", "Ewidencja"), new("Pending", "Dokumenty do ujęcia"), new("BadDebts", "Złe długi (90. dzień)")];
+    public TextChoice View
+    {
+        get => showPending ? Views[1] : showBadDebts ? Views[2] : Views[0];
+        set
+        {
+            if (value is null || value.Code == View.Code) return;
+            if (value.Code == "Pending") ShowPending = true;
+            else if (value.Code == "BadDebts") ShowBadDebts = true;
+            else if (showPending) ShowPending = false;
+            else ShowBadDebts = false;
+        }
+    }
     public bool ShowEntries => !showPending && !showBadDebts;
     public VatPendingRow[] PendingRows { get; private set; } = [];
     private VatPendingRow? currentPending;
@@ -177,8 +193,18 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public int? DocumentToOpen => showPending ? currentPending?.Item.DocumentId : showBadDebts ? currentBadDebt?.Item.DocumentId : current?.Item.DocumentId;
     public bool CanOpenDocument => DocumentToOpen is not null;
     public bool CanRegisterSelected => CanEdit && pendingAll.Any(x => x.Selected);
-    public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone."
-        : $"Dokumenty do ujęcia ({(IsSale ? "sprzedaż" : "zakup")}): {pendingAll.Length}" + (pendingAll.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "");
+    public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({(IsSale ? "sprzedaż" : "zakup")}, {Period.Label}) są ujęte w ewidencji albo rozpatrzone." : "";
+
+    // ADR-079 §10: liczba wierszy widoku na pasku stanu (ewidencja — z sum serwera, listy pomocnicze — w pamięci).
+    private string SideText => IsSale ? "sprzedaż" : "zakup";
+    public string CountText => showPending ? TableCounts.Text("Dokumenty do ujęcia", TableCounts.Local(PendingRows.Length, pendingAll.Length), 0, false) + Marked(pendingAll)
+        : showBadDebts ? TableCounts.Text("Faktury (90. dzień)", TableCounts.Local(BadDebtRows.Length, badDebtAll.Length), 0, false) + Marked(badDebtAll)
+        : TableCounts.Text("Wiersze ewidencji", EntryCount, Rows.Count, hasMore);
+    public string CountHint => showPending ? TableCounts.Hint($"Dokumenty do ujęcia ({SideText})", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(PendingRows.Length, pendingAll.Length), false)
+        : showBadDebts ? TableCounts.Hint($"Faktury ({SideText}) z 90. dniem od terminu płatności", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(BadDebtRows.Length, badDebtAll.Length), false)
+        : TableCounts.Hint($"Wiersze ewidencji ({register.Label})", $"w okresie {Period.Label}", "tylko do pliku JPK, autofiltr", EntryCount, hasMore);
+    private TableCountResponse? EntryCount => totals is { } t ? new(t.Rows, allEntries ?? t.Rows) : null;
+    private static string Marked(IEnumerable<IVatBatchRow> rows) => rows.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "";
 
     private static string Side(TextChoice choice) => choice.Code!.StartsWith(VatRegisterSides.Purchase, StringComparison.Ordinal) ? VatRegisterSides.Purchase : VatRegisterSides.Sale;
     private static int? RegisterId(TextChoice choice) => choice.Code!.Split(':') is [_, var id] && int.TryParse(id, CultureInfo.InvariantCulture, out var value) ? value : null;
@@ -235,6 +261,9 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         {
             Rows.Clear(); current = null;
             totals = await api.VatEntryTotals(companyId, request);
+            // Wszystkie wiersze rejestru w okresie (bez „tylko do pliku JPK” i autofiltru) — do „M z T” na pasku stanu.
+            allEntries = request.OnlyJpk || request.Filters is { Length: > 0 }
+                ? (await api.VatEntryTotals(companyId, request with { OnlyJpk = false, Filters = null })).Rows : null;
         }
         foreach (var item in found.Take(Chunk)) Rows.Add(new VatEntryTableRowView(item));
         hasMore = found.Length > Chunk; loadedKey = key;
@@ -327,7 +356,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private VatPendingRow Wrap(VatPendingDocument item, string? result)
     {
         var row = new VatPendingRow(item) { Result = result };
-        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatPendingRow.Selected)) { Changed(nameof(CanRegisterSelected)); Changed(nameof(PendingStatus)); } };
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatPendingRow.Selected)) { Changed(nameof(CanRegisterSelected)); Changed(nameof(CountText)); } };
         return row;
     }
 
@@ -408,9 +437,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public string BadDebtActionText => IsSale ? "Ulga na złe długi (zaznaczone)" : "Korekta niezapłaconych zakupów (zaznaczone)";
     public string BadDebtStatus => badDebtAll.Length == 0
         ? $"Brak faktur ({(IsSale ? "sprzedaż" : "zakup")}), których 90. dzień od terminu płatności przypada w: {Period.Label}."
-        : $"{(IsSale ? "Faktury sprzedaży" : "Faktury zakupu")} z 90. dniem od terminu płatności w wybranych miesiącach: {badDebtAll.Length}" +
-          (badDebtAll.Count(x => x.Selected) is > 0 and var n ? $" · zaznaczone: {n}" : "") +
-          " — zaznacz tylko niezapłacone (program nie wie o zapłatach).";
+        : "Zaznacz tylko niezapłacone faktury — program nie wie o zapłatach.";
 
     public Task LoadBadDebts() => run(async () =>
     {
@@ -423,7 +450,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private VatBadDebtRow WrapBadDebt(VatBadDebtCandidate item, string? result)
     {
         var row = new VatBadDebtRow(item) { Result = result };
-        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatBadDebtRow.Selected)) { Changed(nameof(CanApplyBadDebts)); Changed(nameof(BadDebtStatus)); } };
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VatBadDebtRow.Selected)) { Changed(nameof(CanApplyBadDebts)); Changed(nameof(CountText)); } };
         return row;
     }
 

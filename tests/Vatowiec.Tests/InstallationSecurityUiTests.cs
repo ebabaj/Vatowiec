@@ -145,7 +145,9 @@ public sealed class InstallationSecurityUiTests
     internal static void Click(Window window, string id)
     {
         var button = Find<Button>(window, id); Assert.True(button.IsEffectivelyEnabled);
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // ADR-079 §10: przyciski kolumny operacji działają przez polecenie (zdarzenie Click go nie wykonuje).
+        if (button.Command is { } command) { Assert.True(command.CanExecute(button.CommandParameter)); command.Execute(button.CommandParameter); }
+        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
     internal static async Task Until(Func<bool> predicate)
     {

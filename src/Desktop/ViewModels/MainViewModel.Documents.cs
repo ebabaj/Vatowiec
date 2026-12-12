@@ -28,6 +28,8 @@ public sealed partial class MainViewModel
         var canGus = selectedCompany.Permissions.Contains("VerifyRegistries", StringComparer.Ordinal);
         Show(ActiveScreen.DocumentArea);
         vatImport = new VatImportViewModel(api, selectedCompany.CompanyId, canImport, canGus, Run, Report, () => VatImportSort, () => VatImportFilters, RefuseBusyChange, BackgroundSessionLost);
+        var opened = vatImport;
+        WatchScreen(opened, () => vatImport == opened, nameof(VatImportOperations));
         ChangedAll();
         return vatImport.Load();
     }
@@ -53,6 +55,8 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
             ReadTableView, SortOf, FiltersOf, RefuseBusyChange);
+        var opened = documentDictionaries;
+        WatchScreen(opened, () => documentDictionaries == opened, nameof(DictionaryOperations));
         ChangedAll();
         return documentDictionaries.Load(name);
     }
@@ -138,14 +142,53 @@ public sealed partial class MainViewModel
     private Task ShowDocumentPdf(DocumentsViewModel screen) => FileOpener is { } open ? screen.ShowPdf(open) : Task.CompletedTask;
 
     // Zmiany stanu ekranu dokumentów (zaznaczenie, formularz, PDF, liczba wierszy) odświeżają kolumnę operacji i pasek stanu.
-    private void WatchDocuments(DocumentsViewModel screen) =>
-        screen.PropertyChanged += (_, _) =>
-        {
-            if (documents != screen) return;
-            Changed(nameof(DocumentOperations)); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint));
-        };
+    private void WatchDocuments(DocumentsViewModel screen) => WatchScreen(screen, () => documents == screen, nameof(DocumentOperations));
+}
 
-    // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba wierszy tabeli ekranu — na pasku stanu okna.
-    public string StatusCountText => IsDocumentsScreen && documents is { IsBrowsing: true } d ? d.CountText : "";
-    public string StatusCountHint => IsDocumentsScreen && documents is { IsBrowsing: true } d ? d.CountHint : "";
+// ADR-079 §10: operacje ekranu Import z JPK w kolumnie po prawej (wzór — ekran Dokumenty).
+public sealed partial class MainViewModel
+{
+    // Plik idzie do API jako Base64 w JSON (+33%), a API przyjmuje najwyżej 30 MB treści żądania (Stabilizacja 2, przegląd §6.1 A7).
+    public const long VatImportMaxFileBytes = 20 * 1024 * 1024;
+
+    public WorkspaceOperation[] VatImportOperations => vatImport is not { } v ? [] : [
+        DocumentOperation("Wybierz plik JPK…", "VatImportChoose", () => Fire(() => ChooseVatImportFile(v)), () => v.CanImportRights && FilePicker != null,
+            hint: v.CanImportRights ? "JPK_V7M / JPK_V7K (rejestr VAT) albo JPK_FA (faktury sprzedaży) — najpierw podgląd" : "Import wymaga praw do edycji dokumentów i kontrahentów."),
+        DocumentOperation("Importuj", "VatImportRun", () => Fire(v.Import), () => v.CanImport,
+            hint: "Zapisuje plik z podglądu. Ponowny import JPK_V7 tego samego miesiąca zastępuje wiersze rejestru; JPK_FA uzupełnia faktury bez pozycji."),
+        DocumentOperation("Zostaw wszystkie z Vatowca", "VatImportKeepAll", () => v.DecideAll(false), () => v.HasOpenConflicts, gap: true,
+            hint: "Konflikty z wierszami ewidencji z Vatowca — zostaw wiersze z Vatowca"),
+        DocumentOperation("Zastąp wszystkie z pliku", "VatImportReplaceAll", () => v.DecideAll(true), () => v.HasOpenConflicts,
+            hint: "Konflikty z wierszami ewidencji z Vatowca — zastąp wierszami z pliku"),
+        DocumentOperation("Wznów uzupełnianie z GUS", "VatImportResumeGus", () => Fire(v.ResumeGus), () => v.CanResumeGus, gap: true),
+        DocumentOperation("Odśwież", "VatImportRefresh", () => Fire(v.Refresh), () => true),
+        ColumnsOperation("VatImports", "VatImportColumnsOperation", () => true),
+        CloseOperation("VatImportClose", CloseDocumentArea)
+    ];
+
+    private async Task ChooseVatImportFile(VatImportViewModel screen)
+    {
+        if (FilePicker is not { } pick) return;
+        var result = await pick(new("Wybierz plik JPK_V7M, JPK_V7K albo JPK_FA", "Plik JPK (XML)", ["*.xml"], VatImportMaxFileBytes,
+            "Plik jest większy niż 20 MB — tyle przyjmuje import (miesięczny JPK jest zwykle znacznie mniejszy)."));
+        if (result.Rejected is { } message) screen.Reject(message);
+        else if (result.File is { } file) await screen.SetFile(file.Name, file.Content);
+    }
+}
+
+// ADR-079 §10: operacje ekranu Słowniki dokumentów i towary w kolumnie po prawej. Przy otwartym wpisie (formularz obok
+// tabeli) na górze jego zapis i anulowanie.
+public sealed partial class MainViewModel
+{
+    public WorkspaceOperation[] DictionaryOperations => documentDictionaries is not { } s ? [] : [
+        .. s.IsEditing ? new[] {
+            DocumentOperation("Zapisz wpis", "SaveDictionaryEntry", () => Fire(s.Save), () => s.CanEdit),
+            DocumentOperation("Anuluj wpis", "CancelDictionaryEntry", CancelDictionaryEntry, () => true) } : [],
+        DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
+            hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
+        DocumentOperation("Otwórz (Enter)", "OpenDictionaryEntry", s.Open, () => s.CanOpen),
+        DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),
+        ColumnsOperation(DictionaryTableId, "DictionaryColumnsOperation", () => s.Definition != null),
+        CloseOperation("CloseDictionaries", CloseDocumentArea)
+    ];
 }

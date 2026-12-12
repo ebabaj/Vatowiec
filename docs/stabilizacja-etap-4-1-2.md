@@ -239,3 +239,43 @@ i pięć testów wydzielonych ekranów — zaliczone. `dotnet test` bez Personal
 Nowe zrzuty: `contractors-column-menu.png`, `documents-column-menu.png` (menu renderowane osobno — jest oknem
 podręcznym), `documents-without-autofilter.png`, `columns-after-menu-changes.png`; usunięty
 `columns-window-after-two-changes.png` (okna już nie ma).
+
+## 13. Wszystkie ekrany z tabelą jak Dokumenty (2026-12-12)
+
+Polecenie właściciela: „Tabela Dokumenty jest referencyjna — poproszę teraz wszystkie w tym samym stylu.” Wdrożone
+(ADR-079 §10):
+
+1. **Faktury z KSeF, Rejestry VAT, Deklaracje, Import z JPK, Słowniki dokumentów i towary, Użytkownicy i uprawnienia**
+   — szablon `WorkScreen` jak Dokumenty: tytuł, pasek w jednej linii, tabela, pod nią tylko stan pustej listy (i sumy
+   ewidencji VAT), operacje w kolumnie po prawej z „Kolumny…” i „Zamknij” na końcu. Przyciski nad i pod tabelą zniknęły;
+   opisy przeszły do dymków.
+2. **Liczba wierszy na pasku stanu na każdym ekranie z tabelą** — także kartoteka kontrahentów i Waluty / Kursy NBP
+   („Kontrahenci: 3 z 120”, „Kursy: 250 z 31 000”). Listy porcjami liczy serwer (nowe metody `…/count` dla
+   kontrahentów, faktur z KSeF, słowników i kursów — te same kryteria i prawa co lista), tabele w pamięci — program.
+   Przy listach z zaznaczaniem dopisek „· zaznaczone: N”. Pod tabelą kontrahentów już tylko „Ładowanie…”, błąd odczytu
+   albo brak wyników.
+3. **Rejestry VAT** — zamiast dwóch przycisków przełączających lista „Widok” w pasku (Ewidencja / Dokumenty do ujęcia /
+   Złe długi); Enter otwiera dokument wiersza (jak dwukrotne kliknięcie).
+4. **Deklaracje, Import z JPK** — „Dodaj z pliku…”, „Dołącz UPO…”, „Wybierz plik JPK…” w kolumnie operacji; wybór pliku
+   podaje okno programu, limit 20 MB i komunikaty bez zmian. Panel wysyłki do MF zostaje pod tabelą z własnymi
+   przyciskami (to działania jednej wysyłki), przycisk panelu nazywa się teraz „Zamknij panel wysyłki”.
+5. **Użytkownicy** — zapis uprawnień i roli, utworzenie konta, reset hasła, blokada, usunięcie i odświeżenie w kolumnie
+   operacji; okna potwierdzeń i haseł tymczasowe bez zmian. Przywracanie usuniętego konta i historia administracyjna
+   zostają przy swoich panelach.
+
+Nie zmieniono: schematu baz, praw, zasad zapisu; edycja komórek pozostałych tabel — nadal do osobnych decyzji
+właściciela (§9).
+
+Testy: `ScreenToolbarTests.TableScreens_FollowDocumentsTemplate_OperationsAndStatusBarCount` (KSeF, Import JPK,
+Słowniki — w tym formularz wpisu, Rejestry VAT, Deklaracje, Waluty i Kursy: „Zamknij” ostatni i jeden, „Kolumny…”,
+bez kolumny okna, liczba na pasku stanu), `DocumentVatRegisterDesktopTests.ViewChoice_AndStatusBarCount_WithSelection`,
+poprawione oczekiwania w `VatImportDesktopTests`, `DeclarationsDesktopTests`, `TableFilterTests`; SQL: liczenie
+kontrahentów i słownika w `DocumentApiSqlTests`, faktur w `KsefApiSqlTests`, kursów (z odmową bez prawa) w
+`CurrencyIntegrationTests`. Pełny runner SQL (`DatabaseTools test`): **185 zaliczonych, 0 pominiętych** — przy okazji
+poprawiono test układu tabel, który po §12 nadal sprawdzał dawną minimalną szerokość 64 px. Natywne (każdy w osobnym
+procesie): `PilotScreensUiTests` (szablon i zrzuty dla 8 ekranów × 5 wariantów rozdzielczości, powiększenia i skali),
+`InstallationSecurityUiTests` (operacje Użytkowników przez polecenia kolumny), `DocumentUiTests`, `VatImportUiTests`,
+`WorkspaceUiTests`, `WorkspaceLayoutUiTests`, `ColumnLayoutUiTests`, `TableAppearanceUiTests` i pięć testów
+wydzielonych ekranów — 14 z 14 zaliczonych. Pełny `dotnet test` (bez Personal): 1031 zaliczonych, 0 błędów,
+209 pominiętych (testy SQL i natywne poza osobnymi przebiegami). Nowe zrzuty: `ksef-…`, `vat-registers-…`, `declarations-…`, `vat-import-…`,
+`dictionaries-1440x900-zoom100-scale100.png`.

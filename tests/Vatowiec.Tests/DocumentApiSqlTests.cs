@@ -158,8 +158,15 @@ public sealed class DocumentApiSqlTests
         Assert.Contains(numbers.Values, x => x.Value == item.Number);
         Assert.Equal(HttpStatusCode.BadRequest, (await read.PostAsJsonAsync(root + "/documents/search", month with { Sort = [new("RowVersion")] }, Web)).StatusCode);
         // ADR-079 §9: liczba na pasek stanu — pasujące do kryteriów z wszystkich dokumentów miesiąca; dodatkowe kolumny w wierszu listy.
-        var count = (await (await read.PostAsJsonAsync(root + "/documents/count", month, Web)).Content.ReadFromJsonAsync<DocumentCountResponse>(Web))!;
+        var count = (await (await read.PostAsJsonAsync(root + "/documents/count", month, Web)).Content.ReadFromJsonAsync<TableCountResponse>(Web))!;
         Assert.True(count.Matching >= 1 && count.Total >= count.Matching);
+        // ADR-079 §10: liczba kontrahentów i wpisów słownika na pasek stanu — pasujące do kryteriów z wszystkich.
+        var contractorCount = (await (await read.PostAsJsonAsync(root + "/contractors/count", new ContractorSearchRequest(seller.Code, VisibleColumns: ["Code", "Name"], IncludeOutside: true), Web))
+            .Content.ReadFromJsonAsync<TableCountResponse>(Web))!;
+        Assert.True(contractorCount.Matching == 1 && contractorCount.Total > 1, $"{contractorCount}");
+        var kindCount = (await (await read.PostAsJsonAsync(root + "/document-dictionaries/DocumentKinds/count", new DocumentDictionarySearchRequest("FZ"), Web))
+            .Content.ReadFromJsonAsync<TableCountResponse>(Web))!;
+        Assert.True(kindCount.Matching >= 1 && kindCount.Total >= 29 && kindCount.Total > kindCount.Matching, $"{kindCount}");
         Assert.Equal("Zakup", item.DirectionName); Assert.NotNull(item.LineCount); Assert.Equal(seller.Code, item.CounterpartyCode);
 
         // Edycja: stara wersja odrzucona, poprawna zastępuje tabele zależne i zmienia wersję.

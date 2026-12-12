@@ -133,7 +133,7 @@ public static class DocumentEndpoints
         if (DocumentTableQuery.Search(access.Context, criteria, null) is not { } matching ||
             DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period), null) is not { } all)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
-        return Results.Ok(new DocumentCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
+        return Results.Ok(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, DocumentColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,

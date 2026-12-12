@@ -20,7 +20,28 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         ksef = new KsefViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report,
             DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost);
+        var opened = ksef;
+        WatchScreen(opened, () => ksef == opened, nameof(KsefOperations));
         ChangedAll();
         return ksef.Load();
     }
+
+    // ADR-079 §10: operacje skrzynki KSeF w kolumnie po prawej (jak na ekranie Dokumenty); „Zamknij” ostatni.
+    public WorkspaceOperation[] KsefOperations => ksef is not { } k ? [] : [
+        DocumentOperation("Pobierz teraz z KSeF", "KsefDownload", () => Fire(k.RequestDownload), () => k.CanDownload,
+            hint: k.CanImport ? "Skrzynkę wypełnia automatycznie usługa VATowiec Operations co ustawioną liczbę minut (Ustawienia firmy → Integracje zewnętrzne → KSeF). Tu można pobrać nowe faktury od razu."
+                : "Pobieranie i dodawanie do dokumentów wymaga praw do edycji dokumentów i kontrahentów."),
+        .. k.CanImport ? new[] {
+            DocumentOperation("Zaznacz brakujące w dokumentach", "KsefSelectMissing", k.SelectMissing, () => k.Rows.Count > 0, gap: true),
+            DocumentOperation("Sprawdź (podgląd)", "KsefPreview", () => Fire(k.Preview), () => k.CanAdd,
+                hint: "Co się stanie po „Dodaj do dokumentów” — bez zapisu"),
+            DocumentOperation("Dodaj do dokumentów", "KsefAdd", () => Fire(k.Add), () => k.CanAdd,
+                hint: "Zaznaczone faktury trafiają do dokumentów (treść z KSeF zastępuje dokument, chyba że poprawiono go ręcznie)") } : [],
+        DocumentOperation(k.PdfLabel, "KsefPdfShow", () => Fire(() => FileOpener is { } open ? k.ShowPdf(open) : Task.CompletedTask), () => k.CanShowPdf && FileOpener != null,
+            gap: true, hint: "Zaznaczone faktury (najwyżej 20 naraz), a bez zaznaczenia — wskazany wiersz"),
+        DocumentOperation("Oryginał XML", "KsefXmlShow", () => Fire(() => k.ShowXml()), () => k.CanShowXml),
+        DocumentOperation("Odśwież", "KsefShow", () => Fire(k.Show), () => true, gap: true),
+        ColumnsOperation("KsefInvoices", "KsefColumnsOperation", () => true),
+        CloseOperation("KsefClose", CloseDocumentArea)
+    ];
 }

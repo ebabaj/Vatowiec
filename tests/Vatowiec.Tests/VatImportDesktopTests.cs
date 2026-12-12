@@ -161,7 +161,7 @@ public sealed class VatImportDesktopTests
         await model.OpenVatImport();
         var screen = Assert.IsType<VatImportViewModel>(model.VatImport);
         Assert.Equal(new[] { 1, 2, 10 }, screen.Imports.Select(x => x.Item.Id));
-        Assert.Equal("Importy: 3", screen.Status);
+        Assert.Equal(("Importy: 3", "Importy: 3"), (screen.CountText, model.StatusCountText));
 
         await model.ChangeSort("VatImports", "Id", false); await model.ChangeSort("VatImports", "Id", false);
         Assert.Equal(new[] { 10, 2, 1 }, screen.Imports.Select(x => x.Item.Id));
@@ -175,7 +175,7 @@ public sealed class VatImportDesktopTests
         Assert.Equal(new[] { ("JPK_FA (4)", 1), ("JPK_V7M (3)", 2) }, values.Values.Select(v => (v.Value!, v.Count)));
         await model.ApplyFilter("VatImports", "FormCode", new("FormCode", ["JPK_V7M (3)"]));
         Assert.Equal(new[] { 1, 10 }, screen.Imports.Select(x => x.Item.Id).Order());
-        Assert.Equal("Importy: 2 z 3", screen.Status);
+        Assert.Equal(("Importy: 2 z 3", "Importy: 2 z 3"), (screen.CountText, model.StatusCountText));
         await model.ApplyFilter("VatImports", "Gus", new("Gus", Empty: true));
         Assert.Equal(new[] { 1, 10 }, screen.Imports.Select(x => x.Item.Id).Order());
         await model.ClearFilters("VatImports");

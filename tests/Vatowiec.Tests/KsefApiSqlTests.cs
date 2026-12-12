@@ -182,6 +182,10 @@ public sealed class KsefApiSqlTests
                 Assert.Equal(["FV 1/2099", "FV 3/2099"], (await values.Content.ReadFromJsonAsync<TableColumnValuesResponse>(Web))!.Values.Select(x => x.Value));
             using (var invalid = await client.PostAsJsonAsync(root + "/ksef/invoices/search", new KsefInvoiceSearchRequest(KsefRoles.Buyer, new("Paid", 209901, 209901))))
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            // ADR-079 §10: liczba faktur na pasek stanu — pasujące do autofiltru z wszystkich faktur miesiąca i roli.
+            using (var count = await client.PostAsJsonAsync(root + "/ksef/invoices/count", new KsefInvoiceSearchRequest(KsefRoles.Seller, new(TablePeriods.Issue, 209901, 209901),
+                Filters: [new("InvoiceNumber", ["FV 1/2099"])])))
+                Assert.Equal(new TableCountResponse(1, 2), await count.Content.ReadFromJsonAsync<TableCountResponse>(Web));
             Assert.StartsWith("<?xml", Encoding.UTF8.GetString(await client.GetByteArrayAsync($"{root}/ksef/invoices/{sale.Id}/xml")));
 
             // ADR-064: wizualizacja PDF — oryginał, numer KSeF i KOD I środowiska ustawionego w firmie (tu Test).

@@ -133,6 +133,26 @@ public sealed class DocumentVatRegisterDesktopTests
         Assert.Null(DocumentVatRegisterViewModel.ParseDate("31.02.2026"));
     }
 
+    // ADR-079 §10: widok rejestru (ewidencja / dokumenty do ujęcia / złe długi) wybiera lista w pasku, a liczba wierszy
+    // z zaznaczonymi trafia na pasek stanu okna, nie pod tabelę.
+    [Fact]
+    public async Task ViewChoice_AndStatusBarCount_WithSelection()
+    {
+        var api = new FakeApi();
+        var screen = new VatRegistersViewModel(api, Guid.Empty, true, f => f(), _ => { });
+        Assert.Equal("Entries", screen.View.Code);
+        screen.View = VatRegistersViewModel.Views[1];
+        Assert.True(screen.ShowPending);
+        await screen.LoadPending();
+        Assert.Equal("Dokumenty do ujęcia: 5", screen.CountText);
+        Assert.Equal("", screen.PendingStatus);
+        screen.PendingRows[0].Selected = true; screen.PendingRows[1].Selected = true;
+        Assert.Equal("Dokumenty do ujęcia: 5 · zaznaczone: 2", screen.CountText);
+        screen.View = VatRegistersViewModel.Views[0];
+        Assert.False(screen.ShowPending);
+        Assert.StartsWith("Wiersze ewidencji: ", screen.CountText);
+    }
+
     [Fact]
     public async Task Stability_BatchReportsAllOutcomes()
     {

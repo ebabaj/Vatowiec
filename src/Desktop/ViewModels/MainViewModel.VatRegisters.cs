@@ -39,8 +39,42 @@ public sealed partial class MainViewModel
                 foreach (var name in new[] { nameof(VatEntryTableId), nameof(VatEntryTableView), nameof(VatEntryColumns), nameof(VatEntrySort), nameof(VatEntryFilters) })
                     Changed(name);
         };
+        var opened = vatRegisters;
+        WatchScreen(opened, () => vatRegisters == opened, nameof(VatRegisterOperations));
         ChangedAll();
         return LoadVatRegisters();
+    }
+
+    // ADR-079 §10: operacje Rejestrów VAT w kolumnie po prawej — zależnie od widoku (ewidencja, dokumenty do ujęcia,
+    // złe długi); „Odśwież”, „Kolumny…” i „Zamknij” zawsze na końcu.
+    public WorkspaceOperation[] VatRegisterOperations => vatRegisters is not { } v ? [] : [
+        .. v.ShowPending ? new[] {
+            DocumentOperation("Do ewidencji (zaznaczone)", "VatPendingRegister", () => Fire(v.RegisterSelected), () => v.CanRegisterSelected,
+                hint: "Zapisuje propozycję programu (rejestr z rodzaju dokumentu, podpowiedziany miesiąc). Pomija tylko dokumenty, przy których program potrzebuje Twojej decyzji (np. brak rejestru, kursu albo mapy pól) — powód widać w kolumnie „Stan”."),
+            DocumentOperation("Rozpatrzono w całości (zaznaczone)", "VatPendingReview", () => Fire(v.ReviewSelected), () => v.CanRegisterSelected,
+                hint: "Dla dokumentów, które są już w ewidencji (np. z importu JPK) albo świadomie nie trafiają do ewidencji: zdejmuje je z listy „do ujęcia”. Niczego nie dopisuje do ewidencji."),
+            DocumentOperation("Zaznacz wszystkie", "VatPendingSelectAll", () => v.SelectAllPending(true), () => v.CanEdit, gap: true),
+            DocumentOperation("Odznacz", "VatPendingSelectNone", () => v.SelectAllPending(false), () => v.CanEdit),
+            DocumentOperation("Pokaż dokument", "VatPendingOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument, gap: true) }
+        : v.ShowBadDebts ? new[] {
+            DocumentOperation(v.BadDebtActionText, "VatBadDebtApply", () => Fire(v.ApplyBadDebts), () => v.CanApplyBadDebts,
+                hint: "Dla każdej zaznaczonej faktury zapisuje korektę całej kwoty w miesiącu 90. dnia (sprzedaż: pola stawek na minus, zakup: K_46). Część kwoty albo inny miesiąc — w zakładce „Rejestr VAT” dokumentu."),
+            DocumentOperation("Zaznacz wszystkie", "VatBadDebtSelectAll", () => v.SelectAllBadDebts(true), () => v.CanEdit, gap: true),
+            DocumentOperation("Odznacz", "VatBadDebtSelectNone", () => v.SelectAllBadDebts(false), () => v.CanEdit),
+            DocumentOperation("Pokaż dokument", "VatBadDebtOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument, gap: true) }
+        : new[] {
+            DocumentOperation("Pokaż dokument (Enter)", "VatRegisterOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument),
+            DocumentOperation("Wycofaj z ewidencji", "VatRegisterWithdraw", () => Fire(v.Withdraw), () => v.CanWithdraw,
+                hint: v.CanEdit ? "Usuwa wskazany wiersz z ewidencji (dokument zostaje). Miesiąc, kwoty i uwagi wiersza poprawia się w komórce (F2)." : null) },
+        DocumentOperation("Odśwież", "VatRegisterShow", () => Fire(v.Show), () => true, gap: true),
+        ColumnsOperation(v.ShowPending ? VatRegistersViewModel.PendingTableId : v.ShowBadDebts ? VatRegistersViewModel.BadDebtTableId : v.TableId,
+            "VatRegisterColumnsOperation", () => true),
+        CloseOperation("VatRegisterClose", CloseDocumentArea)
+    ];
+
+    private void OpenVatRegisterDocument(VatRegistersViewModel screen)
+    {
+        if (screen.DocumentToOpen is { } id) Fire(() => OpenDocumentFromVatRegisters(id));
     }
 
     private async Task LoadVatRegisters()

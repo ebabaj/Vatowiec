@@ -34,8 +34,6 @@ public sealed partial class MainViewModel
     public bool IsBrowsingWorkspace => IsWorkspace && screen == ActiveScreen.Contractors && !IsEditing && !IsOwnPasswordChange;
     public bool IsEditing => card is not null;
     public bool HasMoreContractors => hasNextPage;
-    public string ContractorCountLabel => (hasNextPage ? $"Wczytano {contractors.Count} pozycji — kolejne po przewinięciu" : $"Pozycji: {contractors.Count}") +
-        (ContractorFilters.Length > 0 ? $" · filtr kolumn: {ContractorFilters.Length}" : "");
     public ContractorResponse? SelectedContractor
     {
         get => selectedContractor;

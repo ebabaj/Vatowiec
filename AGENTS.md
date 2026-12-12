@@ -77,8 +77,14 @@ historia, oryginał z KSeF, UPO, kursy NBP; zapis przez API z wersją, tylko zmi
 zmian, ta sama walidacja i zapis co formularz (formularze zostają); pola o skutkach księgowych — do decyzji właściciela;
 (3) **konfiguracja tabel jest ustawieniem użytkownika**, zapamiętywanym i odtwarzanym (kolumny na serwerze,
 powiększenie lokalnie; filtrów i sortowania nie utrwalamy). Powiększenie tabel jest jedno — w pasku stanu (wąskim). Uwagi właściciela 2026-12-12 (ADR-079 §8): pasek filtrów w jednej linii, filtry działają od razu, okres symbolicznie (`TablePeriods.ShortLabel`, zakres z dwóch kalendarzy miesięcy), komunikaty — informacja zielona, ostrzeżenie pomarańczowe, błąd czerwony (`MessageTones`). Druga runda (ADR-079 §9): **bez okna kolumn** — prawy przycisk nagłówka → „Kolumny” z ptaszkami (menu się nie zamyka, zapis od razu), „Autofiltr” włączany per tabela (lokalnie), potwierdzenie zapisu układu zielone i znika, liczba wierszy („Dokumenty: M z T”, liczy serwer) na pasku stanu, kolumna min. 24 px, lista dokumentów ma jako kolumny wszystkie pola dokumentu (kolumny definiowane przez administratora — nie teraz); `OperationColumn` zachowuje przyciski przy tym samym zestawie operacji — nie przywracaj odtwarzania przycisków (ginęły kliknięcia). Nowy ekran
-z tabelą: `WorkScreen` + `ConfigurableTable`, operacje i zapis komórek w modelu widoku ekranu (wzór
-`DocumentCellWriter`), nie w `MainViewModel`. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
+z tabelą: `WorkScreen` + `ConfigurableTable`, działania i zapis komórek w modelu widoku ekranu (wzór
+`DocumentCellWriter`), nie w `MainViewModel`. **Ekran Dokumenty jest wzorcem wszystkich ekranów z tabelą** (polecenie
+właściciela 2026-12-12, ADR-079 §10): pod tabelą tylko stan pustej listy/sumy, liczba wierszy na pasku stanu przez
+`ICountedTable`/`TableCounts` (listy porcjami — metoda `…/count` z `TableCountResponse`), lista operacji jako cienka
+właściwość `…Operations` w części `MainViewModel` ekranu (klocki `DocumentOperation`/`Fire`/`ColumnsOperation`/
+`CloseOperation`, odświeżanie `WatchScreen`); wybór pliku i okna administracyjne — przez `FilePicker` i
+`AdministrationPrompts` podawane przez okno. Panele jednego elementu (wysyłka deklaracji, wpis słownika, przywracanie
+konta) mogą mieć własne przyciski. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
 `dotnet test` (Avalonia `Setup` raz na proces).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

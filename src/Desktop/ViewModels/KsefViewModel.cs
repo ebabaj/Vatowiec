@@ -28,7 +28,7 @@ public sealed class KsefInvoiceRow(KsefInvoiceItem item) : EditorRow
 public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
     string? dateKind = null, Action<string>? dateKindChosen = null, Func<TableSort[]>? sort = null, Func<TableFilter[]>? filters = null, Func<bool>? refuseChange = null,
     Action? sessionLost = null)
-    : INotifyPropertyChanged
+    : INotifyPropertyChanged, ICountedTable
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
     public static readonly TextChoice[] Roles = [new("Buyer", "Koszty"), new("Seller", "Sprzedaż")];
@@ -69,10 +69,13 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         "Failed" => $"Ostatnie pobranie {When(d.FinishedAtUtc)} nieudane: {d.ErrorText}",
         _ => $"Ostatnie pobranie {When(d.FinishedAtUtc)}: nowych faktur sprzedaży {d.SalesCount ?? 0}, kosztów {d.CostsCount ?? 0}."
     };
-    public string ListStatus => Rows.Count == 0 ? $"Brak faktur w skrzynce ({Period.Label})."
-        : (hasMore ? $"Wczytano {Rows.Count} faktur — kolejne po przewinięciu" : $"Faktur: {Rows.Count}") +
-          $" · w dokumentach: {Rows.Count(x => x.InDocuments)} · brak w dokumentach: {Rows.Count(x => !x.InDocuments)}" +
-          (Rows.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
+    // ADR-079 §10: pod tabelą tylko brak faktur; liczba faktur — na pasku stanu okna.
+    public string ListStatus => Rows.Count == 0 ? $"Brak faktur w skrzynce ({Period.Label})." : "";
+    private TableCountResponse? count;
+    public string CountText => TableCounts.Text("Faktury", count, Rows.Count, hasMore) +
+        (Rows.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
+    public string CountHint => TableCounts.Hint($"Faktury ({role.Label.ToLowerInvariant()})", $"w okresie {Period.Label}", "autofiltr", count, hasMore) +
+        (Rows.Count == 0 ? "" : $"{Environment.NewLine}Wczytane: w dokumentach {Rows.Count(x => x.InDocuments)}, brak w dokumentach {Rows.Count(x => !x.InDocuments)}");
     public bool HasPreview => preview != null;
     public string PreviewText => preview is not { } p ? "" : string.Join(Environment.NewLine, new[]
     {
@@ -112,6 +115,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         var key = JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchKsefInvoices(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        if (start == 0) count = await TableCounts.Read(() => api.CountKsefInvoices(companyId, request with { Offset = 0, Limit = 1 }));
         if (start == 0) { Rows.Clear(); current = null; preview = null; xml = ""; }
         foreach (var item in found.Take(Chunk))
         {
@@ -119,7 +123,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName != nameof(KsefInvoiceRow.Selected)) return;
-                preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); Changed(nameof(ListStatus)); PdfChanged();
+                preview = null; Changed(nameof(CanAdd)); Changed(nameof(HasPreview)); Changed(nameof(CountText)); PdfChanged();
             };
             Rows.Add(row);
         }

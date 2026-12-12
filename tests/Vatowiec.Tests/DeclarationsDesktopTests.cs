@@ -156,7 +156,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         screen.Selected = screen.Rows.Single(x => x.Item.Id == 1);
         await screen.Delete();
         Assert.Equal([1], api.Deleted);
-        Assert.Equal("Deklaracje: 1", screen.Status);
+        Assert.Equal(("", "Deklaracje: 1"), (screen.Status, screen.CountText)); // ADR-079 §10: liczba na pasku stanu
         Assert.Null(screen.Selected);
     }
 

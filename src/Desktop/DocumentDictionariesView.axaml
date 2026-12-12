@@ -4,64 +4,64 @@
              xmlns:contracts="using:Vatowiec.SharedContracts"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DocumentDictionariesView" x:DataType="vm:MainViewModel">
-  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel">
-    <TextBlock Text="Słowniki dokumentów i towary" FontSize="22" FontWeight="SemiBold"/>
-    <StackPanel Grid.Row="1" Spacing="6">
-      <TextBlock Text="Słowniki edytuje użytkownik. Wpisów nie usuwamy — nieużywany wpis wyłącz polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane." TextWrapping="Wrap" Opacity="0.75"/>
+  <!-- ADR-049: SŁOWNIKI → Słowniki dokumentów, KARTOTEKI → Towary i usługi. ADR-079 §10: szablon ekranu Dokumenty — pasek
+       (słownik, filtr), tabela, formularz wpisu obok, operacje w kolumnie po prawej, liczba wpisów na pasku stanu. -->
+  <desktop:WorkScreen DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel" Title="Słowniki dokumentów i towary"
+                      AutomationProperties.AutomationId="DictionariesScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryOperations}">
+    <desktop:WorkScreen.Toolbar>
       <WrapPanel>
-        <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Definition, Mode=TwoWay}" Width="300" Margin="0,0,8,0" AutomationProperties.AutomationId="DictionaryChoice">
+        <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Definition, Mode=TwoWay}" Width="260" Margin="0,0,8,4" AutomationProperties.AutomationId="DictionaryChoice"
+                  ToolTip.Tip="Słowniki edytuje użytkownik. Wpisów nie usuwamy — nieużywany wpis wyłącz polem „Aktywny”. Zmiana działa od razu, także na dokumenty jeszcze niewysłane.">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:DocumentDictionaryDefinition"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
-        <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Filtr: kod lub nazwa" Width="220" Margin="0,0,8,0" MaxLength="256"/>
-        <Button Content="Szukaj" Click="SearchClick"/>
-        <Button Content="Nowy wpis" Click="NewClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="NewDictionaryEntry"/>
-        <Button Content="Otwórz" Click="OpenClick" IsEnabled="{Binding CanOpen}"/>
-        <Button Content="Wróć" Click="BackClick" AutomationProperties.AutomationId="CloseDictionaries"/>
+        <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Szukaj: kod lub nazwa" Width="220" Margin="0,0,8,4" MaxLength="256" KeyDown="FilterKeyDown"
+                 ToolTip.Tip="Kod lub nazwa — Enter szuka" AutomationProperties.AutomationId="DictionaryFilter"/>
       </WrapPanel>
-    </StackPanel>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <Grid RowDefinitions="*,Auto" RowSpacing="6">
-        <desktop:ConfigurableTable Name="DictionaryTable"
-                                   TableId="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTableId}"
-                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"
-                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTable}"
-                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionarySort}"
-                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryFilters}"
-                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
-                                   SettingsId="DictionaryColumns" SettingsLabel="Konfiguracja kolumn słownika">
-          <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
-                   AutomationProperties.AutomationId="DictionaryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:DictionaryTableRow">
-                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"/>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </desktop:ConfigurableTable>
-        <TextBlock Grid.Row="1" Text="{Binding Status}" AutomationProperties.AutomationId="DictionaryStatus"/>
-      </Grid>
-      <ScrollViewer Grid.Column="1" Width="440" IsVisible="{Binding IsEditing}">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding EditorTitle}" FontSize="18" FontWeight="SemiBold"/>
-          <ItemsControl ItemsSource="{Binding Fields}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:DictionaryField">
-                <StackPanel Spacing="2" Margin="0,0,0,8">
-                  <TextBlock Text="{Binding Label}" Opacity="0.75" FontSize="12"/>
-                  <TextBox Text="{Binding Text, Mode=TwoWay}" IsVisible="{Binding IsText}" MaxLength="512"/>
-                  <CheckBox IsChecked="{Binding Flag, Mode=TwoWay}" IsVisible="{Binding IsFlag}"/>
-                  <ComboBox ItemsSource="{Binding References}" SelectedItem="{Binding Reference, Mode=TwoWay}" IsVisible="{Binding IsReference}" HorizontalAlignment="Stretch"/>
-                  <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option, Mode=TwoWay}" IsVisible="{Binding IsOption}" HorizontalAlignment="Stretch"/>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <WrapPanel>
-            <Button Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="SaveDictionaryEntry"/>
-            <Button Content="Anuluj" Click="CancelClick"/>
-          </WrapPanel>
-        </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <TextBlock Classes="screenFooter" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 AutomationProperties.AutomationId="DictionaryStatus"/>
+    </desktop:WorkScreen.Footer>
+    <Grid ColumnDefinitions="*,Auto">
+      <desktop:ConfigurableTable Name="DictionaryTable"
+                                 TableId="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTableId}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionarySort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="DictionaryColumns" SettingsLabel="Konfiguracja kolumn słownika">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="DictionaryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DictionaryTableRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <!-- Formularz wpisu (Nowy wpis / Otwórz); zapis i anulowanie — w kolumnie operacji. -->
+      <ScrollViewer Grid.Column="1" Width="440" Margin="16,0,0,0" IsVisible="{Binding IsEditing}">
+        <Border Classes="detailForm">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding EditorTitle}" Classes="cardSection"/>
+            <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DictionaryField">
+                  <StackPanel Spacing="2" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Label}" Opacity="0.75" FontSize="12"/>
+                    <TextBox Text="{Binding Text, Mode=TwoWay}" IsVisible="{Binding IsText}" MaxLength="512"/>
+                    <CheckBox IsChecked="{Binding Flag, Mode=TwoWay}" IsVisible="{Binding IsFlag}"/>
+                    <ComboBox ItemsSource="{Binding References}" SelectedItem="{Binding Reference, Mode=TwoWay}" IsVisible="{Binding IsReference}" HorizontalAlignment="Stretch"/>
+                    <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option, Mode=TwoWay}" IsVisible="{Binding IsOption}" HorizontalAlignment="Stretch"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
       </ScrollViewer>
     </Grid>
-  </Grid>
+  </desktop:WorkScreen>
 </UserControl>

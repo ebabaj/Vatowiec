@@ -28,6 +28,7 @@ public static class CurrencyEndpoints
         group.MapPut("/currencies/{currencyCode}", Configure);
         group.MapPost("/currencies/activity", ChangeActivity);
         group.MapGet("/exchange-rates", ListRates);
+        group.MapGet("/exchange-rates/count", CountRates); // ADR-079 §10: liczba kursów na pasku stanu
         group.MapGet("/exchange-rates/column-values", RateColumnValues);
         group.MapGet("/exchange-rates/history", History);
         group.MapGet("/exchange-rates/lookup", Lookup);
@@ -111,6 +112,16 @@ public static class CurrencyEndpoints
         return Results.Ok(new RatePage(companyId, rows.Select(x => new RateResponse(x.Id, companyId, x.CurrencyCode, x.Source, x.TableType, x.TableNumber,
             x.EffectiveDate, x.TradingDate, x.Mid, x.Bid, x.Ask, x.RetrievedAtUtc, Convert.ToBase64String(x.RowVersion))).ToArray(),
             status.LastA, status.LastB, status.LastC, status));
+    }
+
+    // ADR-079 §10: kursy spełniające filtry paska i autofiltr oraz wszystkie kursy w bazie (dane publiczne NBP).
+    private static async Task<IResult> CountRates(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system,
+        string? code = null, string? table = null, DateOnly? from = null, DateOnly? to = null, string? filters = null)
+    {
+        await using (await Access(companyId, http, resolver, env, CompanyPermission.ViewExchangeRates)) { }
+        var (query, invalid) = RateRows(system, code, table, from, to, filters, null);
+        if (invalid != null) return invalid;
+        return Results.Ok(new TableCountResponse(await query.CountAsync(http.RequestAborted), await system.ExchangeRates.CountAsync(http.RequestAborted)));
     }
 
     // Kursy po filtrach paska i autofiltrze kolumn (ADR-057; filtry jako JSON w parametrze — dane publiczne NBP).

@@ -146,8 +146,9 @@ public sealed class ScreenToolbarTests
         Assert.Equal("Dokumenty: 5", model.StatusCountText);
         api.DocumentCount = null; await model.Documents.Search(); // starsze API — liczba wczytanych wierszy
         Assert.Equal("Dokumenty: 1", model.StatusCountText);
+        // Po zamknięciu — liczba ekranu, na który program wrócił (kartoteka kontrahentów, ADR-079 §10).
         model.CloseDocumentArea();
-        Assert.Equal("", model.StatusCountText);
+        Assert.Equal("Kontrahenci: 1", model.StatusCountText);
     }
 
     [Fact]
@@ -162,5 +163,63 @@ public sealed class ScreenToolbarTests
         // Nowe kolumny są ukryte do czasu wyboru, a każda ma pole w wierszu listy (komórka czyta je po nazwie).
         Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 10), c => Assert.False(c.DefaultVisible));
         Assert.All(TableCatalog.Documents.Columns, c => Assert.NotNull(typeof(DocumentListItem).GetProperty(c.Id)));
+    }
+
+    // ADR-079 §10 (polecenie właściciela 2026-12-12: „Tabela Dokumenty jest referencyjna — wszystkie w tym samym stylu”):
+    // każdy ekran z tabelą ma operacje w swojej kolumnie po prawej („Kolumny…”, „Zamknij” na końcu), okno nie dubluje jej
+    // własną kolumną, a liczba wierszy jest na pasku stanu.
+    [Fact]
+    public async Task TableScreens_FollowDocumentsTemplate_OperationsAndStatusBarCount()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments", "ViewExchangeRates"] };
+        using var model = await TableViewTests.Open(api);
+        static void Check(WorkspaceOperation[] operations, string columns)
+        {
+            Assert.True(operations[^1].IsClose, "„Zamknij” nie jest ostatni");
+            Assert.Single(operations, x => x.IsClose);
+            Assert.Contains(operations, x => x.AutomationId == columns);
+            Assert.Equal(operations.Length, operations.Select(x => x.AutomationId).Distinct().Count());
+        }
+
+        await model.OpenKsef();
+        Check(model.KsefOperations, "KsefColumnsOperation");
+        Assert.Empty(model.WindowOperations);
+        Assert.StartsWith("Faktury: ", model.StatusCountText);
+        model.CloseDocumentArea();
+
+        await model.OpenVatImport();
+        Check(model.VatImportOperations, "VatImportColumnsOperation");
+        Assert.Empty(model.WindowOperations);
+        Assert.Equal($"Importy: {api.VatImportList.Count}", model.StatusCountText);
+        Assert.False(model.VatImportOperations.Single(x => x.AutomationId == "VatImportRun").Command.CanExecute(null)); // bez pliku
+        model.CloseDocumentArea();
+
+        await model.OpenDocumentDictionaries();
+        Check(model.DictionaryOperations, "DictionaryColumnsOperation");
+        Assert.Empty(model.WindowOperations);
+        Assert.StartsWith("Wpisy: ", model.StatusCountText);
+        Assert.DoesNotContain(model.DictionaryOperations, x => x.AutomationId == "SaveDictionaryEntry");
+        model.DocumentDictionaries!.New(); // formularz wpisu — zapis i anulowanie na górze kolumny
+        Assert.Equal(["SaveDictionaryEntry", "CancelDictionaryEntry"], model.DictionaryOperations.Take(2).Select(x => x.AutomationId));
+        model.CancelDictionaryEntry();
+        model.CloseDocumentArea();
+
+        await model.OpenVatRegisters();
+        Check(model.VatRegisterOperations, "VatRegisterColumnsOperation");
+        Assert.Empty(model.WindowOperations);
+        Assert.Equal("Wiersze ewidencji: 0", model.StatusCountText);
+        model.CloseDocumentArea();
+
+        await model.OpenDeclarations();
+        Check(model.DeclarationOperations, "DeclarationColumnsOperation");
+        Assert.Empty(model.WindowOperations);
+        Assert.Equal(("Deklaracje: 0", "Brak deklaracji."), (model.StatusCountText, model.Declarations!.Status));
+        Assert.False(model.DeclarationOperations.Single(x => x.AutomationId == "DeclarationAdd").Command.CanExecute(null)); // bez okna — brak wyboru pliku
+        model.CloseDocumentArea();
+
+        await model.OpenCurrencies();
+        Assert.StartsWith("Kursy: ", model.StatusCountText);
+        model.Currencies!.ShowCurrencySettings(true);
+        Assert.StartsWith("Waluty: ", model.StatusCountText);
     }
 }

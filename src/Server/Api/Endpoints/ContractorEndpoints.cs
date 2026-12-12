@@ -25,6 +25,7 @@ public static class ContractorEndpoints
             string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50) =>
             List(companyId, http, resolver, environment, q, country, active, parentId, excludeId, offset, limit));
         group.MapPost("/search", Search);
+        group.MapPost("/count", Count);
         group.MapPost("/column-values", ColumnValues);
         group.MapGet("/{contractorId:int}", Get);
         group.MapPost("", Create);
@@ -132,6 +133,19 @@ public static class ContractorEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
             value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside);
+    }
+    // ADR-079 §10: liczba wierszy kartoteki na pasku stanu — pasujących do wyszukiwania, statusu i autofiltru oraz wszystkich
+    // w kartotece (z kontrahentami spoza kartoteki, gdy lista je pokazuje).
+    private static async Task<IResult> Count(Guid companyId, ContractorSearchRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
+    {
+        await using var db = await Resolve(companyId, http, resolver, environment);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (value.VisibleColumns is not { } columns || value.Query?.Length > 128) return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
+        var (matching, invalid, _) = TableRows(db, value.Query, value.Active, value.ParentId, value.ExcludeId, columns, value.Sort, value.Filters, value.IncludeOutside);
+        if (invalid != null) return invalid;
+        var (all, _, _) = TableRows(db, null, null, value.ParentId, value.ExcludeId, columns, null, null, value.IncludeOutside);
+        return Results.Ok(new TableCountResponse(await matching.CountAsync(http.RequestAborted), await all.CountAsync(http.RequestAborted)));
     }
     private static bool CanPesel(AuthorizedCompanyDatabase db) => (db.Permissions & CompanyPermission.ManageContractorPesel) != 0;
     private static IResult PeselDenied() => Error(403, "pesel_permission_denied", "Brak uprawnienia do odczytu i edycji PESEL w tej firmie.");

@@ -152,6 +152,10 @@ public sealed partial class MainViewModel
         CloseOperation("CloseCurrencies", CloseCurrencies)
         }) : [];
 
+    // ADR-079 §10: liczba kontrahentów na pasku stanu.
+    private TableCountResponse? contractorCount;
+    private CountView ContractorCount => new(TableCounts.Text("Kontrahenci", contractorCount, contractors.Count, hasNextPage),
+        TableCounts.Hint("Kontrahenci", ShowOutsideContractors ? "w bazie firmy" : "w kartotece", "szukanie, status, autofiltr", contractorCount, hasNextPage));
     // ADR-079 §9: menu kolumn tabeli z kolumny operacji (to samo, co prawy przycisk na nagłówku tabeli).
     private WorkspaceOperation ColumnsOperation(string tableId, string automationId, Func<bool> enabled) =>
         new("Kolumny…", new WorkspaceCommand(() => ColumnMenuOpener?.Invoke(tableId), () => CanInteract && ColumnMenuOpener != null && enabled()), automationId, Gap: true,

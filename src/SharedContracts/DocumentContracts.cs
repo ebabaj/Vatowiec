@@ -168,9 +168,6 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public DateTimeOffset? UpdatedAtUtc { get; init; }
 }
 
-// ADR-079 §9: liczba dokumentów na pasku stanu — pasujących do kryteriów listy i wszystkich w okresie.
-public sealed record DocumentCountResponse(int Matching, int Total);
-
 public sealed record DocumentKindItem(int Id, string Symbol, string? Name, string Direction, string? InvoiceKind,
     int? CorrectionKindId, int? NumberingSeriesId, bool IsActive);
 

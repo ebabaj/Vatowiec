@@ -10,7 +10,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // z MainViewModel; nawigacja (otwarcie, zamknięcie) i zmiana własnego hasła zostają w MainViewModel.
 public sealed class UsersViewModel(
     IVatowiecApiClient api, ScreenHost host, Func<bool> isOpen, Func<bool> isInstallationAdministrator, Func<string> currentUser,
-    Func<bool> refuseBusyChange, TableAccess table, Action unsavedChanged) : INotifyPropertyChanged
+    Func<bool> refuseBusyChange, TableAccess table, Action unsavedChanged) : INotifyPropertyChanged, ICountedTable
 {
     private bool showArchivedUsers;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -71,6 +71,10 @@ public sealed class UsersViewModel(
         "ArchivedByName" => row.ArchivedByName,
         _ => null
     };
+    // ADR-079 §10: liczba kont na pasku stanu okna.
+    public string CountText => TableCounts.Text("Konta", TableCounts.Local(AdminUserRows.Length, adminUsers.Count), adminUsers.Count, false);
+    public string CountHint => TableCounts.Hint("Konta", showArchivedUsers ? "(z usuniętymi)" : "(bez usuniętych)", "szukanie, autofiltr",
+        TableCounts.Local(AdminUserRows.Length, adminUsers.Count), false);
     // Lista wartości autofiltru — z tych samych wierszy w pamięci.
     public TableColumnValuesResponse ColumnValues(string columnId, string? search, TableFilter[] others) =>
         LocalTable.Values(adminUsers, TableCatalog.Users, columnId, others, search, UserValue);

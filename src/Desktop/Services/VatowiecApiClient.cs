@@ -13,6 +13,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<TableViewResponse> SaveTableView(Guid companyId, string tableId, TableViewRequest value, bool installation) => throw new NotSupportedException();
     Task<ContractorResponse[]> SearchContractors(Guid companyId, ContractorSearchRequest value, CancellationToken ct) =>
         Contractors(companyId, value.Query, value.Country, value.Active, value.Offset, value.Limit).WaitAsync(ct);
+    Task<TableCountResponse> CountContractors(Guid companyId, ContractorSearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> ContractorColumnValues(Guid companyId, ContractorColumnValuesRequest value) => throw new NotSupportedException();
     Task<ContractorFieldWriteResponse> WriteContractorField(Guid companyId, int contractorId, ContractorFieldWriteRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> RateColumnValues(Guid companyId, string column, string? search, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters) => throw new NotSupportedException();
@@ -83,6 +84,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<CurrencyResponse> SaveCurrency(Guid companyId, string currencyCode, CurrencyWriteRequest value) => throw new NotSupportedException();
     Task<CurrencyActivityResponse> ChangeCurrencyActivity(Guid companyId, CurrencyActivityRequest value) => throw new NotSupportedException();
     Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51, TableFilter[]? filters = null) => throw new NotSupportedException();
+    Task<TableCountResponse> CountRates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters = null) => throw new NotSupportedException();
     Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> DataPortConfiguration(Guid companyId) => throw new NotSupportedException();
     Task<DataPortConfigurationResponse> SaveDataPortKey(Guid companyId, SaveDataPortKeyRequest value) => throw new NotSupportedException();
@@ -110,7 +112,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-049: dokumenty, słowniki dokumentów i kartoteka towarów.
     Task<DocumentLookups> DocumentLookups(Guid companyId) => throw new NotSupportedException();
     Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
-    Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
+    Task<TableCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => throw new NotSupportedException();
     Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
@@ -119,6 +121,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
+    Task<TableCountResponse> CountDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) => throw new NotSupportedException();
     Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value) => throw new NotSupportedException();
     // ADR-051: import rejestru VAT z JPK.
@@ -169,6 +172,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => throw new NotSupportedException();
     Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => throw new NotSupportedException();
     Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
+    Task<TableCountResponse> CountKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
     Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => throw new NotSupportedException();
     Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => throw new NotSupportedException();
     Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => throw new NotSupportedException();
@@ -311,6 +315,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
         return await Send<ContractorResponse[]>(request, cancellationToken: ct);
     }
+    public Task<TableCountResponse> CountContractors(Guid companyId, ContractorSearchRequest value) => Post<TableCountResponse>($"api/v1/companies/{companyId}/contractors/count", value);
     public Task<UserSummary[]> Users(string search, int offset, bool includeArchived = false) => Get<UserSummary[]>($"api/v1/installation/users?search={Uri.EscapeDataString(search)}&offset={offset}&includeArchived={includeArchived.ToString().ToLowerInvariant()}");
     public Task<UserAdministrationLookups> UserLookups() => Get<UserAdministrationLookups>("api/v1/installation/users/lookups");
     public Task<UserAdministrationDetail> UserDetail(Guid id) => Get<UserAdministrationDetail>($"api/v1/installation/users/{id}");
@@ -351,7 +356,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     // ADR-048: Ustawienia instalacji → Kursy NBP.
     public Task<DocumentLookups> DocumentLookups(Guid companyId) => Get<DocumentLookups>($"api/v1/companies/{companyId}/document-lookups");
     public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentListItem[]>($"api/v1/companies/{companyId}/documents/search", value);
-    public Task<DocumentCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => Post<DocumentCountResponse>($"api/v1/companies/{companyId}/documents/count", value);
+    public Task<TableCountResponse> CountDocuments(Guid companyId, DocumentSearchRequest value) => Post<TableCountResponse>($"api/v1/companies/{companyId}/documents/count", value);
     public Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value) => Post<DocumentPartyView[]>($"api/v1/companies/{companyId}/documents/party-views", value);
     public Task<TableColumnValuesResponse> DocumentColumnValues(Guid companyId, DocumentColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/documents/column-values", value);
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
@@ -368,6 +373,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Get<DocumentDictionaryDefinition[]>($"api/v1/companies/{companyId}/document-dictionaries");
     public Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) =>
         Post<DocumentDictionaryRow[]>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/search", value);
+    public Task<TableCountResponse> CountDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) =>
+        Post<TableCountResponse>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/count", value);
     public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
         Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/document-dictionaries/{Uri.EscapeDataString(name)}/column-values", value);
     public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
@@ -474,6 +481,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<KsefDownloadItem[]> KsefDownloads(Guid companyId) => Get<KsefDownloadItem[]>($"api/v1/companies/{companyId}/ksef/downloads");
     public Task<KsefDownloadItem> RequestKsefDownload(Guid companyId) => Write<KsefDownloadItem>($"api/v1/companies/{companyId}/ksef/downloads", new { }, false);
     public Task<KsefInvoiceItem[]> SearchKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => Post<KsefInvoiceItem[]>($"api/v1/companies/{companyId}/ksef/invoices/search", value);
+    public Task<TableCountResponse> CountKsefInvoices(Guid companyId, KsefInvoiceSearchRequest value) => Post<TableCountResponse>($"api/v1/companies/{companyId}/ksef/invoices/count", value);
     public Task<TableColumnValuesResponse> KsefColumnValues(Guid companyId, KsefColumnValuesRequest value) => Post<TableColumnValuesResponse>($"api/v1/companies/{companyId}/ksef/invoices/column-values", value);
     public Task<byte[]> KsefInvoiceXml(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/xml");
     public Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => GetBytes($"api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/pdf");
@@ -559,6 +567,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         query += RateQuery(code, table, from, to, filters);
         return Get<RatePage>($"api/v1/companies/{companyId}/exchange-rates?{query}");
     }
+    public Task<TableCountResponse> CountRates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, TableFilter[]? filters = null) =>
+        Get<TableCountResponse>($"api/v1/companies/{companyId}/exchange-rates/count?{RateQuery(code, table, from, to, filters).TrimStart('&')}");
     public Task<CurrencyHistoryResponse[]> CurrencyHistory(Guid companyId, int offset) => Get<CurrencyHistoryResponse[]>($"api/v1/companies/{companyId}/exchange-rates/history?offset={offset}");
     public Task<DataPortConfigurationResponse> DataPortConfiguration(Guid companyId) => Get<DataPortConfigurationResponse>($"api/v1/companies/{companyId}/integrations/dataport");
     public Task<DataPortConfigurationResponse> SaveDataPortKey(Guid companyId, SaveDataPortKeyRequest value) => DataPortWrite(companyId, value, HttpMethod.Put);

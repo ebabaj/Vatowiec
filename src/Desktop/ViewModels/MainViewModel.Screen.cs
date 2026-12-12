@@ -108,8 +108,30 @@ public sealed partial class MainViewModel
 
 public sealed partial class MainViewModel
 {
-    // ADR-079: ekrany na wspólnym szablonie mają własną kolumnę operacji; kolumna okna służy pozostałym (karta kontrahenta).
-    public bool UsesWindowOperations => IsWorkspace && !IsBrowsingWorkspace && !IsCurrencyScreen && !IsDocumentsScreen;
+    // ADR-079: ekrany na wspólnym szablonie mają własną kolumnę operacji; kolumna okna służy pozostałym (karta kontrahenta)
+    // i tylko wtedy, gdy ma przyciski — ekran bez operacji nie traci szerokości na pustą kolumnę.
+    public bool UsesWindowOperations => IsWorkspace && !IsBrowsingWorkspace && !IsCurrencyScreen && !IsDocumentsScreen && WorkspaceOperations.Length > 0;
     // Operacje kolumny okna tylko wtedy, gdy ekran nie ma własnej (te same przyciski nie mogą istnieć dwa razy).
     public WorkspaceOperation[] WindowOperations => UsesWindowOperations ? WorkspaceOperations : [];
+
+    // ADR-079 §9–§10: liczba wierszy tabeli aktywnego ekranu — na pasku stanu okna (jedno miejsce dla wszystkich ekranów).
+    private ICountedTable? CountedScreen => screen switch
+    {
+        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
+        ActiveScreen.Contractors when IsBrowsingWorkspace => ContractorCount,
+        ActiveScreen.Currencies => (object?)currencies as ICountedTable,
+        ActiveScreen.Users => (object?)users as ICountedTable,
+        _ => null
+    };
+    public string StatusCountText => CountedScreen?.CountText ?? "";
+    public string StatusCountHint => CountedScreen?.CountHint ?? "";
+
+    // Zmiany stanu ekranu (zaznaczenie, wczytanie, liczba wierszy) odświeżają jego kolumnę operacji i pasek stanu.
+    // current — czy to nadal otwarty ekran (zamknięty model może jeszcze kończyć zadanie w tle).
+    private void WatchScreen(System.ComponentModel.INotifyPropertyChanged screen, Func<bool> current, string operations) =>
+        screen.PropertyChanged += (_, _) =>
+        {
+            if (!current()) return;
+            Changed(operations); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint));
+        };
 }

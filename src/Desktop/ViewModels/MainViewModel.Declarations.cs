@@ -6,6 +6,10 @@ namespace Vatowiec.Desktop.ViewModels;
 // odczyt ViewDocuments, dopisywanie i zmiany EditDocuments.
 public sealed partial class MainViewModel
 {
+    // Tyle przyjmuje baza plików (CompanyFileStorage.MaxFileBytes).
+    public const long DeclarationMaxFileBytes = 20 * 1024 * 1024;
+    private const string DeclarationTooLarge = "Plik jest większy niż 20 MB — tyle przyjmuje baza plików. Nie wczytano pliku.";
+
     private DeclarationsViewModel? declarations;
     public DeclarationsViewModel? Declarations => declarations;
     public bool IsDeclarationsScreen => IsWorkspace && declarations != null;
@@ -22,6 +26,8 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         declarations = new DeclarationsViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report,
             () => DeclarationSort, () => DeclarationFilters);
+        var opened = declarations;
+        WatchScreen(opened, () => declarations == opened, nameof(DeclarationOperations));
         ChangedAll();
         return LoadDeclarations();
     }
@@ -31,5 +37,44 @@ public sealed partial class MainViewModel
         await ReadTableView(DeclarationsViewModel.TableId);
         ChangedAll();
         if (declarations != null) await declarations.Load();
+    }
+
+    // ADR-079 §10: operacje ekranu Deklaracje w kolumnie po prawej (wzór — ekran Dokumenty). Panel wysyłki pod tabelą
+    // zostaje z własnymi przyciskami (działania jednej wysyłki), otwiera go „Wyślij do MF…”.
+    public WorkspaceOperation[] DeclarationOperations => declarations is not { } d ? [] : [
+        DocumentOperation("Dodaj z pliku…", "DeclarationAdd", () => Fire(() => AddDeclarationFromFile(d)), () => d.CanEdit && FilePicker != null,
+            hint: d.CanEdit ? "Deklaracja wytworzona albo wysłana innym programem (plik XML JPK_V7M / JPK_V7K)" : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
+        DocumentOperation("Dołącz UPO…", "DeclarationAttachUpo", () => Fire(() => AttachDeclarationUpo(d)), () => d.CanAttachUpo && FilePicker != null,
+            hint: "UPO zaznaczonej deklaracji (XML albo PDF)"),
+        DocumentOperation("Pokaż deklarację", "DeclarationOpen", () => Fire(() => d.Open(DeclarationFileKinds.Xml)), () => d.CanOpenFile, gap: true),
+        DocumentOperation("Pokaż UPO", "DeclarationOpenUpo", () => Fire(d.OpenUpo), () => d.CanOpenUpo),
+        DocumentOperation("Wyślij do MF…", "DeclarationSubmit", () => Fire(d.OpenSubmission), () => d.CanOpenSubmission, gap: true,
+            hint: "Wysyłka deklaracji do bramki JPK Ministerstwa Finansów — podpisem (profil zaufany albo kwalifikowany) albo danymi autoryzującymi"),
+        DocumentOperation("Usuń niewysłaną", "DeclarationDelete", () => Fire(d.Delete), () => d.CanDelete),
+        DocumentOperation("Otwórz folder", "DeclarationFolder", d.OpenFolder, () => true, gap: true, hint: d.Folder),
+        DocumentOperation("Odśwież", "DeclarationRefresh", () => Fire(d.Refresh), () => true),
+        ColumnsOperation(DeclarationsViewModel.TableId, "DeclarationColumnsOperation", () => true),
+        CloseOperation("DeclarationsClose", CloseDocumentArea)
+    ];
+
+    private async Task AddDeclarationFromFile(DeclarationsViewModel screen)
+    {
+        if (await PickFile(new("Wybierz plik deklaracji (JPK_V7M / JPK_V7K)", "Plik deklaracji (XML)", ["*.xml"], DeclarationMaxFileBytes, DeclarationTooLarge))
+            is { } file) await screen.AddFromFile(file.Name, file.Content, file.Path, isExternal: true);
+    }
+
+    private async Task AttachDeclarationUpo(DeclarationsViewModel screen)
+    {
+        if (await PickFile(new("Wybierz UPO (XML albo PDF)", "UPO (XML, PDF)", ["*.xml", "*.pdf"], DeclarationMaxFileBytes, DeclarationTooLarge))
+            is { } file) await screen.AttachUpo(file.Name, file.Content);
+    }
+
+    // Wybór pliku przez okno; za duży plik — zwykły komunikat (Stabilizacja 2, przegląd §2.1 A8), nie „nieoczekiwany błąd”.
+    public async Task<PickedFile?> PickFile(FilePickRequest request)
+    {
+        if (FilePicker is not { } pick) return null;
+        var result = await pick(request);
+        if (result.Rejected is { } message) ReportNotice(message);
+        return result.File;
     }
 }

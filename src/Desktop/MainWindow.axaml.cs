@@ -51,6 +51,8 @@ public partial class MainWindow : Window
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
         model.FileOpener = OpenInDefaultProgram;
+        model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
+        model.AdministrationPrompts = new WindowAdministrationPrompts(this);
         // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel;
         // „Kolumny…” w kolumnie operacji otwiera to menu przy widocznej tabeli ekranu.
         AddHandler(ConfigurableTable.TableMenuEvent, (_, e) => Run(() => e.Action switch
@@ -352,6 +354,23 @@ public partial class MainWindow : Window
         { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     });
+    private async Task<FilePickResult> PickFile(FilePickRequest request)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = request.Title,
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(request.TypeName) { Patterns = request.Patterns }, FilePickerFileTypes.All]
+        });
+        if (files.Count != 1) return FilePickResult.Cancelled;
+        await using var stream = await files[0].OpenReadAsync();
+        if (stream.CanSeek && stream.Length > request.MaxBytes) return new(null, request.TooLarge);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        if (memory.Length > request.MaxBytes) return new(null, request.TooLarge);
+        return new(new PickedFile(files[0].Name, memory.ToArray(), files[0].TryGetLocalPath()), null);
+    }
+
     private async Task OpenInDefaultProgram(string path)
     {
         if (Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
