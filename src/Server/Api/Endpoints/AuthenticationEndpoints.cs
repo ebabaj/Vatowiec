@@ -90,7 +90,7 @@ public static class AuthenticationEndpoints
         {
             var user = (await users.GetUserAsync(context.User))!;
             var sessionId = Guid.Parse(context.User.FindFirstValue(ApiSecurity.SessionClaim)!);
-            var expiry = await system.UserSessions.Where(x => x.Id == sessionId).Select(x => x.ExpiresAtUtc).SingleAsync();
+            var expiry = await system.UserSessions.Where(x => x.Id == sessionId).Select(x => x.ExpiresAtUtc).SingleAsync(context.RequestAborted);
             return Results.Ok(new
             {
                 userName = user.UserName,
@@ -102,5 +102,4 @@ public static class AuthenticationEndpoints
             });
         }).RequireAuthorization();
     }
-
 }

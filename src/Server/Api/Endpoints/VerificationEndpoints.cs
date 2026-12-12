@@ -35,7 +35,7 @@ public static class VerificationEndpoints
     {
         await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewContractors, host.IsDevelopment(), http.RequestAborted);
         if (offset < 0 || offset > 1_000_000 || limit is < 1 or > 100) return Error(400, "invalid_filter", "Nieprawidłowa strona historii.");
-        if (!await access.Context.Contractors.AnyAsync(x => x.Id == contractorId)) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
+        if (!await access.Context.Contractors.AnyAsync(x => x.Id == contractorId, http.RequestAborted)) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
         var rows = await access.Context.ExternalVerifications.AsNoTracking().Where(x => x.ContractorId == contractorId)
             .OrderByDescending(x => x.StartedAtUtc).ThenBy(x => x.Id).Skip(offset).Take(limit).ToListAsync(http.RequestAborted);
         return Results.Ok(rows.Select(x => Response(x, companyId)));
@@ -55,7 +55,7 @@ public static class VerificationEndpoints
         var name = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(name)) return Error(503, "audit_identity_unavailable", "Brak trwałej tożsamości wykonawcy.");
         var fingerprint = IdentifierChecks.Hash(JsonSerializer.Serialize(new { companyId, contractorId, value }, Json));
-        var previous = await db.ExternalVerifications.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationId == value.OperationId);
+        var previous = await db.ExternalVerifications.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationId == value.OperationId, http.RequestAborted);
         if (previous is not null) return previous.RequestHash == fingerprint ? Results.Ok(Response(previous, companyId)) : Error(409, "operation_payload_mismatch", "Ta operacja dotyczyła innego sprawdzenia.");
         var row = await db.Contractors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == contractorId, http.RequestAborted);
         if (row is null) return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
