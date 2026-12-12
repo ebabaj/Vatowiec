@@ -11,28 +11,28 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
         using var model = await Open(api); await model.OpenDataPortSettings();
-        Assert.True(model.CanManageKsef);
-        Assert.Contains("Brak tokenu KSeF", model.KsefStatus);
-        Assert.Equal(("Production", "60", "2026-02-01"), (model.KsefEnvironment.Code, model.KsefInterval, model.KsefDownloadFrom));
+        Assert.True(model.CompanyIntegrations!.CanManageKsef);
+        Assert.Contains("Brak tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
+        Assert.Equal(("Production", "60", "2026-02-01"), (model.CompanyIntegrations!.KsefEnvironment.Code, model.CompanyIntegrations!.KsefInterval, model.CompanyIntegrations!.KsefDownloadFrom));
 
-        model.KsefInterval = "abc";
-        await model.SaveKsefSettings("token-fikcyjny");
+        model.CompanyIntegrations!.KsefInterval = "abc";
+        await model.CompanyIntegrations!.SaveKsefSettings("token-fikcyjny");
         Assert.Empty(api.KsefSaves);
-        model.KsefInterval = "30"; model.KsefEnabled = true; model.KsefEnvironment = MainViewModel.KsefEnvironments[2];
-        await model.SaveKsefSettings("token-fikcyjny");
+        model.CompanyIntegrations!.KsefInterval = "30"; model.CompanyIntegrations!.KsefEnabled = true; model.CompanyIntegrations!.KsefEnvironment = CompanyIntegrationsViewModel.KsefEnvironments[2];
+        await model.CompanyIntegrations!.SaveKsefSettings("token-fikcyjny");
         var saved = Assert.Single(api.KsefSaves);
         Assert.Equal(("Test", "token-fikcyjny", 30, true, new DateOnly(2026, 2, 1)), (saved.Environment, saved.Token, saved.IntervalMinutes, saved.IsEnabled, saved.DownloadFrom!.Value));
-        Assert.Contains("Token zapisany", model.KsefStatus);
-        Assert.Contains("co 30 min", model.KsefStatus);
-        Assert.DoesNotContain("token-fikcyjny", model.KsefStatus + model.Message);
+        Assert.Contains("Token zapisany", model.CompanyIntegrations!.KsefStatus);
+        Assert.Contains("co 30 min", model.CompanyIntegrations!.KsefStatus);
+        Assert.DoesNotContain("token-fikcyjny", model.CompanyIntegrations!.KsefStatus + model.Message);
 
-        await model.SaveKsefSettings("");
+        await model.CompanyIntegrations!.SaveKsefSettings("");
         Assert.Null(api.KsefSaves[^1].Token); // puste pole — token bez zmian
-        await model.DeleteKsefToken(); Assert.Equal(0, api.KsefDeletes); // bez potwierdzenia
-        model.RequestKsefDelete(); Assert.True(model.ConfirmKsefDelete);
-        await model.DeleteKsefToken();
+        await model.CompanyIntegrations!.DeleteKsefToken(); Assert.Equal(0, api.KsefDeletes); // bez potwierdzenia
+        model.CompanyIntegrations!.RequestKsefDelete(); Assert.True(model.CompanyIntegrations!.ConfirmKsefDelete);
+        await model.CompanyIntegrations!.DeleteKsefToken();
         Assert.Equal(1, api.KsefDeletes);
-        Assert.Contains("Brak tokenu KSeF", model.KsefStatus);
+        Assert.Contains("Brak tokenu KSeF", model.CompanyIntegrations!.KsefStatus);
     }
 
     [Fact]
@@ -40,8 +40,8 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile"] };
         using var model = await Open(api); await model.OpenDataPortSettings();
-        Assert.False(model.CanManageKsef);
-        await model.SaveKsefSettings("token-fikcyjny");
+        Assert.False(model.CompanyIntegrations!.CanManageKsef);
+        await model.CompanyIntegrations!.SaveKsefSettings("token-fikcyjny");
         Assert.Empty(api.KsefSaves);
     }
 

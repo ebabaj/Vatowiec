@@ -430,33 +430,33 @@ public partial class MainWindow : Window
     {
         var key = DataPortKeyInput.Text ?? "";
         DataPortKeyInput.Text = "";
-        await model.SaveDataPortKey(key);
+        if (model.CompanyIntegrations is { } integrations) await integrations.SaveDataPortKey(key);
     });
     private void RefreshDataPortStatusClick(object? sender, RoutedEventArgs e) => Run(async () => { DataPortKeyInput.Text = ""; await model.RefreshDataPortStatus(); });
-    private void RequestDataPortDeleteClick(object? sender, RoutedEventArgs e) { DataPortKeyInput.Text = ""; model.RequestDataPortDelete(); }
-    private void DeleteDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteDataPortKey());
-    private void CancelDataPortDeleteClick(object? sender, RoutedEventArgs e) => model.CancelDataPortDelete();
+    private void RequestDataPortDeleteClick(object? sender, RoutedEventArgs e) { DataPortKeyInput.Text = ""; model.CompanyIntegrations?.RequestDataPortDelete(); }
+    private void DeleteDataPortKeyClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteDataPortKey() ?? Task.CompletedTask);
+    private void CancelDataPortDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelDataPortDelete();
     // ADR-053: token FakturaXL — pole czyszczone po zapisie, token nigdy nie wraca do okna.
     private void SaveFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var token = FakturaXlTokenInput.Text ?? "";
         FakturaXlTokenInput.Text = "";
-        await model.SaveFakturaXlToken(token);
+        if (model.CompanyIntegrations is { } integrations) await integrations.SaveFakturaXlToken(token);
     });
-    private void RequestFakturaXlDeleteClick(object? sender, RoutedEventArgs e) { FakturaXlTokenInput.Text = ""; model.RequestFakturaXlDelete(); }
-    private void DeleteFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteFakturaXlToken());
-    private void CancelFakturaXlDeleteClick(object? sender, RoutedEventArgs e) => model.CancelFakturaXlDelete();
+    private void RequestFakturaXlDeleteClick(object? sender, RoutedEventArgs e) { FakturaXlTokenInput.Text = ""; model.CompanyIntegrations?.RequestFakturaXlDelete(); }
+    private void DeleteFakturaXlTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteFakturaXlToken() ?? Task.CompletedTask);
+    private void CancelFakturaXlDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelFakturaXlDelete();
     private void FakturaXlClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenFakturaXl());
     // ADR-055: KSeF — ustawienia firmy i skrzynka faktur.
     private void SaveKsefSettingsClick(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var token = KsefTokenInput.Text;
         KsefTokenInput.Text = "";
-        await model.SaveKsefSettings(token);
+        if (model.CompanyIntegrations is { } integrations) await integrations.SaveKsefSettings(token);
     });
-    private void RequestKsefDeleteClick(object? sender, RoutedEventArgs e) { KsefTokenInput.Text = ""; model.RequestKsefDelete(); }
-    private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.DeleteKsefToken());
-    private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CancelKsefDelete();
+    private void RequestKsefDeleteClick(object? sender, RoutedEventArgs e) { KsefTokenInput.Text = ""; model.CompanyIntegrations?.RequestKsefDelete(); }
+    private void DeleteKsefTokenClick(object? sender, RoutedEventArgs e) => Run(() => model.CompanyIntegrations?.DeleteKsefToken() ?? Task.CompletedTask);
+    private void CancelKsefDeleteClick(object? sender, RoutedEventArgs e) => model.CompanyIntegrations?.CancelKsefDelete();
     private void KsefClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKsef());
     private void VatRegistersClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatRegisters());
     // RAPORTY: katalog „Dokumenty\[Firma]\Raporty” na tym komputerze (decyzja właściciela 2026-12-11).

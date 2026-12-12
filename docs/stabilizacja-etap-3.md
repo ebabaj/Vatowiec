@@ -477,3 +477,19 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
 - Natywne testy wydzielonych ekranów zebrane w `ExtractedScreensUiTests.cs` (wspólne uruchomienie okna); nowy
   `InstallationSettings_BindToInstallationSettingsModel_InRealWindow`: stan i środowisko GUS, zmiana usługi
   w liście (pola WL2 dla MF), zapis klucza z okna, zamknięcie — zaliczony; `InstallationSecurityUiTests` — zaliczony.
+
+### Krok 8 — Ustawienia firmy → Integracje zewnętrzne — ZREALIZOWANO
+
+- `CompanyIntegrationsViewModel` przejął klucz DataPort, token FakturaXL i ustawienia KSeF firmy (stan, zapis,
+  usunięcie z potwierdzeniem, środowisko, interwał, data „pobieraj od”). W `MainViewModel.DataPort.cs` zostały
+  otwarcie, odświeżenie i zamknięcie Ustawień firmy; odczyt jak dotąd: integracje, potem Podatki
+  (`CompanyTaxSettingsViewModel`). W `MainViewModel.FakturaXl.cs` i `MainViewModel.Ksef.cs` zostały tylko ekrany
+  DOKUMENTY → FakturaXL i Faktury z KSeF.
+- Zależności jawne: API, identyfikator firmy, `ScreenHost`, warunek „ekran otwarty”, bieżąca firma okna (odpowiedź
+  dla innej firmy — 502, jak dotąd) i prawo `ManageCompanyIntegrations` wybranej firmy.
+- AXAML: sekcje DataPort, FakturaXL i KSeF objęte jednym `StackPanel` z tym samym odstępem (12) i
+  `DataContext="{Binding CompanyIntegrations}"` — układ bez zmian; nazwa firmy przez `$parent[Window]`, lista
+  środowisk KSeF z `vm:CompanyIntegrationsViewModel.KsefEnvironments`. Czyszczenie pól sekretów w `MainWindow` bez zmian.
+- Testy przepięte na `model.CompanyIntegrations`; dwa testy stanu po zmianie firmy i wylogowaniu sprawdzają brak modelu.
+  Nowy natywny `CompanySettings_BindToCompanyIntegrationsModel_InRealWindow`: stan DataPort, nazwa firmy, stan
+  i lista środowisk KSeF, interwał wpisany w oknie, zapis tokenu, zamknięcie — zaliczony.

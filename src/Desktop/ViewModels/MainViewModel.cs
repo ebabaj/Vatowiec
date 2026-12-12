@@ -363,7 +363,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearCompanyData();
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); }
+    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); }
     public void Dispose()
     {
         disposed = true;

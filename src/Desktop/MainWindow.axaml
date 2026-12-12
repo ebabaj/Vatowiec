@@ -566,56 +566,58 @@
             </ItemsControl>
             <WrapPanel><Button Content="Dodaj rok" Click="AddVatDeductionProportionClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddVatDeductionProportion"/></WrapPanel>
           </StackPanel>
-          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding CurrentCompany}" TextWrapping="Wrap"/>
-          <TextBlock Text="DataPort to komercyjny pośrednik danych GUS. Samodzielnie załóż konto i uzyskaj klucz. Zapytania są ręczne, a limit dzienny wspólny dla całego konta (reset 00:00 UTC). Dane mogą pochodzić z cache." TextWrapping="Wrap"/>
-          <Button Content="https://dataport.pl/api — dokumentacja i konto" Click="DataPortWebsiteClick"/>
-          <TextBlock Text="{Binding DataPortStatus}" FontSize="20" AutomationProperties.AutomationId="DataPortStatus"/>
-          <TextBlock Text="{Binding DataPortPermission}" TextWrapping="Wrap"/>
-          <TextBlock Text="Nowy klucz API (zapisana wartość nigdy nie jest odczytywana do programu)" TextWrapping="Wrap"/>
-          <TextBox x:Name="DataPortKeyInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageCompanyIntegrations}" AutomationProperties.AutomationId="DataPortKey"/>
-          <WrapPanel>
-            <Button Content="Zapisz / zastąp klucz" Click="SaveDataPortKeyClick" IsEnabled="{Binding CanManageCompanyIntegrations}" AutomationProperties.AutomationId="SaveDataPortKey"/>
-            <Button Content="Usuń klucz…" Click="RequestDataPortDeleteClick" IsEnabled="{Binding CanDeleteDataPortKey}" AutomationProperties.AutomationId="DeleteDataPortKey"/>
-            <Button Content="Odśwież stan" Click="RefreshDataPortStatusClick" AutomationProperties.AutomationId="RefreshDataPortStatus"/>
-          </WrapPanel>
-          <StackPanel IsVisible="{Binding ConfirmDataPortDelete}" Spacing="8">
-            <TextBlock Text="Czy usunąć klucz DataPort tej firmy? Kolejne zapytania będą wymagały ponownego wpisania klucza." TextWrapping="Wrap"/>
-            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteDataPortKeyClick" AutomationProperties.AutomationId="ConfirmDeleteDataPortKey"/><Button Content="Anuluj" Click="CancelDataPortDeleteClick"/></WrapPanel>
-          </StackPanel>
-          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → FakturaXL" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="Token API z ustawień konta FakturaXL tej firmy. Służy do pobierania dokumentów (DOKUMENTY → FakturaXL) i dodawania faktur z KSeF do kosztów. Zapisany token nie jest nigdy wyświetlany; zapis nie odpytuje FakturaXL." TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding FakturaXlStatus}" FontSize="20" AutomationProperties.AutomationId="FakturaXlTokenStatus"/>
-          <TextBox x:Name="FakturaXlTokenInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="FakturaXlToken"/>
-          <WrapPanel>
-            <Button Content="Zapisz / zastąp token" Click="SaveFakturaXlTokenClick" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="SaveFakturaXlToken"/>
-            <Button Content="Usuń token…" Click="RequestFakturaXlDeleteClick" IsEnabled="{Binding CanDeleteFakturaXlToken}"/>
-          </WrapPanel>
-          <StackPanel IsVisible="{Binding ConfirmFakturaXlDelete}" Spacing="8">
-            <TextBlock Text="Czy usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu." TextWrapping="Wrap"/>
-            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
-          </StackPanel>
-          <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="Token KSeF tej firmy (z Aplikacji Podatnika KSeF, z uprawnieniem do odczytu faktur). Usługa VATowiec Operations pobiera nim co ustawioną liczbę minut faktury nowe od poprzedniego pobrania do skrzynki (DOKUMENTY → Faktury z KSeF). Zapisany token jest szyfrowany kluczem usługi i nigdy nie jest wyświetlany." TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
-          <WrapPanel>
-            <TextBlock Text="Środowisko" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox ItemsSource="{x:Static vm:MainViewModel.KsefEnvironments}" SelectedItem="{Binding KsefEnvironment, Mode=TwoWay}" Width="280" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnvironment"/>
-            <TextBlock Text="Pobieraj co (minut)" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <TextBox Text="{Binding KsefInterval, Mode=TwoWay}" Width="70" MaxLength="4" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefInterval"/>
-            <TextBlock Text="Pobieraj od (RRRR-MM-DD)" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/>
-            <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnabled"/>
-          </WrapPanel>
-          <TextBlock Text="Nowy token KSeF (puste pole = token bez zmian)" TextWrapping="Wrap"/>
-          <TextBox x:Name="KsefTokenInput" PasswordChar="●" MaxLength="300" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefToken"/>
-          <WrapPanel>
-            <Button Content="Zapisz ustawienia KSeF" Click="SaveKsefSettingsClick" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="SaveKsefSettings"/>
-            <Button Content="Usuń token…" Click="RequestKsefDeleteClick" IsEnabled="{Binding CanDeleteKsefToken}"/>
-          </WrapPanel>
-          <StackPanel IsVisible="{Binding ConfirmKsefDelete}" Spacing="8">
-            <TextBlock Text="Czy usunąć token KSeF tej firmy? Automatyczne pobieranie zatrzyma się; faktury w skrzynce zostają." TextWrapping="Wrap"/>
-            <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefTokenClick"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
+          <StackPanel Spacing="12" DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel">
+            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
+            <TextBlock Text="DataPort to komercyjny pośrednik danych GUS. Samodzielnie załóż konto i uzyskaj klucz. Zapytania są ręczne, a limit dzienny wspólny dla całego konta (reset 00:00 UTC). Dane mogą pochodzić z cache." TextWrapping="Wrap"/>
+            <Button Content="https://dataport.pl/api — dokumentacja i konto" Click="DataPortWebsiteClick"/>
+            <TextBlock Text="{Binding DataPortStatus}" FontSize="20" AutomationProperties.AutomationId="DataPortStatus"/>
+            <TextBlock Text="{Binding DataPortPermission}" TextWrapping="Wrap"/>
+            <TextBlock Text="Nowy klucz API (zapisana wartość nigdy nie jest odczytywana do programu)" TextWrapping="Wrap"/>
+            <TextBox x:Name="DataPortKeyInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageCompanyIntegrations}" AutomationProperties.AutomationId="DataPortKey"/>
+            <WrapPanel>
+              <Button Content="Zapisz / zastąp klucz" Click="SaveDataPortKeyClick" IsEnabled="{Binding CanManageCompanyIntegrations}" AutomationProperties.AutomationId="SaveDataPortKey"/>
+              <Button Content="Usuń klucz…" Click="RequestDataPortDeleteClick" IsEnabled="{Binding CanDeleteDataPortKey}" AutomationProperties.AutomationId="DeleteDataPortKey"/>
+              <Button Content="Odśwież stan" Click="RefreshDataPortStatusClick" AutomationProperties.AutomationId="RefreshDataPortStatus"/>
+            </WrapPanel>
+            <StackPanel IsVisible="{Binding ConfirmDataPortDelete}" Spacing="8">
+              <TextBlock Text="Czy usunąć klucz DataPort tej firmy? Kolejne zapytania będą wymagały ponownego wpisania klucza." TextWrapping="Wrap"/>
+              <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteDataPortKeyClick" AutomationProperties.AutomationId="ConfirmDeleteDataPortKey"/><Button Content="Anuluj" Click="CancelDataPortDeleteClick"/></WrapPanel>
+            </StackPanel>
+            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → FakturaXL" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Token API z ustawień konta FakturaXL tej firmy. Służy do pobierania dokumentów (DOKUMENTY → FakturaXL) i dodawania faktur z KSeF do kosztów. Zapisany token nie jest nigdy wyświetlany; zapis nie odpytuje FakturaXL." TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding FakturaXlStatus}" FontSize="20" AutomationProperties.AutomationId="FakturaXlTokenStatus"/>
+            <TextBox x:Name="FakturaXlTokenInput" PasswordChar="●" MaxLength="4096" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="FakturaXlToken"/>
+            <WrapPanel>
+              <Button Content="Zapisz / zastąp token" Click="SaveFakturaXlTokenClick" IsEnabled="{Binding CanManageFakturaXl}" AutomationProperties.AutomationId="SaveFakturaXlToken"/>
+              <Button Content="Usuń token…" Click="RequestFakturaXlDeleteClick" IsEnabled="{Binding CanDeleteFakturaXlToken}"/>
+            </WrapPanel>
+            <StackPanel IsVisible="{Binding ConfirmFakturaXlDelete}" Spacing="8">
+              <TextBlock Text="Czy usunąć token FakturaXL tej firmy? Pobieranie będzie wymagało ponownego wpisania tokenu." TextWrapping="Wrap"/>
+              <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteFakturaXlTokenClick"/><Button Content="Anuluj" Click="CancelFakturaXlDeleteClick"/></WrapPanel>
+            </StackPanel>
+            <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → KSeF" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Token KSeF tej firmy (z Aplikacji Podatnika KSeF, z uprawnieniem do odczytu faktur). Usługa VATowiec Operations pobiera nim co ustawioną liczbę minut faktury nowe od poprzedniego pobrania do skrzynki (DOKUMENTY → Faktury z KSeF). Zapisany token jest szyfrowany kluczem usługi i nigdy nie jest wyświetlany." TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding KsefStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefSettingsStatus"/>
+            <WrapPanel>
+              <TextBlock Text="Środowisko" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox ItemsSource="{x:Static vm:CompanyIntegrationsViewModel.KsefEnvironments}" SelectedItem="{Binding KsefEnvironment, Mode=TwoWay}" Width="280" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnvironment"/>
+              <TextBlock Text="Pobieraj co (minut)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBox Text="{Binding KsefInterval, Mode=TwoWay}" Width="70" MaxLength="4" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefInterval"/>
+              <TextBlock Text="Pobieraj od (RRRR-MM-DD)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBox Text="{Binding KsefDownloadFrom, Mode=TwoWay}" Width="110" MaxLength="10" Margin="0,0,16,0" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefDownloadFrom"/>
+              <CheckBox Content="Pobieraj automatycznie" IsChecked="{Binding KsefEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefEnabled"/>
+            </WrapPanel>
+            <TextBlock Text="Nowy token KSeF (puste pole = token bez zmian)" TextWrapping="Wrap"/>
+            <TextBox x:Name="KsefTokenInput" PasswordChar="●" MaxLength="300" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="KsefToken"/>
+            <WrapPanel>
+              <Button Content="Zapisz ustawienia KSeF" Click="SaveKsefSettingsClick" IsEnabled="{Binding CanManageKsef}" AutomationProperties.AutomationId="SaveKsefSettings"/>
+              <Button Content="Usuń token…" Click="RequestKsefDeleteClick" IsEnabled="{Binding CanDeleteKsefToken}"/>
+            </WrapPanel>
+            <StackPanel IsVisible="{Binding ConfirmKsefDelete}" Spacing="8">
+              <TextBlock Text="Czy usunąć token KSeF tej firmy? Automatyczne pobieranie zatrzyma się; faktury w skrzynce zostają." TextWrapping="Wrap"/>
+              <WrapPanel><Button Content="Potwierdzam usunięcie" Click="DeleteKsefTokenClick"/><Button Content="Anuluj" Click="CancelKsefDeleteClick"/></WrapPanel>
+            </StackPanel>
           </StackPanel>
           <Button Content="Wróć do kartoteki" Click="CloseDataPortSettingsClick" AutomationProperties.AutomationId="CloseCompanySettings"/>
         </StackPanel>

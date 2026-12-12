@@ -30,23 +30,23 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
         using var model = await Open(api); await model.OpenDataPortSettings();
-        Assert.True(model.IsDataPortSettings); Assert.False(model.IsBrowsingWorkspace); Assert.True(model.CanManageCompanyIntegrations);
-        Assert.Equal("Nie skonfigurowano", model.DataPortStatus);
-        await model.SaveDataPortKey("fake-" + Guid.NewGuid().ToString("N")); Assert.Equal("Skonfigurowano", model.DataPortStatus);
-        await model.SaveDataPortKey("fake-" + Guid.NewGuid().ToString("N")); Assert.Equal(2, api.KeySaves);
-        await model.DeleteDataPortKey(); Assert.Equal(0, api.KeyDeletes);
-        model.RequestDataPortDelete(); Assert.True(model.ConfirmDataPortDelete);
-        model.CancelDataPortDelete(); Assert.False(model.ConfirmDataPortDelete);
-        model.RequestDataPortDelete(); await model.DeleteDataPortKey(); Assert.Equal(1, api.KeyDeletes); Assert.Equal("Nie skonfigurowano", model.DataPortStatus);
-        await model.ChangeCompany(); Assert.False(model.IsDataPortSettings); Assert.Equal("Stan niepobrany", model.DataPortStatus);
+        Assert.True(model.IsDataPortSettings); Assert.False(model.IsBrowsingWorkspace); Assert.True(model.CompanyIntegrations!.CanManageCompanyIntegrations);
+        Assert.Equal("Nie skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
+        await model.CompanyIntegrations!.SaveDataPortKey("fake-" + Guid.NewGuid().ToString("N")); Assert.Equal("Skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
+        await model.CompanyIntegrations!.SaveDataPortKey("fake-" + Guid.NewGuid().ToString("N")); Assert.Equal(2, api.KeySaves);
+        await model.CompanyIntegrations!.DeleteDataPortKey(); Assert.Equal(0, api.KeyDeletes);
+        model.CompanyIntegrations!.RequestDataPortDelete(); Assert.True(model.CompanyIntegrations!.ConfirmDataPortDelete);
+        model.CompanyIntegrations!.CancelDataPortDelete(); Assert.False(model.CompanyIntegrations!.ConfirmDataPortDelete);
+        model.CompanyIntegrations!.RequestDataPortDelete(); await model.CompanyIntegrations!.DeleteDataPortKey(); Assert.Equal(1, api.KeyDeletes); Assert.Equal("Nie skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
+        await model.ChangeCompany(); Assert.False(model.IsDataPortSettings); Assert.Null(model.CompanyIntegrations);
     }
     [Fact]
     public async Task DataPortSettings_ReadOnlyUserCannotSaveOrDelete_AndSessionExpiryClearsState()
     {
         var api = new FakeApi { Permissions = ["ViewProfile"] };
-        using var model = await Open(api); await model.OpenDataPortSettings(); Assert.False(model.CanManageCompanyIntegrations);
-        await model.SaveDataPortKey("fake-key"); model.RequestDataPortDelete(); await model.DeleteDataPortKey();
-        Assert.Equal(0, api.KeySaves); Assert.Equal(0, api.KeyDeletes); Assert.False(model.ConfirmDataPortDelete);
-        await model.Logout(); Assert.False(model.IsDataPortSettings); Assert.Equal("Stan niepobrany", model.DataPortStatus);
+        using var model = await Open(api); await model.OpenDataPortSettings(); Assert.False(model.CompanyIntegrations!.CanManageCompanyIntegrations);
+        await model.CompanyIntegrations!.SaveDataPortKey("fake-key"); model.CompanyIntegrations!.RequestDataPortDelete(); await model.CompanyIntegrations!.DeleteDataPortKey();
+        Assert.Equal(0, api.KeySaves); Assert.Equal(0, api.KeyDeletes); Assert.False(model.CompanyIntegrations!.ConfirmDataPortDelete);
+        await model.Logout(); Assert.False(model.IsDataPortSettings); Assert.Null(model.CompanyIntegrations);
     }
 }

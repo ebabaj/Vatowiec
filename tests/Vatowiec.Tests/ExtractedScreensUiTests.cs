@@ -72,6 +72,33 @@ public sealed partial class DesktopTests
         });
     }
 
+    // §12 krok 8: Ustawienia firmy → Integracje zewnętrzne (DataPort, KSeF) obok sekcji Podatki.
+    [RealSecurityUiFact]
+    public Task CompanySettings_BindToCompanyIntegrationsModel_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations"] };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenDataPortSettings();
+            var status = await Shown<TextBlock>(window, "DataPortStatus");
+            Assert.Equal("Nie skonfigurowano", status.Text);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == model.CurrentCompany);
+            Assert.Contains("Brak tokenu KSeF", Find<TextBlock>(window, "KsefSettingsStatus").Text);
+            var environment = Find<ComboBox>(window, "KsefEnvironment");
+            Assert.Equal(3, environment.ItemCount); Assert.Equal(0, environment.SelectedIndex);
+            Find<TextBox>(window, "KsefInterval").Text = "30";
+            Assert.Equal("30", model.CompanyIntegrations!.KsefInterval);
+            Find<TextBox>(window, "KsefToken").Text = "token-fikcyjny";
+            Click(window, "SaveKsefSettings");
+            await Until(() => api.KsefSaves.Count == 1);
+            Assert.Equal(("token-fikcyjny", 30), (api.KsefSaves[0].Token, api.KsefSaves[0].IntervalMinutes));
+            await Until(() => Find<TextBlock>(window, "KsefSettingsStatus").Text?.Contains("Token zapisany") == true);
+            Click(window, "CloseCompanySettings");
+            await Until(() => model.CompanyIntegrations == null);
+        });
+    }
+
     private static async Task<T> Shown<T>(Window window, string id) where T : Control
     {
         await Until(() => window.GetVisualDescendants().OfType<T>().Any(x => AutomationProperties.GetAutomationId(x) == id && x.IsEffectivelyVisible));

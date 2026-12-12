@@ -182,8 +182,8 @@ public sealed partial class AuthenticationIntegrationTests
         await SetRegistryInput(); await GrantRegistryRights((CompanyPermission)63);
         using var model = new MainViewModel(_ => new VatowiecApiClient(Client())) { UserName = "operator.test" };
         await model.Login(password); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyA); await model.OpenCompany();
-        await model.OpenDataPortSettings(); Assert.True(model.CanManageCompanyIntegrations);
-        var key = "fake-" + Guid.NewGuid().ToString("N"); await model.SaveDataPortKey(key); Assert.Equal("Skonfigurowano", model.DataPortStatus);
+        await model.OpenDataPortSettings(); Assert.True(model.CompanyIntegrations!.CanManageCompanyIntegrations);
+        var key = "fake-" + Guid.NewGuid().ToString("N"); await model.CompanyIntegrations!.SaveDataPortKey(key); Assert.Equal("Skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
         model.CloseDataPortSettings(); await model.NavigateContractors(); model.SelectedContractor = Assert.Single(model.Contractors); await model.EditContractor();
         // ADR-059: w edycji dane z rejestru od razu w szkicu (nazwa, nowy adres); zapis — decyzja użytkownika.
         await model.VerifyRegistry("DataPort"); Assert.True(model.CanImportGus, model.Message);
@@ -201,9 +201,9 @@ public sealed partial class AuthenticationIntegrationTests
             Assert.All(await db.ContractorChanges.ToListAsync(), x => Assert.Equal(operatorId, x.ActorId));
             Assert.DoesNotContain(key, JsonSerializer.Serialize(await db.ExternalVerifications.ToListAsync()));
         }
-        await model.OpenDataPortSettings(); model.RequestDataPortDelete(); await model.DeleteDataPortKey(); Assert.Equal("Nie skonfigurowano", model.DataPortStatus);
+        await model.OpenDataPortSettings(); model.CompanyIntegrations!.RequestDataPortDelete(); await model.CompanyIntegrations!.DeleteDataPortKey(); Assert.Equal("Nie skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
         await model.ChangeCompany(); model.SelectedCompany = model.Companies.Single(x => x.CompanyId == companyB); await model.OpenCompany(); await model.OpenDataPortSettings();
-        Assert.False(model.CanManageCompanyIntegrations); Assert.Equal("Nie skonfigurowano", model.DataPortStatus);
-        await model.SaveDataPortKey(key); Assert.Equal("Nie skonfigurowano", model.DataPortStatus); Assert.Single(dataPortRequests);
+        Assert.False(model.CompanyIntegrations!.CanManageCompanyIntegrations); Assert.Equal("Nie skonfigurowano", model.CompanyIntegrations!.DataPortStatus);
+        await model.CompanyIntegrations!.SaveDataPortKey(key); Assert.Equal("Nie skonfigurowano", model.CompanyIntegrations!.DataPortStatus); Assert.Single(dataPortRequests);
     }
 }
