@@ -4,7 +4,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// ADR-044 krok 2 / ADR-045: FIRMA → Kopie zapasowe, przypomnienie po otwarciu firmy i polityka instalacji.
+// ADR-044 krok 2 / ADR-045: FIRMA → Kopie zapasowe, przypomnienie po otwarciu firmy (polityka instalacji — CompanyOperationsViewModel).
 // Klient tylko zleca i odczytuje stan; kopii nie można pobrać.
 public sealed partial class MainViewModel
 {
@@ -18,9 +18,6 @@ public sealed partial class MainViewModel
     private int backupFrequencyIndex, backupModeIndex, backupHourIndex;
     private Guid backupOperationKey = Guid.NewGuid();
     private bool backupReminderVisible;
-    private BackupPolicyResponse? backupPolicy;
-    private bool policyUsersMayRequest;
-    private string policyRetained = "";
 
     public bool IsCompanyBackupsScreen => IsWorkspace && screen == ActiveScreen.CompanyBackups;
     public CompanyBackupStatusResponse? BackupStatus => backupStatus;
@@ -130,30 +127,4 @@ public sealed partial class MainViewModel
     });
 
     private void ClearBackupState() { ResetCompanyBackups(); backupStatus = null; backupReminderVisible = false; }
-
-    // Ustawienia instalacji → Firmy: polityka kopii (tylko administrator instalacji).
-    public bool HasBackupPolicy => backupPolicy != null;
-    public bool PolicyUsersMayRequest { get => policyUsersMayRequest; set { policyUsersMayRequest = value; ChangedAll(); } }
-    public string PolicyRetained { get => policyRetained; set { policyRetained = value; ChangedAll(); } }
-    public bool CanSaveBackupPolicy => IsCompanyOperationsScreen && !busy && backupPolicy != null &&
-        int.TryParse(policyRetained, out var retained) && retained is >= 1 and <= 365 &&
-        (policyUsersMayRequest != backupPolicy.UsersMayRequestBackups || retained != backupPolicy.RetainedBackupsPerCompany);
-
-    private async Task ReadBackupPolicy()
-    {
-        if (api == null) return;
-        AcceptBackupPolicy(await api.BackupPolicy());
-    }
-
-    private void AcceptBackupPolicy(BackupPolicyResponse value)
-    {
-        backupPolicy = value; policyUsersMayRequest = value.UsersMayRequestBackups; policyRetained = value.RetainedBackupsPerCompany.ToString();
-    }
-
-    public Task SaveBackupPolicy() => !CanSaveBackupPolicy ? Task.CompletedTask : Run(async () =>
-    {
-        if (api == null || backupPolicy == null) return;
-        AcceptBackupPolicy(await api.SaveBackupPolicy(new(policyUsersMayRequest, int.Parse(policyRetained), backupPolicy.RowVersion)));
-        message = "Zapisano ustawienia kopii zapasowych instalacji.";
-    });
 }

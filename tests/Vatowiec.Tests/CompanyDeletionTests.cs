@@ -61,26 +61,26 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenCompanyOperations();
-        Assert.Equal(["Firma do usunięcia"], model.InstallationCompanies.Select(x => x.Name));
-        Assert.False(model.CanRequestCompanyDelete);
-        model.CompanyToDelete = model.InstallationCompanies[0];
-        Assert.True(model.DeleteWithArchive); // Domyślnie z kopią archiwalną.
+        Assert.Equal(["Firma do usunięcia"], model.CompanyOperationsScreen!.InstallationCompanies.Select(x => x.Name));
+        Assert.False(model.CompanyOperationsScreen!.CanRequestCompanyDelete);
+        model.CompanyOperationsScreen!.CompanyToDelete = model.CompanyOperationsScreen!.InstallationCompanies[0];
+        Assert.True(model.CompanyOperationsScreen!.DeleteWithArchive); // Domyślnie z kopią archiwalną.
 
-        model.RequestCompanyDelete();
-        Assert.True(model.IsDeleteConfirmVisible); Assert.Contains("Czy na pewno chcesz usunąć firmę „Firma do usunięcia”", model.DeleteConfirmText);
-        await model.ConfirmCompanyDelete();
+        model.CompanyOperationsScreen!.RequestCompanyDelete();
+        Assert.True(model.CompanyOperationsScreen!.IsDeleteConfirmVisible); Assert.Contains("Czy na pewno chcesz usunąć firmę „Firma do usunięcia”", model.CompanyOperationsScreen!.DeleteConfirmText);
+        await model.CompanyOperationsScreen!.ConfirmCompanyDelete();
         var withArchive = Assert.Single(api.DeleteRequests);
         Assert.Equal((true, false), (withArchive.CreateArchive, withArchive.ConfirmWithoutArchive));
         Assert.Contains("Przyjęto zlecenie usunięcia", model.Message);
 
-        model.CompanyToDelete = model.InstallationCompanies[0];
-        model.DeleteWithArchive = false;
-        model.RequestCompanyDelete(); await model.ConfirmCompanyDelete();
-        Assert.True(model.IsDeleteWithoutArchiveWarningVisible); Assert.Contains("nieodwracalne", model.DeleteWithoutArchiveText);
+        model.CompanyOperationsScreen!.CompanyToDelete = model.CompanyOperationsScreen!.InstallationCompanies[0];
+        model.CompanyOperationsScreen!.DeleteWithArchive = false;
+        model.CompanyOperationsScreen!.RequestCompanyDelete(); await model.CompanyOperationsScreen!.ConfirmCompanyDelete();
+        Assert.True(model.CompanyOperationsScreen!.IsDeleteWithoutArchiveWarningVisible); Assert.Contains("nieodwracalne", model.CompanyOperationsScreen!.DeleteWithoutArchiveText);
         Assert.Single(api.DeleteRequests); // Ostrzeżenie przed wysłaniem.
-        model.CancelCompanyDeleteConfirmation();
-        Assert.False(model.IsDeleteWithoutArchiveWarningVisible); Assert.Single(api.DeleteRequests);
-        model.RequestCompanyDelete(); await model.ConfirmCompanyDelete(); await model.ConfirmCompanyDelete();
+        model.CompanyOperationsScreen!.CancelCompanyDeleteConfirmation();
+        Assert.False(model.CompanyOperationsScreen!.IsDeleteWithoutArchiveWarningVisible); Assert.Single(api.DeleteRequests);
+        model.CompanyOperationsScreen!.RequestCompanyDelete(); await model.CompanyOperationsScreen!.ConfirmCompanyDelete(); await model.CompanyOperationsScreen!.ConfirmCompanyDelete();
         Assert.Equal((false, true), (api.DeleteRequests[1].CreateArchive, api.DeleteRequests[1].ConfirmWithoutArchive));
         Assert.NotEqual(api.DeleteRequests[0].OperationKey, api.DeleteRequests[1].OperationKey);
     }
@@ -93,10 +93,10 @@ public sealed partial class DesktopTests
             "sql_1205", "admin", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, "v1", true));
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenCompanyOperations();
-        model.SelectedCompanyOperation = model.CompanyOperations[0];
-        Assert.Equal("Usunięcie: Firma", model.SelectedCompanyOperation.Name);
-        Assert.True(model.CanCancelCompanyOperation);
-        await model.CancelCompanyOperation();
+        model.CompanyOperationsScreen!.SelectedCompanyOperation = model.CompanyOperationsScreen!.CompanyOperations[0];
+        Assert.Equal("Usunięcie: Firma", model.CompanyOperationsScreen!.SelectedCompanyOperation.Name);
+        Assert.True(model.CompanyOperationsScreen!.CanCancelCompanyOperation);
+        await model.CompanyOperationsScreen!.CancelCompanyOperation();
         Assert.Equal(api.OperationRows[0].Id, Assert.Single(api.Cancellations));
         Assert.Contains("Anulowano usuwanie", model.Message);
     }

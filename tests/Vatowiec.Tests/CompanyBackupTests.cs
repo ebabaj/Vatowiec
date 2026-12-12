@@ -143,12 +143,12 @@ public sealed partial class DesktopTests
         var api = new FakeApi { InstallationAdmin = true };
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenCompanyOperations();
-        Assert.True(model.HasBackupPolicy); Assert.Equal("7", model.PolicyRetained); Assert.False(model.CanSaveBackupPolicy);
-        model.PolicyRetained = "0"; Assert.False(model.CanSaveBackupPolicy);
-        model.PolicyRetained = "14"; model.PolicyUsersMayRequest = false; Assert.True(model.CanSaveBackupPolicy);
-        await model.SaveBackupPolicy();
+        Assert.True(model.CompanyOperationsScreen!.HasBackupPolicy); Assert.Equal("7", model.CompanyOperationsScreen!.PolicyRetained); Assert.False(model.CompanyOperationsScreen!.CanSaveBackupPolicy);
+        model.CompanyOperationsScreen!.PolicyRetained = "0"; Assert.False(model.CompanyOperationsScreen!.CanSaveBackupPolicy);
+        model.CompanyOperationsScreen!.PolicyRetained = "14"; model.CompanyOperationsScreen!.PolicyUsersMayRequest = false; Assert.True(model.CompanyOperationsScreen!.CanSaveBackupPolicy);
+        await model.CompanyOperationsScreen!.SaveBackupPolicy();
         Assert.Equal(new BackupPolicyRequest(false, 14, "policy-v1"), Assert.Single(api.PolicyWritesBackup));
-        Assert.False(model.CanSaveBackupPolicy);
+        Assert.False(model.CompanyOperationsScreen!.CanSaveBackupPolicy);
     }
 
     private static CompanyBackupStatusResponse Status(Guid company, bool reminderDue, bool canManage, bool canRequest = true) =>

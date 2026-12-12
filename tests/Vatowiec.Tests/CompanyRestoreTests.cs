@@ -57,23 +57,23 @@ public sealed partial class DesktopTests
         ];
         using var model = new MainViewModel(_ => api) { UserName = "admin" };
         await model.Login("fixture-password"); await model.OpenCompanyOperations();
-        Assert.Equal(2, model.RestoreSources.Length);
-        Assert.False(model.CanRequestRestore);
+        Assert.Equal(2, model.CompanyOperationsScreen!.RestoreSources.Length);
+        Assert.False(model.CompanyOperationsScreen!.CanRequestRestore);
 
-        model.SelectedRestoreSource = model.RestoreSources[0];
-        model.RequestRestore();
-        Assert.True(model.IsRestoreConfirmVisible);
-        Assert.Contains("zostaną zastąpione", model.RestoreConfirmText);
-        Assert.Contains("_przed_", model.RestoreConfirmText);
-        await model.ConfirmRestore();
+        model.CompanyOperationsScreen!.SelectedRestoreSource = model.CompanyOperationsScreen!.RestoreSources[0];
+        model.CompanyOperationsScreen!.RequestRestore();
+        Assert.True(model.CompanyOperationsScreen!.IsRestoreConfirmVisible);
+        Assert.Contains("zostaną zastąpione", model.CompanyOperationsScreen!.RestoreConfirmText);
+        Assert.Contains("_przed_", model.CompanyOperationsScreen!.RestoreConfirmText);
+        await model.CompanyOperationsScreen!.ConfirmRestore();
         var existing = Assert.Single(api.RestoreRequests);
         Assert.Equal(("Backup", (long?)7, (Guid?)null, true), (existing.Source, existing.BackupId, existing.CompanyId, existing.ConfirmReplace));
         Assert.Contains("Przyjęto zlecenie odtworzenia", model.Message);
 
-        model.SelectedRestoreSource = model.RestoreSources.Single(x => x.Value.Source == "Deleted");
-        model.RequestRestore(); model.CancelRestoreConfirmation();
+        model.CompanyOperationsScreen!.SelectedRestoreSource = model.CompanyOperationsScreen!.RestoreSources.Single(x => x.Value.Source == "Deleted");
+        model.CompanyOperationsScreen!.RequestRestore(); model.CompanyOperationsScreen!.CancelRestoreConfirmation();
         Assert.Single(api.RestoreRequests);
-        model.RequestRestore(); await model.ConfirmRestore();
+        model.CompanyOperationsScreen!.RequestRestore(); await model.CompanyOperationsScreen!.ConfirmRestore();
         Assert.Equal(("Deleted", (Guid?)B, false), (api.RestoreRequests[1].Source, api.RestoreRequests[1].CompanyId, api.RestoreRequests[1].ConfirmReplace));
         Assert.NotEqual(api.RestoreRequests[0].OperationKey, api.RestoreRequests[1].OperationKey);
     }

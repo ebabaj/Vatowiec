@@ -146,39 +146,39 @@ public sealed partial class DesktopTests
         await model.Login("fixture-password");
         await model.OpenCompanyOperations();
         Assert.True(model.IsCompanyOperationsScreen); Assert.False(model.IsCompanySelection);
-        Assert.Equal("LocalWindows", model.SelectedServerProfile?.Key); // Jedyny profil wybrany automatycznie.
-        Assert.False(model.CanProvisionCompany);
-        Assert.False(model.IsServerChoiceVisible); // Program pyta tylko o nazwę, gdy serwer jest jeden.
-        model.NewCompanyName = "!!!";
-        Assert.False(model.CanProvisionCompany); Assert.Contains("litery lub cyfry", model.NewCompanyDatabaseText);
-        model.NewCompanyName = "  Nowa firma fikcyjna  ";
-        Assert.True(model.CanProvisionCompany);
-        Assert.Equal("Baza SQL: Vatowiec_Nowa_firma_fikcyjna", model.NewCompanyDatabaseText);
+        Assert.Equal("LocalWindows", model.CompanyOperationsScreen!.SelectedServerProfile?.Key); // Jedyny profil wybrany automatycznie.
+        Assert.False(model.CompanyOperationsScreen!.CanProvisionCompany);
+        Assert.False(model.CompanyOperationsScreen!.IsServerChoiceVisible); // Program pyta tylko o nazwę, gdy serwer jest jeden.
+        model.CompanyOperationsScreen!.NewCompanyName = "!!!";
+        Assert.False(model.CompanyOperationsScreen!.CanProvisionCompany); Assert.Contains("litery lub cyfry", model.CompanyOperationsScreen!.NewCompanyDatabaseText);
+        model.CompanyOperationsScreen!.NewCompanyName = "  Nowa firma fikcyjna  ";
+        Assert.True(model.CompanyOperationsScreen!.CanProvisionCompany);
+        Assert.Equal("Baza SQL: Vatowiec_Nowa_firma_fikcyjna", model.CompanyOperationsScreen!.NewCompanyDatabaseText);
 
         api.ProvisionError = new ApiException(0, "Nie można połączyć się z API.");
-        var key = model.ProvisionOperationKey;
-        await model.ProvisionCompany();
-        Assert.Equal(key, model.ProvisionOperationKey); // Ponowienie po utracie odpowiedzi używa tego samego klucza.
-        Assert.Equal("  Nowa firma fikcyjna  ", model.NewCompanyName);
+        var key = model.CompanyOperationsScreen!.ProvisionOperationKey;
+        await model.CompanyOperationsScreen!.ProvisionCompany();
+        Assert.Equal(key, model.CompanyOperationsScreen!.ProvisionOperationKey); // Ponowienie po utracie odpowiedzi używa tego samego klucza.
+        Assert.Equal("  Nowa firma fikcyjna  ", model.CompanyOperationsScreen!.NewCompanyName);
         api.ProvisionError = null;
-        await model.ProvisionCompany();
+        await model.CompanyOperationsScreen!.ProvisionCompany();
         var sent = Assert.Single(api.ProvisionRequests);
         Assert.Equal((key, "Nowa firma fikcyjna", "LocalWindows"), (sent.OperationKey, sent.CompanyName, sent.ConnectionProfileKey));
-        Assert.NotEqual(key, model.ProvisionOperationKey); Assert.Equal("", model.NewCompanyName);
+        Assert.NotEqual(key, model.CompanyOperationsScreen!.ProvisionOperationKey); Assert.Equal("", model.CompanyOperationsScreen!.NewCompanyName);
         Assert.Contains("Przyjęto zlecenie", model.Message);
-        Assert.Equal("Nowa firma fikcyjna", model.SelectedCompanyOperation?.Name);
-        Assert.False(model.CanRetryCompanyOperation);
+        Assert.Equal("Nowa firma fikcyjna", model.CompanyOperationsScreen!.SelectedCompanyOperation?.Name);
+        Assert.False(model.CompanyOperationsScreen!.CanRetryCompanyOperation);
 
-        model.NewCompanyName = "Inna"; var other = model.ProvisionOperationKey; model.NewCompanyName = "Inna firma";
-        Assert.NotEqual(other, model.ProvisionOperationKey); // Zmiana danych = nowe zlecenie, nie konflikt treści.
+        model.CompanyOperationsScreen!.NewCompanyName = "Inna"; var other = model.CompanyOperationsScreen!.ProvisionOperationKey; model.CompanyOperationsScreen!.NewCompanyName = "Inna firma";
+        Assert.NotEqual(other, model.CompanyOperationsScreen!.ProvisionOperationKey); // Zmiana danych = nowe zlecenie, nie konflikt treści.
 
         api.OperationRows[0] = api.OperationRows[0] with { Status = "NeedsReconciliation", LastErrorCode = "database_not_owned" };
-        await model.RefreshCompanyOperations();
-        Assert.True(model.CanRetryCompanyOperation);
-        Assert.Contains("nie przejmie ani nie usunie", model.SelectedCompanyOperation!.Error);
-        await model.RetryCompanyOperation();
+        await model.CompanyOperationsScreen!.RefreshCompanyOperations();
+        Assert.True(model.CompanyOperationsScreen!.CanRetryCompanyOperation);
+        Assert.Contains("nie przejmie ani nie usunie", model.CompanyOperationsScreen!.SelectedCompanyOperation!.Error);
+        await model.CompanyOperationsScreen!.RetryCompanyOperation();
         Assert.Equal(api.OperationRows[0].Id, Assert.Single(api.Retries));
-        Assert.False(model.CanRetryCompanyOperation);
+        Assert.False(model.CompanyOperationsScreen!.CanRetryCompanyOperation);
 
         await model.CloseCompanyOperations();
         Assert.False(model.IsCompanyOperationsScreen); Assert.True(model.IsGusSettings);
@@ -197,7 +197,7 @@ public sealed partial class DesktopTests
         using var second = new MainViewModel(_ => admin) { UserName = "admin" };
         await second.Login("fixture-password"); await second.OpenCompanyOperations();
         admin.OperationsError = new ApiException(403, "Tworzenie firm wymaga aktualnej roli administratora instalacji.");
-        await second.RefreshCompanyOperations();
+        await second.CompanyOperationsScreen!.RefreshCompanyOperations();
         Assert.False(second.IsCompanyOperationsScreen); Assert.False(second.IsInstallationAdministrator);
         Assert.Contains("administratora instalacji", second.Message);
     }

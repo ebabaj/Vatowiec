@@ -360,7 +360,7 @@
     <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
     <desktop:JpkVatFileView IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
-        <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left">
+        <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock Text="Nowa firma otrzymuje własną bazę SQL Server. Bazę tworzy usługa VATowiec Operations na serwerze; aplikacja tylko przyjmuje zlecenie i pokazuje postęp. Po zakończeniu otrzymujesz pełne prawa do nowej firmy, a firma pojawia się na liście firm." TextWrapping="Wrap"/>
           <TextBlock Text="Nazwa nowej firmy *"/>

@@ -330,8 +330,9 @@ Zmiany kodu w `src`: 98 plików (+1226/−1008); testy: 29 plików (+742/−99).
 
 ## 10. Dług pozostały
 
-- `MainViewModel`: użytkownicy i polityka haseł, operacje firm i kopie, waluty i kursy (§4.1) — po wydzieleniu
-  wspólnego obiektu tabeli ekranu i jawnego stanu ekranu (§4.2).
+- `MainViewModel`: stan ekranu, waluty, użytkownicy i operacje firm wydzielone po etapie (§12). Zostały m.in.
+  polityka haseł, FIRMA → Kopie zapasowe i kartoteka kontrahentów — kolejne wydzielenia tym samym wzorem
+  (`ScreenHost`, `TableAccess`), przy zmianie danego obszaru.
 - `ChangedAll` (§4.3) — precyzyjne powiadomienia przy kolejnych wydzieleniach, ekran po ekranie.
 - `VatRegisterEndpoints.ImportItems` w API (kolejka GUS w pamięci).
 - Różne funkcje „aktor” audytu w endpointach deklaracji, ewidencji i słowników.
@@ -411,3 +412,21 @@ krok osobnym commitem. Zasada etapu bez zmian: bez zmian działania, reguł i wy
   wygaśnie w trakcie dialogu, polecenie nic nie robi (jak dotąd: model sprawdza, czy ekran jest otwarty).
 - Testy przepięte na `model.Users`; stan po odmowie i po wymuszonej zmianie hasła sprawdzany jako brak modelu
   ekranu. Natywny test okna `InstallationSecurityUiTests` (`VATOWIEC_REAL_UI=1`) — zaliczony.
+
+### Krok 4 — operacje firm — ZREALIZOWANO
+
+- `CompanyOperationsViewModel` (Ustawienia instalacji → Firmy) przejął tworzenie firmy, listę zleceń usługi Operations
+  (stronicowanie, ponowienie, anulowanie usuwania), usuwanie firmy z potwierdzeniami, odtwarzanie z kopii i politykę
+  kopii instalacji, razem z rekordami `CompanyOperationRow` i `RestoreSourceRow`. `MainViewModel.CompanyDeletion.cs`
+  i `MainViewModel.CompanyRestore.cs` usunięte; z `MainViewModel.Backups.cs` zniknęła polityka kopii instalacji
+  (ekran FIRMA → Kopie zapasowe został w `MainViewModel`). W `MainViewModel.CompanyOperations.cs` zostały otwarcie
+  i zamknięcie ekranu (z odświeżeniem listy firm po zamknięciu) — 36 wierszy.
+- Zależności jawne: API, `ScreenHost`, warunki „ekran otwarty” i „administrator instalacji”. Otwarcie ekranu tworzy
+  model i wczytuje go w jednym `Run` w tej samej kolejności co dotąd (serwery, zlecenia, polityka kopii, firmy,
+  źródła odtworzenia); zamknięcie, odmowa 403 i koniec sesji usuwają model zamiast czyścić kilkanaście pól.
+- `MainWindow.axaml`: panel ekranu z `DataContext="{Binding CompanyOperationsScreen}"` i
+  `x:DataType="vm:CompanyOperationsViewModel"` (wszystkie wiązania panelu należą do modelu ekranu); obsługi zdarzeń
+  wywołują `model.CompanyOperationsScreen?.…`, otwarcie i zamknięcie — nadal `MainViewModel`.
+- Testy tworzenia, usuwania, odtwarzania i polityki kopii przepięte na `model.CompanyOperationsScreen`; wynik testów
+  bez SQL jak przed zmianą (957 zaliczonych, 195 pominiętych). Natywnego testu okna dla tego ekranu nie ma —
+  wiązania sprawdza kompilacja AXAML (`x:DataType`).
