@@ -121,7 +121,7 @@ public static class ContractorDetailEndpoints
             errors["OperationId"] = ["Nowa pozycja wymaga Id=0, klucza tworzenia i braku RowVersion."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         var db = access.Context;
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(http.User.Identity?.Name)) return Error(503, "audit_identity_unavailable", "Zapis zablokowany: brak identyfikacji wykonawcy.");
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         try
@@ -234,7 +234,7 @@ public static class ContractorDetailEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.OperationId == Guid.Empty || string.IsNullOrWhiteSpace(value.Name) || value.Name.Trim().Length > 100)
             return Error(400, "invalid_address_type", "Nazwa rodzaju jest wymagana, najwyżej 100 znaków.");
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji.");
         var db = access.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);

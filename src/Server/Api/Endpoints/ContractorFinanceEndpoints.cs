@@ -102,7 +102,7 @@ public static class ContractorFinanceEndpoints
         if (errors.Count > 0) return Invalid(errors);
         var db = access.Context; var ct = http.RequestAborted;
         if (contractorId.HasValue && !await db.Contractors.AnyAsync(x => x.Id == contractorId, ct)) return Missing();
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(http.User.Identity?.Name)) return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy.");
         var actor = http.UserId();
         var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { contractorId, direction, id, methodRoute, terms, limit, method }));

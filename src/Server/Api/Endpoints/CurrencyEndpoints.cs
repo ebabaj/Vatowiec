@@ -60,13 +60,9 @@ public static class CurrencyEndpoints
 
     private static Task<AuthorizedCompanyDatabase> Access(Guid company, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, CompanyPermission permission) =>
         resolver.Resolve(http.UserId(), company, permission, env.IsDevelopment(), http.RequestAborted);
-    private static async Task<CurrencyActor> Actor(HttpContext http, SystemDbContext system)
-    {
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleAsync(http.RequestAborted);
-        var name = http.User.Identity?.Name;
-        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(name)) throw new CurrencyOperationException(503, "currency_actor", "Brak trwałej identyfikacji wykonawcy.");
-        return new(http.UserId(), issuer, name);
-    }
+    private static async Task<CurrencyActor> Actor(HttpContext http, SystemDbContext system) =>
+        await http.AuditActor(system) is { } actor ? new CurrencyActor(actor.Id, actor.Issuer, actor.Name)
+            : throw new CurrencyOperationException(503, "currency_actor", "Brak trwałej identyfikacji wykonawcy.");
     private static async Task<IResult> ListCurrencies(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
         SystemDbContext system, bool withRatesOnly = false)
     {

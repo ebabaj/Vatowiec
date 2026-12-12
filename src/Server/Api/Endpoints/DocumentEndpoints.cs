@@ -139,7 +139,7 @@ public static class DocumentEndpoints
         if (errors.Count > 0) return Invalid(errors);
         var data = value!.Data;
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
@@ -251,7 +251,7 @@ public static class DocumentEndpoints
         var version = EndpointResults.RowVersion(rowVersion);
         if (version.Length != 8) return Invalid(new() { ["RowVersion"] = ["Brak bieżącej wersji dokumentu. Odśwież listę."] });
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Usuwanie jest zablokowane.");

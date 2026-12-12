@@ -107,7 +107,7 @@ public static class ContractorNameEndpoints
         else if (value.OperationId is null || value.OperationId == Guid.Empty || value.RowVersion is not null)
             errors["OperationId"] = ["Nowy wpis wymaga klucza tworzenia i braku RowVersion."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
-        var issuer = await system.InstallationIdentities.Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return Error(503, "audit_identity_unavailable", "Zapis zablokowany: brak identyfikacji wykonawcy.");
         var db = access.Context;

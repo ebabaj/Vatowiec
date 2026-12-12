@@ -53,7 +53,7 @@ public static class GusConfigurationEndpoints
         var row = await system.GusConfigurations.SingleOrDefaultAsync(http.RequestAborted);
         if (value.RowVersion != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
             return Error(409, "configuration_stale", "Konfiguracja GUS zmieniła się. Odśwież stan przed ponownym zapisem.");
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty || !Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano progu.");
         var previous = row?.NameMatchThreshold ?? GusConfiguration.DefaultNameMatchThreshold;
@@ -84,7 +84,7 @@ public static class GusConfigurationEndpoints
         if (version != (row == null ? null : Convert.ToBase64String(row.RowVersion)))
             return Error(409, "configuration_stale", "Konfiguracja GUS zmieniła się. Odśwież stan przed ponownym zapisem.");
         var wasConfigured = row?.ProtectedApiKey != null;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty || !Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano klucza.");
         string? encrypted = null;

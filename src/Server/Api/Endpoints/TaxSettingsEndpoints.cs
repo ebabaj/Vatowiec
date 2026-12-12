@@ -60,7 +60,7 @@ public static class TaxSettingsEndpoints
         var inactive = offices.Values.Where(x => !x.IsActive).Select(x => $"{x.Code} — {x.Name}").ToArray();
         if (inactive.Length != 0 && !value.AcceptWarning)
             return Error(422, "tax_office_inactive", $"Urzędu nie ma w aktualnym słowniku MF: {string.Join(", ", inactive)}. Potwierdź, jeśli zapis jest zamierzony.");
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
@@ -105,7 +105,7 @@ public static class TaxSettingsEndpoints
             if (percent is { } p && (p < 0 || p > 100 || decimal.Round(p, 2) != p)) errors[key] = ["Współczynnik 0–100 z dokładnością do 0,01."];
         if (value?.Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");

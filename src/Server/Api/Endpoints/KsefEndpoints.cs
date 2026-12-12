@@ -153,7 +153,7 @@ public static class KsefEndpoints
         var db = access.Context; var ct = http.RequestAborted;
         if (!await db.KsefConfigurations.AnyAsync(x => x.ProtectedToken != null, ct))
             return Error(400, "ksef_token_missing", "Firma nie ma tokenu KSeF. Wpisz go w Ustawieniach firmy → Integracje zewnętrzne → KSeF.");
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
@@ -280,7 +280,7 @@ public static class KsefEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");

@@ -188,7 +188,7 @@ public static class ContractorEndpoints
             if (value.RowVersion is not null) errors["RowVersion"] = ["Nowa pozycja nie może zawierać wersji istniejącego rekordu."];
         }
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(context.RequestAborted);
+        var issuer = await system.InstallationIssuer(context.RequestAborted);
         var actor = context.UserId();
         var actorName = context.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
@@ -298,7 +298,7 @@ public static class ContractorEndpoints
     {
         await using var db = await Resolve(companyId, context, resolver, environment, edit: true);
         if (!await csrf.IsValidRequest(context)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania. Spróbuj ponownie.");
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(context.RequestAborted);
+        var issuer = await system.InstallationIssuer(context.RequestAborted);
         var actorName = context.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");

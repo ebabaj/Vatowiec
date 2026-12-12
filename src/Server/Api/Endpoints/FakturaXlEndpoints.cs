@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure;
 using Vatowiec.Core.Infrastructure.Integrations;
 using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
@@ -74,7 +75,7 @@ public static class FakturaXlEndpoints
         if (!delete)
         {
             try { encrypted = protector.Protect(companyId, token!); }
-            catch (Exception e) when (e is CryptographicException or InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            catch (Exception e) when (SecretErrors.IsProtectionUnavailable(e))
             { return Error(503, "key_protection_unavailable", "Nie można trwale zabezpieczyć tokenu. Sprawdź konfigurację kryptograficzną serwera."); }
         }
         if (row == null) { row = new FakturaXlConfiguration(); db.FakturaXlConfigurations.Add(row); }
@@ -110,7 +111,7 @@ public static class FakturaXlEndpoints
         if (await db.FakturaXlFetches.AnyAsync(x => x.Status == FakturaXlFetchStatus.Running, ct) &&
             (await db.FakturaXlFetches.Where(x => x.Status == FakturaXlFetchStatus.Running).Select(x => x.Id).ToListAsync(ct)).Any(queue.IsRunning))
             return Error(409, "fakturaxl_busy", "Trwa już pobieranie z FakturaXL dla tej firmy. Poczekaj na jego koniec.");
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
@@ -153,7 +154,7 @@ public static class FakturaXlEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
@@ -181,7 +182,7 @@ public static class FakturaXlEndpoints
             await db.SaveChangesAsync(ct);
             await db.FakturaXlFetchDocuments.Where(x => x.FetchId == fetchId).ExecuteDeleteAsync(ct);
             await transaction.CommitAsync(ct);
-            var item = (await VatRegisterEndpoints.ImportItems(db, companyId, gus, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
+            var item = (await VatRegisterImportList.Items(db, companyId, gus, db.VatRegisterImports.Where(x => x.Id == import.Id), ct)).Single();
             return Results.Json(item, Json);
         }
         catch (Exception error) when (error is DbUpdateException or SqlException)
@@ -236,7 +237,7 @@ public static class FakturaXlEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value?.KpirKind is not (0 or 1)) return Error(400, "fakturaxl_kpir_invalid", "Wybierz rodzaj kosztu: towary handlowe albo pozostałe wydatki.");
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await system.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");

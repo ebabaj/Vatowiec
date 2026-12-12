@@ -32,14 +32,10 @@ public static class DeclarationEndpoints
     private static DeclarationService Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock) =>
         new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock);
 
-    internal static async Task<DeclarationActor?> Actor(HttpContext http, SystemDbContext system)
-    {
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
-        var name = http.User.Identity?.Name;
-        return issuer == Guid.Empty || string.IsNullOrWhiteSpace(name) ? null : new DeclarationActor(http.UserId(), issuer, name, http.TraceIdentifier);
-    }
+    internal static async Task<DeclarationActor?> Actor(HttpContext http, SystemDbContext system) =>
+        await http.AuditActor(system) is { } actor ? new DeclarationActor(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId) : null;
 
-    internal static IResult NoActor() => Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+    internal static IResult NoActor() => NoAuditActor();
 
     internal static async Task<IResult> Run(Func<Task<IResult>> action)
     {

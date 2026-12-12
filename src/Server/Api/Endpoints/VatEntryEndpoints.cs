@@ -92,14 +92,10 @@ public static class VatEntryEndpoints
         ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status)
         : Error(error.Status, error.Code, error.Message);
 
-    private static async Task<VatEntryActor?> Actor(HttpContext http, SystemDbContext system)
-    {
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
-        var name = http.User.Identity?.Name;
-        return issuer == Guid.Empty || string.IsNullOrWhiteSpace(name) ? null : new VatEntryActor(http.UserId(), issuer, name, http.TraceIdentifier);
-    }
+    private static async Task<VatEntryActor?> Actor(HttpContext http, SystemDbContext system) =>
+        await http.AuditActor(system) is { } actor ? new VatEntryActor(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId) : null;
 
-    private static IResult NoActor() => Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+    private static IResult NoActor() => NoAuditActor();
 
     private static async Task<IResult> Run(Func<Task<IResult>> action)
     {

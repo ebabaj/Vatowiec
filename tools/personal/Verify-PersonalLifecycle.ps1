@@ -164,7 +164,8 @@ try {
     if ($networkPid.Count -eq 1) {
         $networkAfter = @(Get-NetTCPConnection -State Listen -LocalPort 7243,7443 -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
         Check ($networkAfter.Count -eq 1 -and $networkAfter[0] -eq $networkPid[0]) 'Network keeps the same PID and both listeners throughout Personal starts/stops/crashes'
-        foreach ($url in @('https://localhost:7243/health','https://vatowiec.tenjin.eu:7443/health')) {
+        # Drugi adres Network (nazwa hosta serwera) — z nieśledzonej zmiennej VATOWIEC_NETWORK_HEALTH_URL, nie z repozytorium.
+        foreach ($url in @('https://localhost:7243/health') + @($env:VATOWIEC_NETWORK_HEALTH_URL | Where-Object { $_ })) {
             $status = & curl.exe --silent --show-error --noproxy '*' --output NUL --write-out '%{http_code}' $url
             Check ($LASTEXITCODE -eq 0 -and $status -eq '200') 'Network health remains HTTP 200 with normal TLS validation'
         }

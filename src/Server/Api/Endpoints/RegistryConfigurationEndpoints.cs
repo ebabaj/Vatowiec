@@ -58,7 +58,7 @@ public static class RegistryConfigurationEndpoints
             source == "MF" ? RegistrySettings.OfficialUrl(source, "Production", true) : null);
         var after = Snapshot(row);
         if (before == after) return Results.Ok(Response(row));
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
+        var issuer = await system.InstallationIssuer(http.RequestAborted);
         if (issuer == Guid.Empty || !Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || string.IsNullOrWhiteSpace(http.User.Identity?.Name))
             return Error(503, "audit_identity_unavailable", "Brak trwałej identyfikacji wykonawcy. Nie zapisano ustawień.");
         system.RegistryConfigurationChanges.Add(new(source, actor, issuer, http.User.Identity.Name!, clock.GetUtcNow(), before, after));

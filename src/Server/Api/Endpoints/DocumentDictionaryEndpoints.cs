@@ -171,7 +171,7 @@ public static class DocumentDictionaryEndpoints
             errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież słownik."];
         if (errors.Count > 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await call.System.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(ct);
+        var issuer = await call.System.InstallationIssuer(ct);
         var actorName = http.User.Identity?.Name;
         if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");

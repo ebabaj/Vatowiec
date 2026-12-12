@@ -76,8 +76,7 @@ public static class ContractorDictionaryEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (value.OperationId == Guid.Empty) return Error(400, "validation_failed", "Brak klucza operacji. Odśwież widok.");
         if (ContractorDictionaries.ValidateName(value.Name) is { } invalid) return Error(400, "validation_failed", invalid);
-        var (issuer, actorName) = await Actor(system, http);
-        if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
+        if (await http.AuditActor(system) is not { Issuer: var issuer, Name: var actorName }) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
         var db = access.Context;
         var kind = RecordType(name);
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
@@ -113,8 +112,7 @@ public static class ContractorDictionaryEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, true);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (ContractorDictionaries.ValidateName(value.Name) is { } invalid) return Error(400, "validation_failed", invalid);
-        var (issuer, actorName) = await Actor(system, http);
-        if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
+        if (await http.AuditActor(system) is not { Issuer: var issuer, Name: var actorName }) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
         var db = access.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         try
@@ -145,8 +143,7 @@ public static class ContractorDictionaryEndpoints
         if (!ContractorDictionaries.All.Contains(name)) return Error(404, "dictionary_not_found", "Nie ma takiego słownika kartoteki.");
         await using var access = await Resolve(companyId, http, resolver, env, true);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        var (issuer, actorName) = await Actor(system, http);
-        if (issuer == Guid.Empty) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
+        if (await http.AuditActor(system) is not { Issuer: var issuer, Name: var actorName }) return Error(503, "audit_identity_unavailable", "Brak identyfikacji instalacji lub wykonawcy. Zapis jest zablokowany.");
         var db = access.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         try
@@ -169,13 +166,6 @@ public static class ContractorDictionaryEndpoints
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
         { return Error(409, "dictionary_item_in_use", "Pozycja jest używana — można ją tylko wyłączyć."); }
         catch (DbUpdateException) { return Error(503, "dictionary_save_failed", "Nie usunięto pozycji ani nie zapisano audytu. Ponów operację."); }
-    }
-
-    private static async Task<(Guid Issuer, string ActorName)> Actor(SystemDbContext system, HttpContext http)
-    {
-        var issuer = await system.InstallationIdentities.AsNoTracking().Select(x => x.Id).SingleOrDefaultAsync(http.RequestAborted);
-        var actorName = http.User.Identity?.Name;
-        return string.IsNullOrWhiteSpace(actorName) ? (Guid.Empty, "") : (issuer, actorName);
     }
 
     private static IResult Exists() => Error(409, "dictionary_item_exists", "Taka pozycja już jest w słowniku.");

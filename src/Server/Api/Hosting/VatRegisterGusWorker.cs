@@ -18,7 +18,7 @@ namespace Vatowiec.Api.Hosting;
 // zna tylko bieżące zadania — po restarcie API użytkownik wznawia uzupełnianie z ekranu importu.
 public sealed record VatRegisterGusJob(Guid CompanyId, int ImportId, Guid ActorId, Guid IssuerId, string ActorName);
 
-public sealed class VatRegisterGusQueue
+public sealed class VatRegisterGusQueue : IVatRegisterGusState
 {
     private readonly Channel<VatRegisterGusJob> channel = Channel.CreateUnbounded<VatRegisterGusJob>();
     private readonly ConcurrentDictionary<(Guid, int), byte> running = new();
