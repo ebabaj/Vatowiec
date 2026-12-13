@@ -75,6 +75,10 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
                 .Where(x => x.RecordType == "Document" && linkedDocs.Contains(x.RecordId) && !x.CorrelationId.StartsWith("fakturaxl"))
                 .Select(x => new { x.RecordId, x.OccurredAtUtc }).ToListAsync(ct))
             .GroupBy(x => x.RecordId).ToDictionary(x => x.Key, x => x.Max(y => y.OccurredAtUtc));
+        // Korekty zapisane przed odczytem pozycji „było/powinno być” (2026-12-13) nie mają pozycji — ta sama treść z FakturaXL
+        // je uzupełnia, zamiast uznać za „bez zmian”.
+        var emptyDocs = (await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && !db.DocumentLines.Any(l => l.DocumentId == x.Id))
+            .Select(x => x.Id).ToListAsync(ct)).ToHashSet();
         var numbers = plan.Items.Select(x => FakturaXlMapping.Normalize(x.Doc.Number)).Where(x => x.Length > 0).Distinct().ToList();
         var ksefs = plan.Items.Select(x => x.Doc.KsefNumber).OfType<string>().Distinct().ToList();
         var candidates = await db.Documents.AsNoTracking()
@@ -87,7 +91,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             if (links.TryGetValue(item.Staged.ExternalId, out var link))
             {
                 item.Link = link; item.DocumentId = link.DocumentId;
-                item.Action = link.ContentHash == item.Staged.Hash ? "Same"
+                item.Action = link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same"
                     : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
                 continue;
             }
@@ -265,7 +269,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         var lines = d.Lines.Select(x => new DocumentLineData(x.Index, Name: Clip(x.Name, 512), Unit: Clip(x.Unit, 256), Quantity: x.Quantity,
             UnitPriceNet: x.UnitNet, UnitPriceGross: x.UnitGross, VatCategoryId: Category(x.Rate), VatRateId: Rate(x.Rate), NetAmount: x.Net,
             VatAmount: x.Gross is { } g && x.Net is { } n ? g - n : null, GrossAmount: x.Gross, ProductIndex: Clip(x.Code, 50), Pkwiu: Clip(x.Pkwiu, 50),
-            GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue($"GTU_{gtu:00}", out var gtuId) ? gtuId : null)).ToArray();
+            GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue($"GTU_{gtu:00}", out var gtuId) ? gtuId : null, IsBeforeCorrection: x.BeforeCorrection)).ToArray();
         var summaries = FakturaXlMapping.Summary(d).Where(x => l.Categories.ContainsKey(x.Category))
             .Select(x => new DocumentVatSummaryData(l.Categories[x.Category], x.Rate is { } r && l.Rates.TryGetValue(r, out var rate) ? rate : null, x.Net, x.Vat)).ToArray();
         var parties = new List<DocumentPartyData>();

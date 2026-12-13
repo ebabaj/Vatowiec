@@ -365,7 +365,8 @@ podwójna/nieistniejąca przy zmianie czasu albo tekst nieczytelny — dokument 
 jednego dokumentu nie zatrzymuje pobrania** („import nie może się zatrzymać”): uwaga albo pominięcie z wyjaśnieniem przy tym
 dokumencie (konflikt z dokumentem w ewidencji VAT, z KSeF, poprawionym ręcznie, zdublowany kontrahent), reszta się zapisuje;
 całość wstrzymuje tylko brak konfiguracji firmy (np. rodzajów dokumentów). Komunikaty wskazują fakturę jej numerem, nie
-identyfikatorem FakturaXL ani Id dokumentu Vatowca.
+identyfikatorem FakturaXL ani Id dokumentu Vatowca. Korekta z FakturaXL ma pozycje w `faktura_pozycje_bylo` (zapis jako stan przed
+korektą, `IsBeforeCorrection`) i `faktura_pozycje_powinno_byc`; stopka VAT korekty = różnica „po − przed” (jak P_13 w FA(3)).
 **ADR-054 (2026-11-30) — sesja przedłużana pracą:** decyzja właściciela po wylogowaniu
 w trakcie pracy („zabezpieczenie poszło za daleko”). Sesja wygasa po 30 minutach
 bezczynności, najpóźniej 12 godzin po zalogowaniu; unieważnianie sesji bez zmian.

@@ -14,7 +14,7 @@ public sealed record FxlParty(string? Name, string? TaxId, int IdKind, string? S
 }
 
 public sealed record FxlLine(int Index, string? Name, string? Code, string? Pkwiu, int? Gtu, decimal? Discount, decimal? Quantity, string? Unit,
-    decimal? UnitNet, decimal? UnitGross, string? Rate, decimal? Net, decimal? Gross);
+    decimal? UnitNet, decimal? UnitGross, string? Rate, decimal? Net, decimal? Gross, bool BeforeCorrection = false);
 
 public sealed record FxlDocument(long? Id, int Type, bool IsCost, string? Number, DateOnly? IssueDate, DateOnly? SaleDate, DateOnly? ReceivedDate,
     DateOnly? DueDate, DateOnly? PaidDate, decimal? PaidAmount, string? Currency, decimal? Rate, string? RateTable, DateOnly? RateDate,
@@ -43,10 +43,15 @@ public static class FakturaXlXml
     public static FxlDocument Document(XDocument xml, long? id)
     {
         var d = xml.Root!;
-        var lines = d.Elements("faktura_pozycje").Where(x => x.Element("opis") is null || x.Element("nazwa") is not null)
-            .Select((x, i) => new FxlLine(i + 1, Value(x, "nazwa"), Value(x, "kod_produktu"), Value(x, "pkwiu"), Int(Value(x, "symbol_gtu")) is { } g and > 0 ? g : null,
+        // Korekta ma pozycje w <faktura_pozycje_bylo> (stan przed korektą) i <faktura_pozycje_powinno_byc> (stan po), pary
+        // w tej samej kolejności (dokumentacja FakturaXL) — numer pozycji wspólny dla pary, jak NrWierszaFa w FA(3).
+        IEnumerable<FxlLine> Block(string name, bool before, int first) => d.Elements(name).Where(x => x.Element("opis") is null || x.Element("nazwa") is not null)
+            .Select((x, i) => new FxlLine(first + i, Value(x, "nazwa"), Value(x, "kod_produktu"), Value(x, "pkwiu"), Int(Value(x, "symbol_gtu")) is { } g and > 0 ? g : null,
                 Dec(Value(x, "rabat")), Dec(Value(x, "ilosc")), Value(x, "jm"), Dec(Value(x, "netto")), Dec(Value(x, "brutto")), Value(x, "vat"),
-                Dec(Value(x, "wartosc_netto")), Dec(Value(x, "wartosc_brutto")))).ToList();
+                Dec(Value(x, "wartosc_netto")), Dec(Value(x, "wartosc_brutto")), before));
+        var regular = Block("faktura_pozycje", false, 1).ToList();
+        var lines = regular.Concat(Block("faktura_pozycje_bylo", true, regular.Count + 1)).Concat(Block("faktura_pozycje_powinno_byc", false, regular.Count + 1))
+            .OrderBy(x => x.Index).ThenBy(x => !x.BeforeCorrection).ToList();
         var (ksefAt, remark) = Assignment(Value(d.Element("ksef"), "data_nadania_numeru"));
         return new FxlDocument(id ?? Long(Value(d, "dokument_id")) ?? Long(Value(d, "id")), Int(Value(d, "typ_faktury")) ?? 0, Value(d, "rodzaj_faktury_koszty") == "2",
             Value(d, "numer_faktury"), Date(Value(d, "data_wystawienia")), Date(Value(d, "data_sprzedazy")), Date(Value(d, "data_wplywu")),
@@ -177,11 +182,14 @@ public static class FakturaXlMapping
         _ => "KR"
     };
 
-    // Stopka VAT z pozycji według stawek: netto i VAT (brutto − netto); kwoty w walucie dokumentu.
+    // Stopka VAT z pozycji według stawek: netto i VAT (brutto − netto); kwoty w walucie dokumentu. Korekta — różnica
+    // „powinno być” minus „było” (jak P_13 faktury korygującej w FA(3)); korekta do zera daje stopkę na minus.
     public static IReadOnlyList<(string Category, string? Rate, decimal Net, decimal Vat)> Summary(FxlDocument doc) =>
         [.. doc.Lines.Where(x => x.Net is not null || x.Gross is not null).GroupBy(x => RateCode(x.Rate))
-            .Select(g => (Category(doc, g.Key), g.Key, g.Sum(x => x.Net ?? 0m), g.Sum(x => (x.Gross ?? x.Net ?? 0m) - (x.Net ?? 0m))))
+            .Select(g => (Category(doc, g.Key), g.Key, g.Sum(x => Sign(x) * (x.Net ?? 0m)), g.Sum(x => Sign(x) * ((x.Gross ?? x.Net ?? 0m) - (x.Net ?? 0m)))))
             .Where(x => x.Item3 != 0 || x.Item4 != 0)];
+
+    private static decimal Sign(FxlLine line) => line.BeforeCorrection ? -1m : 1m;
 
     public static string Normalize(string? number) => (number ?? "").Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
 }

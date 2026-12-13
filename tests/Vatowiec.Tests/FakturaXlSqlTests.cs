@@ -112,7 +112,7 @@ public sealed class FakturaXlSqlTests
         fxl.Docs[104] = (false, 14, FakturaXlTests.Document(14, false, "PAR 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 2m)); // paragon
         fxl.Docs[201] = (true, 0, FakturaXlTests.Document(0, true, "FZ 9/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, 300m, issued: "2099-09-28",
             ksefAt: "2099-10-05 14:30:00")); // FakturaXL bez strefy — czas polski
-        fxl.Docs[202] = (true, 4, FakturaXlTests.Document(4, true, "KOR 1/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, -30m, correctedNumber: "FZ 9/2099",
+        fxl.Docs[202] = (true, 4, FakturaXlTests.Correction("KOR 1/2099", "FZ 9/2099", FakturaXlTests.SupplierNip, 300m, 270m,
             ksefAt: "nieczytelna")); // dokument i tak się zapisuje, bez daty, z uwagą
 
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
@@ -199,6 +199,11 @@ public sealed class FakturaXlSqlTests
         Assert.Equal(DateTimeOffset.Parse("2099-10-05T14:30:00+02:00", System.Globalization.CultureInfo.InvariantCulture), cost.KsefAssignedAt);
         Assert.Equal("FKZ", kinds[correction.DocumentKindId]);
         Assert.Equal(("FZ 9/2099", "Rabat"), await db.DocumentRelations.Where(x => x.DocumentId == correction.Id).Select(x => ValueTuple.Create(x.RelatedNumber!, x.CorrectionReason!)).SingleAsync());
+        // Korekta: pozycje „było” (stan przed korektą) i „powinno być”, stopka VAT — różnica.
+        Assert.Equal(new[] { (1, true, 300m, 69m), (1, false, 270m, 62.1m) }, (await db.DocumentLines.Where(x => x.DocumentId == correction.Id)
+            .OrderBy(x => x.LineNumber).ThenBy(x => !x.IsBeforeCorrection).ToListAsync()).Select(x => (x.LineNumber!.Value, x.IsBeforeCorrection, x.NetAmount!.Value, x.VatAmount!.Value)));
+        var correctionSummary = await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == correction.Id);
+        Assert.Equal((-30m, -6.9m), (correctionSummary.NetAmount!.Value, correctionSummary.VatAmount!.Value));
         Assert.Equal(new DateOnly(2099, 9, 28), (await db.ContractorAddresses.SingleAsync(x => x.ContractorId == supplier.Id)).ValidFrom);
         // Faktura z JPK_V7 uzupełniona i powiązana.
         Assert.True(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
@@ -212,14 +217,19 @@ public sealed class FakturaXlSqlTests
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         fxl.Docs[101] = (false, 0, FakturaXlTests.Document(0, false, "FV 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 200m));
         fxl.Docs[102] = (false, 0, FakturaXlTests.Document(0, false, "FV 2/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 41m));
+        // Korekta zapisana przed odczytem pozycji „było/powinno być” nie ma pozycji ani stopki — ta sama treść ją uzupełnia.
+        await db.DocumentLines.Where(x => x.DocumentId == correction.Id).ExecuteDeleteAsync();
+        await db.DocumentVatSummaries.Where(x => x.DocumentId == correction.Id).ExecuteDeleteAsync();
         var fetch2 = await Fetch();
         var preview2 = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch2.Id}/preview", Web))!;
-        Assert.Equal(("Update", "Edited", "Same", "Same"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
+        Assert.Equal(("Update", "Edited", "Same", "Update"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
             preview2.Rows.Single(x => x.ExternalId == 201).Action, preview2.Rows.Single(x => x.ExternalId == 202).Action));
         using var save2 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch2.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save2.StatusCode);
         Assert.Equal(246m, (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale101)).TotalAmount);
         Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id)).Notes);
+        Assert.Equal((2, -30m), (await db.DocumentLines.CountAsync(x => x.DocumentId == correction.Id),
+            (await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == correction.Id)).NetAmount!.Value));
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == sale101 && x.Operation == "Update" && x.CorrelationId.StartsWith("fakturaxl")));
 
         // Faktura z KSeF: lista czekających i dodanie do kosztów z rodzajem KPiR.

@@ -89,6 +89,31 @@ public sealed class FakturaXlTests
         Assert.Equal("ZW", FakturaXlMapping.RateCode("zw")); Assert.Equal("NP", FakturaXlMapping.RateCode("np I")); Assert.Equal("0", FakturaXlMapping.RateCode("0 WDT"));
     }
 
+    // Korekta z FakturaXL ma pozycje w <faktura_pozycje_bylo> i <faktura_pozycje_powinno_byc> (nie <faktura_pozycje>).
+    public static string Correction(string number, string corrected, string counterpartyNip, decimal before, decimal after, string ksefAt = "2099-10-05T14:30:00+02:00")
+    {
+        static string Line(string block, decimal net) => FormattableString.Invariant($"""
+            <{block}><nazwa>Usługa testowa</nazwa><ilosc>1.000</ilosc><jm>szt.</jm><vat>23</vat><wartosc_netto>{net:0.00}</wartosc_netto>
+              <wartosc_brutto>{net * 1.23m:0.00}</wartosc_brutto></{block}><{block}><opis>dowolny opis</opis></{block}>
+            """);
+        var xml = System.Text.RegularExpressions.Regex.Replace(
+            Document(4, true, number, "Fikcyjny Dostawca", counterpartyNip, after - before, correctedNumber: corrected, ksefAt: ksefAt),
+            "<faktura_pozycje>.*?</faktura_pozycje>", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        return xml.Replace("</dokument>", Line("faktura_pozycje_bylo", before) + Line("faktura_pozycje_powinno_byc", after) + "</dokument>", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Correction_LinesBeforeAndAfter_SummaryIsDifference()
+    {
+        var xml = Correction("KFZ 1/2099", "FZ 9/2099", SupplierNip, 100m, 0m);
+        var doc = FakturaXlXml.Document(FakturaXlXml.Load(xml), 14);
+        Assert.Collection(doc.Lines,
+            x => Assert.Equal((1, true, 100m, 123m), (x.Index, x.BeforeCorrection, x.Net!.Value, x.Gross!.Value)),
+            x => Assert.Equal((1, false, 0m, 0m), (x.Index, x.BeforeCorrection, x.Net!.Value, x.Gross!.Value)));
+        Assert.Equal(("KR", "23", -100m, -23m), Assert.Single(FakturaXlMapping.Summary(doc)));
+        Assert.Equal(("FKZ", "FZ 9/2099"), (FakturaXlMapping.KindSymbol(doc), doc.CorrectedNumber));
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, string, string> respond) : HttpMessageHandler
     {
         public List<(Uri Uri, string Body)> Requests { get; } = [];
