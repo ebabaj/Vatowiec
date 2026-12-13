@@ -26,7 +26,8 @@ wybór firmy, pełna kartoteka kontrahentów z audytem, konfliktami i wyszukiwan
 po stronie serwera, waluty i kursy NBP, administracja użytkownikami, konfigurowalne
 widoki tabel (ADR-042) i numery telefonów (ADR-043). Osobne SystemDbContext
 i CompanyDbContext, trzy bazy SQL Server oraz dwie fikcyjne firmy.
-Nie jest to jeszcze program do prowadzenia księgowości.
+Od grudnia 2026 prowadzi też ewidencję VAT z dokumentów, wytwarza JPK_V7 i wysyła go do MF
+(niżej); KPiR i ryczałtu jeszcze nie ma.
 
 **Aktualny etap: domknięcie M0.** Dodano CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)),
 [CONTRIBUTING.md](CONTRIBUTING.md) i [SECURITY.md](SECURITY.md).
@@ -38,6 +39,78 @@ osobna usługa VATowiec Operations — uruchom ją obok API. Ta sama usługa wyk
 Wszystkie funkcje M0 są wdrożone, pełny przebieg SQL: 141/141. Do formalnego zamknięcia
 pozostaje próba dwóch operatorów na dwóch stanowiskach.
 Stan i dowody: [SPECYFIKACJA.md §13](SPECYFIKACJA.md#m0--repozytorium-i-architektura).
+
+## Prace z 2–13.12.2026: od dokumentów do JPK wysłanego do urzędu
+
+**13 grudnia 2026 VATowiec po raz pierwszy wysłał prawdziwy plik JPK_V7K do Ministerstwa Finansów
+(bramka produkcyjna) i sam odebrał UPO** — deklaracja przyjęta, kod bramki 200. Przebieg w całości
+w programie: ewidencja VAT z dokumentów → plik JPK_V7 sprawdzony oficjalnym XSD → podpis pliku
+metadanych → wysyłka przez usługę Operations → status i UPO pobrane automatycznie → UPO do obejrzenia
+w układzie urzędowego poświadczenia.
+
+### Co zrobiliśmy
+
+- **Ewidencja VAT z dokumentów** ([ADR-069](docs/adr/ADR-069-ewidencja-vat-z-dokumentow.md)).
+  DOKUMENTY → „Rejestry VAT”: rejestry ze słownika (Sprzedaż, Zakup, Samochód 50%, Bez prawa do
+  odliczenia), „Do ewidencji” pojedynczo i zbiorczo (setki dokumentów naraz), podział faktury według dat
+  sprzedaży pozycji, miesiąc ewidencji wybierany przez użytkownika, mapa „kategoria VAT + stawka → pola K”
+  w słowniku, oznaczenia GTU/procedur/KSeF zapisane w wierszu, korekty, marża, ulga na złe długi
+  (lista „90. dzień”), proporcja z art. 90, ponowny import JPK z rozstrzyganiem konfliktów. Mapa pól
+  działa dla okresów od października 2020.
+- **Generator JPK_V7M(3)/V7K(3)** ([ADR-075](docs/adr/ADR-075-generator-jpk-v7.md)). RAPORTY → „Plik JPK_VAT”:
+  część ewidencyjna i deklaracyjna, korekty, walidacja oficjalnym XSD wbudowanym w program, plik
+  w `Dokumenty\[Firma]\Raporty\JPK` i podgląd HTML programem JpkViewer. Porównanie z plikiem przyjętym
+  wcześniej przez MF (10.2026): deklaracja i 3084 wiersze identyczne. Przed plikiem można sprawdzić
+  **status VAT wszystkich dostawców** w MF/VIES (po jednym, z limitem 20 na minutę, bez zmian w danych).
+- **Rejestr deklaracji i baza plików firmy** ([ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md),
+  [ADR-073](docs/adr/ADR-073-magazyn-plikow-firmy.md)). RAPORTY → Deklaracje: numer, skrót pliku, status,
+  UPO; także deklaracje wysłane innym programem (z pliku XML i UPO). Pliki w osobnej rocznej bazie
+  `…_Pliki_RRRR`, objętej kopią i odtwarzaniem firmy.
+- **Wysyłka do MF, status i UPO** ([ADR-076](docs/adr/ADR-076-wysylka-jpk-przez-bramke-mf.md),
+  [ADR-074](docs/adr/ADR-074-status-i-upo-z-bramki-jpk.md)). „Wyślij do MF…”: podpis pliku metadanych
+  profilem zaufanym albo podpisem kwalifikowanym (poza programem) lub danymi autoryzującymi; paczkę
+  szyfruje API, wysyła wyłącznie usługa Operations; nowe prawo firmy „Wysyłka deklaracji”; środowisko
+  TEST/PRODUKCJA w Ustawieniach instalacji. Przerwana wysyłka nigdy nie otwiera drugiej sesji bez
+  sprawdzenia statusu. UPO przyjmowane tylko ze zgodnym skrótem pliku. **„Pokaż UPO”** otwiera UPO jako
+  stronę HTML w układzie urzędowego poświadczenia MF (do druku i zapisu jako PDF).
+- **Parametry podatkowe firmy** ([ADR-067](docs/adr/ADR-067-tp-urzedy-skarbowe-i-forma-jpk.md)). Urzędy
+  skarbowe ze słownika MF, forma JPK (miesięczna/kwartalna), podmiot powiązany (TP) w kartotece
+  przenoszony do dokumentów i JPK, kontakt „Dla JPK”, forma działalności.
+- **Wizualizacja PDF** ([ADR-064](docs/adr/ADR-064-wizualizacja-pdf-faktur-ksef.md),
+  [ADR-065](docs/adr/ADR-065-wizualizacja-pdf-dokumentow.md)). Faktury z KSeF generatorem MF (bez zmian
+  w jego kodzie), z kodem QR; dokumenty z tabel — ze znakiem wodnym („WERSJA ROBOCZA” albo „KOPIA —
+  NIE ORYGINAŁ Z KSeF”), nigdy z fałszywym kodem QR.
+- **Rachunek bankowy dokumentu** ([ADR-066](docs/adr/ADR-066-rachunek-dokumentu-z-kartoteki.md)). Program
+  sam nie wpisuje rachunku do dokumentu; domyślny rachunek z kartoteki tylko pokazuje. Rachunek podany
+  w fakturze z FakturaXL/KSeF trafia do kartoteki sprzedawcy i do dokumentu.
+- **Latarnia KSeF** ([ADR-068](docs/adr/ADR-068-latarnia-ksef.md)). Na pasku stanu informacja
+  o przerwach i awariach KSeF z publicznej Latarni MF.
+- **FakturaXL** ([ADR-053](docs/adr/ADR-053-integracja-fakturaxl.md)). Korekty z pozycjami „przed”
+  i „po”, data nadania numeru KSeF jako czas polski, problem jednego dokumentu nie zatrzymuje pobrania.
+- **Stabilizacja w trzech etapach** ([1](docs/stabilizacja-etap-1.md), [2](docs/stabilizacja-etap-2.md),
+  [3](docs/stabilizacja-etap-3.md)). Integralność importów, obliczeń i plików XML; awaria jednej
+  integracji nie zatrzymuje pozostałych (usługa Operations z granicami błędów i odzyskiwaniem Windows);
+  jedno źródło wspólnych mechanizmów; ekrany klienta w osobnych modelach widoku. Do tego
+  `Microsoft.Data.SqlClient` 7.1 bez zależności Entra ID ([ADR-077](docs/adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md))
+  i wspólna tabela idempotencji operacji ([ADR-078](docs/adr/ADR-078-tabela-idempotencji-operacji.md)).
+- **Standard ekranów i tabel** ([ADR-079](docs/adr/ADR-079-standard-ekranu-tabel-i-edycji-komorek.md),
+  [raport](docs/stabilizacja-etap-4-1-2.md)). Operacje w kolumnie po prawej, edycja w komórkach,
+  kolumny pod prawym przyciskiem nagłówka (zapamiętane), autofiltr, liczba wierszy i ID zaznaczonego
+  rekordu na pasku stanu, nagłówki po polsku (kody pól tylko w dymku), wspólny okres ekranów.
+  Formularz dokumentu według makiety właściciela: nagłówek w jednym rzędzie, okienka stron z rachunkiem,
+  pozycje w tabeli z wierszem „Razem”; widoczność pól i precyzja ilości/ceny w Ustawieniach firmy →
+  Dokumenty.
+
+Testy (2026-12-13): build bez błędów i ostrzeżeń, **1045 zaliczonych, 0 błędów, 210 pominiętych**
+(SQL, natywne okno, pliki właściciela). Pełny przebieg SQL (`DatabaseTools test`): 184/185 — jedyny błąd
+(oczekiwana nazwa ostatniej migracji w teście) poprawiony, ten zestaw ponownie 16/16;
+formatowanie bez uwag. Pominięcie nie jest zaliczeniem.
+
+### Czego jeszcze nie ma
+
+- KPiR, ryczałt, zamykanie okresów przez użytkownika, korekty odliczenia (art. 90a, 91) — osobne etapy.
+- Podpis pliku metadanych kartą wprost w programie (dziś podpis poza VATowcem).
+- Wysyłka faktur do KSeF i instalator serwera (API + Operations).
 
 ## Prace z 22.11–1.12.2026: co zrobiliśmy i czego nie sprawdziliśmy
 
@@ -448,8 +521,8 @@ Do formalnego zamknięcia M0 pozostaje próba dwóch operatorów na dwóch stano
 Następnie M1: dokumenty, faktury i audyt księgowy. Narzędzie
 wdrożeniowe `DatabaseTools` działa poza API. Nie przeniesiono danych z usuniętej Vatowiec_Dev.
 
-JPK i KSeF są na razie tylko importowane i pobierane. Nie ma księgowania
-(ewidencje, KPiR, deklaracje), wytwarzania JPK, wysyłki do KSeF ani wtyczek.
+Jest ewidencja VAT z dokumentów, wytwarzanie JPK_V7 i jego wysyłka do MF z odbiorem UPO.
+Nie ma jeszcze KPiR, ryczałtu, wysyłki faktur do KSeF ani wtyczek.
 M0 nie jest formalnie zamknięte; nazwa pozostaje robocza.
 
 ## Licencja
