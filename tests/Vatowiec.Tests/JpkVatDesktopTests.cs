@@ -140,7 +140,7 @@ public sealed class JpkVatDesktopTests : IDisposable
         var suppliers = screen.Suppliers;
         Assert.True(suppliers.IsVisible);
         Assert.Equal(3, suppliers.Rows.Count);
-        suppliers.StateDate = new DateTimeOffset(2026, 10, 31, 0, 0, 0, TimeSpan.Zero);
+        suppliers.StateDate = new DateTime(2026, 10, 31);
         await suppliers.CheckAll();
         Assert.Equal([1, 1, 2], api.Checks.Select(x => x.Id));
         Assert.All(api.Checks, x => Assert.Equal(new DateOnly(2026, 10, 31), x.Value.StateDate));

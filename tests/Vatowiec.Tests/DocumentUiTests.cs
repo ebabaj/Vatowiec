@@ -68,6 +68,24 @@ public sealed class DocumentUiTests
                         Assert.Contains(invoices.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FZ 9/2099" && x.IsEffectivelyVisible);
                         Assert.Equal(2, invoices.GetVisualDescendants().OfType<CheckBox>().Count(x => x.IsEffectivelyVisible));
                         Save(window, Path.Combine(output, "ksef-list.png"));
+                        // Uwaga właściciela 2026-12-13 („sprawdziłem, nie działa”): status VAT dostawców — data w kalendarzu
+                        // musi wiązać się z modelem (CalendarDatePicker ma DateTime?), sprawdzenie zapisuje wynik w wierszu.
+                        model.CloseDocumentArea(); await Task.Delay(100);
+                        await model.OpenJpkVat(); await Task.Delay(150);
+                        await model.JpkVat!.ShowSuppliers(); await Task.Delay(200);
+                        var day = window.GetVisualDescendants().OfType<CalendarDatePicker>().Single(x => x.IsEffectivelyVisible && x.Name is null
+                            && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "VatSupplierDate");
+                        Assert.False(DataValidationErrors.GetHasErrors(day));
+                        Assert.Equal(DateTime.Today, day.SelectedDate);
+                        day.SelectedDate = new DateTime(2026, 11, 30); await Task.Delay(100);
+                        Assert.False(DataValidationErrors.GetHasErrors(day));
+                        Assert.Equal(new DateTime(2026, 11, 30), model.JpkVat.Suppliers.StateDate);
+                        var supplierTable = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "VatSuppliers" && x.IsEffectivelyVisible);
+                        Assert.Contains(supplierTable.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "Fikcyjna Alfa sp. z o.o." && x.IsEffectivelyVisible);
+                        await model.JpkVat.CheckSuppliers(); await Task.Delay(150);
+                        Assert.NotNull(model.JpkVat.Suppliers.Rows[0].Check);
+                        Save(window, Path.Combine(output, "jpk-suppliers.png"));
+                        model.CloseDocumentArea(); await Task.Delay(100);
                         model.CloseDocumentArea(); await Task.Delay(100);
                         await model.OpenDocumentDictionaries("Products"); await Task.Delay(200);
                         model.DocumentDictionaries!.New(); await Task.Delay(150);

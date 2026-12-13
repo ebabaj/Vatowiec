@@ -114,7 +114,8 @@ public sealed class VatSupplierCheckViewModel(IVatowiecApiClient api, Guid compa
     public bool IsVisible => period is not null;
     public bool IsChecking => checking;
     public bool CanCheck => !checking && !loading && Rows.Any(x => x.CanCheck);
-    public DateTimeOffset? StateDate { get; set; } = DateTimeOffset.Now.Date;
+    // CalendarDatePicker wiąże DateTime? (nie DateTimeOffset?).
+    public DateTime? StateDate { get; set; } = DateTime.Today;
     public bool SkipChecked { get => skipChecked; set { skipChecked = value; Changed(); } }
     public string Header => period is not { } p ? "" :
         $"Dostawcy z rejestru zakupu — {VatRegisterText.Period(p.From)}" + (p.To != p.From ? $" – {VatRegisterText.Period(p.To)}" : "");

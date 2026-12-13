@@ -280,6 +280,12 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     private readonly Dictionary<string, TableViewResponse> views = [];
     private readonly Guid userId = Guid.NewGuid();
     // ADR-059: atrapa sprawdzenia w GUS (dane fikcyjne) — zrzuty karty i zakładki Weryfikacje.
+    // Status VAT dostawców przed JPK (uwaga właściciela 2026-12-13): fikcyjny dostawca.
+    public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) =>
+        Task.FromResult(new JpkVatPreviewResponse("JPK_V7M", value.Period, 1, true, true, true, null, null, new JpkVatDeclarationInput(), null,
+            [], [], 0, 0, 0m, 0m, 0, [], []));
+    public Task<VatSupplierItem[]> VatSuppliers(Guid companyId, int from, int to) =>
+        Task.FromResult(new[] { new VatSupplierItem(5, "ALFA", "Fikcyjna Alfa sp. z o.o.", "PL", "1234563218", null, "AAAAAAAAAAE=", 2, "MfStatus", null, null) });
     private readonly List<VerificationResponse> verificationHistory = [];
     public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(verificationHistory.ToArray());
     public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value)
