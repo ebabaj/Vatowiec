@@ -49,10 +49,21 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         (this.api, this.companyId, this.companyName, this.canEdit, this.run, this.report) = (api, companyId, companyName, canEdit, run, report);
         var previous = (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1);
         month = $"{previous.Year:0000}-{previous.Month:00}";
+        Suppliers = new VatSupplierCheckViewModel(api, companyId, report);
     }
 
     // Miesiąc pliku (RRRR-MM); zmiana czyści podgląd — „Przelicz” liczy go od nowa z podpowiedziami.
-    public string Month { get => month; set { month = value; preview = null; ChangedAll(); } }
+    public string Month { get => month; set { month = value; preview = null; Suppliers.Hide(); ChangedAll(); } }
+
+    // Uwaga właściciela 2026-12-13: status VAT dostawców miesiąca pliku — przed wytworzeniem JPK albo w trakcie.
+    public VatSupplierCheckViewModel Suppliers { get; }
+    public Task ShowSuppliers() => run(async () =>
+    {
+        if (Period() is not { } period) return;
+        await Suppliers.Load(period, period);
+    });
+    public Task CheckSuppliers() => Suppliers.CheckAll();
+    public void StopSuppliers() => Suppliers.Stop();
     public string PreviousSurplus { get; set; } = "";
     public string CashRegisterRelief { get; set; } = "";
     public string Abandoned { get; set; } = "";

@@ -141,6 +141,78 @@ public static class TaxSettingsEndpoints
         VatDeductionProportion = new { row.Year, row.PreliminaryPercent, row.FinalPercent, row.Notes }
     });
 
+
+    // ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy (Ustawienia firmy → Dokumenty). Odczyt —
+    // każdy z dostępem do firmy (formularz dokumentu ich używa); zmiana — jak parametry firmy: prawo ManageCompanyTaxSettings
+    // albo administrator instalacji, CSRF, wersja profilu i niezmienny audit.CompanyProfileChanges.
+    public static void MapDocumentSettings(this RouteGroupBuilder companies)
+    {
+        var group = companies.MapGroup("/{companyId:guid}/document-settings").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        group.MapGet("", ReadDocumentSettings);
+        group.MapPut("", SaveDocumentSettings);
+    }
+
+    private static async Task<IResult> ReadDocumentSettings(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
+    {
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), http.RequestAborted);
+        var profile = await access.Context.CompanyProfiles.AsNoTracking().SingleAsync(http.RequestAborted);
+        return Results.Ok(DocumentSettings(profile, await CanEdit(access, system, http)));
+    }
+
+    private static async Task<IResult> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await CanEdit(access, system, http))
+            return Error(403, "document_settings_permission_denied", "Ustawienia dokumentów firmy zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        var errors = new Dictionary<string, string[]>();
+        if (value is null) return Error(400, "validation_failed", "Brak ustawień.");
+        if (value.QuantityDecimals is < 0 or > DocumentHeaderFields.MaxQuantityDecimals)
+            errors["QuantityDecimals"] = [$"Ilość: od 0 do {DocumentHeaderFields.MaxQuantityDecimals} miejsc po przecinku (wzór FA(3))."];
+        if (value.PriceDecimals is < 0 or > DocumentHeaderFields.MaxPriceDecimals)
+            errors["PriceDecimals"] = [$"Cena: od 0 do {DocumentHeaderFields.MaxPriceDecimals} miejsc po przecinku (wzór FA(3))."];
+        var hidden = value.HiddenFields ?? [];
+        if (hidden.Any(x => !DocumentHeaderFields.IsKnown(x))) errors["HiddenFields"] = ["Nieznane pole nagłówka dokumentu."];
+        if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
+        var issuer = await system.InstallationIssuer(ct);
+        var actorName = http.User.Identity?.Name;
+        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
+            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+            var profile = await db.CompanyProfiles.SingleAsync(ct);
+            if (Convert.ToBase64String(profile.RowVersion) != value.RowVersion)
+                return Error(409, "document_settings_stale", "Ktoś zmienił parametry firmy. Odśwież ustawienia i ponów zmianę.");
+            var before = DocumentSnapshot(profile);
+            profile.SetDocumentSettings(value.QuantityDecimals, value.PriceDecimals, hidden);
+            var after = DocumentSnapshot(profile);
+            if (before != after)
+            {
+                db.CompanyProfileChanges.Add(new CompanyProfileChange(http.UserId(), issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, after));
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            return Results.Ok(DocumentSettings(profile, true));
+        }
+        catch (DbUpdateConcurrencyException) { return Error(409, "document_settings_stale", "Ktoś zmienił parametry firmy. Odśwież ustawienia i ponów zmianę."); }
+        catch (DbUpdateException) { return Error(503, "document_settings_save_failed", "Nie zapisano ustawień ani audytu. Ponów operację."); }
+    }
+
+    private static string DocumentSnapshot(CompanyProfile profile) => JsonSerializer.Serialize(new
+    {
+        DocumentSettings = new { profile.DocumentQuantityDecimals, profile.DocumentPriceDecimals, profile.DocumentHiddenFields }
+    });
+
+    private static CompanyDocumentSettingsResponse DocumentSettings(CompanyProfile profile, bool canEdit) =>
+        new(profile.DocumentQuantityDecimals, profile.DocumentPriceDecimals,
+            (profile.DocumentHiddenFields ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(DocumentHeaderFields.IsKnown).ToArray(),
+            Convert.ToBase64String(profile.RowVersion), canEdit);
+
     private static async Task<bool> CanEdit(AuthorizedCompanyDatabase access, SystemDbContext system, HttpContext http) =>
         (access.Permissions & CompanyPermission.ManageCompanyTaxSettings) != 0
         || await InstallationAdministration.IsAdministrator(system, http.UserId(), http.RequestAborted);

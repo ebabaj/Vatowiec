@@ -44,6 +44,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<RegistryEnvironmentResponse> RegistryEnvironments(Guid companyId) => Task.FromResult(new RegistryEnvironmentResponse("Test", "Test", "Test"));
     Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult<VerificationResponse[]>([]);
     Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value) => throw new NotSupportedException();
+    Task<VatSupplierItem[]> VatSuppliers(Guid companyId, int from, int to) => throw new NotSupportedException();
     Task<DetailResponse[]> Details(Guid companyId, int contractorId, string kind, int offset = 0, int limit = 50) => Task.FromResult<DetailResponse[]>([]);
     Task<DetailResponse> Detail(Guid companyId, int contractorId, string kind, int id) => throw new NotSupportedException();
     Task<DetailResponse> SaveDetail(Guid companyId, int contractorId, string kind, DetailWriteRequest value, bool isNew) => throw new NotSupportedException();
@@ -58,6 +59,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) => throw new NotSupportedException();
+    Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
+    Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
     Task<KsefLighthouseResponse> KsefLighthouse() => throw new NotSupportedException();
     // ADR-050: historia nazwy kontrahenta.
@@ -584,6 +587,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<RegistryEnvironmentResponse> RegistryEnvironments(Guid companyId) => Get<RegistryEnvironmentResponse>($"api/v1/companies/{companyId}/registry-environments");
     public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Get<VerificationResponse[]>($"api/v1/companies/{companyId}/contractors/{id}/verifications?offset={offset}&limit=51");
     public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value) => Post<VerificationResponse>($"api/v1/companies/{companyId}/contractors/{id}/verifications", value);
+    public Task<VatSupplierItem[]> VatSuppliers(Guid companyId, int from, int to) => Get<VatSupplierItem[]>($"api/v1/companies/{companyId}/vat-register/suppliers?from={from}&to={to}");
     private async Task<T> Post<T>(string path, object value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
@@ -647,6 +651,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings", value, true);
     public Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) =>
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/proportions/{year}", value, true);
+    public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Get<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings");
+    public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) =>
+        Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);
     public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
         Get<ContractorNameItem[]>($"api/v1/companies/{companyId}/contractors/{contractorId}/names");
     public Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) =>

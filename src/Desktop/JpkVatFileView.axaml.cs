@@ -19,5 +19,8 @@ public partial class JpkVatFileView : UserControl
     private void CancelReplaceClick(object? s, RoutedEventArgs e) => Screen?.CancelReplace();
     private void HtmlClick(object? s, RoutedEventArgs e) => Screen?.OpenHtml();
     private void FolderClick(object? s, RoutedEventArgs e) => Screen?.OpenFolder();
+    private void SuppliersClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ShowSuppliers() ?? Task.CompletedTask);
+    private void CheckSuppliersClick(object? s, RoutedEventArgs e) => Run(() => Screen?.CheckSuppliers() ?? Task.CompletedTask);
+    private void StopSuppliersClick(object? s, RoutedEventArgs e) => Screen?.StopSuppliers();
     private void BackClick(object? s, RoutedEventArgs e) => Model.CloseDocumentArea();
 }

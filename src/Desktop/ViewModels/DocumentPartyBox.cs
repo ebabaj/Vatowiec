@@ -34,6 +34,11 @@ public sealed class DocumentPartyBox(string title) : EditorRow
         : view.Code is { Length: > 0 } code ? $"W kartotece: {code}" : "Poza kartoteką (bez kodu)";
     public bool IsOutside => contractorId is > 0 && view is not null && string.IsNullOrWhiteSpace(view.Code);
 
+    // Makieta formularza (2026-12-13): w okienku sprzedawcy rachunek do zapłaty (wybrany albo domyślny z kartoteki).
+    private string? accountText;
+    public string? AccountText { get => accountText; set { Set(ref accountText, value); Notify(nameof(HasAccountText)); } }
+    public bool HasAccountText => !string.IsNullOrEmpty(accountText);
+
     internal void Show(int? id, string? choiceLabel, DocumentPartyView? data)
     {
         contractorId = id; label = choiceLabel; view = data;

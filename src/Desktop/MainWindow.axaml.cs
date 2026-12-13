@@ -41,14 +41,20 @@ public partial class MainWindow : Window
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
+            else if (e.Row is LineRow line) model.Documents?.Editor?.SetLineCell(line, e.Column.Id, e.Text); // ADR-079 §13: pozycja dokumentu — zmiana w szkicu, zapis przyciskiem „Zapisz”
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
         AddHandler(TableCells.CellLockedEvent, (_, e) => model.ReportLockedCell(e.Message));
+        // ADR-079 §13: ID zaznaczonego rekordu dowolnej tabeli na pasku stanu — zaznaczenie albo wejście do tabeli.
+        AddHandler(Avalonia.Controls.Primitives.SelectingItemsControl.SelectionChangedEvent, (s, e) => ShowRecordOf(e.Source), RoutingStrategies.Bubble, true);
+        AddHandler(GotFocusEvent, (_, e) => ShowRecordOf(e.Source), RoutingStrategies.Bubble, true);
         // ADR-057 krok 5: tabele ekranów DOKUMENTY i Faktury z KSeF — te same obsługi nagłówka co tabele okna.
         WireTable(DocumentsScreen.DocumentTable); WireTable(KsefScreen.InvoiceTable); WireTable(DictionariesScreen.DictionaryTable);
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
         WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable); WireTable(VatRegistersScreen.BadDebtTable);
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
+        WireTable(DocumentsScreen.LineTable); // ADR-079 §13: tabela pozycji formularza dokumentu
+        WireTable(JpkVatScreen.SupplierTable); // status VAT dostawców (RAPORTY → Plik JPK_VAT)
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
         model.FileOpener = OpenInDefaultProgram;
         model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
@@ -376,6 +382,12 @@ public partial class MainWindow : Window
         if (Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
             model.ReportNotice($"Nie udało się otworzyć pliku PDF w domyślnym programie (czy jest zainstalowany program do plików PDF?). Plik zapisano: {path}");
     }
+    // Zaznaczony wiersz najbliższej listy (tabeli) — źródłem jest sama lista albo kontrolka w jej wierszu; inne pola nie zmieniają ID.
+    private void ShowRecordOf(object? source)
+    {
+        var list = source as ListBox ?? (source as Avalonia.Visual)?.FindAncestorOfType<ListBox>();
+        if (list?.SelectedItem is { } row) model.ShowRecord(row);
+    }
     private void WireTable(ConfigurableTable table)
     {
         table.FilterRequested += TableFilterRequested;
@@ -498,6 +510,7 @@ public partial class MainWindow : Window
     });
     private void CloseDataPortSettingsClick(object? sender, RoutedEventArgs e) => model.CloseDataPortSettings();
     private void SaveTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Save());
+    private void SaveDocumentSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.DocumentSettings.Save());
     private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Confirm());
     private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddVatDeductionProportionYear();
     private void SaveVatDeductionProportionClick(object? sender, RoutedEventArgs e)

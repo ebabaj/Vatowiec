@@ -41,6 +41,8 @@ public sealed partial class MainViewModel
         DeclarationsViewModel.TableId => DeclarationColumns,
         VatRegistersViewModel.PendingTableId => VatPendingColumns,
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
+        DocumentLinesTableId => DocumentLineColumns,
+        VatSuppliersTableId => VatSupplierColumns,
         _ when IsVatEntryTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
@@ -60,6 +62,8 @@ public sealed partial class MainViewModel
         DeclarationsViewModel.TableId => declarations?.Arrange() ?? Task.CompletedTask,
         VatRegistersViewModel.PendingTableId => vatRegisters?.ArrangePending() ?? Task.CompletedTask,
         VatRegistersViewModel.BadDebtTableId => vatRegisters?.ArrangeBadDebts() ?? Task.CompletedTask,
+        DocumentLinesTableId => ArrangeDocumentLines(),
+        VatSuppliersTableId => ArrangeVatSuppliers(),
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.ArrangeDetails(),
@@ -70,7 +74,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
-            nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters) })
+            nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters) })
             Changed(name);
     }
 
@@ -123,6 +127,8 @@ public sealed partial class MainViewModel
             DeclarationsViewModel.TableId when declarations != null => declarations.ColumnValues(columnId, search, others),
             VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),
             VatRegistersViewModel.BadDebtTableId when vatRegisters != null => vatRegisters.BadDebtColumnValues(columnId, search, others),
+            DocumentLinesTableId when documents?.Editor is { } lines => lines.LineColumnValues(columnId, search, others),
+            VatSuppliersTableId when jpkVat != null => jpkVat.Suppliers.ColumnValues(columnId, search, others),
             _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),
             _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.DetailColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),

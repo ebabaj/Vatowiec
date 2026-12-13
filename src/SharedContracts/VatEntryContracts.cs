@@ -96,7 +96,34 @@ public sealed record VatEntryColumnValuesRequest(VatEntrySearchRequest Table, st
 public sealed record VatEntryTableItem(int Id, int DocumentId, string Register, int VatRegisterId, string? VatRegisterName, int Period,
     int? JpkLp, int? ImportLineNumber, string? KindSymbol, string? DocumentNumber, DateOnly? IssueDate, DateOnly? SaleDate, DateOnly? ReceivedDate,
     string? CounterpartyName, string? CounterpartyTaxId, string EventKind, bool ExportToJpk, string? ExclusionReason, bool ManualChanged,
-    string? Notes, string RowVersion, VatRegisterAmountItem[] Amounts, string[] Markers, decimal TaxTotal);
+    string? Notes, string RowVersion, VatRegisterAmountItem[] Amounts, string[] Markers, decimal TaxTotal)
+{
+    // Uwaga właściciela 2026-12-13 („daj możliwość wszystko, co się da”): pozostałe pola wiersza i dokumentu — kolumny
+    // ukryte domyślnie, do włączenia w menu „Kolumny”.
+    public string? KsefNumber { get; init; }
+    public DateTimeOffset? KsefAssignedAt { get; init; }
+    public string? KsefMarker { get; init; }
+    public string? InternalNumber { get; init; }
+    public string? InvoiceNumber { get; init; }
+    public string? DocumentDescription { get; init; }
+    public string? CurrencyCode { get; init; }
+    public decimal? DocumentTotal { get; init; }
+    public string? CounterpartyCode { get; init; }
+    public string? CounterpartyCountry { get; init; }
+    public DateOnly? PaymentDueDate { get; init; }
+    public DateOnly? PaidDate { get; init; }
+    public int? RelatedEntryId { get; init; }
+    public decimal? DeductionPercent { get; init; }
+    public short? ProportionYear { get; init; }
+    public decimal? ProportionPercent { get; init; }
+    public bool? ReduceNetAmount { get; init; }
+    public decimal? ExchangeRate { get; init; }
+    public decimal? MarginPurchaseValue { get; init; }
+    public string? MarginNote { get; init; }
+    public DateTimeOffset? ManualChangedAt { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
+}
 
 // Sumy całego wyniku filtrowania (nie wczytanej porcji). Wiersze FP są liczone w Rows, ale nie w kwotach (§7.10).
 public sealed record VatEntryTotals(int Rows, int JpkRows, VatRegisterAmountItem[] Amounts, decimal TaxTotal);
@@ -240,7 +267,36 @@ public static class VatEntryTable
         columns.Add(new("ExportToJpk", "W pliku JPK", "Boolean", order++, true, Format: "YesNo", Width: 90));
         columns.Add(new("ManualChanged", "Zmieniony ręcznie", "Boolean", order++, Format: "YesNo", Width: 110));
         columns.Add(new("ImportLineNumber", "Lp. z importu", "Integer", order++, Width: 90));
-        columns.Add(new("Notes", "Uwagi", "Text", order, Width: 200));
+        columns.Add(new("Notes", "Uwagi", "Text", order++, Width: 200));
+        // Pozostałe pola (ukryte domyślnie). Data „drugiej strony”: zakup ma też datę zakupu (DataZakupu w JPK).
+        if (!sale) columns.Add(new("SaleDate", "Data zakupu", "Date", order++, Format: "dd.MM.yyyy", Width: 120, Hint: "Element DataZakupu JPK_V7 — data nabycia, gdy różni się od daty wystawienia."));
+        columns.Add(new("KsefNumber", "Numer KSeF", "Text", order++, Width: 260, Hint: "Numer KSeF dokumentu (z nagłówka dokumentu)."));
+        columns.Add(new("KsefAssignedAt", "Nadanie numeru KSeF", "DateTime", order++, Format: "dd.MM.yyyy HH:mm", Width: 140));
+        columns.Add(new("KsefMarker", "Oznaczenie KSeF w JPK", "Text", order++, Width: 200,
+            Hint: "Zapisane w wierszu ewidencji: numer KSeF albo OFF, BFK, DI (element NrKSeF / OFF / BFK / DI pliku JPK_V7)."));
+        columns.Add(new("InternalNumber", "Nr ewidencyjny", "Text", order++, Width: 140));
+        columns.Add(new("InvoiceNumber", "Numer faktury", "Text", order++, Width: 160));
+        columns.Add(new("DocumentDescription", "Opis dokumentu", "Text", order++, Width: 200));
+        columns.Add(new("CurrencyCode", "Waluta dokumentu", "Text", order++, Width: 80));
+        columns.Add(new("DocumentTotal", "Kwota dokumentu", "Decimal", order++, Format: "N2", Width: 120, Hint: "Kwota należności ogółem z dokumentu (P_15 FA(3)), w walucie dokumentu."));
+        columns.Add(new("ExchangeRate", "Kurs", "Decimal", order++, Format: "0.0000######", Width: 100));
+        columns.Add(new("CounterpartyCode", "Kod kontrahenta", "Text", order++, Width: 120));
+        columns.Add(new("CounterpartyCountry", "Kraj kontrahenta", "Text", order++, Width: 80));
+        columns.Add(new("ExclusionReason", "Powód pominięcia w JPK", "Text", order++, Width: 200));
+        columns.Add(new("DeductionPercent", "Odliczenie %", "Decimal", order++, Format: "0.##", Width: 90));
+        columns.Add(new("ProportionYear", "Rok proporcji", "Integer", order++, Width: 90));
+        columns.Add(new("ProportionPercent", "Proporcja %", "Decimal", order++, Format: "0.##", Width: 90));
+        columns.Add(new("ReduceNetAmount", "Netto pomniejszone", "Boolean", order++, Format: "YesNo", Width: 110));
+        columns.Add(new("MarginPurchaseValue", "Wartość nabycia (marża)", "Decimal", order++, Format: "N2", Width: 130));
+        columns.Add(new("MarginNote", "Kalkulacja marży", "Text", order++, Width: 200));
+        columns.Add(new("PaymentDueDate", "Termin płatności (złe długi)", "Date", order++, Format: "dd.MM.yyyy", Width: 120));
+        columns.Add(new("PaidDate", "Data zapłaty (złe długi)", "Date", order++, Format: "dd.MM.yyyy", Width: 120));
+        columns.Add(new("RelatedEntryId", "ID wiersza powiązanego", "Integer", order++, Width: 100));
+        columns.Add(new("Id", "ID wiersza", "Integer", order++, Width: 80));
+        columns.Add(new("DocumentId", "ID dokumentu", "Integer", order++, Width: 90));
+        columns.Add(new("ManualChangedAt", "Zmieniony ręcznie (data)", "DateTime", order++, Format: "dd.MM.yyyy HH:mm", Width: 140));
+        columns.Add(new("CreatedAt", "Utworzono", "DateTime", order++, Format: "dd.MM.yyyy HH:mm", Width: 140));
+        columns.Add(new("UpdatedAt", "Zmieniono", "DateTime", order, Format: "dd.MM.yyyy HH:mm", Width: 140));
         return new(id, "ViewDocuments", [.. columns]);
     }
 }

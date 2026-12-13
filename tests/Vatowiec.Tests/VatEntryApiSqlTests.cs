@@ -229,7 +229,8 @@ public sealed class VatEntryApiSqlTests
         var owner = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-vatscreen-owner-" + Guid.NewGuid().ToString("N") };
         var reader = new ApplicationUser { Id = Guid.NewGuid(), UserName = "fixture-vatscreen-reader-" + Guid.NewGuid().ToString("N") };
         Assert.True((await users.CreateAsync(owner, password)).Succeeded); Assert.True((await users.CreateAsync(reader, password)).Succeeded);
-        system.CompanyAccesses.Add(new(owner.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments));
+        system.CompanyAccesses.Add(new(owner.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments
+            | CompanyPermission.ViewContractors | CompanyPermission.VerifyRegistries));
         system.CompanyAccesses.Add(new(reader.Id, A, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments));
         await system.SaveChangesAsync();
         using var ownerClient = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
@@ -324,6 +325,50 @@ public sealed class VatEntryApiSqlTests
             Assert.Equal((3, 2, 190m, 43.70m, 43.70m), (sums.Rows, sums.JpkRows, sums.Amounts.Single(a => a.Field == "K_19").Amount,
                 sums.Amounts.Single(a => a.Field == "K_20").Amount, sums.TaxTotal));
         }
+
+        // Uwaga właściciela 2026-12-13: kolumny „wszystko, co się da” — numer faktury, ID wiersza i dokumentu, daty zapisu.
+        var byDocument = await Search(request with
+        {
+            Filters = [new("DocumentId", Values: [single.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)])],
+            Sort = [new("KsefNumber", false), new("CreatedAt", true)]
+        });
+        Assert.Equal(single.Id, Assert.Single(byDocument).DocumentId);
+        Assert.Equal(("FIX-REJ-A/" + tag, (string?)null), (byDocument[0].InvoiceNumber, byDocument[0].KsefNumber));
+        Assert.NotNull(byDocument[0].CreatedAt);
+
+        // Status VAT dostawców okresu JPK: sprzedawcy dokumentów z wierszami rejestru zakupu (bez własnej firmy).
+        var fz = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Symbol == "FZ");
+        var sellerRole = (await db.DocumentPartyRoles.AsNoTracking().SingleAsync(x => x.Code == "Seller")).Id;
+        var polish = new Contractor(null, "Fikcyjny dostawca " + tag, "PL"); polish.SetIdentifiers("1234563218", null, null);
+        var foreign = new Contractor(null, "Fikcyjny dostawca DE " + tag, "DE");
+        db.Contractors.AddRange(polish, foreign); await db.SaveChangesAsync();
+        foreach (var supplier in new[] { polish, foreign })
+        {
+            var data = new DocumentData(new DocumentHeaderData(fz.Id, Number: $"FIX-ZAK/{supplier.Id}/{tag}", IssueDate: new(2099, 10, 3), ReceivedDate: new(2099, 10, 4)),
+                Parties: [new DocumentPartyData(sellerRole, supplier.Id)], VatSummaries: [new(kr, rate, 10, 2.30m)]);
+            using var created = await ownerClient.PostAsJsonAsync(root + "/documents", new DocumentWriteRequest(data, OperationId: Guid.NewGuid()), Web);
+            Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+            var register = root + $"/documents/{(await created.Content.ReadFromJsonAsync<DocumentResponse>(Web))!.Id}/vat-register";
+            var proposal = (await (await ownerClient.PostAsJsonAsync(register + "/proposal", new VatEntryProposalRequest(), Web)).Content.ReadFromJsonAsync<VatEntryProposal>(Web))!;
+            Assert.Equal(HttpStatusCode.Created, (await ownerClient.PostAsJsonAsync(register, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries), Web)).StatusCode);
+        }
+        async Task<VatSupplierItem[]> Suppliers(HttpClient client) =>
+            [.. (await client.GetFromJsonAsync<VatSupplierItem[]>(root + "/vat-register/suppliers?from=209910&to=209910", Web))!.Where(x => x.ContractorId == polish.Id || x.ContractorId == foreign.Id)];
+        var suppliers = await Suppliers(readerClient);
+        Assert.Equal(2, suppliers.Length);
+        var mf = suppliers.Single(x => x.ContractorId == polish.Id);
+        Assert.Equal(("MfStatus", 1, (VerificationResponse?)null), (mf.Operation, mf.Entries, mf.LastCheck));
+        var outside = suppliers.Single(x => x.ContractorId == foreign.Id);
+        Assert.Null(outside.Operation); Assert.NotNull(outside.Note);
+        Assert.Equal(HttpStatusCode.BadRequest, (await readerClient.GetAsync(root + "/vat-register/suppliers?from=209913&to=209913")).StatusCode);
+        // Sprawdzenie zwykłym zapisem sprawdzenia kontrahenta (tu atrapa rejestru) — lista pokazuje je jako ostatnie.
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PostAsJsonAsync(root + $"/contractors/{polish.Id}/verifications",
+            new VerificationRequest(Guid.NewGuid(), "MfStatus", mf.RowVersion, StateDate: new(2026, 12, 1)), Web)).StatusCode);
+        using (var verified = await ownerClient.PostAsJsonAsync(root + $"/contractors/{polish.Id}/verifications",
+            new VerificationRequest(Guid.NewGuid(), "MfStatus", mf.RowVersion, StateDate: new(2026, 12, 1)), Web))
+            Assert.True(verified.IsSuccessStatusCode, await verified.Content.ReadAsStringAsync());
+        var checkedSupplier = (await Suppliers(ownerClient)).Single(x => x.ContractorId == polish.Id);
+        Assert.Equal(("MfStatus", "Mock", new DateOnly(2026, 12, 1)), (checkedSupplier.LastCheck!.Operation, checkedSupplier.LastCheck.Environment, checkedSupplier.LastCheck.StateDate));
 
         // Wycofanie części — dokument B ujęty częściowo na liście pomocniczej.
         var withdrawn = rows[1];

@@ -87,7 +87,7 @@ właściwość `…Operations` w części `MainViewModel` ekranu (klocki `Docume
 konta) mogą mieć własne przyciski. Uwagi właściciela 2026-12-13 (ADR-079 §11, „czytelność zerowa”): **nagłówki i opisy
 po polsku, bez kodów technicznych** — kod pola (np. K_19) i urzędowy opis tylko w dymku (`TableColumn.Hint`); dokument
 otwarty z innego ekranu (Rejestry VAT) **wraca do tego ekranu w tym samym stanie**, nie na listę dokumentów; okres
-wybrany na jednym ekranie z miesiącami jest okresem kolejnego (`SharePeriod`, do końca pracy z firmą). Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
+wybrany na jednym ekranie z miesiącami jest okresem kolejnego (`SharePeriod`, do końca pracy z firmą). Formularz dokumentu (makieta właściciela 2026-12-13, ADR-079 §12): nagłówek w jednym rzędzie (forma i termin płatności = wiersz „Termin płatności”), okienka stron obok siebie z rachunkiem, pozycje jako tabela z datą operacji pozycji i wierszem „Razem”, reszta pól pozycji w panelu pod tabelą, pozostałe pola nagłówka na zakładce „Szczegóły”; „Historia zmian” czeka na API. Druga runda (ADR-079 §13, 2026-12-13): **ID zaznaczonego rekordu każdej tabeli — dyskretnie na pasku stanu** (`RecordIdText`, w formularzu ID dokumentu i pozycji), nie w treści ekranów; widoczność pól nagłówka i precyzja ilości/ceny to **ustawienie firmy** (Ustawienia firmy → Dokumenty, `…/document-settings`) — precyzja tylko wyświetla, nigdy nie zaokrągla; rodzaj dokumentu — sam symbol, nazwa w dymku; pozycje na `ConfigurableTable` (`DocumentLines`); rejestr VAT ma jako kolumny wszystkie dostępne pola (m.in. numer KSeF); status VAT dostawców przed JPK (RAPORTY → Plik JPK_VAT) — po jednym przez istniejące sprawdzenie kontrahenta, z limitem 20/min, bez zmian w danych. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
 `dotnet test` (Avalonia `Setup` raz na proces).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,
@@ -496,7 +496,7 @@ wyjątek — §8, 2026-12-13: rachunek podany w importowanej fakturze z FakturaX
 i w dokumencie, `ImportedBankAccounts`) —
 rachunek do zapłaty wybiera użytkownik albo dokument go nie ma. Bez wybranego rachunku formularz tylko **pokazuje** domyślny
 rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta —
-tylko jej rachunek) jako napis, nie daną dokumentu (`DocumentEditor.DefaultAccountText`). Przy przelewie (forma FA(3) = 6)
+tylko jej rachunek) jako napis, nie daną dokumentu (`DocumentEditor.DefaultAccountText`, także w okienku „Sprzedawca”; okienko „Nabywca” przy przelewie pokazuje domyślny rachunek nabywcy z kartoteki — §8 pkt 6). Przy przelewie (forma FA(3) = 6)
 bez wybranego rachunku plik FA(3) i wizualizacja PDF z tabel podają ten domyślny rachunek, a dokument się nie zmienia; regułę
 wyboru ma wyłącznie `BankAccountDefaults` (SharedContracts) — nie powielaj jej. Nie przywracaj automatycznego
 wstawiania (dawne `BankAccountRow.IsAutomatic`). Wybrany rachunek dokument trzyma jako odnośnik i pokazuje jego **aktualny**

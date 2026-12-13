@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
     private async Task ReadTableViews()
     {
         if (api == null || profile == null) return;
-        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices, TableCatalog.VatImports })
+        foreach (var table in new[] { TableCatalog.Contractors, TableCatalog.Currencies, TableCatalog.CurrencyRates, TableCatalog.Documents, TableCatalog.KsefInvoices, TableCatalog.VatImports, TableCatalog.DocumentLines, TableCatalog.VatSuppliers })
             await ReadTableView(table.Id);
     }
     // Widok jednej tabeli (także słownika wybranego na ekranie — ADR-057 krok 6).

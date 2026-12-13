@@ -1,3 +1,5 @@
+using Vatowiec.SharedContracts;
+
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-075: nawigacja do ekranu RAPORTY → „Plik JPK_VAT” (logika w JpkVatFileViewModel). Podgląd ViewDocuments,
@@ -15,7 +17,25 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         jpkVat = new JpkVatFileViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report);
+        jpkVat.Suppliers.UseTable(() => VatSupplierSort, () => VatSupplierFilters);
         ChangedAll();
         return jpkVat.Load();
+    }
+}
+
+// Uwaga właściciela 2026-12-13: tabela „Status VAT dostawców” na ekranie Plik JPK_VAT — kolumny, sortowanie i autofiltr
+// jak w pozostałych tabelach (ADR-079), wiersze w pamięci klienta.
+public sealed partial class MainViewModel
+{
+    public const string VatSuppliersTableId = "VatSuppliers";
+    public TableViewResponse VatSupplierTable => View(VatSuppliersTableId);
+    public TableColumn[] VatSupplierColumns => Visible(VatSupplierTable);
+    public TableSort[] VatSupplierSort => SortOf(VatSuppliersTableId);
+    public TableFilter[] VatSupplierFilters => FiltersOf(VatSuppliersTableId);
+
+    private Task ArrangeVatSuppliers()
+    {
+        jpkVat?.Suppliers.Arrange();
+        return Task.CompletedTask;
     }
 }

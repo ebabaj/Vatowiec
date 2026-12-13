@@ -71,6 +71,7 @@ public sealed class TableCells : StackPanel
     {
         base.OnPropertyChanged(change);
         if (change.Property == ConfigurableTable.CurrentColumnProperty) { MarkCurrent(); return; }
+        if (change.Property == ValueProperty) Watch(Value);
         if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty &&
             change.Property != EditableColumnsProperty && change.Property != CellStatesProperty &&
             change.Property != CellLockProperty && change.Property != CellWarningProperty) return;
@@ -275,7 +276,31 @@ public sealed class TableCells : StackPanel
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        Watch(Value);
         if (!editing && Value != null && this.FindAncestorOfType<ConfigurableTable>()?.HasLocalCellStates == true) Rebuild();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Watch(null);
+    }
+
+    // ADR-079 §13: wiersz zmieniający się w miejscu (pozycja szkicu dokumentu — zmiana w panelu szczegółów albo przeliczenie)
+    // odświeża komórki sam; wiersze-rekordy z API są niezmienne i nie zgłaszają zmian.
+    private System.ComponentModel.INotifyPropertyChanged? watched;
+    private bool refreshPosted;
+    private void Watch(object? value)
+    {
+        if (watched != null) watched.PropertyChanged -= RowPropertyChanged;
+        watched = value as System.ComponentModel.INotifyPropertyChanged is { } row && row is ITableRowValues && VisualRoot != null ? row : null;
+        if (watched != null) watched.PropertyChanged += RowPropertyChanged;
+    }
+    private void RowPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (refreshPosted || e.PropertyName == "IsSelected") return; // zaznaczenie nie zmienia treści komórek
+        refreshPosted = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { refreshPosted = false; if (!editing && sender == Value) Rebuild(); });
     }
 
     private void BeginEdit(Border cell, TableColumn column, TableCellState? state, string? initialText = null)

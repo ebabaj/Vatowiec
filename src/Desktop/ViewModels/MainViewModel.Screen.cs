@@ -30,12 +30,19 @@ public sealed partial class MainViewModel
     private bool IsInstallationArea => screen is ActiveScreen.InstallationSettings or ActiveScreen.Users or ActiveScreen.PasswordPolicy
         or ActiveScreen.CompanyOperations or ActiveScreen.ServerCertificate or ActiveScreen.ExchangeRates;
 
-    private void Show(ActiveScreen value) => screen = value;
+    private void Show(ActiveScreen value)
+    {
+        var changed = screen != value;
+        screen = value;
+        if (changed) ForgetRecord(); // ID na pasku stanu dotyczy tabeli ekranu, który był otwarty
+    }
 
     // Zamknięcie ekranu wraca na pulpit tylko wtedy, gdy to on jest aktywny — inny otwarty ekran zostaje.
     private void Leave(ActiveScreen value)
     {
-        if (screen == value) screen = ActiveScreen.Dashboard;
+        if (screen != value) return;
+        screen = ActiveScreen.Dashboard;
+        ForgetRecord();
     }
 
     // ADR-079 (polecenie właściciela 2026-12-12): „Zamknij” wraca tam, skąd użytkownik przyszedł (np. dokumenty otwarte
@@ -133,7 +140,7 @@ public sealed partial class MainViewModel
         screen.PropertyChanged += (_, _) =>
         {
             if (!current()) return;
-            Changed(operations); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint));
+            Changed(operations); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint)); Changed(nameof(StatusRecordText));
         };
 }
 

@@ -245,3 +245,68 @@ co to znaczy?”, „Wchodzę w rejestrze w dokument. Robię Zamknij i wracam do
   kolejnego takiego ekranu (`MainViewModel.SharePeriod`, `TablePeriodState.Preset`/`Moved`). Pamiętany do końca pracy
   z firmą, bez zapisu (jak filtry, §3); domyślne miesiące ekranów (Dokumenty — bieżący, Rejestry VAT — poprzedni) tylko
   przed pierwszym wyborem.
+
+## 12. Formularz dokumentu według makiety (polecenie właściciela 2026-12-13)
+
+Właściciel: „przemodeluj formularz dokumentu tak, jak na makiecie” oraz „w pozycjach nie widzę w ogóle daty operacji”.
+
+- **Nagłówek w jednym rzędzie**: rodzaj dokumentu, nr ewidencyjny, numer faktury, data wystawienia, data operacji, przy
+  zakupie data otrzymania, waluta, forma płatności i termin płatności. Forma i termin to pola wiersza „Termin płatności”
+  zakładki Płatności (`DocumentEditor.HeaderMethod`/`HeaderDueDate`; brak wiersza — wpisanie w nagłówku go tworzy).
+  Pozostałe pola nagłówka (autor, miejsce, okres od–do, kwota należności ogółem, numer i data KSeF, krótki opis, uwagi)
+  — zakładka „Szczegóły”. Etykiety bez kodów pól FA(3); kod w dymku (§11).
+- **Okienka „Sprzedawca” i „Nabywca” obok siebie**, z rachunkiem (ADR-066 §8 pkt 6).
+- **Pozycje jako tabela z edycją w komórkach**: Lp., data operacji pozycji (P_6A; pusta — „jak w nagłówku”), nazwa,
+  ilość, j.m., cena netto, stawka, netto, VAT, brutto i wiersz „Razem” (suma pozycji, stan przed korektą ze znakiem
+  minus — „Razem (zmiana)”; tylko do pokazania, program nie sprawdza zgodności kwot). Stan przed korektą na żółtym tle.
+  Pozostałe pola pozycji — w panelu „Szczegóły pozycji” pod tabelą dla zaznaczonego wiersza (panel jednego elementu,
+  z własnymi przyciskami „Zapisz w kartotece towarów” i „Usuń pozycję”, §10).
+- **Zakładki** w kolejności makiety: Pozycje, Podsumowanie VAT (dawniej „Stopka VAT”), Strony, Płatności, Opisy,
+  Rejestr VAT, a dalej Szczegóły, Powiązania, Kursy. Zakładki „Historia zmian” z makiety nie ma — API nie udostępnia
+  historii dokumentu (`audit.DocumentChanges`); wymaga osobnej metody odczytu.
+- **Kolumna operacji**: Zapisz, Wizualizacja PDF, Karta kontrahenta (przy zakupie sprzedawca, inaczej nabywca —
+  `DocumentEditor.CounterpartyId`), Dodaj pozycję, Odśwież z bazy, Usuń dokument, Zamknij.
+
+## 13. Formularz dokumentu — druga runda, ID rekordu, rejestr VAT i status VAT dostawców (uwagi właściciela 2026-12-13)
+
+Właściciel (skrót): „dzięki za usunięcie ID dokumentu… z doświadczenia wiem, że się przydaje — narysuj dyskretnie na pasku
+stanu ID każdego wybranego rekordu w każdej tabeli”, „pola pod nr dokumentu chciałbym ukrywać w ustawieniach”, „rodzaj
+dokumentu — samo FZ, FS…, co znaczy — w dymku”, „pola nierówne i za duże”, „Pozycje, Podsumowanie… za duże”, „tabela nie
+trzyma stylu pozostałych — ma działać suwak, autofiltr, wybór kolumn”, „precyzję ilości i ceny chcę regulować
+w ustawieniach”, „w rejestrze VAT nie widzę numeru KSeF — daj możliwość wszystko, co się da”, „przed sporządzeniem JPK
+chciałbym odpytać MF o status VAT wszystkich dostawców”.
+
+- **ID rekordu na pasku stanu**: szary napis (do zaznaczenia i skopiowania) z ID zaznaczonego wiersza dowolnej listy —
+  okno zgłasza zaznaczenie i wejście do listy (`SelectionChanged`/`GotFocus`), tekst liczy `MainViewModel.RecordIdText`
+  (własne `Id`, przy wierszu dotyczącym dokumentu także `DocumentId`; opakowania `Item`/`Detail` — rekord opakowany).
+  W formularzu dokumentu zawsze ID dokumentu, a przy zaznaczonej pozycji także ID pozycji (`DocumentResponse.LineIds`;
+  pozycje zapisuje się od nowa przy każdym zapisie dokumentu, więc ID pozycji zmienia się po zapisie). Zmiana ekranu
+  czyści napis.
+- **Ustawienia firmy → Dokumenty** (decyzja właściciela: ustawienie firmy, nie użytkownika — jedno dla wszystkich
+  pracujących z firmą): pola nagłówka widoczne w pierwszym rzędzie (ukryte przechodzą na zakładkę „Szczegóły”, nic
+  nie znika z dokumentu) oraz miejsca po przecinku ilości (0–6, `TIlosci` FA(3)) i ceny (0–8, `TKwotowy2`). Kolumny
+  `core.CompanyProfile.DocumentQuantityDecimals`/`DocumentPriceDecimals`/`DocumentHiddenFields` (migracja
+  `DocumentSettingsAdr079`, domyślnie 2/2/brak), `GET`/`PUT …/document-settings` z tym samym prawem, wersją wiersza
+  i audytem `audit.CompanyProfileChanges` co parametry podatkowe. **Precyzja dotyczy tylko wyświetlania**: co najmniej
+  tyle cyfr, dłuższa wartość pokazuje się w całości — program niczego nie zaokrągla ani nie obcina
+  (`DocumentDisplaySettings`).
+- **Nagłówek**: rodzaj dokumentu jako sam symbol (FS, FZ…), nazwa w dymku; na liście dokumentów filtr rodzaju
+  pokazuje symbol z nazwą. Pola nagłówka mają równą szerokość i zwartą wysokość, zakładki mniejszą czcionkę.
+- **Pozycje na wspólnej tabeli** (`ConfigurableTable`, tabela `DocumentLines` w `TableCatalog`): powiększenie z paska
+  stanu, autofiltr, sortowanie i menu „Kolumny” jak w innych tabelach (w pamięci — `LocalTable`); wszystkie pola pozycji
+  jako kolumny, domyślnie widoczne te z makiety. Edycja w komórkach zmienia szkic dokumentu (zapis — „Zapisz”,
+  bez osobnego zapisu komórki, bo pozycje nie mają własnej wersji). Pod tabelą stan listy i „Razem” (§10).
+- **Rejestry VAT — wszystkie dostępne pola jako kolumny** (domyślny układ bez zmian): numer KSeF i data jego nadania,
+  oznaczenie KSeF zapisane w wierszu (NrKSeF/OFF/BFK/DI), nr ewidencyjny, numer faktury, opis, waluta, kwota i kurs
+  dokumentu, kod i kraj kontrahenta, powód pominięcia w JPK, odliczenie %, proporcja (rok i %), netto pomniejszone,
+  marża (wartość nabycia, kalkulacja), termin i data zapłaty (złe długi), wiersz powiązany, ID wiersza i dokumentu, daty
+  zapisu; przy zakupie także data zakupu. Sortowanie i autofiltr na serwerze (`VatEntryTableQuery.SortKey`).
+- **Status VAT dostawców** (RAPORTY → Plik JPK_VAT → „Status VAT dostawców”): lista sprzedawców z wierszy rejestru
+  zakupu miesiąca pliku (`GET …/vat-register/suppliers`, odczyt `ViewDocuments`, bez kontrahenta 0) z ostatnim
+  sprawdzeniem; „Sprawdź w MF / VIES” sprawdza każdego po kolei istniejącym zapisem sprawdzenia kontrahenta (prawa
+  `ViewContractors` + `VerifyRegistries`, historia `audit.ExternalVerifications`, środowisko z Ustawień instalacji):
+  polski NIP — wykaz VAT MF na wybrany dzień, numer VAT UE spoza Polski — VIES; inni — „nie można sprawdzić”
+  z wyjaśnieniem. Program odpytuje co 3,1 s (limit API: 20 sprawdzeń na minutę użytkownika), po 429 czeka minutę;
+  błąd jednego dostawcy zostaje przy nim, reszta idzie dalej; można przerwać. Kolumna „Uwaga”: status inny niż
+  „Czynny”, nieważny VAT UE, brak odpowiedzi rejestru, środowisko inne niż produkcja. **Program niczego na tej
+  podstawie nie zmienia** (kartoteka, ewidencja, JPK) — ocena należy do użytkownika.

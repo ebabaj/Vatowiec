@@ -13,3 +13,15 @@ public sealed partial class MainViewModel
 
     private void ResetTaxSettings() => taxSettings?.Reset();
 }
+
+// ADR-079 §13: Ustawienia firmy → Dokumenty (ta sama strona ustawień firmy, odczyt razem z parametrami podatkowymi).
+public sealed partial class MainViewModel
+{
+    private CompanyDocumentSettingsViewModel? documentSettings;
+    public CompanyDocumentSettingsViewModel DocumentSettings => documentSettings ??= new(Run, Report, () => IsDataPortSettings, () => busy);
+
+    private Task ReadDocumentSettings() =>
+        api == null || profile == null || !IsDataPortSettings ? Task.CompletedTask : DocumentSettings.Read(api, profile.CompanyId);
+
+    private void ResetDocumentSettings() => documentSettings?.Reset();
+}

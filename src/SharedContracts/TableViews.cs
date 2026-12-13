@@ -204,6 +204,40 @@ public static class TableCatalog
         new("Name", "Nazwa", "Text", 5, Width: 150), new("Validation", "Kontrola numeru", "Text", 6, true, Width: 240),
         new("IsDefault", "Domyślny", "Boolean", 7, true, Format: "YesNo", Width: 90),
         new("IsActive", "Status", "Boolean", 8, true, Format: "Activity", Width: 100), new("Notes", "Uwagi", "Text", 9, Width: 200)]);
+
+    // ADR-079 §13 (uwaga właściciela 2026-12-13: „tabela ma trzymać styl pozostałych”): pozycje formularza dokumentu na
+    // wspólnej tabeli — kolumny do wyboru (wszystkie pola pozycji FA(3)), suwak powiększenia, autofiltr i sortowanie
+    // w pamięci (pozycje jednego dokumentu), edycja w komórce szkicu dokumentu (zapis — „Zapisz” dokumentu). Kod pola FA(3)
+    // tylko w dymku nagłówka (ADR-079 §11). Format ilości i ceny wynika z ustawień dokumentów firmy (§13).
+    public static readonly TableDefinition DocumentLines = new("DocumentLines", "ViewDocuments", [
+        new("LineNumber", "Lp.", "Integer", 0, true, Width: 50, Hint: "Numer pozycji (pole NrWierszaFa wzoru FA(3))"),
+        new("LineSaleDate", "Data operacji", "Date", 1, true, Format: "dd.MM.yyyy", Width: 110,
+            Hint: "Data dostawy lub wykonania usługi dla pozycji (pole P_6A wzoru FA(3)); pusta — data operacji z nagłówka"),
+        new("Name", "Nazwa towaru lub usługi", "Text", 2, true, CanHide: false, Width: 300, Hint: "Pole P_7 wzoru FA(3)"),
+        new("Quantity", "Ilość", "Decimal", 3, true, Width: 90, Hint: "Pole P_8B wzoru FA(3)"),
+        new("Unit", "J.m.", "Text", 4, true, Width: 60, Hint: "Miara (pole P_8A wzoru FA(3))"),
+        new("UnitPriceNet", "Cena netto", "Decimal", 5, true, Width: 110, Hint: "Cena jednostkowa netto (pole P_9A wzoru FA(3))"),
+        new("UnitPriceGross", "Cena brutto", "Decimal", 6, Width: 110, Hint: "Cena jednostkowa brutto (pole P_9B wzoru FA(3))"),
+        new("VatRate", "Stawka VAT", "Text", 7, true, Width: 90, Hint: "Pole P_12 wzoru FA(3)"),
+        new("NetAmount", "Netto", "Decimal", 8, true, Format: "#,##0.00######", Width: 110, Hint: "Wartość netto (pole P_11 wzoru FA(3))"),
+        new("VatAmount", "VAT", "Decimal", 9, true, Format: "#,##0.00######", Width: 100, Hint: "Kwota VAT (pole P_11Vat wzoru FA(3))"),
+        new("GrossAmount", "Brutto", "Decimal", 10, true, Format: "#,##0.00######", Width: 110, Hint: "Wartość brutto (pole P_11A wzoru FA(3))"),
+        new("VatCategory", "Kategoria VAT", "Text", 11, Width: 200),
+        new("AccountingCategory", "Kategoria księgowa", "Text", 12, Width: 180),
+        new("GtuCode", "GTU", "Text", 13, Width: 80, Hint: "Oznaczenie grupy towarów i usług (pole GTU wzoru FA(3))"),
+        new("ProcedureCode", "Procedura", "Text", 14, Width: 100, Hint: "Oznaczenie procedury (pole Procedura wzoru FA(3))"),
+        new("Discount", "Rabat", "Decimal", 15, Format: "#,##0.00######", Width: 90, Hint: "Pole P_10 wzoru FA(3)"),
+        new("ProductIndex", "Indeks", "Text", 16, Width: 100, Hint: "Pole Indeks wzoru FA(3)"),
+        new("Gtin", "GTIN", "Text", 17, Width: 120, Hint: "Pole GTIN wzoru FA(3)"),
+        new("Pkwiu", "PKWiU", "Text", 18, Width: 100, Hint: "Pole PKWiU wzoru FA(3)"),
+        new("Cn", "CN", "Text", 19, Width: 100, Hint: "Pole CN wzoru FA(3)"),
+        new("Pkob", "PKOB", "Text", 20, Width: 100, Hint: "Pole PKOB wzoru FA(3)"),
+        new("OssVatRate", "Stawka OSS %", "Decimal", 21, Format: "0.######", Width: 100, Hint: "Pole P_12_XII wzoru FA(3)"),
+        new("ExciseAmount", "Akcyza", "Decimal", 22, Format: "#,##0.00######", Width: 100, Hint: "Pole KwotaAkcyzy wzoru FA(3)"),
+        new("Annex15", "Załącznik nr 15", "Boolean", 23, Format: "YesNo", Width: 110, Hint: "Towar lub usługa z załącznika nr 15 do ustawy (pole P_12_Zal_15 wzoru FA(3))"),
+        new("IsBeforeCorrection", "Stan przed korektą", "Boolean", 24, Format: "YesNo", Width: 120, Hint: "Pole StanPrzed wzoru FA(3)"),
+        new("LineUid", "Identyfikator pozycji", "Text", 25, Width: 150, Hint: "Unikalny identyfikator pozycji (pole UU_ID wzoru FA(3))"),
+        new("ProductId", "Towar (nr w kartotece)", "Integer", 26, Width: 110)]);
     public static TableDefinition ContractorDetails(string kind) => kind switch
     {
         "addresses" => ContractorAddresses,
@@ -228,6 +262,24 @@ public static class TableCatalog
             _ => null
         }, Width: c.Name == "Name" ? 260 : c.Type is "ref" ? 200 : c.Type is "bool" or "int" or "decimal" ? 110 : null))]), StringComparer.Ordinal);
 
+    // Uwaga właściciela 2026-12-13: status VAT dostawców okresu JPK (RAPORTY → Plik JPK_VAT). Lista w pamięci klienta.
+    public static readonly TableDefinition VatSuppliers = new("VatSuppliers", "ViewDocuments", [
+        new("Name", "Dostawca", "Text", 0, true, CanHide: false, Width: 260),
+        new("Code", "Kod", "Text", 1, true, Width: 110),
+        new("CountryCode", "Kraj", "Text", 2, true, Width: 60),
+        new("Number", "NIP / VAT UE", "Text", 3, true, Width: 140),
+        new("Entries", "Wiersze zakupu", "Integer", 4, true, Width: 90, Hint: "Liczba wierszy rejestru zakupu w miesiącach pliku, w których kontrahent jest sprzedawcą."),
+        new("Registry", "Rejestr", "Text", 5, true, Width: 110, Hint: "Wykaz podatników VAT MF (polski NIP) albo VIES (numer VAT UE spoza Polski)."),
+        new("Status", "Status VAT", "Text", 6, true, Width: 170),
+        new("Warning", "Uwaga", "Text", 7, true, Width: 200, Hint: "Status inny niż czynny podatnik VAT, numer VAT UE nieważny albo brak odpowiedzi rejestru."),
+        new("StateDate", "Stan na dzień", "Date", 8, true, Format: "dd.MM.yyyy", Width: 100),
+        new("CheckedAt", "Sprawdzono", "DateTime", 9, true, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("Environment", "Środowisko", "Text", 10, true, Width: 100, Hint: "TEST i MOCK nie są urzędowym potwierdzeniem produkcyjnym."),
+        new("Message", "Komunikat", "Text", 11, Width: 320),
+        new("Reference", "Referencja urzędu", "Text", 12, Width: 160),
+        new("Id", "ID kontrahenta", "Integer", 13, Width: 90)
+    ]);
+
     public static TableDefinition? Find(string id) => id switch
     {
         _ when id.StartsWith(DictionaryPrefix, StringComparison.Ordinal) => DictionaryTables.GetValueOrDefault(id),
@@ -235,6 +287,7 @@ public static class TableCatalog
         "Currencies" => Currencies,
         "CurrencyRates" => CurrencyRates,
         "Documents" => Documents,
+        "VatSuppliers" => VatSuppliers,
         "KsefInvoices" => KsefInvoices,
         "Users" => Users,
         "VatImports" => VatImports,
@@ -246,6 +299,7 @@ public static class TableCatalog
         "ContractorAddresses" => ContractorAddresses,
         "ContractorContacts" => ContractorContacts,
         "ContractorBankAccounts" => ContractorBankAccounts,
+        "DocumentLines" => DocumentLines,
         _ => null
     };
 

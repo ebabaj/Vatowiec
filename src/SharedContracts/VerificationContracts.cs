@@ -93,3 +93,10 @@ public sealed record RegistryEnvironmentResponse(string Mf, string Gus, string V
 {
     public string Label => $"MF: {Mf} · GUS: {Gus} · VIES: {Vies}. TEST/MOCK nie są urzędowym potwierdzeniem produkcyjnym.";
 }
+
+// Uwaga właściciela 2026-12-13: „przed sporządzeniem JPK chciałbym odpytać MF o status VAT wszystkich dostawców”.
+// Dostawca = sprzedawca dokumentu z wierszem rejestru zakupu w miesiącach okresu. Operation — sprawdzenie, które da się
+// wykonać: MfStatus (Wykaz podatników VAT MF, polski NIP z 10 cyfr) albo Vies (numer VAT UE spoza Polski); brak — Note
+// mówi dlaczego. LastCheck — ostatnie takie sprawdzenie z historii kontrahenta (audit.ExternalVerifications).
+public sealed record VatSupplierItem(int ContractorId, string? Code, string Name, string CountryCode, string? TaxId, string? VatEuId,
+    string RowVersion, int Entries, string? Operation, string? Note, VerificationResponse? LastCheck);

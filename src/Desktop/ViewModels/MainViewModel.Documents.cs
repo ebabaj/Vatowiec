@@ -1,3 +1,5 @@
+using Vatowiec.SharedContracts;
+
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-049: nawigacja do ekranów DOKUMENTY i słowników dokumentów; logika ekranów
@@ -41,7 +43,8 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
-            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument);
+            DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
+        { LineSort = () => DocumentLineSort, LineFilters = () => DocumentLineFilters };
         SharePeriod(documents.Period);
         WatchDocuments(documents);
         ChangedAll();
@@ -87,7 +90,7 @@ public sealed partial class MainViewModel
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; jpkVat = null; }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; jpkVat?.StopSuppliers(); jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -122,8 +125,11 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] DocumentOperations => documents is not { } d ? [] : d.IsEditing ? [
         DocumentOperation("Zapisz (Ctrl+S)", "SaveDocument", () => Fire(d.Save), () => d.CanSave),
-        DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }),
         DocumentOperation("Wizualizacja PDF", "DocumentEditorPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
+        DocumentOperation("Karta kontrahenta", "DocumentCounterpartyCard", () => Fire(() => d.OpenContractorCard(d.Editor?.CounterpartyId, false)),
+            () => d.CanOpenContractorCard && d.Editor != null, hint: "Kontrahent dokumentu — przy zakupie sprzedawca, przy sprzedaży nabywca"),
+        DocumentOperation("Dodaj pozycję", "AddDocumentLineOperation", () => d.Editor?.AddLine(), () => d.CanEdit && d.Editor != null),
+        DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : "Zamknij dokument (Esc)")
@@ -194,4 +200,40 @@ public sealed partial class MainViewModel
         ColumnsOperation(DictionaryTableId, "DictionaryColumnsOperation", () => s.Definition != null),
         CloseOperation("CloseDictionaries", CloseDocumentArea)
     ];
+}
+
+// ADR-079 §13: tabela pozycji formularza dokumentu — kolumny z widoku użytkownika (jak inne tabele), format ilości i ceny
+// z ustawień dokumentów firmy; sortowanie i autofiltr w pamięci szkicu dokumentu.
+public sealed partial class MainViewModel
+{
+    public const string DocumentLinesTableId = "DocumentLines";
+    public TableViewResponse DocumentLineTable => View(DocumentLinesTableId);
+    private (TableViewResponse View, DocumentDisplaySettings Display, TableColumn[] Columns)? documentLineColumns;
+    public TableColumn[] DocumentLineColumns
+    {
+        get
+        {
+            var view = DocumentLineTable; var display = documents?.Choices?.Display ?? DocumentDisplaySettings.Default;
+            if (documentLineColumns is { } cached && ReferenceEquals(cached.View, view) && cached.Display == display) return cached.Columns;
+            TableColumn[] columns = [.. Visible(view).Select(c => c.Id switch
+            {
+                "Quantity" => c with { Format = display.QuantityFormat },
+                "UnitPriceNet" or "UnitPriceGross" => c with { Format = display.PriceFormat },
+                _ => c
+            })];
+            documentLineColumns = (view, display, columns);
+            return columns;
+        }
+    }
+    public TableSort[] DocumentLineSort => SortOf(DocumentLinesTableId);
+    public TableFilter[] DocumentLineFilters => FiltersOf(DocumentLinesTableId);
+    // Edycja komórek pozycji — z prawem edycji dokumentów (zapis w bazie dopiero „Zapisz” dokumentu).
+    public string[] DocumentLineEditableColumns => documents is { CanEdit: true, Editor: not null } ? LineEditable : [];
+    private static readonly string[] LineEditable = [.. TableCatalog.DocumentLines.Columns.Select(c => c.Id)];
+
+    private Task ArrangeDocumentLines()
+    {
+        documents?.Editor?.ArrangeLines();
+        return Task.CompletedTask;
+    }
 }

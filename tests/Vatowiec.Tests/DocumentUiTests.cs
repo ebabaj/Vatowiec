@@ -46,7 +46,20 @@ public sealed class DocumentUiTests
                         Save(window, Path.Combine(output, "documents-list.png"));
                         model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);
-                        Assert.True(window.GetVisualDescendants().OfType<TextBox>().Count(x => x.IsEffectivelyVisible && x.DataContext is LineRow) >= 2);
+                        // ADR-079 §13 (uwagi właściciela 2026-12-13): pozycje na wspólnej tabeli — kolumny, autofiltr, powiększenie jak w innych tabelach.
+                        var lineTable = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "DocumentLines" && x.IsEffectivelyVisible);
+                        Assert.Equal(2, lineTable.GetVisualDescendants().OfType<TableCells>().Count(x => x.IsEffectivelyVisible && x.DataContext is LineRow));
+                        // Makieta właściciela 2026-12-13: pozycje jako tabela z datą operacji pozycji i wierszem „Razem”.
+                        var editor = model.Documents.Editor;
+                        (editor.Lines[0].Name, editor.Lines[0].Quantity, editor.Lines[0].NetAmount, editor.Lines[0].VatAmount, editor.Lines[0].GrossAmount) = ("Usługa przykładowa", "1", "100,00", "23,00", "123,00");
+                        (editor.Lines[1].Name, editor.Lines[1].Quantity, editor.Lines[1].NetAmount, editor.Lines[1].VatAmount, editor.Lines[1].GrossAmount) = ("Druga usługa", "2", "50,00", "11,50", "61,50");
+                        editor.Lines[1].LineSaleDate = new DateTime(2026, 11, 20); await Task.Delay(150);
+                        Assert.Same(editor.Lines[1], editor.SelectedLine);
+                        Assert.Contains(lineTable.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "Druga usługa");
+                        Assert.Contains(lineTable.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "20.11.2026");
+                        // ID rekordu na pasku stanu: dokument i pozycja jeszcze niezapisane.
+                        Assert.Equal("Dokument niezapisany · pozycja niezapisana", model.StatusRecordText);
+                        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "184,50");
                         Save(window, Path.Combine(output, "document-editor.png"));
                         model.CloseDocumentEditor(); Assert.NotNull(model.Documents!.Editor); // niezapisane pozycje: program pyta o porzucenie
                         model.Documents.Close(); await Task.Delay(100);

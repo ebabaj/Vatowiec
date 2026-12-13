@@ -45,7 +45,8 @@ public static class DocumentStore
         return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
         {
             PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
-            BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct)
+            BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct),
+            LineIds = [.. lines.Select(x => x.Id)]
         };
     }
 

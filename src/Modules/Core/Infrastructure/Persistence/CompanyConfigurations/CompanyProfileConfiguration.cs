@@ -17,6 +17,8 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
             // ADR-067: kody US — 4 cyfry (słownik w System, bez FK między bazami); JPK_VAT: 0 nie dotyczy, 1 V7M, 2 V7K.
             table.HasCheckConstraint("CK_CompanyProfile_TaxOffices", "([VatTaxOfficeCode] IS NULL OR [VatTaxOfficeCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%') AND ([IncomeTaxOfficeCode] IS NULL OR [IncomeTaxOfficeCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
             table.HasCheckConstraint("CK_CompanyProfile_JpkVatForm", "[JpkVatForm] IS NULL OR [JpkVatForm] IN (0, 1, 2)");
+            // ADR-079 §13: miejsca po przecinku — ilość do 6, cena do 8 (typy TIlosci i TKwotowy2 wzoru FA(3)).
+            table.HasCheckConstraint("CK_CompanyProfile_DocumentDecimals", "[DocumentQuantityDecimals] <= 6 AND [DocumentPriceDecimals] <= 8");
         });
         builder.HasKey(x => x.SingletonKey);
         builder.Property(x => x.SingletonKey).ValueGeneratedNever();
@@ -32,6 +34,10 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         // ADR-069 §7.6: domyślnie włączone; wartość domyślna kolumny (1) tylko w migracji dla istniejących profili,
         // bez HasDefaultValue — inaczej EF pomijałby jawne „false” przy wstawianiu profilu.
         builder.Property(x => x.JpkMergeEntryParts);
+        // ADR-079 §13: ustawienia dokumentów firmy (wartość domyślna kolumn tylko w migracji, jak wyżej).
+        builder.Property(x => x.DocumentQuantityDecimals);
+        builder.Property(x => x.DocumentPriceDecimals);
+        builder.Property(x => x.DocumentHiddenFields).HasMaxLength(400);
     }
 }
 

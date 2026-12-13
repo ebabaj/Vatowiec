@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.JpkVatFileView" x:DataType="vm:MainViewModel">
   <!-- ADR-075: RAPORTY → „Plik JPK_VAT” — plik JPK_V7M(3)/V7K(3) z rejestrów VAT; działania w kolumnie po prawej. -->
   <Grid DataContext="{Binding JpkVat}" x:DataType="vm:JpkVatFileViewModel" ColumnDefinitions="*,Auto">
@@ -15,6 +16,36 @@
         </WrapPanel>
         <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkVatHeader"/>
         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkVatSummary"/>
+
+        <!-- Uwaga właściciela 2026-12-13: status VAT dostawców miesiąca pliku (wykaz MF, VIES) — przed wytworzeniem JPK albo w trakcie. -->
+        <StackPanel DataContext="{Binding Suppliers}" x:DataType="vm:VatSupplierCheckViewModel" IsVisible="{Binding IsVisible}" Spacing="4"
+                    AutomationProperties.AutomationId="VatSupplierSection">
+          <TextBlock Classes="cardSection" Text="{Binding Header}"/>
+          <TextBlock Classes="cardHint" TextWrapping="Wrap"
+                     Text="Polskich dostawców program sprawdza w wykazie podatników VAT MF (na wybrany dzień), zagranicznych z UE — w VIES (stan bieżący). Wynik trafia do historii sprawdzeń kontrahenta. Program niczego na tej podstawie nie zmienia — ocena należy do Ciebie."/>
+          <WrapPanel>
+            <TextBlock Text="Stan na dzień" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <CalendarDatePicker SelectedDate="{Binding StateDate, Mode=TwoWay}" Width="140" IsEnabled="{Binding !IsChecking}" AutomationProperties.AutomationId="VatSupplierDate"/>
+            <CheckBox Content="Pomiń sprawdzonych na ten dzień" IsChecked="{Binding SkipChecked, Mode=TwoWay}" Margin="16,0,0,0" IsEnabled="{Binding !IsChecking}"/>
+          </WrapPanel>
+          <desktop:ConfigurableTable Name="SupplierTable" TableId="VatSuppliers" Height="280"
+                                     Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatSupplierColumns}"
+                                     View="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatSupplierTable}"
+                                     Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatSupplierSort}"
+                                     Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatSupplierFilters}"
+                                     Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                     SettingsId="VatSupplierColumns" SettingsLabel="Konfiguracja kolumn statusu VAT dostawców">
+            <ListBox ItemsSource="{Binding TableRows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="VatSuppliers"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:VatSupplierRow">
+                  <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatSupplierColumns}"/>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </desktop:ConfigurableTable>
+          <TextBlock Text="{Binding Summary}" Classes="cardHint" TextWrapping="Wrap" AutomationProperties.AutomationId="VatSupplierSummary"/>
+        </StackPanel>
 
         <Border Classes="cardNotice" IsVisible="{Binding HasErrors}">
           <StackPanel Spacing="2">
@@ -103,6 +134,11 @@
       <TextBlock Classes="cardHint" Text="{Binding GenerateHint}" IsVisible="{Binding HasGenerateHint}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkVatGenerateHint"/>
       <Button Classes="operation" Content="Pokaż podgląd HTML" Click="HtmlClick" IsEnabled="{Binding HasHtml}"/>
       <Button Classes="operation" Content="Otwórz folder JPK" Click="FolderClick"/>
+      <Button Classes="operation" Content="Status VAT dostawców" Click="SuppliersClick" AutomationProperties.AutomationId="JpkVatSuppliers"
+              ToolTip.Tip="Lista dostawców miesiąca pliku (sprzedawców z rejestru zakupu) z ostatnim sprawdzeniem statusu VAT."/>
+      <Button Classes="operation" Content="Sprawdź w MF / VIES" Click="CheckSuppliersClick" IsVisible="{Binding Suppliers.IsVisible}" IsEnabled="{Binding Suppliers.CanCheck}"
+              AutomationProperties.AutomationId="JpkVatCheckSuppliers" ToolTip.Tip="Sprawdza status VAT wszystkich dostawców z listy — po jednym, najwyżej 20 na minutę."/>
+      <Button Classes="operation" Content="Przerwij sprawdzanie" Click="StopSuppliersClick" IsVisible="{Binding Suppliers.IsChecking}" AutomationProperties.AutomationId="JpkVatStopSuppliers"/>
       <Button Classes="operation operationGap" Content="Zamknij" Click="BackClick" AutomationProperties.AutomationId="JpkVatClose"/>
     </StackPanel>
   </Grid>

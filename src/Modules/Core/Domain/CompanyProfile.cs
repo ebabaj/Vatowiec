@@ -30,6 +30,29 @@ public sealed class CompanyProfile : ICompanyEntity
     // ADR-069 §7.6: łączenie zwykłych wierszy ewidencji jednego dokumentu w miesiącu w jeden wiersz pliku JPK.
     public bool JpkMergeEntryParts { get; private set; } = true;
 
+    // ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy — liczba miejsc po przecinku wyświetlana
+    // dla ilości i ceny pozycji (wartości dłuższe pokazują się w całości, program niczego nie zaokrągla) oraz pola
+    // nagłówka formularza ukryte w nagłówku (są wtedy na zakładce „Szczegóły”).
+    public byte DocumentQuantityDecimals { get; private set; } = 2;
+    public byte DocumentPriceDecimals { get; private set; } = 2;
+    public string? DocumentHiddenFields { get; private set; }
+
+    public void SetDocumentSettings(int quantityDecimals, int priceDecimals, IEnumerable<string> hiddenFields)
+    {
+        if (quantityDecimals is < 0 or > MaxQuantityDecimals) throw new ArgumentOutOfRangeException(nameof(quantityDecimals));
+        if (priceDecimals is < 0 or > MaxPriceDecimals) throw new ArgumentOutOfRangeException(nameof(priceDecimals));
+        var hidden = hiddenFields.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (hidden.Any(x => x.Length > 40 || !x.All(char.IsAsciiLetterOrDigit))) throw new ArgumentException("Nieprawidłowy identyfikator pola.", nameof(hiddenFields));
+        var text = string.Join(",", hidden);
+        if (text.Length > 400) throw new ArgumentException("Za dużo pól.", nameof(hiddenFields));
+        DocumentQuantityDecimals = (byte)quantityDecimals;
+        DocumentPriceDecimals = (byte)priceDecimals;
+        DocumentHiddenFields = text.Length == 0 ? null : text;
+    }
+
+    // FA(3): ilość (TIlosci) ma do 6 miejsc po przecinku, cena (TKwotowy2) do 8.
+    public const int MaxQuantityDecimals = 6, MaxPriceDecimals = 8;
+
     public void Rename(string name) => Name = EntityText.Required(name, 256, nameof(name));
 
     public void SetJpkMergeEntryParts(bool value) => JpkMergeEntryParts = value;

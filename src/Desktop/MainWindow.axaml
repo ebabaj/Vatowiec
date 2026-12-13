@@ -354,7 +354,7 @@
     <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>
     <desktop:VatRegistersView Name="VatRegistersScreen" IsVisible="{Binding IsVatRegistersScreen}"/>
     <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
-    <desktop:JpkVatFileView IsVisible="{Binding IsJpkVatScreen}"/>
+    <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -561,6 +561,34 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <WrapPanel><Button Content="Dodaj rok" Click="AddVatDeductionProportionClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddVatDeductionProportion"/></WrapPanel>
+          </StackPanel>
+          <!-- ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy — jedno dla wszystkich użytkowników firmy. -->
+          <StackPanel DataContext="{Binding DocumentSettings}" x:DataType="vm:CompanyDocumentSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="8" AutomationProperties.AutomationId="DocumentSettingsSection">
+            <TextBlock Text="Ustawienia firmy → Dokumenty" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Permission}" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock Text="Miejsca po przecinku w pozycjach dokumentu" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <WrapPanel>
+              <TextBlock Text="Ilość" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox ItemsSource="{x:Static vm:CompanyDocumentSettingsViewModel.QuantityChoices}" SelectedItem="{Binding QuantityDecimals, Mode=TwoWay}" Width="80" Margin="0,0,24,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentQuantityDecimals"/>
+              <TextBlock Text="Cena" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox ItemsSource="{x:Static vm:CompanyDocumentSettingsViewModel.PriceChoices}" SelectedItem="{Binding PriceDecimals, Mode=TwoWay}" Width="80" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="DocumentPriceDecimals"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Example}" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="To tylko sposób wyświetlania: program niczego nie zaokrągla, a wartość z większą liczbą cyfr pokazuje się w całości. Wzór FA(3) dopuszcza do 6 miejsc po przecinku w ilości i do 8 w cenie."/>
+            <TextBlock Text="Pola widoczne w nagłówku formularza dokumentu" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <ItemsControl ItemsSource="{Binding Fields}" AutomationProperties.AutomationId="DocumentHeaderFieldChoices">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DocumentHeaderFieldChoice">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsVisible, Mode=TwoWay}" Margin="0,0,16,0"
+                            IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyDocumentSettingsViewModel)DataContext).CanEdit}"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="Rodzaj dokumentu jest zawsze w nagłówku. Pole ukryte w nagłówku nie znika z dokumentu — jest na zakładce „Szczegóły”."/>
+            <WrapPanel><Button Content="Zapisz ustawienia dokumentów" Click="SaveDocumentSettingsClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="SaveDocumentSettings"/></WrapPanel>
           </StackPanel>
           <StackPanel Spacing="12" DataContext="{Binding CompanyIntegrations}" x:DataType="vm:CompanyIntegrationsViewModel">
             <TextBlock Text="Ustawienia firmy → Integracje zewnętrzne → DataPort" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -962,7 +990,7 @@
                  AutomationProperties.AutomationId="StatusMessage" />
     </StackPanel>
     <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,1" MinHeight="24" AutomationProperties.AutomationId="SessionStatusBar">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" TextElement.FontSize="12">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" TextElement.FontSize="12">
         <WrapPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
           <TextBlock Text=" | "/>
@@ -977,8 +1005,10 @@
         </Border>
         <!-- ADR-079: jedno powiększenie wszystkich tabel — po prawej w pasku stanu (makieta „New Screen”). -->
         <!-- ADR-079 §9: liczba wierszy tabeli ekranu (np. „Dokumenty: 12 z 3084”). -->
-        <TextBlock Grid.Column="2" Text="{Binding StatusCountText}" ToolTip.Tip="{Binding StatusCountHint}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusCount"/>
-        <desktop:TableZoomBar Grid.Column="3" Zoom="{Binding TableZoom, Mode=TwoWay}" IsVisible="{Binding IsWorkspace}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusZoom"/>
+        <!-- ADR-079 §13 (uwaga właściciela 2026-12-13): ID zaznaczonego rekordu — dyskretnie, szare; tekst można zaznaczyć i skopiować. -->
+        <SelectableTextBlock Grid.Column="2" Text="{Binding StatusRecordText}" Foreground="#8A8A8A" VerticalAlignment="Center" ToolTip.Tip="Identyfikator zaznaczonego rekordu w bazie (do zgłoszeń i wyjaśnień)" AutomationProperties.AutomationId="StatusRecordId"/>
+        <TextBlock Grid.Column="3" Text="{Binding StatusCountText}" ToolTip.Tip="{Binding StatusCountHint}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusCount"/>
+        <desktop:TableZoomBar Grid.Column="4" Zoom="{Binding TableZoom, Mode=TwoWay}" IsVisible="{Binding IsWorkspace}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusZoom"/>
       </Grid>
     </Border>
     <Border Grid.RowSpan="4" IsVisible="{Binding DiscardPrompt}" Background="#EEFFFFFF" BorderBrush="#B77816" BorderThickness="2" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">

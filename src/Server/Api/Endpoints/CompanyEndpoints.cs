@@ -34,6 +34,7 @@ public static class CompanyEndpoints
         group.MapContractorDetails();
         group.MapContractorDictionaries();
         group.MapTaxSettings();
+        group.MapDocumentSettings();
         group.MapContractorNames();
         group.MapContractorFinance();
         group.MapVerifications();

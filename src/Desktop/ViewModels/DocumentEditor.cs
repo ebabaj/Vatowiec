@@ -11,7 +11,8 @@ namespace Vatowiec.Desktop.ViewModels;
 // DocumentData dopiero przy zapisie. Wymagany jest tylko rodzaj dokumentu; reszta może być
 // pusta. Program nie liczy ani nie sprawdza zgodności kwot — dokument wpisujemy jak wystawiono.
 
-public sealed record Choice(int? Id, string Label)
+// Hint — dymek pozycji listy (np. nazwa rodzaju dokumentu przy samym symbolu, ADR-079 §13).
+public sealed record Choice(int? Id, string Label, string? Hint = null)
 {
     public override string ToString() => Label;
 }
@@ -55,6 +56,29 @@ public static class DocumentText
     public static string Amount(decimal? value) => value?.ToString("#,##0.00", Polish) ?? "";
 }
 
+
+// ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy. Miejsca po przecinku ilości i ceny — tylko
+// wyświetlanie: co najmniej tyle cyfr, a dłuższa wartość w całości (do granicy wzoru FA(3)), bez zaokrąglania.
+public sealed record DocumentDisplaySettings(int QuantityDecimals, int PriceDecimals, IReadOnlySet<string> Hidden)
+{
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    public static readonly DocumentDisplaySettings Default = new(DocumentHeaderFields.DefaultDecimals, DocumentHeaderFields.DefaultDecimals, new HashSet<string>());
+    public static DocumentDisplaySettings From(CompanyDocumentSettingsResponse value) =>
+        new(value.QuantityDecimals, value.PriceDecimals, value.HiddenFields.ToHashSet(StringComparer.Ordinal));
+    // Format komórek tabeli (z separatorem tysięcy) i tekst pola do edycji (bez separatora).
+    public string QuantityFormat => DocumentHeaderFields.NumberFormat(QuantityDecimals, DocumentHeaderFields.MaxQuantityDecimals);
+    public string PriceFormat => DocumentHeaderFields.NumberFormat(PriceDecimals, DocumentHeaderFields.MaxPriceDecimals);
+    public string Quantity(decimal? value) => Text(value, QuantityDecimals, DocumentHeaderFields.MaxQuantityDecimals);
+    public string Price(decimal? value) => Text(value, PriceDecimals, DocumentHeaderFields.MaxPriceDecimals);
+    public bool Shows(string field) => !Hidden.Contains(field);
+    private static string Text(decimal? value, int decimals, int max)
+    {
+        if (value is not { } v) return "";
+        // Więcej cyfr niż granica wzoru — w całości (program niczego nie obcina).
+        var format = "0" + (max == 0 ? "" : "." + new string('0', Math.Clamp(decimals, 0, max)) + new string('#', Math.Max(0, 28 - decimals)));
+        return v.ToString(format, Polish);
+    }
+}
 // Listy wyboru wspólne dla całego formularza; wiersze odwołują się do nich przez Choices.
 public sealed class DocumentChoices
 {
@@ -64,7 +88,9 @@ public sealed class DocumentChoices
         Lookups = lookups;
         static Choice[] List(IEnumerable<(int Id, string Label)> rows) => [None, .. rows.Select(x => new Choice(x.Id, x.Label))];
         static string Label(DocumentLookupItem x) => x.Name is { Length: > 0 } n ? $"{x.Code} — {n}" : x.Code;
-        Kinds = lookups.Kinds.Select(x => new Choice(x.Id, x.Name is { Length: > 0 } n ? $"{x.Symbol} — {n}" : x.Symbol)).ToArray();
+        // ADR-079 §13 (uwaga właściciela 2026-12-13): w formularzu sam symbol (FS, FZ…), nazwa w dymku; filtr listy — symbol z nazwą.
+        Kinds = lookups.Kinds.Select(x => new Choice(x.Id, x.Symbol, x.Name)).ToArray();
+        KindsWithNames = lookups.Kinds.Select(x => new Choice(x.Id, x.Name is { Length: > 0 } n ? $"{x.Symbol} — {n}" : x.Symbol)).ToArray();
         VatCategories = List(lookups.VatCategories.Select(x => (x.Id, Label(x))));
         VatRates = List(lookups.VatRates.Select(x => (x.Id, x.Name is { Length: > 0 } n ? n : x.Code)));
         GtuCodes = List(lookups.GtuCodes.Select(x => (x.Id, x.Code)));
@@ -79,6 +105,9 @@ public sealed class DocumentChoices
     }
     public DocumentLookups Lookups { get; }
     public Choice[] Kinds { get; }
+    public Choice[] KindsWithNames { get; }
+    // ADR-079 §13: ustawienia dokumentów firmy (miejsca po przecinku, pola nagłówka) — wczytuje ekran dokumentów.
+    public DocumentDisplaySettings Display { get; set; } = DocumentDisplaySettings.Default;
     public Choice[] VatCategories { get; }
     public Choice[] VatRates { get; }
     public Choice[] GtuCodes { get; }
@@ -112,7 +141,7 @@ public sealed class DocumentChoices
     }
 }
 
-public sealed class LineRow(DocumentChoices choices) : EditorRow
+public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues
 {
     private string lineNumber = "", name = "", unit = "", quantity = "", priceNet = "", priceGross = "", net = "", vat = "", gross = "";
     private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "", product = "";
@@ -148,15 +177,60 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow
     public bool Annex15 { get => annex15; set => Set(ref annex15, value); }
     public string ExciseAmount { get => excise; set => Set(ref excise, value); }
     public bool IsBeforeCorrection { get => before; set => Set(ref before, value); }
+    // Tabela pozycji formularza: zaznaczona pozycja ma szczegóły pod tabelą.
+    private bool selected;
+    public bool IsSelected { get => selected; set => Set(ref selected, value); }
 
-    public static LineRow From(DocumentChoices c, DocumentLineData x) => new(c)
+
+    // ADR-079 §13: wartości komórek tabeli pozycji (typy jak kolumny katalogu — sortowanie i autofiltr liczbowo i po dacie).
+    // Tekst, którego nie da się odczytać jako liczby, pokazuje się taki, jak go wpisano.
+    public object? Cell(string column) => column switch
     {
+        "LineNumber" => int.TryParse(LineNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : Blank(LineNumber),
+        "LineSaleDate" => LineSaleDate is { } d ? DateOnly.FromDateTime(d) : null,
+        "Name" => Blank(Name),
+        "Quantity" => Number(Quantity),
+        "Unit" => Blank(Unit),
+        "UnitPriceNet" => Number(UnitPriceNet),
+        "UnitPriceGross" => Number(UnitPriceGross),
+        "VatRate" => Label(VatRate),
+        "NetAmount" => Number(NetAmount),
+        "VatAmount" => Number(VatAmount),
+        "GrossAmount" => Number(GrossAmount),
+        "VatCategory" => Label(VatCategory),
+        "AccountingCategory" => Label(AccountingCategory),
+        "GtuCode" => Label(GtuCode),
+        "ProcedureCode" => Label(ProcedureCode),
+        "Discount" => Number(Discount),
+        "ProductIndex" => Blank(ProductIndex),
+        "Gtin" => Blank(Gtin),
+        "Pkwiu" => Blank(Pkwiu),
+        "Cn" => Blank(Cn),
+        "Pkob" => Blank(Pkob),
+        "OssVatRate" => Number(OssVatRate),
+        "ExciseAmount" => Number(ExciseAmount),
+        "Annex15" => Annex15,
+        "IsBeforeCorrection" => IsBeforeCorrection,
+        "LineUid" => Blank(LineUid),
+        "ProductId" => int.TryParse(ProductId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var p) ? p : Blank(ProductId),
+        _ => null
+    };
+    private static string? Blank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    private static object? Number(string text) => string.IsNullOrWhiteSpace(text) ? null
+        : UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(text), out var value) ? value : text.Trim();
+    private static string? Label(Choice choice) => choice.Id is null ? null : choice.Label;
+    // Id — identyfikator pozycji w bazie (pasek stanu); zapis dokumentu tworzy pozycje od nowa, więc po zapisie jest nowy.
+    public int? Id { get; init; }
+
+    public static LineRow From(DocumentChoices c, DocumentLineData x, int? id = null) => new(c)
+    {
+        Id = id,
         LineNumber = x.LineNumber?.ToString(CultureInfo.InvariantCulture) ?? "",
         Name = x.Name ?? "",
         Unit = x.Unit ?? "",
-        Quantity = DocumentText.Format(x.Quantity),
-        UnitPriceNet = DocumentText.Format(x.UnitPriceNet),
-        UnitPriceGross = DocumentText.Format(x.UnitPriceGross),
+        Quantity = c.Display.Quantity(x.Quantity),
+        UnitPriceNet = c.Display.Price(x.UnitPriceNet),
+        UnitPriceGross = c.Display.Price(x.UnitPriceGross),
         NetAmount = DocumentText.Format(x.NetAmount),
         VatAmount = DocumentText.Format(x.VatAmount),
         GrossAmount = DocumentText.Format(x.GrossAmount),
@@ -407,7 +481,8 @@ public sealed class DocumentEditor : EditorRow
         currency = choices.Currencies[0];
         var data = response?.Data ?? new DocumentData(new DocumentHeaderData(defaultKindId ?? 0));
         var h = data.Header;
-        foreach (var line in data.Lines ?? []) Lines.Add(LineRow.From(choices, line));
+        var lineIds = response?.LineIds ?? [];
+        foreach (var (line, i) in (data.Lines ?? []).Select((x, i) => (x, i))) Lines.Add(LineRow.From(choices, line, i < lineIds.Length ? lineIds[i] : null));
         RefreshLineChoices();
         foreach (var payment in data.Payments ?? []) Payments.Add(PaymentRow.From(choices, payment));
         RefreshPaymentChoices();
@@ -428,6 +503,9 @@ public sealed class DocumentEditor : EditorRow
         foreach (var x in data.ExchangeRates ?? []) ExchangeRates.Add(RateRow.From(choices, x));
         WatchParties(response);
         WatchBankAccounts();
+        WatchLines();
+        ArrangeLines();
+        WatchPayments();
         original = Snapshot();
     }
 
@@ -440,13 +518,13 @@ public sealed class DocumentEditor : EditorRow
         ? $"Dane stron na dzień wystawienia {d:yyyy-MM-dd} (z historii kartoteki, stan zapisanego dokumentu):"
         : "Dane stron na dziś — dokument nie ma daty wystawienia (z historii kartoteki, stan zapisanego dokumentu):";
     public bool IsNew => Response is null;
-    public string Title => IsNew ? "Nowy dokument" : $"Dokument nr {Response!.Id}" + (Response.Data.Header.Number is { } n ? $" — {n}" : "");
+    public string Title => IsNew ? "Nowy dokument" : "Dokument " + (Response!.Data.Header.InternalNumber ?? Response.Data.Header.Number ?? $"nr {Response.Id}");
     public string Technical => Response is null ? "Numer ewidencyjny nada program przy zapisie, jeśli rodzaj ma serię numeracji, a pole jest puste."
         : $"Utworzono {Response.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}, zmieniono {Response.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}" +
           (Response.NumberNormalized is { } n ? $". Numer do wyszukiwania duplikatów: {n}" : "");
     public Guid OperationId { get; } = Guid.NewGuid();
 
-    public Choice? Kind { get => kind; set => Set(ref kind, value); }
+    public Choice? Kind { get => kind; set { Set(ref kind, value); Notify(nameof(IsPurchase)); Notify(nameof(KindHint)); Notify(nameof(ShowReceivedDate)); Notify(nameof(DetailReceivedDate)); } }
     public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
     public TextChoice Currency
     {
@@ -477,6 +555,222 @@ public sealed class DocumentEditor : EditorRow
     public ObservableCollection<SettlementRow> Settlements { get; } = [];
     public ObservableCollection<RateRow> ExchangeRates { get; } = [];
     public Choice[] AuthorChoices => [DocumentChoices.None, .. Choices.Contractors];
+
+    // Makieta formularza (właściciel 2026-12-13): nagłówek w jednym rzędzie — forma i termin płatności z wiersza „Termin
+    // płatności” (pierwszy wiersz DUE na zakładce Płatności; brak — wpisanie tu go tworzy), przy zakupie także data otrzymania.
+    public bool IsPurchase => Kind?.Id is { } id && Choices.Lookups.Kinds.FirstOrDefault(x => x.Id == id)?.Direction == "Purchase";
+    // Kontrahent dokumentu (operacja „Karta kontrahenta”): przy zakupie sprzedawca, inaczej nabywca.
+    public int? CounterpartyId => IsPurchase ? Seller.ContractorId : Buyer.ContractorId;
+    private PaymentRow? DueRow => Payments.FirstOrDefault(x => x.Kind?.Code == "DUE");
+    private PaymentRow EnsureDueRow()
+    {
+        if (DueRow is { } row) return row;
+        AddPayment();
+        return Payments[^1];
+    }
+    public TextChoice HeaderMethod
+    {
+        get => DueRow is { Method.Code: not null } due ? due.Method
+            : Payments.FirstOrDefault(x => x.Method.Code is not null)?.Method ?? Choices.PaymentMethods[0];
+        set
+        {
+            if (value is null || value == HeaderMethod || value.Code is null && DueRow is null) return;
+            EnsureDueRow().Method = value;
+        }
+    }
+    public DateTime? HeaderDueDate
+    {
+        get => DueRow?.Date;
+        set
+        {
+            if (value == HeaderDueDate || value is null && DueRow is null) return;
+            EnsureDueRow().Date = value;
+        }
+    }
+
+    // ADR-079 §13 (uwaga właściciela 2026-12-13): pola nagłówka ukryte w Ustawieniach firmy → Dokumenty są na zakładce
+    // „Szczegóły” (dane nie znikają). Data otrzymania — w nagłówku tylko przy zakupie.
+    private bool Shows(string field) => Choices.Display.Shows(field);
+    public bool ShowInternalNumber => Shows("InternalNumber");
+    public bool ShowNumber => Shows("Number");
+    public bool ShowIssueDate => Shows("IssueDate");
+    public bool ShowSaleDate => Shows("SaleDate");
+    public bool ShowReceivedDate => IsPurchase && Shows("ReceivedDate");
+    public bool ShowCurrency => Shows("Currency");
+    public bool ShowPaymentMethod => Shows("PaymentMethod");
+    public bool ShowDueDate => Shows("DueDate");
+    public bool DetailInternalNumber => !ShowInternalNumber;
+    public bool DetailNumber => !ShowNumber;
+    public bool DetailIssueDate => !ShowIssueDate;
+    public bool DetailSaleDate => !ShowSaleDate;
+    public bool DetailReceivedDate => !ShowReceivedDate;
+    public bool DetailCurrency => !ShowCurrency;
+    public bool DetailPaymentMethod => !ShowPaymentMethod;
+    public bool DetailDueDate => !ShowDueDate;
+    // Rodzaj dokumentu: w polu sam symbol (FS, FZ…), nazwa w dymku.
+    public string? KindHint => Kind?.Hint is { Length: > 0 } name ? $"{Kind.Label} — {name}" : Kind?.Label;
+
+    // Tabela pozycji: zaznaczona pozycja ma szczegóły pod tabelą; wiersz „Razem” sumuje kwoty pozycji (stan przed korektą
+    // ze znakiem minus — przy korekcie razem to zmiana). Tylko do pokazania: program nie sprawdza zgodności kwot (ADR-049).
+    private LineRow? selectedLine;
+    public LineRow? SelectedLine
+    {
+        get => selectedLine;
+        set
+        {
+            if (selectedLine == value) return;
+            if (selectedLine is not null) selectedLine.IsSelected = false;
+            selectedLine = value;
+            if (value is not null) value.IsSelected = true;
+            Notify(nameof(SelectedLine)); Notify(nameof(HasSelectedLine));
+        }
+    }
+    public bool HasSelectedLine => selectedLine is not null;
+    public bool HasCorrectionLines => Lines.Any(x => x.IsBeforeCorrection);
+    public string TotalLabel => HasCorrectionLines ? "Razem (zmiana)" : "Razem";
+    public string NetTotal => Total(x => x.NetAmount);
+    public string VatTotal => Total(x => x.VatAmount);
+    public string GrossTotal => Total(x => x.GrossAmount);
+
+    private string Total(Func<LineRow, string> amount)
+    {
+        var sum = 0m;
+        foreach (var line in Lines)
+        {
+            var text = amount(line);
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            if (!UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(text), out var value)) return "—";
+            sum += line.IsBeforeCorrection ? -value : value;
+        }
+        return DocumentText.Amount(sum);
+    }
+
+
+    // ADR-079 §13: tabela pozycji na wspólnej tabeli. Kolejność wierszy według sortowania i autofiltru tabeli (w pamięci);
+    // układa się przy dodaniu/usunięciu pozycji i zmianie sortowania lub filtru — nie przy każdej zmianie wartości,
+    // żeby wiersz nie uciekał spod kursora w trakcie wpisywania. Lp. i kolejność pozycji w dokumencie się nie zmieniają.
+    private Func<TableSort[]> lineSort = () => [];
+    private Func<TableFilter[]> lineFilters = () => [];
+    private LineRow[] lineTableRows = [];
+    public LineRow[] LineTableRows => lineTableRows;
+    public string LineRowsStatus => Lines.Count == 0 ? "Brak pozycji — „Dodaj pozycję” w kolumnie po prawej."
+        : lineTableRows.Length == Lines.Count ? "" : $"Pokazano {lineTableRows.Length} z {Lines.Count} pozycji (autofiltr).";
+    public void UseLineTable(Func<TableSort[]> sort, Func<TableFilter[]> filters)
+    {
+        lineSort = sort; lineFilters = filters;
+        ArrangeLines();
+    }
+    public void ArrangeLines()
+    {
+        lineTableRows = LocalTable.Apply(Lines, TableCatalog.DocumentLines, lineSort(), lineFilters(), (row, column) => row.Cell(column));
+        Notify(nameof(LineTableRows)); Notify(nameof(LineRowsStatus));
+    }
+    public TableColumnValuesResponse LineColumnValues(string columnId, string? search, TableFilter[] others) =>
+        LocalTable.Values(Lines, TableCatalog.DocumentLines, columnId, others, search, (row, column) => row.Cell(column));
+
+    // Edytory komórek: słowniki (stawka, kategorie, GTU, procedura) — wyłącznie pozycja z listy.
+    private Func<object, TableColumn, CellEditorSpec?>? lineCellEditor;
+    public Func<object, TableColumn, CellEditorSpec?> LineCellEditor => lineCellEditor ??= (_, column) => LineChoiceList(column.Id) is { } list
+        ? new CellEditorSpec(CellEditorKinds.Choice, [.. list.Select(x => new CellChoice(x.Id?.ToString(CultureInfo.InvariantCulture), x.Label))])
+        : null;
+    private Choice[]? LineChoiceList(string column) => column switch
+    {
+        "VatRate" => Choices.VatRates,
+        "VatCategory" => Choices.VatCategories,
+        "AccountingCategory" => Choices.AccountingCategories,
+        "GtuCode" => Choices.GtuCodes,
+        "ProcedureCode" => Choices.ProcedureCodes,
+        _ => null
+    };
+
+    // Wartość zatwierdzona w komórce (postać kanoniczna: data yyyy-MM-dd, liczba z kropką, słownik — Id pozycji) trafia do
+    // szkicu dokumentu jak wpis w formularzu; zapis w bazie — „Zapisz” dokumentu.
+    public void SetLineCell(LineRow row, string column, string? text)
+    {
+        if (!Lines.Contains(row)) return;
+        decimal? Number() => text is null ? null : decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
+        if (LineChoiceList(column) is { } list)
+        {
+            var id = text is null ? (int?)null : int.Parse(text, CultureInfo.InvariantCulture);
+            var chosen = Choices.Find(list, id);
+            switch (column)
+            {
+                case "VatRate": row.VatRate = chosen; break;
+                case "VatCategory": row.VatCategory = chosen; break;
+                case "AccountingCategory": row.AccountingCategory = chosen; break;
+                case "GtuCode": row.GtuCode = chosen; break;
+                default: row.ProcedureCode = chosen; break;
+            }
+            return;
+        }
+        switch (column)
+        {
+            case "LineNumber": row.LineNumber = text ?? ""; break;
+            case "LineSaleDate": row.LineSaleDate = text is null ? null : DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToDateTime(TimeOnly.MinValue); break;
+            case "Name": row.Name = text ?? ""; RefreshLineChoices(); break;
+            case "Quantity": row.Quantity = Choices.Display.Quantity(Number()); break;
+            case "Unit": row.Unit = text ?? ""; break;
+            case "UnitPriceNet": row.UnitPriceNet = Choices.Display.Price(Number()); break;
+            case "UnitPriceGross": row.UnitPriceGross = Choices.Display.Price(Number()); break;
+            case "NetAmount": row.NetAmount = DocumentText.Format(Number()); break;
+            case "VatAmount": row.VatAmount = DocumentText.Format(Number()); break;
+            case "GrossAmount": row.GrossAmount = DocumentText.Format(Number()); break;
+            case "Discount": row.Discount = DocumentText.Format(Number()); break;
+            case "OssVatRate": row.OssVatRate = DocumentText.Format(Number()); break;
+            case "ExciseAmount": row.ExciseAmount = DocumentText.Format(Number()); break;
+            case "ProductIndex": row.ProductIndex = text ?? ""; break;
+            case "Gtin": row.Gtin = text ?? ""; break;
+            case "Pkwiu": row.Pkwiu = text ?? ""; break;
+            case "Cn": row.Cn = text ?? ""; break;
+            case "Pkob": row.Pkob = text ?? ""; break;
+            case "LineUid": row.LineUid = text ?? ""; break;
+            case "ProductId": row.ProductId = text ?? ""; break;
+            case "Annex15": row.Annex15 = text == "true"; break;
+            case "IsBeforeCorrection": row.IsBeforeCorrection = text == "true"; break;
+        }
+    }
+    private void WatchLines()
+    {
+        foreach (var row in Lines) row.PropertyChanged += LineChanged;
+        Lines.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<LineRow>() ?? []) row.PropertyChanged += LineChanged;
+            foreach (var row in e.OldItems?.OfType<LineRow>() ?? []) row.PropertyChanged -= LineChanged;
+            if (selectedLine is not null && !Lines.Contains(selectedLine)) SelectedLine = null;
+            ArrangeLines();
+            LinesChanged();
+        };
+    }
+
+    private void LineChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount) or nameof(LineRow.IsBeforeCorrection))
+            LinesChanged();
+    }
+
+    private void LinesChanged()
+    {
+        Notify(nameof(NetTotal)); Notify(nameof(VatTotal)); Notify(nameof(GrossTotal));
+        Notify(nameof(HasCorrectionLines)); Notify(nameof(TotalLabel));
+    }
+
+    private void WatchPayments()
+    {
+        watchedTransfer = IsTransfer;
+        void Changed()
+        {
+            Notify(nameof(HeaderMethod)); Notify(nameof(HeaderDueDate));
+            if (IsTransfer != watchedTransfer) { watchedTransfer = IsTransfer; DefaultAccountTriggered(); }
+        }
+        void RowChanged(object? sender, PropertyChangedEventArgs e) => Changed();
+        foreach (var row in Payments) row.PropertyChanged += RowChanged;
+        Payments.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged += RowChanged;
+            foreach (var row in e.OldItems?.OfType<PaymentRow>() ?? []) row.PropertyChanged -= RowChanged;
+            Changed();
+        };
+    }
 
     public bool IsDirty
     {
@@ -514,7 +808,12 @@ public sealed class DocumentEditor : EditorRow
             Settlements.Select((x, i) => x.Data(i)).ToArray(), ExchangeRates.Select((x, i) => x.Data(i)).ToArray());
     }
 
-    public void AddLine() { Lines.Add(new LineRow(Choices) { LineNumber = (Lines.Count + 1).ToString(CultureInfo.InvariantCulture) }); RefreshLineChoices(); }
+    public void AddLine()
+    {
+        var row = new LineRow(Choices) { LineNumber = (Lines.Count + 1).ToString(CultureInfo.InvariantCulture) };
+        Lines.Add(row); RefreshLineChoices();
+        SelectedLine = row;
+    }
     public void RemoveLine(LineRow row)
     {
         var index = Lines.IndexOf(row);
@@ -565,7 +864,7 @@ public sealed class DocumentEditor : EditorRow
     {
         foreach (var view in response?.PartyViews ?? []) partyViews[view.ContractorId] = view;
         partyViewsDate = response?.Data.Header.IssueDate;
-        watchedSeller = PartyChoices().Seller?.Id;
+        (watchedSeller, watchedBuyer) = (PartyChoices().Seller?.Id, PartyChoices().Buyer?.Id);
         foreach (var row in Parties) row.PropertyChanged += PartyRowChanged;
         Parties.CollectionChanged += (_, e) =>
         {
@@ -608,10 +907,10 @@ public sealed class DocumentEditor : EditorRow
 
     private void PartiesChanged()
     {
-        var seller = PartyChoices().Seller?.Id;
-        if (seller != watchedSeller)
+        var (seller, buyer) = PartyChoices();
+        if (seller?.Id != watchedSeller || buyer?.Id != watchedBuyer)
         {
-            watchedSeller = seller;
+            (watchedSeller, watchedBuyer) = (seller?.Id, buyer?.Id);
             DefaultAccountTriggered();
         }
         if (partyLoader is null) return;
@@ -647,7 +946,7 @@ public sealed class DocumentEditor : EditorRow
     // rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN albo brak waluty — także domyślny rachunek bez waluty). To
     // informacja z kartoteki na dziś, nie dane dokumentu: nie trafia do zapisu. Przy przelewie ten sam rachunek (ta sama reguła
     // BankAccountDefaults) podaje serwer w pliku FA(3) i wizualizacji PDF — ADR-066 §7.
-    private readonly Dictionary<int, DetailResponse[]> sellerAccounts = [];
+    private readonly Dictionary<int, DetailResponse[]> contractorAccounts = [];
     private Func<int, Task<DetailResponse[]>>? accountLoader;
     private int accountVersion;
     private int? watchedSeller;
@@ -686,8 +985,51 @@ public sealed class DocumentEditor : EditorRow
     {
         var version = ++accountVersion;
         DefaultAccountText = null;
-        DefaultAccountLoading = accountLoader is not null && !BankAccounts.Any(x => x.Account is not null)
-            ? ShowDefaultAccount(version) : Task.CompletedTask;
+        var chosen = BankAccounts.Where(x => x.Account is not null && !x.IsFactorAccount).Select(x => x.Account!.Label).ToList();
+        Seller.AccountText = chosen.Count > 0 ? "Rachunek: " + string.Join("; ", chosen) : null;
+        Buyer.AccountText = null;
+        DefaultAccountLoading = accountLoader is null ? Task.CompletedTask : ShowAccounts(version, chosen.Count == 0);
+    }
+
+    // Polecenie właściciela 2026-12-13: rachunek w okienku sprzedawcy (wybrany w dokumencie, a bez wyboru — domyślny z kartoteki
+    // jako informacja), w okienku nabywcy — przy przelewie domyślny rachunek nabywcy z kartoteki. Tylko do pokazania, nie do zapisu.
+    private async Task ShowAccounts(int version, bool sellerDefault)
+    {
+        if (sellerDefault) await ShowDefaultAccount(version);
+        if (version != accountVersion || !IsTransfer || watchedBuyer is not { } buyer) return;
+        var accounts = await LoadAccounts(buyer, version);
+        if (version != accountVersion || accounts is null) return;
+        var found = BankAccountDefaults.Choose(accounts, x => x.Data.IsActive && x.Data.IsDefault, x => x.Data.CurrencyCode, Currency.Code);
+        Buyer.AccountText = found is null ? null : $"Rachunek z kartoteki: {AccountLabel(found)}";
+    }
+
+    // Forma płatności „przelew” — pozycja słownika z formą FA(3) 6 (ADR-066 §7).
+    public bool IsTransfer => HeaderMethod.Code is { } code &&
+        Choices.Lookups.PaymentMethods.FirstOrDefault(x => x.Code == code)?.FaPaymentForm == 6;
+    private bool watchedTransfer;
+    private int? watchedBuyer;
+
+    private async Task<DetailResponse[]?> LoadAccounts(int contractor, int version)
+    {
+        if (contractorAccounts.TryGetValue(contractor, out var accounts)) return accounts;
+        try
+        {
+            accounts = await accountLoader!(contractor);
+            if (version != accountVersion) return null;
+            if (accounts is null || accounts.Any(x => x?.Data is null || x.Id <= 0 || x.ContractorId != contractor ||
+                x.Kind != "bank-accounts" || string.IsNullOrWhiteSpace(x.Data.AccountNumber)) ||
+                accounts.Select(x => x.Id).Distinct().Count() != accounts.Length ||
+                accounts.Where(x => x.Data.IsActive && x.Data.IsDefault)
+                    .GroupBy(x => x.Data.CurrencyCode, StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
+                throw new System.Text.Json.JsonException();
+            contractorAccounts[contractor] = accounts;
+            return accounts;
+        }
+        catch (Exception ex) when (ex is Services.ApiException or HttpRequestException or NotSupportedException or
+            OperationCanceledException or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            throw new InvalidDataException(null, ex);
+        }
     }
 
     private async Task ShowDefaultAccount(int version)
@@ -698,29 +1040,16 @@ public sealed class DocumentEditor : EditorRow
             DefaultAccountText = "Nie wybrano rachunku do zapłaty. Domyślny rachunek z kartoteki program pokaże po wskazaniu jednego sprzedawcy.";
             return;
         }
-        if (!sellerAccounts.TryGetValue(seller, out var accounts))
+        DetailResponse[]? accounts;
+        try { accounts = await LoadAccounts(seller, version); }
+        catch (InvalidDataException)
         {
-            try
-            {
-                accounts = await accountLoader!(seller);
-                if (!Current()) return;
-                if (accounts is null || accounts.Any(x => x?.Data is null || x.Id <= 0 || x.ContractorId != seller ||
-                    x.Kind != "bank-accounts" || string.IsNullOrWhiteSpace(x.Data.AccountNumber)) ||
-                    accounts.Select(x => x.Id).Distinct().Count() != accounts.Length ||
-                    accounts.Where(x => x.Data.IsActive && x.Data.IsDefault)
-                        .GroupBy(x => x.Data.CurrencyCode, StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
-                    throw new System.Text.Json.JsonException();
-                sellerAccounts[seller] = accounts;
-            }
-            catch (Exception ex) when (ex is Services.ApiException or HttpRequestException or NotSupportedException or
-                OperationCanceledException or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
-            {
-                if (Current()) DefaultAccountText = "Nie wybrano rachunku do zapłaty. Nie udało się odczytać domyślnego rachunku sprzedawcy z kartoteki.";
-                return;
-            }
+            if (Current()) DefaultAccountText = "Nie wybrano rachunku do zapłaty. Nie udało się odczytać domyślnego rachunku sprzedawcy z kartoteki.";
+            return;
         }
-        if (!Current()) return;
+        if (!Current() || accounts is null) return;
         var chosen = BankAccountDefaults.Choose(accounts, x => x.Data.IsActive && x.Data.IsDefault, x => x.Data.CurrencyCode, Currency.Code);
+        Seller.AccountText = chosen is null ? null : $"Rachunek domyślny z kartoteki (nie zapisany w dokumencie): {AccountLabel(chosen)}";
         DefaultAccountText = chosen is null
             ? "Nie wybrano rachunku do zapłaty. Sprzedawca nie ma w kartotece domyślnego rachunku w walucie dokumentu."
             : $"Nie wybrano rachunku do zapłaty — domyślny rachunek sprzedawcy z kartoteki: {AccountLabel(chosen)}. Nie jest zapisany w dokumencie; przy przelewie program poda go w pliku FA(3) i wizualizacji PDF.";

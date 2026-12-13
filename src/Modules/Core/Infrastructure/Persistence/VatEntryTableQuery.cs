@@ -15,6 +15,15 @@ public sealed class VatEntryTableRow
     public int? CounterpartyId { get; init; }
     public string? CounterpartyName { get; init; }
     public string? CounterpartyTaxId { get; init; }
+    public string? CounterpartyCode { get; init; }
+    public string? CounterpartyCountry { get; init; }
+    public string? KsefNumber { get; init; }
+    public DateTimeOffset? KsefAssignedAt { get; init; }
+    public string? InternalNumber { get; init; }
+    public string? InvoiceNumber { get; init; }
+    public string? DocumentDescription { get; init; }
+    public string? CurrencyCode { get; init; }
+    public decimal? DocumentTotal { get; init; }
 }
 
 // ADR-069 §8: DOKUMENTY → Rejestry VAT. Tabela wierszy ewidencji jednej strony (sprzedaż albo zakup), miesiące
@@ -44,7 +53,16 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             DocumentNumber = d.Number ?? d.InternalNumber,
             CounterpartyId = party,
             CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
-            CounterpartyTaxId = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault()
+            CounterpartyTaxId = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.TaxId).FirstOrDefault(),
+            CounterpartyCode = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.Code).FirstOrDefault(),
+            CounterpartyCountry = party == null ? null : db.Contractors.Where(c => c.Id == party).Select(c => c.CountryCode).FirstOrDefault(),
+            KsefNumber = d.KsefNumber,
+            KsefAssignedAt = d.KsefAssignedAt,
+            InternalNumber = d.InternalNumber,
+            InvoiceNumber = d.Number,
+            DocumentDescription = d.Description,
+            CurrencyCode = d.CurrencyCode,
+            DocumentTotal = d.TotalAmount
         };
 
     public static bool Valid(VatEntrySearchRequest? value)
@@ -92,6 +110,32 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             "ManualChanged" => Key(x => x.Entry.ManualChangedAtUtc != null),
             "ImportLineNumber" => Key(x => x.Entry.LineNumber),
             "Notes" => Key(x => x.Entry.Notes),
+            "KsefNumber" => Key(x => x.KsefNumber),
+            "KsefAssignedAt" => Key(x => x.KsefAssignedAt),
+            "KsefMarker" => Key(x => x.Entry.KsefMarker),
+            "InternalNumber" => Key(x => x.InternalNumber),
+            "InvoiceNumber" => Key(x => x.InvoiceNumber),
+            "DocumentDescription" => Key(x => x.DocumentDescription),
+            "CurrencyCode" => Key(x => x.CurrencyCode),
+            "DocumentTotal" => Key(x => x.DocumentTotal),
+            "ExchangeRate" => Key(x => x.Entry.ExchangeRate),
+            "CounterpartyCode" => Key(x => x.CounterpartyCode),
+            "CounterpartyCountry" => Key(x => x.CounterpartyCountry),
+            "ExclusionReason" => Key(x => x.Entry.ExclusionReason),
+            "DeductionPercent" => Key(x => x.Entry.DeductionPercent),
+            "ProportionYear" => Key(x => x.Entry.ProportionYear),
+            "ProportionPercent" => Key(x => x.Entry.ProportionPercent),
+            "ReduceNetAmount" => Key(x => x.Entry.ReduceNetAmount),
+            "MarginPurchaseValue" => Key(x => x.Entry.MarginPurchaseValue),
+            "MarginNote" => Key(x => x.Entry.MarginNote),
+            "PaymentDueDate" => Key(x => x.Entry.PaymentDueDate),
+            "PaidDate" => Key(x => x.Entry.PaidDate),
+            "RelatedEntryId" => Key(x => x.Entry.RelatedEntryId),
+            "Id" => Key(x => x.Entry.Id),
+            "DocumentId" => Key(x => x.Entry.DocumentId),
+            "ManualChangedAt" => Key(x => x.Entry.ManualChangedAtUtc),
+            "CreatedAt" => Key(x => x.Entry.CreatedAtUtc),
+            "UpdatedAt" => Key(x => x.Entry.UpdatedAtUtc),
             VatEntryTable.Markers => Key(x => db.VatRegisterMarkers.Where(m => m.EntryId == x.Entry.Id).Min(m => m.Code)),
             VatEntryTable.TaxTotal => Tax(side),
             JpkDate => side == VatRegisterKind.Purchase ? Key(x => x.Entry.ReceivedDate ?? x.Entry.IssueDate) : Key(x => x.Entry.SaleDate ?? x.Entry.IssueDate),
@@ -182,7 +226,32 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
                 positions.TryGetValue(e.Id, out var p) ? p.Lp : null, e.LineNumber, x.KindSymbol, x.DocumentNumber, e.IssueDate, e.SaleDate, e.ReceivedDate,
                 x.CounterpartyName, x.CounterpartyTaxId, e.EventKind, e.ExportToJpk, e.ExclusionReason, e.ManualChangedAtUtc is not null, e.Notes,
                 Convert.ToBase64String(e.RowVersion), own,
-                [.. markers.Where(m => m.EntryId == e.Id).Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own));
+                [.. markers.Where(m => m.EntryId == e.Id).Select(m => m.Code).Order(StringComparer.Ordinal)], TaxOf(side, own))
+            {
+                KsefNumber = x.KsefNumber,
+                KsefAssignedAt = x.KsefAssignedAt,
+                KsefMarker = e.KsefMarker,
+                InternalNumber = x.InternalNumber,
+                InvoiceNumber = x.InvoiceNumber,
+                DocumentDescription = x.DocumentDescription,
+                CurrencyCode = x.CurrencyCode,
+                DocumentTotal = x.DocumentTotal,
+                CounterpartyCode = x.CounterpartyCode,
+                CounterpartyCountry = x.CounterpartyCountry,
+                PaymentDueDate = e.PaymentDueDate,
+                PaidDate = e.PaidDate,
+                RelatedEntryId = e.RelatedEntryId,
+                DeductionPercent = e.DeductionPercent,
+                ProportionYear = e.ProportionYear,
+                ProportionPercent = e.ProportionPercent,
+                ReduceNetAmount = e.ReduceNetAmount,
+                ExchangeRate = e.ExchangeRate,
+                MarginPurchaseValue = e.MarginPurchaseValue,
+                MarginNote = e.MarginNote,
+                ManualChangedAt = e.ManualChangedAtUtc,
+                CreatedAt = e.CreatedAtUtc,
+                UpdatedAt = e.UpdatedAtUtc
+            };
         })];
     }
 

@@ -95,6 +95,28 @@ public sealed class TaxProfileSqlTests
         var inactive = new CompanyTaxSettingsRequest("0202", null, JpkVatForms.Quarterly, seen.RowVersion);
         Assert.Equal((HttpStatusCode)422, (await ownerClient.PutAsJsonAsync(root + "/tax-settings", inactive, Web)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await ownerClient.PutAsJsonAsync(root + "/tax-settings", inactive with { AcceptWarning = true }, Web)).StatusCode);
+        // ADR-079 §13: ustawienia dokumentów (precyzja ilości i ceny, ukryte pola nagłówka) — ten sam profil firmy, prawo,
+        // wersja i audyt co parametry podatkowe. Bez prawa — tylko odczyt.
+        var documentSettings = (await otherClient.GetFromJsonAsync<CompanyDocumentSettingsResponse>(root + "/document-settings", Web))!;
+        Assert.Equal((2, 2), (documentSettings.QuantityDecimals, documentSettings.PriceDecimals));
+        Assert.Empty(documentSettings.HiddenFields); Assert.False(documentSettings.CanEdit);
+        var documentRequest = new CompanyDocumentSettingsRequest(4, 6, ["InternalNumber", "DueDate"], documentSettings.RowVersion);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.PutAsJsonAsync(root + "/document-settings", documentRequest, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ownerClient.GetAsync($"/api/v1/companies/{B}/document-settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { QuantityDecimals = 7 }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { PriceDecimals = 9 }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest with { HiddenFields = ["KsefNumber"] }, Web)).StatusCode);
+        using (var savedDocuments = await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest, Web))
+        {
+            Assert.Equal(HttpStatusCode.OK, savedDocuments.StatusCode);
+            var after = (await savedDocuments.Content.ReadFromJsonAsync<CompanyDocumentSettingsResponse>(Web))!;
+            Assert.Equal((4, 6), (after.QuantityDecimals, after.PriceDecimals));
+            Assert.Equal(["DueDate", "InternalNumber"], after.HiddenFields.Order());
+            Assert.True(after.CanEdit);
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.PutAsJsonAsync(root + "/document-settings", documentRequest, Web)).StatusCode);
+        Assert.Contains(await db.CompanyProfileChanges.AsNoTracking().Where(x => x.ActorId == owner.Id).Select(x => x.AfterJson).ToArrayAsync(),
+            x => x.Contains("\"DocumentQuantityDecimals\":4", StringComparison.Ordinal));
         // Administrator instalacji z dostępem do firmy zmienia parametry bez osobnego prawa.
         Assert.True((await users.AddToRoleAsync(other, InstallationRoles.Administrator)).Succeeded);
         var asAdmin = (await otherClient.GetFromJsonAsync<CompanyTaxSettingsResponse>(root + "/tax-settings", Web))!;

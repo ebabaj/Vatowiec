@@ -156,6 +156,16 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("DocumentHiddenFields")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<byte>("DocumentPriceDecimals")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("DocumentQuantityDecimals")
+                        .HasColumnType("tinyint");
+
                     b.Property<string>("IncomeTaxOfficeCode")
                         .HasColumnType("char(4)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -201,6 +211,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_CompanyProfile_CompanyId", "[CompanyId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_CompanyProfile_Dates", "[UpdatedAtUtc] >= [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_CompanyProfile_DocumentDecimals", "[DocumentQuantityDecimals] <= 6 AND [DocumentPriceDecimals] <= 8");
 
                             t.HasCheckConstraint("CK_CompanyProfile_JpkVatForm", "[JpkVatForm] IS NULL OR [JpkVatForm] IN (0, 1, 2)");
 

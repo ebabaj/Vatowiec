@@ -116,6 +116,8 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     // Stabilizacja 2, A14 (decyzja właściciela 2026-12-12): rachunki dokumentu z aktualnymi danymi z kartoteki — dokument trzyma
     // tylko odnośnik, więc zmiana numeru rachunku w kartotece (np. pismo kontrahenta o nowym rachunku) widać też na starych dokumentach.
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
+    // ADR-079 §13: identyfikatory pozycji w bazie (w kolejności Data.Lines) — pasek stanu pokazuje Id zaznaczonej pozycji.
+    public int[] LineIds { get; init; } = [];
 }
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,

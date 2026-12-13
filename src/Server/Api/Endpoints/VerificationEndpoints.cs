@@ -24,6 +24,9 @@ public static class VerificationEndpoints
             .AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         group.MapGet("", List);
         group.MapPost("", Verify).RequireRateLimiting("registries");
+        // Uwaga właściciela 2026-12-13: dostawcy okresu JPK (RAPORTY → Plik JPK_VAT → „Status VAT dostawców”). Samo
+        // sprawdzenie — zwykłym zapisem sprawdzenia kontrahenta (wyżej), po jednym, z limitem zapytań do rejestrów.
+        companies.MapGet("/{companyId:guid}/vat-register/suppliers", Suppliers).AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         companies.MapGet("/{companyId:guid}/registry-environments", async (Guid companyId, HttpContext http,
             CompanyDatabaseResolver resolver, IWebHostEnvironment host, RegistrySettings settings) =>
         {
@@ -140,6 +143,18 @@ public static class VerificationEndpoints
         }
         catch (DbUpdateException) { return Error(503, "verification_history_failed", "Odpowiedź mogła nadejść, ale nie zapisano jej historii. Wynik nie został potwierdzony w VATowcu."); }
         return Results.Ok(Response(entry, companyId));
+    }
+    private static bool ValidPeriod(int value) => value / 100 is >= 2000 and <= 9999 && value % 100 is >= 1 and <= 12;
+    private static async Task<IResult> Suppliers(Guid companyId, int from, int to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment host)
+    {
+        // Odczyt jak tabela rejestru VAT (te same nazwy i numery kontrahentów) — ViewDocuments; samo sprawdzenie wymaga praw rejestrów.
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewDocuments,
+            host.IsDevelopment(), http.RequestAborted);
+        if (!ValidPeriod(from) || !ValidPeriod(to) || from > to) return Error(400, "invalid_filter", "Nieprawidłowy okres (miesiące RRRRMM).");
+        var rows = await new VatSupplierQuery(access.Context).List(from, to, http.RequestAborted);
+        return Results.Ok(rows.Select(x => new VatSupplierItem(x.Contractor.Id, x.Contractor.Code, x.Contractor.Name, x.Contractor.CountryCode,
+            x.Contractor.TaxId, x.Contractor.VatEuId, Convert.ToBase64String(x.Contractor.RowVersion), x.Entries, x.Operation, x.Note,
+            x.LastCheck is null ? null : Response(x.LastCheck, companyId))).ToArray());
     }
     private static VerificationResponse Response(ExternalVerification x, Guid company) => new(x.Id, company, x.ContractorId, x.BankAccountId,
         x.Source, x.Operation, x.Environment, x.TaxId, x.VatEuId, x.AccountNumber, x.StateDate, x.StartedAtUtc, x.CompletedAtUtc, x.Outcome,

@@ -123,6 +123,39 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.Contains("pełnych złotych", messages[^1], StringComparison.Ordinal);
     }
 
+    // Uwaga właściciela 2026-12-13: status VAT wszystkich dostawców miesiąca pliku — każdy po kolei, z odstępem; dostawca, którego
+    // nie da się sprawdzić, jest pominięty z wyjaśnieniem; limit zapytań (429) — przerwa i ponowienie; wynik inny niż „Czynny” — uwaga.
+    [Fact]
+    public async Task SupplierStatus_ChecksEachSupplierOnChosenDayAndFlagsInactive()
+    {
+        (VatSupplierCheckViewModel.Spacing, VatSupplierCheckViewModel.RateLimitPause) = (TimeSpan.Zero, TimeSpan.Zero);
+        api.Suppliers = [
+            new(1, "ALFA", "Fikcyjna Alfa", "PL", "1234563218", null, "AAAAAAAAAAE=", 3, "MfStatus", null, null),
+            new(2, null, "Fikcyjna Beta", "PL", "1234563218", null, "AAAAAAAAAAE=", 1, "MfStatus", null, null),
+            new(3, null, "Fikcyjna Gamma", "US", null, null, "AAAAAAAAAAE=", 1, null, "Kontrahent spoza Polski bez numeru VAT UE — nie można sprawdzić w VIES.", null)];
+        api.RateLimitedChecks = 1;
+        var screen = Screen();
+        screen.Month = "2026-10";
+        await screen.ShowSuppliers();
+        var suppliers = screen.Suppliers;
+        Assert.True(suppliers.IsVisible);
+        Assert.Equal(3, suppliers.Rows.Count);
+        suppliers.StateDate = new DateTimeOffset(2026, 10, 31, 0, 0, 0, TimeSpan.Zero);
+        await suppliers.CheckAll();
+        Assert.Equal([1, 1, 2], api.Checks.Select(x => x.Id));
+        Assert.All(api.Checks, x => Assert.Equal(new DateOnly(2026, 10, 31), x.Value.StateDate));
+        Assert.Equal("Czynny", suppliers.Rows[0].Status); Assert.Null(suppliers.Rows[0].Warning);
+        Assert.Equal("Zwolniony", suppliers.Rows[1].Status); Assert.Contains("nie jest czynnym", suppliers.Rows[1].Warning, StringComparison.Ordinal);
+        Assert.Equal("nie można sprawdzić", suppliers.Rows[2].Status); Assert.Contains("VIES", suppliers.Rows[2].Warning, StringComparison.Ordinal);
+        Assert.Contains("Z uwagą: 1", messages[^1], StringComparison.Ordinal);
+        // Ponownie — sprawdzeni na ten dzień są pomijani.
+        await suppliers.CheckAll();
+        Assert.Equal(3, api.Checks.Count);
+        Assert.Contains("już sprawdzeni", messages[^1], StringComparison.Ordinal);
+        // ID zaznaczonego wiersza na pasku stanu = ID kontrahenta.
+        Assert.Equal("ID: 2", MainViewModel.RecordIdText(suppliers.Rows[1]));
+    }
+
     private sealed class FakeApi : IVatowiecApiClient
     {
         public readonly List<JpkVatFileRequest> Previews = [];
@@ -163,6 +196,21 @@ public sealed class JpkVatDesktopTests : IDisposable
         {
             Fields.Add((id, value));
             return Task.FromResult<DeclarationResponse>(null!);
+        }
+
+        // Status VAT dostawców (uwaga właściciela 2026-12-13): fikcyjni dostawcy i atrapa sprawdzenia.
+        public VatSupplierItem[] Suppliers = [];
+        public readonly List<(int Id, VerificationRequest Value)> Checks = [];
+        public int RateLimitedChecks;
+        public Task<VatSupplierItem[]> VatSuppliers(Guid companyId, int from, int to) => Task.FromResult(Suppliers);
+        public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value)
+        {
+            Checks.Add((id, value));
+            if (RateLimitedChecks-- > 0) throw new ApiException(429, "Za dużo zapytań.");
+            var now = DateTimeOffset.UtcNow;
+            var status = id == 2 ? "Zwolniony" : "Czynny";
+            return Task.FromResult(new VerificationResponse(Guid.NewGuid(), companyId, id, null, "MF", value.Operation, "Production", "1234563218", null, null,
+                value.StateDate, now, now, "Information", "Completed", null, $"Status VAT: {status}.", "REF-1", new(VatStatus: status), "test", "test", true));
         }
 
         public void Dispose() { }

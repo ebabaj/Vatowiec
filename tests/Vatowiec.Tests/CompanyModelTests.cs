@@ -130,15 +130,19 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(29, system.Database.GetMigrations().Count());
         Assert.EndsWith("_SubmissionsAdr076", system.Database.GetMigrations().Last());
-        Assert.Equal(27, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_IdempotentOperationsRename", company.Database.GetMigrations().Last());
+        Assert.Equal(28, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DocumentSettingsAdr079", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
         var companyMigrations = company.Database.GetMigrations().ToArray();
-        var renameSql = company.GetService<IMigrator>().GenerateScript(companyMigrations[^2], companyMigrations[^1]);
+        var renameSql = company.GetService<IMigrator>().GenerateScript(companyMigrations[^3], companyMigrations[^2]);
         Assert.Contains("EXEC sp_rename N'[core].[ContractorCreateOperations]', N'IdempotentOperations'", renameSql);
         Assert.DoesNotContain("DROP TABLE", renameSql); Assert.DoesNotContain("CREATE TABLE", renameSql);
+        // ADR-079 §13: ustawienia dokumentów — same nowe kolumny profilu firmy z wartościami domyślnymi (dane zostają).
+        var settingsSql = company.GetService<IMigrator>().GenerateScript(companyMigrations[^2], companyMigrations[^1]);
+        Assert.Contains("DocumentQuantityDecimals", settingsSql); Assert.Contains("CK_CompanyProfile_DocumentDecimals", settingsSql);
+        Assert.DoesNotContain("DROP ", settingsSql); Assert.DoesNotContain("CREATE TABLE", settingsSql);
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.
         using (var files = new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFilesDbContextFactory().CreateDbContext([]))
         {

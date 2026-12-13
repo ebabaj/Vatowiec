@@ -27,6 +27,7 @@ public sealed partial class MainViewModel
         if (api == null || profile == null || !IsDataPortSettings || companyIntegrations is not { } integrations) return;
         await integrations.Load();
         await ReadTaxSettings();
+        await ReadDocumentSettings();
     }
 
     public void CloseDataPortSettings()
@@ -35,5 +36,5 @@ public sealed partial class MainViewModel
         ResetDataPortSettings(); ChangedAll(); _ = LoadContractors();
     }
 
-    private void ResetDataPortSettings() { Leave(ActiveScreen.CompanySettings); companyIntegrations = null; ResetTaxSettings(); ResetCompanyBackups(); }
+    private void ResetDataPortSettings() { Leave(ActiveScreen.CompanySettings); companyIntegrations = null; ResetTaxSettings(); ResetDocumentSettings(); ResetCompanyBackups(); }
 }

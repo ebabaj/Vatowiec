@@ -169,9 +169,21 @@ public sealed class DocumentDesktopTests
         await editor.DefaultAccountLoading;
         Assert.Contains("PL11 1111 1111 1111 1111 1111 1111", editor.DefaultAccountText, StringComparison.Ordinal);
         Assert.Contains("Nie jest zapisany w dokumencie", editor.DefaultAccountText, StringComparison.Ordinal);
+        Assert.Contains("PL11 1111 1111 1111 1111 1111 1111", editor.Seller.AccountText, StringComparison.Ordinal); // okienko sprzedawcy
         editor.AddPayment();
         editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER"); // przelew niczego nie wpisuje
         Assert.Empty(editor.BankAccounts);
+        Assert.Empty(editor.Data().BankAccounts ?? []);
+        // Polecenie właściciela 2026-12-13: w okienku nabywcy rachunek z kartoteki — tylko przy przelewie.
+        api.BankAccountsByContractor[5] = [new(30, company, 5, "bank-accounts", new() { AccountNumber = "PL55 5555 5555 5555 5555 5555 5555", CurrencyCode = "PLN", IsDefault = true, IsActive = true }, "AAAAAAAAAAE=")];
+        editor.Payments[0].Method = c.PaymentMethods[0];
+        editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[1], Contractor = c.Contractor(5) });
+        await editor.DefaultAccountLoading;
+        Assert.Null(editor.Buyer.AccountText);
+        editor.Payments[0].Method = c.PaymentMethods.Single(x => x.Code == "TRANSFER");
+        Assert.True(editor.IsTransfer);
+        await editor.DefaultAccountLoading;
+        Assert.Contains("PL55 5555", editor.Buyer.AccountText, StringComparison.Ordinal);
         Assert.Empty(editor.Data().BankAccounts ?? []);
 
         // Zmiana waluty zmienia tylko pokazany rachunek.
@@ -184,6 +196,7 @@ public sealed class DocumentDesktopTests
         var own = new Choice(24, "PL44 · własny wybór");
         editor.BankAccounts.Add(new BankAccountRow(c) { Contractor = c.Contractor(0), Accounts = [own], Account = own });
         Assert.False(editor.HasDefaultAccountText);
+        Assert.Equal("Rachunek: PL44 · własny wybór", editor.Seller.AccountText);
         editor.Currency = c.Currencies.Single(x => x.Code == "PLN");
         await editor.DefaultAccountLoading;
         Assert.False(editor.HasDefaultAccountText);

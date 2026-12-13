@@ -34,15 +34,19 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool CanSearchContractors { get; } = canSearchContractors;
     public DocumentChoices? Choices => choices;
     private Choice[]? kindFilters;
-    public Choice[] KindFilters => kindFilters ??= choices is null ? [AllKinds] : [AllKinds, .. choices.Kinds];
+    public Choice[] KindFilters => kindFilters ??= choices is null ? [AllKinds] : [AllKinds, .. choices.KindsWithNames];
     public TablePeriodState Period => period ??= new TablePeriodState(TablePeriods.DateKinds, dateKind, Search, k => dateKindChosen?.Invoke(k));
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
     public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); PdfTargetChanged(); } }
     public DocumentEditor? Editor => editor;
+    // ADR-079 §13: sortowanie i autofiltr tabeli pozycji formularza (stan tabeli trzyma okno, jak dla innych tabel).
+    public Func<TableSort[]>? LineSort { get; init; }
+    public Func<TableFilter[]>? LineFilters { get; init; }
     private DocumentEditor Edit(DocumentEditor value)
     {
         value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
         if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
+        value.UseLineTable(LineSort ?? (() => []), LineFilters ?? (() => []));
         return value;
     }
     public bool IsEditing => editor != null;
@@ -106,6 +110,10 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Task Load() => run(async () =>
     {
         choices = new DocumentChoices(await api.DocumentLookups(companyId)); kindFilters = null;
+        // ADR-079 §13: ustawienia dokumentów firmy; bez nich (starsze API) — wartości domyślne.
+        try { choices.Display = DocumentDisplaySettings.From(await api.DocumentSettings(companyId)); }
+        catch (ApiException ex) when (ex.StatusCode is 403 or 404 or 405) { }
+        catch (NotSupportedException) { }
         await LoadContractors(null);
         await ReadRows(0);
         ChangedAll();
