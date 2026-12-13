@@ -495,8 +495,29 @@ public static class DocumentDictionaries
 public static class JpkV7Fields
 {
     public const string SchemaVersion = "JPK_V7(3)";
-    // Pierwszy okres wzoru (3); wcześniejszych okresów „Do ewidencji” nie wylicza (§7.5).
+    // Pierwszy okres wzoru (3) — plik JPK program wytwarza tylko według tego wzoru (ADR-075).
     public const int FirstPeriod = 202602;
+    // Ewidencja (decyzja właściciela 2026-12-13: „ewidencje VAT prowadzi się od lat, zmieniają się tylko numery pól”):
+    // pola K_10–K_47 i kwoty marży mają to samo znaczenie we wzorach JPK_V7(1) (od 10.2020, crd.gov.pl/wzor/2020/05/08/9393),
+    // (2) (od 01.2022, …/2021/12/27/11148) i (3) (od 02.2026) — porównanie opisów pól w XSD MF. Kalkulator ewidencji liczy
+    // więc kwoty od pierwszego okresu JPK_V7(1); wcześniej (JPK_VAT z deklaracją VAT-7) numeracja pól była inna.
+    // Różnice wzorów: K_360 dopiero w (3); oznaczenia IED i WSTO_EE dopiero w (2), a NrKSeF/OFF/BFK/DI w (3).
+    public const int FirstEntryPeriod = 202010, SecondVersionPeriod = 202201;
+    public const string DepositTax = "K_360";
+    public static readonly IReadOnlySet<string> SinceSecondVersion = new HashSet<string>(StringComparer.Ordinal) { "IED", "WSTO_EE" };
+
+    public static string SchemaFor(int period) => period >= FirstPeriod ? "JPK_V7(3)" : period >= SecondVersionPeriod ? "JPK_V7(2)"
+        : period >= FirstEntryPeriod ? "JPK_V7(1)" : "JPK_VAT";
+
+    // Pole kwoty, którego nie ma we wzorze obowiązującym w danym miesiącu (null — pole istnieje).
+    public static string? MissingField(string field, int period) => field == DepositTax && period < FirstPeriod
+        ? $"Pola {DepositTax} (VAT od niezwróconej kaucji) nie ma we wzorze {SchemaFor(period)} — jest od lutego 2026." : null;
+
+    // Oznaczenie wiersza, którego nie ma we wzorze obowiązującym w danym miesiącu (null — oznaczenie istnieje).
+    public static string? MissingMarker(string marker, int period) =>
+        SinceSecondVersion.Contains(marker) && period < SecondVersionPeriod ? $"Oznaczenia {marker} nie ma we wzorze {SchemaFor(period)} — jest od stycznia 2022."
+        : KsefMarkers.Contains(marker) && period < FirstPeriod ? $"Oznaczenia {marker} nie ma we wzorze {SchemaFor(period)} — jest od lutego 2026." : null;
+
     public const string SaleMargin = "SprzedazVAT_Marza", PurchaseMargin = "ZakupVAT_Marza";
 
     public static readonly IReadOnlySet<string> SellerNet = new HashSet<string>(StringComparer.Ordinal)

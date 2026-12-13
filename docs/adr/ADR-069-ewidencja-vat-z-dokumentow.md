@@ -443,6 +443,10 @@ ewidencji” nie wylicza kwot — wiersze pochodzą z importu JPK albo z ręczne
 pola netto, VAT i „w tym” przyjmują tylko kody pól kwotowych danej strony z XSD wersji (np. `K_29` tylko w polu
 netto strony nabywcy), `AnnotationField` — tylko kody oznaczeń.
 
+**Zmiana 2026-12-13 (decyzja właściciela, §14.6):** mapa pól K obowiązuje dla okresów **od października 2020** —
+pola K_10–K_47 i kwoty marży znaczą to samo we wzorach JPK_V7(1), (2) i (3) (porównanie XSD MF); powyższe zdanie o okresach
+sprzed lutego 2026 zastępuje §14.6.
+
 Ta sama kategoria daje różne pola po stronie sprzedawcy i nabywcy — MF (Q&A JPK_VAT z deklaracją, pyt. 20)
 o odwrotnym obciążeniu z uchylonego art. 17 ust. 1 pkt 7 i 8: „sprzedawca wykorzystuje pola K_10 i P_10, nabywca
 wykorzystuje pola K_31, P_31 i odpowiednio kwoty podatku pola K_32 i P_32”. Dlatego wiersz mapy JPK ma dwie pary
@@ -1354,3 +1358,30 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
 - Ekran Import z JPK: lista „Dokumenty z wierszami ewidencji z Vatowca” z wyborem przy każdym konflikcie („Zostaw
   wiersz z Vatowca” / „Zastąp wierszem z pliku”) i przyciskami zbiorczymi; „Importuj” aktywne dopiero po decyzjach.
   Odpowiedź 409 odświeża podgląd z zachowaniem wyborów.
+
+### 14.6. Wyliczanie ewidencji dla okresów przed lutym 2026 (decyzja właściciela 2026-12-13)
+
+Właściciel po pustym wierszu ewidencji faktury ze stycznia 2026: „ewidencje VAT prowadzi się od lat, a jedynie zmieniają
+się nr pól w deklaracji, później w JPK VAT, później w JPK V7M/K”; „wzór się zmienił, z tego co wiem, o pole nr KSeF”.
+
+Sprawdzenie (oficjalne XSD MF pobrane z crd.gov.pl 2026-12-13, porównane elementy `SprzedazWiersz`/`ZakupWiersz`):
+
+| Wzór | Okresy | Schemat | Różnice względem następnego wzoru |
+|---|---|---|---|
+| JPK_V7M(1)/V7K(1) | 10.2020–12.2021 | `wzor/2020/05/08/9393` i `9394` | oznaczenia `SW`, `EE`, `MPP` (zakup też `MPP`); brak `IED`, `WSTO_EE`, `TerminPlatnosci`/`DataZaplaty` |
+| JPK_V7M(2)/V7K(2) | 01.2022–01.2026 | `wzor/2021/12/27/11148` i `11149` | brak `K_360` oraz `NrKSeF`/`OFF`/`BFK`/`DI` |
+| JPK_V7M(3)/V7K(3) | od 02.2026 | `wzor/2025/12/19/14090` i `14089` | — |
+
+Opisy pól `K_10`–`K_47`, `SprzedazVAT_Marza` i `ZakupVAT_Marza` są we wszystkich trzech wzorach takie same (poza
+odsyłaczem do przepisu przy `K_36` i redakcją opisu `ZakupVAT_Marza`). Wdrożenie:
+
+- „Do ewidencji” liczy kwoty od października 2020 (`JpkV7Fields.FirstEntryPeriod`) — ta sama mapa `ref.VatFaMappings`
+  (wiersze `JPK_V7(3)`), bez osobnych wierszy mapy dla wzorów (1)/(2). Przed październikiem 2020 (JPK_VAT z deklaracją,
+  inna numeracja pól) — bez kwot, z uwagą wstrzymującą wpis zbiorczy.
+- Różnice wzorów w jednym miejscu (`JpkV7Fields.SchemaFor`, `MissingField`, `MissingMarker`): pola i oznaczenia, których
+  wzór miesiąca wiersza nie ma (`K_360` przed 02.2026, `IED`/`WSTO_EE` przed 01.2022, oznaczenia KSeF przed 02.2026),
+  kalkulator pomija z uwagą wstrzymującą (decyzja użytkownika), a `VatEntryRules` odrzuca przy ręcznym wpisie i poprawce.
+- Bez zmian: plik JPK program wytwarza tylko według wzoru (3) (`JpkV7Fields.FirstPeriod`, ADR-075); oznaczeń `SW`, `EE`,
+  `MPP` wzoru (1) program nie wylicza ani nie przyjmuje — okresy 2020–2021 wymagałyby osobnej decyzji. Zapisanych wierszy
+  zmiana nie przelicza (wiersz zapisuje wyliczone kwoty, §4) — pusty wiersz sprzed zmiany poprawia się w komórkach albo
+  wycofuje i wpisuje ponownie.

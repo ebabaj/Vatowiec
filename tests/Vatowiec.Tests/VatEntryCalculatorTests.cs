@@ -96,15 +96,53 @@ public sealed class VatEntryCalculatorTests
         Assert.Equal(VatEntryRateSource.Line, entries[0].Lines[0].ExchangeRateSource);
     }
 
+    // Decyzja właściciela 2026-12-13: pola K_10–K_47 znaczą to samo we wzorach JPK_V7(1) (od 10.2020), (2) i (3) — XSD MF —
+    // więc ewidencja liczy kwoty od października 2020 (wcześniej JPK_VAT z inną numeracją pól). Faktura ze stycznia 2026
+    // (wzór 2) i z grudnia 2021 (wzór 1) dostaje kwoty jak dziś; wrzesień 2020 — bez kwot, z uwagą.
     [Fact]
-    public void Sale_BeforeFebruary2026_OrOutsideJpk_ProducesNoAmounts()
+    public void Sale_FromOctober2020_ComputesAmounts_EarlierOnlyByHand()
     {
-        var old = VatEntryCalculator.Propose(Sale([], [new(Kr, Rate23, 100, 23, null)], new(2025, 12, 5)), Context(), null);
+        foreach (var issued in new[] { new DateOnly(2026, 1, 28), new DateOnly(2021, 12, 15), new DateOnly(2020, 10, 1) })
+        {
+            var entry = Assert.Single(VatEntryCalculator.Propose(Sale([], [new(Kr, Rate23, 4500, 1035, null)], issued), Context(), null).Entries);
+            Assert.Equal((4500m, 1035m), (Amount(entry, "K_19"), Amount(entry, "K_20")));
+        }
+        var old = VatEntryCalculator.Propose(Sale([], [new(Kr, Rate23, 100, 23, null)], new(2020, 9, 30)), Context(), null);
         Assert.Empty(Assert.Single(old.Entries).Amounts);
-        Assert.Contains(old.Warnings, x => x.Contains("przed lutym 2026"));
+        Assert.Contains(old.Warnings, x => x.Contains("przed październikiem 2020"));
+        Assert.Contains(old.Blocking, x => x.Contains("przed październikiem 2020"));
         var oss = VatEntryCalculator.Propose(Sale([], [new(Oss, null, 100, 21, null)], new(2026, 12, 5)), Context(), null);
         Assert.Empty(oss.Entries);
         Assert.Contains(oss.Warnings, x => x.Contains("nie trafiają do JPK_V7"));
+    }
+
+    // Różnice wzorów: oznaczenia IED/WSTO_EE dopiero od JPK_V7(2) (01.2022), pole K_360 i oznaczenia KSeF dopiero od (3).
+    // Kalkulator ich nie wpisuje w miesiącu wcześniejszego wzoru (uwaga wstrzymuje zapis), a ręczny wpis jest odrzucany.
+    [Fact]
+    public void SchemaDifferences_ByPeriod_MarkersAndK360()
+    {
+        Assert.Equal(("JPK_V7(3)", "JPK_V7(2)", "JPK_V7(2)", "JPK_V7(1)", "JPK_VAT"),
+            (JpkV7Fields.SchemaFor(202602), JpkV7Fields.SchemaFor(202601), JpkV7Fields.SchemaFor(202201), JpkV7Fields.SchemaFor(202112), JpkV7Fields.SchemaFor(202009)));
+        Assert.NotNull(JpkV7Fields.MissingMarker("IED", 202112));
+        Assert.Null(JpkV7Fields.MissingMarker("IED", 202201));
+        Assert.NotNull(JpkV7Fields.MissingMarker("BFK", 202601));
+        Assert.Null(JpkV7Fields.MissingMarker("TP", 202010));
+        Assert.NotNull(JpkV7Fields.MissingField("K_360", 202601));
+        Assert.Null(JpkV7Fields.MissingField("K_360", 202602));
+        Assert.Null(JpkV7Fields.MissingField("K_19", 202010));
+
+        var line = Line(1, 100, 23, null) with { Procedure = "IED" };
+        var result = VatEntryCalculator.Propose(Sale([line], [new(Kr, Rate23, 100, 23, null)], new(2021, 12, 10)), Context(), null);
+        var entry = Assert.Single(result.Entries);
+        Assert.DoesNotContain("IED", entry.Markers);
+        Assert.Equal(100m, Amount(entry, "K_19"));
+        Assert.Contains(result.Blocking, x => x.Contains("Oznaczenia IED nie ma we wzorze JPK_V7(1)"));
+        Assert.Contains("IED", Assert.Single(VatEntryCalculator.Propose(Sale([line], [new(Kr, Rate23, 100, 23, null)], new(2022, 1, 10)), Context(), null).Entries).Markers);
+
+        var draft = new VatEntryDraft("Sale", 1, 202601, null, null, null, false, [new("K_360", 10)], ["IED"], [], []);
+        Assert.Contains("Amounts", VatEntryRules.Validate(draft, Registers[1]).Keys);
+        Assert.Empty(VatEntryRules.Validate(draft with { Period = 202602 }, Registers[1]));
+        Assert.Contains("Markers", VatEntryRules.Validate(draft with { Amounts = [], Period = 202112 }, Registers[1]).Keys);
     }
 
     [Theory]

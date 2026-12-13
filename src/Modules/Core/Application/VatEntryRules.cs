@@ -22,8 +22,8 @@ public static class VatEntryRules
         if (!ValidPeriod(draft.Period)) Add("Period", "Miesiąc w postaci RRRRMM.");
         if (register is null) Add("VatRegisterId", "Nie ma takiego rejestru VAT.");
         else if (register.Kind != draft.Register) Add("VatRegisterId", sale ? "Wybierz rejestr sprzedaży." : "Wybierz rejestr zakupu.");
-        CheckAmounts(draft.Amounts, sale, Add);
-        CheckMarkers(draft.Markers, sale, Add);
+        CheckAmounts(draft.Amounts, sale, draft.Period, Add);
+        CheckMarkers(draft.Markers, sale, draft.Period, Add);
         if (sale && (draft.Markers ?? []).Contains(JpkV7Fields.BasisCorrection) !=
             (draft.EventKind is VatEntryEventKind.BadDebt or VatEntryEventKind.BadDebtPaid))
             Add("Markers", "Oznaczenie KorektaPodstawyOpodt musi odpowiadać rodzajowi korekty wierzyciela.");
@@ -73,8 +73,8 @@ public static class VatEntryRules
         if (!ValidPeriod(value.Period)) Add("Period", "Miesiąc w postaci RRRRMM.");
         if (register is null) Add("VatRegisterId", "Nie ma takiego rejestru VAT.");
         else if (register.Kind != side) Add("VatRegisterId", "Rejestru nie można zmienić na rejestr drugiej strony (sprzedaż/zakup).");
-        CheckAmounts(value.Amounts, sale, Add);
-        CheckMarkers(value.Markers, sale, Add);
+        CheckAmounts(value.Amounts, sale, value.Period, Add);
+        CheckMarkers(value.Markers, sale, value.Period, Add);
         CheckExclusion(value.ExportToJpk, value.ExclusionReason, Add);
         if (value.Notes?.Length > 2000) Add("Notes", "Najwyżej 2000 znaków.");
         if ((value.Bases ?? []).GroupBy(x => (x.VatCategoryId, x.VatRateId)).Any(x => x.Count() > 1)) Add("Bases", "Grupa stopki powtórzona.");
@@ -83,11 +83,12 @@ public static class VatEntryRules
 
     public static bool ValidPeriod(int period) => period / 100 is >= 2000 and <= 9998 && period % 100 is >= 1 and <= 12;
 
-    private static void CheckAmounts(VatRegisterAmountItem[]? amounts, bool sale, Action<string, string> add)
+    private static void CheckAmounts(VatRegisterAmountItem[]? amounts, bool sale, int period, Action<string, string> add)
     {
         var allowed = sale ? JpkV7Fields.SaleAmounts : JpkV7Fields.PurchaseAmounts;
         foreach (var amount in amounts ?? [])
         {
+            if (JpkV7Fields.MissingField(amount.Field, period) is { } missing) add("Amounts", missing);
             if (!allowed.Contains(amount.Field)) add("Amounts", $"Pole {amount.Field} nie należy do ewidencji {(sale ? "sprzedaży" : "zakupu")}.");
             if (decimal.Round(amount.Amount, 2) != amount.Amount || Math.Abs(amount.Amount) >= 1_000_000_000_000m)
                 add("Amounts", $"Kwota pola {amount.Field}: najwyżej dwa miejsca po przecinku.");
@@ -95,9 +96,11 @@ public static class VatEntryRules
         if ((amounts ?? []).GroupBy(x => x.Field).Any(x => x.Count() > 1)) add("Amounts", "Pole kwoty powtórzone.");
     }
 
-    private static void CheckMarkers(string[]? markers, bool sale, Action<string, string> add)
+    private static void CheckMarkers(string[]? markers, bool sale, int period, Action<string, string> add)
     {
         var allowed = sale ? JpkV7Fields.SaleMarkers : JpkV7Fields.PurchaseMarkers;
+        foreach (var marker in markers ?? [])
+            if (JpkV7Fields.MissingMarker(marker, period) is { } missing) add("Markers", missing);
         foreach (var marker in markers ?? [])
             if (!allowed.Contains(marker) && !JpkV7Fields.KsefMarkers.Contains(marker))
                 add("Markers", $"Oznaczenie {marker} nie należy do wiersza {(sale ? "sprzedaży" : "zakupu")}.");

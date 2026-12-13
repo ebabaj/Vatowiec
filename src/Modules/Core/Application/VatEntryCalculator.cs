@@ -308,7 +308,7 @@ public static class VatEntryCalculator
             var markers = new SortedSet<string>(StringComparer.Ordinal);
             var bases = new List<VatEntryBaseItem>();
             var copies = new List<VatEntryLineItem>();
-            var computable = period >= JpkV7Fields.FirstPeriod;
+            var computable = period >= JpkV7Fields.FirstEntryPeriod;
             decimal? marginValue = null;
             foreach (var cell in part)
             {
@@ -335,7 +335,7 @@ public static class VatEntryCalculator
                 else if (cell.VatPln is { } other && other != 0) warn($"Grupa {name} ma VAT, a mapa nie ma pola VAT — sprawdź kwoty.");
             }
             if (bases.Count == 0) continue;
-            if (!computable) warn("Dla okresów przed lutym 2026 program nie wylicza kwot pól K — wpisz je ręcznie.");
+            if (!computable) warn("Dla okresów przed październikiem 2020 (JPK_VAT, inna numeracja pól) program nie wylicza kwot pól K — wpisz je ręcznie.");
             if (proof is not null) markers.Add(proof);
             if (proof is not (JpkV7Fields.Receipts or JpkV7Fields.Internal))
                 foreach (var gtu in part.SelectMany(x => x.Lines).Select(x => x.Gtu).OfType<string>()) markers.Add(gtu);
@@ -343,6 +343,7 @@ public static class VatEntryCalculator
                 markers.Add(procedure);
             if (doc.Descriptions.Contains("TP")) markers.Add(JpkV7Fields.RelatedParty);
             if (doc.Descriptions.Contains("TRIANGULAR")) markers.Add(JpkV7Fields.TriangularSecond);
+            FitSchema(period, amounts, markers, warn);
             var rates = copies.Select(x => x.ExchangeRate).Distinct().ToList();
             yield return new VatEntryDraft(Sale, registerId.Value, period, part.Key, doc.IssueDate, doc.ReceivedDate, false, Items(amounts),
                 [.. markers], [.. bases], [.. copies], ExchangeRate: rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null,
@@ -452,7 +453,7 @@ public static class VatEntryCalculator
         var date = (doc.SaleDate ?? doc.IssueDate)!.Value;
         var period = choice.SalePeriod ?? Period(date);
         var amounts = new Dictionary<string, decimal>();
-        if (period >= JpkV7Fields.FirstPeriod)
+        if (period >= JpkV7Fields.FirstEntryPeriod)
             foreach (var cell in cells)
             {
                 var map = Map(ctx, cell.Category, cell.Rate)!;
@@ -460,7 +461,8 @@ public static class VatEntryCalculator
                 Add(amounts, map.BuyerNetField!, net);
                 if (map.BuyerVatField is { } vatField && BuyerPercent(ctx, cell.Rate, choice) is { } percent) Add(amounts, vatField, Round(net * percent / 100));
             }
-        else warn("Dla okresów przed lutym 2026 program nie wylicza kwot pól K — wpisz je ręcznie.");
+        else warn("Dla okresów przed październikiem 2020 (JPK_VAT, inna numeracja pól) program nie wylicza kwot pól K — wpisz je ręcznie.");
+        FitSchema(period, amounts, null, warn);
         // §7.12: zmniejszenie przy WNT, imporcie usług i nabyciach z art. 17 ust. 1 pkt 5 — oba skutki w miesiącu przyczyny.
         if (doc.IsCorrection && choice.SalePeriod is null && Decreases(cells))
             warn("Korekta zmniejszająca nabycia z VAT należnym (WNT, import usług, odwrotne obciążenie) — oba skutki w miesiącu, " +
@@ -547,16 +549,17 @@ public static class VatEntryCalculator
         var factor = percent / 100 * (proportion ?? 100m) / 100;
         if (register.MarginPurchases)
         {
-            if (known && period >= JpkV7Fields.FirstPeriod) Add(amounts, JpkV7Fields.PurchaseMargin, net + vat);
+            if (known && period >= JpkV7Fields.FirstEntryPeriod) Add(amounts, JpkV7Fields.PurchaseMargin, net + vat);
         }
         else if (factor == 0 && (!register.ApplyProportion || proportion is not null)) exclusion = VatEntryExclusion.NoDeduction;
-        else if (known && period >= JpkV7Fields.FirstPeriod)
+        else if (known && period >= JpkV7Fields.FirstEntryPeriod)
         {
             var (netField, vatField) = register.FixedAssets ? JpkV7Fields.FixedAssetsPurchase : JpkV7Fields.OtherPurchase;
             Add(amounts, netField, register.ReduceNetAmount ? Round(net * factor) : net);
             Add(amounts, vatField, Round(vat * factor));
         }
-        if (period < JpkV7Fields.FirstPeriod) warn("Dla okresów przed lutym 2026 program nie wylicza kwot pól K — wpisz je ręcznie.");
+        FitSchema(period, amounts, markers, warn);
+        if (period < JpkV7Fields.FirstEntryPeriod) warn("Dla okresów przed październikiem 2020 (JPK_VAT, inna numeracja pól) program nie wylicza kwot pól K — wpisz je ręcznie.");
         if (exclusion is not null) warn(Info + $"Rejestr „{register.Name}” nie daje prawa do odliczenia — wiersz zostanie w ewidencji, ale nie trafi do JPK.");
         var copies = cells.SelectMany(x => x.Copies).ToList();
         var rates = copies.Select(x => x.ExchangeRate).Distinct().ToList();
@@ -565,6 +568,16 @@ public static class VatEntryCalculator
             [.. copies], exclusion is null, exclusion, register.DeductionPercent ?? 100m, proportionYear, proportion,
             percent < 100 || register.ApplyProportion ? register.ReduceNetAmount : null,
             rates.Count == 1 ? rates[0] : doc.Lines.Count == 0 ? doc.DocumentRate : null, EventKind: EventKind(doc), BuyerRateId: choice.BuyerRateId);
+    }
+
+    // Wiersz według wzoru JPK_V7 obowiązującego w jego miesiącu (JpkV7Fields.MissingField/MissingMarker): pola i oznaczenia,
+    // których ten wzór nie ma, program nie wpisuje — uwaga wstrzymuje zapis, decyzję podejmuje użytkownik.
+    private static void FitSchema(int period, Dictionary<string, decimal> amounts, ISet<string>? markers, Action<string> warn)
+    {
+        foreach (var field in amounts.Keys.ToList())
+            if (JpkV7Fields.MissingField(field, period) is { } text) { amounts.Remove(field); warn(text + " Kwoty nie wpisano — zdecyduj, jak ją ująć."); }
+        foreach (var marker in markers?.ToList() ?? [])
+            if (JpkV7Fields.MissingMarker(marker, period) is { } text) { markers!.Remove(marker); warn(text + " Oznaczenia nie wpisano — sprawdź wiersz."); }
     }
 
     // §7.3: okno bieżącego odliczenia (art. 86 ust. 11) — ostrzeżenie, bez blokady.

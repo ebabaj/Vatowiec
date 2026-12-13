@@ -558,8 +558,10 @@ wiersz sprzedaży; RC: sprzedawca `K_10`, nabywca `K_31`/`K_32` wg MF Q&A pyt. 2
 Mapy w kodzie importu JPK (`JpkVatMapping`) nie rozbudowuj zamiast słownika. Nowe kategorie VAT (decyzja
 właściciela 2026-12-08, podział poprawiony po przeglądzie Codexa wg XSD): `IM_SERV` — import usług pozostały, także
 art. 28b spoza UE (`K_27`/`K_28`); nowa `IM_SERV_EU` — import usług od podatnika VAT z UE, art. 28b (`K_29`/`K_30`);
-`IM_33A` — import towarów rozliczany w deklaracji, art. 33a (`K_25`/`K_26`). Mapa `JPK_V7(3)` tylko dla okresów od
-lutego 2026.
+`IM_33A` — import towarów rozliczany w deklaracji, art. 33a (`K_25`/`K_26`). Mapa pól K działa dla okresów
+**od października 2020** (decyzja właściciela 2026-12-13, ADR-069 §14.6: pola K_10–K_47 znaczą to samo w JPK_V7(1), (2)
+i (3) — porównanie XSD MF); różnice wzorów (K_360, IED/WSTO_EE, oznaczenia KSeF) tylko przez `JpkV7Fields.MissingField`/
+`MissingMarker`; plik JPK nadal tylko według wzoru (3).
 Marża, OSS, ryczałt taksówkowy (polecenie właściciela 2026-12-08: „obsłuż je jak należy”, opracowane według źródeł
 MF, ADR-069 §7.7–§7.9): marża — `SprzedazVAT_Marza` = brutto i oznaczenie `MR_T`/`MR_UZ` z mapy (`AnnotationField`
 w wierszu JPK), podstawa i VAT od marży w polach stawki liczone z „Wartości nabycia” podanej w oknie „Do ewidencji”
