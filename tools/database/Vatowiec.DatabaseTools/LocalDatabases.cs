@@ -304,14 +304,17 @@ internal static class LocalDatabases
         foreach (var database in TestDatabases.Skip(1))
         {
             await using var company = CompanyContext(database, null);
-            if (await company.CompanyProfiles.IgnoreQueryFilters().AnyAsync() ||
-                await company.Contractors.IgnoreQueryFilters().AnyAsync() ||
-                await company.ContractorChanges.IgnoreQueryFilters().AnyAsync() ||
-                await company.ExternalVerifications.IgnoreQueryFilters().AnyAsync() ||
-                await company.DataPortConfigurations.IgnoreQueryFilters().AnyAsync() ||
-                await company.CurrencyOperations.IgnoreQueryFilters().AnyAsync() ||
-                !(await company.Database.GetAppliedMigrationsAsync()).SequenceEqual(company.Database.GetMigrations()))
-                throw new InvalidOperationException($"Testy nie wycofały danych lub historii w {database}.");
+            var left = new List<string>();
+            if (await company.CompanyProfiles.IgnoreQueryFilters().AnyAsync()) left.Add("CompanyProfile");
+            // Kontrahenta 0 (własna firma) zakłada migracja — jest w każdej świeżej bazie firmy, także po teście z wycofaniem.
+            if (await company.Contractors.IgnoreQueryFilters().AnyAsync(x => x.Id != 0)) left.Add("Contractors");
+            if (await company.ContractorChanges.IgnoreQueryFilters().AnyAsync()) left.Add("ContractorChanges");
+            if (await company.ExternalVerifications.IgnoreQueryFilters().AnyAsync()) left.Add("ExternalVerifications");
+            if (await company.DataPortConfigurations.IgnoreQueryFilters().AnyAsync()) left.Add("DataPortConfigurations");
+            if (await company.CurrencyOperations.IgnoreQueryFilters().AnyAsync()) left.Add("CurrencyOperations");
+            if (!(await company.Database.GetAppliedMigrationsAsync()).SequenceEqual(company.Database.GetMigrations())) left.Add("historia migracji");
+            if (left.Count > 0)
+                throw new InvalidOperationException($"Testy nie wycofały danych lub historii w {database}: {string.Join(", ", left)}.");
         }
         Console.WriteLine("Potwierdzono sprzątanie danych testowych w bazach testowych; historie migracji zachowane.");
     }
