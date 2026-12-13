@@ -188,6 +188,15 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
 
     private async Task OpenFile(DeclarationRow row, string kind)
     {
+        var local = await Ensure(row, kind);
+        if (kind == DeclarationFileKinds.Xml && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
+            Shell(html);
+        else Shell(local);
+    }
+
+    // Plik deklaracji albo UPO na dysku: istniejący albo pobrany z bazy plików (bez otwierania).
+    private async Task<string> Ensure(DeclarationRow row, string kind)
+    {
         var local = kind switch
         {
             DeclarationFileKinds.Xml => row.Item.FilePath is { } p && File.Exists(p) ? p : Path.Combine(Folder, row.Item.FileName ?? $"{row.Item.Id}.xml"),
@@ -201,20 +210,26 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
             await File.WriteAllBytesAsync(local, Convert.FromBase64String(file.ContentBase64));
             report($"Pobrano plik z bazy: {local}.");
         }
-        if (kind == DeclarationFileKinds.Xml && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
-            Shell(html);
-        else Shell(local);
+        return local;
     }
 
     // UPO do czytania: dołączony PDF, a bez niego wizualizacja HTML w układzie poświadczenia MF (tworzy ją API z UPO XML,
     // zapisywana obok UPO i odświeżana przy każdym otwarciu). Plik, którego nie da się odczytać jako UPO — otwiera się XML.
+    // UPO XML (dowód z podpisem MF) zawsze trafia obok deklaracji, także gdy oglądamy PDF albo HTML.
     public Task OpenUpo()
     {
         if (selected is not { } row) return Task.CompletedTask;
-        if (row.Item.UpoPdfFileName is not null || row.Item.UpoFileName is null) return Open(DeclarationFileKinds.UpoPdf);
+        if (row.Item.UpoFileName is null) return Open(DeclarationFileKinds.UpoPdf);
+        if (row.Item.UpoPdfFileName is not null)
+            return run(async () =>
+            {
+                await Ensure(row, DeclarationFileKinds.UpoXml);
+                await OpenFile(row, DeclarationFileKinds.UpoPdf);
+            });
         var item = row.Item;
         return run(async () =>
         {
+            await Ensure(row, DeclarationFileKinds.UpoXml);
             DeclarationFileResponse file;
             try { file = await api.DeclarationFile(companyId, item.Id, DeclarationFileKinds.UpoHtml); }
             catch (ApiException error) when (error.Code == "upo_unreadable")

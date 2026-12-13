@@ -141,7 +141,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenUpo_WithoutPdf_OpensHtmlVisualization_AndUnreadableUpoFallsBackToXml()
+    public async Task OpenUpo_WithoutPdf_SavesXmlAndOpensHtmlVisualization_AndUnreadableUpoFallsBackToXml()
     {
         var screen = Screen();
         var folder = ReportFolders.EnsureJpk("Firma: Test");
@@ -154,13 +154,14 @@ public sealed class DeclarationsDesktopTests : IDisposable
         var html = Path.Combine(folder, "UPO_abc.html");
         Assert.Equal(html, opened[^1]);
         Assert.Equal("<html>UPO</html>", await File.ReadAllTextAsync(html));
-        Assert.Equal([DeclarationFileKinds.UpoHtml], api.Kinds);
+        Assert.Equal("<pobrany/>", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc.xml"))); // UPO XML obok deklaracji
+        Assert.Equal([DeclarationFileKinds.UpoXml, DeclarationFileKinds.UpoHtml], api.Kinds);
 
         // Wizualizacja odświeża się przy każdym otwarciu; plik nieczytelny jako UPO — otwiera się XML.
         api.UpoUnreadable = true;
         await screen.OpenUpo();
         Assert.Equal(Path.Combine(folder, "UPO_abc.xml"), opened[^1]);
-        Assert.Equal([DeclarationFileKinds.UpoHtml, DeclarationFileKinds.UpoHtml, DeclarationFileKinds.UpoXml], api.Kinds);
+        Assert.Equal([DeclarationFileKinds.UpoXml, DeclarationFileKinds.UpoHtml, DeclarationFileKinds.UpoHtml], api.Kinds); // XML już na dysku
         Assert.Contains(messages, m => m.Contains("Otwieram plik XML", StringComparison.Ordinal));
     }
 
