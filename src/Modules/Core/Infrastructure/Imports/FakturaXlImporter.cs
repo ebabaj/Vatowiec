@@ -30,8 +30,10 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         public string Action { get; set; } = "New";
         public int? DocumentId { get; set; }
         public FakturaXlDocumentLink? Link { get; set; }
+        // Problem — dokument pominięty (zapis zmieniłby albo zdublował dane firmy); reszta pobrania zapisuje się dalej.
         public string? Problem { get; set; }
         public bool Writes => Action is "New" or "Fill" or "Update";
+        public bool Saves => Writes && Problem is null;
     }
 
     public sealed class Plan
@@ -55,14 +57,15 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         {
             FxlDocument doc;
             try { doc = FakturaXlXml.Document(FakturaXlXml.Load(s.Xml), s.ExternalId) with { IsCost = s.IsCost }; }
-            catch (FormatException error) { return (null, $"Dokument FakturaXL nr {s.ExternalId}. {error.Message}"); }
             catch (System.Xml.XmlException) { plan.Warnings.Add($"Dokument FakturaXL nr {s.ExternalId}: nieczytelna treść — pominięty."); continue; }
             var party = FakturaXlMapping.Counterparty(doc, companyNip);
             var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name, doc.IssueDate);
             plan.Items.Add(new Item(s, doc, contractor));
+            if (doc.Remark is { } remark) plan.Warnings.Add($"Faktura {doc.Number} (FakturaXL nr {s.ExternalId}): {remark}");
         }
-        if (index.Planned.Any(x => x.Ambiguous)) return (null, "Konflikt importu — kilku kontrahentów ma ten sam identyfikator.");
-        plan.Contractors.AddRange(index.Planned);
+        // Polecenie właściciela 2026-12-13: problem jednego dokumentu nie zatrzymuje pobrania — zostaje przy dokumencie.
+        foreach (var item in plan.Items.Where(x => x.Contractor?.Ambiguous == true))
+            item.Problem = "Kilku kontrahentów w kartotece ma ten sam numer podatkowy — wskaż właściwego (usuń zdublowanie) i pobierz miesiąc ponownie.";
 
         // Powiązania z wcześniejszych pobrań i ręczne zmiany w Vatowcu od ostatniego zapisu z FakturaXL.
         var ids = plan.Items.Select(x => x.Staged.ExternalId).ToList();
@@ -79,7 +82,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) })
             .ToListAsync(ct);
         var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
-        foreach (var item in plan.Items)
+        foreach (var item in plan.Items.Where(x => x.Problem is null))
         {
             if (links.TryGetValue(item.Staged.ExternalId, out var link))
             {
@@ -92,22 +95,31 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             var number = FakturaXlMapping.Normalize(item.Doc.Number);
             var matches = candidates.Where(x => item.Doc.KsefNumber is { } k && x.KsefNumber == k ||
                 author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
-            if (matches.Count > 1) return (null, $"Konflikt importu — kilka dokumentów dla faktury {item.Doc.Number}.");
+            if (matches.Count > 1) { item.Problem = "W Vatowcu jest kilka dokumentów pasujących do tej faktury — sprawdź je."; continue; }
             var found = matches.SingleOrDefault();
             if (found is not null && (linkedIds.Contains(found.Id) || found.KsefNumber is { } known && item.Doc.KsefNumber is { } incoming && known != incoming ||
                 found.AuthorContractorId is { } existing && existing != author))
-                return (null, $"Konflikt importu — sprawdź powiązanie, numer KSeF i wystawcę faktury {item.Doc.Number}.");
+            {
+                item.Problem = "W Vatowcu jest już dokument o tym numerze, ale z innym powiązaniem z FakturaXL, numerem KSeF albo wystawcą — sprawdź go.";
+                continue;
+            }
             if (found is not null) { item.DocumentId = found.Id; item.Action = found.Lines ? "Present" : "Fill"; }
         }
 
-        var replacements = plan.Items.Where(x => x.Writes).Select(x => x.DocumentId).OfType<int>();
-        if (await ReplacementConflict(db, replacements, false, ct) is { } conflict) return (null, conflict);
+        // Zastąpienie treści istniejącego dokumentu — sprawdzane osobno dla każdego (ewidencja VAT, KSeF, zmiany ręczne).
+        foreach (var same in plan.Items.Where(x => x.Saves && x.DocumentId is not null).GroupBy(x => x.DocumentId!.Value).Where(x => x.Count() > 1))
+            foreach (var item in same) item.Problem = $"Kilka faktur z FakturaXL ({string.Join(", ", same.Select(x => x.Doc.Number))}) wskazuje ten sam dokument w Vatowcu — sprawdź je.";
+        foreach (var item in plan.Items.Where(x => x.Saves && x.DocumentId is not null))
+            if (await ReplacementConflict(db, [item.DocumentId!.Value], false, ct) is { } conflict)
+                item.Problem = conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal); // numer faktury jest w wierszu
+        // Kontrahenci do założenia — tylko dla dokumentów bez problemu (pominięty dokument nie zakłada nikogo).
+        plan.Contractors.AddRange(index.Planned.Where(c => !c.Ambiguous && plan.Items.Any(x => x.Problem is null && x.Contractor == c)));
 
         // Adresy kontrahentów jak w ADR-052: tylko bez adresu rejestrowego, wersje z datą „obowiązuje od”.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
         var withAddress = (await db.ContractorAddresses.AsNoTracking()
             .Where(x => existingIds.Contains(x.ContractorId) && x.AddressTypeId == RegisteredAddressType).Select(x => x.ContractorId).ToListAsync(ct)).ToHashSet();
-        foreach (var group in plan.Items.Where(x => x.Writes && x.Contractor is { } c && (c.ExistingId is null || !withAddress.Contains(c.ExistingId.Value)))
+        foreach (var group in plan.Items.Where(x => x.Saves && x.Contractor is { } c && (c.ExistingId is null || !withAddress.Contains(c.ExistingId.Value)))
                      .GroupBy(x => x.Contractor!))
         {
             var versions = group.Select(x => (Party: Party(x.Doc, companyNip), Date: x.Doc.SaleDate ?? x.Doc.IssueDate))
@@ -118,8 +130,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             for (var i = 0; i < versions.Count; i++)
                 plan.Addresses.Add(new JpkFaImporter.PlannedAddress(group.Key, versions[i].Address, versions[i].Date, i == versions.Count - 1));
         }
-        if (plan.Items.Any(x => x.Writes && x.Contractor is null))
-            plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Writes && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
+        if (plan.Items.Any(x => x.Saves && x.Contractor is null))
+            plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Saves && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
         return (plan, null);
     }
 
@@ -129,7 +141,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         plan.Items.Count(x => !x.Doc.IsCost), plan.Items.Count(x => x.Doc.IsCost),
         [.. plan.Items.OrderBy(x => x.Doc.IsCost).ThenBy(x => x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate).ThenBy(x => x.Doc.Number)
             .Select(x => new FakturaXlPreviewRow(x.Staged.ExternalId, x.Doc.Number, x.Doc.IsCost, Party(x.Doc, companyNip).Name ?? "(brak kontrahenta)",
-                x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate, x.Doc.Gross, x.Doc.Currency, x.Problem is null ? x.Action : "Skip", x.DocumentId, x.Problem))],
+                x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate, x.Doc.Gross, x.Doc.Currency, x.Problem is null ? x.Action : "Skip", x.DocumentId,
+                x.Problem ?? (x.Saves ? x.Doc.Remark : null)))],
         plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
 
     public async Task<string?> CompanyNip(CancellationToken ct)
@@ -166,7 +179,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         var lookups = await Lookups.Load(db, ct);
         var byExternal = await db.FakturaXlDocumentLinks.AsNoTracking().ToDictionaryAsync(x => x.ExternalId, x => x.DocumentId, ct);
         int created = 0, completed = 0, updated = 0;
-        foreach (var item in plan.Items.Where(x => x.Writes && x.Problem is null))
+        foreach (var item in plan.Items.Where(x => x.Saves))
         {
             var data = await RelatedPartyMarker.Apply(db, Data(item, lookups, byExternal, companyNip), ct);
             if (DocumentValidation.Validate(data) is { Count: > 0 } errors)

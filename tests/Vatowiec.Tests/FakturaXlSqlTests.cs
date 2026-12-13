@@ -110,8 +110,10 @@ public sealed class FakturaXlSqlTests
         fxl.Docs[102] = (false, 0, FakturaXlTests.Document(0, false, "FV 2/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 40m));
         fxl.Docs[103] = (false, 1, FakturaXlTests.Document(1, false, "PRO 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 1m)); // proforma
         fxl.Docs[104] = (false, 14, FakturaXlTests.Document(14, false, "PAR 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 2m)); // paragon
-        fxl.Docs[201] = (true, 0, FakturaXlTests.Document(0, true, "FZ 9/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, 300m, issued: "2099-09-28"));
-        fxl.Docs[202] = (true, 4, FakturaXlTests.Document(4, true, "KOR 1/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, -30m, correctedNumber: "FZ 9/2099"));
+        fxl.Docs[201] = (true, 0, FakturaXlTests.Document(0, true, "FZ 9/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, 300m, issued: "2099-09-28",
+            ksefAt: "2099-10-05 14:30:00")); // FakturaXL bez strefy — czas polski
+        fxl.Docs[202] = (true, 4, FakturaXlTests.Document(4, true, "KOR 1/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, -30m, correctedNumber: "FZ 9/2099",
+            ksefAt: "nieczytelna")); // dokument i tak się zapisuje, bez daty, z uwagą
 
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
         await GusConfigurationSqlTests.Login(client, owner.UserName!, password);
@@ -139,7 +141,13 @@ public sealed class FakturaXlSqlTests
         Assert.All(fxl.Tokens, x => Assert.Equal("token-fikcyjny", x));
         var preview = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!;
         Assert.Equal((2, 2, 3, 1, 2, 2), (preview.Sales, preview.Costs, preview.Count("New"), preview.Count("Fill"), preview.NewContractors, preview.Addresses));
-        // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+        // Nieczytelna data nadania numeru KSeF — uwaga przy dokumencie i na liście ostrzeżeń, dokument dalej do zapisu.
+        var unreadable = preview.Rows.Single(x => x.ExternalId == 202);
+        Assert.Equal("New", unreadable.Action);
+        Assert.Contains("nieczytelna", unreadable.Problem);
+        Assert.Contains(preview.Warnings, x => x.Contains("KOR 1/2099", StringComparison.Ordinal));
+        // Po podglądzie inny operator ujął dokument w ewidencji. Polecenie właściciela 2026-12-13: pobranie się nie zatrzymuje —
+        // ten dokument zostaje pominięty z wyjaśnieniem (treść i wpis bez zmian), pozostałe się zapisują.
         var registered = new VatRegisterEntry
         {
             DocumentId = fromV7.Id,
@@ -149,22 +157,29 @@ public sealed class FakturaXlSqlTests
         };
         db.VatRegisterEntries.Add(registered);
         await db.SaveChangesAsync();
-        using (var blocked = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null))
-        {
-            Assert.False(blocked.IsSuccessStatusCode);
-            Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
-            Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
-            Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
-        }
-        db.VatRegisterEntries.Remove(registered);
-        await db.SaveChangesAsync();
-
+        var skipped = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1.Id}/preview", Web))!.Rows.Single(x => x.ExternalId == 102);
+        Assert.Equal("Skip", skipped.Action);
+        Assert.Contains("ewidencji VAT", skipped.Problem);
         using var save1 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save1.StatusCode);
         var import1 = (await save1.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
-        Assert.Equal(("FAKTURAXL", 3, 1, 2), (import1.FormCode, import1.DocumentsCreated, import1.DocumentsCompleted, import1.ContractorsCreated));
+        Assert.Equal(("FAKTURAXL", 3, 0, 2), (import1.FormCode, import1.DocumentsCreated, import1.DocumentsCompleted, import1.ContractorsCreated));
+        Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromV7.Id));
+        Assert.False(await db.FakturaXlDocumentLinks.AnyAsync(x => x.ExternalId == 102));
+        Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
         Assert.False(await db.FakturaXlFetchDocuments.AnyAsync(x => x.FetchId == fetch1.Id));
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1.Id}/save", null)).StatusCode);
+        db.VatRegisterEntries.Remove(registered);
+        await db.SaveChangesAsync();
+
+        // Kolejne pobranie uzupełnia pominiętą fakturę; zapisane wcześniej — bez zmian.
+        var fetch1b = await Fetch();
+        var preview1b = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch1b.Id}/preview", Web))!;
+        Assert.Equal(("Fill", 3), (preview1b.Rows.Single(x => x.ExternalId == 102).Action, preview1b.Count("Same")));
+        using var save1b = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch1b.Id}/save", null);
+        Assert.Equal(HttpStatusCode.OK, save1b.StatusCode);
+        var import1b = (await save1b.Content.ReadFromJsonAsync<VatImportItem>(Web))!;
+        Assert.Equal((0, 1, 0), (import1b.DocumentsCreated, import1b.DocumentsCompleted, import1b.ContractorsCreated));
 
         // Koszt: dostawca z <nabywca> jako wystawca i sprzedawca, firma jako nabywca; data wpływu z listy.
         var kinds = await db.DocumentKinds.ToDictionaryAsync(x => x.Id, x => x.Symbol);
@@ -180,6 +195,8 @@ public sealed class FakturaXlSqlTests
         Assert.Equal((300m, 69m), (summary.NetAmount!.Value, summary.VatAmount!.Value));
         Assert.Equal(new[] { "DUE", "PAID" }, (await db.DocumentPayments.Where(x => x.DocumentId == cost.Id).OrderBy(x => x.Id).ToListAsync()).Select(x => x.PaymentKind));
         var correction = await db.Documents.SingleAsync(x => x.Number == "KOR 1/2099");
+        Assert.Null(correction.KsefAssignedAt);
+        Assert.Equal(DateTimeOffset.Parse("2099-10-05T14:30:00+02:00", System.Globalization.CultureInfo.InvariantCulture), cost.KsefAssignedAt);
         Assert.Equal("FKZ", kinds[correction.DocumentKindId]);
         Assert.Equal(("FZ 9/2099", "Rabat"), await db.DocumentRelations.Where(x => x.DocumentId == correction.Id).Select(x => ValueTuple.Create(x.RelatedNumber!, x.CorrectionReason!)).SingleAsync());
         Assert.Equal(new DateOnly(2099, 9, 28), (await db.ContractorAddresses.SingleAsync(x => x.ContractorId == supplier.Id)).ValidFrom);

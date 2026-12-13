@@ -359,6 +359,13 @@ zmienione w FakturaXL, ale nie te poprawione ręcznie w Vatowcu. Jedyny zapis do
 „Dodaj do kosztów” faktury z KSeF (kolumna KPiR wybierana przy fakturze). Kontrahenta
 wyznacza NIP firmy (FakturaXL trzyma go w `<nabywca>` także w kosztach). Testy automatyczne
 wyłącznie na atrapach; prawdziwe API wywołuje właściciel.
+**Pobieranie z FakturaXL (decyzje właściciela 2026-12-13):** data nadania numeru KSeF z FakturaXL bez strefy (np.
+`2026-11-04 15:03:44`) to **czas polski** (data zgodna z datą w numerze KSeF we wszystkich 40 sprawdzonych dokumentach); godzina
+podwójna/nieistniejąca przy zmianie czasu albo tekst nieczytelny — dokument zapisuje się bez tej daty, z uwagą. **Problem
+jednego dokumentu nie zatrzymuje pobrania** („import nie może się zatrzymać”): uwaga albo pominięcie z wyjaśnieniem przy tym
+dokumencie (konflikt z dokumentem w ewidencji VAT, z KSeF, poprawionym ręcznie, zdublowany kontrahent), reszta się zapisuje;
+całość wstrzymuje tylko brak konfiguracji firmy (np. rodzajów dokumentów). Komunikaty wskazują fakturę jej numerem, nie
+identyfikatorem FakturaXL ani Id dokumentu Vatowca.
 **ADR-054 (2026-11-30) — sesja przedłużana pracą:** decyzja właściciela po wylogowaniu
 w trakcie pracy („zabezpieczenie poszło za daleko”). Sesja wygasa po 30 minutach
 bezczynności, najpóźniej 12 godzin po zalogowaniu; unieważnianie sesji bez zmian.

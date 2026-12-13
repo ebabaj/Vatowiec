@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
@@ -18,7 +19,8 @@ public sealed record FxlLine(int Index, string? Name, string? Code, string? Pkwi
 public sealed record FxlDocument(long? Id, int Type, bool IsCost, string? Number, DateOnly? IssueDate, DateOnly? SaleDate, DateOnly? ReceivedDate,
     DateOnly? DueDate, DateOnly? PaidDate, decimal? PaidAmount, string? Currency, decimal? Rate, string? RateTable, DateOnly? RateDate,
     string? PaymentForm, string? IssuePlace, string? Notes, decimal? Net, decimal? Vat, decimal? Gross, FxlParty Seller, FxlParty Buyer,
-    IReadOnlyList<FxlLine> Lines, long? CorrectedId, string? CorrectedNumber, string? CorrectionReason, string? KsefNumber, DateTimeOffset? KsefAssignedAt);
+    IReadOnlyList<FxlLine> Lines, long? CorrectedId, string? CorrectedNumber, string? CorrectionReason, string? KsefNumber, DateTimeOffset? KsefAssignedAt,
+    string? Remark = null);
 
 public sealed record FxlListItem(long Id, string? Number, int Type, bool IsCost, DateOnly? IssueDate, DateOnly? ReceivedDate, decimal? Gross, string? Currency);
 
@@ -45,6 +47,7 @@ public static class FakturaXlXml
             .Select((x, i) => new FxlLine(i + 1, Value(x, "nazwa"), Value(x, "kod_produktu"), Value(x, "pkwiu"), Int(Value(x, "symbol_gtu")) is { } g and > 0 ? g : null,
                 Dec(Value(x, "rabat")), Dec(Value(x, "ilosc")), Value(x, "jm"), Dec(Value(x, "netto")), Dec(Value(x, "brutto")), Value(x, "vat"),
                 Dec(Value(x, "wartosc_netto")), Dec(Value(x, "wartosc_brutto")))).ToList();
+        var (ksefAt, remark) = Assignment(Value(d.Element("ksef"), "data_nadania_numeru"));
         return new FxlDocument(id ?? Long(Value(d, "dokument_id")) ?? Long(Value(d, "id")), Int(Value(d, "typ_faktury")) ?? 0, Value(d, "rodzaj_faktury_koszty") == "2",
             Value(d, "numer_faktury"), Date(Value(d, "data_wystawienia")), Date(Value(d, "data_sprzedazy")), Date(Value(d, "data_wplywu")),
             Date(Value(d, "termin_platnosci_data")), Date(Value(d, "data_oplacenia")), Dec(Value(d, "kwota_oplacona")), Value(d, "waluta")?.ToUpperInvariant(),
@@ -52,14 +55,23 @@ public static class FakturaXlXml
             Value(d, "uwagi"), Dec(Value(d, "wartosc_netto")), Dec(Value(d, "wartosc_vat")), Dec(Value(d, "wartosc_brutto")),
             Party(d.Element("sprzedawca")), Party(d.Element("nabywca")), lines, Long(Value(d, "id_faktury_korygowanej")),
             Value(d, "numer_faktury_korygowanej"), Value(d, "przyczyna_korekty"), Value(d.Element("ksef"), "numer_ksef"),
-            Assignment(Value(d.Element("ksef"), "data_nadania_numeru")));
+            ksefAt, remark);
     }
 
-    private static DateTimeOffset? Assignment(string? value)
+    // Data nadania numeru KSeF. Znacznik z Z albo przesunięciem — tak, jak podano. FakturaXL podaje ją bez strefy
+    // (np. „2026-11-04 15:03:44”) — decyzja właściciela 2026-12-13: to czas polski (data zgodna z datą w numerze KSeF
+    // we wszystkich sprawdzonych dokumentach). Godzina podwójna albo nieistniejąca przy zmianie czasu i tekst nieczytelny
+    // nie zatrzymują pobierania: dokument zapisuje się bez tej daty, z uwagą do uzupełnienia (nie zgadujemy chwili).
+    private static (DateTimeOffset? At, string? Remark) Assignment(string? value)
     {
-        if (value is null) return null;
-        return KsefSync.TryTimestamp(value, out var time) ? time
-            : throw new FormatException("Data nadania numeru KSeF w FakturaXL wymaga prawidłowej godziny i jawnej strefy (Z lub ±GG:MM).");
+        if (value is null) return (null, null);
+        if (KsefSync.TryTimestamp(value, out var time)) return (time, null);
+        if (DateTime.TryParseExact(value, ["yyyy-MM-dd HH:mm:ss.FFFFFFF", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            return PolishTime.IsAmbiguous(local)
+                ? (null, $"Data nadania numeru KSeF „{value}” wypada w godzinie zmiany czasu i nie jest jednoznaczna — nie zapisano jej; uzupełnij w dokumencie.")
+                : (PolishTime.FromLocal(local), null);
+        return (null, $"Nieczytelna data nadania numeru KSeF „{value}” — nie zapisano jej; uzupełnij w dokumencie.");
     }
 
     public static FxlListPage List(XDocument xml)

@@ -14,7 +14,8 @@ public sealed class FakturaXlTests
     // Dokument w kształcie odpowiedzi dokument_odczytaj.php z dokumentacji producenta. FakturaXL zapisuje
     // kontrahenta w <nabywca> także w kosztach, a firmę w <sprzedawca>.
     public static string Document(int type, bool cost, string number, string counterparty, string counterpartyNip, decimal net, string rate = "23",
-        string issued = "2099-10-05", string? ksef = null, string? correctedNumber = null, string street = "ul. Długa 5", int idKind = 0, string country = "PL")
+        string issued = "2099-10-05", string? ksef = null, string? correctedNumber = null, string street = "ul. Długa 5", int idKind = 0, string country = "PL",
+        string ksefAt = "2099-10-05T14:30:00+02:00")
     {
         var gross = rate == "zw" ? net : Math.Round(net * (1 + decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture) / 100m), 2);
         return $"""
@@ -31,7 +32,7 @@ public sealed class FakturaXlTests
             <faktura_pozycje><nazwa>Usługa testowa</nazwa><kod_produktu>U1</kod_produktu><pkwiu></pkwiu><symbol_gtu>13</symbol_gtu><rabat>0.00</rabat><ilosc>2.000</ilosc>
               <jm>szt.</jm><netto>{net / 2:0.00}</netto><brutto>{gross / 2:0.00}</brutto><vat>{rate}</vat><wartosc_netto>{net:0.00}</wartosc_netto><wartosc_brutto>{gross:0.00}</wartosc_brutto></faktura_pozycje>
             <faktura_pozycje><opis>dowolny opis</opis></faktura_pozycje>
-            <ksef><status>1</status><numer_ksef>{ksef}</numer_ksef><data_nadania_numeru>2099-10-05T14:30:00+02:00</data_nadania_numeru></ksef>
+            <ksef><status>1</status><numer_ksef>{ksef}</numer_ksef><data_nadania_numeru>{ksefAt}</data_nadania_numeru></ksef>
             </dokument>
             """;
     }
@@ -128,13 +129,33 @@ public sealed class FakturaXlTests
         Assert.Contains("<rodzaj_faktury_koszty>2</rodzaj_faktury_koszty>", handler.Requests[^1].Body);
     }
 
+    // Decyzja właściciela 2026-12-13: FakturaXL podaje datę nadania numeru KSeF bez strefy — to czas polski (nie strefa
+    // serwera). Godzina podwójna/nieistniejąca przy zmianie czasu i tekst nieczytelny: bez daty, z uwagą — bez wyjątku,
+    // żeby jeden dokument nie zatrzymał pobrania.
     [Theory]
-    [InlineData("2026-03-29 02:30:00")]
-    [InlineData("2026-10-25 02:30:00")]
-    [InlineData("2026-12-31 23:59:00")]
-    public void Stability_UnspecifiedZoneDoesNotBecomeServerTime(string value)
+    [InlineData("2026-11-04 15:03:44", "2026-11-04T15:03:44+01:00")]
+    [InlineData("2026-07-10 03:02:30", "2026-07-10T03:02:30+02:00")]
+    [InlineData("2026-12-31 23:59:00", "2026-12-31T23:59:00+01:00")]
+    [InlineData("2026-04-09T23:20:33.5", "2026-04-09T23:20:33.5+02:00")]
+    [InlineData("2026-11-04T15:03:44Z", "2026-11-04T15:03:44+00:00")]
+    public void KsefAssignment_WithoutZone_IsPolishTime(string value, string expected)
     {
         var xml = FakturaXlXml.Load($"<dokument><ksef><data_nadania_numeru>{value}</data_nadania_numeru></ksef></dokument>");
-        Assert.Throws<FormatException>(() => FakturaXlXml.Document(xml, 12));
+        var doc = FakturaXlXml.Document(xml, 12);
+        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), doc.KsefAssignedAt);
+        Assert.Equal(TimeSpan.Parse(expected[^6..].TrimStart('+'), System.Globalization.CultureInfo.InvariantCulture), doc.KsefAssignedAt!.Value.Offset);
+        Assert.Null(doc.Remark);
+    }
+
+    [Theory]
+    [InlineData("2026-03-29 02:30:00")] // nie istnieje (przestawienie na czas letni)
+    [InlineData("2026-10-25 02:30:00")] // występuje dwa razy (powrót do czasu zimowego)
+    [InlineData("04.11.2026 15:03")]
+    public void KsefAssignment_AmbiguousOrUnreadable_NoDateWithRemark(string value)
+    {
+        var xml = FakturaXlXml.Load($"<dokument><ksef><data_nadania_numeru>{value}</data_nadania_numeru></ksef></dokument>");
+        var doc = FakturaXlXml.Document(xml, 12);
+        Assert.Null(doc.KsefAssignedAt);
+        Assert.Contains(value, doc.Remark);
     }
 }
