@@ -883,6 +883,10 @@ developerskich — wcześniejszy runner usuwał z `Vatowiec_System` wszystkie ko
 i firmy, w tym konta właściciela i firmy utworzone z aplikacji; nie przywracaj tego.
 Zgoda właściciela na reset baz developerskich nadal obowiązuje, ale testy jej nie
 potrzebują. Nowe cele izolowane twórz tylko wtedy, gdy wymaga ich konkretny test.
+**Oszczędność (polecenie właściciela 2026-12-13):** przy zmianie jednego obszaru uruchamiaj tylko jego testy SQL —
+`DatabaseTools test <fragment nazwy testu>` (np. `test FakturaXlSqlTests`); pełny przebieg tylko przy zmianach
+wspólnych (schemat, migracje, mechanizmy używane przez wiele obszarów) albo przed wydaniem. Nie powtarzaj zaliczonego
+przebiegu po samej zmianie tekstu komunikatu.
 Nie rozszerza to zgody na inne aplikacje, bazy SQL systemowe ani zdalne serwery.
 Pozostałe zasady ADR-023 obowiązują w zakresie niezmienionym przez ADR-048 (niżej).
 **ADR-048 (2026-11-22) zastępuje miejsce i pobieranie kursów:** kursy NBP są w

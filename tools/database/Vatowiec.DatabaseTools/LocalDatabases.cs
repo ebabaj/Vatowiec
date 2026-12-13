@@ -229,11 +229,16 @@ internal static class LocalDatabases
         await Execute("master", $"ALTER DATABASE {Identifier(database)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {Identifier(database)};");
     }
 
-    public static async Task Test()
+    // only — fragment pełnej nazwy testu (klasa albo metoda), np. FakturaXlSqlTests: uruchamia tylko pasujące testy SQL
+    // (polecenie właściciela 2026-12-13: bez pełnego przebiegu przy zmianie jednego obszaru). Bez niego — wszystkie.
+    public static async Task Test(string? only = null)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Vatowiec.slnx"))) root = root.Parent;
         if (root is null) throw new InvalidOperationException("Nie znaleziono Vatowiec.slnx.");
+        // Fragment trafia do filtra dotnet test — tylko litery, cyfry, kropka i podkreślenie (bez składni filtra: & | ! ( ) =).
+        if (only is not null && (only.Length == 0 || !only.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')))
+            throw new InvalidOperationException("Fragment nazwy testu: litery, cyfry, kropka albo podkreślenie (np. FakturaXlSqlTests).");
         // Testy z wycofaniem (rollback) i tworzące bazy firm korzystają z istniejącej, zmigrowanej bazy System.
         await using (var system = SystemContext(SystemDatabase))
             if ((await system.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException("Najpierw wykonaj migrate-system.");
@@ -253,7 +258,8 @@ internal static class LocalDatabases
             // Wszystkie testy SQL (kategoria SqlIntegration); Personal jest wstrzymany (AGENTS.md). Próby na plikach właściciela
             // spoza repozytorium (OptionalLocalSample*, LocalSampleFact) uruchamia tylko właściciel ze zmienną — bez niej są pominięte.
             foreach (var argument in new[] { "test", "Vatowiec.slnx", "-c", "Debug", "--no-build",
-                         "--filter", "Category=SqlIntegration&FullyQualifiedName!~Personal&FullyQualifiedName!~OptionalLocalSample", "--logger", "console;verbosity=minimal",
+                         "--filter", "Category=SqlIntegration&FullyQualifiedName!~Personal&FullyQualifiedName!~OptionalLocalSample" +
+                             (only is null ? "" : "&FullyQualifiedName~" + only), "--logger", "console;verbosity=minimal",
                          "--logger", $"trx;LogFileName={reportName}", "--results-directory", reportDirectory })
                 start.ArgumentList.Add(argument);
             start.Environment["DOTNET_ENVIRONMENT"] = "Development";
@@ -273,8 +279,11 @@ internal static class LocalDatabases
             var total = (int?)counters.Attribute("total") ?? 0;
             var failed = (int?)counters.Attribute("failed") ?? 0;
             Console.WriteLine($"TRX: {total} testów SQL, {passed} zaliczonych, {failed} niezaliczonych, {total - passed - failed} pominiętych. {Path.Combine(reportDirectory, reportName)}");
+            if (only is not null && total == 0)
+                throw new InvalidOperationException($"Żaden test SQL nie pasuje do „{only}”.");
             if (process.ExitCode != 0 || passed == 0 || total != passed)
-                throw new InvalidOperationException("Pełny przebieg SQL musi mieć wszystkie testy zaliczone, bez pominięć; sprawdź TRX.");
+                throw new InvalidOperationException((only is null ? "Pełny przebieg SQL" : $"Przebieg SQL „{only}”") +
+                    " musi mieć wszystkie testy zaliczone, bez pominięć; sprawdź TRX.");
             await CheckEmptyFixtures();
         }
         finally

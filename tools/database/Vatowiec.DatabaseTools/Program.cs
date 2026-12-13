@@ -12,10 +12,10 @@ if (args is ["personal-prototype"])
     }
 }
 
-if (args.Length is < 1 or > 2 || (args.Length == 2 && args[0] is not ("verify-users" or "grant-installation-admin")) ||
+if (args.Length is < 1 or > 2 || (args.Length == 2 && args[0] is not ("verify-users" or "grant-installation-admin" or "test")) ||
     (args[0] == "grant-installation-admin" && args.Length != 2) || args[0] is not ("inspect" or "initialize" or "prepare-tests" or "cleanup-tests" or "verify" or "test" or "seed-users" or "backup-system" or "migrate-system" or "migrate-contractors" or "verify-users" or "probe-registries" or "grant-installation-admin"))
 {
-    Console.Error.WriteLine("Użycie: personal-prototype | inspect | initialize | prepare-tests | cleanup-tests | verify | test | seed-users | backup-system | migrate-system | migrate-contractors | verify-users [https://localhost:7243] | grant-installation-admin <login>");
+    Console.Error.WriteLine("Użycie: personal-prototype | inspect | initialize | prepare-tests | cleanup-tests | verify | test [fragment nazwy testu] | seed-users | backup-system | migrate-system | migrate-contractors | verify-users [https://localhost:7243] | grant-installation-admin <login>");
     return 2;
 }
 
@@ -30,7 +30,7 @@ try
         case "prepare-tests": await LocalDatabases.PrepareTests(); break;
         case "cleanup-tests": await LocalDatabases.CleanupTests(); break;
         case "verify": await LocalDatabases.Verify(); break;
-        case "test": await LocalDatabases.Test(); break;
+        case "test": await LocalDatabases.Test(args.Length == 2 ? args[1] : null); break;
         case "seed-users": await LocalDatabases.SeedUsers(); break;
         case "backup-system": await LocalDatabases.BackupSystem(); break;
         case "grant-installation-admin": await LocalDatabases.GrantInstallationAdministrator(args[1]); break;

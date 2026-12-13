@@ -114,6 +114,14 @@ testów Personal):
 dotnet run --project tools/database/Vatowiec.DatabaseTools -c Debug --no-build -- test
 ```
 
+Tylko wybrane testy SQL (polecenie właściciela 2026-12-13 — przy zmianie jednego obszaru nie uruchamiamy
+całości): drugi argument to fragment pełnej nazwy testu, np. klasa albo metoda. Runner tak samo tworzy
+i usuwa bazy testowe i wymaga zaliczenia wszystkich wybranych testów.
+
+```powershell
+dotnet run --project tools/database/Vatowiec.DatabaseTools -c Debug --no-build -- test FakturaXlSqlTests
+```
+
 Zmiana 2026-11-22: testy niszczące (`[SqlServerFact]`, wymagające pustych danych) korzystają
 z **osobnych, tymczasowych baz** `Vatowiec_System_Test`, `Vatowiec_Company_A_Test` i
 `Vatowiec_Company_B_Test`. Runner:
