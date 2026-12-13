@@ -253,6 +253,10 @@ public sealed class KsefApiSqlTests
             Assert.Equal(new[] { (1, Contractor.OwnCompanyId), (2, buyer.Id) },
                 (await db.DocumentParties.AsNoTracking().Where(x => x.DocumentId == saleDoc.Id).OrderBy(x => x.PartyRoleId).ToListAsync()).Select(x => (x.PartyRoleId, x.ContractorId)));
             Assert.True(await db.DocumentDescriptions.AnyAsync(x => x.DocumentId == saleDoc.Id && x.Key == "Zamówienie" && x.Value == "ZAM/7"));
+            // ADR-066 §8: rachunek z faktury — sprzedaż: rachunek firmy (kontrahent 0), koszt: rachunek dostawcy; w kartotece i dokumencie.
+            async Task<(int, string)> DocumentAccount(int documentId) => await db.DocumentBankAccounts.AsNoTracking().Where(x => x.DocumentId == documentId)
+                .Join(db.ContractorBankAccounts, x => x.ContractorBankAccountId, x => x.Id, (_, a) => ValueTuple.Create(a.ContractorId, a.AccountNumber)).SingleAsync();
+            Assert.Equal((Contractor.OwnCompanyId, "73111111111111111111111111"), await DocumentAccount(saleDoc.Id));
 
             // Koszt z FakturaXL zastąpiony treścią z KSeF (korekta, data otrzymania w czasie polskim).
             var costDoc = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromFxl.Id);
@@ -260,6 +264,8 @@ public sealed class KsefApiSqlTests
             var relation = await db.DocumentRelations.AsNoTracking().SingleAsync(x => x.DocumentId == costDoc.Id);
             Assert.Equal((K3, edited.Id, "Rabat"), (relation.RelatedKsefNumber, relation.RelatedDocumentId!.Value, relation.CorrectionReason));
             Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == costDoc.Id && x.CorrelationId.StartsWith("ksef-") && x.BeforeJson != null));
+            var costAccount = await DocumentAccount(costDoc.Id);
+            Assert.Equal(("73111111111111111111111111", costDoc.AuthorContractorId!.Value), (costAccount.Item2, costAccount.Item1));
 
             // Dokument poprawiony ręcznie zostaje; faktura czeka w skrzynce bez powiązania.
             Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == edited.Id)).Notes);

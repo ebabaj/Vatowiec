@@ -491,7 +491,9 @@ z FakturaXL), ale **nigdy kodu QR** — link KOD I zawiera SHA-256 oryginalnego 
 (decyzja właściciela): bez numeru KSeF „WERSJA ROBOCZA”, z numerem bez oryginału „KOPIA — NIE ORYGINAŁ Z KSeF” (`DocumentPdfWatermarks`,
 wbudowana opcja `watermark` generatora MF przez `--watermark`); oryginał z KSeF bez znaku. Nie usuwaj znaku wodnego.
 **ADR-066 (przyjęty 2026-12-07, zmieniony decyzją właściciela 2026-12-12, [rachunek dokumentu](docs/adr/ADR-066-rachunek-dokumentu-z-kartoteki.md)):**
-**program nigdy sam nie wpisuje rachunku bankowego do dokumentu** (także przy przelewie, zmianie waluty czy sprzedawcy) —
+**program nigdy sam nie wpisuje rachunku bankowego do dokumentu** (także przy przelewie, zmianie waluty czy sprzedawcy;
+wyjątek — §8, 2026-12-13: rachunek podany w importowanej fakturze z FakturaXL/KSeF import zapisuje w kartotece sprzedawcy, niedomyślny,
+i w dokumencie, `ImportedBankAccounts`) —
 rachunek do zapłaty wybiera użytkownik albo dokument go nie ma. Bez wybranego rachunku formularz tylko **pokazuje** domyślny
 rachunek sprzedawcy z kartoteki w walucie dokumentu (PLN/brak waluty: domyślny PLN, inaczej domyślny bez waluty; inna waluta —
 tylko jej rachunek) jako napis, nie daną dokumentu (`DocumentEditor.DefaultAccountText`). Przy przelewie (forma FA(3) = 6)

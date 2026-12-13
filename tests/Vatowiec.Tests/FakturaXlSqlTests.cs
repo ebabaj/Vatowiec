@@ -111,7 +111,7 @@ public sealed class FakturaXlSqlTests
         fxl.Docs[103] = (false, 1, FakturaXlTests.Document(1, false, "PRO 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 1m)); // proforma
         fxl.Docs[104] = (false, 14, FakturaXlTests.Document(14, false, "PAR 1/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 2m)); // paragon
         fxl.Docs[201] = (true, 0, FakturaXlTests.Document(0, true, "FZ 9/2099", "Fikcyjny Dostawca", FakturaXlTests.SupplierNip, 300m, issued: "2099-09-28",
-            ksefAt: "2099-10-05 14:30:00")); // FakturaXL bez strefy — czas polski
+            ksefAt: "2099-10-05 14:30:00", account: "39114021050000561640001001\nFikcyjny Bank\nPLN")); // FakturaXL bez strefy — czas polski
         fxl.Docs[202] = (true, 4, FakturaXlTests.Correction("KOR 1/2099", "FZ 9/2099", FakturaXlTests.SupplierNip, 300m, 270m,
             ksefAt: "nieczytelna")); // dokument i tak się zapisuje, bez daty, z uwagą
 
@@ -194,6 +194,12 @@ public sealed class FakturaXlSqlTests
         var summary = await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == cost.Id);
         Assert.Equal((300m, 69m), (summary.NetAmount!.Value, summary.VatAmount!.Value));
         Assert.Equal(new[] { "DUE", "PAID" }, (await db.DocumentPayments.Where(x => x.DocumentId == cost.Id).OrderBy(x => x.Id).ToListAsync()).Select(x => x.PaymentKind));
+        // Rachunek dostawcy z faktury (ADR-066 §7): wpis w kartotece z audytem i rachunek dokumentu.
+        var supplierAccount = await db.ContractorBankAccounts.SingleAsync(x => x.ContractorId == supplier.Id);
+        Assert.Equal(("39114021050000561640001001", "Fikcyjny Bank", "PLN", false), (supplierAccount.AccountNumber, supplierAccount.BankName,
+            supplierAccount.CurrencyCode, supplierAccount.IsDefault));
+        Assert.True(await db.ContractorChanges.AnyAsync(x => x.RecordType == "ContractorBankAccount" && x.RecordId == supplierAccount.Id));
+        Assert.Equal(supplierAccount.Id, (await db.DocumentBankAccounts.SingleAsync(x => x.DocumentId == cost.Id)).ContractorBankAccountId);
         var correction = await db.Documents.SingleAsync(x => x.Number == "KOR 1/2099");
         Assert.Null(correction.KsefAssignedAt);
         Assert.Equal(DateTimeOffset.Parse("2099-10-05T14:30:00+02:00", System.Globalization.CultureInfo.InvariantCulture), cost.KsefAssignedAt);
@@ -220,14 +226,18 @@ public sealed class FakturaXlSqlTests
         // Korekta zapisana przed odczytem pozycji „było/powinno być” nie ma pozycji ani stopki — ta sama treść ją uzupełnia.
         await db.DocumentLines.Where(x => x.DocumentId == correction.Id).ExecuteDeleteAsync();
         await db.DocumentVatSummaries.Where(x => x.DocumentId == correction.Id).ExecuteDeleteAsync();
+        // Dokument zapisany przed odczytem rachunku — ta sama treść dopisuje sam rachunek (rachunek z kartoteki, bez drugiego wpisu).
+        await db.DocumentBankAccounts.Where(x => x.DocumentId == cost.Id).ExecuteDeleteAsync();
         var fetch2 = await Fetch();
         var preview2 = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch2.Id}/preview", Web))!;
-        Assert.Equal(("Update", "Edited", "Same", "Update"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
+        Assert.Equal(("Update", "Edited", "Account", "Update"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
             preview2.Rows.Single(x => x.ExternalId == 201).Action, preview2.Rows.Single(x => x.ExternalId == 202).Action));
         using var save2 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch2.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save2.StatusCode);
         Assert.Equal(246m, (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale101)).TotalAmount);
         Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id)).Notes);
+        Assert.Equal(supplierAccount.Id, (await db.DocumentBankAccounts.SingleAsync(x => x.DocumentId == cost.Id)).ContractorBankAccountId);
+        Assert.Equal(1, await db.ContractorBankAccounts.CountAsync(x => x.ContractorId == supplier.Id));
         Assert.Equal((2, -30m), (await db.DocumentLines.CountAsync(x => x.DocumentId == correction.Id),
             (await db.DocumentVatSummaries.SingleAsync(x => x.DocumentId == correction.Id)).NetAmount!.Value));
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordId == sale101 && x.Operation == "Update" && x.CorrelationId.StartsWith("fakturaxl")));

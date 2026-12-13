@@ -45,6 +45,7 @@ public static class FakturaXlText
         "New" => "nowy",
         "Fill" => "uzupełnienie (jest bez pozycji)",
         "Update" => "aktualizacja (zmieniony w FakturaXL)",
+        "Account" => "dopisanie rachunku bankowego (treść bez zmian)",
         "Same" => "bez zmian",
         "Edited" => "poprawiony ręcznie w Vatowcu — zostaje",
         "Present" => "jest w kartotece — zostaje",

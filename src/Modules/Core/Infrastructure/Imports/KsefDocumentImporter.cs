@@ -13,7 +13,7 @@ namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-055 decyzja 7: faktura ze skrzynki KSeF → dokument Vatowca. Dokument już jest (np. z FakturaXL albo JPK) —
 // treść z KSeF go zastępuje, chyba że był poprawiany ręcznie w Vatowcu po ostatnim zapisie z importu.
-public sealed class KsefDocumentImporter(CompanyDbContext db)
+public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "KSEF";
     public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-"];
@@ -30,6 +30,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db)
         public int? DocumentId { get; set; }
         public string? Problem { get; set; }
         public bool Writes => Problem is null && Action is "New" or "Replace";
+        // Rachunek sprzedawcy z faktury (numer poprawny według wspólnego walidatora) — ADR-066 §8.
+        public string? Account { get; set; }
     }
 
     public sealed class Plan
@@ -60,6 +62,13 @@ public sealed class KsefDocumentImporter(CompanyDbContext db)
             plan.Items.Add(new Item(row, fa, contractor, party) { Problem = problem, Action = problem is null ? "New" : "Skip" });
         }
         if (index.Planned.Any(x => x.Ambiguous)) return (null, "Konflikt importu — kilku kontrahentów ma ten sam identyfikator.");
+        foreach (var item in plan.Items.Where(x => x.Problem is null && x.Fa!.BankAccount is not null && (!x.Cost || x.Contractor is not null)))
+        {
+            var check = accounts.Validate(item.Fa!.BankAccount!);
+            if (check.RequiresWarning)
+                plan.Warnings.Add($"Faktura {item.Fa.Number}: rachunek „{item.Fa.BankAccount}” ma niepoprawny numer ({check.Message}) — nie zapisano go w kartotece ani w dokumencie.");
+            else item.Account = check.NormalizedNumber;
+        }
         plan.Contractors.AddRange(index.Planned);
 
         // Istniejący dokument: powiązany ze skrzynką, ten sam numer KSeF albo ten sam autor i numer.
@@ -164,6 +173,11 @@ public sealed class KsefDocumentImporter(CompanyDbContext db)
         foreach (var item in plan.Items.Where(x => x.Writes))
         {
             var data = await RelatedPartyMarker.Apply(db, Data(item, lookups, byKsef), ct);
+            if (item.Account is { } number && (item.Cost ? item.Contractor?.Id : Contractor.OwnCompanyId) is { } payee)
+            {
+                var account = await ImportedBankAccounts.Resolve(db, payee, number, null, null, actor, issuer, actorName, correlation, now, ct);
+                data = data with { BankAccounts = [new DocumentBankAccountData(account)] };
+            }
             if (DocumentValidation.Validate(data) is { Count: > 0 } errors)
             {
                 item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));

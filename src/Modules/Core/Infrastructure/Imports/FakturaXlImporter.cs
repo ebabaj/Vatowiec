@@ -15,7 +15,7 @@ namespace Vatowiec.Core.Infrastructure.Imports;
 // ADR-053: zapis dokumentów pobranych z FakturaXL. Dokument nowy — pełny zapis; jest w kartotece bez
 // pozycji — uzupełnienie; pobrany wcześniej i zmieniony w FakturaXL — nadpisanie, chyba że ktoś go
 // poprawił w Vatowcu (decyzja 5). Wierszy rejestru VAT nie zmieniamy.
-public sealed class FakturaXlImporter(CompanyDbContext db)
+public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "FAKTURAXL";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -32,8 +32,13 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         public FakturaXlDocumentLink? Link { get; set; }
         // Problem — dokument pominięty (zapis zmieniłby albo zdublował dane firmy); reszta pobrania zapisuje się dalej.
         public string? Problem { get; set; }
-        public bool Writes => Action is "New" or "Fill" or "Update";
+        // Rachunek sprzedawcy z faktury (numer poprawny według wspólnego walidatora) — do kartoteki i dokumentu.
+        public FxlParty? AccountParty { get; set; }
+        public string? Account { get; set; }
+        public bool Writes => Action is "New" or "Fill" or "Update" or "Account";
         public bool Saves => Writes && Problem is null;
+        // Zastąpienie treści dokumentu (samo dopisanie rachunku treści nie zmienia).
+        public bool Replaces => Saves && Action != "Account";
     }
 
     public sealed class Plan
@@ -66,6 +71,17 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         // Polecenie właściciela 2026-12-13: problem jednego dokumentu nie zatrzymuje pobrania — zostaje przy dokumencie.
         foreach (var item in plan.Items.Where(x => x.Contractor?.Ambiguous == true))
             item.Problem = "Kilku kontrahentów w kartotece ma ten sam numer podatkowy — wskaż właściwego (usuń zdublowanie) i pobierz miesiąc ponownie.";
+        // Decyzja właściciela 2026-12-13 (ADR-066 §7): rachunek sprzedawcy z faktury trafia do kartoteki (gdy go tam nie ma)
+        // i do dokumentu. Numer sprawdza wspólny walidator; niepoprawnego nie zapisujemy — uwaga przy pobraniu.
+        foreach (var item in plan.Items)
+        {
+            var payee = FakturaXlMapping.PaymentParty(item.Doc, companyNip);
+            if (payee.BankAccount is not { } text || item.Doc.IsCost && item.Contractor is null) continue;
+            var check = accounts.Validate(text);
+            if (check.RequiresWarning)
+                plan.Warnings.Add($"Faktura {item.Doc.Number}: rachunek „{text}” ma niepoprawny numer ({check.Message}) — nie zapisano go w kartotece ani w dokumencie.");
+            else (item.AccountParty, item.Account) = (payee, check.NormalizedNumber);
+        }
 
         // Powiązania z wcześniejszych pobrań i ręczne zmiany w Vatowcu od ostatniego zapisu z FakturaXL.
         var ids = plan.Items.Select(x => x.Staged.ExternalId).ToList();
@@ -79,6 +95,9 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         // je uzupełnia, zamiast uznać za „bez zmian”.
         var emptyDocs = (await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && !db.DocumentLines.Any(l => l.DocumentId == x.Id))
             .Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        // Dokumenty zapisane przed odczytem rachunku (2026-12-13) — ta sama treść dopisuje sam rachunek, bez zastępowania treści.
+        var withAccount = (await db.DocumentBankAccounts.AsNoTracking().Where(x => linkedDocs.Contains(x.DocumentId)).Select(x => x.DocumentId)
+            .Distinct().ToListAsync(ct)).ToHashSet();
         var numbers = plan.Items.Select(x => FakturaXlMapping.Normalize(x.Doc.Number)).Where(x => x.Length > 0).Distinct().ToList();
         var ksefs = plan.Items.Select(x => x.Doc.KsefNumber).OfType<string>().Distinct().ToList();
         var candidates = await db.Documents.AsNoTracking()
@@ -93,6 +112,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
                 item.Link = link; item.DocumentId = link.DocumentId;
                 item.Action = link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same"
                     : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
+                if (item.Action == "Same" && item.Account is not null && !withAccount.Contains(link.DocumentId)) item.Action = "Account";
                 continue;
             }
             int? author = item.Doc.IsCost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
@@ -113,7 +133,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         // Zastąpienie treści istniejącego dokumentu — sprawdzane osobno dla każdego (ewidencja VAT, KSeF, zmiany ręczne).
         foreach (var same in plan.Items.Where(x => x.Saves && x.DocumentId is not null).GroupBy(x => x.DocumentId!.Value).Where(x => x.Count() > 1))
             foreach (var item in same) item.Problem = $"Kilka faktur z FakturaXL ({string.Join(", ", same.Select(x => x.Doc.Number))}) wskazuje ten sam dokument w Vatowcu — sprawdź je.";
-        foreach (var item in plan.Items.Where(x => x.Saves && x.DocumentId is not null))
+        foreach (var item in plan.Items.Where(x => x.Replaces && x.DocumentId is not null))
             if (await ReplacementConflict(db, [item.DocumentId!.Value], false, ct) is { } conflict)
                 item.Problem = conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal); // numer faktury jest w wierszu
         // Kontrahenci do założenia — tylko dla dokumentów bez problemu (pominięty dokument nie zakłada nikogo).
@@ -123,7 +143,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
         var withAddress = (await db.ContractorAddresses.AsNoTracking()
             .Where(x => existingIds.Contains(x.ContractorId) && x.AddressTypeId == RegisteredAddressType).Select(x => x.ContractorId).ToListAsync(ct)).ToHashSet();
-        foreach (var group in plan.Items.Where(x => x.Saves && x.Contractor is { } c && (c.ExistingId is null || !withAddress.Contains(c.ExistingId.Value)))
+        foreach (var group in plan.Items.Where(x => x.Replaces && x.Contractor is { } c && (c.ExistingId is null || !withAddress.Contains(c.ExistingId.Value)))
                      .GroupBy(x => x.Contractor!))
         {
             var versions = group.Select(x => (Party: Party(x.Doc, companyNip), Date: x.Doc.SaleDate ?? x.Doc.IssueDate))
@@ -134,8 +154,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             for (var i = 0; i < versions.Count; i++)
                 plan.Addresses.Add(new JpkFaImporter.PlannedAddress(group.Key, versions[i].Address, versions[i].Date, i == versions.Count - 1));
         }
-        if (plan.Items.Any(x => x.Saves && x.Contractor is null))
-            plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Saves && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
+        if (plan.Items.Any(x => x.Replaces && x.Contractor is null))
+            plan.Warnings.Add($"Dokumenty bez numeru podatkowego kontrahenta ({plan.Items.Count(x => x.Replaces && x.Contractor is null)}): bez kontrahenta, nazwa w uwagach.");
         return (plan, null);
     }
 
@@ -185,7 +205,27 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
         int created = 0, completed = 0, updated = 0;
         foreach (var item in plan.Items.Where(x => x.Saves))
         {
+            var accountId = await AccountId(item, actor, issuer, actorName, correlation, now, ct);
+            if (item.Action == "Account")
+            {
+                if (accountId is null) continue;
+                var id = item.DocumentId!.Value;
+                var previous = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, id, ct))!.Data, Json);
+                db.DocumentBankAccounts.Add(new DocumentBankAccount { DocumentId = id, ContractorBankAccountId = accountId.Value });
+                var header = await db.Documents.SingleAsync(x => x.Id == id, ct);
+                db.Entry(header).Property(x => x.UpdatedAtUtc).IsModified = true;
+                await db.SaveChangesAsync(ct);
+                db.DocumentChanges.Add(new DocumentChange("Document", id, actor, issuer, actorName, now, correlation, previous,
+                    JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, id, ct))!.Data, Json)));
+                var linked = await db.FakturaXlDocumentLinks.SingleAsync(x => x.Id == item.Link!.Id, ct);
+                linked.ImportId = importId;
+                db.Entry(linked).Property(x => x.UpdatedAtUtc).IsModified = true;
+                await db.SaveChangesAsync(ct);
+                updated++;
+                continue;
+            }
             var data = await RelatedPartyMarker.Apply(db, Data(item, lookups, byExternal, companyNip), ct);
+            if (accountId is { } account) data = data with { BankAccounts = [new DocumentBankAccountData(account)] };
             if (DocumentValidation.Validate(data) is { Count: > 0 } errors)
             {
                 item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));
@@ -234,6 +274,15 @@ public sealed class FakturaXlImporter(CompanyDbContext db)
             switch (item.Action) { case "New": created++; break; case "Fill": completed++; break; default: updated++; break; }
         }
         return (created, completed, updated);
+    }
+
+    // Rachunek sprzedawcy: w kosztach kontrahent, w przychodach firma (kontrahent 0).
+    private async Task<int?> AccountId(Item item, Guid actor, Guid issuer, string actorName, string correlation, DateTimeOffset now, CancellationToken ct)
+    {
+        var contractorId = item.Doc.IsCost ? item.Contractor?.Id : Contractor.OwnCompanyId;
+        if (contractorId is null || item.Account is null || item.AccountParty is not { } party) return null;
+        return await ImportedBankAccounts.Resolve(db, contractorId.Value, item.Account, party.BankName, party.BankCurrency, actor, issuer, actorName,
+            correlation, now, ct);
     }
 
     private sealed record Lookups(Dictionary<string, int> Kinds, Dictionary<string, int> Rates, Dictionary<string, int> Categories,

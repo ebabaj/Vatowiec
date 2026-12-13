@@ -8,7 +8,10 @@ namespace Vatowiec.Core.Application;
 // ADR-053: odczyt odpowiedzi API FakturaXL (XML) i reguły zamiany dokumentu na dokument Vatowca.
 // Nazwy elementów według dokumentacji producenta „API w programie do faktur online — FakturaXL”.
 
-public sealed record FxlParty(string? Name, string? TaxId, int IdKind, string? Street, string? PostalCode, string? City, string? Country, long? ClientId)
+// Rachunek z <nr_konta_bankowego>: numer w pierwszym wierszu, w kolejnych FakturaXL dopisuje nazwę banku i walutę
+// (np. „08…14\nING Bank Śląski\nPLN”).
+public sealed record FxlParty(string? Name, string? TaxId, int IdKind, string? Street, string? PostalCode, string? City, string? Country, long? ClientId,
+    string? BankAccount = null, string? BankName = null, string? BankCurrency = null)
 {
     public bool IsEmpty => Name is null && TaxId is null;
 }
@@ -95,9 +98,15 @@ public static class FakturaXlXml
                 Dec(Value(x, "wartosc_brutto")), Value(x, "waluta_str"))
             : null).OfType<FxlKsefItem>()], Int(Value(xml.Root!.Element("paginacja"), "wszystkie_strony")) ?? 1);
 
-    private static FxlParty Party(XElement? x) => x is null ? new(null, null, 0, null, null, null, null, null) : new(Value(x, "nazwa"), Value(x, "nip"),
-        Int(Value(x, "rodzaj_identyfikatora")) ?? 0, Value(x, "ulica_i_numer"), Value(x, "kod_pocztowy"), Value(x, "miejscowosc"),
-        (Value(x, "kraj_id") ?? Value(x, "kraj"))?.ToUpperInvariant(), Long(Value(x, "klient_id")));
+    private static FxlParty Party(XElement? x)
+    {
+        if (x is null) return new(null, null, 0, null, null, null, null, null);
+        var account = (x.Element("nr_konta_bankowego")?.Value ?? "").Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        string? currency = account.Skip(1).FirstOrDefault(s => s.Length == 3 && s.All(char.IsAsciiLetterUpper));
+        return new(Value(x, "nazwa"), Value(x, "nip"), Int(Value(x, "rodzaj_identyfikatora")) ?? 0, Value(x, "ulica_i_numer"), Value(x, "kod_pocztowy"),
+            Value(x, "miejscowosc"), (Value(x, "kraj_id") ?? Value(x, "kraj"))?.ToUpperInvariant(), Long(Value(x, "klient_id")),
+            account.FirstOrDefault(), account.Skip(1).FirstOrDefault(s => s != currency), currency);
+    }
 
     private static string? Value(XElement? parent, string name) => parent?.Element(name)?.Value.Trim() is { Length: > 0 } v ? v : null;
     private static int? Int(string? text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
@@ -143,6 +152,13 @@ public static class FakturaXlMapping
         var own = Digits(companyNip);
         if (own is not null && Digits(doc.Buyer.TaxId) == own && !doc.Seller.IsEmpty) return doc.Seller;
         return doc.Buyer;
+    }
+
+    // Rachunek do zapłaty — rachunek sprzedawcy: w kosztach kontrahenta, w przychodach firmy (druga sekcja).
+    public static FxlParty PaymentParty(FxlDocument doc, string? companyNip)
+    {
+        var counterparty = Counterparty(doc, companyNip);
+        return doc.IsCost ? counterparty : ReferenceEquals(counterparty, doc.Buyer) ? doc.Seller : doc.Buyer;
     }
 
     // Klucz kontrahenta jak w ADR-051: rodzaj identyfikatora 0 NIP, 1 VAT UE, 2 inny numer podatkowy.

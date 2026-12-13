@@ -48,7 +48,7 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool IncludeReceipts { get => receipts; set { receipts = value; Changed(); } }
     public bool IsRunning => fetch?.Status == "Running";
     public bool CanFetch => CanImport && !IsRunning;
-    public bool CanSave => CanImport && preview != null && fetch?.Status == "Ready" && preview.Rows.Any(x => x.Action is "New" or "Fill" or "Update");
+    public bool CanSave => CanImport && preview != null && fetch?.Status == "Ready" && preview.Rows.Any(x => x.Action is "New" or "Fill" or "Update" or "Account");
     public string FetchStatus => fetch is not { } f ? "" : f.Status switch
     {
         "Running" => f.Total == 0 ? "Pobieranie list dokumentów z FakturaXL…" : $"Pobieranie dokumentów: {f.Done} z {f.Total} (około sekundy na dokument)…",
@@ -61,7 +61,7 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         $"Miesiąc {Period(p.Period)}: przychody {p.Sales}, koszty {p.Costs}",
         $"Nowe: {p.Count("New")} · do uzupełnienia (są bez pozycji): {p.Count("Fill")} · zmienione w FakturaXL: {p.Count("Update")}",
-        $"Bez zmian: {p.Count("Same")} · poprawione ręcznie w Vatowcu (zostają): {p.Count("Edited")} · są w kartotece (zostają): {p.Count("Present")}" +
+        $"Bez zmian: {p.Count("Same")} · dopisanie rachunku: {p.Count("Account")} · poprawione ręcznie w Vatowcu (zostają): {p.Count("Edited")} · są w kartotece (zostają): {p.Count("Present")}" +
             (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
         $"Nowi kontrahenci: {p.NewContractors}; adresy do dopisania (z datą „obowiązuje od”): {p.Addresses}",
     }.Concat(p.Warnings.Select(w => "Uwaga: " + w)));

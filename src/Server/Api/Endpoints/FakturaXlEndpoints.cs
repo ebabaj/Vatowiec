@@ -135,21 +135,22 @@ public static class FakturaXlEndpoints
         (await db.FakturaXlFetchDocuments.AsNoTracking().Where(x => x.FetchId == fetchId).OrderBy(x => x.Id).ToListAsync(ct))
             .Select(x => new FakturaXlImporter.Staged(x.ExternalId, x.IsCost, x.ContentXml, x.ContentHash)).ToList();
 
-    private static async Task<IResult> Preview(Guid companyId, Guid fetchId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    private static async Task<IResult> Preview(Guid companyId, Guid fetchId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+        IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
         var db = access.Context; var ct = http.RequestAborted;
         var fetch = await db.FakturaXlFetches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == fetchId, ct);
         if (fetch is null) return Error(404, "fakturaxl_fetch_missing", "Nie znaleziono pobrania.");
         if (fetch.Status != FakturaXlFetchStatus.Ready) return Error(409, "fakturaxl_fetch_not_ready", "Pobieranie jeszcze trwa albo zakończyło się błędem.");
-        var importer = new FakturaXlImporter(db);
+        var importer = new FakturaXlImporter(db, accounts);
         var (plan, error) = await importer.Analyze(await Staged(db, fetchId, ct), ct);
         if (plan is null) return Error(400, "fakturaxl_invalid", error!);
         return Results.Json(FakturaXlImporter.Preview(fetchId, fetch.Period, plan, await importer.CompanyNip(ct)), Json);
     }
 
     private static async Task<IResult> Save(Guid companyId, Guid fetchId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
-        IAntiforgery csrf, SystemDbContext system, TimeProvider clock, VatRegisterGusQueue gus)
+        IAntiforgery csrf, SystemDbContext system, TimeProvider clock, VatRegisterGusQueue gus, IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
@@ -169,12 +170,12 @@ public static class FakturaXlEndpoints
             if (fetch is null) return Error(404, "fakturaxl_fetch_missing", "Nie znaleziono pobrania.");
             if (fetch.Status != FakturaXlFetchStatus.Ready) return Error(409, "fakturaxl_fetch_not_ready", "To pobranie nie czeka na zapis (trwa, ma błąd albo jest już zapisane).");
             var staged = await Staged(db, fetchId, ct);
-            var (plan, error) = await new FakturaXlImporter(db).Analyze(staged, ct);
+            var (plan, error) = await new FakturaXlImporter(db, accounts).Analyze(staged, ct);
             if (plan is null) return Error(400, "fakturaxl_invalid", error!);
             var import = NewImport(fetch.Period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);
-            var (created, completed, updated) = await new FakturaXlImporter(db).Execute(plan, import.Id, http.UserId(), issuer, actorName,
+            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, import.Id, http.UserId(), issuer, actorName,
                 $"fakturaxl-{fetchId:N}", clock.GetUtcNow(), ct);
             import.DocumentsCreated = created; import.DocumentsCompleted = completed + updated;
             import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);
@@ -231,7 +232,7 @@ public static class FakturaXlEndpoints
 
     private static async Task<IResult> AddToCosts(Guid companyId, long ksefId, FakturaXlAddToCostsRequest value, HttpContext http,
         CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock,
-        IFakturaXlClient client, IServiceProvider services)
+        IFakturaXlClient client, IServiceProvider services, IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Rights);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
@@ -257,7 +258,7 @@ public static class FakturaXlEndpoints
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
             await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
-            var (plan, error) = await new FakturaXlImporter(db).Analyze([staged], ct);
+            var (plan, error) = await new FakturaXlImporter(db, accounts).Analyze([staged], ct);
             var savedExternally = $"FakturaXL dodała koszt nr {documentId}. Nie ponawiaj dodawania. Import do VATowca wstrzymany. ";
             if (plan is null) return Error(400, "fakturaxl_invalid", savedExternally + error);
             var doc = plan.Items.Single().Doc;
@@ -267,7 +268,7 @@ public static class FakturaXlEndpoints
             var import = NewImport(period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);
-            var (created, completed, updated) = await new FakturaXlImporter(db).Execute(plan, import.Id, http.UserId(), issuer, actorName,
+            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, import.Id, http.UserId(), issuer, actorName,
                 $"fakturaxl-ksef-{ksefId}", clock.GetUtcNow(), ct);
             import.DocumentsCreated = created; import.DocumentsCompleted = completed + updated;
             import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);

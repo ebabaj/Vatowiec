@@ -92,3 +92,28 @@ bez waluty, wybór użytkownika zostaje przy zmianie waluty, otwarcie dokumentu 
    i serwer. Oryginał faktury z KSeF nie podlega tej regule (zawsze treść wystawcy).
 5. Testy: `BankAccountDefaultsTests`, `KsefApiSqlTests` (przelew bez rachunku — `NrRB` domyślnego rachunku w pliku
    zgodnym z XSD, dokument bez rachunku).
+
+## 8. Rachunek z importowanej faktury (właściciel, 2026-12-13)
+
+> Na fakturze od Orange nie ma nr rach. bankowego […] może przy imporcie jednak zapisujmy ten numer — jeśli nie
+> bezpośrednio w rekordzie faktury, to przynajmniej w kartotece kontrahenta, a w ogóle to chyba i tu, i tu.
+
+1. Rachunek podany w samej fakturze nie jest zgadywaniem programu, tylko treścią dokumentu. Import (FakturaXL —
+   `<nr_konta_bankowego>` sprzedawcy; KSeF — `Platnosc/RachunekBankowy/NrRB`) zapisuje go:
+   - w kartotece sprzedawcy (w kosztach kontrahent, w przychodach firma — kontrahent 0), gdy takiego numeru tam nie ma
+     (porównanie bez spacji i myślników, NRB z „PL” albo bez); nowy wpis z audytem `ContractorBankAccount`, **nie
+     domyślny** (domyślny wybiera użytkownik); z FakturaXL także nazwa banku i waluta, gdy je podano;
+   - jako rachunek dokumentu (`doc.DocumentBankAccounts`, odnośnik do wpisu kartoteki).
+2. Numer sprawdza wspólny walidator (`IBankAccountValidator`); niepoprawnego import nie zapisuje — uwaga przy pobraniu
+   z numerem faktury. Koszt bez kontrahenta (brak numeru podatkowego) — rachunku nie zapisujemy (nie ma karty).
+3. Dokumenty z FakturaXL zapisane wcześniej bez rachunku: ponowne pobranie tej samej treści dopisuje sam rachunek (akcja
+   „dopisanie rachunku bankowego”, treść dokumentu bez zmian, także gdy dokument jest w ewidencji VAT); dokument
+   poprawiony ręcznie zostaje bez zmian.
+4. Pkt 2–7 nadal obowiązują przy wpisywaniu dokumentu w formularzu: program sam nie wybiera rachunku.
+5. Jedno miejsce reguły: `ImportedBankAccounts` (Core.Infrastructure/Imports). Testy: `FakturaXlTests`,
+   `FakturaXlSqlTests`, `KsefApiSqlTests`.
+6. Okienka stron w formularzu dokumentu (polecenie właściciela 2026-12-13: „rachunek w okienku sprzedawcy, w okienku
+   nabywcy również, jeśli przelew”): okienko „Sprzedawca” pokazuje rachunek wybrany w dokumencie, a bez wyboru — domyślny
+   rachunek sprzedawcy z kartoteki z dopiskiem „nie zapisany w dokumencie”; okienko „Nabywca” pokazuje domyślny rachunek
+   nabywcy z kartoteki w walucie dokumentu tylko przy formie płatności „przelew” (forma FA(3) = 6). Oba napisy są tylko
+   informacją — nie trafiają do dokumentu (`DocumentEditor.ShowAccounts`, ta sama reguła `BankAccountDefaults`).

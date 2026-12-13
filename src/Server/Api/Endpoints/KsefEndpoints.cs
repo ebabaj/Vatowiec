@@ -278,16 +278,16 @@ public static class KsefEndpoints
     private static int[] Ids(KsefDocumentsRequest? value) => value?.InvoiceIds?.Distinct().Take(500).ToArray() ?? [];
 
     private static async Task<IResult> PreviewDocuments(Guid companyId, KsefDocumentsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf)
+        IWebHostEnvironment env, IAntiforgery csrf, IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
-        var (plan, error) = await new KsefDocumentImporter(access.Context).Analyze(Ids(value), http.RequestAborted);
+        var (plan, error) = await new KsefDocumentImporter(access.Context, accounts).Analyze(Ids(value), http.RequestAborted);
         return plan is null ? Error(400, "ksef_documents_invalid", error!) : Results.Json(KsefDocumentImporter.Preview(plan), Json);
     }
 
     private static async Task<IResult> AddDocuments(Guid companyId, KsefDocumentsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock, IBankAccountValidator accounts)
     {
         await using var access = await Resolve(companyId, http, resolver, env, Edit);
         if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
@@ -303,7 +303,7 @@ public static class KsefEndpoints
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
             await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
-            var importer = new KsefDocumentImporter(db);
+            var importer = new KsefDocumentImporter(db, accounts);
             var (plan, error) = await importer.Analyze(Ids(value), ct);
             if (plan is null) return Error(400, "ksef_documents_invalid", error!);
             var now = clock.GetUtcNow();
