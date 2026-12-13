@@ -91,6 +91,9 @@ public static class DeclarationStatuses
 public static class DeclarationFileKinds
 {
     public const string Xml = "Xml", UpoXml = "UpoXml", UpoPdf = "UpoPdf";
+
+    // Wizualizacja UPO (HTML) tworzona przez API z zapisanego UPO XML na żądanie — nie jest przechowywana.
+    public const string UpoHtml = "UpoHtml";
 }
 
 // Pola edytowalne w komórkach tabeli deklaracji.

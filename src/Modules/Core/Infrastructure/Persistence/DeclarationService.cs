@@ -463,6 +463,15 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     public async Task<DeclarationFileResponse> File(int id, string kind, CancellationToken ct)
     {
         var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
+        if (kind == DeclarationFileKinds.UpoHtml)
+        {
+            if (row.UpoSha256 is null || row.FileStoreYear is not { } upoYear) throw Error(404, "declaration_file_missing", "Ta deklaracja nie ma UPO w formacie XML.");
+            var upo = await files.Get(upoYear, row.UpoSha256, ct) ?? throw Error(404, "declaration_file_missing", "Pliku nie ma w bazie plików.");
+            var upoName = row.UpoFileName ?? "UPO.xml";
+            var html = JpkUpoHtml.Render(Encoding.UTF8.GetString(upo.Content), row.FileSha256, upoName)
+                ?? throw Error(422, "upo_unreadable", "Pliku UPO nie da się odczytać jako poświadczenia z bramki JPK.");
+            return new DeclarationFileResponse(Path.ChangeExtension(upoName, ".html"), "text/html", Convert.ToBase64String(Encoding.UTF8.GetBytes(html)));
+        }
         var (sha, name, type) = kind switch
         {
             DeclarationFileKinds.Xml => (row.FileSha256, row.FileName ?? $"{row.DocumentNumber?.Replace('/', '_') ?? "deklaracja"}.xml", "application/xml"),

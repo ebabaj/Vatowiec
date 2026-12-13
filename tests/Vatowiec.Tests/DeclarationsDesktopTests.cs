@@ -141,6 +141,30 @@ public sealed class DeclarationsDesktopTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenUpo_WithoutPdf_OpensHtmlVisualization_AndUnreadableUpoFallsBackToXml()
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        api.Items.Add(FakeApi.Item(4, Path.Combine(folder, "JPK_V7M.xml")) with { UpoFileName = "UPO_abc.xml" });
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        Assert.True(screen.CanOpenUpo);
+
+        await screen.OpenUpo();
+        var html = Path.Combine(folder, "UPO_abc.html");
+        Assert.Equal(html, opened[^1]);
+        Assert.Equal("<html>UPO</html>", await File.ReadAllTextAsync(html));
+        Assert.Equal([DeclarationFileKinds.UpoHtml], api.Kinds);
+
+        // Wizualizacja odświeża się przy każdym otwarciu; plik nieczytelny jako UPO — otwiera się XML.
+        api.UpoUnreadable = true;
+        await screen.OpenUpo();
+        Assert.Equal(Path.Combine(folder, "UPO_abc.xml"), opened[^1]);
+        Assert.Equal([DeclarationFileKinds.UpoHtml, DeclarationFileKinds.UpoHtml, DeclarationFileKinds.UpoXml], api.Kinds);
+        Assert.Contains(messages, m => m.Contains("Otwieram plik XML", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Delete_OnlyNotSentDeclaration()
     {
         var screen = Screen();
@@ -232,6 +256,8 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public readonly List<int> Deleted = [];
         public int PendingBeforeAdd;
         public int Downloads;
+        public readonly List<string> Kinds = [];
+        public bool UpoUnreadable;
 
         public static DeclarationResponse Item(int id, string? path) => new(id, "JPK_V7M", "3", 202611, 1, $"JPK_V7M/2026/11/{id}", "6666666666", "1471",
             "Test", true, path is null ? "JPK.xml" : Path.GetFileName(path), path, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow,
@@ -269,6 +295,11 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public Task<DeclarationFileResponse> DeclarationFile(Guid companyId, int id, string kind)
         {
             Downloads++;
+            Kinds.Add(kind);
+            if (kind == DeclarationFileKinds.UpoHtml)
+                return UpoUnreadable
+                    ? throw new ApiException(422, "Pliku UPO nie da się odczytać jako poświadczenia z bramki JPK.") { Code = "upo_unreadable" }
+                    : Task.FromResult(new DeclarationFileResponse("UPO.html", "text/html", Convert.ToBase64String(Encoding.UTF8.GetBytes("<html>UPO</html>"))));
             return Task.FromResult(new DeclarationFileResponse("JPK_V7K.xml", "application/xml", Convert.ToBase64String(Encoding.UTF8.GetBytes("<pobrany/>"))));
         }
 

@@ -35,6 +35,32 @@ public sealed class JpkGatewayTests
         Assert.Null(JpkUpoReader.Read("<!DOCTYPE a [<!ENTITY x 'y'>]><a>&x;</a>")); // DTD odrzucone
     }
 
+    [Fact]
+    public void UpoHtml_ShowsReceiptInOfficialLayout_WithOfficeNameAndHashCheck()
+    {
+        var document = Encoding.UTF8.GetBytes("<JPK/>");
+        var xml = Upo("abc123", document).Replace("<Przyjeto>", "<NowePole>a&lt;b</NowePole><Przyjeto>", StringComparison.Ordinal)
+            .Replace("<ds:SignedInfo/>", "<ds:SignedInfo/><xades:SigningTime xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\">2026-11-24T13:50:00+01:00</xades:SigningTime>", StringComparison.Ordinal);
+        var html = JpkUpoHtml.Render("﻿" + xml, SHA256.HashData(document), "UPO_abc123.xml")!;
+
+        Assert.Contains("URZĘDOWE POŚWIADCZENIE ODBIORU", html);
+        Assert.Contains("abc123", html);
+        Assert.Contains("2026-11-24T13:40:05+01:00", html); // bez ułamków sekund
+        Assert.Contains("MAŁOPOLSKI URZĄD SKARBOWY W KRAKOWIE", html); // 1271 ze słownika MF
+        Assert.Contains("złożenie po raz pierwszy dokumentu za dany okres", html);
+        Assert.Contains("Część deklaracyjna: 10/2026<br>Część ewidencyjna: --", html);
+        Assert.Contains("zgodny ze skrótem pliku deklaracji", html);
+        Assert.Contains("Data i czas wystawienia dokumentu: 2026-11-24T13:50:00+01:00", html);
+        Assert.Contains("UPO<sub>(7)</sub>", html);
+        Assert.Contains("JPK_V7M (3)", html); // elementy spoza układu MF — pod formularzem, nic nie ginie
+        Assert.Contains("NowePole:</td><td>a&lt;b", html); // treść z pliku zawsze kodowana
+        Assert.Contains("UPO_abc123.xml", html);
+
+        Assert.Contains("NIEZGODNY", JpkUpoHtml.Render(xml, SHA256.HashData(Encoding.UTF8.GetBytes("<inny/>"))));
+        Assert.Null(JpkUpoHtml.Render("<a>bez potwierdzenia</a>"));
+        Assert.Null(JpkUpoHtml.Render("<!DOCTYPE a [<!ENTITY x 'y'>]><a>&x;</a>"));
+    }
+
     [Theory]
     [InlineData(100, false)]
     [InlineData(120, false)]

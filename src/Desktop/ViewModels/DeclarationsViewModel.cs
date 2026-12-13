@@ -184,7 +184,9 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     });
 
     // Otwarcie pliku deklaracji albo UPO: z dysku, a gdy go tu nie ma — z bazy plików do katalogu Raporty\JPK.
-    public Task Open(string kind) => selected is not { } row ? Task.CompletedTask : run(async () =>
+    public Task Open(string kind) => selected is not { } row ? Task.CompletedTask : run(() => OpenFile(row, kind));
+
+    private async Task OpenFile(DeclarationRow row, string kind)
     {
         var local = kind switch
         {
@@ -202,9 +204,31 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         if (kind == DeclarationFileKinds.Xml && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
             Shell(html);
         else Shell(local);
-    });
+    }
 
-    public Task OpenUpo() => selected?.Item is not { } x ? Task.CompletedTask : Open(x.UpoPdfFileName is not null ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml);
+    // UPO do czytania: dołączony PDF, a bez niego wizualizacja HTML w układzie poświadczenia MF (tworzy ją API z UPO XML,
+    // zapisywana obok UPO i odświeżana przy każdym otwarciu). Plik, którego nie da się odczytać jako UPO — otwiera się XML.
+    public Task OpenUpo()
+    {
+        if (selected is not { } row) return Task.CompletedTask;
+        if (row.Item.UpoPdfFileName is not null || row.Item.UpoFileName is null) return Open(DeclarationFileKinds.UpoPdf);
+        var item = row.Item;
+        return run(async () =>
+        {
+            DeclarationFileResponse file;
+            try { file = await api.DeclarationFile(companyId, item.Id, DeclarationFileKinds.UpoHtml); }
+            catch (ApiException error) when (error.Code == "upo_unreadable")
+            {
+                report(error.Message + " Otwieram plik XML.");
+                await OpenFile(row, DeclarationFileKinds.UpoXml);
+                return;
+            }
+            var html = Path.ChangeExtension(UpoPath(item, false), ".html");
+            Directory.CreateDirectory(Path.GetDirectoryName(html)!);
+            await File.WriteAllBytesAsync(html, Convert.FromBase64String(file.ContentBase64));
+            Shell(html);
+        });
+    }
 
     public void OpenFolder() => Shell(ReportFolders.EnsureJpk(companyName));
 

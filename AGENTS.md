@@ -704,6 +704,9 @@ sam”):** status i UPO pobiera **wyłącznie usługa Operations** metodą Statu
 referencyjnym, bez UPO i bez kodu końcowego (200, 300, 4xx). UPO przyjmujemy tylko, gdy numer i `SkrotDokumentu`
 (base64 SHA-256 pliku JPK — sprawdzone na danych właściciela) zgadzają się z deklaracją; UPO trafia do bazy plików roku.
 Prawdziwe odpowiedzi bramki (dane podatnika) tylko w `materiały/upo`; testy automatyczne wyłącznie na atrapach.
+Wizualizacja UPO (właściciel 2026-12-13: „chcę takiego pdf […] xml odpada, może być html”, ADR-074 §5): „Pokaż UPO” bez
+dołączonego PDF otwiera HTML w układzie urzędowego poświadczenia MF, tworzony przez API z UPO XML (`JpkUpoHtml`,
+`DeclarationFileKinds.UpoHtml`) — własny kod, bez cudzego `upo.xsl` (wlodekf/wjpk nie ma licencji) i bez znaku MF.
 **ADR-075 (przyjęty „Akceptuję wdrażaj” i wdrożony 2026-12-11, polecenie właściciela „czas na generator plików jpk”) —
 [generator JPK_V7M(3)/V7K(3)](docs/adr/ADR-075-generator-jpk-v7.md):** ewidencja z `doc.VatRegisterEntries`
 (Lp. i łączenie wyłącznie `VatJpkOrder`), część deklaracyjna z sum pól K bez `FP` zaokrąglonych osobno, `P_39`

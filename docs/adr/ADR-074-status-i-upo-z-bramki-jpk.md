@@ -57,4 +57,21 @@ w nieśledzonym `materiały/`.
   Deklaracje.
 - Testy wyłącznie na atrapach: `JpkGatewayTests` (UPO, reguły, adresy klienta), `DeclarationSqlTests.GatewaySync_…`
   (przebieg 120 → 200, UPO w bazie plików, UPO obcego pliku odrzucone, brak ponowień po kodzie końcowym).
-- Poza zakresem: wysyłka JPK z Vatowca (InitUploadSigned, Put Blob, FinishUpload), wizualizacja UPO w PDF.
+- Poza zakresem: wysyłka JPK z Vatowca (InitUploadSigned, Put Blob, FinishUpload — później ADR-076).
+
+## 5. Wizualizacja UPO (polecenie właściciela 2026-12-13)
+
+Właściciel: „chcę takiego pdf — jestem człowiekiem […] xml odpada, może być html” (wzór: poświadczenie UPO z MF
+w PDF). Arkusz `upo.xsl` z repozytorium wlodekf/wjpk nie ma licencji — nie kopiujemy go; układ odtwarza własny kod.
+
+1. `JpkUpoHtml.Render` (Core.Application) tworzy HTML w układzie urzędowego poświadczenia MF: sekcje A i B, szary
+   margines, pola w ramkach, stopka „UPO(wersja) 1/1”, gotowy do druku i „Drukuj do PDF” (A4). Bez znaku graficznego MF.
+2. Wartości z elementu `Potwierdzenie` bez przeliczania (data jak w UPO, bez ułamków sekund; nazwa urzędu z
+   wbudowanego słownika MF wielkimi literami; cel 1/2 opisem; okres CD/CE jako MM/RRRR albo kwartał, „--” bez części).
+   Elementy spoza układu MF (kod formularza, „przyjęto”, pola przyszłych wersji) — pod formularzem; nic nie ginie.
+   Treść pliku zawsze kodowana HTML. Czytnik jak każdy XML MF: `DtdProcessing.Prohibit`, bez `XmlResolver`.
+3. Strona porównuje `SkrotDokumentu` ze skrótem pliku deklaracji („zgodny”/„NIEZGODNY”) i mówi wprost, że podpisu nie
+   sprawdza — dowodem pozostaje plik XML UPO.
+4. HTML tworzy API na żądanie (`GET …/declarations/{id}/files/UpoHtml`, prawa jak pobranie pliku), nic nie zapisuje
+   w bazie. „Pokaż UPO” (RAPORTY → Deklaracje): PDF dołączony przez użytkownika, inaczej ta wizualizacja zapisana obok
+   UPO (`…_UPO.html` / `UPO_….html`, odświeżana przy każdym otwarciu); UPO nieczytelne jako poświadczenie — otwiera XML.
