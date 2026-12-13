@@ -170,6 +170,45 @@ public sealed partial class DesktopTests
         });
     }
 
+    // Uwaga właściciela 2026-12-13: na kontakcie nie dało się wybrać stanowiska „Dla JPK” — lista wyboru powstawała
+    // przy każdym odświeżeniu i ComboBox odpisywał poprzednie „(brak)”. Wybór z listy w oknie musi zostać w szkicu.
+    [RealSecurityUiFact]
+    public Task ContactPosition_SelectedInRealWindow_StaysInDraft()
+    {
+        var api = new FakeApi
+        {
+            Permissions = ["ViewProfile", "ViewContractors", "EditContractors"],
+            ContractorRow = (company, id) => new(id, company, "KARTA", "Fikcyjny kontrahent karty", "PL", RowVersion: "AAAAAAAAAAE="),
+            DetailData = [new(5, A, 41, "contacts", new() { FirstName = "Jan", Name = "Fikcyjny", Email = "fikcyjny@example.invalid" }, "AAAAAAAAAAE=")],
+            ContactPositionData = [new(2, "JPK_CONTACT", "Dla JPK", true, "AAAAAAAAAAE="), new(1, "OWNER", "Właściciel", true, "AAAAAAAAAAE=")]
+        };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
+            model.SelectedContractor = new(41, A, "KARTA", "Fikcyjny kontrahent karty", "PL");
+            await model.EditContractor();
+            var card = Assert.IsType<ContractorCardViewModel>(model.Card);
+            card.SelectedTab = 2;
+            await Until(() => card.DetailRows.Length == 1);
+            card.SelectedDetail = api.DetailData[0];
+            await card.EditDetail();
+            var position = await Shown<ComboBox>(window, "DetailPosition");
+            Assert.Equal("(brak)", position.SelectionBoxItem?.ToString());
+
+            position.SelectedIndex = 1;
+            await Until(() => card.DetailEditor?.PositionId == 2);
+            await Task.Delay(100);
+            Assert.Equal(2, card.DetailEditor!.PositionId);
+            Assert.Equal("Dla JPK", position.SelectionBoxItem?.ToString());
+
+            position.SelectedIndex = 2;
+            await Until(() => card.DetailEditor?.PositionId == 1);
+            await Task.Delay(100);
+            Assert.Equal(1, card.DetailEditor!.PositionId);
+            Assert.Equal("Właściciel", position.SelectionBoxItem?.ToString());
+        });
+    }
+
     private static async Task<T> Shown<T>(Window window, string id) where T : Control
     {
         await Until(() => window.GetVisualDescendants().OfType<T>().Any(x => AutomationProperties.GetAutomationId(x) == id && x.IsEffectivelyVisible));

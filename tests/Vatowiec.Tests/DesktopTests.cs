@@ -346,6 +346,10 @@ public sealed partial class DesktopTests
         public List<ContractorWriteRequest> Writes { get; } = [];
         public List<DetailWriteRequest> DetailWrites { get; } = [];
         public DetailResponse[] DetailData { get; set; } = [];
+        // ADR-067: słownik stanowisk kontaktu (pozostałe słowniki karty puste).
+        public ContractorDictionaryItemResponse[] ContactPositionData { get; set; } = [];
+        public Task<ContractorDictionaryItemResponse[]> ContractorDictionary(Guid companyId, string name) =>
+            Task.FromResult(name == ContractorDictionaries.ContactPositions ? ContactPositionData : []);
         public VerificationResponse[] VerificationData { get; set; } = [];
         public VerificationResponse? VerificationResult { get; set; }
         public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(VerificationData);

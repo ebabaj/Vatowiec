@@ -133,12 +133,15 @@ public sealed partial class ContractorCardViewModel
     public AddressTypeResponse[] AddressTypes { get; private set; } = [];
     // ADR-067: słownik stanowisk kontaktu (pusty wybór = bez stanowiska).
     public ContractorDictionaryItemResponse[] ContactPositions { get => memory.ContactPositions; private set => memory.ContactPositions = value; }
-    public ContractorDictionaryItemResponse[] ContactPositionChoices => [ContractorDictionaryItemResponse.None, .. ContactPositions.Where(x => x.IsActive || x.Id == detailEditor?.PositionId)];
+    // ItemsSource i SelectedItem muszą wskazywać tę samą, stałą tablicę (jak w zakładce Finanse). Lista tworzona przy
+    // każdym odczycie podmieniała ComboBox źródło w trakcie wyboru; ComboBox odpisywał wtedy poprzednie „(brak)”
+    // i stanowiska (np. „Dla JPK”) nie dało się wybrać (uwaga właściciela 2026-12-13).
+    private readonly StableChoices positionChoices = new();
+    public ContractorDictionaryItemResponse[] ContactPositionChoices => positionChoices.For(ContactPositions, detailEditor?.PositionId);
     public ContractorDictionaryItemResponse? SelectedContactPosition
     {
         get => ContactPositionChoices.FirstOrDefault(x => x.Id == (detailEditor?.PositionId ?? 0));
-        // Lista wyboru jest tworzona przy każdym odczycie: po ChangedAll ComboBox dostaje nową tablicę i zapisuje
-        // zaznaczenie ponownie. Bez sprawdzenia zmiany setter wołał znów ChangedAll — nieskończona pętla przy starcie.
+        // Bez zmiany wartości nic nie odświeżamy — inaczej pętla ChangedAll ↔ ComboBox przy starcie.
         set
         {
             if (detailEditor is null || value is null || value.Id == (detailEditor.PositionId ?? 0)) return;
@@ -149,7 +152,8 @@ public sealed partial class ContractorCardViewModel
     public string NewContactPositionName { get => memory.NewContactPositionName; set => memory.NewContactPositionName = value; }
     // ADR-067: słownik form działalności (karta kontrahenta).
     public ContractorDictionaryItemResponse[] LegalForms { get => memory.LegalForms; private set => memory.LegalForms = value; }
-    public ContractorDictionaryItemResponse[] LegalFormChoices => [ContractorDictionaryItemResponse.None, .. LegalForms.Where(x => x.IsActive || x.Id == editor?.LegalFormId)];
+    private readonly StableChoices legalFormChoices = new();
+    public ContractorDictionaryItemResponse[] LegalFormChoices => legalFormChoices.For(LegalForms, editor?.LegalFormId);
     public ContractorDictionaryItemResponse? SelectedLegalForm
     {
         get => LegalFormChoices.FirstOrDefault(x => x.Id == (editor?.LegalFormId ?? 0));
@@ -401,5 +405,24 @@ public sealed partial class ContractorCardViewModel
         access.ClearDiscardPrompt();
         parentOffset = childOffset = 0;
         HasNextParents = HasNextChildren = false;
+    }
+}
+
+// Lista wyboru słownika karty: „(brak)”, pozycje aktywne i wybrana nieaktywna. Ta sama tablica, dopóki nie zmieni się
+// słownik ani to, czy wybrana pozycja jest nieaktywna — ComboBox nie dostaje nowego źródła przy każdym odświeżeniu.
+internal sealed class StableChoices
+{
+    private ContractorDictionaryItemResponse[]? source;
+    private int? inactiveId;
+    private ContractorDictionaryItemResponse[] choices = [ContractorDictionaryItemResponse.None];
+
+    public ContractorDictionaryItemResponse[] For(ContractorDictionaryItemResponse[] items, int? selectedId)
+    {
+        var inactive = items.Any(x => !x.IsActive && x.Id == selectedId) ? selectedId : null;
+        if (ReferenceEquals(items, source) && inactive == inactiveId) return choices;
+        source = items;
+        inactiveId = inactive;
+        choices = [ContractorDictionaryItemResponse.None, .. items.Where(x => x.IsActive || x.Id == inactive)];
+        return choices;
     }
 }
