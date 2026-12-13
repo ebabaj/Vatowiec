@@ -153,6 +153,20 @@ public sealed class DocumentVatRegisterDesktopTests
         Assert.StartsWith("Wiersze ewidencji: ", screen.CountText);
     }
 
+    // Uwaga właściciela 2026-12-13 („K_19 — co to znaczy?”): nagłówek kwoty po polsku, kod pola i opis z XSD MF w dymku.
+    [Fact]
+    public void AmountColumns_PlainPolishLabels_WithJpkFieldHint()
+    {
+        var sale = VatEntryTable.Definition(VatEntryTable.SaleTableId, true).Columns;
+        var k19 = sale.Single(c => c.Id == "K_19");
+        Assert.Equal("Netto 23%", k19.Label);
+        Assert.StartsWith("Pole K_19 JPK_V7. Wysokość podstawy opodatkowania", k19.Hint);
+        var amounts = sale.Concat(VatEntryTable.Definition(VatEntryTable.PurchaseTableId, false).Columns)
+            .Where(c => JpkV7Fields.SaleAmounts.Contains(c.Id) || JpkV7Fields.PurchaseAmounts.Contains(c.Id)).ToArray();
+        Assert.Equal(JpkV7Fields.SaleAmounts.Count + JpkV7Fields.PurchaseAmounts.Count, amounts.Length);
+        Assert.All(amounts, c => { Assert.DoesNotContain("K_", c.Label); Assert.False(string.IsNullOrWhiteSpace(c.Hint)); });
+    }
+
     [Fact]
     public async Task Stability_BatchReportsAllOutcomes()
     {

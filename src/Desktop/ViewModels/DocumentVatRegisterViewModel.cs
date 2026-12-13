@@ -315,7 +315,7 @@ public sealed class VatProposalEntryRow(VatEntryDraft item, IReadOnlyDictionary<
         (item.EventKind is { } kind && kind != VatEntryEventKinds.Regular ? $" · {VatEntryEventKinds.Label(kind)}" : "") +
         $" · miesiąc {VatRegisterText.Period(item.Period)}" + (item.SaleDate is { } date ? $" · data {DocumentText.Date(date, "")}" : "") +
         (item.Lines.Length > 0 ? $" · pozycje {string.Join(", ", item.Lines.Select(x => x.Ordinal))}" : "") +
-        Environment.NewLine + (item.Amounts.Length == 0 ? "bez kwot — wpisz je po zapisie" : string.Join("   ", item.Amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"))) +
+        Environment.NewLine + (item.Amounts.Length == 0 ? "bez kwot — wpisz je po zapisie" : string.Join("   ", item.Amounts.Select(a => $"{VatEntryTable.Label(a.Field)}: {DocumentText.Amount(a.Amount)}"))) +
         (item.Markers.Length == 0 ? "" : Environment.NewLine + "Oznaczenia: " + string.Join(", ", item.Markers)) +
         (item.ExportToJpk ? "" : Environment.NewLine + "Nie trafi do JPK (" + VatEntryText.Exclusion(item.ExclusionReason) + ")") +
         (item.PaymentDueDate is { } due ? $"{Environment.NewLine}Termin płatności: {DocumentText.Date(due, "")}" : "") +

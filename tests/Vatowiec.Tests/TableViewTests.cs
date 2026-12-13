@@ -430,7 +430,13 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         });
     public int ProductCount = 1;
     // ADR-079 §10: Rejestry VAT i Deklaracje w teście wspólnego szablonu ekranów (puste listy).
-    public Task<VatEntryTableItem[]> SearchVatEntries(Guid companyId, VatEntrySearchRequest value) => Task.FromResult<VatEntryTableItem[]>([]);
+    public VatEntryTableItem[] VatEntryRows = [];
+    public readonly List<VatEntrySearchRequest> VatEntrySearches = [];
+    public Task<VatEntryTableItem[]> SearchVatEntries(Guid companyId, VatEntrySearchRequest value)
+    {
+        VatEntrySearches.Add(value);
+        return Task.FromResult(VatEntryRows);
+    }
     public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
     public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult<DeclarationResponse[]>([]);
     // ADR-057 krok 6: tabela słownika (porcje, sortowanie, filtr z nagłówka).

@@ -124,43 +124,93 @@ public static class VatEntryTable
     public static string TableId(string register) => register == VatRegisterSides.Purchase ? PurchaseTableId : SaleTableId;
     public static IReadOnlyList<string> Fields(bool sale) => sale ? JpkV7Fields.SaleAmounts : JpkV7Fields.PurchaseAmounts;
 
-    // Krótki opis pola przy kodzie; pozostałe pola — sam kod (pełne opisy w XSD JPK_V7(3)).
+    // Nagłówek kolumny kwoty: zwykły opis po polsku (uwaga właściciela 2026-12-13: „K_19 — co to znaczy?”); kod pola JPK
+    // i urzędowy opis z XSD JPK_V7(3) są w dymku nagłówka (Hint), a pełna nazwa w menu „Kolumny”.
     public static string Label(string field) => field switch
     {
-        "K_10" => "K_10 zwolnione",
-        "K_11" => "K_11 poza krajem",
-        "K_12" => "K_12 w tym art. 100",
-        "K_13" => "K_13 netto 0%",
-        "K_14" => "K_14 w tym art. 129",
-        "K_15" => "K_15 netto 5%",
-        "K_16" => "K_16 VAT 5%",
-        "K_17" => "K_17 netto 8%",
-        "K_18" => "K_18 VAT 8%",
-        "K_19" => "K_19 netto 23%",
-        "K_20" => "K_20 VAT 23%",
-        "K_21" => "K_21 WDT",
-        "K_22" => "K_22 eksport",
-        "K_23" => "K_23 netto WNT",
-        "K_24" => "K_24 VAT WNT",
-        "K_25" => "K_25 netto import art. 33a",
-        "K_26" => "K_26 VAT import art. 33a",
-        "K_27" => "K_27 netto import usług",
-        "K_28" => "K_28 VAT import usług",
-        "K_29" => "K_29 netto import usług art. 28b",
-        "K_30" => "K_30 VAT import usług art. 28b",
-        "K_31" => "K_31 netto nabywca podatnikiem",
-        "K_32" => "K_32 VAT nabywca podatnikiem",
-        "K_40" => "K_40 netto środki trwałe",
-        "K_41" => "K_41 VAT środki trwałe",
-        "K_42" => "K_42 netto pozostałe",
-        "K_43" => "K_43 VAT pozostałe",
-        "K_44" => "K_44 korekta VAT środki trwałe",
-        "K_45" => "K_45 korekta VAT pozostałe",
-        "K_46" => "K_46 korekta art. 89b ust. 1",
-        "K_47" => "K_47 korekta art. 89b ust. 4",
+        "K_10" => "Netto zwolnione",
+        "K_11" => "Netto poza krajem",
+        "K_12" => "w tym usługi art. 100",
+        "K_13" => "Netto 0%",
+        "K_14" => "w tym art. 129 (podróżni)",
+        "K_15" => "Netto 5%",
+        "K_16" => "VAT 5%",
+        "K_17" => "Netto 8%",
+        "K_18" => "VAT 8%",
+        "K_19" => "Netto 23%",
+        "K_20" => "VAT 23%",
+        "K_21" => "Netto WDT",
+        "K_22" => "Netto eksport",
+        "K_23" => "Netto WNT",
+        "K_24" => "VAT WNT",
+        "K_25" => "Netto import towarów (art. 33a)",
+        "K_26" => "VAT import towarów (art. 33a)",
+        "K_27" => "Netto import usług",
+        "K_28" => "VAT import usług",
+        "K_29" => "Netto import usług (art. 28b)",
+        "K_30" => "VAT import usług (art. 28b)",
+        "K_31" => "Netto — nabywca podatnikiem",
+        "K_32" => "VAT — nabywca podatnikiem",
+        "K_33" => "VAT od spisu z natury",
+        "K_34" => "Zwrot ulgi na kasy",
+        "K_35" => "VAT WNT środków transportu",
+        "K_36" => "VAT WNT paliw",
+        "K_360" => "VAT od niezwróconej kaucji",
+        "K_40" => "Netto środki trwałe",
+        "K_41" => "VAT środki trwałe",
+        "K_42" => "Netto pozostałe zakupy",
+        "K_43" => "VAT pozostałe zakupy",
+        "K_44" => "Korekta VAT środki trwałe",
+        "K_45" => "Korekta VAT pozostałe zakupy",
+        "K_46" => "Korekta VAT — niezapłacone (złe długi)",
+        "K_47" => "Korekta VAT — zapłata po złych długach",
         JpkV7Fields.SaleMargin => "Marża — brutto",
         JpkV7Fields.PurchaseMargin => "Zakup do marży — brutto",
         _ => field
+    };
+
+    // Dymek nagłówka: kod pola JPK_V7 i jego opis dosłownie z XSD JPK_V7M(3) (crd.gov.pl/wzor/2025/12/19/14090).
+    public static string? Hint(string field) => field switch
+    {
+        "K_10" => "Pole K_10 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, zwolnionych od podatku.",
+        "K_11" => "Pole K_11 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług poza terytorium kraju.",
+        "K_12" => "Pole K_12 JPK_V7. Wysokość podstawy opodatkowania wynikająca ze świadczenia usług, o których mowa w art. 100 ust. 1 pkt 4 ustawy.",
+        "K_13" => "Pole K_13 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 0%.",
+        "K_14" => "Pole K_14 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów, o której mowa w art. 129 ustawy.",
+        "K_15" => "Pole K_15 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 5%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_16" => "Pole K_16 JPK_V7. Wysokość podatku należnego wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 5%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_17" => "Pole K_17 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 7% albo 8%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_18" => "Pole K_18 JPK_V7. Wysokość podatku należnego wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 7% albo 8%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_19" => "Pole K_19 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 22% albo 23%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_20" => "Pole K_20 JPK_V7. Wysokość podatku należnego wynikająca z dostawy towarów oraz świadczenia usług na terytorium kraju, opodatkowanych stawką 22% albo 23%, z uwzględnieniem korekty dokonanej zgodnie z art. 89a ust. 1 i 4 ustawy.",
+        "K_21" => "Pole K_21 JPK_V7. Wysokość podstawy opodatkowania wynikająca z wewnątrzwspólnotowej dostawy towarów, o której mowa w art. 13 ust. 1 i 3 ustawy.",
+        "K_22" => "Pole K_22 JPK_V7. Wysokość podstawy opodatkowania wynikająca z eksportu towarów.",
+        "K_23" => "Pole K_23 JPK_V7. Wysokość podstawy opodatkowania wynikająca z wewnątrzwspólnotowego nabycia towarów.",
+        "K_24" => "Pole K_24 JPK_V7. Wysokość podatku należnego wynikająca z wewnątrzwspólnotowego nabycia towarów.",
+        "K_25" => "Pole K_25 JPK_V7. Wysokość podstawy opodatkowania wynikająca z importu towarów rozliczanego zgodnie z art. 33a ustawy, potwierdzona zgłoszeniem celnym lub deklaracją importową, o której mowa w art. 33b ustawy.",
+        "K_26" => "Pole K_26 JPK_V7. Wysokość podatku należnego wynikająca z importu towarów rozliczanego zgodnie z art. 33a ustawy, potwierdzona zgłoszeniem celnym lub deklaracją importową, o której mowa w art. 33b ustawy.",
+        "K_27" => "Pole K_27 JPK_V7. Wysokość podstawy opodatkowania wynikająca z importu usług, z wyłączeniem usług nabywanych od podatników podatku od wartości dodanej, do których stosuje się art. 28b ustawy.",
+        "K_28" => "Pole K_28 JPK_V7. Wysokość podatku należnego wynikająca z importu usług, z wyłączeniem usług nabywanych od podatników podatku od wartości dodanej, do których stosuje się art. 28b ustawy.",
+        "K_29" => "Pole K_29 JPK_V7. Wysokość podstawy opodatkowania wynikająca z importu usług nabywanych od podatników podatku od wartości dodanej, do których stosuje się art. 28b ustawy.",
+        "K_30" => "Pole K_30 JPK_V7. Wysokość podatku należnego wynikająca z importu usług nabywanych od podatników podatku od wartości dodanej, do których stosuje się art. 28b ustawy.",
+        "K_31" => "Pole K_31 JPK_V7. Wysokość podstawy opodatkowania wynikająca z dostawy towarów, dla których podatnikiem jest nabywca zgodnie z art. 17 ust. 1 pkt 5 ustawy.",
+        "K_32" => "Pole K_32 JPK_V7. Wysokość podatku należnego wynikająca z dostawy towarów, dla których podatnikiem jest nabywca zgodnie z art. 17 ust. 1 pkt 5 ustawy.",
+        "K_33" => "Pole K_33 JPK_V7. Wysokość podatku należnego od towarów objętych spisem z natury, o którym mowa w art. 14 ust. 5 ustawy.",
+        "K_34" => "Pole K_34 JPK_V7. Wysokość zwrotu odliczonej lub zwróconej kwoty wydanej na zakup kas rejestrujących, o którym mowa w art. 111 ust. 6 ustawy.",
+        "K_35" => "Pole K_35 JPK_V7. Wysokość podatku należnego od wewnątrzwspólnotowego nabycia środków transportu, wykazana w wysokości podatku należnego z tytułu wewnątrzwspólnotowego nabycia towarów, podlegająca wpłacie w terminie, o którym mowa w art. 103 ust. 3, w związku z ust. 4 ustawy.",
+        "K_36" => "Pole K_36 JPK_V7. Wysokość podatku należnego od wewnątrzwspólnotowego nabycia towarów, o których mowa w art. 103 ust. 5aa ustawy, podlegająca wpłacie w terminie, o którym mowa w art. 103 ust. 5a i 5ac ustawy.",
+        "K_360" => "Pole K_360 JPK_V7. Wysokość podatku od niezwróconej kaucji pobranej za produkty w opakowaniach na napoje objęte systemem kaucyjnym, podlegająca wpłacie przez podmiot reprezentujący, o którym mowa w art. 17b ustawy.",
+        "K_40" => "Pole K_40 JPK_V7. Wartość netto wynikająca z nabycia towarów i usług zaliczanych u podatnika do środków trwałych.",
+        "K_41" => "Pole K_41 JPK_V7. Wysokość podatku naliczonego przysługująca do odliczenia z podstaw określonych w art. 86 ust. 2 ustawy, na warunkach określonych w ustawie wynikająca z nabycia towarów i usług zaliczanych u podatnika do środków trwałych.",
+        "K_42" => "Pole K_42 JPK_V7. Wartość netto wynikająca z nabycia pozostałych towarów i usług.",
+        "K_43" => "Pole K_43 JPK_V7. Wysokość podatku naliczonego przysługująca do odliczenia z podstaw określonych w art. 86 ust. 2 ustawy, na warunkach określonych w ustawie wynikająca z nabycia pozostałych towarów i usług.",
+        "K_44" => "Pole K_44 JPK_V7. Wysokość podatku naliczonego wynikająca z korekt podatku naliczonego, o których mowa w art. 90a-90c oraz art. 91 ustawy, z tytułu nabycia towarów i usług zaliczanych u podatnika do środków trwałych.",
+        "K_45" => "Pole K_45 JPK_V7. Wysokość podatku naliczonego wynikająca z korekt podatku naliczonego, o których mowa w art. 90a-90c oraz art. 91 ustawy, z tytułu nabycia pozostałych towarów i usług.",
+        "K_46" => "Pole K_46 JPK_V7. Wysokość podatku naliczonego wynikająca z korekty podatku naliczonego, o której mowa w art. 89b ust. 1 ustawy.",
+        "K_47" => "Pole K_47 JPK_V7. Wysokość podatku naliczonego wynikająca z korekty podatku naliczonego, o której mowa w art. 89b ust. 4 ustawy.",
+        JpkV7Fields.SaleMargin => "Element SprzedazVAT_Marza JPK_V7. Wartość sprzedaży brutto dostawy towarów i świadczenia usług opodatkowanych na zasadach marży zgodnie z art. 119 i art. 120 ustawy.",
+        JpkV7Fields.PurchaseMargin => "Element ZakupVAT_Marza JPK_V7. Wartość nabycia towarów i usług nabytych od innych podatników dla bezpośredniej korzyści turysty albo wartość nabycia towarów używanych, dzieł sztuki, przedmiotów kolekcjonerskich i antyków związanych ze sprzedażą opodatkowaną na zasadach marży zgodnie z art. 120 ustawy.",
+        _ => null
     };
 
     private static readonly HashSet<string> SaleDefault = new(StringComparer.Ordinal) { "K_10", "K_13", "K_15", "K_16", "K_17", "K_18", "K_19", "K_20" };
@@ -173,17 +223,17 @@ public static class VatEntryTable
             new(JpkLp, "Lp. JPK", "Integer", 0, true, Searchable: false, Width: 70),
             new("Period", "Miesiąc", "Integer", 1, true, Format: "0000-00", Width: 85),
             new("RegisterName", "Rejestr", "Text", 2, true, Width: 150),
-            new("KindSymbol", "Rodzaj", "Text", 3, true, Width: 75),
+            new("KindSymbol", "Rodzaj", "Text", 3, true, Width: 95),
             new("DocumentNumber", "Numer dokumentu", "Text", 4, true, Width: 180),
-            sale ? new("SaleDate", "Data sprzedaży", "Date", 5, true, Format: "dd.MM.yyyy", Width: 115)
-                 : new("ReceivedDate", "Data wpływu", "Date", 5, true, Format: "dd.MM.yyyy", Width: 115),
-            new("IssueDate", "Data wystawienia", "Date", 6, true, Format: "dd.MM.yyyy", Width: 115),
+            sale ? new("SaleDate", "Data sprzedaży", "Date", 5, true, Format: "dd.MM.yyyy", Width: 140)
+                 : new("ReceivedDate", "Data wpływu", "Date", 5, true, Format: "dd.MM.yyyy", Width: 140),
+            new("IssueDate", "Data wystawienia", "Date", 6, true, Format: "dd.MM.yyyy", Width: 150),
             new("CounterpartyName", "Kontrahent", "Text", 7, true, Width: 240),
-            new("CounterpartyTaxId", "NIP kontrahenta", "Text", 8, true, Width: 120)
+            new("CounterpartyTaxId", "NIP kontrahenta", "Text", 8, true, Width: 150)
         };
         var order = 9;
         foreach (var field in Fields(sale))
-            columns.Add(new(field, Label(field), "Decimal", order++, (sale ? SaleDefault : PurchaseDefault).Contains(field), Format: "N2", Width: 115));
+            columns.Add(new(field, Label(field), "Decimal", order++, (sale ? SaleDefault : PurchaseDefault).Contains(field), Format: "N2", Width: 130, Hint: Hint(field)));
         columns.Add(new(TaxTotal, sale ? "VAT należny" : "VAT naliczony", "Decimal", order++, true, Format: "N2", Width: 120));
         columns.Add(new(Markers, "Oznaczenia", "Text", order++, true, Searchable: false, Width: 160));
         columns.Add(new("EventKind", "Zdarzenie", "Text", order++, true, Width: 120));

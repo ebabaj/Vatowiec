@@ -751,7 +751,7 @@ public sealed class DocumentEditor : EditorRow
         (x.VatRegisterName is { } name ? $" · rejestr {name}" : "") + (x.SaleDate is { } sale ? $" · data {DocumentText.Date(sale, "")}" : "") +
         (x.ExportToJpk ? "" : " · poza JPK (" + VatEntryText.Exclusion(x.ExclusionReason) + ")") +
         (x.ManualChangedAtUtc is null ? "" : " · zmieniony ręcznie") + (x.UnmatchedLines > 0 ? $" · ewidencja różni się od dokumentu ({x.UnmatchedLines} poz.)" : "") +
-        Environment.NewLine + (x.Amounts.Length == 0 ? "bez kwot" : string.Join("   ", x.Amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"))) +
+        Environment.NewLine + (x.Amounts.Length == 0 ? "bez kwot" : string.Join("   ", x.Amounts.Select(a => $"{VatEntryTable.Label(a.Field)}: {DocumentText.Amount(a.Amount)}"))) +
         (x.Markers.Length == 0 ? "" : Environment.NewLine + "Oznaczenia: " + string.Join(", ", x.Markers)) +
         (x.PaymentDueDate is { } due ? $"{Environment.NewLine}Termin płatności: {DocumentText.Date(due, "")}" : "") +
         (x.PaidDate is { } paid ? $"{Environment.NewLine}Data zapłaty: {DocumentText.Date(paid, "")}" : "") +

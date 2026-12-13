@@ -66,6 +66,7 @@ public sealed partial class MainViewModel
         ActiveScreen.Currencies when currencies is { } c => (c.IsCurrencySettings ? "CurrencySettings" : "CurrencyRates", () => OpenCurrencies(c.IsCurrencySettings)),
         ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
+        ActiveScreen.DocumentArea when parkedVatRegisters != null => ("VatRegisters", OpenVatRegisters),
         ActiveScreen.DocumentArea when documents != null => ("Documents", OpenDocuments),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),
@@ -134,4 +135,19 @@ public sealed partial class MainViewModel
             if (!current()) return;
             Changed(operations); Changed(nameof(StatusCountText)); Changed(nameof(StatusCountHint));
         };
+}
+
+// Uwaga właściciela 2026-12-13 („byłem w styczniu, a wracam do grudnia”): okres wybrany na jednym ekranie z miesiącami
+// (Dokumenty, Rejestry VAT, Faktury z KSeF) jest okresem pracy — kolejny taki ekran otwiera się w tym samym okresie.
+// Tylko do końca pracy z firmą (bez zapisu, jak filtry — ADR-079); nowa firma zaczyna od domyślnych miesięcy ekranów.
+public sealed partial class MainViewModel
+{
+    private (int From, int To)? workingPeriod;
+    public (int From, int To)? WorkingPeriod => workingPeriod;
+
+    private void SharePeriod(TablePeriodState period)
+    {
+        if (workingPeriod is { } p) period.Preset(p.From, p.To);
+        period.Moved += (from, to) => workingPeriod = (from, to);
+    }
 }

@@ -84,7 +84,10 @@ właściciela 2026-12-12, ADR-079 §10): pod tabelą tylko stan pustej listy/sum
 właściwość `…Operations` w części `MainViewModel` ekranu (klocki `DocumentOperation`/`Fire`/`ColumnsOperation`/
 `CloseOperation`, odświeżanie `WatchScreen`); wybór pliku i okna administracyjne — przez `FilePicker` i
 `AdministrationPrompts` podawane przez okno. Panele jednego elementu (wysyłka deklaracji, wpis słownika, przywracanie
-konta) mogą mieć własne przyciski. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
+konta) mogą mieć własne przyciski. Uwagi właściciela 2026-12-13 (ADR-079 §11, „czytelność zerowa”): **nagłówki i opisy
+po polsku, bez kodów technicznych** — kod pola (np. K_19) i urzędowy opis tylko w dymku (`TableColumn.Hint`); dokument
+otwarty z innego ekranu (Rejestry VAT) **wraca do tego ekranu w tym samym stanie**, nie na listę dokumentów; okres
+wybrany na jednym ekranie z miesiącami jest okresem kolejnego (`SharePeriod`, do końca pracy z firmą). Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
 `dotnet test` (Avalonia `Setup` raz na proces).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

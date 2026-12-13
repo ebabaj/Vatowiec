@@ -355,7 +355,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelContractorLoading();
         ResetTableViews();
         ResetTableSorts();
-        ResetTableFilters(); ResetCellEditing(); ClearReturns();
+        ResetTableFilters(); ResetCellEditing(); ClearReturns(); workingPeriod = null;
         profile = null;
         Leave(ActiveScreen.Contractors);
         contractors.Clear();

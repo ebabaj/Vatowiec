@@ -135,7 +135,9 @@ public sealed class TableCells : StackPanel
             };
             label.Classes.Add("tableCell");
             if (header) label.Classes.Add("tableColumnTitle");
-            TrimmedTextToolTip.Attach(label);
+            // Nagłówek z objaśnieniem (np. pole JPK w Rejestrach VAT) — dymek zawsze: nazwa kolumny i objaśnienie.
+            if (header && column.Hint is { Length: > 0 } hint) ToolTip.SetTip(label, column.Label + Environment.NewLine + hint);
+            else TrimmedTextToolTip.Attach(label);
             var cell = new Border { Width = column.Width ?? TableLayouts.DefaultWidth(column.Id) };
             cell.Classes.Add(header ? "tableHeaderCell" : "tableGridCell");
             if (Value is CurrencySelection check && column == Columns[0])

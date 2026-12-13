@@ -39,6 +39,7 @@ public sealed partial class MainViewModel
                 foreach (var name in new[] { nameof(VatEntryTableId), nameof(VatEntryTableView), nameof(VatEntryColumns), nameof(VatEntrySort), nameof(VatEntryFilters) })
                     Changed(name);
         };
+        SharePeriod(vatRegisters.Period);
         var opened = vatRegisters;
         WatchScreen(opened, () => vatRegisters == opened, nameof(VatRegisterOperations));
         ChangedAll();
@@ -88,13 +89,36 @@ public sealed partial class MainViewModel
     // „Pokaż dokument” z wiersza ewidencji — formularz dokumentu na ekranie DOKUMENTY.
     // Stabilizacja 2 (przegląd §3.1 A18): odmowa (trwa operacja, niezapisane zmiany, brak prawa) — z komunikatem albo
     // pytaniem o porzucenie zmian, po którym dokument otwiera się jak zwykle; nie znika bez śladu.
+    // Uwaga właściciela 2026-12-13: ekran rejestru zostaje w pamięci (rejestr, okres, widok, wskazany wiersz) — zamknięcie
+    // dokumentu wraca do niego, nie na listę dokumentów (wzór: karta kontrahenta z dokumentu, ADR-061).
+    private VatRegistersViewModel? parkedVatRegisters;
+    public bool IsDocumentFromVatRegisters => parkedVatRegisters != null;
+
     public async Task OpenDocumentFromVatRegisters(int documentId)
     {
         if (busy) { Report("Trwa inna operacja — otwórz dokument po jej zakończeniu."); return; }
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentFromVatRegisters(documentId); }); return; }
+        var register = vatRegisters;
         await OpenDocuments();
-        if (documents != null) await documents.OpenId(documentId);
-        else Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie.");
+        if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
+        parkedVatRegisters = register;
+        await documents.OpenId(documentId);
+        if (documents?.IsEditing != true) ReturnToVatRegisters();
+        else ChangedAll();
+    }
+
+    // Zamknięcie dokumentu otwartego z rejestru — ten sam ekran rejestru, odświeżony.
+    private bool ReturnToVatRegisters()
+    {
+        if (parkedVatRegisters is not { } register) return false;
+        parkedVatRegisters = null;
+        documents?.StopCellWrites(); documents = null;
+        vatRegisters = register;
+        while (returns.Count > 0 && returns[^1].Key == "VatRegisters") returns.RemoveAt(returns.Count - 1);
+        Show(ActiveScreen.DocumentArea);
+        ChangedAll();
+        Fire(register.Refresh);
+        return true;
     }
 
     private string? VatRegisterPreference() => signedInLoginTarget is { } target ? loginPreferences.Find(target)?.VatRegisterChoice : null;

@@ -42,6 +42,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument);
+        SharePeriod(documents.Period);
         WatchDocuments(documents);
         ChangedAll();
         return documents.Load();
@@ -64,7 +65,9 @@ public sealed partial class MainViewModel
     public void CloseDocumentEditor()
     {
         if (busy || documents is null) return;
-        if (documents.IsDirty) RequestDiscard(documents.Close); else documents.Close();
+        var screen = documents;
+        void Close() { screen.Close(); ReturnToVatRegisters(); }
+        if (screen.IsDirty) RequestDiscard(Close); else Close();
     }
 
     public void CancelDictionaryEntry()
@@ -84,7 +87,7 @@ public sealed partial class MainViewModel
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; declarations = null; jpkVat = null; }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -123,7 +126,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Wizualizacja PDF", "DocumentEditorPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
-        CloseOperation("CloseDocument", CloseDocumentEditor, "Zamknij dokument (Esc)")
+        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
         DocumentOperation("Pokaż / edytuj (Enter)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),

@@ -152,7 +152,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         {
             if (totals is not { } t) return "";
             var parts = new List<string> { $"Wierszy ewidencji: {t.Rows}", $"wierszy w pliku JPK: {t.JpkRows}" };
-            parts.AddRange(t.Amounts.Where(a => a.Amount != 0).Select(a => $"{a.Field}: {a.Amount.ToString("N2", Polish)}"));
+            parts.AddRange(t.Amounts.Where(a => a.Amount != 0).Select(a => $"{VatEntryTable.Label(a.Field)}: {a.Amount.ToString("N2", Polish)}"));
             parts.Add($"{(IsSale ? "VAT należny" : "VAT naliczony")}: {t.TaxTotal.ToString("N2", Polish)}");
             return string.Join(" · ", parts);
         }
@@ -238,6 +238,23 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 
     public Task Show() => showPending ? LoadPending() : showBadDebts ? LoadBadDebts() : run(async () => { await ReadRows(0); ChangedAll(); });
     private Task Reload() => Show();
+
+    // Powrót z dokumentu otwartego z rejestru (uwaga właściciela 2026-12-13): świeże dane — dokument mógł się zmienić —
+    // w tym samym rejestrze, okresie i widoku, z tym samym wskazanym wierszem i zaznaczeniami listy pomocniczej.
+    public async Task Refresh()
+    {
+        var entry = current?.Item.Id;
+        var pending = currentPending?.Item.DocumentId;
+        var ticked = pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToHashSet();
+        var badDebt = currentBadDebt is { } b ? (b.Item.DocumentId, b.Item.DueDate) : default((int, DateOnly)?);
+        var badTicked = badDebtAll.Where(x => x.Selected).Select(x => (x.Item.DocumentId, x.Item.DueDate)).ToHashSet();
+        await Show();
+        foreach (var row in pendingAll) if (ticked.Contains(row.Item.DocumentId)) row.Selected = true;
+        foreach (var row in badDebtAll) if (badTicked.Contains((row.Item.DocumentId, row.Item.DueDate))) row.Selected = true;
+        if (entry is { } id && Rows.FirstOrDefault(r => r.Item.Id == id) is { } entryRow) Current = entryRow;
+        if (pending is { } document && PendingRows.FirstOrDefault(r => r.Item.DocumentId == document) is { } pendingRow) CurrentPending = pendingRow;
+        if (badDebt is { } key && BadDebtRows.FirstOrDefault(r => (r.Item.DocumentId, r.Item.DueDate) == key) is { } badDebtRow) CurrentBadDebt = badDebtRow;
+    }
     public Task LoadMore() => hasMore && ShowEntries ? run(async () => { await ReadRows(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
 
     public VatEntrySearchRequest Request(TableFilter[]? others = null, bool forValues = false)
@@ -488,7 +505,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             writing();
             await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries));
             var entry = proposal.Entries[0];
-            row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{a.Field} {DocumentText.Amount(a.Amount)}"));
+            row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{VatEntryTable.Label(a.Field)} {DocumentText.Amount(a.Amount)}"));
             return true;
         });
         badDebtAll = [.. badDebtAll.Select(x => { var row = WrapBadDebt(x.Item, x.Result); row.Selected = x.Selected; return row; })];

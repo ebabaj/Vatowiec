@@ -275,7 +275,7 @@ public sealed class ConfigurableTable : Grid
             var shown = visible.Contains(column);
             item.IsChecked = shown;
             item.IsEnabled = !shown || definition.CanHide && visible.Count > 1;
-            ToolTip.SetTip(item, definition.CanHide ? null : "Kolumna obowiązkowa — zawsze widoczna");
+            ToolTip.SetTip(item, definition.CanHide ? definition.Hint : "Kolumna obowiązkowa — zawsze widoczna");
         }
     }
 

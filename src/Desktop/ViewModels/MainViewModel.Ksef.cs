@@ -20,6 +20,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         ksef = new KsefViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report,
             DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost);
+        SharePeriod(ksef.Period);
         var opened = ksef;
         WatchScreen(opened, () => ksef == opened, nameof(KsefOperations));
         ChangedAll();

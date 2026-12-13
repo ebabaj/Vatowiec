@@ -24,6 +24,8 @@ public sealed class TablePeriodState : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    // Zmiana miesięcy (nie rodzaju daty) — MainViewModel zapamiętuje okres pracy dla innych ekranów (uwaga właściciela 2026-12-13).
+    public event Action<int, int>? Moved;
     public TextChoice[] Kinds { get; }
     // Jeden rodzaj daty (np. miesiąc ewidencji VAT) — bez wyboru „według:”.
     public bool HasKindChoice => Kinds.Length > 1;
@@ -92,9 +94,19 @@ public sealed class TablePeriodState : INotifyPropertyChanged
         return changed();
     }
 
+    // Okres startowy ekranu (np. okres pracy z innego ekranu) — przed pierwszym wczytaniem, bez ponownego wczytania listy.
+    public void Preset(int first, int last)
+    {
+        if (first > last) (first, last) = (last, first);
+        if (!TablePeriods.ValidMonth(first) || !TablePeriods.ValidMonth(last) || TablePeriods.Months(first, last) > TablePeriods.MaxMonths) return;
+        from = first; to = last; isRange = first != last;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
     private void Notify([CallerMemberName] string? name = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name == nameof(Kind) ? nameof(Kind) : string.Empty));
         if (name == nameof(Kind)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+        else Moved?.Invoke(from, To);
     }
 }

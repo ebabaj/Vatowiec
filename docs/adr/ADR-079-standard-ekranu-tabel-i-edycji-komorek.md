@@ -225,3 +225,23 @@ liczbę wierszy na pasku stanu.
   ewidencja VAT — z sum ewidencji. Przy listach z zaznaczaniem pasek dopisuje „· zaznaczone: N”.
 - Bez zmian schematu baz i bez nowych praw; edycja komórek pozostałych tabel — nadal osobno, decyzjami właściciela
   (§2 pkt 2).
+
+## 11. Czytelne nagłówki, powrót z dokumentu i okres pracy (uwagi właściciela 2026-12-13)
+
+Właściciel po przejrzeniu ekranów: „Czytelność zerowa. Opisy kosmiczne, w szczególności w Rejestrze VAT. Kolumna K19 —
+co to znaczy?”, „Wchodzę w rejestrze w dokument. Robię Zamknij i wracam do dokumentów zamiast do rejestru”,
+„Byłem w styczniu, a wracam do grudnia”.
+
+- **Nagłówki kwot ewidencji po polsku** (`VatEntryTable.Label`): „Netto 23%”, „VAT 23%”, „Netto WDT”, „Korekta VAT —
+  niezapłacone (złe długi)”… — bez kodu pola. Kod pola i jego opis **dosłownie z XSD JPK_V7M(3)** są w dymku nagłówka
+  i pozycji menu „Kolumny” (`VatEntryTable.Hint`, nowe pole `TableColumn.Hint`). Ten sam opis zamiast kodu w sumach pod
+  tabelą, wyniku „Do ewidencji”, zakładce „Rejestr VAT” dokumentu i podglądzie importu JPK. Szersze domyślne kolumny dat,
+  rodzaju i NIP (nagłówek z lejkiem nie był ucinany). Kody pól zostają w danych, API i pliku JPK.
+- **Dokument otwarty z Rejestrów VAT wraca do rejestru**: ekran rejestru zostaje w pamięci (rejestr, okres, widok,
+  zaznaczenia), operacja zamknięcia dokumentu nazywa się „Wróć do rejestru VAT (Esc)”; po powrocie rejestr odświeża
+  dane (dokument mógł się zmienić) i wskazuje ten sam wiersz (`VatRegistersViewModel.Refresh`). Wzór — karta kontrahenta
+  z dokumentu (ADR-061). Przejście z menu w trakcie — jak dotąd, a „Zamknij” następnego ekranu wraca do rejestru.
+- **Okres pracy**: okres wybrany na ekranie z miesiącami (Dokumenty, Rejestry VAT, Faktury z KSeF) jest okresem
+  kolejnego takiego ekranu (`MainViewModel.SharePeriod`, `TablePeriodState.Preset`/`Moved`). Pamiętany do końca pracy
+  z firmą, bez zapisu (jak filtry, §3); domyślne miesiące ekranów (Dokumenty — bieżący, Rejestry VAT — poprzedni) tylko
+  przed pierwszym wyborem.

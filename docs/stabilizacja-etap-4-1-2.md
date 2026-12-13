@@ -279,3 +279,13 @@ procesie): `PilotScreensUiTests` (szablon i zrzuty dla 8 ekranów × 5 wariantó
 wydzielonych ekranów — 14 z 14 zaliczonych. Pełny `dotnet test` (bez Personal): 1031 zaliczonych, 0 błędów,
 209 pominiętych (testy SQL i natywne poza osobnymi przebiegami). Nowe zrzuty: `ksef-…`, `vat-registers-…`, `declarations-…`, `vat-import-…`,
 `dictionaries-1440x900-zoom100-scale100.png`.
+
+## 14. Uwagi właściciela 2026-12-13 — czytelność Rejestrów VAT i nawigacja
+
+Opis rozwiązania: ADR-079 §11. Nagłówki kwot ewidencji po polsku z kodem i opisem pola z XSD w dymku; dokument otwarty
+z Rejestrów VAT wraca do tego samego ekranu rejestru; okres wybrany na jednym ekranie z miesiącami jest okresem
+kolejnego. Testy: `ScreenToolbarTests.DocumentFromVatRegister_ReturnsToSameRegister_AndWorkingPeriodIsShared`,
+`DocumentVatRegisterDesktopTests.AmountColumns_PlainPolishLabels_WithJpkFieldHint`, poprawione oczekiwania opisów kwot
+(`VatImportDesktopTests`, natywny `VatImportUiTests`). Pełny `dotnet test`: 1033 zaliczone, 0 błędów, 209 pominiętych;
+natywne 14 z 14 (każdy w osobnym procesie; test przeciągania kolumn myszą raz nie przeszedł z przyczyn czasowych,
+w dwóch kolejnych przebiegach — zaliczony).

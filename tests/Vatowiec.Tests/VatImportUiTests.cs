@@ -59,7 +59,7 @@ public sealed class VatImportUiTests
                         await model.Documents!.OpenId(7); await Task.Delay(200);
                         var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(x => x.IsEffectivelyVisible);
                         tabs.SelectedIndex = tabs.ItemCount - 1; await Task.Delay(200);
-                        Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains("K_19", StringComparison.Ordinal) == true);
+                        Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains("Netto 23%", StringComparison.Ordinal) == true);
                         Save(window, Path.Combine(output, "document-vat-register.png"));
                         tabs.SelectedIndex = 0; await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.IsEnabled && x.DataContext is LineRow

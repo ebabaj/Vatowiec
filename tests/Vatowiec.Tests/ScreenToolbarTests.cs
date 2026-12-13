@@ -222,4 +222,42 @@ public sealed class ScreenToolbarTests
         model.Currencies!.ShowCurrencySettings(true);
         Assert.StartsWith("Waluty: ", model.StatusCountText);
     }
+
+    // Uwaga właściciela 2026-12-13: dokument otwarty z rejestru VAT wraca do tego samego ekranu rejestru (okres, wskazany
+    // wiersz), a okres wybrany na jednym ekranie z miesiącami jest okresem kolejnego (nie wraca do domyślnego).
+    [Fact]
+    public async Task DocumentFromVatRegister_ReturnsToSameRegister_AndWorkingPeriodIsShared()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.VatEntryRows = [new(7, 42, "Sale", 1, "Sprzedaż", 202601, 1, null, "FS", "FS/1/2026", null, null, null, "Kontrahent Testowy", null,
+            "Regular", true, null, false, null, "AA==", [new("K_19", 100m), new("K_20", 23m)], [], 23m)];
+        using var model = await TableViewTests.Open(api);
+        await model.OpenVatRegisters();
+        var register = model.VatRegisters!;
+        await register.Period.SetRange(202601, 202601);
+        register.Current = register.Rows.Single();
+
+        await model.OpenDocumentFromVatRegisters(42);
+        Assert.True(model.Documents!.IsEditing);
+        Assert.Equal("Wróć do rejestru VAT (Esc)", model.DocumentOperations[^1].Label);
+        model.CloseDocumentEditor();
+        Assert.True(model.IsVatRegistersScreen);
+        Assert.Same(register, model.VatRegisters);
+        Assert.Null(model.Documents);
+        Assert.False(model.IsDocumentFromVatRegisters);
+        Assert.Equal(202601, register.Period.From);
+        Assert.Equal(7, register.Current?.Item.Id);
+        Assert.Equal(202601, api.VatEntrySearches[^1].Period.From); // odświeżony po powrocie, w tym samym miesiącu
+
+        model.CloseDocumentArea();
+        await model.OpenDocuments();
+        Assert.Equal(202601, model.Documents!.Period.From);
+        await model.Documents.Period.Next();
+        model.CloseDocumentArea();
+        await model.OpenVatRegisters();
+        Assert.Equal((202602, 202602), (model.VatRegisters!.Period.From, model.VatRegisters.Period.To));
+        model.CloseDocumentArea();
+        await model.OpenKsef();
+        Assert.Equal(202602, model.Ksef!.Period.From);
+    }
 }

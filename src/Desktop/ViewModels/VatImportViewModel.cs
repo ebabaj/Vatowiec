@@ -97,7 +97,7 @@ public sealed class VatImportConflictRow : EditorRow
             _ => ""
         };
     private static string Amounts(VatRegisterAmountItem[] amounts) => amounts.Length == 0 ? "bez kwot"
-        : string.Join("   ", amounts.Select(a => $"{a.Field}: {DocumentText.Amount(a.Amount)}"));
+        : string.Join("   ", amounts.Select(a => $"{VatEntryTable.Label(a.Field)}: {DocumentText.Amount(a.Amount)}"));
 }
 
 // ADR-051: DOKUMENTY → Import rejestru VAT (JPK). Najpierw podgląd (bez zapisu), potem import.

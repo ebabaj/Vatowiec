@@ -144,7 +144,7 @@ public sealed class VatImportDesktopTests
         await model.Documents!.OpenId(7);
         var entry = Assert.Single(model.Documents.Editor!.VatRegister);
         Assert.Contains("Sprzedaż · okres 2099-10 · wiersz 12 importu nr 3", entry);
-        Assert.Contains("K_19: 1 000,00", entry.Replace(' ', ' '));
+        Assert.Contains("Netto 23%: 1 000,00", entry.Replace(' ', ' '));
         Assert.Contains("Oznaczenia: GTU_13", entry);
     }
 
