@@ -346,10 +346,12 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     { Writes++; return ContractorSave is { } save ? Task.FromResult(save(value)) : throw new InvalidOperationException("Unexpected write"); }
     // ADR-061: okienka stron dokumentu — dane z kartoteki (fikcyjne), kod jak w ContractorCode.
     public List<DocumentPartyViewsRequest> PartyViewRequests = [];
+    // Dane własnej firmy (kontrahent 0) — podmiana, np. firma bez NIP (ostrzeżenie przy nowym dokumencie).
+    public DocumentPartyView? OwnCompanyView;
     public Task<DocumentPartyView[]> DocumentPartyViews(Guid companyId, DocumentPartyViewsRequest value)
     {
         PartyViewRequests.Add(value);
-        return Task.FromResult(value.ContractorIds.Select(id => new DocumentPartyView(id, "Dane fikcyjne", "ul. Fikcyjna 1, 00-001 Testowo, PL", null)
+        return Task.FromResult(value.ContractorIds.Select(id => id == 0 && OwnCompanyView is { } own ? own : new DocumentPartyView(id, "Dane fikcyjne", "ul. Fikcyjna 1, 00-001 Testowo, PL", null)
         { Code = id == 0 ? null : ContractorCode, CountryCode = "PL", TaxId = "1234563218" }).ToArray());
     }
     public Task<TableViewResponse> TableView(Guid id, string table) => Task.FromResult(views.GetValueOrDefault(table) ?? TableCatalog.Factory(table, []));

@@ -217,6 +217,49 @@ public sealed class DocumentDesktopTests
         Assert.False(screen.IsDirty);
     }
 
+    // Polecenie właściciela 2026-12-14: nowy dokument informuje o niepełnych danych własnej firmy (brak NIP), bez blokady zapisu.
+    [Fact]
+    public async Task Documents_NewWarnsWhenOwnCompanyHasNoTaxId()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        api.OwnCompanyView = new DocumentPartyView(0, "Firma fikcyjna", null, null) { CountryCode = "PL" };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        screen.New();
+        await screen.OwnCompanyChecking;
+        var editor = screen.Editor!;
+        Assert.True(editor.HasCompanyDataNotice);
+        Assert.Contains("brak NIP, adresu rejestrowego", editor.CompanyDataNotice);
+        Assert.Contains("NIP firmy nie da się już wpisać", editor.CompanyDataNotice);
+        Assert.Equal(editor.CompanyDataNotice, model.Message);
+        Assert.Equal(MessageTone.Warning, model.MessageTone);
+        Assert.Contains(api.PartyViewRequests, x => x.ContractorIds.SequenceEqual([0]) && x.IssueDate is null);
+        Assert.True(screen.CanSave);
+    }
+
+    [Fact]
+    public async Task Documents_NewWithoutNoticeWhenOwnCompanyComplete()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        model.Documents!.New();
+        await model.Documents.OwnCompanyChecking;
+        Assert.False(model.Documents.Editor!.HasCompanyDataNotice);
+    }
+
+    [Fact]
+    public void OwnCompanyData_ListsMissingFields()
+    {
+        Assert.Empty(OwnCompanyData.Missing(new DocumentPartyView(0, "Firma", "ul. Fikcyjna 1", null) { TaxId = "1234563218" }));
+        Assert.Equal(["NIP"], OwnCompanyData.Missing(new DocumentPartyView(0, "Firma", "ul. Fikcyjna 1", null) { TaxId = " " }));
+        Assert.Equal(["NIP", "nazwy", "adresu rejestrowego"], OwnCompanyData.Missing(new DocumentPartyView(0, null, null, null)));
+        Assert.Single(OwnCompanyData.Missing(null));
+        Assert.Equal("", OwnCompanyData.Notice([]));
+        Assert.DoesNotContain("NIP firmy", OwnCompanyData.Notice(["adresu rejestrowego"]));
+    }
+
     [Fact]
     public async Task Documents_ReadOnlyWithoutEditPermission()
     {

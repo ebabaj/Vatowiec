@@ -456,7 +456,10 @@ Numer VAT UE z prefiksem spoza reguł VAT UE (np. BY, US; GR zamiast EL) = Inval
 Komórki adresu rejestrowego w tabeli kontrahentów są edytowalne (ten sam adres co w tabeli; brak — nowy
 preferowany adres rodzaju 1; konflikt pola; audyt `ContractorAddress`). Podgląd karty: bez zakładki „Dane główne”,
 pod nazwą zawsze Dane / Numery / Adres (tylko rejestrowy), pod nimi zakładki (domyślnie Adresy); bez wiersza
-„Rejestry” — MF z podglądu na dziś. Edycja karty bez zmian (właściciel zajmie się nią osobno).Zasada właściciela (2026-12-05): **wszystkie tabele mają być edytowalne w komórkach**, o ile dane pole w ogóle
+„Rejestry” — MF z podglądu na dziś. Edycja karty bez zmian (właściciel zajmie się nią osobno).
+Blokada obejmuje też wpisanie NIP w puste pole — także własnej firmy (kontrahent 0), która jest stroną każdego dokumentu.
+Decyzja właściciela 2026-12-14: blokady nie luzujemy; zamiast tego „Nowy dokument” sprawdza dane firmy na dziś i przy braku
+NIP, nazwy albo adresu rejestrowego pokazuje ostrzeżenie (w formularzu i na pasku), bez blokady zapisu (`OwnCompanyData`).Zasada właściciela (2026-12-05): **wszystkie tabele mają być edytowalne w komórkach**, o ile dane pole w ogóle
 można edytować. Komórki adresów/kontaktów/rachunków karty — także w podglądzie, bez „Edytuj” (ADR-062 pkt 4.5).
 **Na jutro (właściciel: „zajmiemy się tym jutro”) — dokumenty:** edycja w komórkach tabeli dokumentów; nowy,
 niezatwierdzony dokument (dodany ręcznie) musi dać się edytować — dziś nie da się go edytować; dokument pobrany

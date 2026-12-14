@@ -102,6 +102,9 @@
       </desktop:WorkScreen.Footer>
       <ScrollViewer>
         <StackPanel Spacing="10" DataContext="{Binding Editor}" x:DataType="vm:DocumentEditor">
+          <!-- Polecenie właściciela 2026-12-14: nowy dokument — informacja o niepełnych danych własnej firmy (brak NIP). -->
+          <SelectableTextBlock Text="{Binding CompanyDataNotice}" IsVisible="{Binding HasCompanyDataNotice}" Foreground="#B35C00" FontWeight="SemiBold"
+                               TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentCompanyDataNotice"/>
           <!-- ADR-079 §13 (uwagi właściciela 2026-12-13): nagłówek — równe, zwarte pola; rodzaj samym symbolem (nazwa w dymku);
                pola ukryte w Ustawieniach firmy → Dokumenty są na zakładce „Szczegóły”. -->
           <WrapPanel Classes="docHeader">

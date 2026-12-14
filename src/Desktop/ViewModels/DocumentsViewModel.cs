@@ -215,6 +215,24 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         editor = Edit(new DocumentEditor(choices, null, kind));
         ChangedAll();
         PdfTargetChanged();
+        OwnCompanyChecking = CheckOwnCompany(editor);
+    }
+
+    // Polecenie właściciela 2026-12-14: przy dodawaniu dokumentu — informacja o niepełnych danych własnej firmy
+    // (kontrahent 0, dane na dziś z kartoteki). Nieudane sprawdzenie nie przeszkadza w pracy z dokumentem.
+    public Task OwnCompanyChecking { get; private set; } = Task.CompletedTask;
+    private async Task CheckOwnCompany(DocumentEditor target)
+    {
+        DocumentPartyView[] views;
+        try { views = await api.DocumentPartyViews(companyId, new DocumentPartyViewsRequest([OwnCompanyData.ContractorId])); }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException or NotSupportedException or OperationCanceledException or TimeoutException or JsonException)
+        {
+            return;
+        }
+        var notice = OwnCompanyData.Notice(OwnCompanyData.Missing(views?.FirstOrDefault(x => x.ContractorId == OwnCompanyData.ContractorId)));
+        if (notice.Length == 0 || !ReferenceEquals(editor, target)) return;
+        target.CompanyDataNotice = notice;
+        report(notice);
     }
 
     public Task Open() => selected is { } row ? OpenId(row.Id) : Task.CompletedTask;

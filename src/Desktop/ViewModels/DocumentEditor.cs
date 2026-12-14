@@ -523,6 +523,10 @@ public sealed class DocumentEditor : EditorRow
         : $"Utworzono {Response.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}, zmieniono {Response.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}" +
           (Response.NumberNormalized is { } n ? $". Numer do wyszukiwania duplikatów: {n}" : "");
     public Guid OperationId { get; } = Guid.NewGuid();
+    // Polecenie właściciela 2026-12-14: ostrzeżenie o niepełnych danych własnej firmy w nowym dokumencie (OwnCompanyData).
+    private string companyDataNotice = "";
+    public string CompanyDataNotice { get => companyDataNotice; set { companyDataNotice = value; Notify(nameof(CompanyDataNotice)); Notify(nameof(HasCompanyDataNotice)); } }
+    public bool HasCompanyDataNotice => companyDataNotice.Length > 0;
 
     public Choice? Kind { get => kind; set { Set(ref kind, value); Notify(nameof(IsPurchase)); Notify(nameof(KindHint)); Notify(nameof(ShowReceivedDate)); Notify(nameof(DetailReceivedDate)); } }
     public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
