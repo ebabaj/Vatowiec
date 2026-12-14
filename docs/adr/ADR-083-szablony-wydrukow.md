@@ -62,6 +62,20 @@ Plik: `Dokumenty\[Firma]\Raporty\KPiR\KPiR_RRRR-MM_RRRR-MM.html`.
 Arkusz spisu (ADR-082 §8) — dotychczasowy wydruk z kodu klienta przeniesiony na szablon; drukuje stan formularza
 (także niezapisany) przez `POST …/kpir/inventories/print`.
 
+### 3.3. Rejestr VAT (`vat-register`, polecenie właściciela 2026-12-14: „Dodaj wydruk Rejestru VAT na szablonach”)
+
+Wydruk ewidencji VAT (ADR-069) z ekranu DOKUMENTY → Rejestry VAT — **dokładnie te wiersze, które pokazuje ekran**:
+strona (sprzedaż albo zakup), rejestr (albo wszystkie rejestry strony), miesiące, „tylko do JPK”, filtry i sortowanie
+tabeli; bez sortowania — kolejność pliku JPK z Lp. (`VatJpkOrder`). Wiersze daje to samo zapytanie co ekran
+(`VatEntryTableQuery.Page`), więc wydruk nie ma własnej kolejności ani reguł. `POST …/vat-register/entries/print`
+(kryteria w treści z CSRF, jak wyszukiwanie; `ViewDocuments`), najwyżej 50 000 wierszy. Kwoty to pola ewidencji (pola K
+JPK_V7) pod kodem pola (`w.kwoty.K_19`); szablon domyślny ma kolumny tylko dla pól użytych w drukowanych wierszach
+(`ewidencja.kolumny`, opis po polsku jak nagłówki ekranu — `VatEntryTable.Label`), „VAT należny/naliczony razem”
+i oznaczenia. Sumy (strony, przeniesienie, razem, miesiące, zestawienie pól) liczy program **bez wierszy FP** — tak jak
+sumy ekranu i JPK (ADR-069 §7.10); wiersz FP jest na wydruku z dopiskiem „poza sumami”. Podsumowania miesięcy na
+stronach są wtedy, gdy wydruk ma kilka miesięcy, a wiersze każdego miesiąca idą po kolei (np. kolejność JPK); przy innym
+sortowaniu zostaje zestawienie miesięcy na końcu. Plik: `Dokumenty\[Firma]\Raporty\Rejestry VAT\Rejestr_VAT_<strona>[_<rejestr>]_RRRR-MM[_RRRR-MM].html`.
+
 ## 4. Konsekwencje
 
 - Nowa zależność `Fluid.Core` (MIT) i `Parlot` (BSD-3-Clause) w `Vatowiec.Core.Infrastructure`; licencje w `licenses/`
@@ -84,6 +98,8 @@ Arkusz spisu (ADR-082 §8) — dotychczasowy wydruk z kodu klienta przeniesiony 
   pod blokadą `SqlAppLock`, `DELETE` = przywróć domyślny, `POST …/preview`), `GET …/kpir/print`,
   `POST …/kpir/inventories/print`; błąd szablonu przy wydruku — 422 `print_template_failed` z odesłaniem do
   Ustawień instalacji → Wydruki.
+- Rejestr VAT (§3.3): `VatRegisterPrintModel`, `VatRegisterPrintService`, `POST …/vat-register/entries/print`,
+  operacja „Drukuj rejestr (HTML)” w Rejestrach VAT; test `VatRegisterPagesSumsWithoutFpAndUsedColumns`.
 - Klient: Ustawienia instalacji → „Wydruki (szablony)” (`PrintTemplatesViewModel`, `PrintTemplatesView`), operacja
   „Drukuj księgę (HTML)” w widoku księgi i „Drukuj spis (HTML)” w spisie (pliki przez `PrintFiles`). Kod arkusza spisu
   w kliencie (`KpirInventoryPrint`) usunięto.

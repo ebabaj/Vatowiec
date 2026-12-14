@@ -19,7 +19,7 @@ namespace Vatowiec.Tests;
 
 // ADR-083: szablony wydruków przez API — lista, odczyt, podgląd, zapis z wersją (błąd składni i próbnego wypełnienia
 // odrzucony, konflikt wersji), przywrócenie domyślnego, niezmienna historia, odmowa bez roli administratora instalacji;
-// wydruk księgi (rok 2099) i arkusza spisu według szablonu instalacji. Wszystko w transakcjach wycofywanych na końcu.
+// wydruk księgi i ewidencji VAT (rok 2099) i arkusza spisu według szablonu instalacji. Wszystko w transakcjach wycofywanych na końcu.
 [Collection("LocalSql")]
 [Trait("Category", "SqlIntegration")]
 public sealed class PrintTemplateApiSqlTests
@@ -75,7 +75,7 @@ public sealed class PrintTemplateApiSqlTests
         Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PutAsJsonAsync(Route + "/kpir", new PrintTemplateWriteRequest("<p>x</p>", null), Web)).StatusCode);
 
         var list = (await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!;
-        Assert.Equal([PrintKindCodes.Kpir, PrintKindCodes.KpirInventory], list.Select(x => x.Code).Order().ToArray());
+        Assert.Equal([PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
         Assert.All(list, x => Assert.False(x.IsCustomized));
         Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync(Route + "/nie-ma")).StatusCode);
         var kpir = (await adminClient.GetFromJsonAsync<PrintTemplateResponse>(Route + "/kpir", Web))!;
@@ -149,6 +149,18 @@ public sealed class PrintTemplateApiSqlTests
         Assert.All(history, x => Assert.Equal(PrintKindCodes.Kpir, x.Code));
         Assert.Equal(1, await system.Database.SqlQueryRaw<int>(
             "SELECT COUNT(*) AS [Value] FROM sys.triggers WHERE name = N'TR_PrintTemplateChanges_Immutable'").SingleAsync());
+
+        // Wydruk ewidencji VAT z kryteriami ekranu (rok 2099 — pusta ewidencja); nieprawidłowe kryteria — 400.
+        var vat = new VatEntrySearchRequest(VatRegisterSides.Purchase, null, new TablePeriod(TablePeriods.VatPeriod, 209901, 209902));
+        using (var register = await clerkClient.PostAsJsonAsync(root + "/vat-register/entries/print", vat, Web))
+        {
+            Assert.True(register.StatusCode == HttpStatusCode.OK, await register.Content.ReadAsStringAsync());
+            var html = await register.Content.ReadAsStringAsync();
+            Assert.Contains("Ewidencja zakupu VAT — styczeń 2099 – luty 2099", html);
+            Assert.Contains("Brak wierszy ewidencji", html);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await clerkClient.PostAsJsonAsync(root + "/vat-register/entries/print", vat with { Register = "Inna" }, Web)).StatusCode);
 
         // Arkusz spisu z formularza (bez zapisu) — szablon domyślny, kodowanie tekstu użytkownika.
         var draft = new KpirInventoryDraft(new DateOnly(2099, 12, 31), KpirInventoryReasons.YearEnd, "Firma <Fikcyjna>", "Jan Fikcyjny",

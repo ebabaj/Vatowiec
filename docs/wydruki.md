@@ -98,13 +98,32 @@ zakodowany w tekście) — wydruk to jeden plik, bez osobnych plików obrazów.
 
 **Bez strony tytułowej** — usuń blok `<div class="tytul"> … </div>`.
 
-## 4. Spis z natury (`kpir-inventory`)
+## 4. Rejestr VAT (`vat-register`)
+
+Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Drukuj rejestr (HTML)**. Drukuje dokładnie to, co widać w tabeli:
+wybrany rejestr (albo wszystkie rejestry sprzedaży lub zakupu), miesiące, „tylko do JPK”, filtry i kolejność.
+Bez sortowania wiersze idą w kolejności pliku JPK, z jego Lp. Plik:
+`Dokumenty\[Firma]\Raporty\Rejestry VAT\Rejestr_VAT_sprzedaz_RRRR-MM.html` (albo `…_zakup_…`, z nazwą rejestru).
+
+Szablon domyślny ma kolumny kwot tylko dla pól ewidencji użytych w drukowanych wierszach — w pętli:
+
+```liquid
+{% for c in ewidencja.kolumny %}<th>{{ c.nazwa }}</th>{% endfor %}          {% comment %} nagłówki, np. „Netto 23%” {% endcomment %}
+{% for c in ewidencja.kolumny %}<td>{{ w.kwoty[c.pole] | kwota }}</td>{% endfor %}   {% comment %} kwoty wiersza {% endcomment %}
+```
+
+Stały układ kolumn (np. zawsze netto i VAT 23% i 8%) uzyskasz, wpisując pola wprost: `{{ w.kwoty.K_19 | kwota }}`,
+`{{ w.kwoty.K_20 | kwota }}` — kody pól i ich opisy są w zakładce „Zmienne”. Sumy stron, przeniesienia, podsumowania
+miesięcy i zestawienie pól liczy program, **bez wierszy FP** (faktura do paragonu — tak jak w JPK); wiersz FP jest na
+wydruku z dopiskiem „poza sumami”. Podział na strony: `{% assign strony = ewidencja | strony: 24 %}` (jak w księdze).
+
+## 5. Spis z natury (`kpir-inventory`)
 
 Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Spisy z natury → spis → **Drukuj spis (HTML)**.
 Drukuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.html`.
 Zmienne: zakładka „Zmienne” (`spis.*`, lista `pozycje`, `firma.*`, `wydruk.*`).
 
-## 5. Gdy coś pójdzie nie tak
+## 6. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.

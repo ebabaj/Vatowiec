@@ -1,4 +1,5 @@
 using System.Reflection;
+using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Printing;
@@ -23,6 +24,9 @@ public static class PrintKinds
         new(PrintKindCodes.KpirInventory, "Spis z natury",
             "Arkusz spisu z natury (remanentu) do podpisu: dane właściciela, pozycje z ilością, ceną i wartością, pomniejszenia, łączna wartość, klauzula „Spis zakończono na pozycji …”.",
             InventorySample),
+        new(PrintKindCodes.VatRegister, "Rejestr VAT",
+            "Wydruk ewidencji sprzedaży albo zakupu VAT z ekranu „Rejestry VAT” (rejestr, miesiące, filtry i kolejność jak na ekranie): kolumny kwot użytych pól, suma strony, przeniesienie, podsumowania miesięcy i zestawienie pól.",
+            VatRegisterSample),
     ];
 
     public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
@@ -55,6 +59,30 @@ public static class PrintKinds
             }
         var zero = KpirTotals.Of([]);
         return KpirPrintModel.Build(new KpirPrintData(SampleCompany, 202601, 202602, [.. entries], zero, null, now));
+    }
+
+    // Ewidencja sprzedaży dwóch miesięcy: stawki 23% i 8%, sprzedaż 0%, faktura do paragonu (FP — poza sumami) i korekta.
+    private static PrintModel VatRegisterSample(DateTimeOffset now)
+    {
+        var rows = new List<VatEntryTableItem>();
+        for (var month = 1; month <= 2; month++)
+            for (var day = 1; day <= 14; day++)
+            {
+                var period = 202600 + month;
+                var number = rows.Count + 1;
+                VatRegisterAmountItem[] amounts = day == 5 ? [new("K_17", 200m), new("K_18", 16m)]
+                    : day == 9 ? [new("K_13", 1500m)]
+                    : day == 12 ? [new("K_19", -100m), new("K_20", -23m)]
+                    : [new("K_19", 1000m + day * 10), new("K_20", (1000m + day * 10) * 0.23m)];
+                string[] markers = day == 7 ? ["FP"] : day % 4 == 0 ? ["GTU_12"] : [];
+                rows.Add(new VatEntryTableItem(number, number, VatRegisterSides.Sale, 1, "Sprzedaż", period, day, null, day == 12 ? "KOR" : "FS",
+                    day == 12 ? $"KOR 1/{month:00}/2026" : $"FS {day}/{month:00}/2026", new DateOnly(2026, month, day), new DateOnly(2026, month, day), null,
+                    day % 2 == 0 ? "Odbiorca Przykładowy Sp. z o.o." : "Klient Przykładowy", "0000000000",
+                    day == 12 ? VatEntryEventKinds.Correction : VatEntryEventKinds.Regular, true, null, false, day == 1 ? "uwaga przykładowa" : null, "",
+                    amounts, markers, VatEntryTableQuery.TaxOf(VatRegisterSides.Sale, amounts))
+                { KsefNumber = $"0000000000-2026{month:00}{day:00}-00000000000{day % 10}-{day:00}" });
+            }
+        return VatRegisterPrintModel.Build(new VatRegisterPrintData(SampleCompany, VatRegisterSides.Sale, "Sprzedaż", 202601, 202602, false, false, [.. rows], now));
     }
 
     private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(

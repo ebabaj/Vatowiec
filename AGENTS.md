@@ -777,7 +777,9 @@ jedyne miejsce renderowania, limity, filtry `kwota`/`ilosc`/`liczba`/`strony`; s
 szablon). **Nowy wydruk programu dodawaj jako rodzaj w `PrintKinds` z szablonem i danymi przykładowymi — nie składaj
 HTML w kodzie** (wyjątki: wizualizacja PDF faktur generatorem MF, JpkViewer; UPO `JpkUpoHtml` do przeniesienia).
 **Nazwy zmiennych wydruku są kontraktem** z szablonami instalacji: dodawaj nowe, istniejących nie zmieniaj bez decyzji
-właściciela. Wydruk księgi: miesiące jednego roku, wzór roku z `IncomeTaxRules`. Commit/push jak etap 2 (ADR-081/082).
+właściciela. Wydruk księgi: miesiące jednego roku, wzór roku z `IncomeTaxRules`. Wydruk rejestru VAT (polecenie właściciela
+2026-12-14, ADR-083 §3.3): wiersze z kryteriami ekranu Rejestry VAT przez `VatEntryTableQuery` (nie licz kolejności osobno), sumy
+bez FP. Commit/push jak etap 2 (ADR-081/082).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

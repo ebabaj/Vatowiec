@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -29,6 +30,7 @@ public static class VatEntryEndpoints
         root.MapPost("/vat-register/entries/search", Search);
         root.MapPost("/vat-register/entries/column-values", ColumnValues);
         root.MapPost("/vat-register/entries/totals", Totals);
+        root.MapPost("/vat-register/entries/print", Print); // ADR-083 §3.3: wydruk według szablonu instalacji
         root.MapPost("/vat-register/pending", Pending);
         root.MapPost("/vat-register/bad-debt/candidates", BadDebtCandidates);
     }
@@ -52,6 +54,19 @@ public static class VatEntryEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
         return Results.Ok(await new VatEntryTableQuery(access.Context).Totals(value!, http.RequestAborted));
+    }
+
+    // ADR-083 §3.3: wydruk ewidencji z kryteriami ekranu (strona, rejestr, miesiące, filtry, sortowanie) — HTML według
+    // szablonu instalacji „Rejestr VAT”; nic nie zapisuje.
+    private static async Task<IResult> Print(Guid companyId, VatEntrySearchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (!VatEntryTableQuery.Valid(value)) return InvalidSearch();
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await Run(async () => Results.Content(await PrintTemplateStore.Render(system, PrintKindCodes.VatRegister,
+            await new VatRegisterPrintService(access.Context, clock).Register(value!, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, VatEntryColumnValuesRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -101,6 +116,10 @@ public static class VatEntryEndpoints
     {
         try { return await action(); }
         catch (VatEntryException error) { return Failed(error); }
+        catch (PrintTemplateException error)
+        {
+            return Error(422, "print_template_failed", error.Message + " Szablon poprawia administrator instalacji: Ustawienia instalacji → Wydruki.");
+        }
         catch (DbUpdateConcurrencyException) { return Error(409, "vat_entry_conflict", "Ktoś zmienił ewidencję dokumentu w tym samym czasie. Odśwież ją i ponów zmianę."); }
         // Stabilizacja 2 (przegląd §6.1 A2): „odrzucenie” tylko dla naruszenia klucza obcego i unikalności. Zakleszczenie,
         // przekroczony czas i niedostępność bazy obsługuje ApiPipeline (503, sprawdź stan przed ponowieniem).

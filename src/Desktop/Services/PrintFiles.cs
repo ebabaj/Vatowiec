@@ -8,6 +8,15 @@ public static class PrintFiles
 {
     public const string KpirFolder = "KPiR";
     public const string InventoryFolder = "Spisy z natury";
+    public const string VatRegisterFolder = "Rejestry VAT";
+
+    // Fragment nazwy pliku z tekstu użytkownika (np. nazwy rejestru): znaki niedozwolone i spacje → „_”.
+    public static string NamePart(string text)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var name = new string([.. text.Trim().Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) || char.IsControl(c) ? '_' : c)]).Trim('.', '_');
+        return name.Length == 0 ? "rejestr" : name.Length > 60 ? name[..60] : name;
+    }
 
     public static async Task<string> Save(string companyName, string folder, string fileName, string html)
     {

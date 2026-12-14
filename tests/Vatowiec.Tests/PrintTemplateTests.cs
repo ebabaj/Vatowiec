@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
@@ -96,5 +97,62 @@ public sealed class PrintTemplateTests
         Assert.Contains("razem przychód (7+8)", html);
         Assert.Contains("Podsumowanie miesiąca: maj 2025 (wpisów: 0)", html);
         Assert.Throws<PrintTemplateException>(() => KpirPrintModel.Build(new(new PrintCompany(null, null, null), 201912, 201912, [], KpirTotals.Of([]), null, Now)));
+    }
+
+    [Fact]
+    public async Task VatRegisterPagesSumsWithoutFpAndUsedColumns()
+    {
+        VatEntryTableItem E(int id, int period, int? lp, VatRegisterAmountItem[] amounts, params string[] markers) =>
+            new(id, id, VatRegisterSides.Sale, 1, "Sprzedaż", period, lp, null, "FS", $"FS {id}", new DateOnly(period / 100, period % 100, 2),
+                new DateOnly(period / 100, period % 100, 1), null, "Odbiorca <Fikcyjny>", "0000000000", VatEntryEventKinds.Regular, lp is not null, null,
+                false, null, "", amounts, markers, VatEntryTableQuery.TaxOf(VatRegisterSides.Sale, amounts));
+        var rows = new[]
+        {
+            E(1, 202601, 1, [new("K_19", 100m), new("K_20", 23m)]),
+            E(2, 202601, 2, [new("K_19", 50m), new("K_20", 11.5m)], "FP"),
+            E(3, 202601, 3, [new("K_17", 10m), new("K_18", 0.8m)], "GTU_12"),
+            E(4, 202602, 1, [new("K_19", 200m), new("K_20", 46m)]),
+        };
+        var model = VatRegisterPrintModel.Build(new(new PrintCompany("Firma Fikcyjna", null, "0000000000"), VatRegisterSides.Sale, null, 202601, 202602,
+            false, false, rows, Now));
+        var register = model.Data["ewidencja"]!;
+        // Kolumny: tylko użyte pola, w kolejności JPK; sumy bez wiersza FP.
+        Assert.Equal(["K_17", "K_18", "K_19", "K_20"], register["kolumny"]!.AsArray().Select(x => (string)x!["pole"]!));
+        Assert.Equal((300m, 69.8m, 310m, 4), ((decimal)register["suma"]!["kwoty"]!["K_19"]!, (decimal)register["suma"]!["podatek"]!,
+            (decimal)register["suma"]!["netto"]!, (int)register["liczba_wierszy"]!));
+        Assert.Null(register["suma"]!["kwoty"]!["K_15"]);
+        Assert.Equal(2, register["miesiace"]!.AsArray().Count);
+
+        var pages = model.Pages!(2, false);
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(["wpis", "wpis"], pages[0]!["wiersze"]!.AsArray().Select(x => (string)x!["rodzaj_wiersza"]!));
+        Assert.Equal((100m, 0m), ((decimal)pages[0]!["suma_strony"]!["kwoty"]!["K_19"]!, (decimal)pages[0]!["przeniesienie"]!["podatek"]!));
+        // Druga strona: wiersz 3, podsumowanie stycznia, wiersz 4, podsumowanie lutego; przeniesienie bez FP.
+        Assert.Equal(["wpis", "miesiac", "wpis", "miesiac"], pages[1]!["wiersze"]!.AsArray().Select(x => (string)x!["rodzaj_wiersza"]!));
+        Assert.Equal((23m, 69.8m, 23.8m), ((decimal)pages[1]!["przeniesienie"]!["podatek"]!, (decimal)pages[1]!["razem"]!["podatek"]!,
+            (decimal)pages[1]!["wiersze"]![1]!["suma"]!["podatek"]!));
+        Assert.Equal(2, model.Pages!(100, true).Count); // każdy miesiąc od nowej strony
+
+        // Inna kolejność (miesiące przemieszane) — bez podsumowań miesięcy na stronach.
+        var mixed = VatRegisterPrintModel.Build(new(new PrintCompany(null, null, null), VatRegisterSides.Sale, "Sprzedaż", 202601, 202602, true, true,
+            [rows[0], rows[3], rows[2]], Now));
+        Assert.False((bool)mixed.Data["ewidencja"]!["miesiace_w_blokach"]!);
+        Assert.All(mixed.Pages!(10, false)[0]!["wiersze"]!.AsArray(), x => Assert.Equal("wpis", (string)x!["rodzaj_wiersza"]!));
+
+        var html = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRegister)!.DefaultTemplate, model, CancellationToken.None);
+        Assert.Contains("Ewidencja sprzedaży VAT — styczeń 2026 – luty 2026", html);
+        Assert.Contains("Netto 23%", html);
+        Assert.Contains("Odbiorca &lt;Fikcyjny&gt;", html);
+        Assert.Contains("(poza sumami)", html);
+        Assert.Contains("Razem styczeń 2026 (wierszy: 3)", html);
+        Assert.Contains("Zestawienie pól ewidencji", html);
+        Assert.Contains("69,80", html);
+        Assert.DoesNotContain("Netto 5%", html);
+
+        var purchase = VatRegisterPrintModel.Build(new(new PrintCompany(null, null, null), VatRegisterSides.Purchase, "Zakup", 202601, 202601, false, false, [], Now));
+        var empty = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRegister)!.DefaultTemplate, purchase, CancellationToken.None);
+        Assert.Contains("Ewidencja zakupu VAT", empty);
+        Assert.Contains("Brak wierszy ewidencji", empty);
+        Assert.Contains("VAT naliczony razem", empty);
     }
 }

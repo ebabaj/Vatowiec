@@ -85,6 +85,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-083: wydruki według szablonów instalacji (HTML) i szablony (Ustawienia instalacji → Wydruki).
     Task<string> KpirPrint(Guid companyId, int from, int to) => throw new NotSupportedException();
     Task<string> KpirInventoryPrint(Guid companyId, KpirInventoryDraft draft) => throw new NotSupportedException();
+    Task<string> VatRegisterPrint(Guid companyId, VatEntrySearchRequest value) => throw new NotSupportedException();
     Task<PrintTemplateSummary[]> PrintTemplates() => throw new NotSupportedException();
     Task<PrintTemplateResponse> PrintTemplate(string code) => throw new NotSupportedException();
     Task<PrintTemplateResponse> SavePrintTemplate(string code, PrintTemplateWriteRequest value) => throw new NotSupportedException();
@@ -532,6 +533,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public async Task<string> KpirPrint(Guid companyId, int from, int to) =>
         Encoding.UTF8.GetString(await GetBytes($"api/v1/companies/{companyId}/kpir/print?from={from}&to={to}"));
     public Task<string> KpirInventoryPrint(Guid companyId, KpirInventoryDraft draft) => PostText($"api/v1/companies/{companyId}/kpir/inventories/print", draft);
+    public Task<string> VatRegisterPrint(Guid companyId, VatEntrySearchRequest value) => PostText($"api/v1/companies/{companyId}/vat-register/entries/print", value);
     public Task<PrintTemplateSummary[]> PrintTemplates() => Get<PrintTemplateSummary[]>("api/v1/installation/print-templates");
     public Task<PrintTemplateResponse> PrintTemplate(string code) => Get<PrintTemplateResponse>($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}");
     public Task<PrintTemplateResponse> SavePrintTemplate(string code, PrintTemplateWriteRequest value) =>
