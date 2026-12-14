@@ -372,7 +372,13 @@ public static class DocumentDictionaries
         ]),
         new("GtuCodes", "Oznaczenia GTU", [Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Active]),
         new("ProcedureCodes", "Oznaczenia procedur", [Text("Code", "Kod", 32, true), Text("Name", "Nazwa", 256), Active]),
-        new("AccountingCategories", "Kategorie księgowe", [Text("Code", "Kod", 16, true), Text("Name", "Opis", 100), Text("Account", "Konto", 16), Active]),
+        // ADR-082 §2: pole księgi (KPiR), koszt B+R (także kolumna B+R) i stawka ryczałtu od przychodów ewidencjonowanych.
+        new("AccountingCategories", "Kategorie księgowe",
+        [
+            Text("Code", "Kod", 16, true), Text("Name", "Opis", 100), Choice("KpirField", "Pole księgi (KPiR)", false, IncomeTaxRules.KpirFields),
+            Bool("ResearchCost", "Koszt B+R"), new("LumpSumRate", "Stawka ryczałtu %", "decimal", Precision: 5, Scale: 2),
+            Text("Account", "Konto", 16), Active
+        ]),
         new("ProductGroups", "Grupy towarów",
         [
             Text("Code", "Symbol", 16, true), Text("Name", "Nazwa", 100), Ref("ParentId", "Grupa nadrzędna", "ProductGroups"),
@@ -409,7 +415,14 @@ public static class DocumentDictionaries
         ["WEW"] = "WEW — dowód wewnętrzny",
         ["VAT_RR"] = "VAT_RR — faktura VAT RR",
         ["BFK"] = "BFK — faktura poza KSeF",
-        ["DI"] = "DI — inny dowód"
+        ["DI"] = "DI — inny dowód",
+        [IncomeTaxRules.SalesRevenue] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.SalesRevenue),
+        [IncomeTaxRules.OtherRevenue] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.OtherRevenue),
+        [IncomeTaxRules.PurchaseGoods] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.PurchaseGoods),
+        [IncomeTaxRules.IncidentalCosts] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.IncidentalCosts),
+        [IncomeTaxRules.Salaries] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.Salaries),
+        [IncomeTaxRules.OtherExpenses] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.OtherExpenses),
+        [IncomeTaxRules.FreeColumn] = IncomeTaxRules.KpirFieldLabel(IncomeTaxRules.FreeColumn)
     };
     public static string? ChoiceLabel(string? code) => code is null ? null : ChoiceLabels.GetValueOrDefault(code, code);
 
@@ -488,6 +501,15 @@ public static class DocumentDictionaries
             var direction = V("Direction");
             if ((proof == "RO" && direction == "Purchase") || (proof == "VAT_RR" && direction == "Sale"))
                 errors["JpkProofCode"] = [proof == "RO" ? "RO dotyczy tylko sprzedaży." : "VAT_RR dotyczy tylko zakupu."];
+        }
+        if (name == "AccountingCategories")
+        {
+            // ADR-082 §2: kolumna B+R uzupełnia kolumnę kosztu; stawka ryczałtu tylko z katalogu art. 12 ust. 1.
+            if (V("ResearchCost") == "true" && !IncomeTaxRules.IsCostField(V("KpirField")) && !errors.ContainsKey("ResearchCost"))
+                errors["ResearchCost"] = ["Koszt B+R wymaga pola kosztu księgi (zakup towarów, koszty uboczne, wynagrodzenia albo pozostałe wydatki)."];
+            if (V("LumpSumRate") is { } rate && !errors.ContainsKey("LumpSumRate") &&
+                (!decimal.TryParse(rate, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var r) || !IncomeTaxRules.IsLumpSumRate(r)))
+                errors["LumpSumRate"] = ["Stawka ryczałtu: " + string.Join("; ", IncomeTaxRules.LumpSumRates.Select(x => x.Rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))) + " %."];
         }
     }
 }

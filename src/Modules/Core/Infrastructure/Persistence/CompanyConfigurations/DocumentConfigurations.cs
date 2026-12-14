@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence.CompanyConfigurations;
 
@@ -427,11 +428,23 @@ internal sealed class AccountingCategoryConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<AccountingCategory> b)
     {
-        b.ToTable("AccountingCategories", "ref", t => t.HasCheckConstraint("CK_AccountingCategories_Code", DocumentModel.NotBlank("Code")));
+        b.ToTable("AccountingCategories", "ref", t =>
+        {
+            t.HasCheckConstraint("CK_AccountingCategories_Code", DocumentModel.NotBlank("Code"));
+            // ADR-082 §2: pole księgi z listy wzoru; B+R tylko przy polu kosztu; stawka ryczałtu dodatnia (katalog pilnuje API).
+            t.HasCheckConstraint("CK_AccountingCategories_KpirField",
+                "[KpirField] IS NULL OR [KpirField] IN (" + string.Join(", ", IncomeTaxRules.KpirFields.Select(x => $"'{x}'")) + ")");
+            t.HasCheckConstraint("CK_AccountingCategories_ResearchCost",
+                "[ResearchCost] = 0 OR [KpirField] IN (" + string.Join(", ", IncomeTaxRules.CostFields.Select(x => $"'{x}'")) + ")");
+            t.HasCheckConstraint("CK_AccountingCategories_LumpSumRate", "[LumpSumRate] IS NULL OR ([LumpSumRate] > 0 AND [LumpSumRate] <= 100)");
+        });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.Code).HasMaxLength(16);
         b.Property(x => x.Name).HasMaxLength(100);
         b.Property(x => x.Account).HasMaxLength(16);
+        b.Property(x => x.KpirField).HasMaxLength(32).IsUnicode(false);
+        b.Property(x => x.ResearchCost).HasDefaultValue(false);
+        b.Property(x => x.LumpSumRate).HasPrecision(5, 2);
         DocumentModel.Tracked(b);
         b.HasIndex(x => x.Code).IsUnique();
     }

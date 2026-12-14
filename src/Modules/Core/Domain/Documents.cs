@@ -332,6 +332,10 @@ public sealed class AccountingCategory : ITrackedEntity
     public string Code { get; set; } = "";
     public string? Name { get; set; }
     public string? Account { get; set; }
+    // ADR-082 §2: pole księgi (IncomeTaxRules.KpirFields), znacznik kosztu B+R i stawka ryczałtu (IncomeTaxRules.LumpSumRates).
+    public string? KpirField { get; set; }
+    public bool ResearchCost { get; set; }
+    public decimal? LumpSumRate { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
