@@ -31,6 +31,7 @@
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
+        <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
       </MenuItem>
       <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
         <MenuItem Header="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations"/>
@@ -354,6 +355,7 @@
     <desktop:KsefView Name="KsefScreen" IsVisible="{Binding IsKsefScreen}"/>
     <desktop:VatRegistersView Name="VatRegistersScreen" IsVisible="{Binding IsVatRegistersScreen}"/>
     <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
+    <desktop:SocialContributionsView Name="SocialContributionsScreen" IsVisible="{Binding IsSocialContributionsScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
@@ -561,6 +563,52 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <WrapPanel><Button Content="Dodaj rok" Click="AddVatDeductionProportionClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddVatDeductionProportion"/></WrapPanel>
+            <!-- ADR-081 §2.1: forma opodatkowania w czasie — program jej nie zgaduje. -->
+            <TextBlock Text="Forma opodatkowania podatkiem dochodowym" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="Wpisz, od którego roku i miesiąca firma rozlicza się według danej formy. Wpis obowiązuje do następnego wpisu. Forma decyduje o ewidencji: zasady ogólne i podatek liniowy — księga przychodów i rozchodów, ryczałt — ewidencja przychodów. Program nie ustala formy sam."/>
+            <Grid ColumnDefinitions="70,50,250,130,170,*,Auto,Auto" ColumnSpacing="8" Opacity="0.7">
+              <TextBlock Text="Rok"/><TextBlock Grid.Column="1" Text="Od mies."/><TextBlock Grid.Column="2" Text="Forma"/><TextBlock Grid.Column="3" Text="Zaliczki"/><TextBlock Grid.Column="4" Text="VAT"/><TextBlock Grid.Column="5" Text="Uwagi"/>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding TaxYears}" AutomationProperties.AutomationId="TaxYears">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TaxYearRow">
+                  <Grid ColumnDefinitions="70,50,250,130,170,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                    <TextBox Text="{Binding Year, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
+                    <TextBox Grid.Column="1" Text="{Binding FromMonth, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
+                    <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:TaxYearRow.Forms}" SelectedItem="{Binding Form, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:TaxYearRow.Advances}" SelectedItem="{Binding Advance, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:TaxYearRow.Statuses}" SelectedItem="{Binding Status, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <TextBox Grid.Column="5" Text="{Binding Notes, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <Button Grid.Column="6" Content="Zapisz" Click="SaveTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <Button Grid.Column="7" Content="Usuń" Click="DeleteTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel><Button Content="Dodaj wpis" Click="AddTaxYearClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="AddTaxYear"/></WrapPanel>
+            <!-- ADR-081 §2.2: zamknięte okresy prowadzi użytkownik; zapis ewidencji w zamkniętym miesiącu jest wstrzymany. -->
+            <TextBlock Text="Zamknięte okresy" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="Zamknij miesiące, które są już rozliczone. W zamkniętym okresie VAT nie da się dopisać, zmienić ani wycofać wiersza ewidencji VAT ani zaimportować JPK_V7; w zamkniętym okresie podatku dochodowego — wpisów księgi i składek ZUS. Dokumenty można nadal poprawiać. Program nie zamyka okresów sam."/>
+            <WrapPanel>
+              <ComboBox ItemsSource="{x:Static vm:CompanyTaxSettingsViewModel.ClosedAreas}" SelectedItem="{Binding CloseArea, Mode=TwoWay}" Width="330" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseArea"/>
+              <TextBox Text="{Binding CloseFrom, Mode=TwoWay}" PlaceholderText="od, np. 01.2026" Width="130" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseFrom"/>
+              <TextBox Text="{Binding CloseTo, Mode=TwoWay}" PlaceholderText="do (puste = ten sam)" Width="150" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CloseTo"/>
+              <TextBox Text="{Binding CloseNotes, Mode=TwoWay}" PlaceholderText="uwagi" Width="200" Margin="0,0,8,0" IsEnabled="{Binding CanEdit}"/>
+              <Button Content="Zamknij okres" Click="ClosePeriodsClick" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="ClosePeriods"/>
+            </WrapPanel>
+            <TextBlock Text="Brak zamkniętych okresów." Opacity="0.7" IsVisible="{Binding !HasClosedPeriods}"/>
+            <ItemsControl ItemsSource="{Binding ClosedPeriods}" AutomationProperties.AutomationId="ClosedPeriods">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ClosedPeriodRow">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                    <SelectableTextBlock Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Button Grid.Column="1" Content="Otwórz" Click="OpenPeriodClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
           <!-- ADR-079 §13 (decyzja właściciela 2026-12-13): ustawienia dokumentów firmy — jedno dla wszystkich użytkowników firmy. -->
           <StackPanel DataContext="{Binding DocumentSettings}" x:DataType="vm:CompanyDocumentSettingsViewModel" IsVisible="{Binding HasSettings}" Spacing="8" AutomationProperties.AutomationId="DocumentSettingsSection">

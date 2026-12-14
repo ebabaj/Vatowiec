@@ -105,3 +105,12 @@ Stawki ryczałtu sprzed t.j. 2025 (np. 20 % do 2021 r.) dodamy przy imporcie his
 Migracja firmy `TaxYearClosedPeriodsAdr081` (trzy nowe tabele, bez zmiany danych). API: `…/tax-settings`
 (forma — `PUT/DELETE …/tax-settings/years/{year}/{month}`, okresy — `…/closed-periods`), `…/social-contributions`.
 Klient: Ustawienia firmy → Podatki (forma, zamknięte okresy), DOKUMENTY → Składki ZUS.
+
+**Wdrożone 2026-12-14.** Sprawdzenie zamkniętego okresu ma jedno miejsce — `ClosedPeriodGuard` (Core.Infrastructure);
+każda nowa ścieżka zapisu ewidencji (KPiR, ewidencja przychodów, zaliczki) wywołuje je pod własną blokadą, przed zmianą
+danych. Forma opodatkowania na miesiąc — wyłącznie `TaxYearSettingRules.EffectiveFor` (SharedContracts). Forma i okresy
+mają audyt w `audit.CompanyProfileChanges` (forma) i `audit.DocumentChanges` (`ClosedPeriod`, `SocialContribution`).
+Ekran „Składki ZUS” — tabela `SocialContributions` (cała lista w pamięci, edycja w komórkach całym wpisem z wersją),
+dodawanie w panelu pod tabelą. Testy: `TaxPeriodRulesTests`, `CompanyTaxSettingsDesktopTests`,
+`SocialContributionsDesktopTests`, `TaxPeriodsApiSqlTests` (SQL, transakcje wycofywane).
+

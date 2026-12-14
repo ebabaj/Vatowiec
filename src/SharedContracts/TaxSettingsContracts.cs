@@ -31,6 +31,9 @@ public sealed record CompanyTaxSettingsResponse(Guid CompanyId, string? VatTaxOf
     // ADR-069 §7.6: łączenie części dokumentu w pliku JPK; §6.2: współczynniki z art. 90 (rok malejąco).
     public bool JpkMergeEntryParts { get; init; } = true;
     public VatDeductionProportionResponse[] Proportions { get; init; } = [];
+    // ADR-081: forma opodatkowania od miesiąca roku (malejąco) i zamknięte okresy (malejąco).
+    public TaxYearSettingResponse[] TaxYears { get; init; } = [];
+    public ClosedPeriodResponse[] ClosedPeriods { get; init; } = [];
 }
 
 // JpkMergeEntryParts null — bez zmiany (zgodność ze starszym klientem).

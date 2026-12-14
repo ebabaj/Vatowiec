@@ -89,8 +89,8 @@ public sealed partial class MainViewModel
     }
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
-        vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; jpkVat?.StopSuppliers(); jpkVat = null; }
+        vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0;
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; jpkVat?.StopSuppliers(); jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.

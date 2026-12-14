@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.SocialContributionsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela.
+       ADR-079 §10: szablon ekranu Dokumenty — tabela, pod nią stan, suma i panel dodawania, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding SocialContributions}" x:DataType="vm:SocialContributionsViewModel" Title="Składki ZUS"
+                      AutomationProperties.AutomationId="SocialContributionsScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionOperations}">
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screenFooter" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   AutomationProperties.AutomationId="SocialContributionStatus"/>
+        <SelectableTextBlock Text="{Binding TotalText}" Opacity="0.8" AutomationProperties.AutomationId="SocialContributionTotal"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="SocialContributionTable" TableId="SocialContributions"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="SocialContributionColumns" SettingsLabel="Konfiguracja kolumn tabeli składek">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.AutomationId="SocialContributions"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SocialContributionRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsAdding}" AutomationProperties.AutomationId="SocialContributionAddPanel">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Nowa składka" Classes="cardSection"/>
+          <WrapPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Za miesiąc" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewPeriod}" Width="100" PlaceholderText="np. 11.2026" AutomationProperties.AutomationId="SocialContributionPeriod"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Data zapłaty" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewPaidOn}" Width="110" PlaceholderText="dd.mm.rrrr" AutomationProperties.AutomationId="SocialContributionPaidOn"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Rodzaj" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{x:Static vm:SocialContributionsViewModel.Kinds}" SelectedItem="{Binding NewKind}" Width="140" AutomationProperties.AutomationId="SocialContributionKind"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Kwota" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewAmount}" Width="120" AutomationProperties.AutomationId="SocialContributionAmount"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Osoba (opcjonalnie)" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewPerson}" Width="200" MaxLength="256"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Uwagi" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Classes="cardHint" TextWrapping="Wrap"
+                     Text="Składkę odlicza się według daty zapłaty. Jeżeli miesiąc zapłaty jest zamknięty (podatek dochodowy), zapis zostanie wstrzymany — okres otwiera się w Ustawieniach firmy → Podatki."/>
+          <WrapPanel>
+            <Button Content="Zapisz składkę" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SocialContributionSave"/>
+            <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="SocialContributionCancel"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

@@ -132,6 +132,9 @@ public static class VatRegisterEndpoints
                     if (conflicts.Count(x => !decisions.ContainsKey(x.Key)) is var undecided and > 0)
                         return Error(400, "vat_import_decisions_required",
                             $"Rozstrzygnij konflikty z wierszami z Vatowca ({undecided}): zostaw wiersz z Vatowca albo zastąp wierszem z pliku.");
+                    // ADR-081 §2.2: import ewidencji do zamkniętego okresu VAT jest wstrzymany.
+                    if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Vat, [plan.File.Period], ct) is { } closed)
+                        return Error(409, ClosedPeriodGuard.Code, closed);
                     import = await new VatRegisterImporter(db).Execute(plan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
                         $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct, decisions);
                 }

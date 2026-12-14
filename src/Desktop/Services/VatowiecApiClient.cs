@@ -59,6 +59,14 @@ public interface IVatowiecApiClient : IDisposable
     Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveTaxSettings(Guid companyId, CompanyTaxSettingsRequest value) => throw new NotSupportedException();
     Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) => throw new NotSupportedException();
+    // ADR-081: forma opodatkowania w czasie, zamknięte okresy i składki ZUS.
+    Task<CompanyTaxSettingsResponse> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value) => throw new NotSupportedException();
+    Task<CompanyTaxSettingsResponse> DeleteTaxYear(Guid companyId, int year, int month, string rowVersion) => throw new NotSupportedException();
+    Task<CompanyTaxSettingsResponse> ClosePeriods(Guid companyId, ClosedPeriodsRequest value) => throw new NotSupportedException();
+    Task<CompanyTaxSettingsResponse> OpenPeriod(Guid companyId, string area, int period) => throw new NotSupportedException();
+    Task<SocialContributionResponse[]> SocialContributions(Guid companyId, int? year) => Task.FromResult<SocialContributionResponse[]>([]);
+    Task<SocialContributionResponse> SaveSocialContribution(Guid companyId, int? id, SocialContributionRequest value) => throw new NotSupportedException();
+    Task DeleteSocialContribution(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
@@ -651,6 +659,26 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings", value, true);
     public Task<CompanyTaxSettingsResponse> SaveVatDeductionProportion(Guid companyId, int year, VatDeductionProportionRequest value) =>
         Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/proportions/{year}", value, true);
+    public Task<CompanyTaxSettingsResponse> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value) =>
+        Write<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/years/{year}/{month}", value, true);
+    public Task<CompanyTaxSettingsResponse> DeleteTaxYear(Guid companyId, int year, int month, string rowVersion) =>
+        Remove<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/years/{year}/{month}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<CompanyTaxSettingsResponse> ClosePeriods(Guid companyId, ClosedPeriodsRequest value) =>
+        Post<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/closed-periods", value);
+    public Task<CompanyTaxSettingsResponse> OpenPeriod(Guid companyId, string area, int period) =>
+        Remove<CompanyTaxSettingsResponse>($"api/v1/companies/{companyId}/tax-settings/closed-periods/{Uri.EscapeDataString(area)}/{period}");
+    public Task<SocialContributionResponse[]> SocialContributions(Guid companyId, int? year) =>
+        Get<SocialContributionResponse[]>($"api/v1/companies/{companyId}/social-contributions" + (year is { } y ? $"?year={y}" : ""));
+    public Task<SocialContributionResponse> SaveSocialContribution(Guid companyId, int? id, SocialContributionRequest value) =>
+        Write<SocialContributionResponse>($"api/v1/companies/{companyId}/social-contributions" + (id is { } i ? $"/{i}" : ""), value, id.HasValue);
+    public async Task DeleteSocialContribution(Guid companyId, int id, string rowVersion)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/v1/companies/{companyId}/social-contributions/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        using var response = await http.SendAsync(request);
+        await EnsureSuccess(response, false, request.RequestUri);
+    }
     public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Get<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings");
     public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) =>
         Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);

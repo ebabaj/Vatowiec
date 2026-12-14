@@ -71,6 +71,9 @@ public sealed class CompanyDbContext(
     // ADR-069: ewidencja VAT z dokumentów i rejestry VAT.
     public DbSet<VatRegister> VatRegisters => Set<VatRegister>();
     public DbSet<VatDeductionProportion> VatDeductionProportions => Set<VatDeductionProportion>();
+    public DbSet<TaxYearSetting> TaxYearSettings => Set<TaxYearSetting>();
+    public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
+    public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -226,6 +229,11 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new DeclarationSubmissionPartConfiguration());
         modelBuilder.ApplyConfiguration(new AuthorizationIncomeConfiguration());
         Filter<DeclarationSubmission>(modelBuilder); Filter<DeclarationSubmissionPart>(modelBuilder); Filter<AuthorizationIncome>(modelBuilder);
+        // ADR-081: forma opodatkowania w czasie, zamknięte okresy, składki ZUS.
+        modelBuilder.ApplyConfiguration(new TaxYearSettingConfiguration());
+        modelBuilder.ApplyConfiguration(new ClosedPeriodConfiguration());
+        modelBuilder.ApplyConfiguration(new SocialContributionConfiguration());
+        Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

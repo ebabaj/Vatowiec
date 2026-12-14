@@ -77,10 +77,51 @@ public sealed class CompanyTaxSettingsDesktopTests
         Assert.Single(readOnly.VatDeductionProportions);
     }
 
+    // ADR-081: forma opodatkowania od miesiąca i zamknięte okresy — wpis z kodami, zakres miesięcy przez koniec roku.
+    [Fact]
+    public async Task TaxYearsAndClosedPeriodsAreSentAsCodes()
+    {
+        var api = new FakeApi();
+        var messages = new List<string>();
+        var model = new CompanyTaxSettingsViewModel(action => action(), messages.Add, () => true, () => false);
+        await model.Read(api, Company);
+        Assert.Equal(IncomeTaxForms.Scale, Assert.Single(model.TaxYears).Form.Code);
+        Assert.Single(model.ClosedPeriods);
+
+        model.AddTaxYear();
+        var row = model.TaxYears[0];
+        row.Year = "2027"; row.FromMonth = "7"; row.Form = TaxYearRow.Forms.Single(x => x.Code == IncomeTaxForms.LumpSum);
+        row.Advance = TaxYearRow.Advances.Single(x => x.Code == AdvancePaymentModes.Quarterly);
+        await model.SaveTaxYear(row);
+        Assert.Equal((2027, 7, IncomeTaxForms.LumpSum, AdvancePaymentModes.Quarterly, (string?)null), api.TaxYear!.Value);
+        Assert.Equal("Zapisano formę opodatkowania od 07.2027.", messages[^1]);
+
+        model.CloseArea = CompanyTaxSettingsViewModel.ClosedAreas.Single(x => x.Code == ClosedPeriodAreas.Pit);
+        model.CloseFrom = "11.2026"; model.CloseTo = "2027-02";
+        await model.ClosePeriods();
+        Assert.Equal(ClosedPeriodAreas.Pit, api.Closed!.Area);
+        Assert.Equal([202611, 202612, 202701, 202702], api.Closed.Periods);
+        Assert.Equal("", model.CloseFrom);
+
+        await model.OpenPeriod(model.ClosedPeriods[0]);
+        Assert.Equal((ClosedPeriodAreas.Vat, 202601), api.Opened);
+        model.CloseFrom = "luty";
+        await Assert.ThrowsAsync<ArgumentException>(model.ClosePeriods);
+    }
     private sealed class FakeApi : IVatowiecApiClient
     {
         public readonly TaxOfficeResponse[] Offices = [new("1210", "URZĄD SKARBOWY KRAKÓW-PODGÓRZE", true), new("1271", "URZĄD SKARBOWY PRZYKŁADOWY", false)];
         public readonly List<CompanyTaxSettingsRequest> Saved = [];
+        public (int Year, int Month, string? Form, string? Advance, string? Status)? TaxYear;
+        public ClosedPeriodsRequest? Closed;
+        public (string Area, int Period)? Opened;
+        public Task<CompanyTaxSettingsResponse> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value)
+        {
+            TaxYear = (year, month, value.IncomeTaxForm, value.AdvancePayments, value.VatStatus);
+            return Task.FromResult(Response(companyId, null));
+        }
+        public Task<CompanyTaxSettingsResponse> ClosePeriods(Guid companyId, ClosedPeriodsRequest value) { Closed = value; return Task.FromResult(Response(companyId, null)); }
+        public Task<CompanyTaxSettingsResponse> OpenPeriod(Guid companyId, string area, int period) { Opened = (area, period); return Task.FromResult(Response(companyId, null)); }
         public bool RejectInactive, OtherCompany, CanEdit = true;
 
         public Task<TaxOfficeResponse[]> TaxOffices() => Task.FromResult(Offices);
@@ -96,7 +137,9 @@ public sealed class CompanyTaxSettingsDesktopTests
             new(companyId, "1210", "URZĄD SKARBOWY KRAKÓW-PODGÓRZE", income, null, JpkVatForms.Monthly, "AAAAAAAAAAE=", CanEdit)
             {
                 JpkMergeEntryParts = false,
-                Proportions = [new VatDeductionProportionResponse(2025, 85m, 86m, null, "AAAAAAAAAAI=")]
+                Proportions = [new VatDeductionProportionResponse(2025, 85m, 86m, null, "AAAAAAAAAAI=")],
+                TaxYears = [new TaxYearSettingResponse(2026, 1, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly, VatStatuses.Active, null, "AAAAAAAAAAM=")],
+                ClosedPeriods = [new ClosedPeriodResponse(ClosedPeriodAreas.Vat, 202601, null, "Fikcyjny Użytkownik", DateTimeOffset.UnixEpoch)]
             };
 
         public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();

@@ -40,6 +40,7 @@ public partial class MainWindow : Window
             else if (e.Row is DetailTableRow detail) Run(() => model.Card?.WriteDetailCell(detail, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-060
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
+            else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-081
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
             else if (e.Row is LineRow line) model.Documents?.Editor?.SetLineCell(line, e.Column.Id, e.Text); // ADR-079 §13: pozycja dokumentu — zmiana w szkicu, zapis przyciskiem „Zapisz”
         });
@@ -323,6 +324,7 @@ public partial class MainWindow : Window
     private void DocumentDictionariesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries());
     private void VatImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatImport());
     private void DeclarationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDeclarations()); // ADR-072
+    private void SocialContributionsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenSocialContributions()); // ADR-081
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void TableLayoutPreview(object? sender, ColumnLayoutEventArgs e)
@@ -513,6 +515,20 @@ public partial class MainWindow : Window
     private void SaveDocumentSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.DocumentSettings.Save());
     private void ConfirmTaxSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.Confirm());
     private void AddVatDeductionProportionClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddVatDeductionProportionYear();
+    private void AddTaxYearClick(object? sender, RoutedEventArgs e) => model.TaxSettings.AddTaxYear();
+    private void SaveTaxYearClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ViewModels.TaxYearRow row) Run(() => model.TaxSettings.SaveTaxYear(row));
+    }
+    private void DeleteTaxYearClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ViewModels.TaxYearRow row) Run(() => model.TaxSettings.DeleteTaxYear(row));
+    }
+    private void ClosePeriodsClick(object? sender, RoutedEventArgs e) => Run(() => model.TaxSettings.ClosePeriods());
+    private void OpenPeriodClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ViewModels.ClosedPeriodRow row) Run(() => model.TaxSettings.OpenPeriod(row));
+    }
     private void SaveVatDeductionProportionClick(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is ViewModels.VatDeductionProportionRow row) Run(() => model.TaxSettings.SaveVatDeductionProportion(row));

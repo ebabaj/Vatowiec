@@ -27,7 +27,141 @@ public static class TaxSettingsEndpoints
         group.MapGet("", Read);
         group.MapPut("", Save);
         group.MapPut("/proportions/{year:int}", SaveProportion);
+        group.MapPut("/years/{year:int}/{month:int}", SaveTaxYear);
+        group.MapDelete("/years/{year:int}/{month:int}", DeleteTaxYear);
+        group.MapPost("/closed-periods", ClosePeriods);
+        group.MapDelete("/closed-periods/{area}/{period:int}", OpenPeriod);
     }
+
+    // ADR-081 §2.1: forma opodatkowania od miesiąca roku — jak współczynnik z art. 90: prawo parametrów podatkowych
+    // albo administrator instalacji, CSRF, wersja wiersza, audyt w audit.CompanyProfileChanges.
+    private static async Task<IResult> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await CanEdit(access, system, http))
+            return Error(403, "tax_settings_permission_denied", "Formę opodatkowania zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        var errors = TaxYearSettingRules.Validate(year, month, value);
+        if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
+        if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+            var row = await db.TaxYearSettings.SingleOrDefaultAsync(x => x.Year == year && x.FromMonth == month, ct);
+            if (row is null ? value.RowVersion is not null : Convert.ToBase64String(row.RowVersion) != value.RowVersion)
+                return Error(409, "tax_year_stale", row is null ? "Tego wpisu już nie ma. Odśwież parametry." : "Ktoś zmienił formę opodatkowania. Odśwież parametry i ponów zmianę.");
+            var before = row is null ? "{}" : TaxYearSnapshot(row);
+            if (row is null) { row = new TaxYearSetting { Year = (short)year, FromMonth = (byte)month }; db.TaxYearSettings.Add(row); }
+            row.IncomeTaxForm = value.IncomeTaxForm!;
+            row.AdvancePayments = value.AdvancePayments;
+            row.VatStatus = value.VatStatus;
+            row.Notes = string.IsNullOrWhiteSpace(value.Notes) ? null : value.Notes.Trim();
+            var after = TaxYearSnapshot(row);
+            if (before != after)
+            {
+                db.CompanyProfileChanges.Add(new CompanyProfileChange(http.UserId(), actor.Issuer, actor.Name, clock.GetUtcNow(), http.TraceIdentifier, before, after));
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
+        }
+        catch (DbUpdateConcurrencyException) { return Error(409, "tax_year_stale", "Ktoś zmienił formę opodatkowania. Odśwież parametry i ponów zmianę."); }
+        catch (DbUpdateException) { return Error(409, "tax_year_stale", "Nie zapisano formy opodatkowania (wpis mógł zostać dodany w tym czasie). Odśwież parametry."); }
+    }
+
+    private static async Task<IResult> DeleteTaxYear(Guid companyId, int year, int month, string? rowVersion, HttpContext http,
+        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await CanEdit(access, system, http))
+            return Error(403, "tax_settings_permission_denied", "Formę opodatkowania zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+        var row = await db.TaxYearSettings.SingleOrDefaultAsync(x => x.Year == year && x.FromMonth == month, ct);
+        if (row is null || Convert.ToBase64String(row.RowVersion) != rowVersion)
+            return Error(409, "tax_year_stale", "Ktoś zmienił albo usunął ten wpis. Odśwież parametry.");
+        db.CompanyProfileChanges.Add(new CompanyProfileChange(http.UserId(), actor.Issuer, actor.Name, clock.GetUtcNow(), http.TraceIdentifier, TaxYearSnapshot(row), "{}"));
+        db.TaxYearSettings.Remove(row);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
+    }
+
+    private static string TaxYearSnapshot(TaxYearSetting row) => JsonSerializer.Serialize(new
+    {
+        TaxYearSetting = new { row.Year, row.FromMonth, row.IncomeTaxForm, row.AdvancePayments, row.VatStatus, row.Notes }
+    });
+
+    // ADR-081 §2.2: zamknięcie miesięcy (wiele naraz, już zamknięte pomija) i otwarcie jednego — decyzja użytkownika z audytem.
+    private static async Task<IResult> ClosePeriods(Guid companyId, ClosedPeriodsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await CanEdit(access, system, http))
+            return Error(403, "tax_settings_permission_denied", "Okresy zamyka osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        var errors = new Dictionary<string, string[]>();
+        if (value?.Area is null || !ClosedPeriodAreas.All.Contains(value.Area)) errors["Area"] = ["Obszar VAT albo PIT."];
+        if (value?.Periods is not { Length: > 0 and <= 120 } periods || periods.Any(x => !ClosedPeriodAreas.IsPeriod(x))) errors["Periods"] = ["Od 1 do 120 miesięcy RRRRMM."];
+        if (value?.Notes?.Length > 500) errors["Notes"] = ["Najwyżej 500 znaków."];
+        if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
+        if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+        var wanted = value!.Periods.Distinct().ToArray();
+        var existing = await db.ClosedPeriods.Where(x => x.Area == value.Area && wanted.Contains(x.Period)).Select(x => x.Period).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var added = wanted.Except(existing).Order().Select(period => new ClosedPeriod
+        {
+            Area = value.Area,
+            Period = period,
+            Notes = string.IsNullOrWhiteSpace(value.Notes) ? null : value.Notes.Trim(),
+            ActorId = http.UserId(),
+            ActorIssuerId = actor.Issuer,
+            ActorName = actor.Name,
+            ClosedAtUtc = now
+        }).ToList();
+        db.ClosedPeriods.AddRange(added);
+        await db.SaveChangesAsync(ct);
+        foreach (var row in added)
+            db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, http.UserId(), actor.Issuer, actor.Name, now, http.TraceIdentifier, null, ClosedSnapshot(row)));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
+    }
+
+    private static async Task<IResult> OpenPeriod(Guid companyId, string area, int period, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        var ct = http.RequestAborted;
+        await using var access = await resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewProfile, env.IsDevelopment(), ct);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
+        if (!await CanEdit(access, system, http))
+            return Error(403, "tax_settings_permission_denied", "Okresy otwiera osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
+        var db = access.Context;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+        var row = await db.ClosedPeriods.SingleOrDefaultAsync(x => x.Area == area && x.Period == period, ct);
+        if (row is null) return Error(404, "closed_period_not_found", "Ten okres nie jest zamknięty. Odśwież parametry.");
+        db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, http.UserId(), actor.Issuer, actor.Name, clock.GetUtcNow(), http.TraceIdentifier, ClosedSnapshot(row), null));
+        db.ClosedPeriods.Remove(row);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
+    }
+
+    private static string ClosedSnapshot(ClosedPeriod row) => JsonSerializer.Serialize(new { row.Area, row.Period, row.Notes, row.ActorName, row.ClosedAtUtc });
 
     private static async Task<IResult> Read(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
     {
@@ -240,12 +374,17 @@ public static class TaxSettingsEndpoints
         var names = await system.TaxOffices.AsNoTracking().Where(x => codes.Contains(x.Code)).ToDictionaryAsync(x => x.Code, x => x.Name, ct);
         string? Name(string? code) => code is not null && names.TryGetValue(code, out var name) ? name : null;
         var proportions = await db.VatDeductionProportions.AsNoTracking().OrderByDescending(x => x.Year).ToListAsync(ct);
+        var years = await db.TaxYearSettings.AsNoTracking().OrderByDescending(x => x.Year).ThenByDescending(x => x.FromMonth).ToListAsync(ct);
+        var closed = await db.ClosedPeriods.AsNoTracking().OrderByDescending(x => x.Period).ThenBy(x => x.Area).ToListAsync(ct);
         return new(profile.CompanyId, profile.VatTaxOfficeCode, Name(profile.VatTaxOfficeCode), profile.IncomeTaxOfficeCode,
             Name(profile.IncomeTaxOfficeCode), profile.JpkVatForm?.ToString(), Convert.ToBase64String(profile.RowVersion), canEdit)
         {
             JpkMergeEntryParts = profile.JpkMergeEntryParts,
             Proportions = [.. proportions.Select(x => new VatDeductionProportionResponse(x.Year, x.PreliminaryPercent, x.FinalPercent, x.Notes,
-                Convert.ToBase64String(x.RowVersion)))]
+                Convert.ToBase64String(x.RowVersion)))],
+            TaxYears = [.. years.Select(x => new TaxYearSettingResponse(x.Year, x.FromMonth, x.IncomeTaxForm, x.AdvancePayments, x.VatStatus, x.Notes,
+                Convert.ToBase64String(x.RowVersion)))],
+            ClosedPeriods = [.. closed.Select(x => new ClosedPeriodResponse(x.Area, x.Period, x.Notes, x.ActorName, x.ClosedAtUtc))]
         };
     }
 }

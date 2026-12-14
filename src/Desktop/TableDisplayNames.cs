@@ -13,6 +13,7 @@ public static class TableDisplayNames
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",
         "Declarations" => "Deklaracje",
+        "SocialContributions" => "Składki ZUS",
         "VatSaleEntries" => "Ewidencja VAT sprzedaży",
         "VatPurchaseEntries" => "Ewidencja VAT zakupu",
         "VatPendingDocuments" => "Dokumenty do ujęcia w ewidencji VAT",

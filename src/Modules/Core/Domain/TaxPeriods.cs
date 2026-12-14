@@ -1,0 +1,46 @@
+namespace Vatowiec.Core.Domain;
+
+// ADR-081 §2.1: forma opodatkowania podatkiem dochodowym od miesiąca roku (kody — SharedContracts.IncomeTaxForms).
+public sealed class TaxYearSetting : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public short Year { get; set; }
+    public byte FromMonth { get; set; } = 1;
+    public string IncomeTaxForm { get; set; } = "";
+    public string? AdvancePayments { get; set; }
+    public string? VatStatus { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public int Period => Year * 100 + FromMonth;
+}
+
+// ADR-081 §2.2: zamknięty miesiąc obszaru VAT albo PIT. Otwarcie = usunięcie wiersza (z audytem).
+public sealed class ClosedPeriod
+{
+    public int Id { get; private set; }
+    public string Area { get; set; } = "";
+    public int Period { get; set; }
+    public string? Notes { get; set; }
+    public Guid ActorId { get; set; }
+    public Guid ActorIssuerId { get; set; }
+    public string ActorName { get; set; } = "";
+    public DateTimeOffset ClosedAtUtc { get; set; }
+}
+
+// ADR-081 §2.3: zapłacona składka ZUS właściciela (społeczna albo zdrowotna).
+public sealed class SocialContribution : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int Period { get; set; }
+    public DateOnly PaidOn { get; set; }
+    public string Kind { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string? PersonName { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}

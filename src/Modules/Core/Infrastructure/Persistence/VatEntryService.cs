@@ -28,6 +28,13 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
 
+    // ADR-081 §2.2: wiersz ewidencji w zamkniętym okresie VAT — bez zapisu, zmiany i wycofania.
+    private async Task EnsureOpen(IEnumerable<int> periods, CancellationToken ct)
+    {
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Vat, periods, ct) is { } problem)
+            throw Error(409, ClosedPeriodGuard.Code, problem);
+    }
+
     private DateOnly Today => PolishTime.Today(clock);
 
     private static bool IsSet(string? value) => value is null || value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
@@ -255,6 +262,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         if (Convert.ToBase64String(loaded.RowVersion) != request.DocumentRowVersion)
             throw Error(409, "document_changed", "Dokument zmienił się po przygotowaniu propozycji — przygotuj ją ponownie.");
+        await EnsureOpen(request.Entries.Select(x => x.Period), ct);
         var source = loaded.Source;
         var storedEntries = await Stored(documentId, ct);
         var (registered, _) = Registered(source, storedEntries);
@@ -386,6 +394,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var errors = VatEntryRules.ValidateUpdate(request, entry.Register, (await Registers(ct)).GetValueOrDefault(request?.VatRegisterId ?? 0));
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", "Popraw wiersz ewidencji.", errors);
         var value = request!;
+        await EnsureOpen([entry.Period, value.Period], ct);
         var amounts = value.Amounts ?? [];
         if (entry.Register == VatRegisterKind.Sale)
         {
@@ -435,6 +444,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         var (entry, source, before) = await Locked(entryId, rowVersion, ct);
         if (await db.VatRegisterEntries.AnyAsync(x => x.RelatedEntryId == entryId, ct))
             throw Error(409, "vat_entry_related", "Z tym wierszem są powiązane późniejsze wiersze (np. zwiększenie po zapłacie) — najpierw wycofaj je.");
+        await EnsureOpen([entry.Period], ct);
         await db.VatRegisterAmounts.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
         await db.VatRegisterMarkers.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
         await db.VatRegisterEntryBases.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);

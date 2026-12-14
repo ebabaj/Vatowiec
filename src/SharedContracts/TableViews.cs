@@ -149,6 +149,15 @@ public static class TableCatalog
         new("Gateway", "Bramka MF", "Text", 27, true, Width: 280),
         new("GatewayCheckedAtUtc", "Sprawdzono w bramce", "DateTime", 28, Format: "dd.MM.yyyy HH:mm", Width: 140)]);
 
+    // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (cała lista w pamięci, sortowanie i autofiltr lokalnie).
+    public static readonly TableDefinition SocialContributions = new("SocialContributions", "ViewDocuments", [
+        new("Period", "Za miesiąc", "Text", 0, true, Width: 100, Hint: "Miesiąc, za który zapłacono składkę."),
+        new("PaidOn", "Data zapłaty", "Date", 1, true, Format: "dd.MM.yyyy", Width: 110,
+            Hint: "Składkę odlicza się według daty zapłaty; zamknięty okres podatku dochodowego liczy się od tej daty."),
+        new("Kind", "Rodzaj", "Text", 2, true, Width: 110, Hint: "Społeczne albo zdrowotna."),
+        new("Amount", "Kwota", "Decimal", 3, true, Format: "#,##0.00", Width: 120),
+        new("PersonName", "Osoba", "Text", 4, true, Width: 200, Hint: "Opcjonalnie — np. współwłaściciel."),
+        new("Notes", "Uwagi", "Text", 5, true, Width: 260)]);
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
     public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
@@ -292,6 +301,7 @@ public static class TableCatalog
         "Users" => Users,
         "VatImports" => VatImports,
         "Declarations" => Declarations,
+        "SocialContributions" => SocialContributions,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,
