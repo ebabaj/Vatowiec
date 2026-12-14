@@ -74,6 +74,7 @@ public sealed class CompanyDbContext(
     public DbSet<TaxYearSetting> TaxYearSettings => Set<TaxYearSetting>();
     public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
     public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
+    public DbSet<KpirEntry> KpirEntries => Set<KpirEntry>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -233,7 +234,8 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new TaxYearSettingConfiguration());
         modelBuilder.ApplyConfiguration(new ClosedPeriodConfiguration());
         modelBuilder.ApplyConfiguration(new SocialContributionConfiguration());
-        Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new KpirEntryConfiguration());
+        Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<KpirEntry>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

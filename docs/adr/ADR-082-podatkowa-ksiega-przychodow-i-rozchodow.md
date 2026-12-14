@@ -87,7 +87,7 @@ Wpis księgi to osobny zapis (projekcja dokumentu, SPECYFIKACJA §8 `IncomeEntry
   (+ `ResearchDescription`), `Notes`;
 - wersja wiersza i czasy. Sumy („razem”) liczy program, nie zapisuje.
 
-Lp. — kolejność w roku według `EventDate`, potem `Id`; liczy ją wyłącznie `KpirOrder` (Core.Application), jak
+Lp. — numeracja od 1 w każdym roku, kolejność: miesiąc księgi (`Period`), `EventDate`, potem `Id`; liczy ją wyłącznie `KpirOrder` (Core.Application), jak
 `VatJpkOrder`. Zapis, zmiana i wycofanie: blokada firmy „Kpir”, wersja, audyt `audit.DocumentChanges` (`RecordType`
 `KpirEntry`), idempotencja wpisu (`core.IdempotentOperations`, `OperationKind` `KpirEntry`), odczyt `ViewDocuments`,
 zapis `EditDocuments`. Zapis odrzucany, gdy okres `PIT` jest zamknięty (ADR-081 §2.2) albo forma opodatkowania w tym
@@ -116,7 +116,8 @@ Wyliczenie wyłącznie w `KpirEntryCalculator` (Core.Application, bez EF):
    o PIT) — miesiąc ustala użytkownik.
 6. Kolumny opisowe: numer KSeF, numer dokumentu, kontrahent (strona przeciwna: nabywca przy sprzedaży, sprzedawca
    przy zakupie; przy dokumencie wewnętrznym — brak) z kartoteki na dzień wystawienia (`DocumentStore.PartyViews`):
-   identyfikator podatkowy z kodem kraju, a gdy go nie ma — nazwa i adres. Opis zdarzenia: opis dokumentu, inaczej
+   identyfikator podatkowy (zagraniczny — numer VAT UE, a bez niego kod kraju i numer), nazwa i adres — zapisywane
+   zawsze (kopia z chwili wpisu). Opis zdarzenia: opis dokumentu, inaczej
    nazwa pierwszej pozycji.
 
 ## 5. Ekran
@@ -132,6 +133,16 @@ zbiorczy z pominięciem dokumentów z uwagą wstrzymującą), „Wycofaj z księ
 1. Kategorie księgowe (§2) — migracja z danymi domyślnymi, słownik, reguły `IncomeTaxRules`.
 2. Tabela `doc.KpirEntries`, `KpirEntryCalculator`, `KpirOrder`, API (`…/kpir`).
 3. Ekran księgi i „Dokumenty do ujęcia”.
+
+**Krok 2 wdrożony 2026-12-14:** migracja firmy `KpirEntriesAdr082` (sama nowa tabela `doc.KpirEntries`, FK do dokumentu
+bez kaskady, CHECK miesiąca i rodzaju wpisu). Wyliczenie — `KpirEntryCalculator`, Lp. — `KpirOrder` (Core.Application);
+zapis — `KpirEntryService` (Core.Infrastructure) pod blokadą „Kpir”. API: `GET/POST …/documents/{id}/kpir`
+(`/proposal` — propozycja), `PUT/DELETE …/kpir/entries/{id}` (wersja wiersza), `GET …/kpir/{RRRRMM}` (wpisy z Lp., sumy
+miesiąca i od początku roku, forma opodatkowania), `GET …/kpir/{RRRRMM}/pending` (dokumenty miesiąca bez wpisu, które
+mają pozycje z kolumną księgi, pozycje bez kategorii albo nie mają pozycji) i `POST …/kpir/batch` (wpis zbiorczy — każdy
+dokument we własnej transakcji, dokument z uwagą wstrzymującą pominięty z powodem; najwyżej 500). Drugi wpis tego
+samego dokumentu — 409 `kpir_document_registered` (zmienia się istniejący wpis). Zmiana zachowuje rodzaj wpisu
+i sprawdza zamknięty okres oraz formę opodatkowania w starym i nowym miesiącu.
 4. Później (osobne kroki tego etapu): spis z natury (remanent), wydruk księgi w układzie wzoru.
 
 ## 7. Poza zakresem

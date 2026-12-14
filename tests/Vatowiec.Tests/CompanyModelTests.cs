@@ -48,7 +48,7 @@ public sealed class CompanyModelTests
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration), typeof(DeclarationEntry), typeof(DeclarationSubmission), typeof(DeclarationSubmissionPart),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
-                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(SocialContribution), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(KpirEntry), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(SocialContribution), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegister), typeof(VatRegisterAmount), typeof(VatRegisterCoverage), typeof(VatRegisterEntry), typeof(VatRegisterEntryBase), typeof(VatRegisterEntryLine), typeof(VatRegisterEntryMarginSource), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(29, system.Database.GetMigrations().Count());
         Assert.EndsWith("_SubmissionsAdr076", system.Database.GetMigrations().Last());
-        Assert.Equal(30, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_TaxYearClosedPeriodsAdr081", company.Database.GetMigrations().Last());
+        Assert.Equal(31, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_KpirEntriesAdr082", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -155,6 +155,9 @@ public sealed class CompanyModelTests
         // ADR-081: same nowe tabele (forma opodatkowania, zamknięte okresy, składki) — bez zmian istniejących.
         var periodsSql = Script("_TaxYearClosedPeriodsAdr081");
         Assert.Contains("CREATE TABLE [core].[ClosedPeriods]", periodsSql); Assert.DoesNotContain("DROP ", periodsSql); Assert.DoesNotContain("ALTER TABLE", periodsSql);
+        // ADR-082: księga — sama nowa tabela wpisów.
+        var kpirSql = Script("_KpirEntriesAdr082");
+        Assert.Contains("CREATE TABLE [doc].[KpirEntries]", kpirSql); Assert.DoesNotContain("DROP ", kpirSql); Assert.DoesNotContain("ALTER TABLE", kpirSql);
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.
         using (var files = new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFilesDbContextFactory().CreateDbContext([]))
         {

@@ -74,3 +74,34 @@ internal sealed class SocialContributionConfiguration : IEntityTypeConfiguration
         b.HasIndex(x => new { x.Period, x.Kind });
     }
 }
+
+internal sealed class KpirEntryConfiguration : IEntityTypeConfiguration<KpirEntry>
+{
+    public void Configure(EntityTypeBuilder<KpirEntry> b)
+    {
+        b.ToTable("KpirEntries", "doc", t =>
+        {
+            t.HasCheckConstraint("CK_KpirEntries_Period", TaxPeriodModel.Period);
+            t.HasCheckConstraint("CK_KpirEntries_EntryKind", TaxPeriodModel.In("EntryKind", KpirEntryKinds.All));
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.EventDate).HasColumnType("date");
+        b.Property(x => x.EntryKind).HasMaxLength(16).IsUnicode(false);
+        b.Property(x => x.KsefNumber).HasMaxLength(64);
+        b.Property(x => x.ProofNumber).HasMaxLength(256);
+        b.Property(x => x.CounterpartyTaxId).HasMaxLength(100);
+        b.Property(x => x.CounterpartyName).HasMaxLength(512);
+        b.Property(x => x.CounterpartyAddress).HasMaxLength(512);
+        b.Property(x => x.Description).HasMaxLength(1000);
+        foreach (var amount in new[] { nameof(KpirEntry.SalesRevenue), nameof(KpirEntry.OtherRevenue), nameof(KpirEntry.PurchaseGoods), nameof(KpirEntry.IncidentalCosts),
+                     nameof(KpirEntry.Salaries), nameof(KpirEntry.OtherExpenses), nameof(KpirEntry.FreeAmount), nameof(KpirEntry.ResearchAmount) })
+            b.Property<decimal?>(amount).HasPrecision(18, 2);
+        b.Property(x => x.FreeText).HasMaxLength(500);
+        b.Property(x => x.ResearchDescription).HasMaxLength(500);
+        b.Property(x => x.Notes).HasMaxLength(2000);
+        DocumentModel.Tracked(b);
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.Period, x.EventDate });
+        b.HasIndex(x => x.DocumentId);
+    }
+}

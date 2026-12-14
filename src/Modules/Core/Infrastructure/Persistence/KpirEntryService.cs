@@ -1,0 +1,335 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Persistence;
+
+// ADR-082 §3–§4: „Do księgi”, zmiana i wycofanie wpisu KPiR, księga miesiąca i dokumenty do ujęcia. Każdy zapis: blokada
+// księgi firmy („Kpir”), wersja wiersza, audyt audit.DocumentChanges (RecordType KpirEntry), przy wpisie — trwały wynik
+// operacji (OperationKind KpirEntry), atomowo. Wyjątki i wykonawca — wspólne z ewidencją VAT (VatEntryException, VatEntryActor).
+public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const string OperationKind = "KpirEntry";
+    public const string LockResource = "Kpir";
+    public const int BatchLimit = 500;
+
+    private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
+
+    // Dokument w postaci dla silnika: pozycje w kolejności zapisu, strona przeciwna na dzień wystawienia, VAT odliczony.
+    public async Task<(KpirSource Source, byte[] RowVersion)?> Source(int documentId, CancellationToken ct)
+    {
+        var document = await db.Documents.AsNoTracking().Where(x => x.Id == documentId)
+            .Select(x => new { x.Id, x.DocumentKindId, x.Number, x.KsefNumber, x.IssueDate, x.SaleDate, x.ReceivedDate, x.CurrencyCode, x.Description, x.RowVersion })
+            .SingleOrDefaultAsync(ct);
+        if (document is null) return null;
+        var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
+        var lines = await db.DocumentLines.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Id)
+            .Select(x => new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection)).ToListAsync(ct);
+        KpirCounterparty? counterparty = null;
+        if (kind.Direction != DocumentDirection.Internal)
+        {
+            var role = kind.Direction == DocumentDirection.Purchase ? "Seller" : "Buyer";
+            var contractorId = await (from p in db.DocumentParties.AsNoTracking()
+                                      join r in db.DocumentPartyRoles.AsNoTracking() on p.PartyRoleId equals r.Id
+                                      where p.DocumentId == documentId && r.Code == role
+                                      orderby p.Id
+                                      select (int?)p.ContractorId).FirstOrDefaultAsync(ct);
+            if (contractorId is { } id && (await DocumentStore.PartyViews(db, [id], document.IssueDate, ct)).FirstOrDefault() is { } view)
+                counterparty = new KpirCounterparty(view.CountryCode, view.TaxId, view.VatEuId, view.Name, view.Address);
+        }
+        var purchaseEntries = await db.VatRegisterEntries.AsNoTracking()
+            .Where(x => x.DocumentId == documentId && x.Register == VatRegisterKind.Purchase).Select(x => x.Id).ToListAsync(ct);
+        decimal? deducted = purchaseEntries.Count == 0 ? null : await db.VatRegisterAmounts.AsNoTracking()
+            .Where(x => purchaseEntries.Contains(x.EntryId) && JpkV7Fields.DeductedTax.Contains(x.Field)).SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
+        var source = new KpirSource(document.Id, kind.Direction, kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true,
+            document.Number, document.KsefNumber, document.IssueDate, document.SaleDate, document.ReceivedDate, document.CurrencyCode,
+            document.Description, lines, counterparty, deducted);
+        return (source, document.RowVersion);
+    }
+
+    private async Task<KpirContext> Context(CancellationToken ct)
+    {
+        var categories = await db.AccountingCategories.AsNoTracking()
+            .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost)).ToDictionaryAsync(x => x.Id, ct);
+        // Rok jest smallint — okres RRRRMM liczymy po odczycie (w SQL Year * 100 przepełnia smallint).
+        var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToListAsync(ct))
+            .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToList();
+        return new KpirContext(categories,
+            period => TaxYearSettingRules.EffectiveFor(years.Where(x => x.VatStatus is not null), x => x.Period, period)?.VatStatus,
+            period => TaxYearSettingRules.EffectiveFor(years, x => x.Period, period)?.IncomeTaxForm);
+    }
+
+    public async Task<KpirProposal> Propose(int documentId, CancellationToken ct)
+    {
+        var (source, version) = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
+        var row = Convert.ToBase64String(version);
+        if (await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
+            return new(documentId, row, [], ["Dokument jest już w księdze — zmień istniejący wpis albo wycofaj go z księgi."], []);
+        var result = KpirEntryCalculator.Propose(source, await Context(ct));
+        return new(documentId, row, result.Entries, result.Blocking, result.Info);
+    }
+
+    public async Task<KpirDocumentEntries> Read(int documentId, CancellationToken ct)
+    {
+        var entries = await db.KpirEntries.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Period).ThenBy(x => x.Id).ToListAsync(ct);
+        var positions = await Positions(entries.Select(x => x.Period / 100).Distinct(), ct);
+        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id)))]);
+    }
+
+    private async Task<Dictionary<int, int>> Positions(IEnumerable<int> years, CancellationToken ct)
+    {
+        var list = years.ToList();
+        if (list.Count == 0) return [];
+        var rows = await db.KpirEntries.AsNoTracking().Where(x => list.Contains(x.Period / 100))
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.EventDate)).ToListAsync(ct);
+        return KpirOrder.Positions(rows);
+    }
+
+    public static KpirEntryDraft Draft(KpirEntry x) => new(x.Period, x.EventDate, x.EntryKind, x.KsefNumber, x.ProofNumber, x.CounterpartyTaxId,
+        x.CounterpartyName, x.CounterpartyAddress, x.Description, x.SalesRevenue, x.OtherRevenue, x.PurchaseGoods, x.IncidentalCosts, x.Salaries,
+        x.OtherExpenses, x.FreeAmount, x.FreeText, x.ResearchAmount, x.ResearchDescription, x.Notes);
+
+    private static KpirEntryItem Item(KpirEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
+
+    private static string Snapshot(KpirEntry x) => JsonSerializer.Serialize(Draft(x), Json);
+
+    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
+
+    private static void Apply(KpirEntry entry, KpirEntryDraft draft)
+    {
+        static string? T(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        entry.Period = draft.Period;
+        entry.EventDate = draft.EventDate!.Value;
+        entry.EntryKind = draft.EntryKind!;
+        entry.KsefNumber = T(draft.KsefNumber);
+        entry.ProofNumber = T(draft.ProofNumber);
+        entry.CounterpartyTaxId = T(draft.CounterpartyTaxId);
+        entry.CounterpartyName = T(draft.CounterpartyName);
+        entry.CounterpartyAddress = T(draft.CounterpartyAddress);
+        entry.Description = T(draft.Description);
+        entry.SalesRevenue = draft.SalesRevenue;
+        entry.OtherRevenue = draft.OtherRevenue;
+        entry.PurchaseGoods = draft.PurchaseGoods;
+        entry.IncidentalCosts = draft.IncidentalCosts;
+        entry.Salaries = draft.Salaries;
+        entry.OtherExpenses = draft.OtherExpenses;
+        entry.FreeAmount = draft.FreeAmount;
+        entry.FreeText = T(draft.FreeText);
+        entry.ResearchAmount = draft.ResearchAmount;
+        entry.ResearchDescription = T(draft.ResearchDescription);
+        entry.Notes = T(draft.Notes);
+    }
+
+    // ADR-081 §2.2 i ADR-082 §3: zamknięty okres PIT i forma opodatkowania bez księgi wstrzymują zapis.
+    private async Task EnsureWritable(IEnumerable<int> periods, CancellationToken ct)
+    {
+        var list = periods.Distinct().ToList();
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, list, ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
+        var context = await Context(ct);
+        foreach (var period in list)
+            if (context.IncomeTaxFormFor(period) is { } form && !IncomeTaxForms.KeepsKpir(form))
+                throw Error(409, "kpir_not_applicable",
+                    $"W {ClosedPeriodAreas.Month(period)} forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi wtedy księgi przychodów i rozchodów.");
+    }
+
+    private static void Validate(KpirEntryDraft[]? entries)
+    {
+        if (entries is not { Length: > 0 and <= 50 })
+            throw new VatEntryException(400, "validation_failed", "Podaj od 1 do 50 wpisów księgi.", new() { ["Entries"] = ["Od 1 do 50 wpisów."] });
+        var errors = new Dictionary<string, string[]>();
+        for (var i = 0; i < entries.Length; i++)
+            foreach (var (key, value) in entries[i]?.Validate($"Entries[{i}].") ?? new() { [$"Entries[{i}]"] = ["Brak wpisu."] }) errors[key] = value;
+        if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", "Popraw wpis księgi.", errors);
+    }
+
+    // „Do księgi” — zapis zatwierdzonych wpisów dokumentu. Ponowienie tej samej operacji zwraca zapisany wynik; inna treść — 409.
+    public async Task<(KpirDocumentEntries Result, bool Replay)> Save(int documentId, KpirSaveRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request is null || request.OperationId == Guid.Empty)
+            throw new VatEntryException(400, "validation_failed", "Brak klucza operacji.", new() { ["OperationId"] = ["Brak klucza operacji."] });
+        Validate(request.Entries);
+        var hash = Hash(new { documentId, request.DocumentRowVersion, request.Entries });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, LockResource, ct);
+        var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer && x.OperationKind == OperationKind && x.OperationId == request.OperationId, ct);
+        if (previous is not null)
+            return previous.RequestHash == hash ? (JsonSerializer.Deserialize<KpirDocumentEntries>(previous.ResponseJson, Json)!, true)
+                : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
+        var result = await Insert(documentId, request.DocumentRowVersion, request.Entries, actor, ct);
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    // Wspólny zapis wpisu (pod blokadą i w transakcji wywołującego): wersja dokumentu, okres, forma, bez drugiego zwykłego wpisu.
+    private async Task<KpirDocumentEntries> Insert(int documentId, string? documentRowVersion, KpirEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
+    {
+        var version = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => x.RowVersion).SingleOrDefaultAsync(ct)
+            ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
+        if (Convert.ToBase64String(version) != documentRowVersion)
+            throw Error(409, "document_changed", "Dokument zmienił się po przygotowaniu propozycji — przygotuj ją ponownie.");
+        if (entries.Any(x => x.EntryKind == KpirEntryKinds.Regular) && await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
+            throw Error(409, "kpir_document_registered", "Dokument jest już w księdze — zmień istniejący wpis albo wycofaj go z księgi.");
+        await EnsureWritable(entries.Select(x => x.Period), ct);
+        var created = entries.Select(draft => { var entry = new KpirEntry { DocumentId = documentId }; Apply(entry, draft); return entry; }).ToList();
+        db.KpirEntries.AddRange(created);
+        await db.SaveChangesAsync(ct);
+        foreach (var entry in created)
+            db.DocumentChanges.Add(new DocumentChange(OperationKind, entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, null, Snapshot(entry)));
+        await db.SaveChangesAsync(ct);
+        return await Read(documentId, ct);
+    }
+
+    private async Task<KpirEntry> Locked(int entryId, string? rowVersion, CancellationToken ct)
+    {
+        await CompanyWriteLock.Acquire(db, LockResource, ct);
+        var entry = await db.KpirEntries.SingleOrDefaultAsync(x => x.Id == entryId, ct) ?? throw Error(404, "kpir_entry_not_found", "Nie znaleziono wpisu księgi.");
+        if (Convert.ToBase64String(entry.RowVersion) != rowVersion)
+            throw Error(409, "kpir_entry_conflict", "Ktoś zmienił wpis księgi. Odśwież księgę i ponów zmianę.");
+        return entry;
+    }
+
+    // Zmiana miesiąca, daty, opisu, kolumn opisowych i kwot. Rodzaj wpisu i dokument się nie zmieniają.
+    public async Task<KpirEntryItem> Update(int entryId, KpirUpdateRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request?.Entry is null) throw new VatEntryException(400, "validation_failed", "Brak wpisu.", new() { ["Entry"] = ["Brak wpisu."] });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var entry = await Locked(entryId, request.RowVersion, ct);
+        var draft = request.Entry with { EntryKind = entry.EntryKind };
+        var errors = draft.Validate("Entry.");
+        if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", "Popraw wpis księgi.", errors);
+        await EnsureWritable([entry.Period, draft.Period], ct);
+        var before = Snapshot(entry);
+        Apply(entry, draft);
+        var after = Snapshot(entry);
+        if (before == after)
+        {
+            await transaction.RollbackAsync(ct);
+            return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+        }
+        db.Entry(entry).Property(x => x.UpdatedAtUtc).IsModified = true;
+        db.DocumentChanges.Add(new DocumentChange(OperationKind, entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, after));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+    }
+
+    // „Wycofaj z księgi” — usuwa wpis, dokument zostaje; historia w audycie.
+    public async Task<KpirDocumentEntries> Withdraw(int entryId, string? rowVersion, VatEntryActor actor, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var entry = await Locked(entryId, rowVersion, ct);
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [entry.Period], ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
+        db.DocumentChanges.Add(new DocumentChange(OperationKind, entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(entry), null));
+        db.KpirEntries.Remove(entry);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await Read(entry.DocumentId, ct);
+    }
+
+    // Księga miesiąca (§5): wpisy z Lp. roku, sumy miesiąca i od początku roku.
+    public async Task<KpirMonthResponse> Month(int period, CancellationToken ct)
+    {
+        if (!ClosedPeriodAreas.IsPeriod(period)) throw Error(400, "validation_failed", "Miesiąc księgi RRRRMM.");
+        var year = period / 100;
+        var all = await db.KpirEntries.AsNoTracking().Where(x => x.Period / 100 == year && x.Period <= period).ToListAsync(ct);
+        var positions = KpirOrder.Positions(await db.KpirEntries.AsNoTracking().Where(x => x.Period / 100 == year)
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.EventDate)).ToListAsync(ct));
+        var month = all.Where(x => x.Period == period).ToList();
+        var ids = month.Select(x => x.DocumentId).Distinct().ToList();
+        var kinds = await (from d in db.Documents.AsNoTracking()
+                           join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+                           where ids.Contains(d.Id)
+                           select new { d.Id, k.Symbol }).ToDictionaryAsync(x => x.Id, x => x.Symbol, ct);
+        var form = (await Context(ct)).IncomeTaxFormFor(period);
+        var notice = form is null ? $"Nie ustalono formy opodatkowania na {ClosedPeriodAreas.Month(period)} (Ustawienia firmy → Podatki)."
+            : IncomeTaxForms.KeepsKpir(form) ? null : $"W tym miesiącu forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi księgi.";
+        return new(period, [.. month.OrderBy(x => positions.GetValueOrDefault(x.Id)).Select(x => Item(x, positions.GetValueOrDefault(x.Id), kinds.GetValueOrDefault(x.DocumentId)))],
+            KpirTotals.Of(month.Select(Draft)), KpirTotals.Of(all.Select(Draft)), form, notice);
+    }
+
+    // „Dokumenty do ujęcia” (§5): dokumenty miesiąca bez wpisu w księdze — z pozycjami z kolumną księgi albo bez kategorii
+    // (te trzeba przypisać); dokumenty, których wszystkie pozycje mają kategorię bez kolumny księgi (np. NKUP), pomijamy.
+    public async Task<KpirPendingDocument[]> Pending(int period, CancellationToken ct)
+    {
+        if (!ClosedPeriodAreas.IsPeriod(period)) throw Error(400, "validation_failed", "Miesiąc księgi RRRRMM.");
+        var start = new DateOnly(period / 100, period % 100, 1);
+        var end = start.AddMonths(1);
+        var bookCategories = await db.AccountingCategories.AsNoTracking().Where(x => x.KpirField != null).Select(x => x.Id).ToListAsync(ct);
+        var rows = await (from d in db.Documents.AsNoTracking()
+                          join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+                          let date = k.Direction == DocumentDirection.Purchase ? (d.ReceivedDate ?? d.IssueDate)
+                              : k.Direction == DocumentDirection.Sale ? (d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate)
+                              : d.IssueDate
+                          where date >= start && date < end
+                              && !db.KpirEntries.Any(e => e.DocumentId == d.Id)
+                              && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
+                                  || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || bookCategories.Contains(l.AccountingCategoryId.Value))))
+                          orderby date, d.Id
+                          select new
+                          {
+                              d.Id,
+                              k.Symbol,
+                              d.Number,
+                              d.IssueDate,
+                              Date = date,
+                              k.Direction,
+                              d.AuthorContractorId,
+                              Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
+                              Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
+                              Counterparty = (from p in db.DocumentParties
+                                              join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
+                                              where p.DocumentId == d.Id && r.Code == (k.Direction == DocumentDirection.Purchase ? "Seller" : "Buyer")
+                                              orderby p.Id
+                                              select (int?)p.ContractorId).FirstOrDefault()
+                          }).Take(2000).ToListAsync(ct);
+        var names = new Dictionary<int, string?>();
+        foreach (var group in rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).GroupBy(x => x.IssueDate))
+            foreach (var view in await DocumentStore.PartyViews(db, group.Select(x => x.Counterparty!.Value), group.Key, ct))
+                foreach (var row in group.Where(x => x.Counterparty == view.ContractorId)) names[row.Id] = view.Name;
+        return [.. rows.Select(x => new KpirPendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, x.Direction, names.GetValueOrDefault(x.Id),
+            x.Net, x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0)))];
+    }
+
+    // Wpis zbiorczy (§5): każdy dokument osobno — propozycja i zapis bez uwag wstrzymujących; reszta pominięta z powodem.
+    // Dokument już w księdze jest pomijany, więc ponowienie nie tworzy drugiego wpisu.
+    public async Task<KpirBatchResponse> Batch(KpirBatchRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request?.DocumentIds is not { Length: > 0 } ids || ids.Length > BatchLimit)
+            throw new VatEntryException(400, "validation_failed", $"Wybierz od 1 do {BatchLimit} dokumentów.", new() { ["DocumentIds"] = [$"Od 1 do {BatchLimit} dokumentów."] });
+        var saved = 0;
+        var skipped = new List<KpirBatchSkipped>();
+        foreach (var id in ids.Distinct())
+        {
+            var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
+            try
+            {
+                var proposal = await Propose(id, ct);
+                if (proposal.Blocking.Length > 0 || proposal.Entries.Length == 0)
+                {
+                    skipped.Add(new(id, number, proposal.Blocking.FirstOrDefault() ?? "Brak kwot do księgi."));
+                    continue;
+                }
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                await CompanyWriteLock.Acquire(db, LockResource, ct);
+                await Insert(id, proposal.DocumentRowVersion, proposal.Entries, actor, ct);
+                await transaction.CommitAsync(ct);
+                saved++;
+            }
+            catch (VatEntryException error)
+            {
+                db.ChangeTracker.Clear();
+                skipped.Add(new(id, number, error.Message));
+            }
+        }
+        return new(saved, [.. skipped]);
+    }
+}

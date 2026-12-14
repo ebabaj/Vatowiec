@@ -1,0 +1,162 @@
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Application;
+
+// ADR-082 §4: dokument w postaci dla silnika „Do księgi” — pozycje z kategorią księgową, daty, waluta, strona przeciwna
+// na dzień wystawienia i VAT odliczony w ewidencji VAT zakupu (null — dokument nie ma wierszy ewidencji VAT zakupu).
+public sealed record KpirSourceLine(string? Name, decimal? Net, decimal? Vat, decimal? Gross, int? CategoryId, bool IsBeforeCorrection);
+
+public sealed record KpirCounterparty(string? CountryCode, string? TaxId, string? VatEuId, string? Name, string? Address);
+
+public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrection, string? Number, string? KsefNumber, DateOnly? IssueDate,
+    DateOnly? SaleDate, DateOnly? ReceivedDate, string? CurrencyCode, string? Description, IReadOnlyList<KpirSourceLine> Lines,
+    KpirCounterparty? Counterparty, decimal? DeductedVat);
+
+public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost);
+
+// Status VAT i forma opodatkowania w miesiącu (ADR-081) — null: nie ustalono.
+public sealed record KpirContext(IReadOnlyDictionary<int, KpirCategory> Categories, Func<int, string?> VatStatusFor, Func<int, string?> IncomeTaxFormFor);
+
+public sealed record KpirCalculation(KpirEntryDraft[] Entries, string[] Blocking, string[] Info);
+
+public static class KpirEntryCalculator
+{
+    public static KpirCalculation Propose(KpirSource source, KpirContext context)
+    {
+        var blocking = new List<string>();
+        var info = new List<string>();
+        if (source.Lines.Count == 0)
+            blocking.Add("Dokument nie ma pozycji — dodaj pozycje z kategorią księgową (kolumną księgi).");
+        if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")
+            blocking.Add($"Dokument w walucie {currency}: kwoty w złotych według kursu z art. 11a ustawy o PIT (dzień poprzedzający) wpisz w księdze ręcznie.");
+        var uncategorized = source.Lines.Where(x => x.CategoryId is null || !context.Categories.ContainsKey(x.CategoryId.Value)).ToList();
+        if (uncategorized.Count > 0)
+            blocking.Add("Przypisz kategorię księgową pozycjom: " + Names(uncategorized) + ".");
+        var lines = source.Lines.Where(x => x.CategoryId is { } id && context.Categories.ContainsKey(id))
+            .Select(x => (Line: x, Category: context.Categories[x.CategoryId!.Value])).ToList();
+        foreach (var skipped in lines.Where(x => !IncomeTaxRules.IsKpirField(x.Category.KpirField)).GroupBy(x => x.Category.Code))
+            info.Add($"Pominięto pozycje kategorii {skipped.Key} (bez kolumny księgi): {Names(skipped.Select(x => x.Line))}.");
+        var booked = lines.Where(x => IncomeTaxRules.IsKpirField(x.Category.KpirField)).ToList();
+        if (booked.Count == 0)
+        {
+            if (lines.Count > 0 && uncategorized.Count == 0) blocking.Add("Żadna pozycja nie ma kategorii z kolumną księgi — dokument nie trafia do księgi.");
+            return new([], [.. blocking], [.. info]);
+        }
+
+        // Daty: przychód — wcześniejsza z dat sprzedaży i wystawienia; koszt — wystawienia, miesiąc według otrzymania.
+        var revenue = booked.Any(x => IncomeTaxRules.RevenueFields.Contains(x.Category.KpirField));
+        DateOnly? date; DateOnly? monthDate;
+        if (revenue)
+        {
+            date = new[] { source.SaleDate, source.IssueDate }.Where(x => x is not null).Min();
+            monthDate = date;
+        }
+        else
+        {
+            date = source.IssueDate ?? source.ReceivedDate;
+            monthDate = source.ReceivedDate ?? source.IssueDate;
+        }
+        if (date is null || monthDate is null) blocking.Add("Uzupełnij datę wystawienia dokumentu (data zdarzenia w księdze).");
+        var period = monthDate is { } m ? m.Year * 100 + m.Month : 0;
+        if (period != 0)
+        {
+            var form = context.IncomeTaxFormFor(period);
+            if (form is null) info.Add($"Nie ustalono formy opodatkowania na {ClosedPeriodAreas.Month(period)} (Ustawienia firmy → Podatki).");
+            else if (!IncomeTaxForms.KeepsKpir(form))
+                blocking.Add($"W {ClosedPeriodAreas.Month(period)} forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi wtedy księgi.");
+        }
+
+        // Koszt = netto + nieodliczony VAT. VAT odliczony z ewidencji VAT zakupu dzielimy na pozycje proporcjonalnie do VAT.
+        var status = period == 0 ? null : context.VatStatusFor(period);
+        var signedVat = booked.Where(x => IncomeTaxRules.IsCostField(x.Category.KpirField)).Select(x => Sign(x.Line) * (x.Line.Vat ?? 0)).ToList();
+        var costVat = signedVat.Sum();
+        var hasCostVat = signedVat.Any(x => x != 0);
+        if (hasCostVat && status != VatStatuses.Exempt && source.DeductedVat is null)
+            blocking.Add(status is null
+                ? "Nie ustalono statusu VAT firmy, a dokument nie jest w ewidencji VAT zakupu — wpisz status w Ustawieniach firmy → Podatki albo najpierw ujmij dokument w ewidencji VAT."
+                : "Dokument z VAT nie jest w ewidencji VAT zakupu — najpierw ujmij go w ewidencji VAT (program nie zgaduje prawa do odliczenia) albo wpisz kwoty ręcznie.");
+        if (hasCostVat && status is null && source.DeductedVat is not null)
+            info.Add("Nie ustalono statusu VAT firmy — nieodliczony VAT policzono z ewidencji VAT zakupu dokumentu.");
+        var deducted = status == VatStatuses.Exempt ? 0m : source.DeductedVat ?? 0m;
+        var remaining = deducted;
+        var costLines = booked.Count(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && (x.Line.Vat ?? 0) != 0);
+
+        var amounts = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var research = 0m;
+        var researchNames = new List<string>();
+        var seenCost = 0;
+        foreach (var (line, category) in booked)
+        {
+            var sign = Sign(line);
+            var vat = sign * (line.Vat ?? 0);
+            var net = sign * (line.Net ?? (line.Gross is { } g ? g - (line.Vat ?? 0) : 0));
+            var amount = net;
+            if (IncomeTaxRules.IsCostField(category.KpirField) && vat != 0)
+            {
+                seenCost++;
+                var share = seenCost == costLines ? remaining : costVat == 0 ? 0 : decimal.Round(deducted * vat / costVat, 2, MidpointRounding.AwayFromZero);
+                remaining -= share;
+                amount = net + vat - share;
+            }
+            amounts[category.KpirField!] = amounts.GetValueOrDefault(category.KpirField!) + amount;
+            if (category.ResearchCost)
+            {
+                research += amount;
+                if (!string.IsNullOrWhiteSpace(line.Name)) researchNames.Add(line.Name.Trim());
+            }
+        }
+
+        var counterparty = source.Direction == DocumentDirection.Internal ? null : source.Counterparty;
+        var draft = new KpirEntryDraft(period, date, source.IsCorrection ? KpirEntryKinds.Correction : KpirEntryKinds.Regular,
+            Text(source.KsefNumber, 64), Text(source.Number, 256), Text(TaxId(counterparty), 100), Text(counterparty?.Name, 512), Text(counterparty?.Address, 512),
+            Text(source.Description ?? source.Lines.Select(x => x.Name).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)), 1000),
+            Amount(amounts, IncomeTaxRules.SalesRevenue), Amount(amounts, IncomeTaxRules.OtherRevenue), Amount(amounts, IncomeTaxRules.PurchaseGoods),
+            Amount(amounts, IncomeTaxRules.IncidentalCosts), Amount(amounts, IncomeTaxRules.Salaries), Amount(amounts, IncomeTaxRules.OtherExpenses),
+            Amount(amounts, IncomeTaxRules.FreeColumn), null, research == 0 ? null : decimal.Round(research, 2),
+            researchNames.Count == 0 ? null : Text(string.Join("; ", researchNames.Distinct()), 500));
+        if (!draft.HasAmount) blocking.Add("Kwoty pozycji z kolumną księgi wynoszą zero.");
+        if (counterparty is null && source.Direction != DocumentDirection.Internal) info.Add("Dokument nie ma kontrahenta (strony przeciwnej).");
+        return new([draft], [.. blocking], [.. info]);
+    }
+
+    // Identyfikator podatkowy kontrahenta z kodem kraju (zagraniczny — numer VAT UE, a bez niego kraj i numer podatkowy).
+    public static string? TaxId(KpirCounterparty? party)
+    {
+        if (party is null) return null;
+        if (party.CountryCode is null or "PL") return string.IsNullOrWhiteSpace(party.TaxId) ? null : party.TaxId.Trim();
+        if (!string.IsNullOrWhiteSpace(party.VatEuId)) return party.VatEuId.Trim();
+        return string.IsNullOrWhiteSpace(party.TaxId) ? null : party.CountryCode + party.TaxId.Trim();
+    }
+
+    private static int Sign(KpirSourceLine line) => line.IsBeforeCorrection ? -1 : 1;
+
+    private static decimal? Amount(Dictionary<string, decimal> amounts, string field) =>
+        amounts.TryGetValue(field, out var value) ? decimal.Round(value, 2, MidpointRounding.AwayFromZero) : null;
+
+    private static string Names(IEnumerable<KpirSourceLine> lines)
+    {
+        var names = lines.Select((x, i) => string.IsNullOrWhiteSpace(x.Name) ? $"pozycja bez nazwy" : x.Name.Trim()).Distinct().ToList();
+        return string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" i {names.Count - 5} innych" : "");
+    }
+
+    private static string? Text(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim() is var t && t.Length > max ? t[..max] : value.Trim();
+}
+
+// ADR-082 §3: Lp. księgi — numeracja od 1 w każdym roku, kolejność: miesiąc księgi, data zdarzenia, Id. Jedyne miejsce liczenia Lp.
+public sealed record KpirOrderRow(int Id, int Period, DateOnly? EventDate);
+
+public static class KpirOrder
+{
+    public static Dictionary<int, int> Positions(IEnumerable<KpirOrderRow> rows)
+    {
+        var result = new Dictionary<int, int>();
+        foreach (var year in rows.GroupBy(x => x.Period / 100))
+        {
+            var lp = 0;
+            foreach (var row in year.OrderBy(x => x.Period).ThenBy(x => x.EventDate ?? DateOnly.MinValue).ThenBy(x => x.Id)) result[row.Id] = ++lp;
+        }
+        return result;
+    }
+}

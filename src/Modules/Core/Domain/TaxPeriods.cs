@@ -44,3 +44,33 @@ public sealed class SocialContribution : ITrackedEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 }
+
+// ADR-082 §3: wpis podatkowej księgi przychodów i rozchodów — projekcja dokumentu z kopią kolumn opisowych z chwili wpisu.
+public sealed class KpirEntry : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int DocumentId { get; set; }
+    public int Period { get; set; }
+    public DateOnly EventDate { get; set; }
+    public string EntryKind { get; set; } = "Regular";
+    public string? KsefNumber { get; set; }
+    public string? ProofNumber { get; set; }
+    public string? CounterpartyTaxId { get; set; }
+    public string? CounterpartyName { get; set; }
+    public string? CounterpartyAddress { get; set; }
+    public string? Description { get; set; }
+    public decimal? SalesRevenue { get; set; }
+    public decimal? OtherRevenue { get; set; }
+    public decimal? PurchaseGoods { get; set; }
+    public decimal? IncidentalCosts { get; set; }
+    public decimal? Salaries { get; set; }
+    public decimal? OtherExpenses { get; set; }
+    public decimal? FreeAmount { get; set; }
+    public string? FreeText { get; set; }
+    public decimal? ResearchAmount { get; set; }
+    public string? ResearchDescription { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}

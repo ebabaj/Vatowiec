@@ -1,0 +1,126 @@
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-082 §4: „Do księgi” na danych fikcyjnych — kolumny z kategorii, koszt z nieodliczonym VAT, daty i miesiąc,
+// uwagi wstrzymujące (brak kategorii, waluta, brak ewidencji VAT, forma bez księgi), B+R i kolejność Lp.
+public sealed class KpirEntryCalculatorTests
+{
+    private static readonly Dictionary<int, KpirCategory> Categories = new()
+    {
+        [1] = new(1, "KPIR-SPRZEDAZ", "Sprzedaż", IncomeTaxRules.SalesRevenue, false),
+        [2] = new(2, "KPIR-WYDATKI", "Pozostałe wydatki", IncomeTaxRules.OtherExpenses, false),
+        [3] = new(3, "KPIR-TOWARY", "Towary", IncomeTaxRules.PurchaseGoods, false),
+        [4] = new(4, "KPIR-BR", "B+R", IncomeTaxRules.OtherExpenses, true),
+        [5] = new(5, "NKUP", "Nie jest kosztem", null, false),
+    };
+
+    private static KpirSourceLine L(string name, decimal net, decimal vat, decimal gross, int? category, bool before) =>
+        new(name, net, vat, gross, category, before);
+
+    private static KpirContext Context(string? vatStatus = VatStatuses.Active, string? form = IncomeTaxForms.Scale) =>
+        new(Categories, _ => vatStatus, _ => form);
+
+    private static readonly KpirCounterparty Party = new("PL", "1111111111", null, "Fikcyjna Sp. z o.o.", "ul. Przykładowa 1, 00-001 Miasto, PL");
+
+    private static KpirSource Sale(params KpirSourceLine[] lines) => new(1, DocumentDirection.Sale, false, "FS 1/2026", "1111111111-20261204-ABCDEF-01",
+        new(2026, 12, 4), new(2026, 11, 30), null, "PLN", null, lines, Party, null);
+
+    private static KpirSource Purchase(decimal? deducted, params KpirSourceLine[] lines) => new(2, DocumentDirection.Purchase, false, "FZ/7", null,
+        new(2026, 11, 28), null, new(2026, 12, 2), null, "Zakup materiałów", lines, Party, deducted);
+
+    [Fact]
+    public void SaleRevenueIsNetWithEarlierDateAndCounterpartySnapshot()
+    {
+        var result = KpirEntryCalculator.Propose(Sale(L("Usługa", 1000m, 230m, 1230m, 1, false), L("Opłata", 50m, 0m, 50m, 5, false)), Context());
+        Assert.Empty(result.Blocking);
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal((202611, new DateOnly(2026, 11, 30), 1000m, (decimal?)null), (entry.Period, entry.EventDate!.Value, entry.SalesRevenue!.Value, entry.OtherExpenses));
+        Assert.Equal(("FS 1/2026", "1111111111", "Fikcyjna Sp. z o.o.", "Usługa"), (entry.ProofNumber, entry.CounterpartyTaxId, entry.CounterpartyName, entry.Description));
+        Assert.Contains(result.Info, x => x.Contains("NKUP"));
+        Assert.Equal(1000m, entry.TotalRevenue);
+    }
+
+    [Fact]
+    public void PurchaseCostAddsNotDeductedVatSplitByVatAndMonthByReceipt()
+    {
+        // VAT 230 + 46 = 276, odliczono 50% (138): koszt = netto + nieodliczony VAT, podział proporcjonalnie do VAT.
+        var result = KpirEntryCalculator.Propose(Purchase(138m, L("Paliwo", 1000m, 230m, 1230m, 2, false), L("Towar", 200m, 46m, 246m, 3, false)), Context());
+        Assert.Empty(result.Blocking);
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal((202612, new DateOnly(2026, 11, 28)), (entry.Period, entry.EventDate!.Value));
+        Assert.Equal((1115m, 223m), (entry.OtherExpenses!.Value, entry.PurchaseGoods!.Value));
+        Assert.Equal(1115m, entry.TotalExpenses);
+        Assert.Equal("Zakup materiałów", entry.Description);
+
+        // Zwolniony z VAT — koszt brutto, bez ewidencji VAT.
+        var exempt = KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 1000m, 230m, 1230m, 2, false)), Context(VatStatuses.Exempt));
+        Assert.Empty(exempt.Blocking);
+        Assert.Equal(1230m, exempt.Entries[0].OtherExpenses);
+    }
+
+    [Fact]
+    public void BlockingNotesStopTheProposalWithoutGuessing()
+    {
+        Assert.Contains(KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 1000m, 230m, 1230m, 2, false)), Context()).Blocking,
+            x => x.Contains("ewidencji VAT"));
+        Assert.Contains(KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 1000m, 230m, 1230m, 2, false)), Context(vatStatus: null)).Blocking,
+            x => x.Contains("statusu VAT"));
+        Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Bez kategorii", 10m, 0m, 10m, null, false)), Context()).Blocking, x => x.Contains("Przypisz kategorię"));
+        Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)) with { CurrencyCode = "EUR" }, Context()).Blocking,
+            x => x.Contains("art. 11a"));
+        Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)), Context(form: IncomeTaxForms.LumpSum)).Blocking,
+            x => x.Contains("nie prowadzi"));
+        var noForm = KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)), Context(form: null));
+        Assert.Empty(noForm.Blocking);
+        Assert.Contains(noForm.Info, x => x.Contains("formy opodatkowania"));
+        Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Opłata", 10m, 0m, 10m, 5, false)), Context()).Blocking, x => x.Contains("nie trafia do księgi"));
+    }
+
+    [Fact]
+    public void ResearchCostCorrectionsAndInternalDocuments()
+    {
+        var research = KpirEntryCalculator.Propose(Purchase(23m, L("Badania", 100m, 23m, 123m, 4, false)), Context()).Entries[0];
+        Assert.Equal((100m, 100m, "Badania"), (research.OtherExpenses!.Value, research.ResearchAmount!.Value, research.ResearchDescription));
+
+        // Korekta: „stan przed” ze znakiem minus.
+        var correction = KpirEntryCalculator.Propose(Sale(L("Usługa", 1000m, 230m, 1230m, 1, true), L("Usługa", 800m, 184m, 984m, 1, false))
+            with
+        { IsCorrection = true }, Context()).Entries[0];
+        Assert.Equal((KpirEntryKinds.Correction, -200m), (correction.EntryKind, correction.SalesRevenue!.Value));
+
+        // Dowód wewnętrzny — bez kontrahenta.
+        var internalProof = new KpirSource(3, DocumentDirection.Internal, false, "DW 1/2026", null, new(2026, 12, 1), null, null, null, "Wynagrodzenie",
+            [new("Wynagrodzenie", 3000m, 0m, 3000m, 2, false)], Party, null);
+        var entry = KpirEntryCalculator.Propose(internalProof, Context()).Entries[0];
+        Assert.Equal((null, null, 3000m), (entry.CounterpartyName, entry.CounterpartyTaxId, entry.OtherExpenses!.Value));
+
+        Assert.Equal("DE123456789", KpirEntryCalculator.TaxId(new("DE", "12/345", "DE123456789", null, null)));
+        Assert.Equal("US12-345", KpirEntryCalculator.TaxId(new("US", "12-345", null, null, null)));
+    }
+
+    [Fact]
+    public void LpIsCountedPerYearByMonthDateAndId()
+    {
+        var positions = KpirOrder.Positions([
+            new(5, 202602, new(2026, 2, 1)), new(3, 202601, new(2026, 1, 20)), new(4, 202601, new(2026, 1, 20)),
+            new(1, 202601, new(2026, 1, 31)), new(2, 202512, new(2025, 12, 1))]);
+        Assert.Equal(new Dictionary<int, int> { [3] = 1, [4] = 2, [1] = 3, [5] = 4, [2] = 1 }, positions);
+    }
+
+    [Fact]
+    public void DraftValidationAndTotals()
+    {
+        var draft = new KpirEntryDraft(202612, new(2026, 12, 1), SalesRevenue: 100m, OtherExpenses: 40m, Salaries: 10m);
+        Assert.Empty(draft.Validate());
+        Assert.Contains("Amounts", (draft with { SalesRevenue = null, OtherExpenses = null, Salaries = null }).Validate().Keys);
+        Assert.Contains("SalesRevenue", (draft with { SalesRevenue = 1.005m }).Validate().Keys);
+        Assert.Contains("EntryKind", (draft with { EntryKind = "Other" }).Validate().Keys);
+        var totals = KpirTotals.Of([draft, draft with { PurchaseGoods = 5m }]);
+        Assert.Equal((200m, 100m, 5m), (totals.TotalRevenue, totals.TotalExpenses, totals.PurchaseGoods));
+        Assert.Equal(40m, draft.Amount(IncomeTaxRules.OtherExpenses));
+        Assert.Equal(7m, draft.WithAmount(IncomeTaxRules.FreeColumn, 7m).FreeAmount);
+    }
+}
