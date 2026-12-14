@@ -11,7 +11,7 @@
       <WrapPanel>
         <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Kpir" Margin="0,0,12,4"/>
         <ComboBox ItemsSource="{x:Static vm:KpirViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
-                  ToolTip.Tip="Księga — wpisy według miesiąca księgi. Dokumenty do ujęcia — dokumenty z okresu bez wpisu w księdze (przychód według daty sprzedaży albo wystawienia, koszt według daty wpływu albo wystawienia)."
+                  ToolTip.Tip="Księga — wpisy według miesiąca księgi. Dokumenty do ujęcia — dokumenty z okresu bez wpisu w księdze (przychód według daty sprzedaży albo wystawienia, koszt według daty wpływu albo wystawienia). Spisy z natury — remanenty z lat okresu."
                   AutomationProperties.AutomationId="KpirView"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
@@ -22,6 +22,16 @@
         <SelectableTextBlock Text="{Binding TotalsText}" TextWrapping="Wrap" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="KpirTotals"
                              ToolTip.Tip="Sumy wszystkich wpisów wybranego okresu (bez autofiltru) i od początku roku do ostatniego miesiąca okresu."/>
         <TextBlock Classes="screenFooter" Text="{Binding PendingStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowPending}" AutomationProperties.AutomationId="KpirPendingStatus"/>
+        <SelectableTextBlock Text="{Binding InventoryStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowInventories}" AutomationProperties.AutomationId="KpirInventoryStatus"
+                             ToolTip.Tip="Spis na początek roku — spis na 1 stycznia, a bez niego spis na 31 grudnia roku poprzedniego (§20 ust. 2 rozporządzenia w sprawie KPiR)."/>
+        <Panel IsVisible="{Binding ShowInventoryEditor}">
+        <StackPanel Spacing="2" DataContext="{Binding Inventory}" x:DataType="vm:KpirInventoryEditor">
+          <TextBlock Classes="screenFooter" Text="{Binding ItemsStatus}" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding TotalsText}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="KpirInventoryTotals"/>
+          <TextBlock Classes="screenFooter" Text="{Binding GapsText}" TextWrapping="Wrap" IsVisible="{Binding HasGaps}" Foreground="{x:Static vm:MessageTones.WarningBrush}"
+                     AutomationProperties.AutomationId="KpirInventoryGaps"/>
+        </StackPanel>
+        </Panel>
       </StackPanel>
     </desktop:WorkScreen.Footer>
     <Grid>
@@ -64,6 +74,74 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
+
+      <!-- ADR-082 §8: spisy z natury lat okresu. -->
+      <desktop:ConfigurableTable Name="KpirInventoryTable" TableId="KpirInventories" IsVisible="{Binding ShowInventories}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventorySort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="KpirInventoryColumns" SettingsLabel="Konfiguracja kolumn listy spisów z natury">
+        <ListBox ItemsSource="{Binding InventoryRows}" SelectedItem="{Binding CurrentInventory, Mode=TwoWay}" DoubleTapped="InventoryDoubleTapped" KeyDown="InventoryKeyDown"
+                 AutomationProperties.AutomationId="KpirInventoryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:KpirInventoryRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <!-- ADR-082 §8: formularz spisu z natury — nagłówek i pozycje arkusza (edycja w komórce; zapis „Zapisz spis”). -->
+      <DockPanel IsVisible="{Binding ShowInventoryEditor}">
+        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6" DataContext="{Binding Inventory}" x:DataType="vm:KpirInventoryEditor"
+                    AutomationProperties.AutomationId="KpirInventoryForm">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15"/>
+          <WrapPanel>
+            <StackPanel Classes="field"><TextBlock Text="Data spisu"/>
+              <CalendarDatePicker SelectedDate="{Binding Date, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="KpirInventoryDate"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Okazja"/>
+              <ComboBox ItemsSource="{x:Static vm:KpirInventoryEditor.Reasons}" SelectedItem="{Binding Reason, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Width="300"
+                        AutomationProperties.AutomationId="KpirInventoryReason"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Właściciel zakładu (imię i nazwisko albo firma)"/>
+              <TextBox Text="{Binding OwnerName, Mode=TwoWay}" Width="320" MaxLength="512" IsReadOnly="{Binding !CanEdit}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Spis sporządzili"/>
+              <TextBox Text="{Binding Participants, Mode=TwoWay}" Width="280" MaxLength="1000" IsReadOnly="{Binding !CanEdit}"/></StackPanel>
+          </WrapPanel>
+          <WrapPanel>
+            <StackPanel Classes="field" ToolTip.Tip="Kwota, o którą zmniejszono koszty albo zwiększono przychody na podstawie art. 22p ustawy o PIT — w części przypadającej na składniki objęte spisem (§22 ust. 5 pkt 1).">
+              <TextBlock Text="Pomniejszenie — art. 22p (zł)"/>
+              <TextBox Text="{Binding Reduction22p, Mode=TwoWay}" Width="150" IsReadOnly="{Binding !CanEdit}"/></StackPanel>
+            <StackPanel Classes="field" IsVisible="{Binding ShowReductionUnpaid}"
+                        ToolTip.Tip="Koszty nabycia składników objętych spisem w części nieuregulowanej, niepotrącone na podstawie art. 22 ust. 4a lub 4b ustawy o PIT (§22 ust. 5 pkt 2 — spisy od 2026 r.).">
+              <TextBlock Text="Pomniejszenie — koszty nieuregulowane (zł)"/>
+              <TextBox Text="{Binding ReductionUnpaid, Mode=TwoWay}" Width="150" IsReadOnly="{Binding !CanEdit}"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Uwagi"/>
+              <TextBox Text="{Binding Notes, Mode=TwoWay}" Width="420" MaxLength="2000" IsReadOnly="{Binding !CanEdit}"/></StackPanel>
+          </WrapPanel>
+          <TextBlock Text="{Binding RegulationText}" Opacity="0.75" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding IndexText}" TextWrapping="Wrap" IsVisible="{Binding IndexText.Length}" AutomationProperties.AutomationId="KpirInventoryIndex"/>
+        </StackPanel>
+        <desktop:ConfigurableTable Name="KpirInventoryItemTable" TableId="KpirInventoryItems"
+                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryItemColumns}"
+                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryItemTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryItemSort}"
+                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryItemFilters}"
+                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                   SettingsId="KpirInventoryItemColumns" SettingsLabel="Konfiguracja kolumn pozycji spisu z natury">
+          <ListBox ItemsSource="{Binding Inventory.ItemRows}" SelectedItem="{Binding Inventory.CurrentItem, Mode=TwoWay}"
+                   AutomationProperties.AutomationId="KpirInventoryItems" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:KpirInventoryItemRow">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirInventoryItemColumns}"
+                                    EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.Inventory.EditableColumns, FallbackValue={x:Null}}"
+                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.Inventory.CellEditor, FallbackValue={x:Null}}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </desktop:ConfigurableTable>
+      </DockPanel>
     </Grid>
   </desktop:WorkScreen>
 </UserControl>

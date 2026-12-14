@@ -24,6 +24,13 @@ public static class KpirEndpoints
         root.MapGet("/kpir/{period:int}", Month); // ?to=RRRRMM — zakres miesięcy
         root.MapGet("/kpir/{period:int}/pending", Pending);
         root.MapPost("/kpir/batch", Batch);
+        // ADR-082 §8: spis z natury.
+        root.MapGet("/kpir/inventories", Inventories); // ?from=RRRR&to=RRRR
+        root.MapGet("/kpir/inventories/{inventoryId:int}", Inventory);
+        root.MapPost("/kpir/inventories", CreateInventory);
+        root.MapPut("/kpir/inventories/{inventoryId:int}", UpdateInventory);
+        root.MapDelete("/kpir/inventories/{inventoryId:int}", DeleteInventory);
+        root.MapGet("/kpir/incidental-index", IncidentalIndex); // ?date=RRRR-MM-DD
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, bool edit) =>
@@ -114,5 +121,60 @@ public static class KpirEndpoints
         if (await Actor(http, system) is not { } actor) return NoAuditActor();
         access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
         return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Batch(value, actor, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Inventories(Guid companyId, int from, int? to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await Run(async () => Results.Ok(await new KpirInventoryService(access.Context, clock).List(from, to ?? from, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> Inventory(Guid companyId, int inventoryId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await Run(async () => Results.Ok(await new KpirInventoryService(access.Context, clock).Read(inventoryId, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> CreateInventory(Guid companyId, KpirInventoryWriteRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (await Actor(http, system) is not { } actor) return NoAuditActor();
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await Run(async () =>
+        {
+            var (result, replay) = await new KpirInventoryService(access.Context, clock).Create(value, actor, http.RequestAborted);
+            return Results.Json(result, statusCode: replay ? 200 : 201);
+        });
+    }
+
+    private static async Task<IResult> UpdateInventory(Guid companyId, int inventoryId, KpirInventoryWriteRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (await Actor(http, system) is not { } actor) return NoAuditActor();
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await Run(async () => Results.Ok(await new KpirInventoryService(access.Context, clock).Update(inventoryId, value, actor, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> DeleteInventory(Guid companyId, int inventoryId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, true);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (await Actor(http, system) is not { } actor) return NoAuditActor();
+        return await Run(async () =>
+        {
+            await new KpirInventoryService(access.Context, clock).Delete(inventoryId, rowVersion, actor, http.RequestAborted);
+            return Results.Ok(new KpirInventoryDeleted(inventoryId));
+        });
+    }
+
+    private static async Task<IResult> IncidentalIndex(Guid companyId, DateOnly date, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await Run(async () => Results.Ok(await new KpirInventoryService(access.Context, clock).IncidentalIndex(date, http.RequestAborted)));
     }
 }

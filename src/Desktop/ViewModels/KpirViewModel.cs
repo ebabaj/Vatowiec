@@ -66,7 +66,8 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 {
     public const string TableId = "KpirEntries";
     public const string PendingTableId = "KpirPendingDocuments";
-    public static readonly TextChoice[] Views = [new("Entries", "Księga"), new("Pending", "Dokumenty do ujęcia")];
+    public const string InventoriesTableId = "KpirInventories";
+    public static readonly TextChoice[] Views = [new("Entries", "Księga"), new("Pending", "Dokumenty do ujęcia"), new("Inventories", "Spisy z natury")];
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd-MM-yyyy"];
 
     // Kolumny kwot → pole wpisu księgi.
@@ -98,6 +99,13 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     private KpirPendingRow? currentPending;
     private KpirMonthResponse? month;
     private TextChoice view = Views[0];
+    // ADR-082 §8: spisy z natury lat okresu, formularz otwartego spisu i spisy roku do podsumowania księgi.
+    private KpirInventoryRow[] inventoryAll = [];
+    private KpirInventoryRow[] inventoryRows = [];
+    private KpirInventoryRow? currentInventory;
+    private KpirInventoryEditor? inventory;
+    private KpirInventorySummary[] yearInventories = [];
+    private bool deleteArmed;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public KpirViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
@@ -113,8 +121,16 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public TablePeriodState Period { get; }
     public TextChoice View { get => view; set { if (value is null || value.Code == view.Code) return; view = value; ChangedAll(); _ = Reload(); } }
     public bool ShowEntries => view.Code == "Entries";
-    public bool ShowPending => !ShowEntries;
-    public string CurrentTableId => ShowEntries ? TableId : PendingTableId;
+    public bool ShowPending => view.Code == "Pending";
+    public bool IsInventoryView => view.Code == "Inventories";
+    public bool ShowInventories => IsInventoryView && inventory is null;
+    public bool ShowInventoryEditor => IsInventoryView && inventory is not null;
+    public string CurrentTableId => view.Code switch
+    {
+        "Pending" => PendingTableId,
+        "Inventories" => inventory is null ? InventoriesTableId : KpirInventoryEditor.ItemsTableId,
+        _ => TableId
+    };
 
     public KpirEntryRow[] Rows => rows;
     public KpirPendingRow[] PendingRows => pendingRows;
@@ -129,19 +145,51 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
          "ResearchDescription", "Notes", .. AmountColumns.Keys];
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w księdze ({Period.Label})." : "";
+    public string InventoryStatus => inventoryAll.Length == 0
+        ? $"Brak spisów z natury w latach okresu ({Period.Label}). Spis sporządza się m.in. na 1 stycznia, na koniec roku podatkowego, na dzień rozpoczęcia i likwidacji działalności."
+        : InventoryYears();
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty ({Period.Label}) są w księdze albo nie mają pozycji z kolumną księgi." : "";
     public string? Notice => month?.Notice;
     public bool HasNotice => ShowEntries && !string.IsNullOrEmpty(month?.Notice);
     public string TotalsText => month is not { } m || !ShowEntries ? "" : Totals(Period.From == Period.To ? "Miesiąc" : "Okres", m.Month)
-        + Environment.NewLine + Totals($"Od początku roku do {ClosedPeriodAreas.Month(Period.To)}", m.YearToDate);
+        + Environment.NewLine + Totals($"Od początku roku do {ClosedPeriodAreas.Month(Period.To)}", m.YearToDate) + InventoryLine(Period.To / 100);
 
-    public string CountText => ShowPending
-        ? TableCounts.Text("Dokumenty do ujęcia", TableCounts.Local(pendingRows.Length, pendingAll.Length), 0, false)
-            + (pendingAll.Count(x => x.Selected) is var n && n > 0 ? $" · zaznaczone: {n}" : "")
-        : TableCounts.Text("Wpisy", TableCounts.Local(rows.Length, all.Length), 0, false);
-    public string CountHint => ShowPending
-        ? TableCounts.Hint("Dokumenty do ujęcia w księdze", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(pendingRows.Length, pendingAll.Length), false)
-        : TableCounts.Hint("Wpisy księgi", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
+    // Spis z natury na początek i koniec roku (§20 ust. 2: na początek — spis na 1 stycznia albo na 31 grudnia roku poprzedniego).
+    private string InventoryLine(int year)
+    {
+        if (yearInventories.Length == 0) return "";
+        var opening = KpirInventoryRules.Opening(year, yearInventories);
+        var closing = KpirInventoryRules.Closing(year, yearInventories);
+        return Environment.NewLine + $"Spis z natury {year}: na początek roku " + (opening is { } o ? $"{DocumentText.Amount(o.Total)} zł ({DocumentText.Date(o.Date, "")})" : "brak")
+            + " · na koniec roku " + (closing is { } c ? $"{DocumentText.Amount(c.Total)} zł" : "brak");
+    }
+
+    private string InventoryYears()
+    {
+        var all = inventoryAll.Select(x => x.Item).ToList();
+        return string.Join(" · ", Enumerable.Range(Period.From / 100, Period.To / 100 - Period.From / 100 + 1).Select(year =>
+        {
+            var opening = KpirInventoryRules.Opening(year, all);
+            var closing = KpirInventoryRules.Closing(year, all);
+            return $"{year}: na początek roku " + (opening is { } o ? DocumentText.Amount(o.Total) + " zł" : "brak") + ", na koniec roku " + (closing is { } c ? DocumentText.Amount(c.Total) + " zł" : "brak");
+        }));
+    }
+
+    public string CountText => view.Code switch
+    {
+        "Pending" => TableCounts.Text("Dokumenty do ujęcia", TableCounts.Local(pendingRows.Length, pendingAll.Length), 0, false)
+            + (pendingAll.Count(x => x.Selected) is var n && n > 0 ? $" · zaznaczone: {n}" : ""),
+        "Inventories" when inventory is { } e => TableCounts.Text("Pozycje spisu", TableCounts.Local(e.ItemRows.Length, e.ItemCount), 0, false),
+        "Inventories" => TableCounts.Text("Spisy z natury", TableCounts.Local(inventoryRows.Length, inventoryAll.Length), 0, false),
+        _ => TableCounts.Text("Wpisy", TableCounts.Local(rows.Length, all.Length), 0, false)
+    };
+    public string CountHint => view.Code switch
+    {
+        "Pending" => TableCounts.Hint("Dokumenty do ujęcia w księdze", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(pendingRows.Length, pendingAll.Length), false),
+        "Inventories" when inventory is { } e => TableCounts.Hint("Pozycje spisu z natury", "w otwartym spisie", "autofiltr", TableCounts.Local(e.ItemRows.Length, e.ItemCount), false),
+        "Inventories" => TableCounts.Hint("Spisy z natury", $"w latach okresu {Period.Label}", "autofiltr", TableCounts.Local(inventoryRows.Length, inventoryAll.Length), false),
+        _ => TableCounts.Hint("Wpisy księgi", $"w okresie {Period.Label}", "autofiltr", TableCounts.Local(rows.Length, all.Length), false)
+    };
 
     private static string Totals(string label, KpirTotals t) =>
         $"{label}: przychód {DocumentText.Amount(t.TotalRevenue)} zł (sprzedaż {DocumentText.Amount(t.SalesRevenue)}, pozostałe {DocumentText.Amount(t.OtherRevenue)})"
@@ -157,9 +205,99 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 
     private async Task Read()
     {
-        if (ShowEntries) Accept(await api.KpirMonth(companyId, Period.From, Period.To));
-        else AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), new Dictionary<int, string>());
+        if (ShowEntries)
+        {
+            var response = await api.KpirMonth(companyId, Period.From, Period.To);
+            // Spis z natury roku do podsumowania; starsze API bez spisów — podsumowanie bez tej linii.
+            try { yearInventories = await api.KpirInventories(companyId, Period.To / 100, Period.To / 100); }
+            catch (NotSupportedException) { yearInventories = []; }
+            Accept(response);
+        }
+        else if (ShowPending) AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), new Dictionary<int, string>());
+        else if (inventory is null) AcceptInventories(await api.KpirInventories(companyId, Period.From / 100, Period.To / 100));
     }
+
+    private void AcceptInventories(IEnumerable<KpirInventorySummary> items)
+    {
+        var id = currentInventory?.Item.Id;
+        inventoryAll = [.. items.Select(x => new KpirInventoryRow(x))];
+        currentInventory = inventoryAll.FirstOrDefault(x => x.Item.Id == id);
+        deleteArmed = false;
+        ArrangeInventoryRows();
+    }
+
+    private void ArrangeInventoryRows()
+    {
+        inventoryRows = LocalTable.Apply(inventoryAll, TableCatalog.KpirInventories, sort?.Invoke(InventoriesTableId) ?? [], filters?.Invoke(InventoriesTableId) ?? [],
+            (row, column) => row.Cell(column));
+        ChangedAll();
+    }
+
+    public Task ArrangeInventories()
+    {
+        if (inventory is { } editor) editor.ArrangeItems(); else ArrangeInventoryRows();
+        ChangedAll();
+        return Task.CompletedTask;
+    }
+
+    public TableColumnValuesResponse InventoryColumnValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(inventoryAll, TableCatalog.KpirInventories, column, others, search, (row, id) => row.Cell(id));
+
+    // ADR-082 §8: spisy z natury — lista, formularz spisu, usunięcie (dwa kliknięcia; stan sprzed usunięcia w historii zmian).
+    public KpirInventoryRow[] InventoryRows => inventoryRows;
+    public KpirInventoryRow? CurrentInventory { get => currentInventory; set { currentInventory = value; deleteArmed = false; ChangedAll(); } }
+    public KpirInventoryEditor? Inventory => inventory;
+    public bool CanOpenInventory => ShowInventories && currentInventory is not null;
+    public bool CanDeleteInventory => canEdit && ShowInventories && currentInventory is not null;
+    public bool DeleteArmed => deleteArmed;
+
+    public Task NewInventory() => !canEdit ? Task.CompletedTask : run(async () =>
+    {
+        var year = Period.To / 100;
+        var date = new DateOnly(year, 12, 31);
+        string? owner = null;
+        // Właściciel zakładu (firma) — dane firmy (kontrahent 0) z kartoteki na dzień spisu; do poprawienia w formularzu.
+        try { owner = (await api.DocumentPartyViews(companyId, new DocumentPartyViewsRequest([OwnCompanyData.ContractorId], date))).FirstOrDefault()?.Name; }
+        catch (Exception error) when (error is ApiException or NotSupportedException or HttpRequestException) { }
+        Open(new KpirInventoryEditor(api, companyId, canEdit, run, report, null, new KpirInventoryDraft(date, KpirInventoryReasons.YearEnd, owner, Items: []), sort, filters));
+        report("Nowy spis z natury — sprawdź datę i okazję, wpisz pozycje i zapisz.");
+    });
+
+    public Task OpenInventory() => currentInventory is not { } row ? Task.CompletedTask : run(async () =>
+        Open(new KpirInventoryEditor(api, companyId, canEdit, run, report, await api.KpirInventory(companyId, row.Item.Id), null, sort, filters)));
+
+    private void Open(KpirInventoryEditor editor)
+    {
+        inventory = editor;
+        editor.PropertyChanged += (_, _) => { Changed(nameof(Inventory)); Changed(nameof(CountText)); };
+        if (!IsInventoryView) view = Views[2];
+        ChangedAll();
+    }
+
+    public bool InventoryChanged => inventory?.IsChanged == true;
+
+    // Zamknięcie formularza (bez pytania — o niezapisane zmiany pyta wywołujący) i odczyt listy od nowa.
+    public Task CloseInventory()
+    {
+        inventory = null;
+        ChangedAll();
+        return Reload();
+    }
+
+    public Task DeleteInventory() => !CanDeleteInventory || currentInventory is not { } row ? Task.CompletedTask : run(async () =>
+    {
+        if (!deleteArmed)
+        {
+            deleteArmed = true;
+            ChangedAll();
+            report($"Usunąć {row}? Kliknij „Potwierdź usunięcie spisu”. Stan spisu zostanie w historii zmian.");
+            return;
+        }
+        await api.DeleteKpirInventory(companyId, row.Item.Id, row.Item.RowVersion);
+        currentInventory = null;
+        AcceptInventories(await api.KpirInventories(companyId, Period.From / 100, Period.To / 100));
+        report($"Usunięto {row}.");
+    });
 
     private void Accept(KpirMonthResponse response)
     {

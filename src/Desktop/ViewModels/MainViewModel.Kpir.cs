@@ -17,6 +17,15 @@ public sealed partial class MainViewModel
     public TableColumn[] KpirPendingColumns => Visible(KpirPendingTable);
     public TableSort[] KpirPendingSort => SortOf(KpirViewModel.PendingTableId);
     public TableFilter[] KpirPendingFilters => FiltersOf(KpirViewModel.PendingTableId);
+    // ADR-082 §8: spisy z natury i pozycje otwartego spisu.
+    public TableViewResponse KpirInventoryTable => View(KpirViewModel.InventoriesTableId);
+    public TableColumn[] KpirInventoryColumns => Visible(KpirInventoryTable);
+    public TableSort[] KpirInventorySort => SortOf(KpirViewModel.InventoriesTableId);
+    public TableFilter[] KpirInventoryFilters => FiltersOf(KpirViewModel.InventoriesTableId);
+    public TableViewResponse KpirInventoryItemTable => View(KpirInventoryEditor.ItemsTableId);
+    public TableColumn[] KpirInventoryItemColumns => Visible(KpirInventoryItemTable);
+    public TableSort[] KpirInventoryItemSort => SortOf(KpirInventoryEditor.ItemsTableId);
+    public TableFilter[] KpirInventoryItemFilters => FiltersOf(KpirInventoryEditor.ItemsTableId);
 
     public Task OpenKpir()
     {
@@ -36,13 +45,21 @@ public sealed partial class MainViewModel
     {
         await ReadTableView(KpirViewModel.TableId);
         await ReadTableView(KpirViewModel.PendingTableId);
+        await ReadTableView(KpirViewModel.InventoriesTableId);
+        await ReadTableView(KpirInventoryEditor.ItemsTableId);
         ChangedAll();
         if (kpir != null) await kpir.Load();
     }
 
     // ADR-079 §10: operacje w kolumnie po prawej — zależnie od widoku; „Odśwież”, „Kolumny…” i „Zamknij” zawsze na końcu.
-    public WorkspaceOperation[] KpirOperations => kpir is not { } k ? [] : [
-        .. k.ShowPending ? new[] {
+    public WorkspaceOperation[] KpirOperations => kpir is not { } k ? [] : k.Inventory is { } inventory && k.IsInventoryView ? InventoryOperations(k, inventory) : [
+        .. k.ShowInventories ? new[] {
+            DocumentOperation("Nowy spis z natury", "KpirInventoryNew", () => Fire(k.NewInventory), () => k.CanEdit,
+                hint: "Spis z natury (remanent) — m.in. na 1 stycznia, na koniec roku podatkowego, na dzień rozpoczęcia i likwidacji działalności, utraty prawa do ryczałtu, zmiany wspólnika."),
+            DocumentOperation("Otwórz spis (Enter)", "KpirInventoryOpen", () => Fire(k.OpenInventory), () => k.CanOpenInventory),
+            DocumentOperation(k.DeleteArmed ? "Potwierdź usunięcie spisu" : "Usuń spis", "KpirInventoryDelete", () => Fire(k.DeleteInventory), () => k.CanDeleteInventory, gap: true,
+                hint: "Usuwa spis zapisany omyłkowo — stan spisu zostaje w historii zmian. W zamkniętym okresie PIT usunięcie jest wstrzymane.") }
+        : k.ShowPending ? new[] {
             DocumentOperation("Do księgi (zaznaczone)", "KpirBook", () => Fire(k.BookSelected), () => k.CanBook,
                 hint: "Zapisuje propozycję programu (kolumny z kategorii księgowych pozycji, podpowiedziany miesiąc). Pomija dokumenty, przy których program potrzebuje Twojej decyzji (np. pozycja bez kategorii, waluta, brak ewidencji VAT zakupu) — powód widać w kolumnie „Stan”."),
             DocumentOperation("Zaznacz wszystkie", "KpirSelectAll", () => k.SelectAllPending(true), () => k.CanEdit, gap: true),
@@ -56,6 +73,37 @@ public sealed partial class MainViewModel
         ColumnsOperation(k.CurrentTableId, "KpirColumnsOperation", () => true),
         CloseOperation("KpirClose", CloseDocumentArea)
     ];
+
+    // Formularz spisu: pozycje w tabeli (edycja w komórce, F2), zapis całego spisu, wydruk arkusza do podpisu.
+    private WorkspaceOperation[] InventoryOperations(KpirViewModel k, KpirInventoryEditor inventory) => [
+        DocumentOperation("Zapisz spis", "KpirInventorySave", () => Fire(inventory.Save), () => inventory.CanEdit && (inventory.IsChanged || inventory.IsNew)),
+        DocumentOperation("Dodaj pozycję", "KpirInventoryAddItem", inventory.AddItem, () => inventory.CanEdit, gap: true,
+            hint: "Nowa pozycja pod zaznaczoną — określenie, jednostkę, ilość i cenę wpisz w komórkach (F2 albo pisanie)."),
+        DocumentOperation("Usuń pozycję", "KpirInventoryRemoveItem", inventory.RemoveItem, () => inventory.CanRemoveItem),
+        DocumentOperation("Wskaźnik kosztów ubocznych", "KpirInventoryIndex", () => Fire(inventory.LoadIndex), () => inventory.Date is not null, gap: true,
+            hint: "Koszty uboczne zakupu / zakup towarów i materiałów z księgi od początku roku (objaśnienia do wzoru księgi, pkt 21)."),
+        DocumentOperation("Drukuj spis (HTML)", "KpirInventoryPrint", () => Fire(() => PrintInventory(inventory)), () => FileOpener != null && inventory.Date is not null,
+            hint: "Arkusz spisu do podpisu: pozycje, łączna wartość, klauzula „Spis zakończono na pozycji …” i miejsce na podpisy. Plik w Dokumenty\\[Firma]\\Raporty\\Spisy z natury."),
+        ColumnsOperation(KpirInventoryEditor.ItemsTableId, "KpirInventoryColumnsOperation", () => true),
+        CloseOperation("KpirInventoryClose", () => CloseInventory(k), "Zamknij spis")
+    ];
+
+    private void CloseInventory(KpirViewModel screen)
+    {
+        void Close() => Fire(screen.CloseInventory);
+        if (screen.InventoryChanged) RequestDiscard(Close); else Close();
+    }
+
+    private async Task PrintInventory(KpirInventoryEditor inventory)
+    {
+        if (FileOpener is not { } open || selectedCompany is not { } company) return;
+        KpirInventoryDraft draft;
+        try { draft = inventory.Draft(); }
+        catch (ArgumentException error) { Report(error.Message); return; }
+        var path = await KpirInventoryPrint.Save(draft, company.Name);
+        await open(path);
+        Report("Arkusz spisu z natury zapisano w " + path + (inventory.IsChanged ? " (z niezapisanymi zmianami formularza)." : "."));
+    }
 
     private void OpenKpirDocument(KpirViewModel screen)
     {

@@ -76,6 +76,11 @@ public interface IVatowiecApiClient : IDisposable
     Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirProposal> KpirPropose(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) => throw new NotSupportedException();
+    Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) => throw new NotSupportedException();
+    Task<KpirInventoryResponse> KpirInventory(Guid companyId, int id) => throw new NotSupportedException();
+    Task<KpirInventoryResponse> SaveKpirInventory(Guid companyId, int? id, KpirInventoryWriteRequest value) => throw new NotSupportedException();
+    Task DeleteKpirInventory(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<KpirIncidentalIndex> KpirIncidentalIndex(Guid companyId, DateOnly date) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
@@ -704,6 +709,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<KpirProposal>($"api/v1/companies/{companyId}/documents/{documentId}/kpir/proposal", new { });
     public Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) =>
         Post<KpirDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/kpir", value);
+    public Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) =>
+        Get<KpirInventorySummary[]>($"api/v1/companies/{companyId}/kpir/inventories?from={fromYear}&to={toYear}");
+    public Task<KpirInventoryResponse> KpirInventory(Guid companyId, int id) =>
+        Get<KpirInventoryResponse>($"api/v1/companies/{companyId}/kpir/inventories/{id}");
+    public Task<KpirInventoryResponse> SaveKpirInventory(Guid companyId, int? id, KpirInventoryWriteRequest value) =>
+        Write<KpirInventoryResponse>($"api/v1/companies/{companyId}/kpir/inventories" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
+    public Task DeleteKpirInventory(Guid companyId, int id, string rowVersion) =>
+        Remove<KpirInventoryDeleted>($"api/v1/companies/{companyId}/kpir/inventories/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<KpirIncidentalIndex> KpirIncidentalIndex(Guid companyId, DateOnly date) =>
+        Get<KpirIncidentalIndex>($"api/v1/companies/{companyId}/kpir/incidental-index?date={date:yyyy-MM-dd}");
     public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Get<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings");
     public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) =>
         Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);

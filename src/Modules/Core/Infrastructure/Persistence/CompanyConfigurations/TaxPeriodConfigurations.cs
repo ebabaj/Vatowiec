@@ -105,3 +105,41 @@ internal sealed class KpirEntryConfiguration : IEntityTypeConfiguration<KpirEntr
         b.HasIndex(x => x.DocumentId);
     }
 }
+
+// ADR-082 §8: spis z natury — doc.KpirInventories i doc.KpirInventoryItems (pozycje usuwane razem ze spisem).
+internal sealed class KpirInventoryConfiguration : IEntityTypeConfiguration<KpirInventory>
+{
+    public void Configure(EntityTypeBuilder<KpirInventory> b)
+    {
+        b.ToTable("KpirInventories", "doc", t => t.HasCheckConstraint("CK_KpirInventories_Reason", TaxPeriodModel.In("Reason", KpirInventoryReasons.All)));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Date).HasColumnType("date");
+        b.Property(x => x.Reason).HasMaxLength(16).IsUnicode(false);
+        b.Property(x => x.OwnerName).HasMaxLength(512);
+        b.Property(x => x.Participants).HasMaxLength(1000);
+        b.Property(x => x.Reduction22p).HasPrecision(18, 2);
+        b.Property(x => x.ReductionUnpaid).HasPrecision(18, 2);
+        b.Property(x => x.Notes).HasMaxLength(2000);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => x.Date);
+    }
+}
+
+internal sealed class KpirInventoryItemConfiguration : IEntityTypeConfiguration<KpirInventoryItem>
+{
+    public void Configure(EntityTypeBuilder<KpirInventoryItem> b)
+    {
+        b.ToTable("KpirInventoryItems", "doc", t => t.HasCheckConstraint("CK_KpirInventoryItems_Kind", TaxPeriodModel.In("Kind", KpirInventoryKinds.All)));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Kind).HasMaxLength(16).IsUnicode(false);
+        b.Property(x => x.Name).HasMaxLength(1000);
+        b.Property(x => x.Unit).HasMaxLength(32);
+        b.Property(x => x.Quantity).HasPrecision(19, 4);
+        b.Property(x => x.UnitPrice).HasPrecision(18, 2);
+        b.Property(x => x.OriginalUnitPrice).HasPrecision(18, 2);
+        b.Property(x => x.ForeignOwner).HasMaxLength(512);
+        b.Property(x => x.Notes).HasMaxLength(1000);
+        b.HasOne<KpirInventory>().WithMany().HasForeignKey(x => x.InventoryId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.InventoryId, x.Ordinal }).IsUnique();
+    }
+}

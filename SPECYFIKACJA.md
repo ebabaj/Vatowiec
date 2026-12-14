@@ -685,6 +685,9 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-007 | Obliczenia okresowe i roczne, księga, podsumowania, zestawienie różnic i korekt | P1 |
 | PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery | P1* |
 
+`PIT-006` (stan 2026-12-14, ADR-082 §8): spisy z natury z pozycjami, wyceną i arkuszem do podpisu są wdrożone; remanent
+początkowy i końcowy roku jest pokazywany przy księdze. Różnice remanentowe w dochodzie — z zaliczkami (etap 3).
+
 `PIT-008`: dokładny zakres danych i formularzy zależy od typu podatnika, rozliczenia wspólnego, dochodów spoza działalności i załączników; wymagane osobne uzgodnienie minimalnego zestawu dla 1.0. Bez tego nie ogłaszamy pełnej obsługi deklaracji rocznych.
 
 ### 6.4. Ryczałt od przychodów ewidencjonowanych

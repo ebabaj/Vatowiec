@@ -74,3 +74,35 @@ public sealed class KpirEntry : ITrackedEntity
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 }
+
+// ADR-082 §8: spis z natury (remanent) — nagłówek z wersją wiersza; pozycje zastępowane w całości przy zapisie spisu.
+public sealed class KpirInventory : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public DateOnly Date { get; set; }
+    public string Reason { get; set; } = "YearEnd";
+    public string? OwnerName { get; set; }
+    public string? Participants { get; set; }
+    public decimal? Reduction22p { get; set; }
+    public decimal? ReductionUnpaid { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
+public sealed class KpirInventoryItem
+{
+    public int Id { get; private set; }
+    public int InventoryId { get; set; }
+    public int Ordinal { get; set; }
+    public string Kind { get; set; } = "TradeGoods";
+    public string Name { get; set; } = "";
+    public string? Unit { get; set; }
+    public decimal? Quantity { get; set; }
+    public decimal? UnitPrice { get; set; }
+    public decimal? OriginalUnitPrice { get; set; }
+    public bool IsForeign { get; set; }
+    public string? ForeignOwner { get; set; }
+    public string? Notes { get; set; }
+}

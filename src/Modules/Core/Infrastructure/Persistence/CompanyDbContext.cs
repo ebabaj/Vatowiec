@@ -75,6 +75,8 @@ public sealed class CompanyDbContext(
     public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
     public DbSet<SocialContribution> SocialContributions => Set<SocialContribution>();
     public DbSet<KpirEntry> KpirEntries => Set<KpirEntry>();
+    public DbSet<KpirInventory> KpirInventories => Set<KpirInventory>();
+    public DbSet<KpirInventoryItem> KpirInventoryItems => Set<KpirInventoryItem>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -236,6 +238,10 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new SocialContributionConfiguration());
         modelBuilder.ApplyConfiguration(new KpirEntryConfiguration());
         Filter<TaxYearSetting>(modelBuilder); Filter<ClosedPeriod>(modelBuilder); Filter<SocialContribution>(modelBuilder); Filter<KpirEntry>(modelBuilder);
+        // ADR-082 §8: spis z natury.
+        modelBuilder.ApplyConfiguration(new KpirInventoryConfiguration());
+        modelBuilder.ApplyConfiguration(new KpirInventoryItemConfiguration());
+        Filter<KpirInventory>(modelBuilder); Filter<KpirInventoryItem>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>

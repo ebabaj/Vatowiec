@@ -203,6 +203,33 @@ public static class TableCatalog
         new("GrossAmount", "Brutto", "Decimal", 7, true, Format: "N2", Width: 110),
         new("State", "Stan", "Text", 8, true, Width: 320, Hint: "Wynik „Do księgi”: zapisano albo powód pominięcia.")]);
 
+    // ADR-082 §8: spisy z natury lat okresu (i spis na 31 grudnia roku poprzedniego — spis na początek roku).
+    public static readonly TableDefinition KpirInventories = new("KpirInventories", "ViewDocuments", [
+        new("Date", "Data spisu", "Date", 0, true, Format: "dd.MM.yyyy", Width: 110),
+        new("Reason", "Okazja", "Text", 1, true, Width: 240, Hint: "Kiedy sporządzono spis (§20 rozporządzenia w sprawie KPiR z 2025 r., §24 z 2019 r.)."),
+        new("OwnerName", "Właściciel (firma)", "Text", 2, true, Width: 240),
+        new("ItemCount", "Pozycje", "Integer", 3, true, Width: 80),
+        new("ItemsValue", "Wartość pozycji", "Decimal", 4, true, Format: "#,##0.00", Width: 130),
+        new("Reductions", "Pomniejszenia", "Decimal", 5, true, Format: "#,##0.00", Width: 120,
+            Hint: "Pomniejszenie wartości spisu (§22 ust. 5 rozporządzenia z 2025 r.; §26 ust. 5 z 2019 r.)."),
+        new("Total", "Wartość spisu", "Decimal", 6, true, Format: "#,##0.00", Width: 130, Hint: "Łączna wartość spisu z natury — wpisywana do księgi."),
+        new("Notes", "Uwagi", "Text", 7, true, Width: 260)]);
+
+    // ADR-082 §8: pozycje arkusza spisu z natury (§21 ust. 2 rozporządzenia z 2025 r.; §25 ust. 2 z 2019 r.).
+    public static readonly TableDefinition KpirInventoryItems = new("KpirInventoryItems", "ViewDocuments", [
+        new("Ordinal", "Lp.", "Integer", 0, true, Width: 60, Hint: "Numer kolejny pozycji arkusza spisu z natury."),
+        new("Kind", "Rodzaj składnika", "Text", 1, true, Width: 160),
+        new("Name", "Określenie składnika", "Text", 2, true, Width: 300, Hint: "Szczegółowe określenie towaru albo innego składnika."),
+        new("Unit", "J.m.", "Text", 3, true, Width: 70, Hint: "Jednostka miary."),
+        new("Quantity", "Ilość", "Decimal", 4, true, Format: "#,##0.####", Width: 100, Hint: "Ilość stwierdzona w czasie spisu."),
+        new("UnitPrice", "Cena", "Decimal", 5, true, Format: "#,##0.00", Width: 110, Hint: "Cena w złotych i groszach za jednostkę miary (wycena — §22 rozporządzenia z 2025 r.)."),
+        new("Value", "Wartość", "Decimal", 6, true, Format: "#,##0.00", Width: 120, Hint: "Ilość × cena — liczy program."),
+        new("OriginalUnitPrice", "Cena zakupu przy wycenie niższej", "Decimal", 7, false, Format: "#,##0.00", Width: 140,
+            Hint: "Przy wycenie niższej od ceny zakupu (nabycia) albo kosztu wytworzenia — np. uszkodzenie, wyjście z mody — podaj tę cenę (§22 ust. 8)."),
+        new("IsForeign", "Towar obcy", "Boolean", 8, false, Width: 90, Hint: "Towary obce nie podlegają wycenie — tylko ilość i właściciel (§21 ust. 3)."),
+        new("ForeignOwner", "Właściciel towaru obcego", "Text", 9, false, Width: 200),
+        new("Notes", "Uwagi", "Text", 10, false, Width: 200)]);
+
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
     public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
@@ -349,6 +376,8 @@ public static class TableCatalog
         "SocialContributions" => SocialContributions,
         "KpirEntries" => KpirEntries,
         "KpirPendingDocuments" => KpirPendingDocuments,
+        "KpirInventories" => KpirInventories,
+        "KpirInventoryItems" => KpirInventoryItems,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,

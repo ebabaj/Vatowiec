@@ -16,6 +16,8 @@ public static class TableDisplayNames
         "SocialContributions" => "Składki ZUS",
         "KpirEntries" => "Księga przychodów i rozchodów",
         "KpirPendingDocuments" => "Dokumenty do ujęcia w księdze",
+        "KpirInventories" => "Spisy z natury",
+        "KpirInventoryItems" => "Pozycje spisu z natury",
         "VatSaleEntries" => "Ewidencja VAT sprzedaży",
         "VatPurchaseEntries" => "Ewidencja VAT zakupu",
         "VatPendingDocuments" => "Dokumenty do ujęcia w ewidencji VAT",

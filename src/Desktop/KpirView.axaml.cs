@@ -22,6 +22,16 @@ public partial class KpirView : UserControl
         OpenDocument();
     }
 
+    // ADR-082 §8: spis z natury z listy — dwukrotne kliknięcie albo Enter.
+    private void InventoryDoubleTapped(object? s, TappedEventArgs e) { if (Screen is { CanOpenInventory: true } k) Run(k.OpenInventory); }
+
+    private void InventoryKeyDown(object? s, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Screen is not { CanOpenInventory: true } k) return;
+        e.Handled = true;
+        Run(k.OpenInventory);
+    }
+
     private void OpenDocument()
     {
         if (Screen?.DocumentToOpen is { } id) Run(() => Model.OpenDocumentFromKpir(id));

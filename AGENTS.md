@@ -759,7 +759,12 @@ opisowych, „Do księgi” w `KpirEntryCalculator`, Lp. tylko `KpirOrder`. Wdro
 z poprawianą propozycją — z uwagą wstrzymującą zapis dopiero po poprawce użytkownika; bez propozycji „Wpisz ręcznie”);
 nowa ścieżka zapisu księgi ma używać `KpirEntryService` i jego sprawdzeń (zamknięty
 okres PIT, forma opodatkowania). W zapytaniach EF nie licz `Year * 100` na kolumnie `smallint` (przepełnienie w SQL) —
-okres RRRRMM licz po odczycie. W tym zakresie agent sam robi commity (tytuł
+okres RRRRMM licz po odczycie. Spis z natury (polecenie właściciela „dodaj spis z natury”, ADR-082 §8, wdrożony
+2026-12-14): `doc.KpirInventories`/`KpirInventoryItems`, zapis wyłącznie `KpirInventoryService` (blokada „Kpir”,
+zamknięty okres PIT, audyt `KpirInventory`), wartości pozycji i spisu liczy `KpirInventoryDraft` — nie zapisuj ich;
+braki treści spisu (§21 rozporządzenia) tylko przypominają, nie blokują zapisu; spis na początek roku —
+`KpirInventoryRules.Opening` (1.01, a bez niego 31.12 roku poprzedniego). Każdą nową `ConfigurableTable` podłącz
+w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają). W tym zakresie agent sam robi commity (tytuł
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push

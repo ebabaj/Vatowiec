@@ -162,9 +162,68 @@ dokumentu z propozycji). Propozycji z uwagą wstrzymującą nie zapisuje się be
 dokumentu w walucie) — program nie zgaduje, operator świadomie zatwierdza. Gdy program nie proponuje wpisu (brak pozycji
 albo kategorii) — „Wpisz ręcznie”: pusty wpis rodzaju `Manual` z miesiącem i datą wystawienia dokumentu. Zapis nadal
 sprawdza serwer (zamknięty okres PIT, forma opodatkowania, jeden wpis zwykły na dokument).
-4. Później (osobne kroki tego etapu): spis z natury (remanent), wydruk księgi w układzie wzoru.
+4. Spis z natury (remanent) — wdrożony 2026-12-14 (§8). Później: wydruk księgi w układzie wzoru.
 
 ## 7. Poza zakresem
 
 Zaliczki (etap 3), ewidencja przychodów (etap 4), środki trwałe (etap 5), JPK_PKPIR (etap 6), automatyczne kursy
-z art. 11a, metoda kasowa, rozliczenie kosztów ubocznych zakupu w remanencie (objaśnienia pkt 21).
+z art. 11a, metoda kasowa. Wskaźnik kosztów ubocznych zakupu (objaśnienia pkt 21) program pokazuje przy spisie (§8),
+ale cen pozycji sam nie podwyższa.
+
+## 8. Spis z natury (remanent)
+
+**Polecenie właściciela 2026-12-14: „dodaj spis z natury”.** Wdrożony 2026-12-14.
+
+**Źródła (sprawdzone w tekstach rozporządzeń):** do 31.12.2025 — rozporządzenie MF z 23.12.2019 (Dz.U. 2019 poz. 2544)
+§24–26; od 1.01.2026 — rozporządzenie MFiG z 6.09.2025 (Dz.U. 2025 poz. 1299) §20–22; objaśnienia do wzoru księgi
+pkt 21–24. Najważniejsze reguły:
+- okazje (§20 ust. 1 i 3): 1 stycznia, koniec roku podatkowego, rozpoczęcie działalności, utrata prawa do ryczałtu,
+  zmiana wspólnika, zmiana proporcji udziałów, likwidacja, spis miesięczny, spis zarządzony przez naczelnika US;
+  spis na 31 grudnia jest jednocześnie spisem na 1 stycznia następnego roku (§20 ust. 2);
+- treść arkusza (§21): imię i nazwisko właściciela (firma), data spisu, numer pozycji, szczegółowe określenie
+  składnika, jednostka miary, ilość, cena w złotych i groszach, wartość, łączna wartość spisu, klauzula „Spis
+  zakończono na pozycji …”, podpis właściciela (wspólników); do 2025 r. także podpisy osób sporządzających spis
+  (§25 rozporządzenia 2019). Towary obce — tylko ilość i właściciel, bez wyceny (§21 ust. 3);
+- wycena (§22): cena zakupu/nabycia albo rynkowa niższa, koszt wytworzenia; przy wycenie niższej — także cena
+  pierwotna (ust. 8); pomniejszenie o odliczenia z art. 22p (ust. 5 pkt 1) i — od 2026 r. — o nieuregulowane koszty
+  z art. 22 ust. 4a–4b (ust. 5 pkt 2); wycena najpóźniej w 14 dni od zakończenia spisu (ust. 7);
+- objaśnienia pkt 21: wskaźnik kosztów ubocznych zakupu = koszty uboczne × 100 / zakup towarów i materiałów (kolumny
+  13 i 12 wzoru 2026, 11 i 10 wzoru 2020–2025) od początku roku do dnia spisu.
+
+**Model (migracja firmy `KpirInventoriesAdr082`, tylko nowe tabele):** `doc.KpirInventories` — data spisu, okazja
+(kod, CHECK), właściciel (kopia z chwili spisu), osoby sporządzające, pomniejszenia (art. 22p, koszty nieuregulowane),
+uwagi, wersja wiersza; `doc.KpirInventoryItems` — numer pozycji (unikalny w spisie), rodzaj składnika (CHECK: towary
+handlowe, materiały, półwyroby, produkcja w toku, wyroby gotowe, braki, odpady, wartości dewizowe, zwierzęta),
+określenie, jednostka, ilość (4 miejsca), cena, cena pierwotna, znacznik i właściciel towaru obcego, uwagi; usuwane
+kaskadowo ze spisem. **Wartości nie są zapisywane** — wartość pozycji (ilość × cena, do grosza) i łączną wartość spisu
+liczy `KpirInventoryDraft` (SharedContracts). Spis nie ma FK do księgi ani dokumentów.
+
+**Wymagalność:** zapis wymaga tylko daty, okazji, rodzaju i określenia każdej pozycji oraz poprawnych liczb; spis na
+1 stycznia / koniec roku musi mieć datę 1.01 / 31.12; towar obcy nie może mieć ceny; pomniejszenie o koszty
+nieuregulowane — tylko w spisach od 2026 r. Braki wobec minimalnej treści (§21: właściciel, jednostka, ilość, cena,
+właściciel towaru obcego) to **przypomnienie pod tabelą, nie blokada** — spis zapisuje się w trakcie liczenia.
+
+**API (`KpirInventoryService`, blokada „Kpir” — ta sama co wpisy księgi):** `GET …/kpir/inventories?from=RRRR&to=RRRR`
+(spisy z lat i spis z 31 grudnia roku poprzedniego, najwyżej 11 lat, bez pozycji), `GET/PUT/DELETE
+…/kpir/inventories/{id}` (zmiana — nagłówek i pozycje w całości z wersją wiersza, 409 `kpir_inventory_conflict`;
+usunięcie z `?rowVersion=`), `POST …/kpir/inventories` (klucz operacji, `OperationKind` `KpirInventory`),
+`GET …/kpir/incidental-index?date=` (wskaźnik pkt 21 z księgi). Odczyt `ViewDocuments`, zapis `EditDocuments` + CSRF.
+Zamknięty okres PIT (miesiąc daty spisu — starej i nowej) wstrzymuje zapis, zmianę i usunięcie (409 `period_closed`).
+Audyt `audit.DocumentChanges` (RecordType `KpirInventory`, stan spisu z pozycjami przed/po).
+
+**Ekran:** DOKUMENTY → „Księga przychodów i rozchodów”, widok „Spisy z natury” (tabela `KpirInventories`: data,
+okazja, właściciel, liczba pozycji, wartości) — „Nowy spis z natury” (data 31.12 roku okresu, okazja „na koniec roku”,
+właściciel z danych firmy — kontrahent 0 — na dzień spisu, do poprawienia), „Otwórz spis” (Enter), „Usuń spis”
+z potwierdzeniem drugim kliknięciem. Formularz spisu: nagłówek i tabela pozycji `KpirInventoryItems` z edycją
+w komórkach (rodzaj — wybór z listy), „Dodaj pozycję” (za bieżącą), „Usuń pozycję”, „Zapisz spis” (cały spis),
+„Wskaźnik kosztów ubocznych”, „Drukuj spis (HTML)” — arkusz do podpisu w `Dokumenty\[Firma]\Raporty\Spisy z natury`
+(`KpirInventoryPrint`), „Zamknij spis” (z pytaniem o porzucenie zmian). Pod tabelą: liczba pozycji, wartości,
+klauzula i braki. Widok „Księga” pokazuje pod sumami spis na początek roku (1.01, a bez niego 31.12 roku poprzedniego
+— `KpirInventoryRules.Opening`) i na koniec roku.
+
+**Poprawka przy okazji:** tabele księgi, dokumentów do ujęcia i składek ZUS nie były podłączone do sortowania
+i autofiltru w oknie (`WireTable` w `MainWindow`) — podłączono je razem z tabelami spisu.
+
+**Później:** dochód roczny z różnicy remanentów (etap 3 — zaliczki i zeznanie, objaśnienia pkt 22–24), podwyższanie
+cen o wskaźnik kosztów ubocznych na żądanie użytkownika, import i wklejanie pozycji (np. z arkusza), import spisów ze
+starego VATowca (ADR-080).
