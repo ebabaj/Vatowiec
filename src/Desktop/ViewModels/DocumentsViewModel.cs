@@ -245,6 +245,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
         pdf = null; PdfTargetChanged();
         await LoadVatRegister(editor, id);
+        await LoadKpir(editor, id);
     });
 
     // ADR-051/069: wiersze rejestru VAT z działaniami ewidencji; brak odpowiedzi nie blokuje formularza dokumentu.
@@ -267,6 +268,20 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         catch (NotSupportedException) { }
     }
 
+    // ADR-082 §4: zakładka „Księga”; brak odpowiedzi nie blokuje formularza dokumentu, odmowa i błąd są zgłaszane.
+    private async Task LoadKpir(DocumentEditor target, int id)
+    {
+        try
+        {
+            var state = await api.KpirState(companyId, id);
+            var panel = new DocumentKpirViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
+            panel.Apply(state);
+            target.KpirPanel = panel;
+        }
+        catch (ApiException ex) { report("Nie wczytano zakładki „Księga”: " + ex.Message); }
+        catch (NotSupportedException) { }
+    }
+
     public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
 
     public Task Save() => run(async () =>
@@ -282,6 +297,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         await ReadRows(0);
         ChangedAll();
         await LoadVatRegister(editor, saved.Id);
+        await LoadKpir(editor, saved.Id);
     });
 
     public Task Delete() => run(async () =>

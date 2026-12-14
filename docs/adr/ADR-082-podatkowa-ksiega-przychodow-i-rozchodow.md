@@ -150,8 +150,18 @@ i sprawdza zamknięty okres oraz formę opodatkowania w starym i nowym miesiącu
 tabelą: uwaga o miesiącach bez formy opodatkowania albo z formą bez księgi, sumy okresu i od początku roku. Komórki
 edytowalne: miesiąc, data, numer dowodu, dane kontrahenta, opis, kwoty, opisy kolumny wolnej i B+R, uwagi (sumy „razem”
 i Lp. tylko do odczytu); każda zmiana — cały wpis z wersją, potem odczyt okresu od nowa (Lp. i sumy). „Pokaż dokument”
-otwiera formularz i zamknięcie wraca do księgi w tym samym stanie (jak z Rejestrów VAT). Zakładka księgi w formularzu
-dokumentu i wpis pojedynczy z poprawianą propozycją — później (API jest gotowe).
+otwiera formularz i zamknięcie wraca do księgi w tym samym stanie (jak z Rejestrów VAT).
+
+**Zakładka „Księga” w formularzu dokumentu (polecenie właściciela 2026-12-14, wdrożona):** `DocumentKpirViewModel`
+(Desktop), bez zmian w API. Pokazuje wpisy księgi dokumentu z polami do poprawienia (miesiąc, data, numer dowodu, dane
+kontrahenta, opis, kwoty, opisy kolumny wolnej i B+R, uwagi; numer KSeF i rodzaj wpisu tylko do odczytu) — „Zapisz zmiany
+wpisu” wysyła cały wpis z wersją wiersza (ta sama zamiana tekstu co komórka tabeli księgi), „Cofnij zmiany”, „Wycofaj
+z księgi”. Wpis pojedynczy: „Do księgi” (tylko dokument bez wpisu) pokazuje propozycję z uwagami wstrzymującymi
+(pomarańczowe) i informacjami; użytkownik może poprawić każde pole, „Zapisz w księdze” zapisuje (klucz operacji, wersja
+dokumentu z propozycji). Propozycji z uwagą wstrzymującą nie zapisuje się bez poprawki użytkownika (np. kwoty w złotych
+dokumentu w walucie) — program nie zgaduje, operator świadomie zatwierdza. Gdy program nie proponuje wpisu (brak pozycji
+albo kategorii) — „Wpisz ręcznie”: pusty wpis rodzaju `Manual` z miesiącem i datą wystawienia dokumentu. Zapis nadal
+sprawdza serwer (zamknięty okres PIT, forma opodatkowania, jeden wpis zwykły na dokument).
 4. Później (osobne kroki tego etapu): spis z natury (remanent), wydruk księgi w układzie wzoru.
 
 ## 7. Poza zakresem

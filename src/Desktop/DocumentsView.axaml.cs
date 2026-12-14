@@ -79,6 +79,25 @@ public partial class DocumentsView : UserControl
         if (VatPanel is { } p && (s as Control)?.DataContext is VatCoverageRow row) Run(() => p.Unreview(row));
     }
 
+    // ADR-082 §4: działania zakładki „Księga”.
+    private DocumentKpirViewModel? KpirPanel => Screen?.Editor?.KpirPanel;
+    private void KpirProposeClick(object? s, RoutedEventArgs e) { if (KpirPanel is { } p) Run(p.Propose); }
+    private void KpirManualClick(object? s, RoutedEventArgs e) => KpirPanel?.WriteManually();
+    private void KpirSaveProposalClick(object? s, RoutedEventArgs e) { if (KpirPanel is { } p) Run(p.SaveProposal); }
+    private void KpirCancelProposalClick(object? s, RoutedEventArgs e) => KpirPanel?.CancelProposal();
+    private void KpirSaveEntryClick(object? s, RoutedEventArgs e)
+    {
+        if (KpirPanel is { } p && (s as Control)?.DataContext is KpirDraftRow row) Run(() => p.SaveEntry(row));
+    }
+    private void KpirUndoEntryClick(object? s, RoutedEventArgs e)
+    {
+        if (KpirPanel is { } p && (s as Control)?.DataContext is KpirDraftRow row) p.Undo(row);
+    }
+    private void KpirWithdrawClick(object? s, RoutedEventArgs e)
+    {
+        if (KpirPanel is { } p && (s as Control)?.DataContext is KpirDraftRow row) Run(() => p.Withdraw(row));
+    }
+
     // Wiersze bez zależności indeksowych usuwamy z właściwej kolekcji edytora.
     private void RemoveRowClick(object? s, RoutedEventArgs e)
     {

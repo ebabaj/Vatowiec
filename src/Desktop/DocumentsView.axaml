@@ -432,6 +432,78 @@
               </StackPanel>
             </TabItem>
 
+            <!-- ADR-082 §4: wpisy księgi przychodów i rozchodów dokumentu i wpis pojedynczy z poprawianą propozycją. -->
+            <TabItem Header="Księga" AutomationProperties.AutomationId="DocumentKpirTab" IsVisible="{Binding HasKpirPanel}">
+              <StackPanel Spacing="8" DataContext="{Binding KpirPanel}" x:DataType="vm:DocumentKpirViewModel" AutomationProperties.AutomationId="DocumentKpirPanel">
+                <TextBlock Text="Dokument nie jest w księdze przychodów i rozchodów. Nic nie trafia do księgi samo — użyj „Do księgi”."
+                           IsVisible="{Binding !HasEntries}" Opacity="0.75" TextWrapping="Wrap"/>
+                <ItemsControl ItemsSource="{Binding Entries}" AutomationProperties.AutomationId="DocumentKpirEntries">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:KpirDraftRow">
+                      <Border Classes="row"><StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <ItemsControl ItemsSource="{Binding Fields}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:KpirFieldEdit">
+                              <StackPanel Classes="field" ToolTip.Tip="{Binding Hint}">
+                                <TextBlock Text="{Binding Label}"/>
+                                <TextBox Text="{Binding Text, Mode=TwoWay}" Width="{Binding Width}" IsReadOnly="{Binding !IsEditable}"/>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel>
+                          <TextBlock Text="{Binding Totals}" Opacity="0.75" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                          <WrapPanel IsVisible="{Binding IsEditable}">
+                            <Button Content="Zapisz zmiany wpisu" Click="KpirSaveEntryClick" IsEnabled="{Binding IsChanged}" Margin="0,0,8,0"
+                                    AutomationProperties.AutomationId="DocumentKpirSaveEntry"/>
+                            <Button Content="Cofnij zmiany" Click="KpirUndoEntryClick" IsEnabled="{Binding IsChanged}" Margin="0,0,12,0"/>
+                            <Button Content="Wycofaj z księgi" Click="KpirWithdrawClick"/>
+                          </WrapPanel>
+                        </WrapPanel>
+                      </StackPanel></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Do księgi" Click="KpirProposeClick" IsVisible="{Binding CanPropose}" AutomationProperties.AutomationId="DocumentKpirPropose"
+                        ToolTip.Tip="Propozycja wpisu z pozycji dokumentu i ich kategorii księgowych — nic nie zapisuje."/>
+                <StackPanel Spacing="6" IsVisible="{Binding HasProposal}">
+                  <TextBlock Text="Propozycja wpisu do księgi (nic nie jest jeszcze zapisane — możesz poprawić miesiąc, datę, opis i kwoty)" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Text="{Binding Blocking}" IsVisible="{Binding HasBlocking}" Foreground="{x:Static vm:MessageTones.WarningBrush}" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Text="{Binding Info}" IsVisible="{Binding HasInfo}" Opacity="0.75" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding ProposalEntries}" AutomationProperties.AutomationId="DocumentKpirProposal">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:KpirDraftRow">
+                        <Border Classes="row"><StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                          <ItemsControl ItemsSource="{Binding Fields}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:KpirFieldEdit">
+                                <StackPanel Classes="field" ToolTip.Tip="{Binding Hint}">
+                                  <TextBlock Text="{Binding Label}"/>
+                                  <TextBox Text="{Binding Text, Mode=TwoWay}" Width="{Binding Width}"/>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding Totals}" Opacity="0.75"/>
+                        </StackPanel></Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <WrapPanel>
+                    <Button Content="Wpisz ręcznie" Click="KpirManualClick" IsVisible="{Binding CanWriteManually}" Margin="0,0,8,0"
+                            ToolTip.Tip="Pusty wpis z datą wystawienia dokumentu — kwoty wpisujesz sam." AutomationProperties.AutomationId="DocumentKpirManual"/>
+                    <Button Content="Zapisz w księdze" Click="KpirSaveProposalClick" IsEnabled="{Binding CanSaveProposal}" Margin="0,0,8,0"
+                            AutomationProperties.AutomationId="DocumentKpirSave"/>
+                    <Button Content="Anuluj propozycję" Click="KpirCancelProposalClick"/>
+                  </WrapPanel>
+                </StackPanel>
+              </StackPanel>
+            </TabItem>
+
             <TabItem Header="Szczegóły" AutomationProperties.AutomationId="DocumentDetailsTab">
               <StackPanel Spacing="6">
                 <WrapPanel>

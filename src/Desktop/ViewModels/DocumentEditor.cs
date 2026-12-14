@@ -1076,6 +1076,10 @@ public sealed class DocumentEditor : EditorRow
     private DocumentVatRegisterViewModel? vatPanel;
     public DocumentVatRegisterViewModel? VatPanel { get => vatPanel; set { vatPanel = value; Notify(nameof(VatPanel)); Notify(nameof(HasVatPanel)); } }
     public bool HasVatPanel => vatPanel is not null;
+    // ADR-082 §4: zakładka „Księga” — wpisy księgi dokumentu i wpis pojedynczy (brak — starsze API albo nowy dokument).
+    private DocumentKpirViewModel? kpirPanel;
+    public DocumentKpirViewModel? KpirPanel { get => kpirPanel; set { kpirPanel = value; Notify(nameof(KpirPanel)); Notify(nameof(HasKpirPanel)); } }
+    public bool HasKpirPanel => kpirPanel is not null;
 
     internal static string Describe(VatRegisterEntryItem x) =>
         $"{VatRegisterText.Register(x.Register)} · okres {VatRegisterText.Period(x.Period)}" +

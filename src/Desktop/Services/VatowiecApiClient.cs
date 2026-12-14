@@ -73,6 +73,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<KpirBatchResponse> KpirBatch(Guid companyId, KpirBatchRequest value) => throw new NotSupportedException();
     Task<KpirEntryItem> UpdateKpirEntry(Guid companyId, int id, KpirUpdateRequest value) => throw new NotSupportedException();
     Task<KpirDocumentEntries> WithdrawKpirEntry(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<KpirProposal> KpirPropose(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
@@ -695,6 +698,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<KpirEntryItem>($"api/v1/companies/{companyId}/kpir/entries/{id}", value, true);
     public Task<KpirDocumentEntries> WithdrawKpirEntry(Guid companyId, int id, string rowVersion) =>
         Remove<KpirDocumentEntries>($"api/v1/companies/{companyId}/kpir/entries/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) =>
+        Get<KpirDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/kpir");
+    public Task<KpirProposal> KpirPropose(Guid companyId, int documentId) =>
+        Post<KpirProposal>($"api/v1/companies/{companyId}/documents/{documentId}/kpir/proposal", new { });
+    public Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) =>
+        Post<KpirDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/kpir", value);
     public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Get<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings");
     public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) =>
         Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);
