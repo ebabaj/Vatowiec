@@ -143,6 +143,15 @@ mają pozycje z kolumną księgi, pozycje bez kategorii albo nie mają pozycji) 
 dokument we własnej transakcji, dokument z uwagą wstrzymującą pominięty z powodem; najwyżej 500). Drugi wpis tego
 samego dokumentu — 409 `kpir_document_registered` (zmienia się istniejący wpis). Zmiana zachowuje rodzaj wpisu
 i sprawdza zamknięty okres oraz formę opodatkowania w starym i nowym miesiącu.
+
+**Krok 3 wdrożony 2026-12-14:** DOKUMENTY → „Księga przychodów i rozchodów” (`KpirView`, `KpirViewModel`, tabele
+`KpirEntries` i `KpirPendingDocuments`). Okres — pasek miesięcy jak w innych ekranach (także zakres; API przyjmuje
+`?to=RRRRMM`, najwyżej 120 miesięcy, okres wspólny z innymi ekranami), widok „Księga” albo „Dokumenty do ujęcia”. Pod
+tabelą: uwaga o miesiącach bez formy opodatkowania albo z formą bez księgi, sumy okresu i od początku roku. Komórki
+edytowalne: miesiąc, data, numer dowodu, dane kontrahenta, opis, kwoty, opisy kolumny wolnej i B+R, uwagi (sumy „razem”
+i Lp. tylko do odczytu); każda zmiana — cały wpis z wersją, potem odczyt okresu od nowa (Lp. i sumy). „Pokaż dokument”
+otwiera formularz i zamknięcie wraca do księgi w tym samym stanie (jak z Rejestrów VAT). Zakładka księgi w formularzu
+dokumentu i wpis pojedynczy z poprawianą propozycją — później (API jest gotowe).
 4. Później (osobne kroki tego etapu): spis z natury (remanent), wydruk księgi w układzie wzoru.
 
 ## 7. Poza zakresem

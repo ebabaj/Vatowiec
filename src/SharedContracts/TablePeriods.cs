@@ -15,6 +15,8 @@ public static class TablePeriods
     // ADR-069 §8: ewidencja VAT dzieli się według miesiąca wiersza (okres VAT), nie daty dokumentu. Osobny rodzaj —
     // nie należy do DateKinds list dokumentów.
     public const string VatPeriod = "VatPeriod";
+    // ADR-082 §5: księga przychodów i rozchodów — według miesiąca księgi wpisu.
+    public const string KpirPeriod = "KpirPeriod";
 
     public static string KindLabel(string kind) => kind switch
     {
@@ -22,6 +24,7 @@ public static class TablePeriods
         Operation => "data operacji",
         Received => "data wpływu",
         VatPeriod => "miesiąc ewidencji",
+        KpirPeriod => "miesiąc księgi",
         _ => kind
     };
 

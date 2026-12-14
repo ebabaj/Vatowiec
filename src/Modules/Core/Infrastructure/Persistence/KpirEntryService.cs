@@ -235,34 +235,51 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         return await Read(entry.DocumentId, ct);
     }
 
-    // Księga miesiąca (§5): wpisy z Lp. roku, sumy miesiąca i od początku roku.
-    public async Task<KpirMonthResponse> Month(int period, CancellationToken ct)
+    // Księga miesiąca albo zakresu miesięcy (§5): wpisy z Lp. roku, sumy zakresu i od początku roku ostatniego miesiąca.
+    public async Task<KpirMonthResponse> Month(int from, int? to, CancellationToken ct)
     {
-        if (!ClosedPeriodAreas.IsPeriod(period)) throw Error(400, "validation_failed", "Miesiąc księgi RRRRMM.");
-        var year = period / 100;
-        var all = await db.KpirEntries.AsNoTracking().Where(x => x.Period / 100 == year && x.Period <= period).ToListAsync(ct);
-        var positions = KpirOrder.Positions(await db.KpirEntries.AsNoTracking().Where(x => x.Period / 100 == year)
-            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.EventDate)).ToListAsync(ct));
-        var month = all.Where(x => x.Period == period).ToList();
-        var ids = month.Select(x => x.DocumentId).Distinct().ToList();
+        var last = Range(from, to);
+        var range = await db.KpirEntries.AsNoTracking().Where(x => x.Period >= from && x.Period <= last).ToListAsync(ct);
+        var january = last / 100 * 100 + 1;
+        var yearToDate = await db.KpirEntries.AsNoTracking().Where(x => x.Period >= january && x.Period <= last).ToListAsync(ct);
+        var positions = await Positions(Enumerable.Range(from / 100, last / 100 - from / 100 + 1), ct);
+        var ids = range.Select(x => x.DocumentId).Distinct().ToList();
         var kinds = await (from d in db.Documents.AsNoTracking()
                            join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
                            where ids.Contains(d.Id)
                            select new { d.Id, k.Symbol }).ToDictionaryAsync(x => x.Id, x => x.Symbol, ct);
-        var form = (await Context(ct)).IncomeTaxFormFor(period);
-        var notice = form is null ? $"Nie ustalono formy opodatkowania na {ClosedPeriodAreas.Month(period)} (Ustawienia firmy → Podatki)."
-            : IncomeTaxForms.KeepsKpir(form) ? null : $"W tym miesiącu forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi księgi.";
-        return new(period, [.. month.OrderBy(x => positions.GetValueOrDefault(x.Id)).Select(x => Item(x, positions.GetValueOrDefault(x.Id), kinds.GetValueOrDefault(x.DocumentId)))],
-            KpirTotals.Of(month.Select(Draft)), KpirTotals.Of(all.Select(Draft)), form, notice);
+        var context = await Context(ct);
+        var months = Enumerable.Range(0, TablePeriods.Months(from, last)).Select(x => TablePeriods.Shift(from, x)).ToList();
+        var missing = months.Where(x => context.IncomeTaxFormFor(x) is null).ToList();
+        var other = months.Where(x => context.IncomeTaxFormFor(x) is { } f && !IncomeTaxForms.KeepsKpir(f)).ToList();
+        var notices = new List<string>();
+        if (missing.Count > 0) notices.Add($"Nie ustalono formy opodatkowania na: {Months(missing)} (Ustawienia firmy → Podatki).");
+        if (other.Count > 0) notices.Add($"Firma nie prowadzi księgi (inna forma opodatkowania) w: {Months(other)}.");
+        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id))
+                .Select(x => Item(x, positions.GetValueOrDefault(x.Id), kinds.GetValueOrDefault(x.DocumentId)))],
+            KpirTotals.Of(range.Select(Draft)), KpirTotals.Of(yearToDate.Select(Draft)), context.IncomeTaxFormFor(last),
+            notices.Count == 0 ? null : string.Join(" ", notices), last);
     }
 
-    // „Dokumenty do ujęcia” (§5): dokumenty miesiąca bez wpisu w księdze — z pozycjami z kolumną księgi albo bez kategorii
-    // (te trzeba przypisać); dokumenty, których wszystkie pozycje mają kategorię bez kolumny księgi (np. NKUP), pomijamy.
-    public async Task<KpirPendingDocument[]> Pending(int period, CancellationToken ct)
+    private static string Months(List<int> months) =>
+        string.Join(", ", months.Take(6).Select(ClosedPeriodAreas.Month)) + (months.Count > 6 ? $" i {months.Count - 6} innych" : "");
+
+    // Zakres miesięcy RRRRMM (do — puste: jeden miesiąc), najwyżej TablePeriods.MaxMonths.
+    private static int Range(int from, int? to)
     {
-        if (!ClosedPeriodAreas.IsPeriod(period)) throw Error(400, "validation_failed", "Miesiąc księgi RRRRMM.");
-        var start = new DateOnly(period / 100, period % 100, 1);
-        var end = start.AddMonths(1);
+        var last = to ?? from;
+        if (!ClosedPeriodAreas.IsPeriod(from) || !ClosedPeriodAreas.IsPeriod(last) || last < from || TablePeriods.Months(from, last) > TablePeriods.MaxMonths)
+            throw new VatEntryException(400, "validation_failed", "Miesiąc księgi RRRRMM (zakres najwyżej 120 miesięcy).",
+                new() { ["Period"] = ["Miesiąc księgi RRRRMM."] });
+        return last;
+    }
+
+    // „Dokumenty do ujęcia” (§5): dokumenty miesiąca (zakresu miesięcy) bez wpisu w księdze — z pozycjami z kolumną księgi albo bez kategorii
+    // (te trzeba przypisać); dokumenty, których wszystkie pozycje mają kategorię bez kolumny księgi (np. NKUP), pomijamy.
+    public async Task<KpirPendingDocument[]> Pending(int from, int? to, CancellationToken ct)
+    {
+        var start = TablePeriods.First(from);
+        var end = TablePeriods.Next(Range(from, to));
         var bookCategories = await db.AccountingCategories.AsNoTracking().Where(x => x.KpirField != null).Select(x => x.Id).ToListAsync(ct);
         var rows = await (from d in db.Documents.AsNoTracking()
                           join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id

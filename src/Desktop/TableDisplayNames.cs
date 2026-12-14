@@ -14,6 +14,8 @@ public static class TableDisplayNames
         "VatImports" => "Importy JPK",
         "Declarations" => "Deklaracje",
         "SocialContributions" => "Składki ZUS",
+        "KpirEntries" => "Księga przychodów i rozchodów",
+        "KpirPendingDocuments" => "Dokumenty do ujęcia w księdze",
         "VatSaleEntries" => "Ewidencja VAT sprzedaży",
         "VatPurchaseEntries" => "Ewidencja VAT zakupu",
         "VatPendingDocuments" => "Dokumenty do ujęcia w ewidencji VAT",

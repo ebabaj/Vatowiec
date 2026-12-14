@@ -754,7 +754,10 @@ zapłacone (`core.SocialContributions`), reguły etapów 1–2 (wzory KPiR, staw
 i okresem; [ADR-082](docs/adr/ADR-082-podatkowa-ksiega-przychodow-i-rozchodow.md) — KPiR: kategorie księgowe z polem księgi
 (`KpirField`, nie numer kolumny — numer daje wzór roku: 17 kolumn 2020–2025, 19 od 2026), B+R i stawką ryczałtu; domyślne
 kategorie na każdą kolumnę kosztów i każdą stawkę ryczałtu (polecenie właściciela); `doc.KpirEntries` z kopią kolumn
-opisowych, „Do księgi” w `KpirEntryCalculator`, Lp. tylko `KpirOrder`. W tym zakresie agent sam robi commity (tytuł
+opisowych, „Do księgi” w `KpirEntryCalculator`, Lp. tylko `KpirOrder`. Wdrożone 2026-12-14 (ADR-082 §6): tabela, API `…/kpir` (`KpirEntryService`, blokada „Kpir”) i ekran DOKUMENTY →
+„Księga przychodów i rozchodów”; nowa ścieżka zapisu księgi ma używać `KpirEntryService` i jego sprawdzeń (zamknięty
+okres PIT, forma opodatkowania). W zapytaniach EF nie licz `Year * 100` na kolumnie `smallint` (przepełnienie w SQL) —
+okres RRRRMM licz po odczycie. W tym zakresie agent sam robi commity (tytuł
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push

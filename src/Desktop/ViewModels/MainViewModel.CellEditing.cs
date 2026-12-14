@@ -53,6 +53,7 @@ public sealed partial class MainViewModel
         VatEntryTableRowView v => $"VAT:{v.Item.Id}|{column}",
         DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         SocialContributionRow s => $"SocialContribution:{s.Item.Id}|{column}",
+        KpirEntryRow k => $"Kpir:{k.Item.Id}|{column}",
         DetailTableRow d => $"{d.Detail.Kind}:{d.Detail.Id}|{column}",
         // Pozycja szkicu dokumentu (ADR-079 §13) — nowa pozycja nie ma jeszcze Id, kluczem jest obiekt wiersza.
         LineRow l => $"Line:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l)}|{column}",

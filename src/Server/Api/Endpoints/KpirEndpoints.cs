@@ -21,7 +21,7 @@ public static class KpirEndpoints
         root.MapPost("/documents/{documentId:int}/kpir", Save);
         root.MapPut("/kpir/entries/{entryId:int}", Update);
         root.MapDelete("/kpir/entries/{entryId:int}", Withdraw);
-        root.MapGet("/kpir/{period:int}", Month);
+        root.MapGet("/kpir/{period:int}", Month); // ?to=RRRRMM — zakres miesięcy
         root.MapGet("/kpir/{period:int}/pending", Pending);
         root.MapPost("/kpir/batch", Batch);
     }
@@ -94,16 +94,16 @@ public static class KpirEndpoints
         return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Withdraw(entryId, rowVersion, actor, http.RequestAborted)));
     }
 
-    private static async Task<IResult> Month(Guid companyId, int period, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    private static async Task<IResult> Month(Guid companyId, int period, int? to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Month(period, http.RequestAborted)));
+        return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Month(period, to, http.RequestAborted)));
     }
 
-    private static async Task<IResult> Pending(Guid companyId, int period, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    private static async Task<IResult> Pending(Guid companyId, int period, int? to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
-        return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Pending(period, http.RequestAborted)));
+        return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Pending(period, to, http.RequestAborted)));
     }
 
     private static async Task<IResult> Batch(Guid companyId, KpirBatchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,

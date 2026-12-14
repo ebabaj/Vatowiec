@@ -92,8 +92,10 @@ public sealed record KpirTotals(decimal SalesRevenue, decimal OtherRevenue, deci
     }
 }
 
-// Księga miesiąca: wpisy z Lp. roku, sumy miesiąca i narastająco, forma opodatkowania w miesiącu (do informacji).
-public sealed record KpirMonthResponse(int Period, KpirEntryItem[] Entries, KpirTotals Month, KpirTotals YearToDate, string? IncomeTaxForm, string? Notice);
+// Księga miesiąca albo zakresu (Period–To): wpisy z Lp. roku, sumy zakresu i od początku roku ostatniego miesiąca, forma
+// opodatkowania w ostatnim miesiącu i uwaga o miesiącach bez formy albo z formą bez księgi.
+public sealed record KpirMonthResponse(int Period, KpirEntryItem[] Entries, KpirTotals Month, KpirTotals YearToDate, string? IncomeTaxForm, string? Notice,
+    int? To = null);
 
 // „Dokumenty do ujęcia” w miesiącu (sprzedaż — data sprzedaży albo wystawienia, zakup — data wpływu albo wystawienia).
 public sealed record KpirPendingDocument(int DocumentId, string? KindSymbol, string? Number, DateOnly? IssueDate, DateOnly? Date, string Direction,

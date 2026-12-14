@@ -158,6 +158,51 @@ public static class TableCatalog
         new("Amount", "Kwota", "Decimal", 3, true, Format: "#,##0.00", Width: 120),
         new("PersonName", "Osoba", "Text", 4, true, Width: 200, Hint: "Opcjonalnie — np. współwłaściciel."),
         new("Notes", "Uwagi", "Text", 5, true, Width: 260)]);
+    // ADR-082 §5: DOKUMENTY → Księga przychodów i rozchodów — wpisy zakresu miesięcy (lista w pamięci, sortowanie i autofiltr
+    // lokalnie). Nagłówki po polsku, numer kolumny wzoru w dymku (wzór od 2026 — Dz.U. 2025 poz. 1299; 2020–2025 — Dz.U. 2019 poz. 2544).
+    private static string Kpir(int? column2026, int? column2020, string? text = null) =>
+        (text is null ? "" : text + " ") + (column2026 is { } a ? $"Kolumna {a} księgi (wzór od 2026)" : "Kolumna nie występuje we wzorze od 2026")
+        + (column2020 is { } b ? $", kolumna {b} (wzór 2020–2025)." : ", nie występuje we wzorze 2020–2025.");
+
+    public static readonly TableDefinition KpirEntries = new("KpirEntries", "ViewDocuments", [
+        new("Lp", "Lp.", "Integer", 0, true, Width: 60, Hint: Kpir(1, 1, "Numeracja od 1 w każdym roku: miesiąc księgi, data zdarzenia, kolejność wpisu.")),
+        new("Period", "Miesiąc księgi", "Text", 1, true, Width: 90, Hint: "Miesiąc, w którym wpis jest w księdze (MM.RRRR). Program go podpowiada, decyduje użytkownik."),
+        new("EventDate", "Data zdarzenia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 110, Hint: Kpir(2, 2, "Data zdarzenia gospodarczego.")),
+        new("KsefNumber", "Numer KSeF", "Text", 3, true, Width: 200, Hint: Kpir(3, null)),
+        new("ProofNumber", "Numer dowodu", "Text", 4, true, Width: 150, Hint: Kpir(4, 3, "Numer dowodu księgowego.")),
+        new("CounterpartyTaxId", "NIP kontrahenta", "Text", 5, true, Width: 120, Hint: Kpir(5, null, "Identyfikator podatkowy kontrahenta.")),
+        new("CounterpartyName", "Kontrahent", "Text", 6, true, Width: 220, Hint: Kpir(6, 4, "Imię i nazwisko (firma) — dane z chwili wpisu.")),
+        new("CounterpartyAddress", "Adres kontrahenta", "Text", 7, false, Width: 220, Hint: Kpir(7, 5)),
+        new("Description", "Opis zdarzenia", "Text", 8, true, Width: 220, Hint: Kpir(8, 6, "Opis zdarzenia gospodarczego.")),
+        new("SalesRevenue", "Sprzedaż", "Decimal", 9, true, Format: "#,##0.00", Width: 110, Hint: Kpir(9, 7, "Przychód — wartość sprzedanych towarów i usług.")),
+        new("OtherRevenue", "Pozostałe przychody", "Decimal", 10, true, Format: "#,##0.00", Width: 110, Hint: Kpir(10, 8)),
+        new("TotalRevenue", "Razem przychód", "Decimal", 11, true, Format: "#,##0.00", Width: 110, Hint: Kpir(11, 9, "Liczy program.")),
+        new("PurchaseGoods", "Zakup towarów i materiałów", "Decimal", 12, true, Format: "#,##0.00", Width: 120, Hint: Kpir(12, 10, "Zakup towarów handlowych i materiałów według cen zakupu.")),
+        new("IncidentalCosts", "Koszty uboczne zakupu", "Decimal", 13, true, Format: "#,##0.00", Width: 110, Hint: Kpir(13, 11)),
+        new("Salaries", "Wynagrodzenia", "Decimal", 14, true, Format: "#,##0.00", Width: 110, Hint: Kpir(14, 12, "Wynagrodzenia w gotówce i w naturze.")),
+        new("OtherExpenses", "Pozostałe wydatki", "Decimal", 15, true, Format: "#,##0.00", Width: 110, Hint: Kpir(15, 13)),
+        new("TotalExpenses", "Razem wydatki", "Decimal", 16, true, Format: "#,##0.00", Width: 110, Hint: Kpir(16, 14, "Wynagrodzenia i pozostałe wydatki — liczy program.")),
+        new("FreeAmount", "Kolumna wolna", "Decimal", 17, false, Format: "#,##0.00", Width: 110, Hint: Kpir(17, 15)),
+        new("FreeText", "Kolumna wolna — opis", "Text", 18, false, Width: 160),
+        new("ResearchAmount", "Koszty B+R", "Decimal", 19, false, Format: "#,##0.00", Width: 110, Hint: Kpir(18, 16, "Koszty działalności badawczo-rozwojowej (art. 26e ustawy o PIT) — wartość.")),
+        new("ResearchDescription", "Koszty B+R — opis", "Text", 20, false, Width: 160, Hint: Kpir(18, 16, "Koszty działalności badawczo-rozwojowej — opis.")),
+        new("Notes", "Uwagi", "Text", 21, true, Width: 200, Hint: Kpir(19, 17)),
+        new("EntryKind", "Rodzaj wpisu", "Text", 22, false, Width: 90, Hint: "Zwykły, korekta albo ręczny."),
+        new("DocumentKind", "Rodzaj dokumentu", "Text", 23, false, Width: 80)]);
+
+    // ADR-082 §5: dokumenty zakresu miesięcy bez wpisu w księdze (przychód — data sprzedaży albo wystawienia, koszt — data wpływu
+    // albo wystawienia).
+    public static readonly TableDefinition KpirPendingDocuments = new("KpirPendingDocuments", "ViewDocuments", [
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer dokumentu", "Text", 1, true, Width: 180),
+        new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),
+        new("Date", "Data do księgi", "Date", 3, true, Format: "dd.MM.yyyy", Width: 120,
+            Hint: "Sprzedaż — wcześniejsza z dat sprzedaży i wystawienia; zakup — data wpływu, bez niej data wystawienia."),
+        new("Direction", "Strona", "Text", 4, true, Width: 90),
+        new("CounterpartyName", "Kontrahent", "Text", 5, true, Width: 240),
+        new("NetAmount", "Netto", "Decimal", 6, true, Format: "N2", Width: 110),
+        new("GrossAmount", "Brutto", "Decimal", 7, true, Format: "N2", Width: 110),
+        new("State", "Stan", "Text", 8, true, Width: 320, Hint: "Wynik „Do księgi”: zapisano albo powód pominięcia.")]);
+
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
     public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
@@ -302,6 +347,8 @@ public static class TableCatalog
         "VatImports" => VatImports,
         "Declarations" => Declarations,
         "SocialContributions" => SocialContributions,
+        "KpirEntries" => KpirEntries,
+        "KpirPendingDocuments" => KpirPendingDocuments,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,

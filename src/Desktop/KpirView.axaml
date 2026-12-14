@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.KpirView" x:DataType="vm:MainViewModel">
+  <!-- ADR-082 §5, ADR-079 §10: DOKUMENTY → Księga przychodów i rozchodów na szablonie ekranu Dokumenty — pasek filtrów w jednej
+       linii (okres, widok), tabela, pod nią stan, uwaga o formie opodatkowania i sumy, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding Kpir}" x:DataType="vm:KpirViewModel" Title="Księga przychodów i rozchodów" AutomationProperties.AutomationId="KpirScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Kpir" Margin="0,0,12,4"/>
+        <ComboBox ItemsSource="{x:Static vm:KpirViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
+                  ToolTip.Tip="Księga — wpisy według miesiąca księgi. Dokumenty do ujęcia — dokumenty z okresu bez wpisu w księdze (przychód według daty sprzedaży albo wystawienia, koszt według daty wpływu albo wystawienia)."
+                  AutomationProperties.AutomationId="KpirView"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="KpirListStatus"/>
+        <TextBlock Classes="screenFooter" Text="{Binding Notice}" TextWrapping="Wrap" IsVisible="{Binding HasNotice}" Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="KpirNotice"/>
+        <SelectableTextBlock Text="{Binding TotalsText}" TextWrapping="Wrap" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="KpirTotals"
+                             ToolTip.Tip="Sumy wszystkich wpisów wybranego okresu (bez autofiltru) i od początku roku do ostatniego miesiąca okresu."/>
+        <TextBlock Classes="screenFooter" Text="{Binding PendingStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowPending}" AutomationProperties.AutomationId="KpirPendingStatus"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid>
+      <desktop:ConfigurableTable Name="KpirTable" TableId="KpirEntries" IsVisible="{Binding ShowEntries}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="KpirColumns" SettingsLabel="Konfiguracja kolumn księgi">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="KpirRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:KpirEntryRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <desktop:ConfigurableTable Name="KpirPendingTable" TableId="KpirPendingDocuments" HeaderInset="28" IsVisible="{Binding ShowPending}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirPendingColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirPendingTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirPendingSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirPendingFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="KpirPendingColumns" SettingsLabel="Konfiguracja kolumn listy dokumentów do ujęcia w księdze">
+        <ListBox ItemsSource="{Binding PendingRows}" SelectedItem="{Binding CurrentPending, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="KpirPendingRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:KpirPendingRow">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox Width="20" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).Kpir.CanEdit, FallbackValue=False}"
+                          AutomationProperties.AutomationId="KpirPendingRowCheck" AutomationProperties.Name="{Binding Name}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirPendingColumns}"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

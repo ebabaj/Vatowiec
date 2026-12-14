@@ -31,6 +31,7 @@
         <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
+        <MenuItem Header="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir"/>
         <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
       </MenuItem>
       <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
@@ -356,6 +357,7 @@
     <desktop:VatRegistersView Name="VatRegistersScreen" IsVisible="{Binding IsVatRegistersScreen}"/>
     <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
     <desktop:SocialContributionsView Name="SocialContributionsScreen" IsVisible="{Binding IsSocialContributionsScreen}"/>
+    <desktop:KpirView Name="KpirScreen" IsVisible="{Binding IsKpirScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">

@@ -74,11 +74,13 @@ public sealed partial class MainViewModel
         ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
         ActiveScreen.DocumentArea when parkedVatRegisters != null => ("VatRegisters", OpenVatRegisters),
+        ActiveScreen.DocumentArea when parkedKpir != null => ("Kpir", OpenKpir),
         ActiveScreen.DocumentArea when documents != null => ("Documents", OpenDocuments),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),
         ActiveScreen.DocumentArea when declarations != null => ("Declarations", OpenDeclarations),
         ActiveScreen.DocumentArea when socialContributions != null => ("SocialContributions", OpenSocialContributions),
+        ActiveScreen.DocumentArea when kpir != null => ("Kpir", OpenKpir),
         ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
         ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
@@ -126,7 +128,7 @@ public sealed partial class MainViewModel
     // ADR-079 §9–§10: liczba wierszy tabeli aktywnego ekranu — na pasku stanu okna (jedno miejsce dla wszystkich ekranów).
     private ICountedTable? CountedScreen => screen switch
     {
-        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
+        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, kpir, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
         ActiveScreen.Contractors when IsBrowsingWorkspace => ContractorCount,
         ActiveScreen.Currencies => (object?)currencies as ICountedTable,
         ActiveScreen.Users => (object?)users as ICountedTable,

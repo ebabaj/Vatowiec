@@ -128,6 +128,10 @@ public sealed class KpirApiSqlTests
         Assert.Equal((IncomeTaxForms.Scale, 100m), (month.IncomeTaxForm, month.Month.SalesRevenue));
         Assert.True(month.YearToDate.TotalRevenue >= 100m);
         Assert.DoesNotContain((await clerkClient.GetFromJsonAsync<KpirPendingDocument[]>(root + "/kpir/209911/pending", Web))!, x => x.DocumentId == document.Id);
+        var range = (await clerkClient.GetFromJsonAsync<KpirMonthResponse>(root + "/kpir/209901?to=209912", Web))!;
+        Assert.Contains(range.Entries, x => x.Id == entry.Id);
+        Assert.Equal(209912, range.To);
+        Assert.Equal(HttpStatusCode.BadRequest, (await clerkClient.GetAsync(root + "/kpir/209912?to=209901")).StatusCode);
 
         // Zmiana: wersja wiersza, zamknięty okres PIT wstrzymuje zmianę i wycofanie.
         var update = new KpirUpdateRequest(entry.RowVersion, entry.Entry with { Description = "Usługa — opis poprawiony", Notes = "Fikcyjna uwaga" });

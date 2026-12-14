@@ -67,6 +67,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<SocialContributionResponse[]> SocialContributions(Guid companyId, int? year) => Task.FromResult<SocialContributionResponse[]>([]);
     Task<SocialContributionResponse> SaveSocialContribution(Guid companyId, int? id, SocialContributionRequest value) => throw new NotSupportedException();
     Task DeleteSocialContribution(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    // ADR-082: księga przychodów i rozchodów.
+    Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => throw new NotSupportedException();
+    Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) => Task.FromResult<KpirPendingDocument[]>([]);
+    Task<KpirBatchResponse> KpirBatch(Guid companyId, KpirBatchRequest value) => throw new NotSupportedException();
+    Task<KpirEntryItem> UpdateKpirEntry(Guid companyId, int id, KpirUpdateRequest value) => throw new NotSupportedException();
+    Task<KpirDocumentEntries> WithdrawKpirEntry(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
@@ -679,6 +685,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
     }
+    public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) =>
+        Get<KpirMonthResponse>($"api/v1/companies/{companyId}/kpir/{from}?to={to}");
+    public Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) =>
+        Get<KpirPendingDocument[]>($"api/v1/companies/{companyId}/kpir/{from}/pending?to={to}");
+    public Task<KpirBatchResponse> KpirBatch(Guid companyId, KpirBatchRequest value) =>
+        Post<KpirBatchResponse>($"api/v1/companies/{companyId}/kpir/batch", value);
+    public Task<KpirEntryItem> UpdateKpirEntry(Guid companyId, int id, KpirUpdateRequest value) =>
+        Write<KpirEntryItem>($"api/v1/companies/{companyId}/kpir/entries/{id}", value, true);
+    public Task<KpirDocumentEntries> WithdrawKpirEntry(Guid companyId, int id, string rowVersion) =>
+        Remove<KpirDocumentEntries>($"api/v1/companies/{companyId}/kpir/entries/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => Get<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings");
     public Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) =>
         Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);
