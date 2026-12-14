@@ -746,6 +746,16 @@ funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe** (obok i
 programu z danymi realnych firm (`D:\BR\BAZY`) czytaj tylko do odczytu, poza repozytorium; w dokumentacji i testach bez
 nazw firm i danych podatników (firmy jako A–D). Słownik struktur `C:\BR\PROGRAMY\STR_DBF` to materiał starego programu
 (§9) — nie kopiuj go do repozytorium ani programu. Dane firm: CP852, słownik: CP1250.
+**Etapy 1 i 2 planu (decyzja właściciela 2026-12-14: „Zatwierdzam etap 1 i 2. Przygotuj dokumentację i wdróż. Rób commity
+i pushe.”):** [ADR-081](docs/adr/ADR-081-profil-podatkowy-okresy-i-skladki.md) — forma opodatkowania na rok/miesiąc
+(`core.TaxYearSettings`, program formy nie zgaduje), zamknięte okresy VAT/PIT prowadzone przez użytkownika
+(`core.ClosedPeriods`, zapis ewidencji w zamkniętym okresie → 409 `period_closed`, dokumenty bez blokady), składki ZUS
+zapłacone (`core.SocialContributions`), reguły etapów 1–2 (wzory KPiR, stawki ryczałtu) w kodzie `IncomeTaxRules` ze źródłem
+i okresem; [ADR-082](docs/adr/ADR-082-podatkowa-ksiega-przychodow-i-rozchodow.md) — KPiR: kategorie księgowe z polem księgi
+(`KpirField`, nie numer kolumny — numer daje wzór roku: 17 kolumn 2020–2025, 19 od 2026), B+R i stawką ryczałtu; domyślne
+kategorie na każdą kolumnę kosztów i każdą stawkę ryczałtu (polecenie właściciela); `doc.KpirEntries` z kopią kolumn
+opisowych, „Do księgi” w `KpirEntryCalculator`, Lp. tylko `KpirOrder`. W tym zakresie agent sam robi commity (tytuł
+`ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

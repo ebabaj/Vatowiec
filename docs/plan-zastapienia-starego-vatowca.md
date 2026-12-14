@@ -44,6 +44,7 @@ Import (ADR-080):  krok 1–3 od razu ─────► krok 4 po etapach 2–4
 ### Etap 1 — profil podatkowy firmy, reguły okresowe, zamknięte okresy
 
 Fundament dla wszystkich kolejnych etapów (SPECYFIKACJA §8: `TaxProfile`, `TaxRuleVersion`).
+**Zatwierdzony przez właściciela 2026-12-14 — [ADR-081](adr/ADR-081-profil-podatkowy-okresy-i-skladki.md).**
 
 - **Profil podatkowy w czasie** (baza firmy): forma opodatkowania od daty (skala, liniowy, ryczałt; stary program
   zapisuje ją per miesiąc i zmienia w trakcie lat — firma B: KPiR → ryczałt w 2018), zaliczki miesięczne/kwartalne,
@@ -63,6 +64,9 @@ Kryteria: profil i reguły mają historię i audyt; zmiana reguły nie zmienia z
 wejściowe”); testy reguł na przykładach ze źródeł.
 
 ### Etap 2 — Podatkowa księga przychodów i rozchodów
+
+**Zatwierdzony przez właściciela 2026-12-14 — [ADR-082](adr/ADR-082-podatkowa-ksiega-przychodow-i-rozchodow.md)**
+(od 2026 r. wzór księgi ma 19 kolumn — Dz.U. 2025 poz. 1299).
 
 - **Zapis księgi** — osobna tabela zapisów (projekcja dokumentu, SPECYFIKACJA §5.1, `IncomeEntry`), tak jak wiersz
   ewidencji VAT w ADR-069: dokument, miesiąc PIT (niezależny od miesiąca VAT — w starych danych różnią się w części
