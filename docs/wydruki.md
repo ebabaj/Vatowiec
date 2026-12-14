@@ -117,13 +117,35 @@ Stały układ kolumn (np. zawsze netto i VAT 23% i 8%) uzyskasz, wpisując pola 
 miesięcy i zestawienie pól liczy program, **bez wierszy FP** (faktura do paragonu — tak jak w JPK); wiersz FP jest na
 wydruku z dopiskiem „poza sumami”. Podział na strony: `{% assign strony = ewidencja | strony: 24 %}` (jak w księdze).
 
-## 5. Spis z natury (`kpir-inventory`)
+## 5. Ewidencja VAT w całości (`vat-records`)
+
+Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Drukuj ewidencję VAT (HTML)**. Drukuje miesiące wybrane na ekranie, ale
+**całą ewidencję** — sprzedaż i zakup ze wszystkich rejestrów, w kolejności pliku JPK, bez filtrów tabeli. Plik:
+`Dokumenty\[Firma]\Raporty\Rejestry VAT\Ewidencja_VAT_RRRR-MM.html`.
+
+Szablon drukuje po kolei części z listy `ewidencje` (najpierw sprzedaż, potem zakup); każda część ma te same zmienne
+co `ewidencja` w wydruku rejestru (rozdział 4), także `kolumny`, `suma`, `miesiace`. Strony każdej części:
+
+```liquid
+{% for e in ewidencje %}
+  {% assign strony = e | strony: 24 %}
+  ...
+{% endfor %}
+```
+
+Części są też osobno jako `sprzedaz` i `zakup` (np. tylko zakup: `{% assign strony = zakup | strony: 24 %}`).
+Na końcu podsumowanie pól deklaracji JPK_V7 — `deklaracja.pola` (pole, nazwa, kwota w pełnych złotych) albo wprost
+`deklaracja.kwoty.P_38`, oraz `deklaracja.nalezny`, `deklaracja.naliczony`, `deklaracja.roznica`. Kwoty liczy program
+tak jak przy tworzeniu pliku JPK (bez FP, bez rejestrów poza JPK). Nadwyżki z poprzedniej deklaracji (P_39), ulg kas
+i zwrotów wydruk nie zna, dlatego nie pokazuje kwoty do zapłaty.
+
+## 6. Spis z natury (`kpir-inventory`)
 
 Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Spisy z natury → spis → **Drukuj spis (HTML)**.
 Drukuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.html`.
 Zmienne: zakładka „Zmienne” (`spis.*`, lista `pozycje`, `firma.*`, `wydruk.*`).
 
-## 6. Gdy coś pójdzie nie tak
+## 7. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.

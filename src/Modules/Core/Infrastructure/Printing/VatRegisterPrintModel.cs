@@ -24,6 +24,20 @@ public static class VatRegisterPrintModel
 
     public static PrintModel Build(VatRegisterPrintData data)
     {
+        var (register, pages) = Part(data);
+        var model = new JsonObject
+        {
+            ["firma"] = KpirPrintModel.Company(data.Company),
+            ["ewidencja"] = register,
+            ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
+        };
+        return new(model, pages);
+    }
+
+    // Jedna strona ewidencji (obiekt „ewidencja” szablonu) i jej podział na strony — także jako część wydruku całej
+    // ewidencji VAT (VatRecordsPrintModel).
+    public static (JsonObject Register, Func<int, bool, JsonArray> Pages) Part(VatRegisterPrintData data)
+    {
         var sale = data.Side != VatRegisterSides.Purchase;
         var fields = VatEntryTable.Fields(sale);
         var rows = data.Entries.Select(x => new Row(x, !x.Markers.Contains(JpkV7Fields.InvoiceToReceipt))).ToArray();
@@ -53,13 +67,7 @@ public static class VatRegisterPrintModel
             ["wpisy"] = new JsonArray([.. rows.Select((x, i) => (JsonNode)Entry(x, i + 1, sale))]),
             ["miesiace"] = new JsonArray([.. months])
         };
-        var model = new JsonObject
-        {
-            ["firma"] = KpirPrintModel.Company(data.Company),
-            ["ewidencja"] = register,
-            ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
-        };
-        return new(model, (perPage, monthly) => Pages(rows, sale, grouped, perPage, monthly));
+        return (register, (perPage, monthly) => Pages(rows, sale, grouped, perPage, monthly));
     }
 
     // Strony: wiersze po kolei (najwyżej „perPage” na stronie); gdy miesiące idą blokami i jest ich kilka — po ostatnim

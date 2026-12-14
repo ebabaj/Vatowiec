@@ -31,6 +31,7 @@ public static class VatEntryEndpoints
         root.MapPost("/vat-register/entries/column-values", ColumnValues);
         root.MapPost("/vat-register/entries/totals", Totals);
         root.MapPost("/vat-register/entries/print", Print); // ADR-083 §3.3: wydruk według szablonu instalacji
+        root.MapGet("/vat-register/print", PrintRecords); // ADR-083 §3.4: cała ewidencja VAT miesięcy (?from=RRRRMM&to=RRRRMM)
         root.MapPost("/vat-register/pending", Pending);
         root.MapPost("/vat-register/bad-debt/candidates", BadDebtCandidates);
     }
@@ -67,6 +68,16 @@ public static class VatEntryEndpoints
         access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
         return await Run(async () => Results.Content(await PrintTemplateStore.Render(system, PrintKindCodes.VatRegister,
             await new VatRegisterPrintService(access.Context, clock).Register(value!, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
+    }
+
+    // ADR-083 §3.4: cała ewidencja VAT (sprzedaż, zakup, podsumowanie pól deklaracji) — HTML według szablonu „Ewidencja VAT”.
+    private static async Task<IResult> PrintRecords(Guid companyId, int from, int? to, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await Run(async () => Results.Content(await PrintTemplateStore.Render(system, PrintKindCodes.VatRecords,
+            await new VatRecordsPrintService(access.Context, clock).Records(from, to ?? from, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
     }
 
     private static async Task<IResult> ColumnValues(Guid companyId, VatEntryColumnValuesRequest? value, HttpContext http, CompanyDatabaseResolver resolver,

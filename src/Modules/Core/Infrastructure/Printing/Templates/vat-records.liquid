@@ -1,0 +1,141 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Ewidencja VAT (sprzedaż i zakup)” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+  Wydruk ma trzy części: ewidencję sprzedaży, ewidencję zakupu (pętla po „ewidencje”) i podsumowanie pól deklaracji.
+  Liczba wierszy na stronie: zmień liczbę 24 poniżej (strony: 24, true — każdy miesiąc od nowej strony).
+  Sumy stron, przeniesienia, podsumowania miesięcy i pola deklaracji liczy program (bez wierszy FP — jak w JPK).
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ewidencja VAT {{ okres }} — {{ firma.nazwa }}</title>
+<style>
+  @page { size: A4 landscape; margin: 8mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 7.5pt; margin: 0; color: #000; }
+  .strona { page-break-after: always; }
+  .strona.ostatnia { page-break-after: auto; }
+  h1 { font-size: 11pt; margin: 0; }
+  .naglowek { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2mm; font-size: 8pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: top; overflow-wrap: anywhere; }
+  th { font-weight: normal; font-size: 6.5pt; text-align: center; vertical-align: middle; background: #f2f2f2; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.c { text-align: center; white-space: nowrap; }
+  tr.miesiac td { font-weight: bold; background: #f7f7f7; }
+  tr.suma td { font-weight: bold; }
+  tr.poza td { color: #555; }
+  .male { font-size: 6pt; color: #444; }
+  .stopka { margin-top: 2mm; font-size: 6.5pt; color: #444; display: flex; justify-content: space-between; }
+  .podsumowanie table { width: auto; min-width: 160mm; font-size: 8pt; }
+  .podsumowanie td, .podsumowanie th { padding: 2px 4px; }
+  @media screen {
+    body { margin: 8mm; }
+    .strona { border-bottom: 2px dashed #999; margin-bottom: 8mm; padding-bottom: 4mm; }
+  }
+</style>
+</head>
+<body>
+
+{%- for e in ewidencje %}
+{%- assign strony = e | strony: 24 -%}
+{%- assign kolumny = e.kolumny -%}
+{%- if e.sprzedaz -%}{%- assign data_wiersza = "Data sprzedaży" -%}{%- assign podatek = "VAT należny" -%}
+{%- else -%}{%- assign data_wiersza = "Data wpływu" -%}{%- assign podatek = "VAT naliczony" -%}{%- endif -%}
+{%- for strona in strony %}
+<div class="strona">
+  <div class="naglowek">
+    <div><h1>{{ e.nazwa }} — {{ okres }}</h1><div>Wszystkie rejestry · kolejność pliku JPK</div></div>
+    <div style="text-align:right"><b>{{ firma.nazwa }}</b><br>{{ firma.adres }}{% if firma.nip %} · NIP {{ firma.nip }}{% endif %}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Lp.</th><th>{{ data_wiersza }}</th><th>Data wystawienia</th>
+        <th>Numer dowodu<br><span class="male">numer KSeF</span></th>
+        <th>Kontrahent<br><span class="male">NIP / numer</span></th>
+        {%- for c in kolumny %}<th>{{ c.nazwa }}<br><span class="male">{{ c.pole }}</span></th>{% endfor %}
+        <th>{{ podatek }} razem</th><th>Oznaczenia</th>
+      </tr>
+    </thead>
+    <tbody>
+    {%- for w in strona.wiersze %}
+      {%- if w.rodzaj_wiersza == "wpis" %}
+      <tr{% unless w.w_sumach %} class="poza"{% endunless %}>
+        <td class="c">{{ w.lp | default: "–" }}{% if e.miesiace.size > 1 %}<br><span class="male">{{ w.miesiac }}</span>{% endif %}</td>
+        <td class="c">{{ w.data }}</td>
+        <td class="c">{{ w.data_wystawienia }}</td>
+        <td>{{ w.nr_dowodu }}{% if w.nr_ksef %}<br><span class="male">{{ w.nr_ksef }}</span>{% endif %}
+          {%- if w.rodzaj != "zwykły" %}<br><span class="male">{{ w.rodzaj }}</span>{% endif %}</td>
+        <td>{{ w.kontrahent_nazwa }}{% if w.kontrahent_nip %}<br><span class="male">{{ w.kontrahent_kraj }} {{ w.kontrahent_nip }}</span>{% endif %}</td>
+        {%- for c in kolumny %}<td class="n">{{ w.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        <td class="n">{{ w.podatek | kwota }}</td>
+        <td>{{ w.oznaczenia }}{% unless w.w_sumach %} <span class="male">(poza sumami)</span>{% endunless %}
+          {%- unless w.do_jpk %} <span class="male">(poza JPK — rejestr {{ w.rejestr }})</span>{% endunless %}{% if w.uwagi %}<br><span class="male">{{ w.uwagi }}</span>{% endif %}</td>
+      </tr>
+      {%- else %}
+      <tr class="miesiac">
+        <td colspan="5">Razem {{ w.nazwa }} (wierszy: {{ w.liczba_wierszy }})</td>
+        {%- for c in kolumny %}<td class="n">{{ w.suma.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        <td class="n">{{ w.suma.podatek | kwota }}</td><td></td>
+      </tr>
+      {%- endif %}
+    {%- endfor %}
+    {%- if strona.wiersze.size == 0 %}
+      <tr><td colspan="{{ kolumny.size | plus: 7 }}">Brak wierszy ewidencji w wybranym okresie.</td></tr>
+    {%- endif %}
+    </tbody>
+    <tfoot>
+      <tr class="suma">
+        <td colspan="5">Suma strony</td>
+        {%- for c in kolumny %}<td class="n">{{ strona.suma_strony.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.suma_strony.podatek | kwota }}</td><td></td>
+      </tr>
+      <tr>
+        <td colspan="5">Przeniesienie z poprzedniej strony</td>
+        {%- for c in kolumny %}<td class="n">{{ strona.przeniesienie.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.przeniesienie.podatek | kwota }}</td><td></td>
+      </tr>
+      <tr class="suma">
+        <td colspan="5">Razem</td>
+        {%- for c in kolumny %}<td class="n">{{ strona.razem.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.razem.podatek | kwota }}</td><td></td>
+      </tr>
+    </tfoot>
+  </table>
+  <div class="stopka">
+    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>{{ e.nazwa }} — strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
+  </div>
+</div>
+{%- endfor %}
+{%- endfor %}
+
+<div class="strona ostatnia podsumowanie">
+  <div class="naglowek">
+    <div><h1>Podsumowanie ewidencji VAT — {{ okres }}</h1>
+      <div>Pola części deklaracyjnej JPK_V7 z wierszy do JPK, w pełnych złotych (jak w pliku JPK)</div></div>
+    <div style="text-align:right"><b>{{ firma.nazwa }}</b><br>{{ firma.adres }}{% if firma.nip %} · NIP {{ firma.nip }}{% endif %}</div>
+  </div>
+  <table>
+    <thead><tr><th>Pole</th><th>Opis</th><th>Kwota (zł)</th></tr></thead>
+    <tbody>
+    {%- for p in deklaracja.pola %}
+      <tr{% if p.pole == "P_37" or p.pole == "P_38" or p.pole == "P_48" %} class="suma"{% endif %}>
+        <td class="c">{{ p.pole }}</td><td>{{ p.nazwa }}{% if p.pole == "P_48" %} (bez nadwyżki z poprzedniej deklaracji){% endif %}</td>
+        <td class="n">{{ p.kwota | liczba: 0 }}</td></tr>
+    {%- endfor %}
+      <tr class="suma"><td></td><td>Różnica: podatek należny − naliczony (P_38 − P_48)</td><td class="n">{{ deklaracja.roznica | liczba: 0 }}</td></tr>
+    </tbody>
+  </table>
+  <p>Wierszy do JPK: sprzedaż {{ deklaracja.wiersze_sprzedazy }}, zakup {{ deklaracja.wiersze_zakupu }}
+    {%- if deklaracja.wiersze_poza_jpk > 0 %}; wierszy poza JPK (nieujęte w polach): {{ deklaracja.wiersze_poza_jpk }}{% endif %}.</p>
+  <p class="male">Podsumowanie nie uwzględnia danych wpisywanych przy tworzeniu pliku JPK (nadwyżka z poprzedniej deklaracji — P_39,
+    ulga na kasy rejestrujące, zwrot), dlatego nie podaje kwoty do wpłaty ani do przeniesienia — te pokazuje okno RAPORTY → Plik JPK_VAT.</p>
+  <div class="stopka">
+    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>Podsumowanie</span>
+  </div>
+</div>
+</body>
+</html>

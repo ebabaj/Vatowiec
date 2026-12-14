@@ -11,8 +11,11 @@ namespace Vatowiec.Core.Infrastructure.Printing;
 public sealed class PrintTemplateException(string message) : Exception(message);
 
 // Dane wydruku: model szablonu (zmienne z polskimi nazwami) i — dla wydruków dzielonych na strony — podział na strony
-// liczony przez program (filtr „strony”: liczba wpisów na stronie, każdy miesiąc od nowej strony).
-public sealed record PrintModel(JsonObject Data, Func<int, bool, JsonArray>? Pages = null);
+// liczony przez program (filtr „strony”: liczba wpisów na stronie, każdy miesiąc od nowej strony). Wydruk z kilku części
+// dzielonych osobno (np. ewidencja sprzedaży i zakupu) podaje NamedPages: filtr wybiera podział po polu „strona” obiektu,
+// na którym go użyto ({% assign strony = e | strony: 24 %}, e.strona = "sprzedaz").
+public sealed record PrintModel(JsonObject Data, Func<int, bool, JsonArray>? Pages = null,
+    IReadOnlyDictionary<string, Func<int, bool, JsonArray>>? NamedPages = null);
 
 // ADR-083: szablony wydruków w języku Liquid (Fluid). Szablon widzi wyłącznie dane z PrintModel; tekst danych jest
 // kodowany jako HTML; limity kroków, wielkości wyniku, kolekcji i czasu chronią serwer przed błędnym szablonem.
@@ -20,7 +23,7 @@ public static class PrintEngine
 {
     public const int MaxTemplateLength = 1_000_000;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
-    private const string PagesKey = "Vatowiec.Pages";
+    private const string PagesKey = "Vatowiec.Pages", NamedPagesKey = "Vatowiec.NamedPages";
     private static readonly FluidParser Parser = new();
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     // Separator tysięcy — zwykła spacja (twarda spacja kultury pl-PL byłaby kodowana jako &#xA0;); kwoty w szablonach
@@ -47,13 +50,19 @@ public static class PrintEngine
     }
 
     // {% assign strony = ksiega | strony: 25 %} albo strony: 25, true (każdy miesiąc od nowej strony).
-    private static ValueTask<FluidValue> Pages(FluidValue input, FilterArguments arguments, TemplateContext context)
+    private static async ValueTask<FluidValue> Pages(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
-        if (!context.AmbientValues.TryGetValue(PagesKey, out var value) || value is not Func<int, bool, JsonArray> pages)
-            return new(FluidValue.Create(new JsonArray(), context.Options));
+        Func<int, bool, JsonArray>? pages = null;
+        if (context.AmbientValues.TryGetValue(NamedPagesKey, out var named) && named is IReadOnlyDictionary<string, Func<int, bool, JsonArray>> parts)
+        {
+            var key = (await input.GetValueAsync("strona", context)).ToStringValue(context);
+            parts.TryGetValue(key, out pages);
+        }
+        else if (context.AmbientValues.TryGetValue(PagesKey, out var value)) pages = value as Func<int, bool, JsonArray>;
+        if (pages is null) return FluidValue.Create(new JsonArray(), context.Options);
         var rows = arguments.Count > 0 ? (int)arguments.At(0).ToNumberValue(context) : 25;
         var monthly = arguments.Count > 1 && arguments.At(1).ToBooleanValue(context);
-        return new(FluidValue.Create(pages(rows, monthly), context.Options));
+        return FluidValue.Create(pages(rows, monthly), context.Options);
     }
 
     // Składnia szablonu — null, gdy poprawna; inaczej opis błędu (z miejscem w szablonie).
@@ -72,6 +81,7 @@ public static class PrintEngine
         timeout.CancelAfter(Timeout);
         var context = new TemplateContext(model.Data, Options) { CancellationToken = timeout.Token };
         if (model.Pages is { } pages) context.AmbientValues[PagesKey] = pages;
+        if (model.NamedPages is { } named) context.AmbientValues[NamedPagesKey] = named;
         try
         {
             return await template!.RenderAsync(context, Html);

@@ -1,0 +1,38 @@
+ZMIENNE WYDRUKU „EWIDENCJA VAT (SPRZEDAŻ I ZAKUP)”
+Wstawienie wartości: {{ firma.nazwa }}. Kwoty formatuj filtrem kwota: {{ w.kwoty.K_19 | kwota }} → 1 234,56;
+pola deklaracji są w pełnych złotych: {{ p.kwota | liczba: 0 }} → 1 235.
+Wydruk obejmuje wybrane miesiące ewidencji (DOKUMENTY → Rejestry VAT): wszystkie rejestry sprzedaży i zakupu
+w kolejności pliku JPK — bez filtrów tabeli.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na ostatni dzień okresu wydruku.
+od, do — pierwszy i ostatni miesiąc (MM.RRRR); okres — opis okresu słownie.
+
+ewidencje — lista dwóch części: ewidencja sprzedaży i ewidencja zakupu (te same dane są też jako sprzedaz i zakup).
+Każda część (e) ma te same zmienne co „ewidencja” wydruku „Rejestr VAT”: e.strona ("sprzedaz"/"zakup"), e.sprzedaz,
+e.nazwa, e.kolumny (pola użyte w wierszach: pole, nazwa, opis, podatek), e.wszystkie_kolumny, e.liczba_wierszy,
+e.liczba_wierszy_jpk, e.suma (kwoty.<pole>, netto, podatek), e.wpisy, e.miesiace (okres, nazwa, liczba_wierszy, suma, wpisy).
+
+PODZIAŁ NA STRONY — osobno dla każdej części (liczy program):
+{% for e in ewidencje %}{% assign strony = e | strony: 24 %} … {% endfor %} — 24 wiersze na stronie; strony: 24, true —
+każdy miesiąc od nowej strony. Strona: numer, liczba_stron, ostatnia, liczba_wierszy, wiersze, suma_strony, przeniesienie,
+razem. Wiersze: w.rodzaj_wiersza == "wpis" (wiersz ewidencji) albo "miesiac" (podsumowanie miesiąca: nazwa, okres,
+liczba_wierszy, suma).
+
+WIERSZ (w): nr, lp (Lp. w pliku JPK; pusto — wiersz nie trafi do JPK), miesiac, okres, rejestr, dokument, nr_dowodu,
+nr_ksef, oznaczenie_ksef, data, data_wystawienia, data_sprzedazy, data_wplywu, kontrahent_nazwa, kontrahent_nip,
+kontrahent_kraj, kontrahent_kod, rodzaj, do_jpk, w_sumach (fałsz dla FP), oznaczenia, kwoty.<pole>, netto, podatek,
+waluta, kurs, odliczenie_procent, opis, uwagi. Kwota pola z pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
+Sumy części nie obejmują wierszy FP (jak w JPK); wiersze poza JPK (np. rejestr bez odliczenia) są w sumach części.
+
+DEKLARACJA — pola części deklaracyjnej JPK_V7 liczone jak w generatorze pliku JPK: suma pola K bez wierszy FP,
+tylko wiersze do JPK, każde pole zaokrąglone do pełnych złotych.
+deklaracja.pola — lista pól obecnych w okresie (p.pole, np. P_19; p.nazwa; p.kwota): P_10–P_48 bez P_39 oraz P_68, P_69;
+deklaracja.kwoty.<pole> — kwota pola (np. deklaracja.kwoty.P_38); deklaracja.podstawa (P_37), deklaracja.nalezny (P_38),
+deklaracja.naliczony (P_48 bez nadwyżki z poprzedniej deklaracji), deklaracja.roznica (P_38 − P_48),
+deklaracja.wiersze_sprzedazy, deklaracja.wiersze_zakupu (wiersze do JPK), deklaracja.wiersze_poza_jpk.
+Wydruk nie zna danych wpisywanych przy tworzeniu pliku JPK (P_39, ulga na kasy, zwrot) — nie podaje kwoty do wpłaty.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 0 — bez groszy),
+strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

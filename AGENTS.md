@@ -779,7 +779,9 @@ HTML w kodzie** (wyjątki: wizualizacja PDF faktur generatorem MF, JpkViewer; UP
 **Nazwy zmiennych wydruku są kontraktem** z szablonami instalacji: dodawaj nowe, istniejących nie zmieniaj bez decyzji
 właściciela. Wydruk księgi: miesiące jednego roku, wzór roku z `IncomeTaxRules`. Wydruk rejestru VAT (polecenie właściciela
 2026-12-14, ADR-083 §3.3): wiersze z kryteriami ekranu Rejestry VAT przez `VatEntryTableQuery` (nie licz kolejności osobno), sumy
-bez FP. Commit/push jak etap 2 (ADR-081/082).
+bez FP. Wydruk całej ewidencji VAT (wybór właściciela 2026-12-14, ADR-083 §3.4): sprzedaż i zakup wszystkich rejestrów
+w kolejności JPK i podsumowanie pól deklaracji wyłącznie przez `JpkV7DeclarationCalculator` (jak generator JPK), bez P_39 i kwoty do zapłaty.
+Commit/push jak etap 2 (ADR-081/082).
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

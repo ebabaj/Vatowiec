@@ -155,4 +155,48 @@ public sealed class PrintTemplateTests
         Assert.Contains("Brak wierszy ewidencji", empty);
         Assert.Contains("VAT naliczony razem", empty);
     }
+
+    [Fact]
+    public async Task VatRecordsBothSidesAndDeclarationLikeJpk()
+    {
+        VatEntryTableItem E(int id, string side, bool jpk, VatRegisterAmountItem[] amounts, params string[] markers) =>
+            new(id, id, side, 1, side == VatRegisterSides.Sale ? "Sprzedaż" : "Zakup 0%", 202603, jpk ? id : null, null, "FV", $"FV {id}", new DateOnly(2026, 3, 2),
+                new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 3), "Kontrahent Fikcyjny", "0000000000", VatEntryEventKinds.Regular, jpk, null, false, null, "",
+                amounts, markers, VatEntryTableQuery.TaxOf(side, amounts));
+        VatEntryTableItem[] sales =
+        [
+            E(1, VatRegisterSides.Sale, true, [new("K_19", 100.40m), new("K_20", 23.09m)]),
+            E(2, VatRegisterSides.Sale, true, [new("K_19", 50m), new("K_20", 11.5m)], "FP"),
+            E(3, VatRegisterSides.Sale, true, [new("K_17", 10m), new("K_18", 0.8m)]),
+        ];
+        VatEntryTableItem[] purchases =
+        [
+            E(4, VatRegisterSides.Purchase, true, [new("K_42", 200.5m), new("K_43", 46.12m)]),
+            E(5, VatRegisterSides.Purchase, false, [new("K_42", 1000m), new("K_43", 230m)]),
+        ];
+        var model = VatRecordsPrintModel.Build(new(new PrintCompany("Firma Fikcyjna", null, "0000000000"), 202603, 202603, sales, purchases, Now));
+        // Pola deklaracji jak w generatorze JPK: bez FP i wierszy poza JPK, każde pole zaokrąglone do pełnych złotych.
+        var declaration = model.Data["deklaracja"]!;
+        long P(string field) => (long)declaration["kwoty"]![field]!;
+        Assert.Equal((10L, 1L, 100L, 23L, 110L, 24L), (P("P_17"), P("P_18"), P("P_19"), P("P_20"), P("P_37"), P("P_38")));
+        Assert.Equal((201L, 46L, 46L, -22L), (P("P_42"), P("P_43"), P("P_48"), (long)declaration["roznica"]!));
+        Assert.Null(declaration["kwoty"]!["P_39"]);
+        Assert.Null(declaration["kwoty"]!["P_51"]);
+        Assert.Equal((3, 1, 1), ((int)declaration["wiersze_sprzedazy"]!, (int)declaration["wiersze_zakupu"]!, (int)declaration["wiersze_poza_jpk"]!));
+        Assert.Equal(VatRecordsPrintModel.Declaration(sales, purchases)["P_38"], P("P_38"));
+        // Sumy części: bez FP, z wierszem poza JPK (jak sumy ekranu).
+        Assert.Equal(276.12m, (decimal)model.Data["zakup"]!["suma"]!["kwoty"]!["K_43"]!);
+
+        var html = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRecords)!.DefaultTemplate, model, CancellationToken.None);
+        Assert.Contains("Ewidencja sprzedaży VAT — marzec 2026", html);
+        Assert.Contains("Ewidencja zakupu VAT — marzec 2026", html);
+        Assert.Contains("Ewidencja zakupu VAT — strona 1 z 1", html);
+        Assert.Contains("Podsumowanie ewidencji VAT — marzec 2026", html);
+        Assert.Contains("(poza JPK — rejestr Zakup 0%)", html);
+        Assert.Contains("<td class=\"n\">-22</td>", html);
+        // Podział na strony osobno dla każdej części; filtr bez danych stron — pusta lista.
+        Assert.Equal("2|1", await PrintEngine.Render("{% assign a = sprzedaz | strony: 2 %}{% assign b = zakup | strony: 2 %}{{ a.size }}|{{ b.size }}",
+            model, CancellationToken.None));
+        Assert.Equal("0", await PrintEngine.Render("{% assign a = firma | strony: 2 %}{{ a.size }}", model, CancellationToken.None));
+    }
 }

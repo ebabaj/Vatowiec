@@ -27,6 +27,9 @@ public static class PrintKinds
         new(PrintKindCodes.VatRegister, "Rejestr VAT",
             "Wydruk ewidencji sprzedaży albo zakupu VAT z ekranu „Rejestry VAT” (rejestr, miesiące, filtry i kolejność jak na ekranie): kolumny kwot użytych pól, suma strony, przeniesienie, podsumowania miesięcy i zestawienie pól.",
             VatRegisterSample),
+        new(PrintKindCodes.VatRecords, "Ewidencja VAT (sprzedaż i zakup)",
+            "Wydruk całej ewidencji VAT wybranych miesięcy: ewidencja sprzedaży i zakupu wszystkich rejestrów w kolejności pliku JPK, sumy stron i miesięcy oraz podsumowanie pól części deklaracyjnej JPK_V7 (w pełnych złotych, jak w pliku).",
+            VatRecordsSample),
     ];
 
     public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
@@ -62,7 +65,25 @@ public static class PrintKinds
     }
 
     // Ewidencja sprzedaży dwóch miesięcy: stawki 23% i 8%, sprzedaż 0%, faktura do paragonu (FP — poza sumami) i korekta.
-    private static PrintModel VatRegisterSample(DateTimeOffset now)
+    private static PrintModel VatRecordsSample(DateTimeOffset now)
+    {
+        var purchases = new List<VatEntryTableItem>();
+        for (var month = 1; month <= 2; month++)
+            for (var day = 2; day <= 20; day += 3)
+            {
+                var number = 100 + purchases.Count;
+                VatRegisterAmountItem[] amounts = day == 11 ? [new("K_40", 5000m), new("K_41", 1150m)] : [new("K_42", 300m + day), new("K_43", (300m + day) * 0.23m)];
+                purchases.Add(new VatEntryTableItem(number, number, VatRegisterSides.Purchase, 2, "Zakup", 202600 + month, purchases.Count(x => x.Period == 202600 + month) + 1,
+                    null, "FZ", $"FV {day}/{month:00}/2026", new DateOnly(2026, month, day), null, new DateOnly(2026, month, day), "Dostawca Przykładowy", "0000000000",
+                    VatEntryEventKinds.Regular, true, null, false, null, "", amounts, [], VatEntryTableQuery.TaxOf(VatRegisterSides.Purchase, amounts)));
+            }
+        return VatRecordsPrintModel.Build(new(SampleCompany, 202601, 202602, SampleSales(), [.. purchases], now));
+    }
+
+    private static PrintModel VatRegisterSample(DateTimeOffset now) =>
+        VatRegisterPrintModel.Build(new VatRegisterPrintData(SampleCompany, VatRegisterSides.Sale, "Sprzedaż", 202601, 202602, false, false, SampleSales(), now));
+
+    private static VatEntryTableItem[] SampleSales()
     {
         var rows = new List<VatEntryTableItem>();
         for (var month = 1; month <= 2; month++)
@@ -82,7 +103,7 @@ public static class PrintKinds
                     amounts, markers, VatEntryTableQuery.TaxOf(VatRegisterSides.Sale, amounts))
                 { KsefNumber = $"0000000000-2026{month:00}{day:00}-00000000000{day % 10}-{day:00}" });
             }
-        return VatRegisterPrintModel.Build(new VatRegisterPrintData(SampleCompany, VatRegisterSides.Sale, "Sprzedaż", 202601, 202602, false, false, [.. rows], now));
+        return [.. rows];
     }
 
     private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(

@@ -75,7 +75,7 @@ public sealed class PrintTemplateApiSqlTests
         Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PutAsJsonAsync(Route + "/kpir", new PrintTemplateWriteRequest("<p>x</p>", null), Web)).StatusCode);
 
         var list = (await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!;
-        Assert.Equal([PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
+        Assert.Equal([PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.VatRecords, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
         Assert.All(list, x => Assert.False(x.IsCustomized));
         Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync(Route + "/nie-ma")).StatusCode);
         var kpir = (await adminClient.GetFromJsonAsync<PrintTemplateResponse>(Route + "/kpir", Web))!;
@@ -161,6 +161,17 @@ public sealed class PrintTemplateApiSqlTests
         }
         Assert.Equal(HttpStatusCode.BadRequest,
             (await clerkClient.PostAsJsonAsync(root + "/vat-register/entries/print", vat with { Register = "Inna" }, Web)).StatusCode);
+
+        // Cała ewidencja VAT (sprzedaż, zakup, podsumowanie pól deklaracji); nieprawidłowy okres — 400.
+        using (var records = await clerkClient.GetAsync(root + "/vat-register/print?from=209901&to=209902"))
+        {
+            Assert.True(records.StatusCode == HttpStatusCode.OK, await records.Content.ReadAsStringAsync());
+            var html = await records.Content.ReadAsStringAsync();
+            Assert.Contains("Ewidencja sprzedaży VAT — styczeń 2099 – luty 2099", html);
+            Assert.Contains("Ewidencja zakupu VAT — styczeń 2099 – luty 2099", html);
+            Assert.Contains("Podsumowanie ewidencji VAT", html);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await clerkClient.GetAsync(root + "/vat-register/print?from=209913")).StatusCode);
 
         // Arkusz spisu z formularza (bez zapisu) — szablon domyślny, kodowanie tekstu użytkownika.
         var draft = new KpirInventoryDraft(new DateOnly(2099, 12, 31), KpirInventoryReasons.YearEnd, "Firma <Fikcyjna>", "Jan Fikcyjny",

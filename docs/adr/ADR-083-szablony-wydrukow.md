@@ -76,6 +76,21 @@ sumy ekranu i JPK (ADR-069 §7.10); wiersz FP jest na wydruku z dopiskiem „poz
 stronach są wtedy, gdy wydruk ma kilka miesięcy, a wiersze każdego miesiąca idą po kolei (np. kolejność JPK); przy innym
 sortowaniu zostaje zestawienie miesięcy na końcu. Plik: `Dokumenty\[Firma]\Raporty\Rejestry VAT\Rejestr_VAT_<strona>[_<rejestr>]_RRRR-MM[_RRRR-MM].html`.
 
+### 3.4. Ewidencja VAT w całości (`vat-records`, polecenie właściciela 2026-12-14: „Dodaj wydruk ewidencji na szablonach”)
+
+Jeden wydruk całej ewidencji VAT miesięcy z ekranu Rejestry VAT (wybór właściciela: „Ewidencja VAT w całości”):
+ewidencja sprzedaży i ewidencja zakupu ze **wszystkich rejestrów** w kolejności pliku JPK (`VatEntryTableQuery.Page`
+bez filtrów i sortowania tabeli — wiersze i kolejność jak na ekranie), każda część z własnym podziałem na strony, sumą
+strony, przeniesieniem i podsumowaniem miesięcy (ten sam model części co §3.3 — `VatRegisterPrintModel.Part`). Wiersze
+spoza JPK (rejestr z odliczeniem 0%) są na wydruku z dopiskiem. Na końcu **podsumowanie pól deklaracji JPK_V7**
+(P_10…P_48 bez P_39, P_68, P_69) liczone tym samym `JpkV7DeclarationCalculator` co generator JPK (ADR-075): tylko
+wiersze idące do JPK, bez FP, każde pole zaokrąglone do pełnych złotych, oraz różnica P_38 − P_48. Podsumowanie **nie
+pokazuje kwoty do zapłaty ani zwrotu** — nadwyżkę z poprzedniej deklaracji (P_39), ulgi kas i zwroty wpisuje
+użytkownik dopiero przy tworzeniu pliku JPK. `GET …/vat-register/print?from=RRRRMM&to=RRRRMM` (`ViewDocuments`),
+razem najwyżej 50 000 wierszy (więcej — 400 `vat_print_too_large`). Silnik dostał nazwane zestawy stron
+(`PrintModel.NamedPages`): filtr `strony` dzieli obiekt według jego zmiennej `strona` (`sprzedaz`/`zakup`), więc
+szablon może drukować kilka tabel ze stronami w jednym pliku. Plik: `…\Rejestry VAT\Ewidencja_VAT_RRRR-MM[_RRRR-MM].html`.
+
 ## 4. Konsekwencje
 
 - Nowa zależność `Fluid.Core` (MIT) i `Parlot` (BSD-3-Clause) w `Vatowiec.Core.Infrastructure`; licencje w `licenses/`
@@ -100,6 +115,8 @@ sortowaniu zostaje zestawienie miesięcy na końcu. Plik: `Dokumenty\[Firma]\Rap
   Ustawień instalacji → Wydruki.
 - Rejestr VAT (§3.3): `VatRegisterPrintModel`, `VatRegisterPrintService`, `POST …/vat-register/entries/print`,
   operacja „Drukuj rejestr (HTML)” w Rejestrach VAT; test `VatRegisterPagesSumsWithoutFpAndUsedColumns`.
+- Ewidencja VAT w całości (§3.4): `VatRecordsPrintModel`, `VatRecordsPrintService`, `GET …/vat-register/print`,
+  operacja „Drukuj ewidencję VAT (HTML)” w Rejestrach VAT; test `VatRecordsBothSidesAndDeclarationLikeJpk`.
 - Klient: Ustawienia instalacji → „Wydruki (szablony)” (`PrintTemplatesViewModel`, `PrintTemplatesView`), operacja
   „Drukuj księgę (HTML)” w widoku księgi i „Drukuj spis (HTML)” w spisie (pliki przez `PrintFiles`). Kod arkusza spisu
   w kliencie (`KpirInventoryPrint`) usunięto.
