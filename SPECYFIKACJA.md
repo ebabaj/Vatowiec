@@ -149,7 +149,7 @@ Program **nie** jest gotowy produkcyjnie tylko dlatego, że ma działający inte
 - Magazyny, produkcja, zamówienia i POS/fiskalizacja.
 - Integracja z każdym bankiem oraz automatyczne uzgadnianie wszystkich płatności.
 - Własna infrastruktura SaaS i hosting danych klientów.
-- Gwarancja importu danych ze wszystkich wersji DBF VATowca.
+- Gwarancja importu danych ze wszystkich wersji DBF VATowca (planowany import z wersji 4,20 — ADR-080).
 
 Wyłączenie oznacza brak w pierwszym wydaniu, nie zakaz dodania później.
 
@@ -1171,6 +1171,11 @@ Weryfikacja etapu Identity: 70/70 testów, w tym 32 SQL/API, bez pominięć; bui
 - Akceptowane przypadki podatkowe, kontrola okresów, procedura zamknięcia.
 
 **Warunek:** testy merytoryczne dla zadeklarowanych form opodatkowania i lat; brak niewyjaśnionych różnic w przykładach referencyjnych.
+
+**Plan (2026-12-14):** kolejność prac nad KPiR, ryczałtem i środkami trwałymi oraz przejście firm ze starego programu —
+[plan zastąpienia starego VATowca](docs/plan-zastapienia-starego-vatowca.md); import danych historycznych z DBF wersji
+4,20 — [ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (PROPOZYCJA). Rozrachunki, magazyn, kadry i płace
+pozostają poza tym planem (decyzja właściciela).
 
 ### M3 — VAT, JPK, deklaracje
 

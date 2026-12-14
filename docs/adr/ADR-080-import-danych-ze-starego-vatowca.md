@@ -1,0 +1,233 @@
+# ADR-080: import danych historycznych ze starego VATowca (DBF)
+
+Data: 2026-12-14. **Status: PROPOZYCJA** — do omówienia z właścicielem (pytania w §9, pojedynczo).
+
+Powiązane: [analiza bazy starego programu](../stary-vatowiec-baza-dbf.md),
+[plan zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md); ADR-049 (dokumenty), ADR-050 (historia
+nazwy i adresu kontrahenta), ADR-051/052 (importy JPK — wzór podglądu i konfliktów), ADR-053/055 (FakturaXL, KSeF —
+znakowanie historii, nienadpisywanie zmian ręcznych), ADR-058 (kod kontrahenta nadaje użytkownik), ADR-069 (ewidencja
+VAT, blokada „VatRegister”, rodzaj wiersza `Imported`), ADR-073 (baza plików firmy), ADR-078 (idempotencja).
+
+## 1. Kontekst
+
+Polecenie właściciela (2026-12-14): nowy program ma zastąpić stary VATowiec w KPiR, ryczałcie ewidencjonowanym
+i środkach trwałych; trzeba „pomyśleć o mechanizmie umożliwiającym import danych historycznych”. Firmy prowadzą
+w starym programie wieloletnią historię (w archiwum do 15 lat), a przejście bez niej oznacza:
+
+- brak danych do korekt JPK i deklaracji za poprzednie okresy (do 5 lat wstecz);
+- brak ciągłości rozliczeń: zapłaconych zaliczek w trakcie roku, straty z lat ubiegłych, nadwyżki VAT do przeniesienia,
+  planów amortyzacji;
+- ponowne wpisywanie kartoteki kontrahentów.
+
+Budowę bazy opisuje [analiza](../stary-vatowiec-baza-dbf.md). Najważniejsze: pliki dBase III w CP852, firma = katalog,
+dokument = `NR_DOK` łączący księgę (`KD`/`KP`), VAT (`RV`/`RVV`/`RVP`) i odpisy ŚT (`STP`); wiersze sum cząstkowych
+do pominięcia; słowniki kategorii firmowe i zmienne w czasie.
+
+## 2. Zasady
+
+1. **Przenosimy zapisy tak, jak je zrobiono w starym programie** — kwoty, okresy, kategorie i numery. Import nie
+   przelicza historycznych podatków według nowych reguł i nie „poprawia” danych (zasada integralności z AGENTS.md,
+   ADR-049 „dokument jak wystawiono”). Rozbieżności (np. suma `KP` ≠ `KD.KWOTA`) pokazuje raport, nie import.
+2. **Nie zgadujemy.** Co nie wynika jednoznacznie z danych, przepisów albo zatwierdzonego mapowania, czeka na decyzję
+   operatora: kategoria bez odpowiednika, kontrahent pasujący do kilku rekordów, dokument już istniejący w nowym
+   programie (z KSeF, FakturaXL, importu JPK). Pozostała część importu idzie dalej — problem jednego dokumentu nie
+   zatrzymuje całości (jak decyzja właściciela przy FakturaXL, 2026-12-13); całość wstrzymuje tylko brak mapowania
+   słownika, bez którego nie da się przenieść żadnego dokumentu.
+3. **Idempotencja i ślad źródła.** Każdy przeniesiony rekord ma trwałe powiązanie z kluczem źródłowym
+   (firma źródłowa, tabela, klucz — np. `KD/001QX`). Ponowny import tej samej paczki nic nie dubluje.
+4. **Dowód źródła.** Oryginalne pliki DBF trafiają w całości do bazy plików firmy (ADR-073) z manifestem
+   (nazwa, rozmiar, SHA-256). Zawsze można sprawdzić, z czego powstał zapis.
+5. **Import moduł po module.** Kontrahenci, dokumenty i VAT można przenieść już teraz; zapisy KPiR, ewidencji
+   przychodów, rozliczeń PIT i środków trwałych — po wdrożeniu odpowiednich modułów (plan, etapy 2–5). Dane czekają
+   w strefie przejściowej, a mapowania zatwierdzone wcześniej obowiązują dalej.
+6. **Bez zmian w starym programie i jego plikach.** Czytamy kopię, nie zapisujemy w katalogu źródłowym.
+7. **Testy wyłącznie na fikcyjnych plikach DBF** tworzonych przez testy; próby na plikach właściciela —
+   `LocalSampleFact` (bez pliku: pominięte), jak w innych importach.
+
+## 3. Architektura
+
+### 3.1. Kto co robi
+
+| Warstwa | Zadanie |
+|---|---|
+| Klient (Desktop) | Wybór katalogu firmy starego programu (i opcjonalnie katalogu wspólnego). Klient **wybiera tylko pliki z zakresu** (lista w §5) — tabel kadrowo-płacowych (PESEL, wynagrodzenia pracowników) nie wysyła. Liczy manifest, pakuje i wysyła porcjami. Ekrany: rozpoznanie, mapowania, decyzje, uzgodnienie. Nie interpretuje DBF — jedno miejsce reguł. |
+| API | Przyjęcie paczki, zapis do bazy plików (ADR-073), odczyt DBF, strefa przejściowa, mapowania, próba, zapis, raporty. Kod w `Core.Infrastructure/Imports/Legacy`, reguły przekształceń bez EF w `Core.Application` (jak `VatEntryCalculator`). |
+| Operations | Bez nowej roli; zakłada tylko roczną bazę plików, gdy jej brak (operacja `FileStore`, jak dziś). |
+
+### 3.2. Czytnik DBF
+
+Własny, mały czytnik dBase III (nagłówek, opisy pól, rekordy, znacznik usunięcia, strona kodowa z bajtu 29:
+`0x64` CP852, `0xC8` CP1250, inne — odmowa z komunikatem). Format jest prosty i stały, a własny czytnik nie wnosi
+zależności licencyjnej. Pola odczytujemy **po nazwie**; brak pola znanego z nowszej wersji = wartość pusta i uwaga
+w rozpoznaniu, nieznane pole = informacja. Liczby przez `decimal` z tekstu (AGENTS §3 pkt 6), daty z tekstu
+`RRRR.MM.DD` — nieczytelna data to problem rekordu, nie domysł.
+
+Słownik `STR_DBF` starego programu nie jest kopiowany do programu ani repozytorium (AGENTS §9). Importer zna wyłącznie
+pola tabel z zakresu, zapisane własnymi definicjami dla wersji 4,20.
+
+### 3.3. Strefa przejściowa w bazie firmy (schemat `legacy`)
+
+| Tabela | Zawartość |
+|---|---|
+| `legacy.ImportBatches` | paczka: źródło (nazwa katalogu, wersja programu z plików, znaczniki), skrót manifestu, Id pliku w bazie plików, stan, trwały aktor, czasy |
+| `legacy.SourceRecords` | rekord źródłowy: paczka, tabela, klucz źródłowy, skrót treści, treść (JSON wartości tekstowych po dekodowaniu, bez interpretacji), znacznik usunięcia w źródle |
+| `legacy.Mappings` | zatwierdzone mapowania słowników: rodzaj słownika, kod źródłowy, okres ważności źródła, cel, aktor, czas |
+| `legacy.RecordLinks` | powiązanie: tabela i klucz źródłowy → rodzaj i Id rekordu w nowym programie; stan (przeniesiony, pominięty, konflikt, czeka na moduł), powód, paczka |
+| `legacy.Issues` | problemy rekordów: waga (blokuje rekord / informacja), kod, opis po polsku, rekord źródłowy |
+
+Jedna ogólna tabela rekordów zamiast kopii każdej tabeli DBF — przekształcenia czytają treść JSON i są testowane na
+fikcyjnych rekordach. Wartości z PESEL nie są pokazywane przez API ze strefy przejściowej; przeniesienie PESEL do
+kartoteki wymaga prawa `ManageContractorPesel` (ADR-030), bez niego pole jest pomijane z uwagą.
+
+Strefa przejściowa jest robocza: po zakończeniu importu firmy („Zakończ import”) treść rekordów jest usuwana, zostają
+powiązania, problemy i oryginał w bazie plików (do decyzji — §9 pyt. 6).
+
+## 4. Przebieg
+
+### 4.1. Rozpoznanie (bez zapisu)
+
+Raport: strona kodowa, wersja struktur (pola brakujące i nadmiarowe), liczby rekordów i zakres lat na tabelę, formy
+opodatkowania w latach (`PD.FD`, `PD.PDLIN`, `PDR.ZALKWRT`), okres VAT (`PVAT.OKR`), funkcje użyte w danych (marża,
+metoda kasowa, WNT/WDT, waluty, środki trwałe, korekty), tabele poza zakresem z danymi (informacja, że nie zostaną
+przeniesione), wiersze usunięte i sum cząstkowych (pominięte).
+
+### 4.2. Wczytanie do strefy przejściowej
+
+Rekordy z pełną datą, nieusunięte. Ponowne wczytanie: ten sam skrót rekordu — bez zmian; zmieniony rekord — nowa
+wersja w strefie i znacznik „zmieniony w źródle” (pozwala pracować w starym programie w okresie przejściowym
+i dociągać zmiany).
+
+### 4.3. Mapowania słowników (decyzja operatora)
+
+Program **proponuje**, operator **zatwierdza**. Mapowanie jest okresowe tam, gdzie źródło ma okres (`KPK.RM`, `RVK.RM`).
+
+| Źródło | Cel | Propozycja |
+|---|---|---|
+| `RD` + strona `ZN` | rodzaj dokumentu (`doc.DocumentKinds`) | po kodzie i opisie, brak → nowy rodzaj po zatwierdzeniu |
+| `KPK.KAT_KP` w okresie | kategoria księgowa z kolumną KPiR albo stawką ryczałtu (plan, etapy 2 i 4) | po `KPK.KPIR` i `KPK.RE` |
+| `RVK` (`ZRV`, `KAT_RV`) + `SV` | kategoria i stawka VAT, rejestr VAT (ADR-069) | po opisie i stawce; odwrotne obciążenie, WNT, import usług — zawsze decyzja |
+| `RVJ`/`RVP.JPK_VAT` | oznaczenia JPK (`doc.VatRegisterMarkers`) | wprost — kody MF |
+| `ST.GR`, `ST.KRST`, `ST.MET` | grupa, KŚT, metoda amortyzacji (etap 5) | KŚT po symbolu ze słownika publicznego; metoda — decyzja |
+| waluty, kraje | `ref.Currencies`, kody krajów | wprost po kodzie ISO |
+
+Mapowania zapisują się w firmie; drugi import tej samej firmy ich nie powtarza. Kopiowanie mapowań z innej firmy —
+później, jeśli okaże się potrzebne.
+
+### 4.4. Kontrahenci
+
+- `DST_KLI = 0000` → kontrahent 0 (własna firma). Danych firmy import nie nadpisuje — różnice pokazuje.
+- Pozostali: dopasowanie do istniejącej bazy (także spoza kartoteki — ADR-058) po NIP, numerze VAT UE, a dla osób bez
+  NIP po PESEL (z prawem). Jeden wynik → powiązanie bez zmiany istniejących danych; brak → nowy kontrahent; kilka →
+  decyzja operatora.
+- Nowy kontrahent: nazwa z trzech linii, numery, adres rejestrowy i korespondencyjny, rachunki (`KNTBNK`, `DK.KONTO`),
+  historia nazwy i adresów z `DKA` jako wersje z `ValidFrom` (ADR-050). Numery niepoprawne zapisują się
+  z ostrzeżeniem i audytem (ADR-021/062). Kod kartoteki — §9 pyt. 3.
+
+### 4.5. Dokumenty i ewidencja VAT
+
+- Dokument (`doc.Documents`): rodzaj, numer `NDK`, daty (wystawienie, sprzedaż, otrzymanie, termin), waluta i kurs,
+  opis zdarzenia, uwagi i notatki `ND`; strony z `DST_KLI` i `0000` według strony dokumentu; pozycje z `RVP`
+  (gdy są), stopka VAT z `RVV`; dokumenty bez VAT (PK, NT, WB, ZUS, wynagrodzenia, odpisy) — dokument bez stopki.
+  Korekty — powiązanie z dokumentem korygowanym (`NR_DOKK`/`NR_DOKZ`).
+- Wiersze ewidencji VAT (`doc.VatRegisterEntries`) z `RV`/`RVV`: rejestr z mapowania, **miesiąc z `RVV.RMV`**
+  (bez niego z `RV.DATA`), kwoty jak w źródle, rodzaj wiersza `Imported` (ADR-069 §13.2 — „nie ustalono” kompletności;
+  opis rodzaju „z importu JPK” trzeba wtedy uogólnić albo dodać źródło wiersza).
+  Pola K wyliczane z mapy tylko dla okresów, w których mapa działa (od października 2020 — ADR-069 §14.6); wcześniejsze
+  okresy — wiersze archiwalne z kwotami według kategorii i stawek, bez pól K (§9 pyt. 4).
+- **Dokument już w nowym programie** (pobrany z KSeF, FakturaXL, z importu JPK): dopasowanie po NIP kontrahenta,
+  numerze i dacie wystawienia. Jedno trafienie → propozycja „połącz” (dokument zostaje, dochodzą zapisy księgi
+  i powiązanie), decyzja operatora; kilka trafień → decyzja; wiersze ewidencji VAT wpisane w nowym programie nie są
+  zastępowane (jak konflikt importu JPK, ADR-069 krok 5).
+- Zapis porcjami po miesiącu, pod blokadą „VatRegister” (ta sama co import JPK); dokument, wiersze ewidencji,
+  powiązanie i audyt w jednej transakcji. Historia dokumentu znakowana przedrostkiem `legacy-` (wymóg ADR-055 dla
+  importów).
+
+### 4.6. Moduły etapów 2–5 (gdy powstaną)
+
+| Dane źródłowe | Cel | Uwagi |
+|---|---|---|
+| `KD` + `KP` (`RMD`) | zapisy KPiR | kolumna z mapowania na okres, Lp. jak w starym programie przy zamkniętych latach (§9 pyt. 5) |
+| `KD.RE` + `KP` (kategorie ryczałtu) | ewidencja przychodów | stawka z mapowania na okres |
+| `KP` kategorii remanentu | remanenty (spis z natury) | |
+| `PD`, `PDR` | historia rozliczeń okresów (zaliczki, zapłaty, strata) | **zapis archiwalny, tylko do odczytu**, źródło „stary VATowiec”; nowy program liczy dalej od pierwszego okresu po przejściu |
+| `PVAT` | historia rozliczeń VAT; nadwyżka do przeniesienia | podpowiedź `P_39` dla pierwszego JPK po przejściu |
+| `ST`, `STZ`, `STP` | karty środków, zmiany wartości, wykonane odpisy | odpis powiązany z zaimportowanym dokumentem kosztu (`STP.NR_DOK`) — bez drugiego kosztu; plan od pierwszego miesiąca po przejściu liczy nowy program |
+
+### 4.7. Próba i zapis
+
+„Próba” wykonuje pełne przekształcenie bez trwałego zapisu i daje raport: liczby dokumentów i wpisów, problemy
+(blokujące rekord / informacyjne), konflikty z istniejącymi danymi, sumy kontrolne. „Importuj” zapisuje te same wyniki,
+o ile od próby nie zmieniły się dane ani mapowania (token planu jak `PlanToken` w imporcie JPK, ADR-069 krok 5).
+
+### 4.8. Uzgodnienie
+
+Raport porównuje — dla każdego miesiąca i roku — nowy program ze starym:
+
+- sumy kolumn KPiR i przychodów według stawek z sumami `KP` źródła;
+- VAT należny i naliczony z wierszami `RV`/`RVV` i z `PVAT`;
+- przychód, koszt, dochód, zaliczki z `PD` (gdy moduł rozliczeń istnieje);
+- liczby dokumentów, kontrahentów, środków i odpisów.
+
+Różnice są wymienione z dokumentami, których dotyczą. Program ich nie usuwa sam; operator zapisuje wyjaśnienie albo
+poprawia dane świadomie, z audytem.
+
+### 4.9. Ponowny import i okres przejściowy
+
+- Ten sam rekord bez zmian — pominięty.
+- Rekord zmieniony w źródle, którego nie zmieniano w nowym programie — aktualizacja z audytem `legacy-`.
+- Rekord zmieniony w obu programach — konflikt do decyzji („zostaw z nowego programu” / „zastąp ze starego”).
+- Rekord usunięty w źródle — tylko raport; import niczego nie usuwa.
+
+## 5. Zakres plików
+
+| Przenoszone jako dane | Tylko w archiwum (bazie plików) | Klient nie wysyła |
+|---|---|---|
+| `DK`, `DKA`, `KNTBNK`, `KD`, `KP`, `KPK`, `RD`, `RV`, `RVV`, `RVP`, `RVK`, `RVJ`, `ND`, `PD`, `PDR`, `PVAT`, `ST`, `STP`, `STZ`, `STG`, `STFK`, `ST_NT`, `WYPOSAZ`, `X_STALE` | `LOGZM` (dziennik zmian starego programu), `DKG`, `ODDZIAL`, `DKK`, `DK_NT`, `KTLG` | tabele kadrowo-płacowe (`OSOBY`, `LST*`, `ABS*`, `PLC*`, `ZUS*`, `UZ*`…), rozrachunki, magazyn, FK, sprawy celne — do czasu, gdy powstaną te moduły |
+
+Udziały właścicieli (`OSOBY.UDZIAL`) wpisuje użytkownik w profilu podatkowym — nie przenosimy tabeli osób z danymi
+kadrowymi.
+
+## 6. Uprawnienia i bezpieczeństwo
+
+- Import zapisuje dokumenty i kartotekę firmy — wymaga co najmniej `EditDocuments` i `EditContractors`; rodzaj
+  prawa do samego importu — §9 pyt. 2. Każdy zapis z CSRF, idempotencją (`core.IdempotentOperations`, `OperationKind`
+  `Legacy:<krok>`) i audytem.
+- Treści rekordów, PESEL i ścieżek nie logujemy; logi — typ wyjątku i miejsce w kodzie (zasada etapu
+  stabilizacyjnego 2).
+- Pliki z danymi realnych firm nigdy nie trafiają do repozytorium ani testów.
+
+## 7. Wdrożenie krokami
+
+1. Czytnik DBF, paczka, archiwum w bazie plików, strefa przejściowa, raport rozpoznania (bez zapisu danych).
+2. Mapowania słowników, kontrahenci.
+3. Dokumenty i ewidencja VAT, konflikty z istniejącymi dokumentami, uzgodnienie VAT, przeniesienie nadwyżki.
+4. KPiR i ryczałt (po etapach 2 i 4 planu), historia rozliczeń `PD`.
+5. Środki trwałe (po etapie 5 planu).
+
+Każdy krok: migracja firmy (schemat `legacy`), testy jednostkowe przekształceń, testy SQL importu na fikcyjnych DBF,
+próba `LocalSampleFact` na kopii testowej jednej firmy z archiwum.
+
+## 8. Czego ten ADR nie obejmuje
+
+Rozrachunków, płatności, magazynu, kadr i płac, pełnej księgowości, spraw celnych; importu z innych programów
+(mechanizm strefy przejściowej i mapowań można później wykorzystać także dla nich); wersji DBF innych niż 4,20
+bez osobnej analizy.
+
+## 9. Pytania do właściciela (pojedynczo)
+
+1. **Zakres lat.** Importujemy całą historię z bazy (u niektórych firm 15 lat), czy od wskazanego roku (np. 5 lat
+   wstecz na potrzeby korekt)? Propozycja: operator wybiera rok początkowy, domyślnie cała historia.
+2. **Prawo do importu.** Wystarczą prawa edycji dokumentów i kontrahentów, czy osobne prawo firmy „Import danych
+   historycznych” (albo tylko administrator instalacji)?
+3. **Kod w kartotece.** Kontrahenci ze starego programu mają kod `DST_KLI` i nazwę skróconą. ADR-058 mówi, że kod
+   nadaje wyłącznie użytkownik, a importy zakładają kontrahentów bez kodu. Czy dla tego importu wyjątek (nazwa skrócona
+   jako kod, z kontrolą unikalności), czy kontrahenci trafiają poza kartotekę jak przy innych importach?
+4. **VAT sprzed października 2020.** Wiersze ewidencji VAT z okresów przed JPK_V7 przenosimy jako archiwalne (kwoty
+   według kategorii i stawek, bez pól K), czy w ogóle pomijamy?
+5. **Lp. i numeracja w latach zamkniętych.** Zachowujemy liczbę porządkową KPiR i numery dowodów ze starego programu
+   (zgodność z wydrukami złożonymi w urzędzie), a nowy program numeruje od pierwszego okresu po przejściu?
+6. **Strefa przejściowa po imporcie.** Usuwamy treść rekordów po „Zakończ import” (zostaje oryginał w bazie plików
+   i powiązania), czy trzymamy ją do przeglądania „jak w starym programie”?
+7. **Zamknięcie zaimportowanych okresów.** Czy po uzgodnieniu program ma zaproponować zamknięcie zaimportowanych
+   miesięcy (tabela zamkniętych okresów prowadzona przez użytkownika — decyzja z 2026-12-11), czy zostawić to
+   w całości użytkownikowi?

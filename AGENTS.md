@@ -456,8 +456,7 @@ Numer VAT UE z prefiksem spoza reguł VAT UE (np. BY, US; GR zamiast EL) = Inval
 Komórki adresu rejestrowego w tabeli kontrahentów są edytowalne (ten sam adres co w tabeli; brak — nowy
 preferowany adres rodzaju 1; konflikt pola; audyt `ContractorAddress`). Podgląd karty: bez zakładki „Dane główne”,
 pod nazwą zawsze Dane / Numery / Adres (tylko rejestrowy), pod nimi zakładki (domyślnie Adresy); bez wiersza
-„Rejestry” — MF z podglądu na dziś. Edycja karty bez zmian (właściciel zajmie się nią osobno).
-Zasada właściciela (2026-12-05): **wszystkie tabele mają być edytowalne w komórkach**, o ile dane pole w ogóle
+„Rejestry” — MF z podglądu na dziś. Edycja karty bez zmian (właściciel zajmie się nią osobno).Zasada właściciela (2026-12-05): **wszystkie tabele mają być edytowalne w komórkach**, o ile dane pole w ogóle
 można edytować. Komórki adresów/kontaktów/rachunków karty — także w podglądzie, bez „Edytuj” (ADR-062 pkt 4.5).
 **Na jutro (właściciel: „zajmiemy się tym jutro”) — dokumenty:** edycja w komórkach tabeli dokumentów; nowy,
 niezatwierdzony dokument (dodany ręcznie) musi dać się edytować — dziś nie da się go edytować; dokument pobrany
@@ -735,6 +734,15 @@ Wdrożenie (§12 ADR): części paczki w `tax.DeclarationSubmissionParts` (kasow
 wysyłka z numerem nigdy nie otwiera nowej sesji bez `Status` (od 120 plik dotarł). `Put Blob` tylko na host magazynu MF
 (`JpkUploadRules.IsStorageUrl`). Na PRODUKCJI numer trafia do deklaracji (`GatewayEnvironment`), dalej ADR-074; TEST —
 status w samej wysyłce. Ekran: RAPORTY → Deklaracje → „Wyślij do MF…”. Prawdziwe wysyłki (TEST i produkcja) — właściciel.
+**Zastąpienie starego VATowca (polecenie właściciela 2026-12-14):** nowy program ma zastąpić stary w podstawowej
+funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe** (obok istniejących VAT/JPK/KSeF/kontrahentów);
+**rozrachunki, gospodarka magazynowa, kadry i płace — na przyszłość**, nie dodawaj ich przy okazji. Plan etapów:
+[docs/plan-zastapienia-starego-vatowca.md](docs/plan-zastapienia-starego-vatowca.md); analiza bazy DBF starego programu:
+[docs/stary-vatowiec-baza-dbf.md](docs/stary-vatowiec-baza-dbf.md); import danych historycznych —
+[ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (PROPOZYCJA, pytania §9 pojedynczo). Bazy starego
+programu z danymi realnych firm (`D:\BR\BAZY`) czytaj tylko do odczytu, poza repozytorium; w dokumentacji i testach bez
+nazw firm i danych podatników (firmy jako A–D). Słownik struktur `C:\BR\PROGRAMY\STR_DBF` to materiał starego programu
+(§9) — nie kopiuj go do repozytorium ani programu. Dane firm: CP852, słownik: CP1250.
 
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia

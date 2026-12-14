@@ -1,0 +1,190 @@
+# Plan zastąpienia starego VATowca — KPiR, ryczałt ewidencjonowany, środki trwałe
+
+Data: 2026-12-14. Polecenie właściciela: opracować plan pracy, żeby nowym programem można było zastąpić stary
+w podstawowej funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe**; **rozrachunki, gospodarka
+magazynowa, kadry i płace — na przyszłość**; pomyśleć o imporcie danych historycznych. Na razie tylko dokumentacja.
+
+Powiązane: [analiza bazy starego programu](stary-vatowiec-baza-dbf.md),
+[ADR-080 — import danych ze starego VATowca](adr/ADR-080-import-danych-ze-starego-vatowca.md) (PROPOZYCJA),
+SPECYFIKACJA §6.3 (PIT-001…008), §6.4 (RYC-001…006), §6.5 (VAT-007), §6.7 (AST-001…002), §13 (M2).
+
+Zasada pracy bez zmian: każdy etap zaczyna się od ADR ze statusem PROPOZYCJA, omówionego z właścicielem pytanie po
+pytaniu; reguły podatkowe ze źródłami, okresem obowiązywania i przykładami wzorcowymi (AGENTS §4); migracja dopiero
+po akceptacji.
+
+## 1. Co już jest, a czego brakuje
+
+| Funkcja starego programu | Tabele starego | Nowy program dziś | Brakuje |
+|---|---|---|---|
+| Kartoteka kontrahentów | `DK`, `DKA`, `KNTBNK` | jest (ADR-018…062), z historią nazwy i adresu | import |
+| Dokumenty (faktury, dowody) | `KD`, `RV`, `RVP`, `RVV`, `ND` | dokumenty FA(3) (ADR-049), KSeF, FakturaXL, import JPK | dowody wewnętrzne bez VAT jako typowy przypadek, import |
+| Rejestry VAT, deklaracja, JPK_V7 | `RV`, `RVV`, `RVK`, `PVAT` | jest (ADR-069, 072–076) | import historii, przeniesienie nadwyżki |
+| **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | **brak** — jest tylko `AccountingCategoryId` na pozycji dokumentu bez znaczenia podatkowego | etap 2 |
+| **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | **brak** | etapy 1 i 3 |
+| **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | **brak** | etap 4 |
+| **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | **brak** | etap 5 |
+| Ewidencja wyposażenia | `WYPOSAZ` | brak | etap 5 (zakres do decyzji) |
+| JPK_PKPIR / JPK_EWP / JPK_ST | — | brak (jest generator i wysyłka JPK_V7 — wzór) | etap 6 |
+| Blokada okresów | `PD.BLKOKR`, `PVAT.BLKOKR` | brak (decyzja 2026-12-11: tabela zamkniętych okresów prowadzona przez użytkownika) | etap 1 |
+| Ewidencja przebiegu pojazdów | `EP`, `EKP`, `EPP` | brak | poza planem (w badanych firmach nieużywana) |
+| Rozrachunki, magazyn, kadry i płace, FK, cło | wiele | brak | **na przyszłość** (decyzja właściciela) |
+
+## 2. Etapy
+
+Kolejność wynika z zależności: bez profilu podatkowego i zamykania okresów nie ma księgi; bez księgi — zaliczek;
+środki trwałe zasilają księgę odpisami. Import idzie równolegle, krokami dopasowanymi do gotowych modułów.
+
+```
+Etap 1  Profil podatkowy, reguły, okresy ─┬─► Etap 2  KPiR ─► Etap 3  Zaliczki PIT ─┐
+                                          ├─► Etap 4  Ryczałt ───────────────────────┼─► Etap 6  JPK_PKPIR/EWP/ST
+                                          └─► Etap 5  Środki trwałe (odpisy → KPiR) ─┘
+Import (ADR-080):  krok 1–3 od razu ─────► krok 4 po etapach 2–4 ─► krok 5 po etapie 5 ─► Etap 7  Przejście firm
+```
+
+### Etap 1 — profil podatkowy firmy, reguły okresowe, zamknięte okresy
+
+Fundament dla wszystkich kolejnych etapów (SPECYFIKACJA §8: `TaxProfile`, `TaxRuleVersion`).
+
+- **Profil podatkowy w czasie** (baza firmy): forma opodatkowania od daty (skala, liniowy, ryczałt; stary program
+  zapisuje ją per miesiąc i zmienia w trakcie lat — firma B: KPiR → ryczałt w 2018), zaliczki miesięczne/kwartalne,
+  właściciele i ich udziały (spółka cywilna), status VAT, metoda kasowa. Dziś w Ustawieniach firmy → Podatki są tylko
+  urzędy skarbowe i forma JPK (ADR-067) — profil je rozszerza.
+- **Wersjonowane reguły podatkowe** — dane publiczne, wspólne dla firm, więc w bazie systemowej (reguła ADR-048):
+  progi i stawki skali, stawka liniowa, kwota zmniejszająca, stawki ryczałtu, zasady składki zdrowotnej, limity
+  (np. samochody, jednorazowa amortyzacja), z okresem, źródłem prawnym i testami wzorcowymi. Tabeli `STROK` starego
+  programu nie przenosimy — nie jest aktualna (dla 2026 r. pięć dawnych stawek ryczałtu).
+- **Zamknięte okresy** — tabela prowadzona przez użytkownika (miesiące/lata, osobno VAT i PIT, jak `PVAT.BLKOKR`
+  i `PD.BLKOKR`); zapis do zamkniętego okresu odrzucany z jasnym komunikatem, otwarcie świadome i audytowane.
+  Program sam okresu nie zamyka (decyzja właściciela 2026-12-11).
+- **Ewidencja zapłaconych składek ZUS** (społecznych i zdrowotnych) z datą zapłaty i okresem — do odliczeń
+  (PIT-005, RYC-003). Pełny moduł ZUS pozostaje poza zakresem (SPECYFIKACJA §2.3).
+
+Kryteria: profil i reguły mają historię i audyt; zmiana reguły nie zmienia zapisanych obliczeń (§8 „zamrożone dane
+wejściowe”); testy reguł na przykładach ze źródeł.
+
+### Etap 2 — Podatkowa księga przychodów i rozchodów
+
+- **Zapis księgi** — osobna tabela zapisów (projekcja dokumentu, SPECYFIKACJA §5.1, `IncomeEntry`), tak jak wiersz
+  ewidencji VAT w ADR-069: dokument, miesiąc PIT (niezależny od miesiąca VAT — w starych danych różnią się w części
+  dokumentów), kwoty w kolumnach, opis zdarzenia, Lp. Kilka zapisów jednego dokumentu (np. korekty, udział %).
+- **Kategorie księgowe z mapą kolumn KPiR w czasie** — rozszerzenie `ref.AccountingCategories` (dziś: kod, nazwa,
+  konto) o rodzaj (przychód, koszt, odliczenie, remanent, bez skutku) i kolumnę KPiR z okresem ważności, na wzór
+  `ref.VatFaMappings` i starego `KPK.RM`. Wzór KPiR obowiązujący w danym roku i jego kolumny — ze źródeł
+  (rozporządzenie w sprawie KPiR) w ADR etapu.
+- **„Do księgi”** — propozycja z pozycji i stopki dokumentu (kategoria pozycji → kolumna; koszt netto albo brutto
+  zależnie od prawa do odliczenia VAT — jak `RVK.NBZ`), zapis po zatwierdzeniu, wpis zbiorczy dla setek dokumentów
+  (wzór ADR-069 krok 2–3). Bez automatycznego wpisu przy zapisie dokumentu.
+- **Dowody wewnętrzne i zapisy ręczne** — ZUS, wynagrodzenia, odpisy amortyzacyjne, polecenia księgowania, różnice
+  kursowe; w badanych firmach od 0 do ok. 70% wpisów księgi.
+- **Korekty i remanenty** — korekta zapisu jako nowy zapis z powiązaniem; spis z natury na początek i koniec roku
+  oraz przy zmianie formy opodatkowania (PIT-006).
+- **Ekran „Księga przychodów i rozchodów”** według standardu ADR-079 (`WorkScreen`, `ConfigurableTable`, edycja
+  komórek w granicach reguł), podsumowania miesiąca i narastające, podgląd/wydruk księgi w układzie wzoru,
+  numeracja Lp. jednym mechanizmem (jak `VatJpkOrder`).
+
+Kryteria: przykłady referencyjne księgi z danych właściciela (porównanie miesięcy z wydrukami starego programu);
+dokument z dwiema kategoriami i korektą w innym miesiącu; zapis do zamkniętego okresu odrzucony.
+
+### Etap 3 — rozliczenie podatku dochodowego (zaliczki)
+
+- Zaliczki miesięczne i kwartalne na skali i liniowo, narastająco od początku roku, z uwzględnieniem straty
+  z lat ubiegłych, składek i odliczeń, udziału właściciela (PIT-003, PIT-004).
+- Obliczenie jako zapis `TaxCalculation` z zamrożonymi danymi wejściowymi i wersją reguł; ponowne przeliczenie
+  tworzy nową wersję, nie nadpisuje.
+- Zapłaty zaliczek (kwota, data) wpisuje użytkownik — rozrachunków nie budujemy.
+- Ekran „Rozliczenie PIT” — miesiące roku jak `PD` w starym programie: przychód, koszt, dochód, strata, składki,
+  podstawa, podatek, zaliczka, zapłata.
+- Roczne PIT-36/36L — po ustaleniu zakresu (ADR-009, PIT-008), nie w tym etapie.
+
+### Etap 4 — ryczałt od przychodów ewidencjonowanych
+
+- **Ewidencja przychodów** — zapis z dokumentów sprzedaży według stawek ryczałtu (kategoria pozycji → stawka
+  z okresem); jeden dokument może mieć kilka stawek (RYC-001, T-004); korekty w okresie właściwym według przepisów.
+- Ryczałt miesięczny/kwartalny narastająco, odliczenia składek, składka zdrowotna zależna od przychodu (reguły
+  z etapu 1), ekran „Ewidencja przychodów” i „Rozliczenie ryczałtu”.
+- Zmiana formy w trakcie historii firmy (KPiR ↔ ryczałt) — profil z etapu 1 decyduje, która ewidencja przyjmuje
+  zapisy danego okresu.
+- PIT-28 — po ustaleniu zakresu (RYC-005).
+
+### Etap 5 — środki trwałe i wartości niematerialne
+
+- **Kartoteka** — numer inwentarzowy, nazwa, symbol KŚT (słownik publiczny w bazie systemowej, pełny — stary `ST_KL`
+  ma tylko 67 pozycji), data nabycia i przyjęcia, dokument zakupu, wartość początkowa, miejsce, osoba.
+- **Metody** — liniowa, degresywna, stawka indywidualna, jednorazowa; ograniczenia (np. samochody osobowe) z reguł
+  etapu 1. Zakres metod do potwierdzenia w ADR etapu.
+- **Zdarzenia** — ulepszenie (zmiana wartości jak `STZ`), zmiana stawki, częściowa/całkowita likwidacja, sprzedaż,
+  przekazanie na cele prywatne; historia nie jest nadpisywana.
+- **Plan i odpisy** — miesięczne/kwartalne/roczne; zapis odpisów jako dowód wewnętrzny w KPiR (kolumna kosztów
+  z kategorii środka) w jednej transakcji; ryczałtowiec prowadzi ewidencję bez kosztów.
+- **Ewidencja wyposażenia** — w zakresie wymaganym przepisami (do potwierdzenia w ADR; w badanych firmach pusta).
+- Tabela amortyzacyjna i ewidencja ŚT jako raport.
+
+### Etap 6 — JPK_PKPIR, JPK_EWP, JPK_ST
+
+Generatory według oficjalnych XSD MF wbudowanych w program (wzór ADR-075: walidacja XSD, plik do tabeli deklaracji
+ADR-072, bazy plików ADR-073, wysyłka bramką ADR-076). Obowiązek, terminy i wersje schematów dla PIT **do
+sprawdzenia w źródłach MF przed rozpoczęciem etapu** (SPECYFIKACJA §9.3) — nie zakładamy ich z pamięci.
+
+### Etap 7 — przejście firm ze starego programu
+
+Procedura dla każdej firmy (instrukcja użytkownika powstaje razem z krokiem 3 importu):
+
+1. Rozpoznanie bazy (ADR-080 §4.1) — formy opodatkowania, lata, użyte funkcje; czy firma mieści się w zakresie
+   nowego programu (np. firma z pełną rachunkowością — nie).
+2. Mapowania słowników, kontrahenci, dokumenty i VAT, księga, ewidencja przychodów, środki trwałe.
+3. Uzgodnienie wszystkich miesięcy z wartościami starego programu; wyjaśnienie różnic.
+4. Dane otwarcia: zapłacone zaliczki roku, strata z lat ubiegłych, nadwyżka VAT do przeniesienia, remanent,
+   stan środków trwałych.
+5. **Praca równoległa przez co najmniej jeden okres rozliczeniowy** — porównanie księgi, zaliczki i JPK z obu
+   programów.
+6. Zamknięcie zaimportowanych okresów (decyzja użytkownika) i przejście.
+
+**Termin przejścia:** zalecany początek roku podatkowego — rok w nowym programie zaczyna się od zera, a historia
+służy do wglądu i korekt. Przejście w trakcie roku jest możliwe, ale wymaga zaimportowania wszystkich zapisów księgi
+i zapłaconych zaliczek od stycznia (zaliczki liczone narastająco).
+
+## 3. Import danych historycznych — skrót
+
+Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważniejsze:
+
+- Klient wybiera katalog firmy starego programu i wysyła **tylko pliki z zakresu** (bez kadr i płac); API zapisuje
+  oryginał w bazie plików firmy jako dowód i czyta DBF (CP852) własnym czytnikiem.
+- Rekordy trafiają do **strefy przejściowej** (`legacy.*`), skąd przenoszone są moduł po module — kontrahenci,
+  dokumenty i VAT od razu, KPiR/ryczałt/ŚT po wdrożeniu tych modułów.
+- **Mapowania słowników** (rodzaje dokumentów, kategorie księgi z okresami, kategorie VAT, metody ŚT) proponuje
+  program, zatwierdza operator.
+- Import **przenosi zapisy jak w starym programie**, nie przelicza historii; wyniki obliczeń starego programu
+  (`PD`, `PVAT`) są zapisem archiwalnym i punktem odniesienia raportu uzgodnienia.
+- Idempotencja po kluczu źródłowym (`NR_DOK`), ponowny import dociąga zmiany, konflikty rozstrzyga operator,
+  nic nie jest usuwane.
+
+## 4. Kolejność prac i szacunek kolejnych ADR
+
+| Kolejność | Praca | Dokument |
+|---|---|---|
+| 1 | Omówienie ADR-080, decyzje §9 | ADR-080 (PROPOZYCJA → PRZYJĘTY) |
+| 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 |
+| 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | nowy ADR (etap 1) |
+| 4 | KPiR | nowy ADR (etap 2) |
+| 5 | Zaliczki PIT | nowy ADR (etap 3) |
+| 6 | Ryczałt | nowy ADR (etap 4) |
+| 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
+| 8 | Środki trwałe + import krok 5 | nowy ADR (etap 5) |
+| 9 | JPK_PKPIR/EWP/ST | nowy ADR (etap 6) |
+| 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
+
+Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.
+Etapy 2 i 4 mogą iść równolegle po etapie 1.
+
+## 5. Ryzyka
+
+- **Reguły podatkowe zmieniają się często** (składka zdrowotna, stawki ryczałtu, progi) — bez wersjonowania i źródeł
+  program będzie liczył źle historię albo przyszłość. Ograniczenie: etap 1 przed obliczeniami, testy wzorcowe.
+- **Dane starego programu mają niespójności** (suma kategorii ≠ kwota dokumentu, wyniki `PD` nieuzgadniające się
+  z kategoriami). Ograniczenie: raport uzgodnienia zamiast automatycznych poprawek.
+- **Słowniki firmowe różnią się między firmami** — mapowanie wymaga decyzji operatora dla każdej firmy; trzeba to
+  uwzględnić w czasie przejścia.
+- **Duplikaty dokumentów** z KSeF/FakturaXL i ze starego programu w 2026 r. — dopasowanie tylko po NIP, numerze
+  i dacie, bo stary program nie zapisał numerów KSeF.
+- **Rozrost zakresu** — rozrachunki, magazyn, kadry i płace celowo poza planem; nie dodajemy ich „przy okazji”
+  importu.
