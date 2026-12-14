@@ -234,6 +234,7 @@ public partial class MainWindow : Window
     // ADR-047: certyfikat serwera i parowanie stacji.
     private void ServerCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenServerCertificate());
     private void ExchangeRateAdministrationClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenExchangeRateAdministration());
+    private void PrintTemplatesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPrintTemplates()); // ADR-083
     private void ApplyConnectionCodeClick(object? sender, RoutedEventArgs e) => model.ApplyConnectionCode();
     private void ForgetServerTrustClick(object? sender, RoutedEventArgs e) => model.ForgetServerTrust();
     private void OpenConnectionFileClick(object? sender, RoutedEventArgs e) => Run(async () =>

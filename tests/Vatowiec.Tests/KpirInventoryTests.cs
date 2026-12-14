@@ -1,3 +1,4 @@
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
 using Vatowiec.SharedContracts;
@@ -75,15 +76,21 @@ public sealed class KpirInventoryTests
         Assert.Null(KpirInventoryKinds.Code("coś"));
     }
 
+    // ADR-083: arkusz tworzy serwer z domyślnego szablonu instalacji (Liquid).
+    private static Task<string> Sheet(KpirInventoryDraft draft, string companyName) => PrintEngine.Render(
+        PrintKinds.Find(PrintKindCodes.KpirInventory)!.DefaultTemplate,
+        KpirInventoryPrintModel.Build(draft, new PrintCompany(companyName, null, null), new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero)),
+        CancellationToken.None);
+
     [Fact]
-    public void PrintSheetHasClauseSignaturesAndEscapedText()
+    public async Task PrintSheetHasClauseSignaturesAndEscapedText()
     {
         var draft = new KpirInventoryDraft(new DateOnly(2026, 12, 31), KpirInventoryReasons.YearEnd, "Firma <Fikcyjna>", "Jan Fikcyjny", Reduction22p: 10m, Items:
         [
             new(KpirInventoryKinds.TradeGoods, "Śruba M6", "szt.", 1500m, 0.35m, 0.40m),
             new(KpirInventoryKinds.TradeGoods, "Maszyna klienta", "szt.", 1m, IsForeign: true, ForeignOwner: "Klient Fikcyjny")
         ]);
-        var html = KpirInventoryPrint.Html(draft, "Firma z listy");
+        var html = await Sheet(draft, "Firma z listy");
         Assert.Contains("Firma &lt;Fikcyjna&gt;", html);
         Assert.Contains("31.12.2026", html);
         Assert.Contains("Spis zakończono na pozycji 2.", html);
@@ -94,7 +101,7 @@ public sealed class KpirInventoryTests
         Assert.Contains("Pomniejszenie (art. 22p", html);
         Assert.DoesNotContain("osób uczestniczących", html);
         Assert.Contains("2025 poz. 1299", html);
-        var old = KpirInventoryPrint.Html(draft with { Date = new DateOnly(2025, 12, 31), OwnerName = null }, "Firma z listy");
+        var old = await Sheet(draft with { Date = new DateOnly(2025, 12, 31), OwnerName = null }, "Firma z listy");
         Assert.Contains("osób uczestniczących", old);
         Assert.Contains("Firma z listy", old);
     }

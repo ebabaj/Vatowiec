@@ -296,6 +296,7 @@
           <Button Content="Bezpieczeństwo → Polityka haseł" Click="PasswordPolicyClick" AutomationProperties.AutomationId="OpenPasswordPolicy"/>
           <Button Content="Bezpieczeństwo → Certyfikat serwera" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
           <Button Content="Dane referencyjne → Kursy NBP" Click="ExchangeRateAdministrationClick" AutomationProperties.AutomationId="OpenExchangeRates"/>
+          <Button Content="Wydruki (szablony)" Click="PrintTemplatesClick" ToolTip.Tip="Wygląd wydruków (np. księgi przychodów i rozchodów) — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenPrintTemplates"/>
           <Button Content="Firmy → Tworzenie nowej firmy" Click="CompanyOperationsClick" AutomationProperties.AutomationId="OpenCompanyOperations"/>
           <TextBlock Text="Ustawienia instalacji → Integracje zewnętrzne" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <ComboBox SelectedIndex="{Binding RegistryServiceIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="RegistryService">
@@ -349,6 +350,7 @@
       <desktop:UserAdministrationView Name="UsersScreen" IsVisible="{Binding IsUsersSettings}"/>
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
+      <desktop:PrintTemplatesView IsVisible="{Binding IsPrintTemplatesScreen}"/>
       <desktop:DocumentsView Name="DocumentsScreen" IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView Name="DictionariesScreen" IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView Name="VatImportScreen" IsVisible="{Binding IsVatImportScreen}"/>

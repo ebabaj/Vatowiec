@@ -19,6 +19,7 @@ public enum ActiveScreen
     CompanyOperations,
     ServerCertificate,
     ExchangeRates,
+    PrintTemplates,
     OwnPassword,
 }
 
@@ -28,7 +29,7 @@ public sealed partial class MainViewModel
 
     // Ekrany „Ustawień instalacji” — dostępne także bez otwartej firmy.
     private bool IsInstallationArea => screen is ActiveScreen.InstallationSettings or ActiveScreen.Users or ActiveScreen.PasswordPolicy
-        or ActiveScreen.CompanyOperations or ActiveScreen.ServerCertificate or ActiveScreen.ExchangeRates;
+        or ActiveScreen.CompanyOperations or ActiveScreen.ServerCertificate or ActiveScreen.ExchangeRates or ActiveScreen.PrintTemplates;
 
     private void Show(ActiveScreen value)
     {

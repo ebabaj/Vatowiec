@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.PrintTemplatesView" x:DataType="vm:MainViewModel">
+  <!-- ADR-083: Ustawienia instalacji → Wydruki. Lista wydruków po lewej, szablon (HTML + Liquid) po prawej,
+       operacje w kolumnie po prawej (ADR-079). -->
+  <desktop:WorkScreen DataContext="{Binding PrintTemplates}" x:DataType="vm:PrintTemplatesViewModel" Title="Wydruki" AutomationProperties.AutomationId="PrintTemplatesScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).PrintTemplateOperations}">
+    <desktop:WorkScreen.Footer>
+      <TextBlock Classes="screenFooter" Text="{Binding StateText}" AutomationProperties.AutomationId="PrintTemplateState"/>
+    </desktop:WorkScreen.Footer>
+    <Grid ColumnDefinitions="260,12,*">
+      <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding CurrentKind, Mode=OneWay}" SelectionChanged="KindSelectionChanged"
+               AutomationProperties.AutomationId="PrintTemplateKinds">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="contracts:PrintTemplateSummary">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="zmieniony w tej instalacji" FontSize="11" Foreground="#9A6700" IsVisible="{Binding IsCustomized}"/>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding IsLoaded}">
+        <SelectableTextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85" AutomationProperties.AutomationId="PrintTemplateDescription"/>
+        <TabControl Grid.Row="1" AutomationProperties.AutomationId="PrintTemplateTabs">
+          <TabItem Header="Szablon">
+            <TextBox Text="{Binding Content, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                     FontFamily="Cascadia Mono,Consolas,Courier New,monospace" FontSize="13"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.AutomationId="PrintTemplateContent"/>
+          </TabItem>
+          <TabItem Header="Zmienne">
+            <TextBox Text="{Binding Variables, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                     FontFamily="Cascadia Mono,Consolas,Courier New,monospace" FontSize="13"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.AutomationId="PrintTemplateVariables"/>
+          </TabItem>
+          <TabItem Header="Jak zmienić wydruk">
+            <ScrollViewer>
+              <SelectableTextBlock TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" AutomationProperties.AutomationId="PrintTemplateHelp"
+                                   Text="Szablon to zwykła strona HTML (wygląd: znaczniki HTML i style CSS w części &lt;style&gt;) z miejscami na dane w języku Liquid.&#10;&#10;• {{ firma.nazwa }} — wstawia wartość zmiennej. Pełna lista zmiennych jest na zakładce „Zmienne”.&#10;• {{ wpis.razem_przychod | kwota }} — kwota w formacie 1 234,56 (filtry programu: kwota, ilosc, liczba).&#10;• {% if firma.nip %} … {% endif %} — fragment tylko wtedy, gdy wartość jest podana.&#10;• {% for wpis in ksiega.wpisy %} … {% endfor %} — powtórzenie fragmentu dla każdego wpisu.&#10;• {% assign strony = ksiega | strony: 22 %} — podział księgi na strony po 22 wiersze z sumą strony i przeniesieniem.&#10;&#10;Tekst danych jest zawsze bezpiecznie zakodowany (znaki &lt; i &amp; z nazw kontrahentów nie psują strony).&#10;&#10;Praca: zmień treść w polu albo „Zapisz do pliku” i edytuj w dowolnym edytorze, potem „Wczytaj z pliku…”. „Podgląd” pokazuje wynik na fikcyjnych danych. „Zapisz szablon” sprawdza składnię i próbne wypełnienie — szablon z błędem nie zostanie zapisany. Zmiana obowiązuje od razu we wszystkich firmach tej instalacji; „Przywróć domyślny…” wraca do szablonu z programu, a każda zmiana zostaje w historii.&#10;&#10;Nowa wersja programu może poprawić szablon domyślny — szablonu zmienionego w instalacji nie zmienia. Wtedy porównaj go z domyślnym (Przywróć domyślny → Zapisz do pliku) i przenieś zmiany."/>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

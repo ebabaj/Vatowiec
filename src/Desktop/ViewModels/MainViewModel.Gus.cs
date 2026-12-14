@@ -29,7 +29,8 @@ public sealed partial class MainViewModel
     private void ResetGusSettings()
     {
         ResetCompanyOperations(); serverCertificate = null; Leave(ActiveScreen.ServerCertificate);
-        exchangeRateAdministration = null; Leave(ActiveScreen.ExchangeRates); Leave(ActiveScreen.InstallationSettings);
+        exchangeRateAdministration = null; Leave(ActiveScreen.ExchangeRates);
+        printTemplates = null; Leave(ActiveScreen.PrintTemplates); Leave(ActiveScreen.InstallationSettings);
         installationSettings = null;
     }
 }

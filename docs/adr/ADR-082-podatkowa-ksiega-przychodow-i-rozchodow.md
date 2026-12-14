@@ -162,7 +162,9 @@ dokumentu z propozycji). Propozycji z uwagą wstrzymującą nie zapisuje się be
 dokumentu w walucie) — program nie zgaduje, operator świadomie zatwierdza. Gdy program nie proponuje wpisu (brak pozycji
 albo kategorii) — „Wpisz ręcznie”: pusty wpis rodzaju `Manual` z miesiącem i datą wystawienia dokumentu. Zapis nadal
 sprawdza serwer (zamknięty okres PIT, forma opodatkowania, jeden wpis zwykły na dokument).
-4. Spis z natury (remanent) — wdrożony 2026-12-14 (§8). Później: wydruk księgi w układzie wzoru.
+4. Spis z natury (remanent) — wdrożony 2026-12-14 (§8). Wydruk księgi w układzie wzoru (strona tytułowa, sumy stron,
+   przeniesienia, podsumowania miesięcy) — wdrożony 2026-12-14 na szablonach edytowanych przez administratora instalacji
+   ([ADR-083](ADR-083-szablony-wydrukow.md)).
 
 ## 7. Poza zakresem
 
@@ -217,7 +219,7 @@ właściciel z danych firmy — kontrahent 0 — na dzień spisu, do poprawienia
 z potwierdzeniem drugim kliknięciem. Formularz spisu: nagłówek i tabela pozycji `KpirInventoryItems` z edycją
 w komórkach (rodzaj — wybór z listy), „Dodaj pozycję” (za bieżącą), „Usuń pozycję”, „Zapisz spis” (cały spis),
 „Wskaźnik kosztów ubocznych”, „Drukuj spis (HTML)” — arkusz do podpisu w `Dokumenty\[Firma]\Raporty\Spisy z natury`
-(`KpirInventoryPrint`), „Zamknij spis” (z pytaniem o porzucenie zmian). Pod tabelą: liczba pozycji, wartości,
+(od 2026-12-14 według szablonu instalacji — [ADR-083](ADR-083-szablony-wydrukow.md)), „Zamknij spis” (z pytaniem o porzucenie zmian). Pod tabelą: liczba pozycji, wartości,
 klauzula i braki. Widok „Księga” pokazuje pod sumami spis na początek roku (1.01, a bez niego 31.12 roku poprzedniego
 — `KpirInventoryRules.Opening`) i na koniec roku.
 

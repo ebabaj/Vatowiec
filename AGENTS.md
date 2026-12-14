@@ -767,6 +767,18 @@ braki treści spisu (§21 rozporządzenia) tylko przypominają, nie blokują zap
 w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają). W tym zakresie agent sam robi commity (tytuł
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
+**Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
+kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
+instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —
+domyślny wbudowany (`Core.Infrastructure/Printing/Templates/<kod>.liquid` + opis zmiennych `<kod>.zmienne.txt`), własny
+instalacji w `print.PrintTemplates` (System) z niezmienną historią `audit.PrintTemplateChanges`; zmienia go wyłącznie
+administrator instalacji (Ustawienia instalacji → Wydruki). Dane wydruku buduje i szablon wypełnia API (`PrintEngine` —
+jedyne miejsce renderowania, limity, filtry `kwota`/`ilosc`/`liczba`/`strony`; sumy stron i przeniesienia liczy C#, nie
+szablon). **Nowy wydruk programu dodawaj jako rodzaj w `PrintKinds` z szablonem i danymi przykładowymi — nie składaj
+HTML w kodzie** (wyjątki: wizualizacja PDF faktur generatorem MF, JpkViewer; UPO `JpkUpoHtml` do przeniesienia).
+**Nazwy zmiennych wydruku są kontraktem** z szablonami instalacji: dodawaj nowe, istniejących nie zmieniaj bez decyzji
+właściciela. Wydruk księgi: miesiące jednego roku, wzór roku z `IncomeTaxRules`. Commit/push jak etap 2 (ADR-081/082).
+
 **Jednorazowy wyjątek 2026-11-22:** właściciel jawnie zlecił agentowi commit i push
 zmian ADR-047/§3.3. Nie zmienia to zasady ogólnej: bez osobnego, jawnego polecenia
 agent nie wykonuje Commit ani Push.

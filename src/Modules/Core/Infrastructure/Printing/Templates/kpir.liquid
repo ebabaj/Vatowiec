@@ -1,0 +1,174 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Księga przychodów i rozchodów” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+  Liczba wpisów na stronie: zmień liczbę 22 poniżej. Dopisz „, true” (strony: 22, true), aby każdy miesiąc
+  zaczynał się od nowej strony. Sumy stron, przeniesienia i podsumowania miesięcy liczy program.
+{%- endcomment -%}
+{%- assign k = ksiega.kolumny -%}
+{%- assign ksef = ksiega.wzor.ksef -%}
+{%- assign strony = ksiega | strony: 22 -%}
+{%- if ksef -%}{%- assign opisowe = 8 -%}{%- else -%}{%- assign opisowe = 6 -%}{%- endif -%}
+{%- assign kwoty = "sprzedaz,pozostale_przychody,razem_przychod,zakup_towarow,koszty_uboczne,wynagrodzenia,pozostale_wydatki,razem_wydatki,kolumna_wolna" | split: "," -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Księga przychodów i rozchodów {{ ksiega.okres }} — {{ firma.nazwa }}</title>
+<style>
+  @page { size: A4 landscape; margin: 8mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 7.5pt; margin: 0; color: #000; }
+  .tytul { page-break-after: always; text-align: center; padding-top: 40mm; }
+  .tytul h1 { font-size: 20pt; margin: 0 0 18mm; }
+  .tytul .pole { font-size: 12pt; margin: 8mm auto 1mm; width: 150mm; min-height: 6mm; border-bottom: 1px dotted #000; }
+  .tytul .opis { font-size: 8pt; color: #444; }
+  .tytul .wzor { margin-top: 20mm; font-size: 8pt; color: #444; }
+  .strona { page-break-after: always; }
+  .strona.ostatnia { page-break-after: auto; }
+  .naglowek { display: flex; justify-content: space-between; margin-bottom: 2mm; font-size: 8pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: top; overflow-wrap: anywhere; }
+  th { font-weight: normal; font-size: 6.5pt; text-align: center; vertical-align: middle; background: #f2f2f2; }
+  tr.numery th { font-size: 6pt; background: #fff; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.c { text-align: center; white-space: nowrap; }
+  tr.miesiac td { font-weight: bold; background: #f7f7f7; }
+  tr.narastajaco td { font-style: italic; }
+  tr.suma td { font-weight: bold; }
+  .male { font-size: 6pt; color: #444; }
+  .stopka { margin-top: 2mm; font-size: 6.5pt; color: #444; display: flex; justify-content: space-between; }
+  @media screen {
+    body { margin: 8mm; }
+    .strona, .tytul { border-bottom: 2px dashed #999; margin-bottom: 8mm; padding-bottom: 4mm; }
+  }
+</style>
+</head>
+<body>
+
+<div class="tytul">
+  <h1>PODATKOWA KSIĘGA PRZYCHODÓW I ROZCHODÓW</h1>
+  <div class="pole">{{ firma.nazwa }}</div>
+  <div class="opis">(imię i nazwisko (nazwa firmy))</div>
+  <div class="pole">{{ firma.adres }}</div>
+  <div class="opis">(adres)</div>
+  <div class="pole"></div>
+  <div class="opis">Rodzaj działalności</div>
+  <div class="wzor">NIP {{ firma.nip }} · rok podatkowy {{ ksiega.rok }} · okres wydruku: {{ ksiega.okres }}<br>
+    Wzór księgi: {{ ksiega.wzor.zrodlo }}</div>
+</div>
+
+{%- for strona in strony %}
+<div class="strona{% if strona.ostatnia %} ostatnia{% endif %}">
+  <div class="naglowek">
+    <span><b>{{ firma.nazwa }}</b> · NIP {{ firma.nip }}</span>
+    <span>Podatkowa księga przychodów i rozchodów · {{ ksiega.okres }}</span>
+    <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th rowspan="2">Lp.</th>
+        <th rowspan="2">Data zdarzenia gospodarczego</th>
+        {%- if ksef %}
+        <th colspan="2">Oznaczenie dowodu księgowego</th>
+        <th colspan="3">Kontrahent</th>
+        {%- else %}
+        <th rowspan="2">Nr dowodu księgowego</th>
+        <th colspan="2">Kontrahent</th>
+        {%- endif %}
+        <th rowspan="2">Opis zdarzenia gospodarczego</th>
+        <th colspan="3">Przychód</th>
+        <th rowspan="2">Zakup towarów handlowych i materiałów według cen zakupu</th>
+        <th rowspan="2">Koszty uboczne zakupu</th>
+        <th colspan="3">Wydatki (koszty)</th>
+        <th rowspan="2">&nbsp;</th>
+        <th colspan="2">Koszty działalności badawczo-rozwojowej, o których mowa w art. 26e ustawy o podatku dochodowym</th>
+        <th rowspan="2">Uwagi</th>
+      </tr>
+      <tr>
+        {%- if ksef %}
+        <th>numer identyfikujący fakturę wystawioną przy użyciu Krajowego Systemu e-Faktur</th>
+        <th>numer dowodu księgowego</th>
+        <th>identyfikator podatkowy</th>
+        {%- endif %}
+        <th>imię i nazwisko (nazwa firmy)</th>
+        <th>adres</th>
+        <th>wartość sprzedanych towarów i usług</th>
+        <th>pozostałe przychody</th>
+        <th>razem przychód ({{ k.sprzedaz }}+{{ k.pozostale_przychody }})</th>
+        <th>wynagrodzenia w gotówce i w naturze</th>
+        <th>pozostałe wydatki</th>
+        <th>razem wydatki ({{ k.wynagrodzenia }}+{{ k.pozostale_wydatki }})</th>
+        <th>opis kosztu</th>
+        <th>wartość</th>
+      </tr>
+      <tr class="numery">
+        <th>{{ k.lp }}</th><th>{{ k.data }}</th>
+        {%- if ksef %}<th>{{ k.ksef }}</th>{% endif %}<th>{{ k.nr_dowodu }}</th>
+        {%- if ksef %}<th>{{ k.kontrahent_nip }}</th>{% endif %}<th>{{ k.kontrahent_nazwa }}</th><th>{{ k.kontrahent_adres }}</th>
+        <th>{{ k.opis }}</th><th>{{ k.sprzedaz }}</th><th>{{ k.pozostale_przychody }}</th><th>{{ k.razem_przychod }}</th>
+        <th>{{ k.zakup_towarow }}</th><th>{{ k.koszty_uboczne }}</th><th>{{ k.wynagrodzenia }}</th><th>{{ k.pozostale_wydatki }}</th>
+        <th>{{ k.razem_wydatki }}</th><th>{{ k.kolumna_wolna }}</th><th colspan="2">{{ k.br }}</th><th>{{ k.uwagi }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {%- for w in strona.wiersze %}
+      {%- if w.rodzaj_wiersza == "wpis" %}
+      <tr>
+        <td class="c">{{ w.lp }}</td>
+        <td class="c">{{ w.data }}</td>
+        {%- if ksef %}<td>{{ w.ksef }}</td>{% endif %}
+        <td>{{ w.nr_dowodu }}</td>
+        {%- if ksef %}<td>{{ w.kontrahent_nip }}</td>{% endif %}
+        <td>{{ w.kontrahent_nazwa }}</td>
+        <td>{{ w.kontrahent_adres }}</td>
+        <td>{{ w.opis }}</td>
+        {%- for p in kwoty %}
+        <td class="n">{{ w[p] | kwota }}{% if p == "kolumna_wolna" and w.opis_kolumny_wolnej %}<br><span class="male">{{ w.opis_kolumny_wolnej }}</span>{% endif %}</td>
+        {%- endfor %}
+        <td>{{ w.opis_br }}</td>
+        <td class="n">{{ w.br | kwota }}</td>
+        <td>{{ w.uwagi }}</td>
+      </tr>
+      {%- else %}
+      <tr class="miesiac">
+        <td colspan="{{ opisowe }}">Podsumowanie miesiąca: {{ w.nazwa }} (wpisów: {{ w.liczba_wpisow }})</td>
+        {%- for p in kwoty %}<td class="n">{{ w.suma[p] | kwota }}</td>{% endfor %}
+        <td></td><td class="n">{{ w.suma.br | kwota }}</td><td></td>
+      </tr>
+      <tr class="narastajaco">
+        <td colspan="{{ opisowe }}">Od początku roku do {{ w.nazwa }}</td>
+        {%- for p in kwoty %}<td class="n">{{ w.od_poczatku_roku[p] | kwota }}</td>{% endfor %}
+        <td></td><td class="n">{{ w.od_poczatku_roku.br | kwota }}</td><td></td>
+      </tr>
+      {%- endif %}
+    {%- endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="suma">
+        <td colspan="{{ opisowe }}">Suma strony</td>
+        {%- for p in kwoty %}<td class="n">{{ strona.suma_strony[p] | kwota }}</td>{% endfor %}
+        <td></td><td class="n">{{ strona.suma_strony.br | kwota }}</td><td></td>
+      </tr>
+      <tr>
+        <td colspan="{{ opisowe }}">Przeniesienie z poprzedniej strony</td>
+        {%- for p in kwoty %}<td class="n">{{ strona.przeniesienie[p] | kwota }}</td>{% endfor %}
+        <td></td><td class="n">{{ strona.przeniesienie.br | kwota }}</td><td></td>
+      </tr>
+      <tr class="suma">
+        <td colspan="{{ opisowe }}">Razem od początku roku</td>
+        {%- for p in kwoty %}<td class="n">{{ strona.razem_od_poczatku_roku[p] | kwota }}</td>{% endfor %}
+        <td></td><td class="n">{{ strona.razem_od_poczatku_roku.br | kwota }}</td><td></td>
+      </tr>
+    </tfoot>
+  </table>
+  <div class="stopka">
+    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
+  </div>
+</div>
+{%- endfor %}
+{%- if ksiega.uwaga %}
+<p class="male">Uwaga programu: {{ ksiega.uwaga }}</p>
+{%- endif %}
+</body>
+</html>

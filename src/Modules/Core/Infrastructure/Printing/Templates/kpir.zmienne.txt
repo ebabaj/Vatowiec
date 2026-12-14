@@ -1,0 +1,33 @@
+ZMIENNE WYDRUKU „KSIĘGA PRZYCHODÓW I ROZCHODÓW”
+Wstawienie wartości: {{ firma.nazwa }}. Kwoty formatuj filtrem kwota: {{ w.sprzedaz | kwota }} → 1 234,56 (pusta kwota — pusty tekst).
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na ostatni dzień okresu wydruku.
+
+ksiega.rok — rok księgi; ksiega.od, ksiega.do — pierwszy i ostatni miesiąc (MM.RRRR); ksiega.okres — opis okresu słownie.
+ksiega.wzor.zrodlo — rozporządzenie ze wzorem księgi; ksiega.wzor.liczba_kolumn — 17 (2020–2025) albo 19 (od 2026);
+ksiega.wzor.ksef — prawda we wzorze z kolumnami numeru KSeF i identyfikatora podatkowego (od 2026).
+ksiega.kolumny.<pole> — numer kolumny wzoru dla pola (np. ksiega.kolumny.sprzedaz = 9 od 2026, 7 wcześniej).
+ksiega.przeniesienie — sumy od 1 stycznia do miesiąca przed pierwszym drukowanym; ksiega.razem — sumy drukowanych
+miesięcy; ksiega.od_poczatku_roku — sumy od 1 stycznia do ostatniego drukowanego miesiąca; ksiega.liczba_wpisow;
+ksiega.uwaga — uwaga programu (np. miesiące bez formy opodatkowania) albo pusto.
+ksiega.wpisy — wszystkie wpisy po kolei; ksiega.miesiace — miesiące (każdy: okres, nazwa, liczba_wpisow, wpisy,
+suma, od_poczatku_roku_poprzednio, od_poczatku_roku).
+
+PODZIAŁ NA STRONY (liczy program):
+{% assign strony = ksiega | strony: 22 %} — 22 wpisy na stronie; strony: 22, true — każdy miesiąc od nowej strony.
+Każda strona: strona.numer, strona.liczba_stron, strona.ostatnia, strona.liczba_wpisow, strona.wiersze,
+strona.suma_strony, strona.przeniesienie (z poprzedniej strony), strona.razem_od_poczatku_roku.
+strona.wiersze — wpisy (w.rodzaj_wiersza == "wpis") i po ostatnim wpisie miesiąca podsumowanie miesiąca
+(w.rodzaj_wiersza == "miesiac": w.nazwa, w.okres, w.liczba_wpisow, w.suma, w.od_poczatku_roku_poprzednio, w.od_poczatku_roku).
+
+WPIS (w): lp, miesiac, data, ksef (numer KSeF), nr_dowodu, kontrahent_nip, kontrahent_nazwa, kontrahent_adres, opis,
+sprzedaz, pozostale_przychody, razem_przychod, zakup_towarow, koszty_uboczne, wynagrodzenia, pozostale_wydatki,
+razem_wydatki, kolumna_wolna, opis_kolumny_wolnej, br (koszt B+R), opis_br, uwagi, rodzaj (rodzaj wpisu), dokument (symbol rodzaju dokumentu).
+
+SUMY (suma, przeniesienie, razem…): sprzedaz, pozostale_przychody, razem_przychod, zakup_towarow, koszty_uboczne,
+wynagrodzenia, pozostale_wydatki, razem_wydatki, kolumna_wolna, br. Pole wybrane z listy: {{ s[p] | kwota }}.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota (2 miejsca po przecinku), ilosc (do 4 miejsc), liczba (do 2 miejsc; liczba: 3 — 3 miejsca),
+strony. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

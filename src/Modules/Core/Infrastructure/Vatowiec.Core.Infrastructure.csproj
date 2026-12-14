@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Fluid.Core" />
     <PackageReference Include="IbanNet" />
     <ProjectReference Include="../Application/Vatowiec.Core.Application.csproj" />
     <ProjectReference Include="../../../SharedContracts/Vatowiec.SharedContracts.csproj" />
@@ -12,6 +13,11 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-083: szablony domyślne wydruków i opisy zmiennych. -->
+    <EmbeddedResource Include="Printing/Templates/*.liquid" />
+    <EmbeddedResource Include="Printing/Templates/*.zmienne.txt" />
   </ItemGroup>
   <ItemGroup>
     <!-- Zastosowana historia Vatowiec_Dev jest archiwum, nie migracją nowych kontekstów. -->

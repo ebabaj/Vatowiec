@@ -799,6 +799,7 @@ Użytkownik ma móc wykonać czynność analogiczną do historycznego rozwiązan
 ### 7.2. Trzy poziomy
 
 1. **Definicje bez kodowania**: szablony wydruków, mapowania XML/JSON/CSV, zestawienia, niestandardowe kolumny i formuły, konfiguracja skrótów/przycisków.
+   Szablony wydruków wdrożone 2026-12-14 ([ADR-083](docs/adr/ADR-083-szablony-wydrukow.md)): HTML + Liquid, zmienia je administrator instalacji w Ustawieniach instalacji → Wydruki, bez kompilacji programu; instrukcja [docs/wydruki.md](docs/wydruki.md).
 2. **Skrypty lub wtyczki**: walidatory, operacje w menu, importery/eksportery, integratory, automatyzacje i obróbka danych przez publiczne kontrakty SDK.
 3. **Wersjonowane API zewnętrzne**: integracja z aplikacjami firm trzecich przez HTTPS; konta techniczne z ograniczonymi zakresami uprawnień.
 

@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Net;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
@@ -274,69 +272,4 @@ public sealed class KpirInventoryEditor : INotifyPropertyChanged
     }
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-}
-
-// ADR-082 §8: arkusz spisu z natury do wydruku i podpisu (§21 ust. 1–2: dane właściciela, data, pozycje z jednostką,
-// ilością, ceną i wartością, łączna wartość, klauzula „Spis zakończono na pozycji …”, podpisy). HTML w katalogu raportów
-// firmy; drukuje się go z przeglądarki.
-public static class KpirInventoryPrint
-{
-    public const string FolderName = "Spisy z natury";
-    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
-
-    public static string Html(KpirInventoryDraft draft, string companyName)
-    {
-        static string E(string? text) => WebUtility.HtmlEncode(text ?? "");
-        string A(decimal? value) => value?.ToString("#,##0.00", Polish) ?? "";
-        string Q(decimal? value) => value?.ToString("#,##0.####", Polish) ?? "";
-        var date = draft.Date is { } d ? d.ToString("dd.MM.yyyy", Polish) : "";
-        var items = draft.Items ?? [];
-        var signatures = draft.Date is { } s && s < KpirInventoryRules.Regulation2025From
-            ? "<p>Podpisy osób uczestniczących w spisie (sporządzających spis): ______________________________</p><p>Podpis właściciela zakładu (wspólników): ______________________________</p>"
-            : "<p>Podpis właściciela zakładu (wspólników): ______________________________</p>";
-        var html = new StringBuilder();
-        html.Append("<!DOCTYPE html><html lang=\"pl\"><head><meta charset=\"utf-8\"><title>Spis z natury ").Append(E(date)).Append("</title><style>")
-            .Append("body{font-family:Segoe UI,Arial,sans-serif;font-size:10pt;margin:16mm}h1{font-size:14pt;margin:0 0 6pt}table{border-collapse:collapse;width:100%}")
-            .Append("th,td{border:1px solid #444;padding:2pt 4pt;vertical-align:top}th{background:#eee}td.n{text-align:right;white-space:nowrap}")
-            .Append(".meta td{border:none;padding:1pt 8pt 1pt 0}.sum td{font-weight:bold}p{margin:6pt 0}@media print{body{margin:10mm}}</style></head><body>");
-        html.Append("<h1>Spis z natury</h1><table class=\"meta\">")
-            .Append("<tr><td>Właściciel zakładu (firma):</td><td><b>").Append(E(draft.OwnerName ?? companyName)).Append("</b></td></tr>")
-            .Append("<tr><td>Data sporządzenia spisu:</td><td><b>").Append(E(date)).Append("</b></td></tr>")
-            .Append("<tr><td>Okazja:</td><td>").Append(E(KpirInventoryReasons.Label(draft.Reason))).Append("</td></tr>");
-        if (!string.IsNullOrWhiteSpace(draft.Participants)) html.Append("<tr><td>Spis sporządzili:</td><td>").Append(E(draft.Participants)).Append("</td></tr>");
-        html.Append("</table><p></p><table><thead><tr><th>Lp.</th><th>Rodzaj składnika</th><th>Szczegółowe określenie składnika</th><th>J.m.</th>")
-            .Append("<th>Ilość</th><th>Cena (zł)</th><th>Wartość (zł)</th><th>Uwagi</th></tr></thead><tbody>");
-        for (var i = 0; i < items.Length; i++)
-        {
-            var item = items[i];
-            var remarks = new List<string>();
-            if (item.IsForeign) remarks.Add("towar obcy — własność: " + (item.ForeignOwner ?? "?"));
-            if (item.OriginalUnitPrice is { } original) remarks.Add("cena zakupu (koszt wytworzenia): " + A(original));
-            if (!string.IsNullOrWhiteSpace(item.Notes)) remarks.Add(item.Notes!);
-            html.Append("<tr><td class=\"n\">").Append(i + 1).Append("</td><td>").Append(E(KpirInventoryKinds.Label(item.Kind))).Append("</td><td>").Append(E(item.Name))
-                .Append("</td><td>").Append(E(item.Unit)).Append("</td><td class=\"n\">").Append(Q(item.Quantity)).Append("</td><td class=\"n\">")
-                .Append(item.IsForeign ? "" : A(item.UnitPrice)).Append("</td><td class=\"n\">").Append(A(item.Value)).Append("</td><td>")
-                .Append(E(string.Join("; ", remarks))).Append("</td></tr>");
-        }
-        html.Append("</tbody><tfoot><tr class=\"sum\"><td colspan=\"6\">Wartość pozycji</td><td class=\"n\">").Append(A(draft.ItemsValue)).Append("</td><td></td></tr>");
-        if (draft.Reduction22p is { } r1 && r1 != 0)
-            html.Append("<tr><td colspan=\"6\">Pomniejszenie (art. 22p ustawy o podatku dochodowym od osób fizycznych)</td><td class=\"n\">").Append(A(r1)).Append("</td><td></td></tr>");
-        if (draft.ReductionUnpaid is { } r2 && r2 != 0)
-            html.Append("<tr><td colspan=\"6\">Pomniejszenie o koszty nieuregulowane (art. 22 ust. 4a–4b)</td><td class=\"n\">").Append(A(r2)).Append("</td><td></td></tr>");
-        html.Append("<tr class=\"sum\"><td colspan=\"6\">Łączna wartość spisu z natury</td><td class=\"n\">").Append(A(draft.Total)).Append("</td><td></td></tr></tfoot></table>");
-        html.Append("<p><b>Spis zakończono na pozycji ").Append(items.Length).Append(".</b></p>");
-        if (!string.IsNullOrWhiteSpace(draft.Notes)) html.Append("<p>Uwagi: ").Append(E(draft.Notes)).Append("</p>");
-        html.Append(signatures);
-        if (draft.Date is { } r) html.Append("<p style=\"font-size:8pt;color:#666\">").Append(E(KpirInventoryRules.Regulation(r))).Append(". Wydruk z programu VATowiec.</p>");
-        return html.Append("</body></html>").ToString();
-    }
-
-    // Plik w Dokumenty\[Firma]\Raporty\Spisy z natury — nazwa z daty spisu; istniejący plik tej daty jest zastępowany.
-    public static async Task<string> Save(KpirInventoryDraft draft, string companyName)
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(ReportFolders.Reports(companyName), FolderName)).FullName;
-        var path = Path.Combine(folder, $"Spis_z_natury_{draft.Date:yyyy-MM-dd}.html");
-        await File.WriteAllTextAsync(path, Html(draft, companyName), new UTF8Encoding(true));
-        return path;
-    }
 }

@@ -1,0 +1,18 @@
+ZMIENNE WYDRUKU „SPIS Z NATURY”
+Wstawienie wartości: {{ spis.wlasciciel }}. Kwoty: {{ p.cena | kwota }} → 1 234,56; ilości: {{ p.ilosc | ilosc }} → 12,5.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na dzień spisu.
+
+spis.data (DD.MM.RRRR), spis.okazja (słownie), spis.kod_okazji (YearStart, YearEnd, BusinessStart, LumpSumLoss,
+PartnerChange, ShareChange, Liquidation, Monthly, TaxOffice), spis.wlasciciel (z formularza spisu, a bez niego nazwa
+firmy), spis.sporzadzili, spis.uwagi, spis.pomniejszenie_22p, spis.pomniejszenie_nieuregulowane (puste, gdy brak),
+spis.wartosc_pozycji, spis.pomniejszenia, spis.wartosc (łączna wartość spisu), spis.liczba_pozycji,
+spis.przed_2026 (prawda dla spisu sprzed 2026 r. — arkusz podpisują też osoby sporządzające spis),
+spis.podstawa (rozporządzenie właściwe dla daty spisu).
+
+pozycje — lista pozycji (p): lp, rodzaj, nazwa, jm, ilosc, cena (pusta dla towaru obcego), wartosc, cena_pierwotna
+(cena zakupu albo koszt wytworzenia przy wycenie niższej), obcy (prawda/fałsz), wlasciciel_obcego, uwagi.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

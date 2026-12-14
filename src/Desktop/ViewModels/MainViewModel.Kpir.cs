@@ -1,3 +1,4 @@
+using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
@@ -68,7 +69,11 @@ public sealed partial class MainViewModel
         : new[] {
             DocumentOperation("Pokaż dokument (Enter)", "KpirOpenDocument", () => OpenKpirDocument(k), () => k.CanOpenDocument),
             DocumentOperation("Wycofaj z księgi", "KpirWithdraw", () => Fire(k.Withdraw), () => k.CanWithdraw,
-                hint: k.CanEdit ? "Usuwa wskazany wpis z księgi (dokument zostaje). Miesiąc, datę, opis, kwoty i uwagi poprawia się w komórce (F2)." : null) },
+                hint: k.CanEdit ? "Usuwa wskazany wpis z księgi (dokument zostaje). Miesiąc, datę, opis, kwoty i uwagi poprawia się w komórce (F2)." : null),
+            DocumentOperation("Drukuj księgę (HTML)", "KpirPrint", () => Fire(() => PrintKpirBook(k)), () => FileOpener != null && k.Period.From / 100 == k.Period.To / 100, gap: true,
+                hint: k.Period.From / 100 == k.Period.To / 100
+                    ? "Księga wybranych miesięcy według wzoru roku: strona tytułowa, sumy stron, przeniesienia i podsumowania miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\KPiR. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
+                    : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku.") },
         DocumentOperation("Odśwież", "KpirRefresh", () => Fire(k.Refresh), () => true, gap: true),
         ColumnsOperation(k.CurrentTableId, "KpirColumnsOperation", () => true),
         CloseOperation("KpirClose", CloseDocumentArea)
@@ -94,16 +99,30 @@ public sealed partial class MainViewModel
         if (screen.InventoryChanged) RequestDiscard(Close); else Close();
     }
 
-    private async Task PrintInventory(KpirInventoryEditor inventory)
+    // ADR-083: arkusz spisu tworzy serwer według szablonu instalacji ze stanu formularza (także niezapisanego).
+    private Task PrintInventory(KpirInventoryEditor inventory) => Run(async () =>
     {
-        if (FileOpener is not { } open || selectedCompany is not { } company) return;
+        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
         KpirInventoryDraft draft;
         try { draft = inventory.Draft(); }
         catch (ArgumentException error) { Report(error.Message); return; }
-        var path = await KpirInventoryPrint.Save(draft, company.Name);
+        var html = await api.KpirInventoryPrint(company.CompanyId, draft);
+        var path = await PrintFiles.Save(company.Name, PrintFiles.InventoryFolder, $"Spis_z_natury_{draft.Date:yyyy-MM-dd}.html", html);
         await open(path);
         Report("Arkusz spisu z natury zapisano w " + path + (inventory.IsChanged ? " (z niezapisanymi zmianami formularza)." : "."));
-    }
+    });
+
+    // ADR-083: księga wybranych miesięcy jednego roku według szablonu instalacji.
+    private Task PrintKpirBook(KpirViewModel screen) => Run(async () =>
+    {
+        if (FileOpener is not { } open || selectedCompany is not { } company || api is null) return;
+        var (from, to) = (screen.Period.From, screen.Period.To);
+        if (from / 100 != to / 100) { Report("Wydruk księgi obejmuje miesiące jednego roku — wybierz okres w jednym roku."); return; }
+        var html = await api.KpirPrint(company.CompanyId, from, to);
+        var path = await PrintFiles.Save(company.Name, PrintFiles.KpirFolder, $"KPiR_{from / 100}-{from % 100:00}_{to / 100}-{to % 100:00}.html", html);
+        await open(path);
+        Report("Wydruk księgi zapisano w " + path + ".");
+    });
 
     private void OpenKpirDocument(KpirViewModel screen)
     {

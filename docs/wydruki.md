@@ -1,0 +1,116 @@
+# Wydruki — jak dostosować wygląd (dla administratora instalacji)
+
+Każdy wydruk VATowca (np. księga przychodów i rozchodów, arkusz spisu z natury) powstaje z **szablonu**.
+Szablon można zmienić bez nowej wersji programu: **Ustawienia instalacji → Wydruki (szablony)**. Zmiana obowiązuje
+od razu na wszystkich stanowiskach i we wszystkich firmach tej instalacji. Zmieniać szablony może tylko administrator
+instalacji. Każda zmiana jest zapisywana w historii (kto, kiedy, treść przed i po).
+
+Podstawa techniczna: [ADR-083](adr/ADR-083-szablony-wydrukow.md).
+
+## 1. Ekran „Wydruki”
+
+- Po lewej lista wydruków; napis „zmieniony w tej instalacji” oznacza, że obowiązuje Twój szablon, a nie domyślny.
+- Zakładka **Szablon** — treść szablonu. Zakładka **Zmienne** — dane, które program podaje do wydruku. Zakładka
+  **Jak zmienić wydruk** — skrót tej instrukcji.
+- Operacje po prawej:
+  - **Podgląd (dane przykładowe)** — wypełnia treść z pola (także niezapisaną) fikcyjnymi danymi i otwiera wynik
+    w przeglądarce. Niczego nie zapisuje.
+  - **Zapisz szablon** — program sprawdza składnię i próbne wypełnienie. Szablon z błędem nie zostanie zapisany,
+    a komunikat wskaże miejsce błędu.
+  - **Przywróć domyślny…** — wraca do szablonu dostarczonego z programem (Twoja treść zostaje w historii).
+  - **Zapisz do pliku** — zapisuje treść z pola w `Dokumenty\VATowiec\Szablony wydruków\<kod>.liquid`, a obok opis
+    zmiennych `<kod>.zmienne.txt`. Plik możesz edytować w dowolnym edytorze tekstu (np. Notatnik, Visual Studio Code).
+  - **Wczytaj z pliku…** — wczytuje plik (UTF-8) do pola, bez zapisu. Potem podgląd i „Zapisz szablon”.
+  - **Odśwież**, **Zamknij**.
+
+Jeżeli inny administrator zmienił szablon w tym samym czasie, zapis zostanie odrzucony — zapisz swoją wersję do pliku,
+odśwież ekran i przenieś zmiany.
+
+## 2. Z czego składa się szablon
+
+Szablon to zwykła strona **HTML** (znaczniki i style CSS w części `<style>`) z miejscami na dane w języku **Liquid**.
+Wszystko poza znacznikami `{{ … }}` i `{% … %}` trafia do wydruku bez zmian.
+
+| Zapis | Znaczenie |
+|---|---|
+| `{{ firma.nazwa }}` | wstawia wartość zmiennej (lista zmiennych — zakładka „Zmienne”) |
+| `{{ w.razem_przychod \| kwota }}` | kwota w formacie `1 234,56`; pusta kwota — pusty tekst |
+| `{{ p.ilosc \| ilosc }}` | ilość, do 4 miejsc po przecinku |
+| `{{ x \| liczba: 3 }}` | liczba z 3 miejscami po przecinku (bez parametru — do 2 miejsc) |
+| `{{ firma.nip \| default: "—" }}` | wartość albo tekst zastępczy, gdy jej brak |
+| `{% if firma.nip %} … {% endif %}` | fragment tylko wtedy, gdy wartość jest podana |
+| `{% for w in ksiega.wpisy %} … {% endfor %}` | powtórzenie fragmentu dla każdego elementu listy |
+| `{% assign strony = ksiega \| strony: 22 %}` | podział księgi na strony (niżej) |
+| `{% comment %} … {% endcomment %}` | komentarz — nie trafia do wydruku |
+
+Tekst danych (np. nazwa kontrahenta ze znakiem `<` albo `&`) program zawsze bezpiecznie koduje — nie zepsuje strony.
+Szablon nie ma dostępu do bazy, plików ani innych danych niż te z zakładki „Zmienne”.
+
+Pełny opis języka Liquid (filtry `upcase`, `date`, `replace`, pętle, warunki) jest w dokumentacji silnika Fluid:
+<https://github.com/sebastienros/fluid> i w opisie języka Liquid: <https://shopify.github.io/liquid/>.
+
+## 3. Księga przychodów i rozchodów (`kpir`)
+
+Wydruk uruchamia się w księdze: DOKUMENTY → Księga przychodów i rozchodów → **Drukuj księgę (HTML)**. Obejmuje
+miesiące wybrane w filtrze okresu, w obrębie jednego roku. Plik trafia do
+`Dokumenty\[Firma]\Raporty\KPiR\KPiR_RRRR-MM_RRRR-MM.html` i otwiera się w przeglądarce (druk albo „Drukuj do PDF”).
+
+Szablon domyślny odtwarza wzór z rozporządzenia: strona tytułowa, tabela kolumn wzoru roku (17 kolumn do 2025 r.,
+19 od 2026 r.), na każdej stronie wiersze „Suma strony”, „Przeniesienie z poprzedniej strony” i „Razem od początku
+roku”, a po każdym miesiącu podsumowanie miesiąca i sumy od początku roku.
+
+**Podział na strony liczy program** (przeglądarka nie zna sum stron):
+
+```liquid
+{% assign strony = ksiega | strony: 22 %}          {% comment %} 22 wpisy na stronie {% endcomment %}
+{% assign strony = ksiega | strony: 22, true %}    {% comment %} każdy miesiąc od nowej strony {% endcomment %}
+{% for strona in strony %}
+  Strona {{ strona.numer }} z {{ strona.liczba_stron }}
+  {% for w in strona.wiersze %}
+    {% if w.rodzaj_wiersza == "wpis" %} {{ w.lp }}. {{ w.nr_dowodu }} {{ w.razem_przychod | kwota }} {% endif %}
+    {% if w.rodzaj_wiersza == "miesiac" %} Podsumowanie miesiąca: {{ w.nazwa }} {% endif %}
+  {% endfor %}
+  Suma strony: {{ strona.suma_strony.razem_przychod | kwota }}
+  Przeniesienie z poprzedniej strony: {{ strona.przeniesienie.razem_przychod | kwota }}
+  Razem od początku roku: {{ strona.razem_od_poczatku_roku.razem_przychod | kwota }}
+{% endfor %}
+```
+
+Jeżeli wiersze nie mieszczą się na kartce, zmniejsz liczbę wpisów na stronie (`strony: 18`) albo czcionkę w `<style>`.
+
+### Przykłady zmian
+
+**Rodzaj działalności na stronie tytułowej** — program go nie zna; wpisz go w szablonie. Znajdź:
+
+```html
+<div class="pole"></div>
+<div class="opis">Rodzaj działalności</div>
+```
+
+i wpisz tekst w pierwszym wierszu, np. `<div class="pole">usługi informatyczne</div>`. Jeżeli instalacja obsługuje
+kilka firm o różnej działalności, użyj warunku: `{% if firma.nip == "0000000000" %}usługi{% else %}handel{% endif %}`.
+
+**Większa czcionka tabeli** — w części `<style>` zmień `font-size: 7.5pt` w regule `body`.
+
+**Logo albo nagłówek biura** — dopisz na początku `<body>` dowolny HTML, np.
+`<div style="text-align:right">Biuro Rachunkowe Przykład</div>`. Obrazek można wstawić jako adres `data:` (obraz
+zakodowany w tekście) — wydruk to jeden plik, bez osobnych plików obrazów.
+
+**Bez strony tytułowej** — usuń blok `<div class="tytul"> … </div>`.
+
+## 4. Spis z natury (`kpir-inventory`)
+
+Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Spisy z natury → spis → **Drukuj spis (HTML)**.
+Drukuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.html`.
+Zmienne: zakładka „Zmienne” (`spis.*`, lista `pozycje`, `firma.*`, `wydruk.*`).
+
+## 5. Gdy coś pójdzie nie tak
+
+- **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
+  Popraw go albo użyj „Przywróć domyślny…”.
+- **Wydruk kończy się komunikatem o błędzie szablonu** — szablon odwołuje się do danych w sposób, którego program nie
+  może wykonać (np. zbyt długa pętla). Popraw szablon w Ustawieniach instalacji → Wydruki albo przywróć domyślny.
+- **Nowa wersja programu** może poprawić szablon domyślny. Szablonu zmienionego w instalacji program nie zmienia sam.
+  Żeby przejąć poprawki: zapisz swój szablon do pliku, przywróć domyślny, porównaj oba i przenieś swoje zmiany.
+- Zmienne opisane w zakładce „Zmienne” są stałe — kolejne wersje programu mogą dodawać nowe, ale nie zmieniają
+  nazw istniejących bez zapowiedzi.

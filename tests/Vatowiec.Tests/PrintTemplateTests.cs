@@ -1,0 +1,100 @@
+using System.Text.Json.Nodes;
+using Vatowiec.Core.Infrastructure.Printing;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-083: szablony wydruków (Liquid) — szablony domyślne na danych przykładowych, filtry programu, kodowanie HTML,
+// błędy składni i limity, podział księgi na strony z przeniesieniem (wzór 2020–2025 i od 2026). Dane fikcyjne.
+public sealed class PrintTemplateTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 14, 10, 30, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task DefaultTemplatesRenderSampleData()
+    {
+        foreach (var kind in PrintKinds.All)
+        {
+            Assert.Null(PrintEngine.SyntaxError(kind.DefaultTemplate));
+            Assert.Contains("ZMIENNE", kind.Variables);
+            var html = await PrintEngine.Render(kind.DefaultTemplate, kind.Sample(Now), CancellationToken.None);
+            Assert.StartsWith("<!DOCTYPE html>", html.TrimStart());
+            Assert.Contains("Jan Przykładowy", html);
+        }
+        var kpir = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.Kpir)!.DefaultTemplate, PrintKinds.Find(PrintKindCodes.Kpir)!.Sample(Now), CancellationToken.None);
+        Assert.Contains("PODATKOWA KSIĘGA PRZYCHODÓW I ROZCHODÓW", kpir);
+        Assert.Contains("Strona 1 z 2", kpir);
+        Assert.Contains("Przeniesienie z poprzedniej strony", kpir);
+        Assert.Contains("Podsumowanie miesiąca: styczeń 2026 (wpisów: 16)", kpir);
+        Assert.Contains("numer identyfikujący fakturę", kpir);
+        Assert.Contains("razem przychód (9+10)", kpir);
+        Assert.Contains("1 010,00", kpir);
+        Assert.Contains("14.12.2026 11:30", kpir);
+        var inventory = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.KpirInventory)!.DefaultTemplate,
+            PrintKinds.Find(PrintKindCodes.KpirInventory)!.Sample(Now), CancellationToken.None);
+        Assert.Contains("Spis zakończono na pozycji 3.", inventory);
+        Assert.Contains("towar obcy — własność: Klient Przykładowy", inventory);
+        Assert.Contains("cena zakupu (koszt wytworzenia): 9,10; cena rynkowa niższa", inventory);
+        Assert.Contains("612,38", inventory); // 525 + 99,88 − 12,50
+        Assert.DoesNotContain("osób uczestniczących", inventory);
+    }
+
+    [Fact]
+    public async Task FiltersEncodingErrorsAndLimits()
+    {
+        var model = new PrintModel(new JsonObject { ["a"] = 1234.5m, ["b"] = null, ["q"] = 12.5m, ["t"] = "<b>Fikcyjna & Spółka</b>" });
+        Assert.Equal("1 234,50||12,5|1 234,500|&lt;b&gt;Fikcyjna &amp; Spółka&lt;/b&gt;",
+            await PrintEngine.Render("{{ a | kwota }}|{{ b | kwota }}|{{ q | ilosc }}|{{ a | liczba: 3 }}|{{ t }}", model, CancellationToken.None));
+        Assert.Equal("<b>x</b>", await PrintEngine.Render("<b>x</b>", model, CancellationToken.None));
+        Assert.Contains("Błąd składni", PrintEngine.SyntaxError("{% for x in a %}"));
+        Assert.Equal("Szablon jest pusty.", PrintEngine.SyntaxError(" "));
+        Assert.Contains("za długi", PrintEngine.SyntaxError(new string('x', PrintEngine.MaxTemplateLength + 1)));
+        await Assert.ThrowsAsync<PrintTemplateException>(() => PrintEngine.Render("{% for x in a %}", model, CancellationToken.None));
+        // Nieskończona pętla kończy się limitem silnika, nie zawieszeniem serwera.
+        await Assert.ThrowsAsync<PrintTemplateException>(() => PrintEngine.Render(
+            "{% for i in (1..100000000) %}{% for j in (1..100000000) %}x{% endfor %}{% endfor %}", model, CancellationToken.None));
+        // Filtr stron bez danych stron (inny wydruk) — pusta lista.
+        Assert.Equal("0", await PrintEngine.Render("{% assign s = a | strony: 5 %}{{ s.size }}", model, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task KpirPagesCarryOverAndLayouts()
+    {
+        KpirEntryItem E(int lp, int period, decimal sale, decimal cost) =>
+            new(lp, lp, new KpirEntryDraft(period, new DateOnly(period / 100, period % 100, 1), ProofNumber: $"D{lp}",
+                SalesRevenue: sale, OtherExpenses: cost), "", lp, "FS");
+        var before = KpirTotals.Of([new KpirEntryDraft(202501, null, SalesRevenue: 100m, OtherExpenses: 10m)]);
+        var entries = new[] { E(5, 202503, 10m, 1m), E(6, 202503, 20m, 2m), E(7, 202503, 30m, 3m), E(8, 202504, 40m, 4m) };
+        var model = KpirPrintModel.Build(new(new PrintCompany("Firma Fikcyjna", "ul. Fikcyjna 1", null), 202503, 202505, entries, before, null, Now));
+        var book = model.Data["ksiega"]!;
+        Assert.Equal((17, false, 7, (int?)null), ((int)book["wzor"]!["liczba_kolumn"]!, (bool)book["wzor"]!["ksef"]!,
+            (int)book["kolumny"]!["sprzedaz"]!, (int?)book["kolumny"]!["ksef"]));
+        Assert.Equal(200m, (decimal)book["od_poczatku_roku"]!["sprzedaz"]!);
+        Assert.Equal(3, book["miesiace"]!.AsArray().Count);
+
+        var pages = model.Pages!(2, false);
+        Assert.Equal(2, pages.Count);
+        var first = pages[0]!;
+        Assert.Equal((2, 30m, 100m, 130m), ((int)first["liczba_wpisow"]!, (decimal)first["suma_strony"]!["sprzedaz"]!,
+            (decimal)first["przeniesienie"]!["sprzedaz"]!, (decimal)first["razem_od_poczatku_roku"]!["sprzedaz"]!));
+        var second = pages[1]!;
+        Assert.Equal((130m, 200m, true), ((decimal)second["przeniesienie"]!["sprzedaz"]!, (decimal)second["razem_od_poczatku_roku"]!["sprzedaz"]!,
+            (bool)second["ostatnia"]!));
+        // Druga strona: wpis 7, podsumowanie marca, wpis 8, podsumowanie kwietnia, podsumowanie maja (bez wpisów).
+        Assert.Equal(["wpis", "miesiac", "wpis", "miesiac", "miesiac"], second["wiersze"]!.AsArray().Select(x => (string)x!["rodzaj_wiersza"]!));
+        var march = second["wiersze"]![1]!;
+        Assert.Equal((60m, 160m, 100m), ((decimal)march["suma"]!["sprzedaz"]!, (decimal)march["od_poczatku_roku"]!["sprzedaz"]!,
+            (decimal)march["od_poczatku_roku_poprzednio"]!["sprzedaz"]!));
+        Assert.Equal(3, model.Pages!(100, true).Count); // każdy miesiąc od nowej strony
+        Assert.Single(model.Pages!(0, false));
+
+        var layout2026 = KpirPrintModel.Build(new(new PrintCompany(null, null, null), 202601, 202601, [], KpirTotals.Of([]), "uwaga", Now));
+        Assert.Equal((19, true, 9, 3), ((int)layout2026.Data["ksiega"]!["wzor"]!["liczba_kolumn"]!, (bool)layout2026.Data["ksiega"]!["wzor"]!["ksef"]!,
+            (int)layout2026.Data["ksiega"]!["kolumny"]!["sprzedaz"]!, (int)layout2026.Data["ksiega"]!["kolumny"]!["ksef"]!));
+        var html = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.Kpir)!.DefaultTemplate, model, CancellationToken.None);
+        Assert.DoesNotContain("Krajowego Systemu e-Faktur", html);
+        Assert.Contains("razem przychód (7+8)", html);
+        Assert.Contains("Podsumowanie miesiąca: maj 2025 (wpisów: 0)", html);
+        Assert.Throws<PrintTemplateException>(() => KpirPrintModel.Build(new(new PrintCompany(null, null, null), 201912, 201912, [], KpirTotals.Of([]), null, Now)));
+    }
+}

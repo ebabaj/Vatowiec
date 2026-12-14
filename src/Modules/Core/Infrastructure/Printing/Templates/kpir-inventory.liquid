@@ -1,0 +1,82 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Spis z natury” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Spis z natury {{ spis.data }}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  p { margin: 6pt 0; }
+  .podpis { margin-top: 18pt; }
+  .male { font-size: 8pt; color: #666; }
+  @media screen { body { margin: 16mm; } }
+</style>
+</head>
+<body>
+<h1>Spis z natury</h1>
+<table class="dane">
+  <tr><td>Właściciel zakładu (firma):</td><td><b>{{ spis.wlasciciel }}</b></td></tr>
+  <tr><td>Data sporządzenia spisu:</td><td><b>{{ spis.data }}</b></td></tr>
+  <tr><td>Okazja:</td><td>{{ spis.okazja }}</td></tr>
+  {%- if spis.sporzadzili %}
+  <tr><td>Spis sporządzili:</td><td>{{ spis.sporzadzili }}</td></tr>
+  {%- endif %}
+</table>
+<p></p>
+<table>
+  <thead>
+    <tr><th>Lp.</th><th>Rodzaj składnika</th><th>Szczegółowe określenie składnika</th><th>J.m.</th><th>Ilość</th><th>Cena (zł)</th><th>Wartość (zł)</th><th>Uwagi</th></tr>
+  </thead>
+  <tbody>
+  {%- for p in pozycje %}
+    <tr>
+      <td class="n">{{ p.lp }}</td>
+      <td>{{ p.rodzaj }}</td>
+      <td>{{ p.nazwa }}</td>
+      <td>{{ p.jm }}</td>
+      <td class="n">{{ p.ilosc | ilosc }}</td>
+      <td class="n">{{ p.cena | kwota }}</td>
+      <td class="n">{{ p.wartosc | kwota }}</td>
+      <td>
+        {%- if p.obcy %}towar obcy — własność: {{ p.wlasciciel_obcego | default: "?" }}{% if p.cena_pierwotna or p.uwagi %}; {% endif %}{% endif -%}
+        {%- if p.cena_pierwotna %}cena zakupu (koszt wytworzenia): {{ p.cena_pierwotna | kwota }}{% if p.uwagi %}; {% endif %}{% endif -%}
+        {{- p.uwagi -}}
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="suma"><td colspan="6">Wartość pozycji</td><td class="n">{{ spis.wartosc_pozycji | kwota }}</td><td></td></tr>
+    {%- if spis.pomniejszenie_22p %}
+    <tr><td colspan="6">Pomniejszenie (art. 22p ustawy o podatku dochodowym od osób fizycznych)</td><td class="n">{{ spis.pomniejszenie_22p | kwota }}</td><td></td></tr>
+    {%- endif %}
+    {%- if spis.pomniejszenie_nieuregulowane %}
+    <tr><td colspan="6">Pomniejszenie o koszty nieuregulowane (art. 22 ust. 4a–4b)</td><td class="n">{{ spis.pomniejszenie_nieuregulowane | kwota }}</td><td></td></tr>
+    {%- endif %}
+    <tr class="suma"><td colspan="6">Łączna wartość spisu z natury</td><td class="n">{{ spis.wartosc | kwota }}</td><td></td></tr>
+  </tfoot>
+</table>
+<p><b>Spis zakończono na pozycji {{ spis.liczba_pozycji }}.</b></p>
+{%- if spis.uwagi %}
+<p>Uwagi: {{ spis.uwagi }}</p>
+{%- endif %}
+{%- if spis.przed_2026 %}
+<p class="podpis">Podpisy osób uczestniczących w spisie (sporządzających spis): ______________________________</p>
+{%- endif %}
+<p class="podpis">Podpis właściciela zakładu (wspólników): ______________________________</p>
+{%- if spis.podstawa %}
+<p class="male">{{ spis.podstawa }}. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }}.</p>
+{%- endif %}
+</body>
+</html>

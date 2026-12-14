@@ -3,6 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Fluid.Core" Version="3.0.1" />
     <PackageVersion Include="IbanNet" Version="6.2.1" />
     <PackageVersion Include="libphonenumber-csharp" Version="9.0.42" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.1.4" />

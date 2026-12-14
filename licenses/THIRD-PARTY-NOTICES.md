@@ -31,6 +31,20 @@ Licencja **Apache-2.0**: [libphonenumber-csharp/LICENSE.txt](libphonenumber-csha
 Biblioteka dostarcza metadane planów numeracji, parsowanie, walidację i format E.164.
 Walidacja jest lokalna; nie sprawdza aktywności numeru ani jego właściciela.
 
+# Fluid i Parlot (szablony wydruków, serwer)
+
+VATowiec wykorzystuje niezmodyfikowane pakiety NuGet **Fluid.Core 3.0.1** (silnik szablonów Liquid) i jego
+zależność **Parlot 2.5.1** (parser), autor: **Sébastien Ros** (ADR-083).
+
+- Fluid.Core — licencja **MIT**, Copyright (c) 2017 Sébastien Ros: [Fluid/LICENSE.txt](Fluid/LICENSE.txt).
+  Pakiet: https://www.nuget.org/packages/Fluid.Core/3.0.1, źródło i licencja z commita
+  https://github.com/sebastienros/fluid/tree/bebfcbe68b12f4050aa757214ddb858b12f87666
+- Parlot — licencja **BSD-3-Clause**, Copyright (c) 2020 Sébastien Ros: [Parlot/LICENSE.txt](Parlot/LICENSE.txt).
+  Pakiet: https://www.nuget.org/packages/Parlot/2.5.1, źródło i licencja z commita
+  https://github.com/sebastienros/parlot/tree/af8d8315d8b65a63aa87a696a41938717e49a978
+
+Kodu bibliotek nie skopiowano ani nie zmodyfikowano. Szablony wydruków VATowca są własnym kodem projektu.
+
 # Generator wizualizacji PDF faktur KSeF (`ksef-pdf.exe`, tylko serwer)
 
 Serwer VATowca może zawierać program `ksef-pdf\ksef-pdf.exe` (ADR-064), zbudowany skryptem

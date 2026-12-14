@@ -1,0 +1,69 @@
+using System.Reflection;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Printing;
+
+// ADR-083: rodzaj wydruku — szablon domyślny i opis zmiennych wbudowane w program (Printing/Templates), dane przykładowe
+// (fikcyjne) do podglądu i sprawdzenia szablonu przed zapisem. Nowy wydruk programu dopisujemy tutaj.
+public sealed record PrintKind(string Code, string Name, string Description, Func<DateTimeOffset, PrintModel> Sample)
+{
+    public string DefaultTemplate => PrintKinds.Resource(Code + ".liquid");
+    public string Variables => PrintKinds.Resource(Code + ".zmienne.txt");
+}
+
+public static class PrintKinds
+{
+    private static readonly PrintCompany SampleCompany = new("Jan Przykładowy — Usługi Przykładowe", "ul. Przykładowa 1, 00-001 Przykładowo", "0000000000");
+
+    public static readonly PrintKind[] All =
+    [
+        new(PrintKindCodes.Kpir, "Księga przychodów i rozchodów",
+            "Wydruk podatkowej księgi przychodów i rozchodów według wzoru roku: strona tytułowa, strony z sumą strony, przeniesieniem i razem od początku roku, podsumowania miesięcy.",
+            KpirSample),
+        new(PrintKindCodes.KpirInventory, "Spis z natury",
+            "Arkusz spisu z natury (remanentu) do podpisu: dane właściciela, pozycje z ilością, ceną i wartością, pomniejszenia, łączna wartość, klauzula „Spis zakończono na pozycji …”.",
+            InventorySample),
+    ];
+
+    public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
+
+    internal static string Resource(string name)
+    {
+        var assembly = typeof(PrintKinds).Assembly;
+        var full = assembly.GetManifestResourceNames().Single(x => x.EndsWith(".Printing.Templates." + name, StringComparison.Ordinal));
+        using var stream = assembly.GetManifestResourceStream(full)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static PrintModel KpirSample(DateTimeOffset now)
+    {
+        var entries = new List<KpirEntryItem>();
+        var lp = 0;
+        for (var month = 1; month <= 2; month++)
+            for (var day = 1; day <= 16; day++)
+            {
+                var sale = day % 3 != 0;
+                var draft = new KpirEntryDraft(202600 + month, new DateOnly(2026, month, day),
+                    KsefNumber: sale ? $"0000000000-202601{day:00}-0000000000{day:00}-{day:00}" : null,
+                    ProofNumber: sale ? $"FS {++lp}/{month:00}/2026" : $"FZ {day}/2026",
+                    CounterpartyTaxId: "0000000000", CounterpartyName: sale ? "Odbiorca Przykładowy Sp. z o.o." : "Dostawca Przykładowy",
+                    CounterpartyAddress: "ul. Testowa 2, 00-002 Przykładowo", Description: sale ? "Sprzedaż usług" : "Zakup materiałów biurowych",
+                    SalesRevenue: sale ? 1000m + day * 10 : null, PurchaseGoods: sale ? null : 150.5m, OtherExpenses: day == 9 ? 89.99m : null,
+                    Notes: day == 1 ? "uwaga przykładowa" : null);
+                entries.Add(new KpirEntryItem(entries.Count + 1, 0, draft, "", entries.Count + 1, sale ? "FS" : "FZ"));
+            }
+        var zero = KpirTotals.Of([]);
+        return KpirPrintModel.Build(new KpirPrintData(SampleCompany, 202601, 202602, [.. entries], zero, null, now));
+    }
+
+    private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(
+        new DateOnly(2026, 12, 31), KpirInventoryReasons.YearEnd, SampleCompany.Name, "Jan Przykładowy, Anna Przykładowa", Reduction22p: 12.5m,
+        Notes: "Spis przykładowy",
+        Items:
+        [
+            new(KpirInventoryKinds.TradeGoods, "Śruba M6 ocynkowana", "szt.", 1500m, 0.35m),
+            new(KpirInventoryKinds.Materials, "Blacha stalowa 1 mm", "kg", 12.5m, 7.99m, 9.10m, Notes: "cena rynkowa niższa"),
+            new(KpirInventoryKinds.TradeGoods, "Urządzenie klienta (towar obcy)", "szt.", 1m, IsForeign: true, ForeignOwner: "Klient Przykładowy")
+        ]), SampleCompany, now);
+}

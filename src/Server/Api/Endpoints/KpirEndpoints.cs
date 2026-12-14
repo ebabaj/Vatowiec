@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -31,6 +32,9 @@ public static class KpirEndpoints
         root.MapPut("/kpir/inventories/{inventoryId:int}", UpdateInventory);
         root.MapDelete("/kpir/inventories/{inventoryId:int}", DeleteInventory);
         root.MapGet("/kpir/incidental-index", IncidentalIndex); // ?date=RRRR-MM-DD
+        // ADR-083: wydruki według szablonów instalacji (HTML).
+        root.MapGet("/kpir/print", PrintBook); // ?from=RRRRMM&to=RRRRMM — miesiące jednego roku
+        root.MapPost("/kpir/inventories/print", PrintInventory);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, bool edit) =>
@@ -47,6 +51,10 @@ public static class KpirEndpoints
             return error.Errors is { } errors
                 ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status)
                 : Error(error.Status, error.Code, error.Message);
+        }
+        catch (PrintTemplateException error)
+        {
+            return Error(422, "print_template_failed", error.Message + " Szablon poprawia administrator instalacji: Ustawienia instalacji → Wydruki.");
         }
         catch (DbUpdateConcurrencyException) { return Error(409, "kpir_entry_conflict", "Ktoś zmienił księgę w tym samym czasie. Odśwież ją i ponów zmianę."); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 or 2601 or 2627 })
@@ -176,5 +184,31 @@ public static class KpirEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         return await Run(async () => Results.Ok(await new KpirInventoryService(access.Context, clock).IncidentalIndex(date, http.RequestAborted)));
+    }
+
+    private static IResult Html(string html) => Results.Content(html, "text/html; charset=utf-8");
+
+    private static async Task<IResult> PrintBook(Guid companyId, int from, int? to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env,
+        SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await Run(async () => Html(await PrintTemplateStore.Render(system, PrintKindCodes.Kpir,
+            await new KpirPrintService(access.Context, clock).Book(from, to ?? from, http.RequestAborted), http.RequestAborted)));
+    }
+
+    // Arkusz spisu ze stanu formularza (także niezapisanego) — nic nie zapisuje.
+    private static async Task<IResult> PrintInventory(Guid companyId, KpirInventoryDraft? value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (value is null || (value.Items?.Length ?? 0) > KpirInventoryDraft.MaxItems) return Error(400, "validation_failed", "Brak spisu do wydruku.");
+        return await Run(async () =>
+        {
+            var company = await KpirPrintService.Company(access.Context, value.Date ?? PolishTime.Today(clock), http.RequestAborted);
+            return Html(await PrintTemplateStore.Render(system, PrintKindCodes.KpirInventory,
+                KpirInventoryPrintModel.Build(value, company, clock.GetUtcNow()), http.RequestAborted));
+        });
     }
 }
