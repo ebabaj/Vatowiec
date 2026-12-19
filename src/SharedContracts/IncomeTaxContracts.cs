@@ -90,8 +90,9 @@ public sealed record IncomeTaxPaymentAmount(int Period, decimal Amount);
 // Dochód z działalności z zeznania za ReturnYear, obowiązuje od miesiąca (styczeń albo miesiąc po korekcie).
 public sealed record IncomeTaxSimplifiedBase(int FromPeriod, int ReturnYear, decimal Income);
 
-// Przeszkoda od miesiąca: rozliczenia tego i późniejszych okresów nie można zatwierdzić.
-public sealed record IncomeTaxProblem(int FromPeriod, string Text);
+// Przeszkoda od miesiąca: rozliczenia tego i późniejszych okresów nie można zatwierdzić. Blocking = false — sama uwaga
+// do okresu zawierającego ten miesiąc.
+public sealed record IncomeTaxProblem(int FromPeriod, string Text, bool Blocking = true);
 
 public sealed record IncomeTaxInput(int Year, string Form, string Mode, int FirstPeriod, int LastPeriod,
     IncomeTaxMonth[] Months, IncomeTaxContribution[] Contributions, IncomeTaxAdjustmentAmount[] Adjustments,

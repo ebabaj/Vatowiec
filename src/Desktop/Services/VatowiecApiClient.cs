@@ -68,6 +68,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<SocialContributionResponse[]> SocialContributions(Guid companyId, int? year) => Task.FromResult<SocialContributionResponse[]>([]);
     Task<SocialContributionResponse> SaveSocialContribution(Guid companyId, int? id, SocialContributionRequest value) => throw new NotSupportedException();
     Task DeleteSocialContribution(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    // ADR-084: zaliczki na podatek dochodowy; path — rodzaj danych z IncomeTaxItems.
+    Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => throw new NotSupportedException();
+    Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
+    Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => throw new NotSupportedException();
+    Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => throw new NotSupportedException();
+    Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => throw new NotSupportedException();
     // ADR-082: księga przychodów i rozchodów.
     Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => throw new NotSupportedException();
     Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) => Task.FromResult<KpirPendingDocument[]>([]);
@@ -727,6 +733,17 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         using var response = await http.SendAsync(request);
         await EnsureSuccess(response, false, request.RequestUri);
     }
+    public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) =>
+        Get<IncomeTaxYearResponse>($"api/v1/companies/{companyId}/income-tax/{year}?" + (contactId is { } id ? $"contactId={id}&" : "")
+            + (yearEndInventory is { } value ? $"yearEndInventory={(value ? "true" : "false")}" : ""));
+    public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) =>
+        Get<IncomeTaxSaved[]>($"api/v1/companies/{companyId}/income-tax/calculations?contactId={contactId}&period={period}");
+    public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) =>
+        Post<IncomeTaxSaved>($"api/v1/companies/{companyId}/income-tax/calculations", value);
+    public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class =>
+        Write<System.Text.Json.JsonElement>($"api/v1/companies/{companyId}/income-tax/{path}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
+    public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) =>
+        Remove<IncomeTaxDeleted>($"api/v1/companies/{companyId}/income-tax/{path}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) =>
         Get<KpirMonthResponse>($"api/v1/companies/{companyId}/kpir/{from}?to={to}");
     public Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) =>

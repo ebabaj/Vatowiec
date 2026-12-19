@@ -1,0 +1,140 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.IncomeTaxView" x:DataType="vm:MainViewModel">
+  <!-- ADR-084 §7, ADR-079 §10: DOKUMENTY → Zaliczki na podatek dochodowy — rok i podatnik nad tabelą, jedna tabela zależna od
+       widoku, pod nią obliczenie zaznaczonego okresu i uwagi (wstrzymujące pomarańczowe, informacje zielone). -->
+  <desktop:WorkScreen DataContext="{Binding IncomeTax}" x:DataType="vm:IncomeTaxViewModel" Title="Zaliczki na podatek dochodowy" AutomationProperties.AutomationId="IncomeTaxScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <TextBlock Text="Rok" VerticalAlignment="Center" Margin="0,0,6,4"/>
+        <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="90" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxYear"/>
+        <TextBlock Text="Podatnik" VerticalAlignment="Center" Margin="0,0,6,4" IsVisible="{Binding HasManyOwners}"/>
+        <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding Owner, Mode=TwoWay}" Width="240" Margin="0,0,12,4" IsVisible="{Binding HasManyOwners}"
+                  ToolTip.Tip="Właściciele z karty własnej firmy (Kontakty → Właściciel). Każdy wspólnik ma osobne rozliczenie."
+                  AutomationProperties.AutomationId="IncomeTaxOwner"/>
+        <TextBlock Text="{Binding TermsText}" ToolTip.Tip="{Binding TermsHint}" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxTerms"/>
+        <TextBlock Text="{Binding ViewTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,4" AutomationProperties.AutomationId="IncomeTaxViewTitle"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="screenFooter" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="IncomeTaxProblem"/>
+        <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding ListStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   AutomationProperties.AutomationId="IncomeTaxListStatus"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="IncomeTaxTable" TableId="{Binding TableId}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="IncomeTaxColumns" SettingsLabel="Konfiguracja kolumn zaliczek na podatek dochodowy">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" AutomationProperties.AutomationId="IncomeTaxRows"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:IncomeTaxTableRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.EditableColumns, FallbackValue={x:Null}}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellEditor, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <!-- Obliczenie zaznaczonego okresu (albo zapisanej wersji) krok po kroku. -->
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding HasDetails}" MaxHeight="360" AutomationProperties.AutomationId="IncomeTaxDetails">
+        <ScrollViewer>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding DetailsTitle}" Classes="cardSection"/>
+            <SelectableTextBlock Text="{Binding BlockingText}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.WarningBrush}"
+                                 IsVisible="{Binding BlockingText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="IncomeTaxBlocking"/>
+            <SelectableTextBlock Text="{Binding VariantText}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding HasVariant}" AutomationProperties.AutomationId="IncomeTaxVariantText"/>
+            <ItemsControl ItemsSource="{Binding Steps}" HorizontalAlignment="Left" AutomationProperties.AutomationId="IncomeTaxSteps">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:IncomeTaxStep">
+                  <Grid ColumnDefinitions="340,150" Classes.result="{Binding IsResult}">
+                    <Grid.Styles>
+                      <Style Selector="Grid.result > SelectableTextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                    </Grid.Styles>
+                    <SelectableTextBlock Text="{Binding Label}"/>
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding Amount}" TextAlignment="Right"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <SelectableTextBlock Text="{Binding InfoText}" TextWrapping="Wrap" Foreground="{x:Static vm:MessageTones.InfoBrush}"
+                                 IsVisible="{Binding InfoText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="IncomeTaxInfo"/>
+            <SelectableTextBlock Text="{Binding SavedText}" TextWrapping="Wrap" Opacity="0.8" IsVisible="{Binding IsPeriods}" AutomationProperties.AutomationId="IncomeTaxSaved"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsAdding}" AutomationProperties.AutomationId="IncomeTaxAddPanel">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding AddTitle}" Classes="cardSection"/>
+          <WrapPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsLoss}">
+              <TextBlock Text="Okres (miesiąc)" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewPeriod}" Width="100" PlaceholderText="np. 01.2027" AutomationProperties.AutomationId="IncomeTaxNewPeriod"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsAdjustment}">
+              <TextBlock Text="Rodzaj" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{x:Static vm:IncomeTaxViewModel.AdjustmentKinds}" SelectedItem="{Binding NewKind}" Width="330" AutomationProperties.AutomationId="IncomeTaxNewKind"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsPayment}">
+              <TextBlock Text="Data wpłaty" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewDate}" Width="110" PlaceholderText="dd.mm.rrrr" AutomationProperties.AutomationId="IncomeTaxNewDate"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsBase}">
+              <TextBlock Text="Zeznanie za rok" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewSecond}" Width="110" MaxLength="4" AutomationProperties.AutomationId="IncomeTaxNewReturnYear"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsLoss}">
+              <TextBlock Text="Rok straty" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewSecond}" Width="90" MaxLength="4" AutomationProperties.AutomationId="IncomeTaxNewLossYear"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Kwota (zł)" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewAmount}" Width="130" AutomationProperties.AutomationId="IncomeTaxNewAmount"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsLoss}">
+              <TextBlock Text="Odliczono wcześniej (zł)" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewText}" Width="150" AutomationProperties.AutomationId="IncomeTaxNewDeductedBefore"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsLoss}">
+              <TextBlock Text="Odliczenie w wybranym roku (zł)" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewThird}" Width="190" AutomationProperties.AutomationId="IncomeTaxNewDeduction"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsLoss}">
+              <TextBlock Text="Sposób" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{x:Static vm:IncomeTaxViewModel.LossKinds}" SelectedItem="{Binding NewLossKind}" Width="170"
+                        ToolTip.Tip="Do 50% kwoty straty w jednym roku albo — raz — jednorazowo do 5 000 000 zł (art. 9 ust. 3 ustawy o PIT)."/>
+            </StackPanel>
+            <CheckBox Content="Jednorazowe odliczenie już wykorzystano" IsChecked="{Binding NewOneTimeUsed}" IsVisible="{Binding AddsLoss}" VerticalAlignment="Bottom" Margin="0,0,12,4"/>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsAdjustment}">
+              <TextBlock Text="Opis" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewText}" Width="260" MaxLength="500" AutomationProperties.AutomationId="IncomeTaxNewDescription"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Uwagi" Classes="cardLabel"/>
+              <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="{Binding AddHint}"/>
+          <WrapPanel>
+            <Button Content="Zapisz" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="IncomeTaxAddSave"/>
+            <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="IncomeTaxAddCancel"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

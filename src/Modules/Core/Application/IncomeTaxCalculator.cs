@@ -54,7 +54,7 @@ public static class IncomeTaxCalculator
         var blocking = new List<string>();
         var info = new List<string>();
         if (blocked is { } first) blocking.Add($"Najpierw wyjaśnij uwagi w okresie {ClosedPeriodAreas.Month(first)} — zaliczka zależy od wcześniejszych okresów.");
-        else blocking.AddRange((input.Problems ?? []).Where(x => x.FromPeriod <= period).Select(x => x.Text).Distinct());
+        else blocking.AddRange((input.Problems ?? []).Where(x => x.Blocking && x.FromPeriod <= period).Select(x => x.Text).Distinct());
 
         var months = input.Months.Where(x => x.Period >= input.FirstPeriod && x.Period <= period).ToList();
         var adjustments = input.Adjustments.Where(x => x.Period / 100 == input.Year && x.Period <= period).ToLookup(x => x.Kind, x => x.Amount);
@@ -127,6 +127,7 @@ public static class IncomeTaxCalculator
         // 12–13. Zaliczka należna i do wpłaty.
         var earlier = dueEarlier + Adjustment(TaxAdjustmentKinds.OpeningAdvance);
         var start = input.Mode == AdvancePaymentModes.Quarterly ? period - 2 : period;
+        info.AddRange((input.Problems ?? []).Where(x => !x.Blocking && x.FromPeriod >= start && x.FromPeriod <= period).Select(x => x.Text));
         var paidEarlier = input.Payments.Where(x => x.Period / 100 == input.Year && x.Period < start).Sum(x => x.Amount);
         var paidNow = input.Payments.Where(x => x.Period >= start && x.Period <= period).Sum(x => x.Amount);
         IncomeTaxSimplifiedBase? simplified = null;

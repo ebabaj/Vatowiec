@@ -4695,6 +4695,215 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("IdempotentOperations", "core");
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.IncomeTaxCalculation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Costs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Due")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("DueEarlier")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Form")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<decimal>("HealthDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Income")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("InputJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("InventoryDifference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("LossDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<decimal>("OtherCosts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("OtherDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("OtherRevenue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PaidEarlier")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Revenue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("RulesVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("SavedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("SimplifiedIncome")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<short?>("SimplifiedReturnYear")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal>("SocialDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TaxBase")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ToPay")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnpaidDecrease")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnpaidIncrease")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("YearEndInventory")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "Period", "Version")
+                        .IsUnique();
+
+                    b.ToTable("IncomeTaxCalculations", "tax", t =>
+                        {
+                            t.HasTrigger("TR_IncomeTaxCalculations_Immutable");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Form", "[Form] IN ('Scale', 'Linear')");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Input", "ISJSON([InputJson]) = 1");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Mode", "[Mode] IN ('Monthly', 'Quarterly', 'Simplified')");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Version", "[Version] > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.IncomeTaxPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "Period");
+
+                    b.ToTable("IncomeTaxPayments", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_IncomeTaxPayments_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_IncomeTaxPayments_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.KpirEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -5718,6 +5927,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("ContactId")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -5747,10 +5959,20 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("Treatment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("Deduct");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ContactId");
 
                     b.HasIndex("Period", "Kind");
 
@@ -5761,6 +5983,177 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_SocialContributions_Kind", "[Kind] IN ('Social', 'Health')");
 
                             t.HasCheckConstraint("CK_SocialContributions_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_SocialContributions_Treatment", "[Treatment] IN ('Deduct', 'InCosts', 'Elsewhere')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxAdjustment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("ContactId", "Period");
+
+                    b.ToTable("TaxAdjustments", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxAdjustments_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_TaxAdjustments_Kind", "[Kind] IN ('OtherRevenue', 'OtherCosts', 'OpeningRevenue', 'OpeningCosts', 'OpeningSocial', 'OpeningHealth', 'OpeningAdvance', 'UnpaidLiability', 'LiabilityPaid', 'UnpaidReceivable', 'ReceivablePaid', 'OtherDeduction')");
+
+                            t.HasCheckConstraint("CK_TaxAdjustments_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxLoss", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal>("DeductedBefore")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("OneTimeUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<short>("Year")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "Year")
+                        .IsUnique();
+
+                    b.ToTable("TaxLosses", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxLosses_Amount", "[Amount] > 0 AND [DeductedBefore] BETWEEN 0 AND [Amount]");
+
+                            t.HasCheckConstraint("CK_TaxLosses_Year", "[Year] BETWEEN 2000 AND 9999");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxSimplifiedBase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("FromPeriod")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Income")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<short>("ReturnYear")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "FromPeriod")
+                        .IsUnique();
+
+                    b.ToTable("TaxSimplifiedBases", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxSimplifiedBases_FromPeriod", "[FromPeriod] / 100 BETWEEN 2000 AND 9999 AND [FromPeriod] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_TaxSimplifiedBases_Income", "[Income] >= 0");
+
+                            t.HasCheckConstraint("CK_TaxSimplifiedBases_ReturnYear", "[ReturnYear] BETWEEN 2000 AND 9999");
                         });
                 });
 
@@ -5817,7 +6210,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("TaxYearSettings", "core", t =>
                         {
-                            t.HasCheckConstraint("CK_TaxYearSettings_Advance", "[AdvancePayments] IS NULL OR [AdvancePayments] IN ('Monthly', 'Quarterly')");
+                            t.HasCheckConstraint("CK_TaxYearSettings_Advance", "[AdvancePayments] IS NULL OR [AdvancePayments] IN ('Monthly', 'Quarterly', 'Simplified')");
 
                             t.HasCheckConstraint("CK_TaxYearSettings_Form", "[IncomeTaxForm] IN ('Scale', 'Linear', 'LumpSum', 'TaxCard', 'Accounts', 'None')");
 
@@ -7259,7 +7652,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             b1.ToTable("ContactOwnerTerms", "core", t =>
                                 {
-                                    t.HasCheckConstraint("CK_ContactOwnerTerms_Advance", "[AdvancePayments] IS NULL OR [AdvancePayments] IN ('Monthly', 'Quarterly')");
+                                    t.HasCheckConstraint("CK_ContactOwnerTerms_Advance", "[AdvancePayments] IS NULL OR [AdvancePayments] IN ('Monthly', 'Quarterly', 'Simplified')");
 
                                     t.HasCheckConstraint("CK_ContactOwnerTerms_Form", "[IncomeTaxForm] IS NULL OR [IncomeTaxForm] IN ('Scale', 'Linear')");
 
@@ -7636,6 +8029,24 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.IncomeTaxCalculation", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.IncomeTaxPayment", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.KpirEntry", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.Document", null)
@@ -7731,6 +8142,81 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .WithMany()
                         .HasForeignKey("VatRateId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.SocialContribution", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxAdjustment", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxLoss", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.OwnsMany("Vatowiec.Core.Domain.TaxLossDeduction", "Deductions", b1 =>
+                        {
+                            b1.Property<int>("LossId")
+                                .HasColumnType("int");
+
+                            b1.Property<short>("Year")
+                                .HasColumnType("smallint");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.HasKey("LossId", "Year");
+
+                            b1.ToTable("TaxLossDeductions", "core", t =>
+                                {
+                                    t.HasCheckConstraint("CK_TaxLossDeductions_Amount", "[Amount] > 0");
+
+                                    t.HasCheckConstraint("CK_TaxLossDeductions_Kind", "[Kind] IN ('Half', 'OneTime')");
+
+                                    t.HasCheckConstraint("CK_TaxLossDeductions_Year", "[Year] BETWEEN 2000 AND 9999");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LossId");
+                        });
+
+                    b.Navigation("Deductions");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxSimplifiedBase", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.VatFaMapping", b =>

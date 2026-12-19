@@ -311,3 +311,38 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
   Przy zaliczkach uproszczonych „do wpłaty” obejmuje także niezapłacone zaliczki za wcześniejsze miesiące.
 - Różnica remanentów przy udziale zmienionym w trakcie roku wstrzymuje okres: program nie wie, jak ją podzielić.
 - Limity odliczenia straty — `TaxLossRules`. Przykłady A–H są w `IncomeTaxCalculatorTests`.
+
+### 11.3. Krok 2 — baza, serwis i API (2026-12-19)
+
+- Migracja firmy `IncomeTaxAdr084`: tabele strat, korekt, podstaw uproszczonych, wpłat i zapisanych rozliczeń oraz kolumny
+  `ContactId` i `Treatment` składek. Istniejące składki dostają „Odlicz w zaliczkach” i pozostają bez właściciela. Wiersze
+  `tax.IncomeTaxCalculations` chroni wyzwalacz (51084) — zmiany i usunięcia odrzuca także poza programem.
+- `IncomeTaxSetup` (Core.Application) składa dane podatnika z ustawień, księgi, składek i spisów. Wstrzymuje cały rok, gdy
+  brakuje formy albo sposobu zaliczek, albo gdy zmieniają się w trakcie roku (skala ↔ liniowy, miesięczne ↔ kwartalne).
+  Wstrzymuje od danego miesiąca, gdy udziały nie dają razem 100%, składka przy kilku wspólnikach nie ma właściciela albo
+  księga ma wpisy w miesiącach bez ustalonej formy.
+- Po ryczałcie w tym samym roku program przypomina o składkach zapłaconych wcześniej: odliczone od ryczałtu oznacza się jako
+  „Odliczona gdzie indziej”.
+- Do zaliczki wchodzi spis na ostatni dzień miesiąca (miesięczny albo roczny). Spis przy likwidacji, zmianie wspólnika lub
+  udziału daje tylko uwagę. Bez spisu na początek roku początkowym jest spis na dzień rozpoczęcia działalności albo utraty ryczałtu.
+- Ostatnim okresem jest bieżący miesiąc albo późniejszy, jeżeli ma już wpisy księgi, korekty lub podstawę uproszczoną.
+- `IncomeTaxService` zapisuje pod blokadą „Kpir”. Zapis rozliczenia wymaga skrótu pokazanego wyniku: gdy dane się zmieniły,
+  zwraca 409 `income_tax_stale`. Wynik identyczny z ostatnią wersją nie tworzy kolejnej, więc dwa równoczesne zapisy dają jedną.
+- „Zmieniło się po zapisie” nie uwzględnia wpłat. Zamknięty okres PIT odrzuca rozliczenie, korekty i podstawę uproszczoną,
+  a przyjmuje wpłaty i straty.
+- **Odstępstwo od §9 pkt 2:** straty edytuje się na ekranie zaliczek (operacja „Straty z lat ubiegłych”), a nie w Ustawieniach
+  firmy. Prawo zostaje to samo: „Parametry podatkowe firmy” albo administrator instalacji.
+
+### 11.4. Krok 3 — ekran (2026-12-19)
+
+- DOKUMENTY → „Zaliczki na podatek dochodowy” (`IncomeTaxViewModel`, `MainViewModel.IncomeTax.cs`, `IncomeTaxView`). Jedna tabela
+  zmienia układ zależnie od widoku: okresy, korekty, wpłaty, podstawa uproszczona, straty, wersje. Każdy układ ma własną konfigurację
+  kolumn. Widoki otwiera się operacjami po prawej, a „Wróć do rozliczenia” wraca do wskazanego okresu.
+- Domyślny rok to rok poprzedniego miesiąca: w styczniu rozlicza się jeszcze grudzień.
+- Wpłatę zmienia się w tabeli okresów tylko wtedy, gdy za okres jest dokładnie jedna. Bez wpłaty służy „Dodaj wpłatę”
+  (podpowiada brakującą kwotę), a przy kilku — widok „Wpłaty”.
+- Spis na 31 grudnia: pod tabelą widać obie kwoty, a wariant zmienia operacja „Licz ze spisem / bez spisu na 31 grudnia”.
+- Odliczenie straty w wybranym roku wpisuje się w komórce. Domyślny sposób to „Do 50% straty”, limit pokazuje kolumna obok.
+- „Pokaż księgę” otwiera księgę od stycznia do wskazanego okresu, a „Zamknij” wraca do zaliczek.
+- Składki ZUS mają właściciela i sposób ujęcia — także na ekranie składek, z edycją w komórkach.
+- Testy: `IncomeTaxDesktopTests` i `IncomeTax_PeriodsStepsAndPayments_InRealWindow` (`VATOWIEC_REAL_UI=1`).

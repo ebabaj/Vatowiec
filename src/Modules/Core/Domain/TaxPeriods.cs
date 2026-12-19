@@ -39,6 +39,8 @@ public sealed class SocialContribution : ITrackedEntity
     public string Kind { get; set; } = "";
     public decimal Amount { get; set; }
     public string? PersonName { get; set; }
+    public int? ContactId { get; set; }
+    public string Treatment { get; set; } = "Deduct";
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }

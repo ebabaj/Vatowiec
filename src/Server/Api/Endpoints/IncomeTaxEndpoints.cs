@@ -1,0 +1,92 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.SharedContracts;
+
+using static Vatowiec.Api.Endpoints.EndpointResults;
+
+namespace Vatowiec.Api.Endpoints;
+
+// Wspólne zależności żądań zaliczek (wiązane z usług przez [AsParameters]).
+public sealed record IncomeTaxRequestServices(CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, TimeProvider Clock);
+
+// ADR-084 §6: zaliczki na podatek dochodowy. Endpointy odpowiadają za HTTP (prawa, CSRF, kody błędów); obliczenie i zapis —
+// IncomeTaxService. Odczyt ViewDocuments, zapis EditDocuments; straty z lat ubiegłych — prawo „Parametry podatkowe firmy”
+// albo administrator instalacji.
+public static class IncomeTaxEndpoints
+{
+    public static void MapIncomeTax(this RouteGroupBuilder companies)
+    {
+        var root = companies.MapGroup("/{companyId:guid}/income-tax").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        root.MapGet("/{year:int}", Year); // ?contactId=&yearEndInventory=
+        root.MapGet("/calculations", History); // ?contactId=&period=
+        root.MapPost("/calculations", (Guid companyId, IncomeTaxSaveRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, http, s, false, async (x, actor, ct) => await x.Save(value, actor, ct)));
+        Items<TaxAdjustmentDraft>(root, IncomeTaxItems.Adjustments, false, async (x, id, value, actor, ct) => await x.SaveAdjustment(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteAdjustment(id, v, actor, ct));
+        Items<IncomeTaxPaymentDraft>(root, IncomeTaxItems.Payments, false, async (x, id, value, actor, ct) => await x.SavePayment(id, value, actor, ct), (x, id, v, actor, ct) => x.DeletePayment(id, v, actor, ct));
+        Items<TaxSimplifiedBaseDraft>(root, IncomeTaxItems.SimplifiedBases, false, async (x, id, value, actor, ct) => await x.SaveSimplifiedBase(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteSimplifiedBase(id, v, actor, ct));
+        Items<TaxLossDraft>(root, IncomeTaxItems.Losses, true, async (x, id, value, actor, ct) => await x.SaveLoss(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteLoss(id, v, actor, ct));
+    }
+
+    private static void Items<T>(RouteGroupBuilder root, string path, bool taxSettings,
+        Func<IncomeTaxService, int?, IncomeTaxWriteRequest<T>?, VatEntryActor, CancellationToken, Task<object>> save,
+        Func<IncomeTaxService, int, string?, VatEntryActor, CancellationToken, Task> delete) where T : class
+    {
+        root.MapPost("/" + path, (Guid companyId, IncomeTaxWriteRequest<T>? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, http, s, taxSettings, (x, actor, ct) => save(x, null, value, actor, ct)));
+        root.MapPut("/" + path + "/{id:int}", (Guid companyId, int id, IncomeTaxWriteRequest<T>? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, http, s, taxSettings, (x, actor, ct) => save(x, id, value, actor, ct)));
+        root.MapDelete("/" + path + "/{id:int}", (Guid companyId, int id, string? rowVersion, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, http, s, taxSettings, async (x, actor, ct) =>
+            {
+                await delete(x, id, rowVersion, actor, ct);
+                return new IncomeTaxDeleted(id);
+            }));
+    }
+
+    private static async Task<IResult> Year(Guid companyId, int year, int? contactId, bool? yearEndInventory, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await Run(async () =>
+        {
+            var result = await new IncomeTaxService(access.Context, s.Clock).Year(year, contactId, yearEndInventory, http.RequestAborted);
+            return result with { CanEditLosses = await TaxSettingsEndpoints.CanEdit(access, s.System, http) };
+        });
+    }
+
+    private static async Task<IResult> History(Guid companyId, int contactId, int period, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await Run(async () => await new IncomeTaxService(access.Context, s.Clock).History(contactId, period, http.RequestAborted));
+    }
+
+    private static async Task<IResult> Write(Guid companyId, HttpContext http, IncomeTaxRequestServices s, bool taxSettings,
+        Func<IncomeTaxService, VatEntryActor, CancellationToken, Task<object>> action)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, !taxSettings);
+        if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (taxSettings && !await TaxSettingsEndpoints.CanEdit(access, s.System, http))
+            return Error(403, "tax_settings_permission_denied", "Straty z lat ubiegłych zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
+        if (await http.AuditActor(s.System) is not { } actor) return NoAuditActor();
+        return await Run(() => action(new IncomeTaxService(access.Context, s.Clock), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
+    }
+
+    private static async Task<IResult> Run(Func<Task<object>> action)
+    {
+        try { return Results.Ok(await action()); }
+        catch (VatEntryException error)
+        {
+            return error.Errors is { } errors
+                ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status)
+                : Error(error.Status, error.Code, error.Message);
+        }
+        catch (DbUpdateConcurrencyException) { return Error(409, "income_tax_item_conflict", "Ktoś zmienił te dane w tym samym czasie. Odśwież ekran i ponów zmianę."); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Error(409, "income_tax_duplicate", "Taki wpis już jest (strata za ten rok albo podstawa od tego miesiąca). Odśwież ekran i zmień istniejący.");
+        }
+        catch (SqlException error) when (SqlErrors.IsCompanyLockUnavailable(error)) { return Error(409, "kpir_busy", "Księgę albo rozliczenie zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
+    }
+}

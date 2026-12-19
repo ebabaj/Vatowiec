@@ -156,8 +156,89 @@ public static class TableCatalog
             Hint: "Składkę odlicza się według daty zapłaty; zamknięty okres podatku dochodowego liczy się od tej daty."),
         new("Kind", "Rodzaj", "Text", 2, true, Width: 110, Hint: "Społeczne albo zdrowotna."),
         new("Amount", "Kwota", "Decimal", 3, true, Format: "#,##0.00", Width: 120),
-        new("PersonName", "Osoba", "Text", 4, true, Width: 200, Hint: "Opcjonalnie — np. współwłaściciel."),
-        new("Notes", "Uwagi", "Text", 5, true, Width: 260)]);
+        new("PersonName", "Osoba", "Text", 4, true, Width: 200, Hint: "Opcjonalnie — np. osoba współpracująca."),
+        new("Notes", "Uwagi", "Text", 5, true, Width: 260),
+        new("Owner", "Właściciel", "Text", 6, true, Width: 180, Hint: "Czyją zaliczkę na podatek pomniejsza składka. Przy jednym właścicielu można nie wskazywać."),
+        new("Treatment", "Ujęcie", "Text", 7, true, Width: 170, Hint: "Do odliczenia od dochodu, ujęta w kosztach księgi albo odliczona gdzie indziej (np. od ryczałtu).")]);
+    // ADR-084 §7: DOKUMENTY → Zaliczki na podatek dochodowy (listy w pamięci, sortowanie i autofiltr lokalnie).
+    private static TableColumn TaxAmount(string id, string label, int order, bool visible, string? hint = null) =>
+        new(id, label, "Decimal", order, visible, Format: "#,##0.00", Width: 115, Hint: hint);
+
+    private static TableColumn[] IncomeTaxAmounts(int from, bool history) => [
+        TaxAmount("Revenue", "Przychody", from, true, "Udział podatnika w przychodach z księgi od początku roku."),
+        TaxAmount("Costs", "Koszty", from + 1, true, "Udział podatnika w kosztach z księgi od początku roku."),
+        TaxAmount("OtherRevenue", "Inne przychody", from + 2, false, "Przychody spoza tej firmy i dane otwarcia (Korekty i odliczenia)."),
+        TaxAmount("OtherCosts", "Inne koszty", from + 3, false, "Koszty spoza tej firmy i dane otwarcia (Korekty i odliczenia)."),
+        TaxAmount("InventoryDifference", "Różnica spisów", from + 4, false, "Różnica spisu z natury na koniec okresu i na początek roku (art. 24 ust. 2 ustawy o PIT)."),
+        TaxAmount("Income", "Dochód", from + 5, true, "Dochód od początku roku; strata ze znakiem minus."),
+        TaxAmount("LossDeduction", "Strata z lat ubiegłych", from + 6, true, "Odliczona w tym roku (art. 9 ust. 3 ustawy o PIT)."),
+        TaxAmount("SocialDeduction", "Składki społeczne", from + 7, true, "Zapłacone od początku roku i odliczone od dochodu."),
+        TaxAmount("HealthDeduction", "Składka zdrowotna", from + 8, true, "Tylko przy podatku liniowym, do rocznego limitu."),
+        TaxAmount("OtherDeduction", "Inne odliczenia", from + 9, false),
+        TaxAmount("UnpaidIncrease", "Niezapłacone zobowiązania", from + 10, false, "Zwiększenie dochodu po 90 dniach od terminu płatności (art. 44 ust. 17 i nast. ustawy o PIT)."),
+        TaxAmount("UnpaidDecrease", "Nieotrzymane należności", from + 11, false, "Zmniejszenie dochodu po 90 dniach od terminu płatności (art. 44 ust. 17 i nast. ustawy o PIT)."),
+        TaxAmount("TaxBase", "Podstawa", from + 12, true, "Podstawa opodatkowania w pełnych złotych."),
+        TaxAmount("Tax", "Podatek", from + 13, true, "Podatek od początku roku w pełnych złotych."),
+        TaxAmount("DueEarlier", "Zaliczki wcześniejsze", from + 14, history, "Należne za wcześniejsze okresy roku."),
+        TaxAmount("Due", "Zaliczka należna", from + 15, true, "Za ten okres."),
+        TaxAmount("PaidEarlier", "Wpłacono wcześniej", from + 16, false, "Wpłaty za wcześniejsze okresy roku."),
+        TaxAmount("ToPay", "Do wpłaty", from + 17, true, "Podatek od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
+
+    public static readonly TableDefinition IncomeTaxPeriods = new("IncomeTaxPeriods", "ViewDocuments", [
+        new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, a przy zaliczkach kwartalnych — ostatni miesiąc kwartału. Kwoty są liczone od początku roku."),
+        .. IncomeTaxAmounts(1, false),
+        new("DueDate", "Termin", "Date", 19, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
+        TaxAmount("Paid", "Wpłacono", 20, true, "Wpłaty za ten okres. Jedną wpłatę poprawisz w komórce, nową dodaje operacja „Dodaj wpłatę”."),
+        new("PaidOn", "Data wpłaty", "Date", 21, true, Format: "dd.MM.yyyy", Width: 105),
+        TaxAmount("Remaining", "Pozostaje", 22, false, "Do wpłaty po odjęciu wpłat za ten okres."),
+        new("State", "Stan", "Text", 23, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
+        new("Version", "Wersja", "Integer", 24, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
+        new("SavedAt", "Zapisano", "DateTime", 25, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("IsClosed", "Okres zamknięty", "Boolean", 26, false, Width: 110),
+        new("PaymentNotes", "Uwagi do wpłaty", "Text", 27, false, Width: 200)]);
+
+    public static readonly TableDefinition IncomeTaxAdjustments = new("IncomeTaxAdjustments", "ViewDocuments", [
+        new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, od którego kwota wchodzi do sumy od początku roku."),
+        new("Kind", "Rodzaj", "Text", 1, true, Width: 310),
+        TaxAmount("Amount", "Kwota", 2, true, "Zawsze dodatnia — znak wynika z rodzaju."),
+        new("Description", "Opis", "Text", 3, true, Width: 260),
+        new("DocumentNumber", "Dokument", "Text", 4, true, Width: 160, Hint: "Faktura, której dotyczy kwota (gdy ją wskazano)."),
+        new("Notes", "Uwagi", "Text", 5, true, Width: 240)]);
+
+    public static readonly TableDefinition IncomeTaxPayments = new("IncomeTaxPayments", "ViewDocuments", [
+        new("Period", "Za okres", "Text", 0, true, Width: 90),
+        new("PaidOn", "Data wpłaty", "Date", 1, true, Format: "dd.MM.yyyy", Width: 110),
+        TaxAmount("Amount", "Kwota", 2, true),
+        new("Notes", "Uwagi", "Text", 3, true, Width: 300)]);
+
+    public static readonly TableDefinition IncomeTaxBases = new("IncomeTaxBases", "ViewDocuments", [
+        new("FromPeriod", "Od miesiąca", "Text", 0, true, Width: 100, Hint: "Styczeń albo miesiąc po złożeniu korekty zeznania."),
+        new("ReturnYear", "Zeznanie za rok", "Text", 1, true, Width: 120),
+        TaxAmount("Income", "Dochód z zeznania", 2, true, "Dochód z działalności gospodarczej wykazany w zeznaniu (art. 44 ust. 6b ustawy o PIT)."),
+        new("Notes", "Uwagi", "Text", 3, true, Width: 300)]);
+
+    public static readonly TableDefinition IncomeTaxLosses = new("IncomeTaxLosses", "ViewDocuments", [
+        new("Year", "Rok straty", "Text", 0, true, Width: 90),
+        TaxAmount("Amount", "Strata", 1, true),
+        TaxAmount("DeductedBefore", "Odliczono wcześniej", 2, true, "Odliczenia sprzed przejścia do VATowca."),
+        TaxAmount("OtherYears", "Odliczono w innych latach", 3, true, "Odliczenia zapisane w VATowcu w pozostałych latach."),
+        TaxAmount("Deduction", "Odliczenie w tym roku", 4, true, "Kwota odliczana w roku wybranym nad tabelą. Puste pole usuwa odliczenie."),
+        new("DeductionKind", "Sposób", "Text", 5, true, Width: 130, Hint: "Do 50% kwoty straty w jednym roku albo — raz — jednorazowo do 5 000 000 zł."),
+        TaxAmount("Limit", "Najwyżej w tym roku", 6, true, "Najwyższe odliczenie w wybranym roku przy wybranym sposobie (art. 9 ust. 3 ustawy o PIT)."),
+        TaxAmount("Left", "Pozostaje", 7, true, "Strata po wszystkich odliczeniach."),
+        new("OneTimeUsed", "Jednorazowe już wykorzystano", "Boolean", 8, false, Width: 130, Hint: "Jednorazowe odliczenie wykorzystane przed przejściem do VATowca."),
+        new("LastYear", "Ostatni rok odliczenia", "Text", 9, true, Width: 130),
+        new("Notes", "Uwagi", "Text", 10, true, Width: 220)]);
+
+    public static readonly TableDefinition IncomeTaxHistory = new("IncomeTaxHistory", "ViewDocuments", [
+        new("Version", "Wersja", "Integer", 0, true, Width: 75, Hint: "Obowiązuje najwyższa wersja. Zapisanych wersji nie da się zmienić."),
+        new("SavedAt", "Zapisano", "DateTime", 1, true, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("ActorName", "Kto", "Text", 2, true, Width: 160),
+        .. IncomeTaxAmounts(3, true),
+        new("Form", "Forma", "Text", 21, false, Width: 130),
+        new("Mode", "Zaliczki", "Text", 22, false, Width: 150),
+        new("RulesVersion", "Reguły", "Text", 23, false, Width: 110, Hint: "Oznaczenie reguł podatkowych użytych do obliczenia.")]);
+
     // ADR-082 §5: DOKUMENTY → Księga przychodów i rozchodów — wpisy zakresu miesięcy (lista w pamięci, sortowanie i autofiltr
     // lokalnie). Nagłówki po polsku, numer kolumny wzoru w dymku (wzór od 2026 — Dz.U. 2025 poz. 1299; 2020–2025 — Dz.U. 2019 poz. 2544).
     private static string Kpir(int? column2026, int? column2020, string? text = null) =>
@@ -375,6 +456,12 @@ public static class TableCatalog
         "VatImports" => VatImports,
         "Declarations" => Declarations,
         "SocialContributions" => SocialContributions,
+        "IncomeTaxPeriods" => IncomeTaxPeriods,
+        "IncomeTaxAdjustments" => IncomeTaxAdjustments,
+        "IncomeTaxPayments" => IncomeTaxPayments,
+        "IncomeTaxBases" => IncomeTaxBases,
+        "IncomeTaxLosses" => IncomeTaxLosses,
+        "IncomeTaxHistory" => IncomeTaxHistory,
         "KpirEntries" => KpirEntries,
         "KpirPendingDocuments" => KpirPendingDocuments,
         "KpirInventories" => KpirInventories,

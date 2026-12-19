@@ -77,6 +77,12 @@ public sealed class CompanyDbContext(
     public DbSet<KpirEntry> KpirEntries => Set<KpirEntry>();
     public DbSet<KpirInventory> KpirInventories => Set<KpirInventory>();
     public DbSet<KpirInventoryItem> KpirInventoryItems => Set<KpirInventoryItem>();
+    // ADR-084: zaliczki na podatek dochodowy.
+    public DbSet<TaxLoss> TaxLosses => Set<TaxLoss>();
+    public DbSet<TaxAdjustment> TaxAdjustments => Set<TaxAdjustment>();
+    public DbSet<TaxSimplifiedBase> TaxSimplifiedBases => Set<TaxSimplifiedBase>();
+    public DbSet<IncomeTaxPayment> IncomeTaxPayments => Set<IncomeTaxPayment>();
+    public DbSet<IncomeTaxCalculation> IncomeTaxCalculations => Set<IncomeTaxCalculation>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -242,6 +248,14 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new KpirInventoryConfiguration());
         modelBuilder.ApplyConfiguration(new KpirInventoryItemConfiguration());
         Filter<KpirInventory>(modelBuilder); Filter<KpirInventoryItem>(modelBuilder);
+        // ADR-084 §5: zaliczki na podatek dochodowy.
+        modelBuilder.ApplyConfiguration(new TaxLossConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxAdjustmentConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxSimplifiedBaseConfiguration());
+        modelBuilder.ApplyConfiguration(new IncomeTaxPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new IncomeTaxCalculationConfiguration());
+        Filter<TaxLoss>(modelBuilder); Filter<TaxAdjustment>(modelBuilder); Filter<TaxSimplifiedBase>(modelBuilder);
+        Filter<IncomeTaxPayment>(modelBuilder); Filter<IncomeTaxCalculation>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>
@@ -300,6 +314,8 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Historia dokumentów jest niezmienna.");
         if (ChangeTracker.Entries<CompanyProfileChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia parametrów firmy jest niezmienna.");
+        if (ChangeTracker.Entries<IncomeTaxCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Zapisane rozliczenie podatku jest niezmienne.");
         if (ChangeTracker.Entries<IdempotentOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)

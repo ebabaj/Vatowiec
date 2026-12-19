@@ -29,7 +29,8 @@
             <DataTemplate x:DataType="vm:SocialContributionRow">
               <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributionColumns}"
                                   CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.CellStates}"
-                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.EditableColumns, FallbackValue={x:Null}}"/>
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.EditableColumns, FallbackValue={x:Null}}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).SocialContributions.CellEditor, FallbackValue={x:Null}}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
@@ -53,6 +54,16 @@
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Kwota" Classes="cardLabel"/>
               <TextBox Text="{Binding NewAmount}" Width="120" AutomationProperties.AutomationId="SocialContributionAmount"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4" IsVisible="{Binding HasOwners}">
+              <TextBlock Text="Właściciel" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{Binding OwnerChoices}" SelectedItem="{Binding NewOwner}" Width="200" AutomationProperties.AutomationId="SocialContributionOwner"
+                        ToolTip.Tip="Czyją zaliczkę na podatek pomniejsza składka. Przy jednym właścicielu można nie wskazywać."/>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Ujęcie" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{x:Static vm:SocialContributionsViewModel.Treatments}" SelectedItem="{Binding NewTreatment}" Width="190" AutomationProperties.AutomationId="SocialContributionTreatment"
+                        ToolTip.Tip="Do odliczenia od dochodu, ujęta w kosztach księgi albo odliczona gdzie indziej (np. od ryczałtu)."/>
             </StackPanel>
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Osoba (opcjonalnie)" Classes="cardLabel"/>

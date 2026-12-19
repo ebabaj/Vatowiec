@@ -32,7 +32,7 @@ public static class AdvancePaymentModes
     public const string Quarterly = "Quarterly";
     // ADR-084 §4.1: zaliczki uproszczone (art. 44 ust. 6b ustawy o PIT) — co miesiąc 1/12 podatku od dochodu z zeznania.
     public const string Simplified = "Simplified";
-    public static readonly string[] All = [Monthly, Quarterly];
+    public static readonly string[] All = [Monthly, Quarterly, Simplified];
     public static string Label(string? mode) => mode switch
     {
         Monthly => "Miesięcznie",
@@ -72,7 +72,7 @@ public static class TaxYearSettingRules
         if (month is < 1 or > 12) errors["FromMonth"] = ["Miesiąc 1–12."];
         if (value is null) { errors["IncomeTaxForm"] = ["Wybierz formę opodatkowania."]; return errors; }
         if (value.IncomeTaxForm is not { } form || !IncomeTaxForms.All.Contains(form)) errors["IncomeTaxForm"] = ["Wybierz formę opodatkowania."];
-        if (value.AdvancePayments is { } mode && !AdvancePaymentModes.All.Contains(mode)) errors["AdvancePayments"] = ["Miesięcznie albo kwartalnie."];
+        if (value.AdvancePayments is { } mode && !AdvancePaymentModes.All.Contains(mode)) errors["AdvancePayments"] = ["Miesięcznie, kwartalnie albo uproszczone."];
         if (value.VatStatus is { } status && !VatStatuses.All.Contains(status)) errors["VatStatus"] = ["Czynny albo zwolniony."];
         if (value.Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
         return errors;
@@ -131,11 +131,11 @@ public static class SocialContributionTreatments
 }
 
 public sealed record SocialContributionResponse(int Id, int Period, DateOnly PaidOn, string Kind, decimal Amount, string? PersonName,
-    string? Notes, string RowVersion);
+    string? Notes, string RowVersion, int? ContactId = null, string Treatment = SocialContributionTreatments.Deduct);
 
 // Tworzenie — OperationId, bez RowVersion; zmiana — RowVersion.
 public sealed record SocialContributionRequest(int Period, DateOnly? PaidOn, string? Kind, decimal? Amount, string? PersonName, string? Notes,
-    string? RowVersion = null, Guid? OperationId = null)
+    string? RowVersion = null, Guid? OperationId = null, int? ContactId = null, string? Treatment = SocialContributionTreatments.Deduct)
 {
     public Dictionary<string, string[]> Validate()
     {
@@ -145,6 +145,7 @@ public sealed record SocialContributionRequest(int Period, DateOnly? PaidOn, str
         if (Kind is null || !SocialContributionKinds.All.Contains(Kind)) errors["Kind"] = ["Społeczne albo zdrowotna."];
         if (Amount is not { } amount || amount <= 0 || decimal.Round(amount, 2) != amount || amount >= 10_000_000_000m)
             errors["Amount"] = ["Kwota większa od zera, z dokładnością do grosza."];
+        if (Treatment is null || !SocialContributionTreatments.All.Contains(Treatment)) errors["Treatment"] = ["Do odliczenia, w kosztach księgi albo odliczona gdzie indziej."];
         if (PersonName?.Length > 256) errors["PersonName"] = ["Najwyżej 256 znaków."];
         if (Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
         return errors;

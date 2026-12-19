@@ -32,6 +32,7 @@
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
         <MenuItem Header="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir"/>
+        <MenuItem Header="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax"/>
         <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
       </MenuItem>
       <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
@@ -359,6 +360,7 @@
     <desktop:VatRegistersView Name="VatRegistersScreen" IsVisible="{Binding IsVatRegistersScreen}"/>
     <desktop:DeclarationsView Name="DeclarationsScreen" IsVisible="{Binding IsDeclarationsScreen}"/>
     <desktop:SocialContributionsView Name="SocialContributionsScreen" IsVisible="{Binding IsSocialContributionsScreen}"/>
+    <desktop:IncomeTaxView Name="IncomeTaxScreen" IsVisible="{Binding IsIncomeTaxScreen}"/>
     <desktop:KpirView Name="KpirScreen" IsVisible="{Binding IsKpirScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">

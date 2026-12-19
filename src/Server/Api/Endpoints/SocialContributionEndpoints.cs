@@ -30,9 +30,9 @@ public static class SocialContributionEndpoints
     }
 
     private static SocialContributionResponse Item(SocialContribution x) =>
-        new(x.Id, x.Period, x.PaidOn, x.Kind, x.Amount, x.PersonName, x.Notes, Convert.ToBase64String(x.RowVersion));
+        new(x.Id, x.Period, x.PaidOn, x.Kind, x.Amount, x.PersonName, x.Notes, Convert.ToBase64String(x.RowVersion), x.ContactId, x.Treatment);
 
-    private static string Snapshot(SocialContribution x) => JsonSerializer.Serialize(new { x.Period, x.PaidOn, x.Kind, x.Amount, x.PersonName, x.Notes }, Json);
+    private static string Snapshot(SocialContribution x) => JsonSerializer.Serialize(new { x.Period, x.PaidOn, x.Kind, x.Amount, x.PersonName, x.ContactId, x.Treatment, x.Notes }, Json);
 
     private static int Month(DateOnly date) => date.Year * 100 + date.Month;
 
@@ -64,6 +64,7 @@ public static class SocialContributionEndpoints
             return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
                 : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
         if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [Month(value!.PaidOn!.Value)], ct) is { } closed) return Error(409, ClosedPeriodGuard.Code, closed);
+        if (await OwnerProblem(db, value.ContactId, ct) is { } owner) return owner;
         var row = new SocialContribution();
         Apply(row, value);
         db.SocialContributions.Add(row);
@@ -94,6 +95,7 @@ public static class SocialContributionEndpoints
         if (Convert.ToBase64String(row.RowVersion) != value!.RowVersion)
             return Error(409, "social_contribution_conflict", "Ktoś zmienił ten wpis składki. Odśwież listę i ponów zmianę.");
         if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [Month(row.PaidOn), Month(value.PaidOn!.Value)], ct) is { } closed) return Error(409, ClosedPeriodGuard.Code, closed);
+        if (value.ContactId != row.ContactId && await OwnerProblem(db, value.ContactId, ct) is { } owner) return owner;
         var before = Snapshot(row);
         Apply(row, value);
         var after = Snapshot(row);
@@ -126,8 +128,15 @@ public static class SocialContributionEndpoints
         return Results.NoContent();
     }
 
+    // ADR-084 §5.6: składka może wskazywać właściciela — kontakt „Właściciel” własnej firmy.
+    private static async Task<IResult?> OwnerProblem(CompanyDbContext db, int? contactId, CancellationToken ct) =>
+        contactId is not { } id || await db.ContractorContacts.AnyAsync(x => x.Id == id && x.ContractorId == 0 && x.PositionId == ContactPosition.OwnerId, ct) ? null
+            : Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["ContactId"] = ["Wybierz kontakt „Właściciel” z karty własnej firmy."] } }, statusCode: 400);
+
     private static void Apply(SocialContribution row, SocialContributionRequest value)
     {
+        row.ContactId = value.ContactId;
+        row.Treatment = value.Treatment!;
         row.Period = value.Period;
         row.PaidOn = value.PaidOn!.Value;
         row.Kind = value.Kind!;

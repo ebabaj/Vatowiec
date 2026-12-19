@@ -57,7 +57,7 @@ public static class OwnerTaxRules
         if (terms.GroupBy(x => x.FromPeriod).FirstOrDefault(g => g.Count() > 1) is { } repeated)
             return $"Udział od {ClosedPeriodAreas.Month(repeated.Key)} jest wpisany dwa razy.";
         if (terms.Any(x => x.IncomeTaxForm is { } form && !Forms.Contains(form))) return "Opodatkowanie właściciela: jak firma, skala albo podatek liniowy.";
-        if (terms.Any(x => x.AdvancePayments is { } mode && !AdvancePaymentModes.All.Contains(mode))) return "Zaliczki właściciela: jak firma, miesięcznie albo kwartalnie.";
+        if (terms.Any(x => x.AdvancePayments is { } mode && !AdvancePaymentModes.All.Contains(mode))) return "Zaliczki właściciela: jak firma, miesięcznie, kwartalnie albo uproszczone.";
         return null;
     }
 

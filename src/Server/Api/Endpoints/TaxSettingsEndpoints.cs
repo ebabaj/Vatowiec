@@ -347,7 +347,7 @@ public static class TaxSettingsEndpoints
             (profile.DocumentHiddenFields ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(DocumentHeaderFields.IsKnown).ToArray(),
             Convert.ToBase64String(profile.RowVersion), canEdit);
 
-    private static async Task<bool> CanEdit(AuthorizedCompanyDatabase access, SystemDbContext system, HttpContext http) =>
+    internal static async Task<bool> CanEdit(AuthorizedCompanyDatabase access, SystemDbContext system, HttpContext http) =>
         (access.Permissions & CompanyPermission.ManageCompanyTaxSettings) != 0
         || await InstallationAdministration.IsAdministrator(system, http.UserId(), http.RequestAborted);
 

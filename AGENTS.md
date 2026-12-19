@@ -775,7 +775,9 @@ i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela poda
 i `core.ContactOwnerTerms` (udział jako ułamek, forma i zaliczki **od miesiąca**; puste = jak firma). Zapis udziału, wpis dla
 miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. **Zaliczki uproszczone** (art. 44 ust. 6b) — w pierwszej wersji (ADR-084 §4.1), bo
 firmy właściciela z nich korzystają; spis z natury na 31 grudnia **domyślnie nie wchodzi** do zaliczki za grudzień (program pokazuje
-obie kwoty, wybiera użytkownik); opcji „bez kwoty wolnej” ze starego programu **nie przenosimy**; **ryczałt ewidencjonowany** też jest potrzebny — osobny ADR (etap 4) zaraz po ADR-084, przed importem. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19). W zakresie ADR-084 agent sam robi
+obie kwoty, wybiera użytkownik); opcji „bez kwoty wolnej” ze starego programu **nie przenosimy**; **ryczałt ewidencjonowany** też jest potrzebny — osobny ADR (etap 4) zaraz po ADR-084, przed importem. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19). Zapis rozliczeń, korekt, wpłat i strat wyłącznie przez `IncomeTaxService` (blokada „Kpir”, zamknięty okres PIT — oprócz wpłat i strat),
+dane wejściowe składa wyłącznie `IncomeTaxSetup`; zapisanego rozliczenia nie zmienia się ani nie usuwa (wyzwalacz) — zmiana danych to
+kolejna wersja. Ekran DOKUMENTY → „Zaliczki na podatek dochodowy” ma jedną tabelę z układem zależnym od widoku. W zakresie ADR-084 agent sam robi
 commity (tytuł `ADR-084: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej

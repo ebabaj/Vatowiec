@@ -41,6 +41,7 @@ public partial class MainWindow : Window
             else if (e.Row is VatEntryTableRowView entry) Run(() => model.VatRegisters?.WriteCell(entry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-069
             else if (e.Row is DeclarationRow declaration) Run(() => model.Declarations?.WriteCell(declaration, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-072
             else if (e.Row is SocialContributionRow contribution) Run(() => model.SocialContributions?.WriteCell(contribution, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-081
+            else if (e.Row is IncomeTaxTableRow incomeTax) Run(() => model.IncomeTax?.WriteCell(incomeTax, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-084
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
@@ -59,6 +60,7 @@ public partial class MainWindow : Window
         WireTable(DocumentsScreen.LineTable); // ADR-079 §13: tabela pozycji formularza dokumentu
         WireTable(JpkVatScreen.SupplierTable); // status VAT dostawców (RAPORTY → Plik JPK_VAT)
         WireTable(SocialContributionsScreen.SocialContributionTable); // ADR-081
+        WireTable(IncomeTaxScreen.IncomeTaxTable); // ADR-084
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
@@ -331,6 +333,7 @@ public partial class MainWindow : Window
     private void VatImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenVatImport());
     private void DeclarationsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDeclarations()); // ADR-072
     private void SocialContributionsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenSocialContributions()); // ADR-081
+    private void IncomeTaxClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenIncomeTax()); // ADR-084
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));

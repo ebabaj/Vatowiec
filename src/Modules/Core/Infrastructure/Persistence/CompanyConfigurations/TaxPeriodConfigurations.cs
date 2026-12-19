@@ -64,11 +64,15 @@ internal sealed class SocialContributionConfiguration : IEntityTypeConfiguration
             t.HasCheckConstraint("CK_SocialContributions_Kind", TaxPeriodModel.In("Kind", SocialContributionKinds.All));
             t.HasCheckConstraint("CK_SocialContributions_Period", TaxPeriodModel.Period);
             t.HasCheckConstraint("CK_SocialContributions_Amount", "[Amount] > 0");
+            t.HasCheckConstraint("CK_SocialContributions_Treatment", TaxPeriodModel.In("Treatment", SocialContributionTreatments.All));
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.Kind).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.Amount).HasPrecision(18, 2);
         b.Property(x => x.PersonName).HasMaxLength(256);
+        // ADR-084 §5.6: właściciel, którego dotyczy składka, i sposób ujęcia (istniejące wpisy — do odliczenia).
+        b.Property(x => x.Treatment).HasMaxLength(16).IsUnicode(false).HasDefaultValue(SocialContributionTreatments.Deduct);
+        b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.NoAction);
         b.Property(x => x.Notes).HasMaxLength(2000);
         DocumentModel.Tracked(b);
         b.HasIndex(x => new { x.Period, x.Kind });

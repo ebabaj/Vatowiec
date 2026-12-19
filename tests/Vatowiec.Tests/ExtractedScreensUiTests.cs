@@ -266,6 +266,60 @@ public sealed partial class DesktopTests
         return Find<T>(window, id);
     }
 
+    // ADR-084 §7: zaliczki na podatek dochodowy — tabela okresów, obliczenie zaznaczonego okresu, zapis i widok wpłat.
+    [RealSecurityUiFact]
+    public Task IncomeTax_PeriodsStepsAndPayments_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"] };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenIncomeTax();
+            var rows = await Shown<ListBox>(window, "IncomeTaxRows");
+            await Until(() => rows.ItemCount > 0);
+            Assert.True(Find<Border>(window, "IncomeTaxDetails").IsEffectivelyVisible);
+            Assert.Equal(model.IncomeTax!.Steps.Length, Find<ItemsControl>(window, "IncomeTaxSteps").ItemCount);
+            Assert.Contains(rows.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == ClosedPeriodAreas.Month(model.IncomeTax.Year * 100 + 1));
+            Snapshot(window, "zaliczki-okresy");
+            Click(window, "IncomeTaxSave");
+            await Until(() => api.IncomeTax.Saved != null && model.IncomeTax.SavedText.StartsWith("Zapisano wersję 1", StringComparison.Ordinal));
+            Click(window, "IncomeTaxPay");
+            var amount = await Shown<TextBox>(window, "IncomeTaxNewAmount");
+            Assert.NotEqual("", amount.Text);
+            Snapshot(window, "zaliczki-wplata");
+            Click(window, "IncomeTaxAddSave");
+            await Until(() => api.IncomeTax.Items.Count == 1 && rows.ItemCount == 1);
+            Click(window, "IncomeTaxBack");
+            await Until(() => model.IncomeTax.IsPeriods && rows.ItemCount > 1);
+            Click(window, "IncomeTaxLosses");
+            await Until(() => model.IncomeTax.View == IncomeTaxViewModel.Losses);
+            Click(window, "IncomeTaxBack");
+            await Until(() => model.IncomeTax.IsPeriods);
+            Click(window, "IncomeTaxClose");
+            await Until(() => model.IsDashboard);
+        });
+    }
+
+    // Obraz okna do obejrzenia układu — tylko gdy wskazano katalog (VATOWIEC_UI_SHOTS).
+    private static void Snapshot(Window window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("VATOWIEC_UI_SHOTS") is not { Length: > 0 } folder) return;
+        window.UpdateLayout();
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(folder, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    private sealed partial class FakeApi
+    {
+        public readonly IncomeTaxFakeApi IncomeTax = new();
+        public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => IncomeTax.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
+        public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => IncomeTax.IncomeTaxHistory(companyId, contactId, period);
+        public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => IncomeTax.SaveIncomeTax(companyId, value);
+        public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => IncomeTax.SaveIncomeTaxItem(companyId, path, id, value);
+        public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => IncomeTax.DeleteIncomeTaxItem(companyId, path, id, rowVersion);
+    }
+
     private static async Task InRealWindow(IVatowiecApiClient api, string user, Func<Window, MainViewModel, Task> body)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
