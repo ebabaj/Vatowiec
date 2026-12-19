@@ -35,7 +35,10 @@ public static class AdvancePaymentModes
     public static readonly string[] All = [Monthly, Quarterly];
     public static string Label(string? mode) => mode switch
     {
-        Monthly => "Miesięcznie", Quarterly => "Kwartalnie", Simplified => "Uproszczone (co miesiąc)", _ => "(nie ustalono)"
+        Monthly => "Miesięcznie",
+        Quarterly => "Kwartalnie",
+        Simplified => "Uproszczone (co miesiąc)",
+        _ => "(nie ustalono)"
     };
 }
 
@@ -120,7 +123,10 @@ public static class SocialContributionTreatments
     public static readonly string[] All = [Deduct, InCosts, Elsewhere];
     public static string Label(string? value) => value switch
     {
-        Deduct => "Do odliczenia", InCosts => "W kosztach księgi", Elsewhere => "Odliczona gdzie indziej", _ => value ?? ""
+        Deduct => "Do odliczenia",
+        InCosts => "W kosztach księgi",
+        Elsewhere => "Odliczona gdzie indziej",
+        _ => value ?? ""
     };
 }
 
