@@ -101,7 +101,7 @@ public static class VatEntryEventKinds
         BadDebtPaid => "zapłata po uldze",
         DebtorCorr => "korekta niezapłaconego zakupu",
         DebtorPaid => "zapłata po korekcie",
-        Imported => "z importu JPK",
+        Imported => "z importu",
         _ => "zwykły"
     };
 }

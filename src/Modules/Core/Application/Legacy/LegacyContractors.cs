@@ -118,7 +118,7 @@ public static class LegacyContractors
         static LegacyAddress Same(LegacyAddress x) => x with { ValidFrom = null, Region = null };
     }
 
-    private static string Name(DbfRecord x) => Join([.. Lines.Select(f => x[f])]);
+    internal static string Name(DbfRecord x) => Join([.. Lines.Select(f => x[f])]);
     private static string Join(params string[] parts) => string.Join(' ', parts.Select(Text).Where(x => x is not null));
 
     private static LegacyAddress Address(DbfRecord x, bool mailing, DateOnly? from)

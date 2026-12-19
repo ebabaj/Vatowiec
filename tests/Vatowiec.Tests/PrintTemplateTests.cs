@@ -269,6 +269,16 @@ public sealed class PrintTemplateTests
         Assert.Contains("Zestawienie pól ewidencji", html);
         Assert.Contains("69,80", html);
         Assert.DoesNotContain("Netto 5%", html);
+        Assert.DoesNotContain("według stawek", html);
+
+        // Miesiące sprzed JPK_V7 (import historii, ADR-080): zamiast pól JPK kwoty według stawek.
+        var archive = VatRegisterPrintModel.Build(new(new PrintCompany(null, null, null), VatRegisterSides.Sale, null, 201905, 201905, false, false,
+            [E(5, 201905, null, []) with { RateNet = 1000m, RateVat = 230m }, E(6, 201905, null, []) with { RateNet = 50m, RateVat = 4m }], Now));
+        Assert.Equal((true, 1050m, 234m), ((bool)archive.Data["ewidencja"]!["wedlug_stawek"]!, (decimal)archive.Data["ewidencja"]!["suma"]!["netto_wedlug_stawek"]!,
+            (decimal)archive.Data["ewidencja"]!["suma"]!["vat_wedlug_stawek"]!));
+        var old = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRegister)!.DefaultTemplate, archive, CancellationToken.None);
+        Assert.Contains("według stawek", old);
+        Assert.Contains("234,00", old);
 
         var purchase = VatRegisterPrintModel.Build(new(new PrintCompany(null, null, null), VatRegisterSides.Purchase, "Zakup", 202601, 202601, false, false, [], Now));
         var empty = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.VatRegister)!.DefaultTemplate, purchase, CancellationToken.None);

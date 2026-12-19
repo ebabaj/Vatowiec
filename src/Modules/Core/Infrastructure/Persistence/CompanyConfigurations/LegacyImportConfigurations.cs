@@ -12,6 +12,7 @@ internal sealed class LegacyImportBatchConfiguration : IEntityTypeConfiguration<
         b.ToTable("ImportBatches", "legacy", t =>
         {
             t.HasCheckConstraint("CK_ImportBatches_SourceName", DocumentModel.NotBlank("SourceName"));
+            t.HasCheckConstraint("CK_ImportBatches_StartYear", "[StartYear] IS NULL OR [StartYear] BETWEEN 1990 AND 2100");
             t.HasCheckConstraint("CK_ImportBatches_State", "[State] IN ('Open', 'Completed')");
             t.HasCheckConstraint("CK_ImportBatches_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
         });
@@ -71,6 +72,36 @@ internal sealed class LegacyContractorDecisionConfiguration : IEntityTypeConfigu
         DocumentModel.Tracked(b);
         b.HasIndex(x => x.SourceKey).IsUnique();
         b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class LegacyDocumentDecisionConfiguration : IEntityTypeConfiguration<LegacyDocumentDecision>
+{
+    public void Configure(EntityTypeBuilder<LegacyDocumentDecision> b)
+    {
+        b.ToTable("DocumentDecisions", "legacy", t =>
+            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)"));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.SourceKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Action).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => x.SourceKey).IsUnique();
+    }
+}
+
+internal sealed class LegacyVatSettlementConfiguration : IEntityTypeConfiguration<LegacyVatSettlement>
+{
+    public void Configure(EntityTypeBuilder<LegacyVatSettlement> b)
+    {
+        b.ToTable("VatSettlements", "legacy", t =>
+            t.HasCheckConstraint("CK_VatSettlements_Period", "[Period] BETWEEN 199001 AND 210012 AND [Period] % 100 BETWEEN 1 AND 12 AND ([IsQuarterly] = 0 OR [Period] % 100 IN (3, 6, 9, 12))"));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.OutputTax).HasPrecision(18, 2);
+        b.Property(x => x.InputTax).HasPrecision(18, 2);
+        b.Property(x => x.CarryForward).HasPrecision(18, 2);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => new { x.Period, x.IsQuarterly }).IsUnique();
+        b.HasOne<LegacyImportBatch>().WithMany().HasForeignKey(x => x.ImportBatchId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

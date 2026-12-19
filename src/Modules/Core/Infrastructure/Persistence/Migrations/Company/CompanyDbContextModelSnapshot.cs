@@ -5832,6 +5832,51 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyDocumentDecision", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.ToTable("DocumentDecisions", "legacy", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.LegacyImportBatch", b =>
                 {
                     b.Property<int>("Id")
@@ -5879,6 +5924,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<short?>("StartYear")
+                        .HasColumnType("smallint");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasColumnType("varchar(16)")
@@ -5897,6 +5945,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_ImportBatches_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_ImportBatches_SourceName", "LEN(LTRIM(RTRIM([SourceName]))) > 0");
+
+                            t.HasCheckConstraint("CK_ImportBatches_StartYear", "[StartYear] IS NULL OR [StartYear] BETWEEN 1990 AND 2100");
 
                             t.HasCheckConstraint("CK_ImportBatches_State", "[State] IN ('Open', 'Completed')");
                         });
@@ -6038,6 +6088,60 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("RecordLinks", "legacy", t =>
                         {
                             t.HasCheckConstraint("CK_RecordLinks_SourceKey", "LEN(LTRIM(RTRIM([SourceKey]))) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyVatSettlement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("CarryForward")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("ImportBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("InputTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsQuarterly")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("OutputTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImportBatchId");
+
+                    b.HasIndex("Period", "IsQuarterly")
+                        .IsUnique();
+
+                    b.ToTable("VatSettlements", "legacy", t =>
+                        {
+                            t.HasCheckConstraint("CK_VatSettlements_Period", "[Period] BETWEEN 199001 AND 210012 AND [Period] % 100 BETWEEN 1 AND 12 AND ([IsQuarterly] = 0 OR [Period] % 100 IN (3, 6, 9, 12))");
                         });
                 });
 
@@ -8413,7 +8517,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         {
                             t.HasCheckConstraint("CK_VatRegisterEntries_EventKind", "[EventKind] IN ('Regular','Correction','BadDebt','BadDebtPaid','DebtorCorr','DebtorPaid','Imported')");
 
-                            t.HasCheckConstraint("CK_VatRegisterEntries_Exclusion", "([ExportToJpk] = 1 AND [ExclusionReason] IS NULL) OR ([ExportToJpk] = 0 AND [ExclusionReason] IN ('NoDeduction','OutsideJpk','Manual'))");
+                            t.HasCheckConstraint("CK_VatRegisterEntries_Exclusion", "([ExportToJpk] = 1 AND [ExclusionReason] IS NULL) OR ([ExportToJpk] = 0 AND [ExclusionReason] IN ('NoDeduction','OutsideJpk','Manual','Archive'))");
 
                             t.HasCheckConstraint("CK_VatRegisterEntries_Percent", "([DeductionPercent] IS NULL OR [DeductionPercent] BETWEEN 0 AND 100) AND ([ProportionPercent] IS NULL OR [ProportionPercent] BETWEEN 0 AND 100)");
 
@@ -9472,6 +9576,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.LegacyRecordLink", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.LegacyImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("ImportBatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyVatSettlement", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.LegacyImportBatch", null)
                         .WithMany()

@@ -123,10 +123,18 @@ public sealed record VatEntryTableItem(int Id, int DocumentId, string Register, 
     public DateTimeOffset? ManualChangedAt { get; init; }
     public DateTimeOffset? CreatedAt { get; init; }
     public DateTimeOffset? UpdatedAt { get; init; }
+    // Kwoty wiersza według stawek VAT, w złotych i przed odliczeniem (null — wiersz ich nie ma, np. z pliku JPK). Dla miesięcy sprzed JPK_V7 — jedyne kwoty.
+    public decimal? RateNet { get; init; }
+    public decimal? RateVat { get; init; }
 }
 
 // Sumy całego wyniku filtrowania (nie wczytanej porcji). Wiersze FP są liczone w Rows, ale nie w kwotach (§7.10).
-public sealed record VatEntryTotals(int Rows, int JpkRows, VatRegisterAmountItem[] Amounts, decimal TaxTotal);
+public sealed record VatEntryTotals(int Rows, int JpkRows, VatRegisterAmountItem[] Amounts, decimal TaxTotal)
+{
+    // Sumy kwot według stawek (RateNet, RateVat wierszy).
+    public decimal RateNet { get; init; }
+    public decimal RateVat { get; init; }
+}
 
 // Lista pomocnicza (§7.1): dokumenty poza ewidencją i ujęte częściowo po jednej stronie. Dokument należy do miesiąca
 // według daty sprzedaży (bez niej — wystawienia) dla sprzedaży i daty wpływu (bez niej — wystawienia) dla zakupu;
@@ -146,7 +154,7 @@ public sealed record VatBadDebtCandidate(int DocumentId, string? KindSymbol, str
 public static class VatEntryTable
 {
     public const string SaleTableId = "VatSaleEntries", PurchaseTableId = "VatPurchaseEntries";
-    public const string JpkLp = "JpkLp", TaxTotal = "TaxTotal", Markers = "Markers";
+    public const string JpkLp = "JpkLp", TaxTotal = "TaxTotal", Markers = "Markers", RateNet = "RateNet", RateVat = "RateVat";
 
     public static string TableId(string register) => register == VatRegisterSides.Purchase ? PurchaseTableId : SaleTableId;
     public static IReadOnlyList<string> Fields(bool sale) => sale ? JpkV7Fields.SaleAmounts : JpkV7Fields.PurchaseAmounts;
@@ -262,6 +270,10 @@ public static class VatEntryTable
         foreach (var field in Fields(sale))
             columns.Add(new(field, Label(field), "Decimal", order++, (sale ? SaleDefault : PurchaseDefault).Contains(field), Format: "N2", Width: 130, Hint: Hint(field)));
         columns.Add(new(TaxTotal, sale ? "VAT należny" : "VAT naliczony", "Decimal", order++, true, Format: "N2", Width: 120));
+        columns.Add(new(RateNet, "Netto według stawek", "Decimal", order++, Format: "N2", Width: 150,
+            Hint: "Suma kwot netto wiersza według stawek VAT, w złotych i przed odliczeniem. Dla miesięcy sprzed października 2020 r. to jedyne kwoty wiersza — nie ma dla nich pól JPK_V7."));
+        columns.Add(new(RateVat, "VAT według stawek", "Decimal", order++, Format: "N2", Width: 140,
+            Hint: "Suma kwot VAT wiersza według stawek, w złotych i przed odliczeniem. Dla miesięcy sprzed października 2020 r. to jedyne kwoty wiersza."));
         columns.Add(new(Markers, "Oznaczenia", "Text", order++, true, Searchable: false, Width: 160));
         columns.Add(new("EventKind", "Zdarzenie", "Text", order++, true, Width: 120));
         columns.Add(new("ExportToJpk", "W pliku JPK", "Boolean", order++, true, Format: "YesNo", Width: 90));

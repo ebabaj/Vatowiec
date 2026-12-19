@@ -45,6 +45,18 @@ public static class LegacyImportEndpoints
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Decide(batchId, value, actor, ct))));
         root.MapPost("/{batchId:int}/contractors", (Guid companyId, int batchId, LegacyContractorMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Move(batchId, value, actor, ct))));
+
+        // Krok 3: dokumenty z ewidencją VAT i uzgodnienie VAT.
+        root.MapPut("/{batchId:int}/start-year", (Guid companyId, int batchId, LegacyStartYear? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.SetStartYear(batchId, value, actor, ct))));
+        root.MapGet("/{batchId:int}/documents", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Documents.View(batchId, ct)));
+        root.MapPut("/{batchId:int}/documents/decisions", (Guid companyId, int batchId, LegacyDocumentDecisions? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.Decide(batchId, value, actor, ct))));
+        root.MapPost("/{batchId:int}/documents", (Guid companyId, int batchId, LegacyDocumentMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.Move(batchId, value, actor, ct))));
+        root.MapGet("/{batchId:int}/vat-check", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Documents.VatCheck(batchId, ct)));
     }
 
     // Usługi importu dla bazy jednej firmy.
@@ -53,6 +65,7 @@ public static class LegacyImportEndpoints
         public LegacyImportService Imports { get; } = new(access.Context, new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock), s.Clock);
         public LegacyMappingService Mappings => new(access.Context, Imports, s.Clock);
         public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
+        public LegacyDocumentService Documents => new(access.Context, Imports, s.Clock);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, LegacyImportServices s) =>

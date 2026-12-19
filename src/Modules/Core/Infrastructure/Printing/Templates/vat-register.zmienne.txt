@@ -14,10 +14,13 @@ ewidencja.miesiace_w_blokach — prawda, gdy wiersze każdego miesiąca idą po 
 ewidencja.liczba_wierszy, ewidencja.liczba_wierszy_jpk (wiersze w pliku JPK — części dokumentu łączone ustawieniem firmy liczą się raz).
 ewidencja.kolumny — pola ewidencji użyte w drukowanych wierszach, w kolejności JPK; ewidencja.wszystkie_kolumny — wszystkie pola strony.
   Każda kolumna (c): c.pole (kod pola JPK, np. K_19), c.nazwa (np. „Netto 23%”), c.opis (urzędowy opis pola), c.podatek (pole podatku).
+ewidencja.wedlug_stawek — prawda, gdy wśród wierszy są takie bez pól JPK (miesiące sprzed października 2020 r.) — domyślny szablon
+  pokazuje wtedy kolumny „Netto według stawek” i „VAT według stawek”.
 ewidencja.suma — sumy całego wydruku; ewidencja.wpisy — wszystkie wiersze po kolei;
 ewidencja.miesiace — miesiące (każdy: okres, nazwa, liczba_wierszy, suma, wpisy).
 
-SUMY (suma, suma_strony, przeniesienie, razem): kwoty.<pole> (np. suma.kwoty.K_20; pole bez kwot — pusto), netto, podatek.
+SUMY (suma, suma_strony, przeniesienie, razem): kwoty.<pole> (np. suma.kwoty.K_20; pole bez kwot — pusto), netto, podatek,
+netto_wedlug_stawek, vat_wedlug_stawek (kwoty według stawek VAT, w złotych i przed odliczeniem).
 Sumy nie obejmują wierszy FP (faktura do paragonu — w JPK w liczbie wierszy, poza sumami).
 netto — suma pól podstawy bez pól „w tym” (K_12, K_14) i bez brutto marży; w sprzedaży także podstawa WNT, importu usług
 i dostaw, dla których podatnikiem jest nabywca. podatek — VAT należny (sprzedaż) albo naliczony (zakup), jak „VAT razem” na ekranie.
@@ -33,7 +36,7 @@ WIERSZ (w): nr (pozycja na wydruku), lp (Lp. w pliku JPK; pusto — wiersz nie t
 rejestr, dokument (symbol rodzaju dokumentu), nr_dowodu, nr_ksef, oznaczenie_ksef (OFF, BFK, DI), data (data sprzedaży
 albo wpływu, bez niej — wystawienia), data_wystawienia, data_sprzedazy, data_wplywu, kontrahent_nazwa, kontrahent_nip,
 kontrahent_kraj, kontrahent_kod, rodzaj (zwykły, korekta, ulga na złe długi…), do_jpk, w_sumach (fałsz dla FP),
-oznaczenia (GTU, procedury, rodzaj dowodu — rozdzielone spacją), kwoty.<pole>, netto, podatek, waluta, kurs,
+oznaczenia (GTU, procedury, rodzaj dowodu — rozdzielone spacją), kwoty.<pole>, netto, podatek, netto_wedlug_stawek, vat_wedlug_stawek, waluta, kurs,
 odliczenie_procent, opis (opis dokumentu), uwagi.
 Kwota pola wybranego w pętli kolumn: {{ w.kwoty[c.pole] | kwota }}.
 

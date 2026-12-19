@@ -88,8 +88,11 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, LockResource, ct);
         if (await Find(package, ct) is { } parallel) return (Response(parallel), false);
+        // Kolejna paczka tej samej firmy przenosi dane od tego samego roku, dopóki użytkownik go nie zmieni.
+        var startYear = await db.LegacyImportBatches.AsNoTracking().OrderByDescending(x => x.Id).Select(x => x.StartYear).FirstOrDefaultAsync(ct);
         var batch = new LegacyImportBatch
         {
+            StartYear = startYear,
             SourceName = name,
             ContentSha256 = package.ContentSha256,
             FileSha256 = sha,

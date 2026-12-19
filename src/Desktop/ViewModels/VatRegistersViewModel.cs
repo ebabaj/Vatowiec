@@ -24,6 +24,8 @@ public sealed record VatEntryTableRowView(VatEntryTableItem Item) : ITableRowVal
         "CounterpartyName" => Item.CounterpartyName,
         "CounterpartyTaxId" => Item.CounterpartyTaxId,
         VatEntryTable.TaxTotal => Item.TaxTotal,
+        VatEntryTable.RateNet => Item.RateNet,
+        VatEntryTable.RateVat => Item.RateVat,
         VatEntryTable.Markers => string.Join(" ", Item.Markers),
         "EventKind" => VatEntryEventKinds.Label(Item.EventKind),
         "ExportToJpk" => Item.ExportToJpk,
@@ -41,7 +43,7 @@ public sealed record VatEntryTableRowView(VatEntryTableItem Item) : ITableRowVal
         "ExchangeRate" => Item.ExchangeRate,
         "CounterpartyCode" => Item.CounterpartyCode,
         "CounterpartyCountry" => Item.CounterpartyCountry,
-        "ExclusionReason" => Item.ExclusionReason,
+        "ExclusionReason" => VatEntryText.Exclusion(Item.ExclusionReason),
         "DeductionPercent" => Item.DeductionPercent,
         "ProportionYear" => Item.ProportionYear,
         "ProportionPercent" => Item.ProportionPercent,
@@ -179,7 +181,10 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             if (totals is not { } t) return "";
             var parts = new List<string> { $"Wierszy ewidencji: {t.Rows}", $"wierszy w pliku JPK: {t.JpkRows}" };
             parts.AddRange(t.Amounts.Where(a => a.Amount != 0).Select(a => $"{VatEntryTable.Label(a.Field)}: {a.Amount.ToString("N2", Polish)}"));
-            parts.Add($"{(IsSale ? "VAT należny" : "VAT naliczony")}: {t.TaxTotal.ToString("N2", Polish)}");
+            // Miesiące sprzed JPK_V7 nie mają pól JPK — pokazujemy kwoty według stawek.
+            if (t.Amounts.Length == 0 && (t.RateNet != 0 || t.RateVat != 0))
+                parts.AddRange([$"netto według stawek: {t.RateNet.ToString("N2", Polish)}", $"VAT według stawek: {t.RateVat.ToString("N2", Polish)}"]);
+            else parts.Add($"{(IsSale ? "VAT należny" : "VAT naliczony")}: {t.TaxTotal.ToString("N2", Polish)}");
             return string.Join(" · ", parts);
         }
     }

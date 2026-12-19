@@ -61,6 +61,8 @@ public static class VatRegisterPrintModel
             ["miesiace_w_blokach"] = grouped,
             ["kolumny"] = new JsonArray([.. used.Select(Column)]),
             ["wszystkie_kolumny"] = new JsonArray([.. fields.Select(Column)]),
+            // Wiersze bez pól JPK (miesiące sprzed października 2020 r.) mają tylko kwoty według stawek.
+            ["wedlug_stawek"] = data.Entries.Any(x => x.Amounts.Length == 0 && x.RateNet is not null),
             ["liczba_wierszy"] = rows.Length,
             ["liczba_wierszy_jpk"] = rows.Where(x => x.Item.JpkLp is not null).Select(x => (x.Item.Period, x.Item.JpkLp)).Distinct().Count(),
             ["suma"] = Sums(rows, sale),
@@ -143,18 +145,21 @@ public static class VatRegisterPrintModel
     // Sumy: kwota każdego pola (null — pole nieużyte w wierszach), netto i podatek (należny albo naliczony) bez wierszy FP.
     private static JsonObject Sums(IEnumerable<Row> rows, bool sale)
     {
-        var counted = rows.Where(x => x.Counted).SelectMany(x => x.Item.Amounts).ToArray();
+        var own = rows.Where(x => x.Counted).Select(x => x.Item).ToArray();
+        var counted = own.SelectMany(x => x.Amounts).ToArray();
         var amounts = new JsonObject();
         foreach (var field in VatEntryTable.Fields(sale))
         {
-            var own = counted.Where(a => a.Field == field).ToArray();
-            amounts[field] = own.Length == 0 ? null : own.Sum(a => a.Amount);
+            var used = counted.Where(a => a.Field == field).ToArray();
+            amounts[field] = used.Length == 0 ? null : used.Sum(a => a.Amount);
         }
         return new JsonObject
         {
             ["kwoty"] = amounts,
             ["netto"] = Net(counted, sale),
-            ["podatek"] = VatEntryTableQuery.TaxOf(sale ? VatRegisterSides.Sale : VatRegisterSides.Purchase, counted)
+            ["podatek"] = VatEntryTableQuery.TaxOf(sale ? VatRegisterSides.Sale : VatRegisterSides.Purchase, counted),
+            ["netto_wedlug_stawek"] = own.Sum(x => x.RateNet ?? 0),
+            ["vat_wedlug_stawek"] = own.Sum(x => x.RateVat ?? 0)
         };
     }
 
@@ -196,6 +201,8 @@ public static class VatRegisterPrintModel
             ["kwoty"] = amounts,
             ["netto"] = Net(x.Amounts, sale),
             ["podatek"] = x.TaxTotal,
+            ["netto_wedlug_stawek"] = x.RateNet,
+            ["vat_wedlug_stawek"] = x.RateVat,
             ["waluta"] = x.CurrencyCode,
             ["kurs"] = x.ExchangeRate,
             ["odliczenie_procent"] = x.DeductionPercent,

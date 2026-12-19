@@ -58,3 +58,42 @@ Kodem w kartotece zostaje nazwa skrócona ze starego programu. Kart, które był
 Nie są przenoszone: termin i forma zapłaty, rabat, waluta kontrahenta, gmina i powiat. Rachunek o błędnym numerze program pomija i pisze o tym w kolumnie **Uwaga**.
 
 Gdy kontrahent jest „zmieniony w starym programie”, popraw jego kartę w Vatowcu i kliknij **Zmiana uwzględniona**.
+
+## 6. Dokumenty
+
+Zakładka **Dokumenty** pokazuje każdy dokument starego programu z kwotami z jego rejestru VAT. Przenoszony jest dokument razem z ewidencją VAT.
+Wpisów do księgi i ewidencji przychodów ten krok jeszcze nie przenosi.
+
+1. U góry wybierz, od którego roku przenieść dokumenty. Domyślnie jest to cała historia.
+2. Sprawdź stany:
+
+| Stan | Znaczenie |
+|---|---|
+| gotowy | zostanie przeniesiony |
+| do decyzji | taki dokument jest już w Vatowcu (np. z KSeF) albo usunięto go tu po przeniesieniu |
+| czeka | brakuje odpowiednika na zakładce **Słowniki**, kontrahenta albo miesiąc VAT jest zamknięty — powód jest w kolumnie **Uwaga** |
+| przeniesiony | jest już w Vatowcu |
+| zmieniony w obu programach | po przeniesieniu poprawiono go i tu, i w starym programie — wybierz, która wersja zostaje |
+| poza zakresem lat | jest sprzed wybranego roku |
+| usunięty w starym programie | import niczego nie usuwa — sprawdź dokument w Vatowcu |
+
+3. Przy dokumencie „do decyzji” wybierz pod tabelą, co zrobić, i kliknij **Zapisz decyzję**. **Zatwierdź propozycje** przyjmuje propozycje widoczne w tabeli.
+   „Ten sam co…” zostawia dokument w Vatowcu bez zmian i dopisuje tylko brakującą ewidencję VAT.
+4. Kliknij **Przenieś dokumenty**. Program zapisuje je porcjami i pokazuje, ile zostało. Po przerwaniu kliknij przycisk jeszcze raz — nic nie powstanie drugi raz.
+5. **Pokaż dokument** otwiera przeniesiony dokument. Zamknięcie wraca do importu.
+
+Gdy dalej pracujesz w starym programie, wskaż katalog jeszcze raz i przyjmij nową kopię. Nowe dokumenty będą „gotowe”, a poprawione w starym programie odświeżą się przy przenoszeniu.
+
+Co warto wiedzieć:
+
+- Kwoty są dokładnie takie jak w starym programie. Odliczenia 50% program nie stosuje drugi raz, bo stary program już je rozdzielił.
+- Miesiące VAT sprzed października 2020 r. są tylko do wglądu. W **Rejestrach VAT** włącz kolumny „Netto według stawek” i „VAT według stawek” (prawy przycisk na nagłówku tabeli → Kolumny).
+- Pozycje dokumentu przechodzą tylko wtedy, gdy stary program ma nazwę towaru lub usługi.
+- Procedury marży import nie obsługuje. Taki dokument wpisz ręcznie.
+
+## 7. Uzgodnienie VAT
+
+Zakładka **Uzgodnienie VAT** porównuje miesiąc po miesiącu rejestr starego programu z ewidencją Vatowca. „Zgodne” oznacza te same kwoty netto i VAT.
+Przy różnicy kolumna **Wyjaśnienie** podaje powód: dokumenty jeszcze nieprzeniesione, dokumenty tylko w Vatowcu albo inna kwota. Program sam niczego nie wyrównuje.
+
+Jeśli ostatnie rozliczenie VAT starego programu miało nadwyżkę do przeniesienia, program podpowie ją w **RAPORTY → Plik JPK_VAT** za następny okres.

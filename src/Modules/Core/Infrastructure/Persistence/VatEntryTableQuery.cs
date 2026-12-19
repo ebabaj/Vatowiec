@@ -105,7 +105,7 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
                 : x.Entry.EventKind == VatEntryEventKind.BadDebtPaid ? "zapłata po uldze"
                 : x.Entry.EventKind == VatEntryEventKind.DebtorCorr ? "korekta niezapłaconego zakupu"
                 : x.Entry.EventKind == VatEntryEventKind.DebtorPaid ? "zapłata po korekcie"
-                : x.Entry.EventKind == VatEntryEventKind.Imported ? "z importu JPK" : "zwykły"),
+                : x.Entry.EventKind == VatEntryEventKind.Imported ? "z importu" : "zwykły"),
             "ExportToJpk" => Key(x => x.Entry.ExportToJpk),
             "ManualChanged" => Key(x => x.Entry.ManualChangedAtUtc != null),
             "ImportLineNumber" => Key(x => x.Entry.LineNumber),
@@ -121,7 +121,11 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             "ExchangeRate" => Key(x => x.Entry.ExchangeRate),
             "CounterpartyCode" => Key(x => x.CounterpartyCode),
             "CounterpartyCountry" => Key(x => x.CounterpartyCountry),
-            "ExclusionReason" => Key(x => x.Entry.ExclusionReason),
+            // Teksty jak w komórce (VatEntryText.Exclusion).
+            "ExclusionReason" => Key(x => x.Entry.ExclusionReason == VatEntryExclusion.NoDeduction ? "brak prawa do odliczenia"
+                : x.Entry.ExclusionReason == VatEntryExclusion.OutsideJpk ? "procedura poza JPK"
+                : x.Entry.ExclusionReason == VatEntryExclusion.Manual ? "wyłączony ręcznie"
+                : x.Entry.ExclusionReason == VatEntryExclusion.Archive ? "okres sprzed JPK_V7 — tylko do wglądu" : null),
             "DeductionPercent" => Key(x => x.Entry.DeductionPercent),
             "ProportionYear" => Key(x => x.Entry.ProportionYear),
             "ProportionPercent" => Key(x => x.Entry.ProportionPercent),
@@ -138,6 +142,8 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             "UpdatedAt" => Key(x => x.Entry.UpdatedAtUtc),
             VatEntryTable.Markers => Key(x => db.VatRegisterMarkers.Where(m => m.EntryId == x.Entry.Id).Min(m => m.Code)),
             VatEntryTable.TaxTotal => Tax(side),
+            VatEntryTable.RateNet => Key(x => Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).Sum(b => (decimal?)b.NetAmount)!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
+            VatEntryTable.RateVat => Key(x => Math.Round(db.VatRegisterEntryBases.Where(b => b.EntryId == x.Entry.Id).Sum(b => (decimal?)b.VatAmount)!.Value * (x.Entry.ExchangeRate ?? 1), 2)),
             JpkDate => side == VatRegisterKind.Purchase ? Key(x => x.Entry.ReceivedDate ?? x.Entry.IssueDate) : Key(x => x.Entry.SaleDate ?? x.Entry.IssueDate),
             _ => throw new ArgumentException("Nieznana kolumna tabeli ewidencji VAT.")
         };
@@ -218,9 +224,11 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
         var pageIds = rows.Select(x => x.Entry.Id).ToList();
         var amounts = await db.VatRegisterAmounts.AsNoTracking().Where(a => pageIds.Contains(a.EntryId)).ToListAsync(ct);
         var markers = await db.VatRegisterMarkers.AsNoTracking().Where(m => pageIds.Contains(m.EntryId)).ToListAsync(ct);
+        var bases = (await db.VatRegisterEntryBases.AsNoTracking().Where(b => pageIds.Contains(b.EntryId)).ToListAsync(ct)).ToLookup(b => b.EntryId);
         return [.. rows.Select(x =>
         {
             var e = x.Entry;
+            decimal? Rated(Func<VatRegisterEntryBase, decimal> value) => bases[e.Id].Any() ? VatEntryCalculator.Round(bases[e.Id].Sum(value) * (e.ExchangeRate ?? 1)) : null;
             VatRegisterAmountItem[] own = [.. amounts.Where(a => a.EntryId == e.Id).OrderBy(a => JpkV7Fields.Order(a.Field)).Select(a => new VatRegisterAmountItem(a.Field, a.Amount))];
             return new VatEntryTableItem(e.Id, e.DocumentId, e.Register, e.VatRegisterId, x.RegisterName, e.Period,
                 positions.TryGetValue(e.Id, out var p) ? p.Lp : null, e.LineNumber, x.KindSymbol, x.DocumentNumber, e.IssueDate, e.SaleDate, e.ReceivedDate,
@@ -250,7 +258,9 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
                 MarginNote = e.MarginNote,
                 ManualChangedAt = e.ManualChangedAtUtc,
                 CreatedAt = e.CreatedAtUtc,
-                UpdatedAt = e.UpdatedAtUtc
+                UpdatedAt = e.UpdatedAtUtc,
+                RateNet = Rated(b => b.NetAmount),
+                RateVat = Rated(b => b.VatAmount)
             };
         })];
     }
@@ -266,6 +276,15 @@ public sealed class VatEntryTableQuery(CompanyDbContext db)
             .GroupBy(a => a.Field).Select(g => new { Field = g.Key, Amount = g.Sum(a => a.Amount) }).ToListAsync(ct);
         VatRegisterAmountItem[] amounts = [.. sums.OrderBy(x => JpkV7Fields.Order(x.Field)).Select(x => new VatRegisterAmountItem(x.Field, x.Amount))];
         var jpkRows = ids.Where(positions.ContainsKey).Select(id => (positions[id].Period, positions[id].Lp)).Distinct().Count();
-        return new(ids.Count, jpkRows, amounts, TaxOf(value.Register, amounts));
+        var bases = await (from b in db.VatRegisterEntryBases.AsNoTracking()
+                           join e in db.VatRegisterEntries.AsNoTracking() on b.EntryId equals e.Id
+                           where counted.Contains(e.Id)
+                           group b by new { e.Id, e.ExchangeRate } into g
+                           select new { g.Key.ExchangeRate, Net = g.Sum(b => b.NetAmount), Vat = g.Sum(b => b.VatAmount) }).ToListAsync(ct);
+        return new(ids.Count, jpkRows, amounts, TaxOf(value.Register, amounts))
+        {
+            RateNet = bases.Sum(b => VatEntryCalculator.Round(b.Net * (b.ExchangeRate ?? 1))),
+            RateVat = bases.Sum(b => VatEntryCalculator.Round(b.Vat * (b.ExchangeRate ?? 1)))
+        };
     }
 }

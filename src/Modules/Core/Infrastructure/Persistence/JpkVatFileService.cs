@@ -137,6 +137,10 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             .Where(x => x.Period == previousPeriod && x.TaxDue != null && Submitted.Contains(x.Status) && x.FormCode.StartsWith("JPK_V7"))
             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         var flags = JpkV7DeclarationCalculator.SuggestedFlags(declarationRows.Where(x => x.Register == VatRegisterKind.Sale)).ToArray();
+        // ADR-080 §4.8: pierwsza deklaracja po przejściu ze starego VATowca — nadwyżka z jego ostatniego rozliczenia.
+        var isQuarterly = context.Form == JpkV7Forms.Quarterly;
+        if (previous is null && await db.LegacyVatSettlements.AsNoTracking().SingleOrDefaultAsync(x => x.Period == previousPeriod && x.IsQuarterly == isQuarterly && x.CarryForward > 0, ct) is { } old)
+            return (new JpkV7DeclarationInput(PreviousSurplus: JpkV7DeclarationCalculator.Round(old.CarryForward), Flags: flags), $"nadwyżka ze starego VATowca ({previousPeriod / 100}-{previousPeriod % 100:00})");
         var carried = previous?.CarryForward is { } amount && amount > 0 ? JpkV7DeclarationCalculator.Round(amount) : (long?)null;
         return (new JpkV7DeclarationInput(PreviousSurplus: carried, Flags: flags),
             previous is null ? null : $"nadwyżka z deklaracji {previous.DocumentNumber} ({previousPeriod / 100}-{previousPeriod % 100:00})");

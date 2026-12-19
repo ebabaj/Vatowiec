@@ -111,7 +111,19 @@ public static class DocumentStore
         await db.DocumentSettlements.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
     }
 
-    public static async Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct)
+    public static Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct) => AddChildren(db, [(id, data)], ct);
+
+    // Wiele dokumentów (import historii) dwoma zapisami zamiast dwóch zapisów na każdy dokument.
+    public static async Task AddChildren(CompanyDbContext db, IReadOnlyCollection<(int Id, DocumentData Data)> documents, CancellationToken ct)
+    {
+        var rest = documents.Select(x => Add(db, x.Id, x.Data)).ToArray();
+        await db.SaveChangesAsync(ct);
+        // Opisy i kursy wskazują pozycje i wiersze płatności tego samego dokumentu (złożone FK).
+        foreach (var add in rest) add();
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static Action Add(CompanyDbContext db, int id, DocumentData data)
     {
         var lines = (data.Lines ?? []).Select(x => new DocumentLine
         {
@@ -179,27 +191,27 @@ public static class DocumentStore
         { DocumentId = id, ContractorBankAccountId = x.ContractorBankAccountId, IsFactorAccount = x.IsFactorAccount }));
         db.DocumentSettlements.AddRange((data.Settlements ?? []).Select(x => new DocumentSettlement
         { DocumentId = id, SettlementKind = x.SettlementKind, Amount = x.Amount, Reason = Blank(x.Reason) }));
-        await db.SaveChangesAsync(ct);
-        // Opisy i kursy wskazują pozycje i wiersze płatności tego samego dokumentu (złożone FK).
-        db.DocumentDescriptions.AddRange((data.Descriptions ?? []).Select(x => new DocumentDescription
+        return () =>
         {
-            DocumentId = id,
-            DocumentLineId = x.LineIndex is { } l ? lines[l].Id : null,
-            DescriptionKindId = x.DescriptionKindId,
-            Key = Blank(x.Key),
-            Value = x.Value,
-            ReferenceDate = x.ReferenceDate
-        }));
-        db.DocumentExchangeRates.AddRange((data.ExchangeRates ?? []).Select(x => new DocumentExchangeRate
-        {
-            DocumentId = id,
-            ExchangeRateKindId = x.ExchangeRateKindId,
-            Rate = x.Rate,
-            DocumentLineId = x.LineIndex is { } l ? lines[l].Id : null,
-            DocumentPaymentId = x.PaymentIndex is { } p ? payments[p].Id : null,
-            RateDate = x.RateDate,
-            RateTable = Blank(x.RateTable)
-        }));
-        await db.SaveChangesAsync(ct);
+            db.DocumentDescriptions.AddRange((data.Descriptions ?? []).Select(x => new DocumentDescription
+            {
+                DocumentId = id,
+                DocumentLineId = x.LineIndex is { } l ? lines[l].Id : null,
+                DescriptionKindId = x.DescriptionKindId,
+                Key = Blank(x.Key),
+                Value = x.Value,
+                ReferenceDate = x.ReferenceDate
+            }));
+            db.DocumentExchangeRates.AddRange((data.ExchangeRates ?? []).Select(x => new DocumentExchangeRate
+            {
+                DocumentId = id,
+                ExchangeRateKindId = x.ExchangeRateKindId,
+                Rate = x.Rate,
+                DocumentLineId = x.LineIndex is { } l ? lines[l].Id : null,
+                DocumentPaymentId = x.PaymentIndex is { } p ? payments[p].Id : null,
+                RateDate = x.RateDate,
+                RateTable = Blank(x.RateTable)
+            }));
+        };
     }
 }

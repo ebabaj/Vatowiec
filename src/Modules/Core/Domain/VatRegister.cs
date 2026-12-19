@@ -57,8 +57,9 @@ public static class VatEntryEventKind
 // ADR-069 §9 pkt 13: przyczyna wyłączenia wiersza z pliku JPK.
 public static class VatEntryExclusion
 {
-    public const string NoDeduction = "NoDeduction", OutsideJpk = "OutsideJpk", Manual = "Manual";
-    public static readonly string[] All = [NoDeduction, OutsideJpk, Manual];
+    // Archive — wiersz historii z okresu sprzed JPK_V7 (ADR-080 §9 pkt 4): tylko do wglądu, kwoty według stawek bez pól JPK.
+    public const string NoDeduction = "NoDeduction", OutsideJpk = "OutsideJpk", Manual = "Manual", Archive = "Archive";
+    public static readonly string[] All = [NoDeduction, OutsideJpk, Manual, Archive];
 }
 
 // ADR-069 §4: rejestr VAT — otwarty słownik firmy. Zachowanie programu (procent odliczenia, środki trwałe,

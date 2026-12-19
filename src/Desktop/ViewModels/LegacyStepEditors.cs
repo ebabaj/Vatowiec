@@ -108,3 +108,39 @@ public sealed class LegacyContractorEditor : INotifyPropertyChanged
         foreach (var changed in new[] { name, nameof(HasCode), nameof(Decision), nameof(CanApprove) }) PropertyChanged?.Invoke(this, new(changed));
     }
 }
+
+public sealed record LegacyDocumentPick(LegacyDocumentChoice Choice, string Text) { public override string ToString() => Text; }
+
+// Wybór roku, od którego przenosimy dokumenty. Year = null — cała historia.
+public sealed record LegacyYearPick(int? Year, string Text) { public override string ToString() => Text; }
+
+// ADR-080 §4.5: decyzja o zaznaczonym dokumencie — nowy, ten sam co istniejący albo która wersja zostaje.
+public sealed class LegacyDocumentEditor : INotifyPropertyChanged
+{
+    private LegacyDocumentPick? choice;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public LegacyDocumentEditor(LegacyDocumentRow row)
+    {
+        Row = row;
+        Options = [.. row.Options.Select(x => new LegacyDocumentPick(x.Choice, x.Text))];
+        choice = (row.Choice ?? row.Proposal) is { } start ? Options.FirstOrDefault(x => x.Choice == start) : null;
+    }
+
+    public LegacyDocumentRow Row { get; }
+    public LegacyDocumentPick[] Options { get; }
+    public string Title => $"{Row.Kind} {(Row.Number.Length > 0 ? Row.Number : "bez numeru")}{(Row.Date is { } d ? $" z {d:dd.MM.yyyy}" : "")} — {Row.Contractor}".TrimEnd(' ', '—');
+    public string? Remark => Row.Remark;
+    public bool CanEdit => Options.Length > 0 && Row.State is LegacyDocumentStates.Ready or LegacyDocumentStates.Decision or LegacyDocumentStates.Changed;
+    public LegacyDocumentPick? Choice
+    {
+        get => choice;
+        set
+        {
+            if (value == choice) return;
+            choice = value;
+            foreach (var changed in new[] { nameof(Choice), nameof(CanApprove) }) PropertyChanged?.Invoke(this, new(changed));
+        }
+    }
+    public bool CanApprove => CanEdit && choice is not null && choice.Choice != Row.Choice;
+}

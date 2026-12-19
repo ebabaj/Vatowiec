@@ -64,9 +64,13 @@ public sealed class LegacyImportSqlTests
     {
         static LegacyPackageRequest Package(LegacyFixture data) => new("FIKCYJNA", Convert.ToBase64String(data.Zip()));
         var (client, asReader, route, Company) = (x.Client, x.Reader, x.Route, x.Company);
-        var request = Package(LegacyFixture.Company().Set("DK", 1, "MIASTO", "Nowe Miasto").Set("DK", 1, "KONTO", "61 1090 1014 0000 0712 1981 2874").Set("DK", 1, "TEL", "600 100 200")
+        LegacyFixture Data() => LegacyFixture.Company().Set("KPK", 0, "RM", "2018.01").Set("RVK", 0, "RM", "2018.01").Set("RVK", 0, "OPIS", "Sprzedaż opodatkowana").Set("DK", 1, "MIASTO", "Nowe Miasto").Set("DK", 1, "KONTO", "61 1090 1014 0000 0712 1981 2874").Set("DK", 1, "TEL", "600 100 200")
             .Add("DKA", ("DST_KLI", "0001"), ("NAZWA", "Dawna Łódź"), ("MIASTO", "Stare Miasto"))
-            .Add("DKA", ("DST_KLI", "0001"), ("DATAOD", "2022.03.01"), ("NAZWA", "Żółta Łódź"), ("NAZWA_CD", "spółka z o.o."), ("MIASTO", "Nowe Miasto")));
+            .Add("DKA", ("DST_KLI", "0001"), ("DATAOD", "2022.03.01"), ("NAZWA", "Żółta Łódź"), ("NAZWA_CD", "spółka z o.o."), ("MIASTO", "Nowe Miasto"))
+            .Document("A00001", "2019.04.10", "FS", "FS/1/2019", "0001", "S", "S1", "N", 10.00m, 2.30m)
+            .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "05"), ("NALEZNY", "230.00"), ("ZAKUP_VAT", "46.00"))
+            .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "06"), ("PRZENIES", "12.34"));
+        var request = Package(Data());
 
         // Firma bez NIP w Vatowcu i dane innej firmy — wstrzymane; nic nie jest zapisane.
         var scan = await Ok<LegacyScan>(client.PostAsJsonAsync(route + "/scan", request));
@@ -80,7 +84,7 @@ public sealed class LegacyImportSqlTests
         await Fails(asReader.PostAsJsonAsync(route + "/scan", request), HttpStatusCode.Forbidden);
 
         scan = await Ok<LegacyScan>(client.PostAsJsonAsync(route + "/scan", request));
-        Assert.Equal((false, (int?)null, 2023), (scan.IsBlocked, scan.BatchId, scan.Years.Single().Year));
+        Assert.Equal((false, (int?)null, 2023), (scan.IsBlocked, scan.BatchId, scan.Years[^1].Year));
         Assert.Empty(await Ok<LegacyBatch[]>(client.GetAsync(route)));
 
         // Baza plików roku powstaje w usłudze Operations, potem to samo żądanie zapisuje paczkę raz.
@@ -100,6 +104,8 @@ public sealed class LegacyImportSqlTests
         }
         await Mappings(client, $"{route}/{batch.Id}/mappings", Company);
         await Contractors(client, asReader, $"{route}/{batch.Id}/contractors", Company);
+        await Documents(client, asReader, $"{route}/{batch.Id}", Company);
+        await Again(client, route, async vat => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(Data().Set("RV", 0, "VAT", vat).Set("RVV", 0, "VAT", vat))), HttpStatusCode.Created), Company);
     });
 
     // Próba na katalogach właściciela (tylko odczyt, poza repozytorium): VATOWIEC_LEGACY_SAMPLE — katalogi rozdzielone średnikiem, VATOWIEC_LEGACY_REPORT — plik
@@ -122,13 +128,41 @@ public sealed class LegacyImportSqlTests
                 var batch = await Ok<LegacyBatch>(x.Client.PostAsJsonAsync(x.Route, request), HttpStatusCode.Created);
                 report.Add($"=== katalog {report.Count(l => l.StartsWith("===", StringComparison.Ordinal)) + 1}");
                 await SampleStep2(x, $"{x.Route}/{batch.Id}", report);
+                await SampleStep3(x, $"{x.Route}/{batch.Id}", report);
             });
         if (Environment.GetEnvironmentVariable("VATOWIEC_LEGACY_REPORT") is { Length: > 0 } path) await File.WriteAllLinesAsync(path, report);
     }
 
+    private static string Counts(IEnumerable<string> values) => string.Join(", ", values.GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"));
+    // Uwagi bez numerów i nazw — do raportu trafiają tylko liczby.
+    private static string Anonymous(string? text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", @"[A-Z]*\d[\w/.\-]*|„[^”]*”", "#");
+
+    private static async Task SampleStep3(Setup x, string route, List<string> report)
+    {
+        var view = await Ok<LegacyDocumentView>(x.Client.GetAsync(route + "/documents"));
+        report.Add("dokumenty: " + Counts(view.Rows.Select(d => d.State)));
+        report.Add("czekają, bo: " + Counts(view.Rows.Where(d => d.State is LegacyDocumentStates.Waiting or LegacyDocumentStates.Decision).Select(d => Anonymous(d.Remark))));
+        report.Add("uwagi gotowych: " + Counts(view.Rows.Where(d => d.State == LegacyDocumentStates.Ready && d.Remark is not null).Select(d => Anonymous(d.Remark))));
+        var ready = view.Rows.Count(d => d.State == LegacyDocumentStates.Ready);
+        var (created, portions, slowest, started) = (0, 0, 0.0, DateTime.UtcNow);
+        while (view.Rows.Any(d => d.State == LegacyDocumentStates.Ready))
+        {
+            var one = DateTime.UtcNow;
+            var moved = await Ok<LegacyDocumentMoved>(x.Client.PostAsJsonAsync(route + "/documents", new LegacyDocumentMove(view.PlanToken)));
+            (created, portions, slowest, view) = (created + moved.Created, portions + 1, Math.Max(slowest, (DateTime.UtcNow - one).TotalSeconds), moved.View);
+        }
+        Assert.Equal(ready, created);
+        await using var db = x.Company();
+        Assert.Equal(created, await db.Documents.CountAsync());
+        report.Add($"przeniesione: {created} w {portions} porcjach, najdłuższa {slowest:0.0} s, razem {(DateTime.UtcNow - started).TotalSeconds:0.0} s; pozycje {await db.DocumentLines.CountAsync()}, wiersze ewidencji {await db.VatRegisterEntries.CountAsync()}, "
+            + $"do wglądu {await db.VatRegisterEntries.CountAsync(e => e.ExclusionReason == VatEntryExclusion.Archive)}, relacje {await db.DocumentRelations.CountAsync()}, rozliczenia VAT {await db.LegacyVatSettlements.CountAsync()}");
+        var check = await Ok<LegacyVatCheck>(x.Client.GetAsync(route + "/vat-check"));
+        report.Add($"uzgodnienie VAT: zgodne {check.Rows.Count(r => r.IsEqual)}, różne {check.Rows.Count(r => !r.IsEqual)}; podatek inny niż w rozliczeniu {check.Rows.Count(r => r.OldTax is { } tax && Math.Abs(tax - r.OldVat) >= 1)}; nadwyżka {(check.CarryPeriod is null ? "brak" : "jest")}");
+        report.Add("różne, bo: " + Counts(check.Rows.Where(r => !r.IsEqual).Select(r => Anonymous(r.Remark))));
+    }
+
     private static async Task SampleStep2(Setup x, string route, List<string> report)
     {
-        static string Counts(IEnumerable<string> values) => string.Join(", ", values.GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"));
         var mappings = await Ok<LegacyMappingView>(x.Client.GetAsync(route + "/mappings"));
         mappings = await Ok<LegacyMappingView>(x.Client.PutAsJsonAsync(route + "/mappings", mappings.Rows.Where(m => m.Proposal is not null).Select(m => new LegacyMappingWrite(m.Kind, m.Key, m.Proposal!, m.RowVersion)).ToArray()));
         report.Add("słowniki zatwierdzone: " + Counts(mappings.Rows.Where(m => m.IsApproved).Select(m => m.Kind)));
@@ -229,6 +263,117 @@ public sealed class LegacyImportSqlTests
             Assert.Equal(2, await db.ContractorNames.CountAsync(x => x.ContractorId == created.Id));
             Assert.Equal((1, 1), (await db.ContractorBankAccounts.CountAsync(x => x.ContractorId == created.Id && !x.IsDefault), await db.ContractorContacts.CountAsync(x => x.ContractorId == created.Id && x.Phone == "+48600100200")));
         }
+    }
+
+    // Krok 3: słowniki VAT, rok początkowy, dokument obecny już w Vatowcu, przeniesienie z ewidencją i uzgodnienie VAT.
+    private static async Task Documents(HttpClient client, HttpClient reader, string root, Func<CompanyDbContext> company)
+    {
+        var route = root + "/documents";
+        await Fails(reader.GetAsync(route), HttpStatusCode.Forbidden);
+        var view = await Ok<LegacyDocumentView>(client.GetAsync(route));
+        Assert.Equal(["A00001", "S00001", "Z00001"], view.Rows.Select(x => x.Key));
+        Assert.All(view.Rows, x => Assert.Equal((LegacyDocumentStates.Waiting, true), (x.State, x.Remark!.Contains("„Słowniki”", StringComparison.Ordinal))));
+        await Fails(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_nothing_ready");
+        var mappings = await Ok<LegacyMappingView>(client.GetAsync(root + "/mappings"));
+        await Ok<LegacyMappingView>(client.PutAsJsonAsync(root + "/mappings", mappings.Rows.Where(x => !x.IsApproved).Select(x => new LegacyMappingWrite(x.Kind, x.Key, x.Proposal!, x.RowVersion)).ToArray()));
+        await Fails(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_plan_stale");
+
+        // Rok początkowy ogranicza zakres i daje się cofnąć.
+        await Fails(client.PutAsJsonAsync(root + "/start-year", new LegacyStartYear(99)), HttpStatusCode.BadRequest, "validation_failed");
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(root + "/start-year", new LegacyStartYear(2020)));
+        Assert.Equal([LegacyDocumentStates.Outside, LegacyDocumentStates.Ready, LegacyDocumentStates.Ready], view.Rows.Select(x => x.State));
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(root + "/start-year", new LegacyStartYear(null)));
+        Assert.All(view.Rows, x => Assert.Equal(LegacyDocumentStates.Ready, x.State));
+
+        int existing;
+        await using (var db = company())
+        {
+            var document = new Document
+            {
+                DocumentKindId = await db.DocumentKinds.Where(x => x.Direction == DocumentDirection.Purchase).OrderBy(x => x.Id).Select(x => x.Id).FirstAsync(),
+                Number = "abc / 7",
+                IssueDate = new(2023, 5, 12),
+                AuthorContractorId = await db.Contractors.Where(x => x.Code == "DOSTAWCA").Select(x => x.Id).SingleAsync()
+            };
+            db.Documents.Add(document);
+            await db.SaveChangesAsync();
+            existing = document.Id;
+        }
+        view = await Ok<LegacyDocumentView>(client.GetAsync(route));
+        var link = new LegacyDocumentChoice(LegacyDocumentActions.Link, existing);
+        Assert.Equal([LegacyDocumentStates.Ready, LegacyDocumentStates.Ready, LegacyDocumentStates.Decision], view.Rows.Select(x => x.State));
+        Assert.Equal(link, view.Rows[2].Proposal);
+        await Fails(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", new(LegacyDocumentActions.Link, existing + 1))])), HttpStatusCode.BadRequest, "validation_failed");
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", link)])));
+        Assert.Equal((LegacyDocumentStates.Ready, true), (view.Rows[2].State, view.Rows[2].IsDecided));
+
+        var moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)));
+        Assert.Equal((2, 1, 0, 0), (moved.Created, moved.Linked, moved.Replaced, moved.Left));
+        Assert.All(moved.View.Rows, x => Assert.Equal(LegacyDocumentStates.Moved, x.State));
+        Assert.Equal(existing, moved.View.Rows[2].DocumentId);
+        await Fails(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_plan_stale");
+        var check = await Ok<LegacyVatCheck>(client.GetAsync(root + "/vat-check"));
+        Assert.Equal((202306, 12.34m), (check.CarryPeriod, check.CarryForward));
+        Assert.Equal([(201904, VatRegisterKind.Sale, null, 2.3m), (202305, VatRegisterKind.Sale, 230m, 230m), (202305, VatRegisterKind.Purchase, 46m, 46m)], check.Rows.Select(x => (x.Period, x.Register, x.OldTax, x.NewVat)));
+        Assert.All(check.Rows, x => Assert.Equal((true, (string?)null), (x.IsEqual, x.Remark)));
+        await using (var db = company())
+        {
+            Assert.Equal((3, 3, 2), (await db.Documents.CountAsync(), await db.VatRegisterEntries.CountAsync(), await db.LegacyVatSettlements.CountAsync()));
+            Assert.Empty(await db.DocumentParties.Where(x => x.DocumentId == existing).ToListAsync()); // treść istniejącego dokumentu bez zmian
+            var sale = moved.View.Rows[1].DocumentId!.Value;
+            Assert.Equal(1230m, (await db.Documents.SingleAsync(x => x.Id == sale)).TotalAmount);
+            var entry = await db.VatRegisterEntries.SingleAsync(x => x.DocumentId == sale);
+            Assert.Equal((202305, VatEntryEventKind.Imported, true), (entry.Period, entry.EventKind, entry.ExportToJpk));
+            Assert.Equal([("K_19", 1000m), ("K_20", 230m)], (await db.VatRegisterAmounts.Where(x => x.EntryId == entry.Id).OrderBy(x => x.Field).ToListAsync()).Select(x => (x.Field, x.Amount)));
+            Assert.StartsWith("legacy-", (await db.DocumentChanges.SingleAsync(x => x.RecordType == "Document" && x.RecordId == sale)).CorrelationId, StringComparison.Ordinal);
+            Assert.False(await db.LegacyDocumentDecisions.AnyAsync());
+        }
+
+        // Rejestry VAT: miesiąc sprzed JPK_V7 ma kwoty według stawek — także w sortowaniu, filtrze i sumach.
+        var companyRoute = root[..root.IndexOf("/legacy-import", StringComparison.Ordinal)];
+        var search = new VatEntrySearchRequest(VatRegisterKind.Sale, null, new(TablePeriods.VatPeriod, 201901, 202312), Sort: [new(VatEntryTable.RateNet, true)]);
+        var entries = await Ok<VatEntryTableItem[]>(client.PostAsJsonAsync(companyRoute + "/vat-register/entries/search", search));
+        Assert.Equal([(1000m, 230m, 230m, true), (10m, 2.3m, 0m, false)], entries.Select(x => (x.RateNet!.Value, x.RateVat!.Value, x.TaxTotal, x.ExportToJpk)));
+        var totals = await Ok<VatEntryTotals>(client.PostAsJsonAsync(companyRoute + "/vat-register/entries/totals", search with { Period = new(TablePeriods.VatPeriod, 201904, 201904) }));
+        Assert.Equal((1, 0, 10m, 2.3m), (totals.Rows, totals.JpkRows, totals.RateNet, totals.RateVat));
+        foreach (var column in new[] { VatEntryTable.RateNet, VatEntryTable.RateVat, "ExclusionReason" })
+            await Ok<TableColumnValuesResponse>(client.PostAsJsonAsync(companyRoute + "/vat-register/entries/column-values", new VatEntryColumnValuesRequest(search, column)));
+        // Pierwsza deklaracja po przejściu: nadwyżka z ostatniego rozliczenia starego programu.
+        await using (var db = company()) await db.CompanyProfiles.ExecuteUpdateAsync(s => s.SetProperty(x => x.JpkVatForm, JpkVatForm.Monthly));
+        var preview = await Ok<JpkVatPreviewResponse>(client.PostAsJsonAsync(companyRoute + "/jpk-vat/preview", new JpkVatFileRequest(202307, true, true, null, false)));
+        Assert.Equal(("nadwyżka ze starego VATowca (2023-06)", 12L), (preview.SuggestedInputSource, preview.SuggestedInput.PreviousSurplus!.Value));
+    }
+
+    // Dalsza praca w starym programie: nowsza paczka odświeża dokument, a zmieniony w obu programach czeka na wybór.
+    private static async Task Again(HttpClient client, string root, Func<string, Task<LegacyBatch>> accept, Func<CompanyDbContext> company)
+    {
+        var route = $"{root}/{(await accept("231.00")).Id}/documents";
+        var view = await Ok<LegacyDocumentView>(client.GetAsync(route));
+        Assert.Equal([LegacyDocumentStates.Moved, LegacyDocumentStates.Ready, LegacyDocumentStates.Moved], view.Rows.Select(x => x.State));
+        Assert.Equal(LegacyDocumentActions.Replace, view.Rows[1].Choice!.Action);
+        var id = view.Rows[1].DocumentId!.Value;
+        var moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)));
+        Assert.Equal((0, 0, 1, id), (moved.Created, moved.Linked, moved.Replaced, moved.View.Rows[1].DocumentId));
+        async Task<decimal> Tax()
+        {
+            await using var db = company();
+            var entry = await db.VatRegisterEntries.SingleAsync(x => x.DocumentId == id);
+            return await db.VatRegisterAmounts.Where(x => x.EntryId == entry.Id && x.Field == "K_20").Select(x => x.Amount).SingleAsync();
+        }
+        Assert.Equal(231m, await Tax());
+        await using (var db = company())
+        {
+            Assert.Equal((3, 1), (await db.Documents.CountAsync(), await db.DocumentVatSummaries.CountAsync(x => x.DocumentId == id)));
+            await db.VatRegisterEntries.Where(x => x.DocumentId == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ManualChangedAtUtc, DateTimeOffset.UtcNow));
+        }
+
+        route = $"{root}/{(await accept("232.00")).Id}/documents";
+        view = await Ok<LegacyDocumentView>(client.GetAsync(route));
+        Assert.Equal((LegacyDocumentStates.Changed, (LegacyDocumentChoice?)null), (view.Rows[1].State, view.Rows[1].Proposal));
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("S00001", new(LegacyDocumentActions.Keep))])));
+        moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)));
+        Assert.Equal((0, 0, 0, LegacyDocumentStates.Moved), (moved.Created, moved.Linked, moved.Replaced, moved.View.Rows[1].State));
+        Assert.Equal(231m, await Tax());
     }
 
     private static async Task<T> Ok<T>(Task<HttpResponseMessage> call, HttpStatusCode expected = HttpStatusCode.OK)

@@ -16,7 +16,7 @@ namespace Vatowiec.Core.Infrastructure.Imports;
 public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "KSEF";
-    public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-"];
+    public static readonly string[] ImportPrefixes = ["ksef-", "fakturaxl-", "vat-import-", "jpk-", "legacy-"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public sealed class Item(KsefInvoice row, KsefFaInvoice? fa, PlannedContractor? contractor, FxlParty? party)

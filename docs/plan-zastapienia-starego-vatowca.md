@@ -179,7 +179,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | Kolejność | Praca | Dokument |
 |---|---|---|
 | 1 | Omówienie ADR-080, decyzje §9 | ADR-080 — przyjęty 2026-12-19 |
-| 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 |
+| 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 — wdrożone 2026-12-19 |
 | 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | ADR-081 — wdrożone 2026-12-14 |
 | 4 | KPiR | ADR-082 — wdrożone 2026-12-14 |
 | 5 | Zaliczki PIT | ADR-084 — wdrożone 2026-12-19 |

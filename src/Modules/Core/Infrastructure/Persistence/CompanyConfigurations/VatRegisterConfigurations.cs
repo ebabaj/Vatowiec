@@ -90,7 +90,7 @@ internal sealed class VatRegisterEntryConfiguration : IEntityTypeConfiguration<V
             t.HasCheckConstraint("CK_VatRegisterEntries_Period", VatRegisterModel.PeriodCheck);
             t.HasCheckConstraint("CK_VatRegisterEntries_EventKind", "[EventKind] IN ('Regular','Correction','BadDebt','BadDebtPaid','DebtorCorr','DebtorPaid','Imported')");
             t.HasCheckConstraint("CK_VatRegisterEntries_Exclusion",
-                "([ExportToJpk] = 1 AND [ExclusionReason] IS NULL) OR ([ExportToJpk] = 0 AND [ExclusionReason] IN ('NoDeduction','OutsideJpk','Manual'))");
+                "([ExportToJpk] = 1 AND [ExclusionReason] IS NULL) OR ([ExportToJpk] = 0 AND [ExclusionReason] IN ('NoDeduction','OutsideJpk','Manual','Archive'))");
             t.HasCheckConstraint("CK_VatRegisterEntries_Percent",
                 "([DeductionPercent] IS NULL OR [DeductionPercent] BETWEEN 0 AND 100) AND ([ProportionPercent] IS NULL OR [ProportionPercent] BETWEEN 0 AND 100)");
             t.HasCheckConstraint("CK_VatRegisterEntries_Related", "[RelatedEntryId] IS NULL OR [RelatedEntryId] <> [Id]");

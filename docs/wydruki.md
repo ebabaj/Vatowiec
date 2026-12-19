@@ -117,6 +117,9 @@ Stały układ kolumn (np. zawsze netto i VAT 23% i 8%) uzyskasz, wpisując pola 
 miesięcy i zestawienie pól liczy program, **bez wierszy FP** (faktura do paragonu — tak jak w JPK); wiersz FP jest na
 wydruku z dopiskiem „poza sumami”. Podział na strony: `{% assign strony = ewidencja | strony: 24 %}` (jak w księdze).
 
+Miesiące sprzed października 2020 r. (z importu historii) nie mają pól JPK. Gdy są na wydruku, `ewidencja.wedlug_stawek` jest prawdą, a szablon domyślny
+dodaje kolumny netto i VAT według stawek: `{{ w.netto_wedlug_stawek | kwota }}` i `{{ w.vat_wedlug_stawek | kwota }}`.
+
 ## 5. Ewidencja VAT w całości (`vat-records`)
 
 Wydruk z ekranu DOKUMENTY → Rejestry VAT → **Drukuj ewidencję VAT (HTML)**. Drukuje miesiące wybrane na ekranie, ale

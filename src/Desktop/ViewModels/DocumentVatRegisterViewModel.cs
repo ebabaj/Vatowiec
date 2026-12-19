@@ -352,6 +352,7 @@ public static class VatEntryText
         "NoDeduction" => "brak prawa do odliczenia",
         "OutsideJpk" => "procedura poza JPK",
         "Manual" => "wyłączony ręcznie",
+        "Archive" => "okres sprzed JPK_V7 — tylko do wglądu",
         _ => ""
     };
 }

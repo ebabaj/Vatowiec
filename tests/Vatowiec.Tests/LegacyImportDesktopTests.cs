@@ -104,7 +104,7 @@ public sealed class LegacyImportDesktopTests : IDisposable
             await first.Choose(root);
             Assert.Equal(3, first.Tabs.Length); // słowniki i kontrahenci dopiero po przyjęciu danych
             await first.AcceptPackage();
-            Assert.Equal(5, first.Tabs.Length);
+            Assert.Equal(7, first.Tabs.Length);
         }
         var screen = Screen(canImport);
         await screen.Load();
@@ -202,6 +202,47 @@ public sealed class LegacyImportDesktopTests : IDisposable
         Assert.Equal("Przeniesiono kontrahentów. Nowi: 1, połączeni z istniejącymi: 1. Czekają na decyzję: 1.", messages[^1]);
         Assert.Equal(("przeniesiony: 2 · do decyzji: 1", false), (screen.FooterText, screen.CanMove));
     }
+
+    [Fact]
+    public async Task Documents_YearDecisionAndMoveInPortions_ThenVatCheck()
+    {
+        var screen = await Accepted(LegacyImportViewModel.DocumentsTab);
+        Assert.Equal((LegacyImportViewModel.DocumentsTable, "gotowy: 2 · do decyzji: 1 · czeka: 1"), (screen.TableId, screen.FooterText));
+        Assert.Equal(["cała historia", "od 2022 r.", "od 2023 r."], screen.StartYears.Select(x => x.Text));
+        Assert.Equal((true, (int?)null), (screen.IsDocuments, screen.StartYear!.Year));
+        screen.StartYear = screen.StartYears[2];
+        Assert.Equal((2023, 2023), (api.StartYear!.Value, screen.StartYear!.Year!.Value));
+        Assert.Equal("gotowy: 1 · do decyzji: 1 · czeka: 1 · poza zakresem lat: 1", screen.FooterText);
+        screen.StartYear = screen.StartYears[0];
+
+        Assert.Equal("Propozycja: Ten sam co FS 3/2023", screen.Rows[2].Cell("Target"));
+        screen.Current = screen.Rows[2];
+        Assert.Equal(("FS 3/2023 z 12.03.2023 — Odbiorca", true), (screen.Document!.Title, screen.CanDecideDocument));
+        screen.Document.Choice = screen.Document.Options[0];
+        await screen.DecideDocument();
+        Assert.Equal(("gotowy", true, false), ((string?)screen.Current!.Cell("State"), screen.CanUndoDocument, screen.CanDecideDocument));
+        await screen.UndoDocument();
+        await screen.DecideDocuments();
+        Assert.Equal((new LegacyDocumentChoice("Link", 7), false), (api.DocumentDecisions[^1].Choice, screen.CanDecideDocuments));
+        screen.Current = screen.Rows[3];
+        Assert.Equal((false, true), (screen.Document!.CanEdit, screen.HasDocument)); // „czeka” — tylko wyjaśnienie
+
+        await screen.MoveDocuments(); // atrapa przenosi po jednym — jedno kliknięcie wystarcza
+        Assert.Equal(3, api.Portions);
+        Assert.Contains("Przenoszenie dokumentów… przeniesiono 1, zostało 2.", messages);
+        Assert.Equal("Przeniesiono dokumenty. Nowe: 2, połączone z istniejącymi: 1, odświeżone: 0. Czekają na decyzję albo uzupełnienie: 1. Sprawdź zakładkę „Uzgodnienie VAT”.", messages[^1]);
+        Assert.False(screen.CanMoveDocuments);
+        screen.Current = screen.Rows[0];
+        Assert.Equal(1, screen.DocumentToOpen);
+
+        screen.Tab = LegacyImportViewModel.VatCheckTab;
+        Assert.Equal((LegacyImportViewModel.VatCheckTable, 2, "zgodne", "różnica"), (screen.TableId, screen.Rows.Length, (string?)screen.Rows[0].Cell("State"), (string?)screen.Rows[1].Cell("State")));
+        Assert.Contains("Zgodne: 1 z 2", screen.FooterText, StringComparison.Ordinal);
+        Assert.Contains("z 06.2023: 12,34 zł", screen.FooterText, StringComparison.Ordinal);
+
+        var reader = await Accepted(LegacyImportViewModel.DocumentsTab, false);
+        Assert.Equal((false, false), (reader.CanMoveDocuments, reader.CanDecideDocuments));
+    }
 }
 
 // Atrapa API: rozpoznaje paczkę tym samym kodem co serwer, a przyjęte paczki trzyma w pamięci.
@@ -280,6 +321,43 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
         return Task.FromResult(new LegacyContractorMoved(ready.Count(x => x.Choice!.Action == "Create"), ready.Count(x => x.Choice!.Action != "Create"), ContractorView));
     }
 
+    // Krok 3: porcja atrapy to jeden dokument.
+    public int? StartYear;
+    public int Portions;
+    public readonly List<LegacyDocumentDecisionWrite> DocumentDecisions = [];
+    private static readonly LegacyDocumentOption[] DocumentOptions = [new(new("Create"), "Nowy dokument"), new(new("Link", 7), "Ten sam co FS 3/2023")];
+    private LegacyDocumentRow[] documents = [
+        new("S1", new(2022, 3, 1), "FS", "1/2022", "Odbiorca", 1230m, 202203, 1000m, 230m, LegacyDocumentStates.Ready, new("Create"), null, DocumentOptions[..1], "Nowy dokument", null, false, null),
+        new("S2", new(2023, 3, 11), "FS", "2/2023", "Odbiorca", 123m, 202303, 100m, 23m, LegacyDocumentStates.Ready, new("Create"), null, DocumentOptions[..1], "Nowy dokument", null, false, null),
+        new("S3", new(2023, 3, 12), "FS", "3/2023", "Odbiorca", 246m, 202303, 200m, 46m, LegacyDocumentStates.Decision, null, new("Link", 7), DocumentOptions, "", "Taki dokument jest już w Vatowcu — ten sam kontrahent, numer i data.", false, null),
+        new("Z1", new(2023, 3, 20), "FZ", "A/4", "Dostawca", 50m, null, null, null, LegacyDocumentStates.Waiting, null, null, [], "", "Najpierw zatwierdź rodzaj dokumentu w zakładce „Słowniki”.", false, null)];
+    private LegacyDocumentView DocumentView => new([.. documents.Select(x => x.State == LegacyDocumentStates.Ready && x.Date!.Value.Year < StartYear ? x with { State = LegacyDocumentStates.Outside, Choice = null } : x)],
+        $"docs-{StartYear}-{DocumentDecisions.Count}-{Portions}", StartYear, [2022, 2023]);
+    private void CheckDocuments(string? token) { if (token != DocumentView.PlanToken) throw new ApiException(409, "Lista dokumentów zmieniła się w tym czasie. Odśwież ją i sprawdź jeszcze raz.") { Code = "legacy_plan_stale" }; }
+
+    Task<LegacyDocumentView> IVatowiecApiClient.LegacyDocuments(Guid companyId, int batchId) => Task.FromResult(DocumentView);
+    Task<LegacyDocumentView> IVatowiecApiClient.SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) { StartYear = value.Year; return Task.FromResult(DocumentView); }
+    Task<LegacyDocumentView> IVatowiecApiClient.DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value)
+    {
+        CheckDocuments(value.PlanToken);
+        DocumentDecisions.AddRange(value.Items);
+        documents = [.. documents.Select(x => value.Items.FirstOrDefault(v => v.Key == x.Key) is { } v
+            ? x with { Choice = v.Choice, IsDecided = v.Choice is not null, State = v.Choice is null ? LegacyDocumentStates.Decision : LegacyDocumentStates.Ready } : x)];
+        return Task.FromResult(DocumentView);
+    }
+    Task<LegacyDocumentMoved> IVatowiecApiClient.MoveLegacyDocuments(Guid companyId, int batchId, LegacyDocumentMove value)
+    {
+        CheckDocuments(value.PlanToken);
+        Portions++;
+        var one = documents.First(x => x.State == LegacyDocumentStates.Ready);
+        documents = [.. documents.Select(x => x.Key == one.Key ? x with { State = LegacyDocumentStates.Moved, IsDecided = false, DocumentId = one.Choice!.DocumentId ?? Portions } : x)];
+        var isNew = one.Choice!.Action == LegacyDocumentActions.Create;
+        return Task.FromResult(new LegacyDocumentMoved(isNew ? 1 : 0, isNew ? 0 : 1, 0, documents.Count(x => x.State == LegacyDocumentStates.Ready), DocumentView));
+    }
+    Task<LegacyVatCheck> IVatowiecApiClient.LegacyVatCheck(Guid companyId, int batchId) => Task.FromResult(new LegacyVatCheck([
+        new(202303, VatRegisterSides.Sale, 2, 300m, 69m, 69m, 2, 300m, 69m, null),
+        new(202303, VatRegisterSides.Purchase, 1, 40m, 10m, null, 0, 0m, 0m, "Nieprzeniesione dokumenty: 1.")], 202306, 12.34m));
+
     public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
     public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
     public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
@@ -339,6 +417,27 @@ public sealed partial class DesktopTests
             await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "gotowy" && Find<Button>(window, "LegacyContractorMove").IsEffectivelyEnabled);
             Click(window, "LegacyContractorMove");
             await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "przeniesiony");
+
+            // Krok 3: rok początkowy, decyzja o dokumencie, przeniesienie i uzgodnienie VAT.
+            model.LegacyImport!.Tab = LegacyImportViewModel.DocumentsTab;
+            await Until(() => rows.ItemCount == 4 && Find<Button>(window, "LegacyDocumentMove").IsEffectivelyEnabled);
+            var years = Find<ComboBox>(window, "LegacyStartYear");
+            Assert.Equal((true, 3, 0), (years.IsEffectivelyVisible, years.ItemCount, years.SelectedIndex));
+            years.SelectedIndex = 2;
+            await Until(() => (string?)model.LegacyImport!.Rows[0].Cell("State") == "poza zakresem lat");
+            years.SelectedIndex = 0;
+            await Until(() => (string?)model.LegacyImport!.Rows[0].Cell("State") == "gotowy");
+            rows.SelectedIndex = 2;
+            await Until(() => Find<ComboBox>(window, "LegacyDocumentChoice").IsEffectivelyVisible && Find<Button>(window, "LegacyDocumentDecide").IsEffectivelyEnabled);
+            Snapshot(window, "import-starego-dokumenty");
+            Click(window, "LegacyDocumentDecide");
+            await Until(() => (string?)model.LegacyImport!.Rows[2].Cell("State") == "gotowy" && Find<Button>(window, "LegacyDocumentMove").IsEffectivelyEnabled);
+            Click(window, "LegacyDocumentMove");
+            await Until(() => model.LegacyImport!.Rows.Count(x => (string?)x.Cell("State") == "przeniesiony") == 3);
+            model.LegacyImport!.Tab = LegacyImportViewModel.VatCheckTab;
+            await Until(() => rows.ItemCount == 2);
+            Assert.False(years.IsEffectivelyVisible);
+            Snapshot(window, "import-starego-uzgodnienie");
             await Until(() => Find<Button>(window, "LegacyImportClose").IsEffectivelyEnabled);
             Click(window, "LegacyImportClose");
             await Until(() => model.IsDashboard);
@@ -358,5 +457,10 @@ public sealed partial class DesktopTests
         public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId) => legacy.LegacyContractors(companyId, batchId);
         public Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => legacy.DecideLegacyContractors(companyId, batchId, value);
         public Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => legacy.MoveLegacyContractors(companyId, batchId, value);
+        public Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => legacy.LegacyDocuments(companyId, batchId);
+        public Task<LegacyDocumentView> SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) => legacy.SetLegacyStartYear(companyId, batchId, value);
+        public Task<LegacyDocumentView> DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value) => legacy.DecideLegacyDocuments(companyId, batchId, value);
+        public Task<LegacyDocumentMoved> MoveLegacyDocuments(Guid companyId, int batchId, LegacyDocumentMove value) => legacy.MoveLegacyDocuments(companyId, batchId, value);
+        public Task<LegacyVatCheck> LegacyVatCheck(Guid companyId, int batchId) => legacy.LegacyVatCheck(companyId, batchId);
     }
 }

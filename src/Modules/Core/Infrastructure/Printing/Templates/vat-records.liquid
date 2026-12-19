@@ -55,6 +55,7 @@
         <th>Numer dowodu<br><span class="male">numer KSeF</span></th>
         <th>Kontrahent<br><span class="male">NIP / numer</span></th>
         {%- for c in kolumny %}<th>{{ c.nazwa }}<br><span class="male">{{ c.pole }}</span></th>{% endfor %}
+        {%- if e.wedlug_stawek %}<th>Netto<br><span class="male">według stawek</span></th><th>VAT<br><span class="male">według stawek</span></th>{% endif %}
         <th>{{ podatek }} razem</th><th>Oznaczenia</th>
       </tr>
     </thead>
@@ -69,6 +70,7 @@
           {%- if w.rodzaj != "zwykły" %}<br><span class="male">{{ w.rodzaj }}</span>{% endif %}</td>
         <td>{{ w.kontrahent_nazwa }}{% if w.kontrahent_nip %}<br><span class="male">{{ w.kontrahent_kraj }} {{ w.kontrahent_nip }}</span>{% endif %}</td>
         {%- for c in kolumny %}<td class="n">{{ w.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        {%- if e.wedlug_stawek %}<td class="n">{{ w.netto_wedlug_stawek | kwota }}</td><td class="n">{{ w.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ w.podatek | kwota }}</td>
         <td>{{ w.oznaczenia }}{% unless w.w_sumach %} <span class="male">(poza sumami)</span>{% endunless %}
           {%- unless w.do_jpk %} <span class="male">(poza JPK — rejestr {{ w.rejestr }})</span>{% endunless %}{% if w.uwagi %}<br><span class="male">{{ w.uwagi }}</span>{% endif %}</td>
@@ -77,28 +79,32 @@
       <tr class="miesiac">
         <td colspan="5">Razem {{ w.nazwa }} (wierszy: {{ w.liczba_wierszy }})</td>
         {%- for c in kolumny %}<td class="n">{{ w.suma.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        {%- if e.wedlug_stawek %}<td class="n">{{ w.suma.netto_wedlug_stawek | kwota }}</td><td class="n">{{ w.suma.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ w.suma.podatek | kwota }}</td><td></td>
       </tr>
       {%- endif %}
     {%- endfor %}
     {%- if strona.wiersze.size == 0 %}
-      <tr><td colspan="{{ kolumny.size | plus: 7 }}">Brak wierszy ewidencji w wybranym okresie.</td></tr>
+      <tr><td colspan="{{ kolumny.size | plus: 9 }}">Brak wierszy ewidencji w wybranym okresie.</td></tr>
     {%- endif %}
     </tbody>
     <tfoot>
       <tr class="suma">
         <td colspan="5">Suma strony</td>
         {%- for c in kolumny %}<td class="n">{{ strona.suma_strony.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        {%- if e.wedlug_stawek %}<td class="n">{{ strona.suma_strony.netto_wedlug_stawek | kwota }}</td><td class="n">{{ strona.suma_strony.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ strona.suma_strony.podatek | kwota }}</td><td></td>
       </tr>
       <tr>
         <td colspan="5">Przeniesienie z poprzedniej strony</td>
         {%- for c in kolumny %}<td class="n">{{ strona.przeniesienie.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        {%- if e.wedlug_stawek %}<td class="n">{{ strona.przeniesienie.netto_wedlug_stawek | kwota }}</td><td class="n">{{ strona.przeniesienie.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ strona.przeniesienie.podatek | kwota }}</td><td></td>
       </tr>
       <tr class="suma">
         <td colspan="5">Razem</td>
         {%- for c in kolumny %}<td class="n">{{ strona.razem.kwoty[c.pole] | kwota }}</td>{% endfor %}
+        {%- if e.wedlug_stawek %}<td class="n">{{ strona.razem.netto_wedlug_stawek | kwota }}</td><td class="n">{{ strona.razem.vat_wedlug_stawek | kwota }}</td>{% endif %}
         <td class="n">{{ strona.razem.podatek | kwota }}</td><td></td>
       </tr>
     </tfoot>

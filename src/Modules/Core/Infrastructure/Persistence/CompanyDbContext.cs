@@ -109,6 +109,8 @@ public sealed class CompanyDbContext(
     public DbSet<LegacyImportBatch> LegacyImportBatches => Set<LegacyImportBatch>(); // ADR-080
     public DbSet<LegacyMapping> LegacyMappings => Set<LegacyMapping>();
     public DbSet<LegacyContractorDecision> LegacyContractorDecisions => Set<LegacyContractorDecision>();
+    public DbSet<LegacyDocumentDecision> LegacyDocumentDecisions => Set<LegacyDocumentDecision>();
+    public DbSet<LegacyVatSettlement> LegacyVatSettlements => Set<LegacyVatSettlement>();
     public DbSet<LegacyRecordLink> LegacyRecordLinks => Set<LegacyRecordLink>();
 
     // ADR-053: integracja z FakturaXL.
@@ -268,6 +270,10 @@ public sealed class CompanyDbContext(
         Filter<LegacyMapping>(modelBuilder);
         modelBuilder.ApplyConfiguration(new LegacyContractorDecisionConfiguration());
         Filter<LegacyContractorDecision>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new LegacyDocumentDecisionConfiguration());
+        Filter<LegacyDocumentDecision>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new LegacyVatSettlementConfiguration());
+        Filter<LegacyVatSettlement>(modelBuilder);
         modelBuilder.ApplyConfiguration(new LegacyRecordLinkConfiguration());
         Filter<LegacyRecordLink>(modelBuilder);
         // ADR-082 §8: spis z natury.

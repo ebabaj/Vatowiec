@@ -32,6 +32,35 @@ public sealed class LegacyContractorDecision : ITrackedEntity
     public byte[] RowVersion { get; private set; } = [];
 }
 
+// ADR-080 §4.5 i §4.9: decyzja o dokumencie starego programu — do przeniesienia, potem wiersz znika. DocumentId bez klucza obcego: usunięcie dokumentu
+// unieważnia decyzję, a nie jest przez nią blokowane.
+public sealed class LegacyDocumentDecision : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public string SourceKey { get; set; } = "";
+    public string Action { get; set; } = "";
+    public int? DocumentId { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-080 §4.6: historia rozliczeń VAT starego programu (PVAT) — tylko do wglądu i jako podpowiedź nadwyżki pierwszej deklaracji po przejściu (P_39).
+// Period — miesiąc albo ostatni miesiąc kwartału (IsQuarterly).
+public sealed class LegacyVatSettlement : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int Period { get; set; }
+    public bool IsQuarterly { get; set; }
+    public decimal OutputTax { get; set; }
+    public decimal InputTax { get; set; }
+    public decimal CarryForward { get; set; }
+    public int ImportBatchId { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
 // ADR-080 §2 pkt 3: trwałe powiązanie rekordu starego programu z rekordem Vatowca. SourceHash — skrót przeniesionych pól: inny skrót przy kolejnej paczce
 // znaczy, że rekord zmieniono w starym programie. IsCreated — rekord założył import (false — połączono z istniejącym).
 public sealed class LegacyRecordLink : ITrackedEntity

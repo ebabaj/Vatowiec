@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
     {
         if (busy || documents is null) return;
         var screen = documents;
-        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKpir() && !ReturnToRevenue()) ReturnToAssets(); }
+        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKpir() && !ReturnToRevenue() && !ReturnToLegacyImport()) ReturnToAssets(); }
         if (screen.IsDirty) RequestDiscard(Close); else Close();
     }
 
@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
-        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
+        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
         DocumentOperation("Pokaż / edytuj (Enter)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),

@@ -204,6 +204,35 @@ public static class TableCatalog
         new("Code", "Kod", "Text", 7, true, Width: 130, Hint: "Kod, który kontrahent dostanie w kartotece — nazwa skrócona ze starego programu."),
         new("Remark", "Uwaga", "Text", 8, true, Width: 460)]);
 
+    public static readonly TableDefinition LegacyDocuments = new("LegacyDocuments", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 110, Hint: "„Gotowy” zostanie przeniesiony, „do decyzji” i „czeka” — jeszcze nie."),
+        new("Date", "Data", "Date", 1, true, Format: "dd.MM.yyyy", Width: 100, Hint: "Data dokumentu w księdze starego programu, a bez niej — w jego rejestrze VAT."),
+        new("Kind", "Rodzaj", "Text", 2, true, Width: 75),
+        new("Number", "Numer dokumentu", "Text", 3, true, CanHide: false, Width: 170),
+        new("Contractor", "Kontrahent", "Text", 4, true, Width: 230),
+        new("Amount", "Kwota", "Decimal", 5, true, Format: "N2", Width: 110),
+        new("VatPeriod", "Miesiąc VAT", "Integer", 6, true, Format: "0000-00", Width: 105),
+        new("Net", "Netto", "Decimal", 7, true, Format: "N2", Width: 110, Hint: "Suma netto z rejestru VAT starego programu, w złotych."),
+        new("Vat", "VAT", "Decimal", 8, true, Format: "N2", Width: 100, Hint: "Suma VAT z rejestru VAT starego programu, w złotych."),
+        new("Target", "W Vatowcu", "Text", 9, true, Width: 260),
+        new("Key", "Nr wewnętrzny", "Text", 10, false, Width: 120, Hint: "Numer wewnętrzny dokumentu w starym programie."),
+        new("Remark", "Uwaga", "Text", 11, true, Width: 460)]);
+
+    public static readonly TableDefinition LegacyVatCheck = new("LegacyVatCheck", "ViewDocuments", [
+        new("Period", "Miesiąc", "Integer", 0, true, CanHide: false, Format: "0000-00", Width: 85),
+        new("Register", "Strona", "Text", 1, true, Width: 90),
+        new("State", "Wynik", "Text", 2, true, Width: 90),
+        new("OldNet", "Netto — stary program", "Decimal", 3, true, Format: "N2", Width: 165),
+        new("NewNet", "Netto — Vatowiec", "Decimal", 4, true, Format: "N2", Width: 145),
+        new("NetDifference", "Różnica netto", "Decimal", 5, true, Format: "N2", Width: 120),
+        new("OldVat", "VAT — stary program", "Decimal", 6, true, Format: "N2", Width: 155),
+        new("NewVat", "VAT — Vatowiec", "Decimal", 7, true, Format: "N2", Width: 135),
+        new("VatDifference", "Różnica VAT", "Decimal", 8, true, Format: "N2", Width: 110),
+        new("OldTax", "VAT z rozliczenia", "Decimal", 9, true, Format: "N2", Width: 135, Hint: "Podatek z rozliczenia tego miesiąca w starym programie. Może różnić się od sumy rejestru o zaokrąglenia."),
+        new("OldDocuments", "Dokumenty — stary program", "Integer", 10, false, Width: 170),
+        new("NewDocuments", "Dokumenty — Vatowiec", "Integer", 11, false, Width: 150),
+        new("Remark", "Wyjaśnienie", "Text", 12, true, Width: 460)]);
+
     // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (cała lista w pamięci, sortowanie i autofiltr lokalnie).
     public static readonly TableDefinition SocialContributions = new("SocialContributions", "ViewDocuments", [
         new("Period", "Za miesiąc", "Text", 0, true, Width: 100, Hint: "Miesiąc, za który zapłacono składkę."),
@@ -780,6 +809,8 @@ public static class TableCatalog
         "LegacyFiles" => LegacyFiles,
         "LegacyMappings" => LegacyMappings,
         "LegacyContractors" => LegacyContractors,
+        "LegacyDocuments" => LegacyDocuments,
+        "LegacyVatCheck" => LegacyVatCheck,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

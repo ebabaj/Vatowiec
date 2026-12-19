@@ -53,6 +53,7 @@ public sealed partial class MainViewModel
 
     private void CloseLegacyImport()
     {
+        parkedLegacyImport = null;
         if (legacyImport is { } open) lastLegacyImport = open;
         legacyImport = null;
     }
@@ -67,7 +68,7 @@ public sealed partial class MainViewModel
         CloseOperation("LegacyImportClose", CloseDocumentArea)
     ];
 
-    // Operacje kroku 2 zależą od zakładki.
+    // Operacje kroków zależą od zakładki.
     private WorkspaceOperation[] LegacyStepOperations(LegacyImportViewModel t) => t.Tab switch
     {
         LegacyImportViewModel.MappingsTab => [
@@ -81,8 +82,47 @@ public sealed partial class MainViewModel
             DocumentOperation("Zmiana uwzględniona", "LegacyContractorConfirm", () => Fire(t.ConfirmChange), () => t.CanConfirmChange, hint: "Gdy poprawisz kartę kontrahenta zmienionego w starym programie."),
             DocumentOperation("Przenieś kontrahentów", "LegacyContractorMove", () => Fire(t.Move), () => t.CanMove, gap: true, hint: "Zakłada albo łączy kontrahentów „gotowych”. Istniejących kart nie zmienia, najwyżej nadaje brakujący kod."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.DocumentsTab => [
+            DocumentOperation("Zapisz decyzję", "LegacyDocumentDecide", () => Fire(t.DecideDocument), () => t.CanDecideDocument, gap: true, hint: "Zapisuje wybór spod tabeli dla zaznaczonego dokumentu."),
+            DocumentOperation("Zatwierdź propozycje", "LegacyDocumentDecideAll", () => Fire(t.DecideDocuments), () => t.CanDecideDocuments, hint: "Zatwierdza propozycje dokumentów widocznych w tabeli."),
+            DocumentOperation("Cofnij decyzję", "LegacyDocumentUndo", () => Fire(t.UndoDocument), () => t.CanUndoDocument),
+            DocumentOperation("Przenieś dokumenty", "LegacyDocumentMove", () => Fire(t.MoveDocuments), () => t.CanMoveDocuments, gap: true, hint: "Zapisuje dokumenty „gotowe” razem z ewidencją VAT. Dokument obecny już w Vatowcu zostaje bez zmian."),
+            DocumentOperation("Pokaż dokument", "LegacyDocumentOpen", () => { if (t.DocumentToOpen is { } id) Fire(() => OpenDocumentFromLegacyImport(id)); }, () => t.DocumentToOpen is not null),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.VatCheckTab => [
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],
         _ => []
     };
+
+    // „Pokaż dokument” — ekran importu zostaje w pamięci (paczka, zakładka, zaznaczony wiersz) i zamknięcie dokumentu do niego wraca.
+    private LegacyImportViewModel? parkedLegacyImport;
+    public bool IsDocumentFromLegacyImport => parkedLegacyImport != null;
+
+    public async Task OpenDocumentFromLegacyImport(int documentId)
+    {
+        if (busy) { Report("Trwa inna operacja — otwórz dokument po jej zakończeniu."); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentFromLegacyImport(documentId); }); return; }
+        var screen = legacyImport;
+        await OpenDocuments();
+        if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
+        parkedLegacyImport = screen;
+        await documents.OpenId(documentId);
+        if (documents?.IsEditing != true) ReturnToLegacyImport();
+        else ChangedAll();
+    }
+
+    private bool ReturnToLegacyImport()
+    {
+        if (parkedLegacyImport is not { } screen) return false;
+        parkedLegacyImport = null;
+        documents?.StopCellWrites(); documents = null;
+        legacyImport = screen;
+        while (returns.Count > 0 && returns[^1].Key == "LegacyImport") returns.RemoveAt(returns.Count - 1);
+        Show(ActiveScreen.DocumentArea);
+        ChangedAll();
+        Fire(screen.Refresh); // dokument mógł się zmienić
+        return true;
+    }
 
     private async Task ChooseLegacyFolder(LegacyImportViewModel screen)
     {

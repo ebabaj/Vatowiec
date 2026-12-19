@@ -12,6 +12,7 @@ public sealed class LegacyImportBatch : ITrackedEntity
     public long FileSize { get; set; }
     public short FileStoreYear { get; set; }
     public string State { get; set; } = Open;
+    public short? StartYear { get; set; } // od którego roku przenosimy dokumenty; null — cała historia
     public Guid ActorId { get; set; }
     public Guid ActorIssuerId { get; set; }
     public string ActorName { get; set; } = "";

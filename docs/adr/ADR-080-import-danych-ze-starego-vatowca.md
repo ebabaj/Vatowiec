@@ -298,3 +298,52 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 | E | 22 | 21 | 1 | 0 | 14 |
 
 Każdy kontrahent „do decyzji” miał propozycję. Przeniesienie największej kartoteki trwało około 2 sekund.
+
+### 10.4. Krok 3 — wdrożony 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Odczyt | `LegacyDocuments` — dokument i wiersze ewidencji z `KD`, `RV`, `RVV`, `RVP`, `RVJ`, `ND`; bez EF |
+| Plan i porcje | `LegacyDocumentPlanner` |
+| Zapis | `LegacyDocumentService`; `DocumentStore.AddChildren` zapisuje też wiele dokumentów naraz |
+| Uzgodnienie VAT | `LegacyVatComparison` |
+| Baza firmy | `legacy.DocumentDecisions`, `legacy.VatSettlements`, `legacy.ImportBatches.StartYear`, powód `Archive` w ewidencji VAT; migracja `LegacyDocumentsAdr080` |
+| API | `…/documents`, `…/documents/decisions`, `…/start-year`, `…/vat-check` |
+| Ekran | zakładki „Dokumenty” i „Uzgodnienie VAT” |
+
+**Dokumenty**
+
+- Przeniesienie idzie porcjami po 400 dokumentów. Każda porcja to jedna transakcja: dokumenty, ewidencja VAT, powiązania i historia. Klient powtarza żądanie, dopóki są dokumenty gotowe.
+- Zapis sprawdza skrót planu, a skrót obejmuje także treść do zapisu. Zmiana odpowiednika słownika po pokazaniu listy daje odmowę.
+- Ten sam dokument rozpoznajemy po stronie, numerze, kontrahencie i dacie wystawienia albo po numerze KSeF. Jedno trafienie jest propozycją, a nie decyzją.
+- Dokument połączony z istniejącym zachowuje treść. Dochodzą tylko wiersze ewidencji po stronie, po której ich nie miał.
+- Dokument zmieniony tylko w starym programie jest zastępowany. Gdy zmieniono go też w Vatowcu (dokument albo ewidencję), wybiera użytkownik.
+- Dokument usunięty w Vatowcu nie wraca sam.
+- Korekta idzie po dokumencie, którego dotyczy, i czeka razem z nim.
+- Zamknięty miesiąc VAT wstrzymuje dokumenty tego miesiąca.
+
+**Ewidencja VAT**
+
+- Wiersze mają zdarzenie `Imported` i kwoty ze starego programu. Odliczenia nie liczymy ponownie: stary program dzielił zakup z odliczeniem 50% na dwie kategorie.
+- Okresy sprzed października 2020 r. mają powód `Archive`: kwoty według stawek, bez pól K i bez JPK.
+- Lp. ze starego programu zostaje w `LineNumber`.
+- Kwota w walucie przechodzi tylko wtedy, gdy wynika z danych na pewno (jedna stawka bez VAT). W przeciwnym razie ewidencja ma złote, a dokument uwagę.
+- Procedura marży i dokument z kwotami w kilku miesiącach wstrzymują się — import ich nie obsługuje.
+
+**Poza importem doszło**
+
+- W „Rejestrach VAT” kolumny „Netto według stawek” i „VAT według stawek”, te same kwoty na wydruku rejestru (tylko gdy są wiersze bez pól JPK) i jako nowe zmienne szablonu.
+- Podpowiedź `P_39`: bez złożonej deklaracji za poprzedni okres — nadwyżka z rozliczenia starego programu.
+
+**Próba na pięciu katalogach właściciela** (tylko odczyt, firma tymczasowa, zatwierdzone wszystkie propozycje):
+
+| Katalog | Dokumenty | Przeniesione | Czekają na słowniki | Miesiące VAT zgodne | Miesiące z różnicą |
+|---|---|---|---|---|---|
+| A | 40 | 34 | 6 | 2 | 4 |
+| B | 2036 | 1943 | 93 | 164 | 58 |
+| C | 1438 | 1356 | 82 | 113 | 49 |
+| D | 210 | 210 | 0 | 38 | 0 |
+| E | 244 | 144 | 100 | 25 | 13 |
+
+„Miesiąc” to miesiąc i strona rejestru. Jedynym powodem różnic były dokumenty czekające na decyzję o słownikach; żaden przeniesiony dokument nie miał innej kwoty.
+Największy katalog przeniósł się w około 7 sekund.
