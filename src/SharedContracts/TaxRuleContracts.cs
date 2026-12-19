@@ -47,8 +47,8 @@ public static class TaxRuleColumns
 public sealed record TaxRuleParameter(string Name, string Formula, string? Description = null, string? Source = null);
 
 // Ryczałt: stawka z opisem; Evidence — czy ma kolumnę w ewidencji przychodów. Skala i liniowy: stawka od kwoty From, Reduction —
-// formuła kwoty zmniejszającej podatek, gdy podstawa kończy się w tym progu.
-public sealed record TaxRuleRate(decimal Rate, string? Description = null, decimal From = 0, string? Reduction = null, bool Evidence = true);
+// formuła kwoty zmniejszającej podatek, gdy podstawa kończy się w tym progu. Środki trwałe: Symbol — pozycja Wykazu stawek według KŚT.
+public sealed record TaxRuleRate(decimal Rate, string? Description = null, decimal From = 0, string? Reduction = null, bool Evidence = true, string? Symbol = null);
 
 // Krok obliczenia; kolejność kroków jest kolejnością liczenia. CarryOver — niewykorzystana reszta przechodzi na kolejne okresy roku.
 public sealed record TaxRuleStep(string Name, string Action, string? Formula = null, string Place = TaxRulePlaces.Base, string Scope = TaxRuleScopes.All,
@@ -153,7 +153,7 @@ public static class TaxRuleNames
     public const string SimplifiedAdvance = "zaliczka_uproszczona";
     public const string SimplifiedDeduction = "odliczenie_zaliczki_uproszczonej";
 
-    public static (string Name, string Description)[] Data(string? form) =>
+    public static (string Name, string Description)[] Data(string? form) => form == AssetRules.Form ? [] :
     [
         .. form == IncomeTaxForms.LumpSum
             ? new (string, string)[]
@@ -169,7 +169,7 @@ public static class TaxRuleNames
     ];
 
     // Nazwy dostępne tylko w niektórych polach.
-    public static (string Name, string Description)[] Calculated(string? form) =>
+    public static (string Name, string Description)[] Calculated(string? form) => form == AssetRules.Form ? [] :
     [
         (Left, "w kroku: ile przychodu, dochodu albo podatku zostało do odliczenia"), (Tax, "w kroku „od podatku”: podatek po wcześniejszych krokach"),
         .. form == IncomeTaxForms.LumpSum ? [] : new (string, string)[]
@@ -180,7 +180,7 @@ public static class TaxRuleNames
     ];
 
     // Parametry, po które sięga program.
-    public static (string Name, string Description)[] Required(string? form) => form == IncomeTaxForms.LumpSum
+    public static (string Name, string Description)[] Required(string? form) => form == AssetRules.Form ? AssetRules.Required : form == IncomeTaxForms.LumpSum
         ?
         [
             (RentThreshold, "najem prywatny opodatkowany niższą stawką — do tej kwoty w roku"), (JointRentThreshold, "ta sama granica, gdy najem całego małżeństwa rozlicza jedna osoba"),
@@ -242,8 +242,12 @@ public static class TaxRuleSections
 
 public static class TaxRuleValidator
 {
-    public static readonly string[] Forms = [IncomeTaxForms.LumpSum, IncomeTaxForms.Scale, IncomeTaxForms.Linear];
+    public static readonly string[] Forms = [IncomeTaxForms.LumpSum, IncomeTaxForms.Scale, IncomeTaxForms.Linear, AssetRules.Form];
     private const int MaxRows = 100;
+    private const int MaxAssetRates = 400; // Wykaz stawek ma ponad sto pozycji
+
+    // Rodzaj zestawu: forma opodatkowania albo „Środki trwałe” (ADR-087).
+    public static string FormLabel(string? form) => form == AssetRules.Form ? "Środki trwałe" : IncomeTaxForms.Label(form);
 
     // Treść zestawu bez przeliczania przykładów (to robi serwer przy zatwierdzaniu).
     public static TaxRuleProblem[] Validate(TaxRuleSet set)
@@ -255,7 +259,7 @@ public static class TaxRuleValidator
             if (text?.Length > max) Add(section, row, field, $"najwyżej {max} znaków.");
         }
 
-        if (!Forms.Contains(set.Form)) Add(TaxRuleSections.Set, 0, "Form", "wybierz formę opodatkowania.");
+        if (!Forms.Contains(set.Form)) Add(TaxRuleSections.Set, 0, "Form", "wybierz rodzaj zestawu.");
         if (!ClosedPeriodAreas.IsPeriod(set.FromPeriod)) Add(TaxRuleSections.Set, 0, "FromPeriod", "podaj pierwszy okres, np. 01.2028.");
         if (!ClosedPeriodAreas.IsPeriod(set.ToPeriod)) Add(TaxRuleSections.Set, 0, "ToPeriod", "podaj ostatni okres, np. 12.2028.");
         else if (set.ToPeriod < set.FromPeriod) Add(TaxRuleSections.Set, 0, "ToPeriod", "ostatni okres jest przed pierwszym.");
@@ -270,7 +274,14 @@ public static class TaxRuleValidator
         {
             (TaxRuleSections.Parameters, set.Parameters.Length), (TaxRuleSections.Rates, set.Rates.Length), (TaxRuleSections.Steps, set.Steps.Length),
             (TaxRuleSections.OwnData, set.OwnData.Length), (TaxRuleSections.Examples, set.Examples.Length)
-        }) if (count > MaxRows) Add(section, 0, "", $"najwyżej {MaxRows} wierszy.");
+        })
+        {
+            var max = set.Form == AssetRules.Form && section == TaxRuleSections.Rates ? MaxAssetRates : MaxRows;
+            if (count > max) Add(section, 0, "", $"najwyżej {max} wierszy.");
+        }
+        if (set.Form == AssetRules.Form)
+            foreach (var (section, count) in new[] { (TaxRuleSections.Steps, set.Steps.Length), (TaxRuleSections.OwnData, set.OwnData.Length), (TaxRuleSections.Examples, set.Examples.Length) })
+                if (count > 0) Add(section, 0, "", "zestaw środków trwałych ma tylko parametry i stawki.");
         if (problems.Any(x => x.Row == 0 && x.Section != TaxRuleSections.Set)) return [.. problems];
 
         // Nazwy: każda raz, nieużywana przez program.
@@ -318,14 +329,23 @@ public static class TaxRuleValidator
             Length(TaxRuleSections.Parameters, i + 1, "Source", x.Source, 500);
         }
         Cycles(set, Add);
+        if (set.Form == AssetRules.Form && problems.Count == 0)
+            for (var i = 0; i < set.Parameters.Length; i++)
+                if (set.Constant(set.Parameters[i].Name) is not >= 0) Add(TaxRuleSections.Parameters, i + 1, "Formula", "wpisz liczbę nieujemną albo formułę, która ją daje.");
 
-        if (set.Rates.Length == 0) Add(TaxRuleSections.Rates, 0, "", "wpisz co najmniej jedną stawkę.");
+        if (set.Rates.Length == 0 && set.Form != AssetRules.Form) Add(TaxRuleSections.Rates, 0, "", "wpisz co najmniej jedną stawkę.");
         for (var i = 0; i < set.Rates.Length; i++)
         {
             var x = set.Rates[i];
             if (x.Rate is < 0 or >= 100 || decimal.Round(x.Rate, 2) != x.Rate) Add(TaxRuleSections.Rates, i + 1, "Rate", "stawka w procentach od 0 do 99,99, najwyżej dwa miejsca po przecinku.");
             Length(TaxRuleSections.Rates, i + 1, "Description", x.Description, 500);
-            if (set.Form == IncomeTaxForms.LumpSum)
+            if (set.Form == AssetRules.Form)
+            {
+                if (FixedAssetClasses.Find(x.Symbol) is null) Add(TaxRuleSections.Rates, i + 1, "Symbol", "podaj symbol KŚT — grupę, podgrupę albo rodzaj.");
+                if (x.Rate == 0) Add(TaxRuleSections.Rates, i + 1, "Rate", "stawka większa od zera.");
+                if (set.Rates.Take(i).Any(r => r.Symbol == x.Symbol && r.Description == x.Description)) Add(TaxRuleSections.Rates, i + 1, "Symbol", "ta pozycja jest wpisana drugi raz.");
+            }
+            else if (set.Form == IncomeTaxForms.LumpSum)
             {
                 if (x.Rate == 0) Add(TaxRuleSections.Rates, i + 1, "Rate", "stawka ryczałtu większa od zera.");
                 if (set.Rates.Take(i).Any(r => r.Rate == x.Rate)) Add(TaxRuleSections.Rates, i + 1, "Rate", "ta stawka jest wpisana drugi raz.");

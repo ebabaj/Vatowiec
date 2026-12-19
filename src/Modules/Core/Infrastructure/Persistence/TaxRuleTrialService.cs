@@ -10,6 +10,7 @@ public sealed class TaxRuleTrialService(CompanyDbContext db, TimeProvider clock)
 
     public async Task<TaxRuleTrialResponse> Run(TaxRuleSet set, TaxRuleBook now, TaxRuleBook with, int year, CancellationToken ct)
     {
+        if (set.Form == AssetRules.Form) return new(year, [], "Zestaw środków trwałych nie zmienia podatku — plan odpisów pokazuje karta środka.");
         var owners = await new TaxItemStore(db, clock).Owners(ct);
         if (owners.Length == 0) return new(year, [], "Firma nie ma podatnika — kontaktu „Właściciel” na karcie własnej firmy.");
         var rows = new List<TaxRuleTrialRow>();

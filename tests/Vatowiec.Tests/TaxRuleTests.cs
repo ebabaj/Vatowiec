@@ -27,7 +27,7 @@ public sealed class TaxRuleTests
             Assert.Empty(TaxRuleValidator.Validate(set));
             Assert.Equal(set.Examples.Select(x => (decimal?)x.Tax), TaxRuleExamples.Run(set).Select(x => x.Tax));
         }
-        foreach (var form in TaxRuleValidator.Forms)
+        foreach (var form in TaxRuleValidator.Forms.Where(x => x != AssetRules.Form))
             for (var year = 2018; year <= 2027; year++)
                 for (var month = 1; month <= 12; month++)
                     Assert.Single(TaxRuleDefaults.All, x => x.Form == form && x.Covers(year * 100 + month));

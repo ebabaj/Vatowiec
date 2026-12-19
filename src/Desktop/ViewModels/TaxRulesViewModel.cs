@@ -40,7 +40,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
 
     private static readonly TaxRuleField[] Fields =
     [
-        new("Form", "Forma opodatkowania", "Ryczałt, skala albo podatek liniowy."),
+        new("Form", "Rodzaj zestawu", "Ryczałt, skala, podatek liniowy albo środki trwałe."),
         new("FromPeriod", "Pierwszy okres", "Miesiąc, np. 01.2028. Gdy reguły zmieniają się w środku roku, potrzebne są dwa zestawy."),
         new("ToPeriod", "Ostatni okres", "Miesiąc, np. 12.2028. Każdy okres liczy się regułami swojego zestawu od początku roku."),
         new("Name", "Nazwa", "Nazwa na liście i w rozliczeniu."),
@@ -90,6 +90,12 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
         ? $"Usunąć obowiązujący własny zestaw „{x.Name}” ({PeriodsOf(x)})? Dla tych okresów wrócą reguły programu, a gdy ich nie ma — rozliczenie będzie wstrzymane. Zapisane rozliczenia się nie zmienią."
         : $"Usunąć szkic „{x.Name}” ({PeriodsOf(x)})?";
 
+    // Środki trwałe (ADR-087) mają same parametry i stawki — bez kroków, przykładów i próbnego przeliczenia.
+    private bool IsAssets => details?.Set.Form == AssetRules.Form;
+    private static readonly string[] AssetSections = [TaxRuleSections.Set, TaxRuleSections.Parameters, TaxRuleSections.Rates];
+    private static readonly TaxCodeChoice[] SectionsOfAssets = [.. Sections.Where(x => AssetSections.Contains(x.Code))];
+    public TaxCodeChoice[] VisibleSections => IsAssets ? SectionsOfAssets : Sections;
+
     public string Section => section;
     public TaxCodeChoice? SelectedSection
     {
@@ -105,7 +111,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
     public string TableId => TableOf(section);
     private TableDefinition Table => TableCatalog.Find(TableId)!;
 
-    public string Title => details is not { } x ? "" : $"{x.Set.Name} — {IncomeTaxForms.Label(x.Set.Form)}, {x.Set.Periods}";
+    public string Title => details is not { } x ? "" : $"{x.Set.Name} — {TaxRuleValidator.FormLabel(x.Set.Form)}, {x.Set.Periods}";
     public string StateText => details is not { } x ? "Reguły programu obowiązują, dopóki nie zatwierdzisz własnego zestawu na te same okresy." : x.Summary.Status switch
     {
         TaxRuleStatuses.Draft => "Szkic — jeszcze nie obowiązuje. " + (x.Problems.Length > 0 ? "Popraw uwagi i zatwierdź."
@@ -127,6 +133,9 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
         {
             if (details is not { Set: var set }) return "";
             static string Lines(IEnumerable<(string Name, string Description)> items) => string.Join("\n", items.Select(x => $"   {x.Name} — {x.Description}"));
+            if (set.Form == AssetRules.Form)
+                return "Wartości wpisuje się jako liczby, np. 213 000 albo 1,4. Nazwy są stałe — po nich sięga program:\n" + Lines(AssetRules.Names)
+                    + "\n\nStawka odnosi się do symbolu KŚT. Program podpowiada najdokładniejszą: rodzaj (3 cyfry) przed podgrupą (2) i grupą (1).";
             return "Formuły pisze się jak w Excelu: + − * / ( ), porównania = <> < <= > >=, argumenty po średniku, przecinek dziesiętny; 4,9% można zapisać jako 0,049.\n\nFunkcje:\n"
                 + Lines(TaxFormula.Functions)
                 + "\n\nDane, które zna program (kwoty od początku roku):\n" + Lines(TaxRuleNames.Data(set.Form))
@@ -218,7 +227,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
     public TaxCodeChoice? TrialCompany { get; set; }
     public string TrialYear { get => trialYear; set { trialYear = value ?? ""; Changed(); } }
     public bool IsTrial => section == Trial;
-    public bool CanTry => IsOwn && Companies.Length > 0;
+    public bool CanTry => IsOwn && !IsAssets && Companies.Length > 0;
     public string TrialHint => !IsOwn ? "Próbnie przelicza się własny zestaw — najpierw „Popraw” albo „Skopiuj na następny rok”."
         : Companies.Length == 0 ? "Próbne przeliczenie wymaga prawa podglądu dokumentów w firmie."
         : "Liczy rok firmy według reguł obowiązujących i według tego zestawu. Niczego nie zapisuje.";
@@ -249,7 +258,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
 
     private IEnumerable<TaxRuleRow> ListItems() => sets.Select((s, i) => new TaxRuleRow(Key(s), i, s, column => column switch
     {
-        "Form" => IncomeTaxForms.Label(s.Form),
+        "Form" => TaxRuleValidator.FormLabel(s.Form),
         "Year" => s.FromPeriod / 100,
         "Periods" => PeriodsOf(s),
         "Name" => s.Name,
@@ -274,7 +283,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
         });
         return part switch
         {
-            TaxRuleSections.Set => Fields.Select((f, i) => new TaxRuleRow($"{x.Summary.Id}:{part}:{f.Code}", i, f, column => column switch
+            TaxRuleSections.Set => Fields.Where(f => !IsAssets || f.Code is not ("PaymentDay" or "LastPaymentDate")).Select((f, i) => new TaxRuleRow($"{x.Summary.Id}:{part}:{f.Code}", i, f, column => column switch
             {
                 "Field" => f.Label,
                 "Value" => FieldText(set, f.Code),
@@ -294,7 +303,8 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
             TaxRuleSections.Rates => set.Rates.Select((r, i) => Row(i, r, column => column switch
             {
                 "Rate" => r.Rate,
-                "From" => lumpSum ? null : r.From,
+                "Symbol" => r.Symbol,
+                "From" => lumpSum || IsAssets ? null : r.From,
                 "Reduction" => r.Reduction,
                 "Evidence" => lumpSum ? r.Evidence : null,
                 "Description" => r.Description,
@@ -349,7 +359,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
 
     private static string? FieldText(TaxRuleSet x, string field) => field switch
     {
-        "Form" => IncomeTaxForms.Label(x.Form),
+        "Form" => TaxRuleValidator.FormLabel(x.Form),
         "FromPeriod" => ClosedPeriodAreas.IsPeriod(x.FromPeriod) ? ClosedPeriodAreas.Month(x.FromPeriod) : null,
         "ToPeriod" => ClosedPeriodAreas.IsPeriod(x.ToPeriod) ? ClosedPeriodAreas.Month(x.ToPeriod) : null,
         "Name" => x.Name,
@@ -365,6 +375,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
     {
         (TaxRuleSections.Set, _) => ["Value"],
         (TaxRuleSections.Parameters, _) => ["Name", "Formula", "Description", "Source"],
+        (TaxRuleSections.Rates, _) when IsAssets => ["Rate", "Symbol", "Description"],
         (TaxRuleSections.Rates, true) => ["Rate", "Evidence", "Description"],
         (TaxRuleSections.Rates, false) => ["Rate", "From", "Reduction", "Description"],
         (TaxRuleSections.Steps, true) => ["Name", "Action", "Formula", "Place", "Scope", "Limit", "Condition", "CarryOver", "Column", "Notes"],
@@ -383,7 +394,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
     private static TaxCodeChoice[] Choices(IEnumerable<string> codes, Func<string, string> label) => [.. codes.Select(x => new TaxCodeChoice(x, label(x)))];
     private TaxCodeChoice[]? ChoicesOf(object item, string column) => (item, column) switch
     {
-        (TaxRuleField { Code: "Form" }, "Value") => Choices(TaxRuleValidator.Forms, x => IncomeTaxForms.Label(x)),
+        (TaxRuleField { Code: "Form" }, "Value") => Choices(TaxRuleValidator.Forms, x => TaxRuleValidator.FormLabel(x)),
         (TaxRuleStep, "Action") => Choices(TaxRuleActions.All, x => TaxRuleActions.Label(x)),
         (TaxRuleStep, "Place") => Choices(TaxRulePlaces.All, x => TaxRulePlaces.Label(x, details?.Set.Form)),
         (TaxRuleStep, "Scope") => Choices(TaxRuleScopes.Values, x => TaxRuleScopes.Label(x)),
@@ -438,6 +449,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
             Rates = With(set.Rates, row.Index, column switch
             {
                 "Rate" => x with { Rate = Number(value, "Stawka") },
+                "Symbol" => x with { Symbol = value },
                 "From" => x with { From = Number(value, "Od kwoty") },
                 "Reduction" => x with { Reduction = value },
                 "Evidence" => x with { Evidence = value == "true" },

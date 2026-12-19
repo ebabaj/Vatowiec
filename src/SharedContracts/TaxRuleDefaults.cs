@@ -178,6 +178,9 @@ public static class TaxRuleDefaults
         .. Current(2025, "PIT-2025-1", "t.j. Dz.U. 2025 poz. 163", "12 900", "M.P. 2024 poz. 1084"),
         .. Current(2026, "PIT-2026-1", "t.j. Dz.U. 2026 poz. 592", "14 100", "M.P. 2025 poz. 1274"),
         // Skala bez zmian: ustawa z 5.11.2026 (druk sejmowy 3293) zawetowana, nieogłoszona — sprawdzone w API Sejmu 2026-12-19.
-        .. Current(2027, "PIT-2027-1", "t.j. Dz.U. 2026 poz. 592", "15 100", "M.P. 2026 poz. 1163")
+        .. Current(2027, "PIT-2027-1", "t.j. Dz.U. 2026 poz. 592", "15 100", "M.P. 2026 poz. 1163"),
+
+        // ADR-087: limity i stawki środków trwałych.
+        .. AssetRules.Defaults
     ];
 }

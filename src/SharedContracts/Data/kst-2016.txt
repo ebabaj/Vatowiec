@@ -1,0 +1,376 @@
+# Klasyfikacja Środków Trwałych 2016 — rozporządzenie Rady Ministrów, Dz.U. 2016 poz. 1864 (schemat klasyfikacji).
+# symbol;nazwa
+0;Grunty
+01;Grunty rolne
+010;Grunty orne
+011;Sady
+012;Łąki trwałe
+013;Pastwiska trwałe
+014;Grunty rolne zabudowane
+015;Grunty pod stawami
+016;Grunty pod rowami
+017;Grunty zadrzewione i zakrzewione na użytkach rolnych
+018;Nieużytki
+02;Grunty leśne
+020;Lasy
+021;Grunty zadrzewione i zakrzewione
+03;Grunty zabudowane i zurbanizowane
+030;Tereny mieszkaniowe
+031;Tereny przemysłowe
+032;Inne tereny zabudowane
+033;Zurbanizowane tereny niezabudowane lub w trakcie zabudowy
+034;Tereny rekreacyjno-wypoczynkowe
+035;Użytki kopalne
+04;Tereny komunikacyjne
+040;Drogi
+041;Tereny kolejowe
+042;Inne tereny komunikacyjne
+043;Grunty przeznaczone pod budowę dróg publicznych lub linii kolejowych
+05;Użytki ekologiczne
+050;Użytki ekologiczne
+06;Grunty pod wodami
+060;Grunty pod morskimi wodami wewnętrznymi
+061;Grunty pod wodami powierzchniowymi płynącymi
+062;Grunty pod wodami powierzchniowymi stojącymi
+07;Tereny różne
+070;Tereny różne
+1;Budynki i lokale oraz spółdzielcze prawo do lokalu użytkowego i spółdzielcze własnościowe prawo do lokalu mieszkalnego
+10;Budynki niemieszkalne
+101;Budynki przemysłowe
+102;Budynki transportu i łączności
+103;Budynki handlowo-usługowe
+104;Zbiorniki, silosy i budynki magazynowe
+105;Budynki biurowe
+106;Budynki szpitali i inne budynki opieki zdrowotnej
+107;Budynki oświaty, nauki i kultury oraz budynki sportowe
+108;Budynki produkcyjne, usługowe i gospodarcze dla rolnictwa
+109;Pozostałe budynki niemieszkalne
+11;Budynki mieszkalne
+110;Budynki mieszkalne
+12;Lokale, spółdzielcze prawo do lokalu użytkowego oraz spółdzielcze własnościowe prawo do lokalu mieszkalnego
+121;Lokale niemieszkalne, spółdzielcze prawo do lokalu użytkowego
+122;Lokale mieszkalne, spółdzielcze własnościowe prawo do lokalu mieszkalnego
+2;Obiekty inżynierii lądowej i wodnej
+20;Kompleksowe budowle na terenach przemysłowych
+200;Budowle dla górnictwa i kopalnictwa
+201;Budowle na terenach elektrowni
+202;Budowle na terenach zakładów chemicznych
+203;Budowle na terenach zakładów przemysłu ciężkiego, gdzie indziej niesklasyfikowane
+21;Rurociągi, linie telekomunikacyjne i elektroenergetyczne
+210;Rurociągi, linie telekomunikacyjne i elektroenergetyczne, przesyłowe
+211;Rurociągi sieci rozdzielczej oraz linie telekomunikacyjne i elektroenergetyczne, rozdzielcze
+22;Infrastruktura transportu
+220;Autostrady, drogi ekspresowe, ulice i drogi pozostałe
+221;Drogi szynowe, drogi kolei napowietrznych lub podwieszanych i kolei podziemnych
+222;Drogi lotniskowe
+223;Mosty, wiadukty, estakady, tunele
+224;Budowle wodne, z wyłączeniem urządzeń melioracji wodnych
+225;Urządzenia melioracji wodnych podstawowych
+226;Urządzenia melioracji wodnych szczegółowych
+29;Pozostałe obiekty inżynierii lądowej i wodnej
+290;Budowle sportowe i rekreacyjne
+291;Pozostałe obiekty inżynierii lądowej i wodnej, gdzie indziej niesklasyfikowane
+3;Kotły i maszyny energetyczne
+31;Kotły grzewcze i parowe
+310;Kotły grzewcze
+311;Kotły parowe
+32;Turbiny i inne maszyny napędowe
+320;Turbiny i maszyny parowe
+321;Turbiny hydrauliczne i koła wodne
+322;Silniki spalinowe na paliwo lekkie (niezespolone)
+323;Silniki spalinowe na paliwo ciężkie (niezespolone)
+324;Silniki spalinowe na paliwo gazowe (niezespolone)
+325;Silniki wiatrowe
+326;Silniki napędzane sprężonym powietrzem
+33;Maszyny elektryczne wirujące
+330;Silniki prądu stałego
+331;Prądnice prądu stałego
+332;Silniki elektryczne asynchroniczne, klatkowe, pierścieniowe, 50 Hz
+333;Silniki elektryczne synchroniczne 50 Hz
+334;Prądnice synchroniczne 50 Hz
+335;Silniki prądu przemiennego pracujące przy innych częstotliwościach
+336;Silniki komutatorowe prądu przemiennego
+337;Kompensatory synchroniczne
+338;Układy napędowe elektryczne skojarzone oraz silniki liniowe
+34;Turbozespoły i zespoły prądotwórcze oraz reaktory jądrowe
+340;Turbozespoły parowe
+341;Turbozespoły wodne
+342;Zespoły prądotwórcze z silnikami parowymi tłokowymi
+343;Zespoły prądotwórcze z silnikami spalinowymi na paliwo lekkie
+344;Zespoły prądotwórcze z silnikami spalinowymi na paliwo ciężkie
+345;Zespoły prądotwórcze z silnikami spalinowymi na paliwo gazowe
+346;Zespoły prądotwórcze wiatrowe
+347;Przetwornice prądu
+348;Pozostałe turbozespoły i zespoły prądotwórcze
+349;Reaktory jądrowe
+4;Maszyny, urządzenia i aparaty ogólnego zastosowania
+41;Obrabiarki do metali
+410;Tokarki
+411;Wiertarki, wytaczarki i wiertarko-frezarki
+412;Frezarki
+413;Przecinarki i nakiełczarki
+414;Strugarki, dłutownice, przeciągarki i przepycharki
+415;Szlifierki
+416;Obrabiarki do uzwojeń i uzębień
+419;Pozostałe obrabiarki do metali, w tym obrabiarki kombinowane, jednostki obróbcze zespołowe, automatyczne linie obróbcze oraz obrabiarki specjalizowane
+42;Maszyny do obróbki plastycznej metali i tworzyw sztucznych
+420;Młoty i kuźniarki
+421;Prasy do metali i tworzyw sztucznych
+422;Maszyny do gięcia i prostowania
+423;Nitownice
+424;Nożyce do metali i tworzyw sztucznych
+425;Ciągarki
+426;Maszyny do skręcania, tkania i wyrobu sprężyn i lin
+429;Pozostałe maszyny do obróbki plastycznej metali i tworzyw sztucznych
+43;Maszyny, urządzenia i aparaty ogólnego zastosowania w przetwórstwie rolno-spożywczym
+430;Maszyny, urządzenia i aparaty do rozdrabniania, rozcierania i mieszania surowców oraz mas surowcowych
+431;Maszyny, urządzenia i aparaty filtracyjne
+432;Urządzenia i aparaty do pasteryzacji
+433;Maszyny i urządzenia do dozowania i napełniania butelek, słoi, puszek, tub
+434;Maszyny i urządzenia do zamykania, korkowania, etykietowania
+435;Maszyny i urządzenia do pakowania w kartony i torby oraz maszyny wytwarzające opakowania
+436;Urządzenia do mycia i czyszczenia opakowań
+439;Pozostałe maszyny, urządzenia i aparaty ogólnego zastosowania w przemyśle rolnym i spożywczym
+44;Maszyny i urządzenia do przetłaczania i sprężania cieczy i gazów
+440;Pompy
+441;Sprężarki
+442;Dmuchawy, ssawy i wentylatory
+449;Pozostałe maszyny i urządzenia do przetłaczania i sprężania cieczy i gazów
+45;Piece przemysłowe
+450;Piece do przerobu surowców
+451;Piece do przetwarzania paliw
+452;Piece grzewcze
+453;Piece topielne
+454;Piece do wypalania
+455;Konwertory i mieszalniki stalownicze
+456;Piece indukcyjne zasilane prądem wysokiej częstotliwości do obróbki termicznej
+46;Urządzenia do wymiany ciepła
+460;Wymienniki przeponowe, inne niż rurowe
+461;Wymienniki przeponowe rurowe
+469;Pozostałe urządzenia do wymiany ciepła
+47;Maszyny, urządzenia i aparaty do procesów materiałowych
+470;Mieszalniki cieczy
+471;Skrubery
+472;Kolumny
+473;Aparaty bębnowe
+474;Aparaty walcowe skrobakowe
+475;Suszarki komorowe
+479;Pozostałe maszyny, urządzenia i aparaty do procesów materiałowych
+48;Pozostałe maszyny, urządzenia i aparaty ogólnego zastosowania
+480;Elektrolizery
+481;Aparaty i urządzenia do powierzchniowej obróbki metali sposobem chemicznym i elektrogalwanicznym
+482;Aparaty i urządzenia do powierzchniowej obróbki metali sposobem cieplnym
+483;Urządzenia do elektroerozyjnej obróbki metali
+484;Maszyny i aparaty do spawania, zgrzewania, natryskiwania oraz maszyny i aparaty do cięcia przy pomocy gazu
+485;Urządzenia i aparaty chłodnicze
+486;Maszyny i urządzenia do przygotowania maszynowych nośników danych oraz maszyny analityczne
+487;Zespoły komputerowe
+488;Samodzielne urządzenia do automatycznej regulacji i sterowania procesami
+489;Roboty
+5;Maszyny, urządzenia i aparaty specjalistyczne
+50;Maszyny, urządzenia i aparaty dla przemysłu chemicznego
+500;Maszyny, urządzenia i aparaty dla przemysłu azotowego i syntezy chemicznej
+501;Maszyny, urządzenia i aparaty dla przemysłu farmaceutycznego i przemysłów pokrewnych
+502;Maszyny, urządzenia i aparaty dla przemysłu włókien sztucznych
+503;Maszyny, urządzenia i aparaty dla przemysłu tworzyw sztucznych
+504;Maszyny, urządzenia i aparaty dla przemysłu gumowego
+505;Maszyny, urządzenia i aparaty dla przemysłu nieorganicznego, siarkowego i nawozów fosforowych
+506;Maszyny, urządzenia i aparaty dla przemysłu gazów technicznych
+507;Maszyny, urządzenia i aparaty dla przemysłu rafineryjnego
+51;Maszyny, urządzenia i aparaty wiertnicze, górnicze, gazownicze, odlewnicze, torfiarskie oraz geodezyjne i kartograficzne
+510;Maszyny i urządzenia wiertnicze
+511;Maszyny górnicze
+512;Maszyny i urządzenia do eksploatacji otworów wiertniczych
+513;Maszyny i urządzenia do przeróbki mechanicznej rud i węgla
+514;Maszyny i urządzenia hutnicze
+515;Maszyny i urządzenia koksownicze i gazownicze
+516;Maszyny i urządzenia odlewnicze
+517;Maszyny i urządzenia torfiarskie
+518;Aparaty i urządzenia do pomiarów i zabiegów geofizycznych, geodezyjnych, fotogrametrycznych, kartograficznych
+52;Maszyny dla przemysłu surowców mineralnych
+520;Maszyny i urządzenia dla przemysłu kamieniarskiego
+521;Maszyny i urządzenia dla przemysłu mineralnego
+522;Maszyny i urządzenia dla przemysłu wapienniczego i gipsowego
+523;Maszyny i urządzenia dla przemysłu cementowego
+524;Maszyny, urządzenia i aparaty dla przemysłu izolacyjnego i korkowego
+525;Maszyny i urządzenia do produkcji ceramiki budowlanej materiałów ognioodpornych i silikatowych
+526;Maszyny dla przemysłu ceramiki szlachetnej i technicznej
+527;Maszyny i urządzenia do produkcji szkła i wyrobów ze szkła
+528;Maszyny i urządzenia dla przemysłu materiałów ściernych
+529;Maszyny, urządzenia i agregaty do produkcji innych materiałów budowlanych
+53;Maszyny do produkcji wyrobów z metali i tworzyw sztucznych
+531;Maszyny specjalne do produkcji wyrobów drobnej galanterii metalowej
+532;Maszyny do produkcji wyrobów metalowych
+533;Maszyny i urządzenia do produkcji kabli i wyrobów elektrycznych
+534;Maszyny i urządzenia do produkcji akumulatorów i baterii
+535;Maszyny i urządzenia do produkcji żarówek i lamp elektronowych oraz innych źródeł światła
+536;Maszyny i aparaty do produkcji taśmy filmowej i magnetycznej, błon, płyt i papierów fotograficznych
+537;Maszyny i aparaty do produkcji filmów i kopii filmowych oraz do realizacji filmów
+538;Maszyny do nawijania cewek oraz izolacji silników, transformatorów i kondensatorów
+54;Maszyny, urządzenia i aparaty do obróbki i przerobu drewna, produkcji wyrobów z drewna oraz maszyny, urządzenia i aparaty dla przemysłu papierniczego i poligraficznego
+540;Maszyny, urządzenia i aparaty do ścinki drzew oraz obróbki drewna
+541;Maszyny, urządzenia i aparaty do wyrobu oklein, płyt stolarskich i sklejek
+542;Maszyny, urządzenia i aparaty do wyrobu płyt pilśniowych i płyt wiórowych
+543;Maszyny, urządzenia i aparaty do wyrobu zapałek
+544;Maszyny, urządzenia i aparaty do wyrobu beczek, skrzyń i różnych wyrobów z drewna
+545;Maszyny, urządzenia i aparaty do wyrobu celulozy
+546;Maszyny i urządzenia do wyrobu papieru i tektury
+547;Maszyny, urządzenia i aparaty do wyrobów papierniczych i tekturowych
+548;Maszyny, urządzenia i aparaty poligraficzne
+549;Maszyny i urządzenia do produkcji wyrobów z drewna lub materiałów zastępczych w połączeniu z innymi materiałami
+55;Maszyny i urządzenia do produkcji wyrobów włókienniczych i odzieżowych oraz do obróbki skóry i produkcji wyrobów z niej
+550;Maszyny do wstępnej obróbki włókien łykowych
+551;Maszyny przędzalnicze
+552;Maszyny do produkcji nici, sznurków i lin
+553;Maszyny tkackie
+554;Maszyny dziewiarskie i pończosznicze
+555;Maszyny wykończalnicze i farbiarskie
+556;Maszyny do produkcji filcu i artykułów z filcu
+557;Maszyny szwalnicze, odzieżowe i do wyrobu guzików
+558;Maszyny do produkcji skóry i wyrobów ze skóry
+559;Pozostałe maszyny i urządzenia dla przemysłów włókienniczego, odzieżowego i skórzanego
+56;Maszyny, urządzenia i aparaty dla przemysłu rolnego
+560;Maszyny, urządzenia i aparaty dla przemysłu cukrowniczego
+561;Maszyny, urządzenia i aparaty dla przemysłu piwowarskiego oraz do produkcji napojów
+562;Maszyny, urządzenia i aparaty do produkcji drożdży
+563;Maszyny, urządzenia i aparaty do produkcji wyrobów spirytusowych
+564;Maszyny, urządzenia i aparaty do produkcji octu
+565;Maszyny, urządzenia i aparaty dla przemysłu ziemniaczanego
+566;Maszyny, urządzenia i aparaty dla przemysłu owocowo-warzywnego
+567;Maszyny, urządzenia i aparaty dla przemysłu młynarskiego
+568;Maszyny, urządzenia i aparaty dla przemysłu piekarniczego
+57;Maszyny, urządzenia i aparaty dla przemysłu spożywczego
+570;Maszyny, urządzenia i aparaty dla przemysłu cukierniczego
+571;Maszyny, urządzenia i aparaty dla przemysłu koncentratów spożywczych
+572;Maszyny, urządzenia i aparaty dla przemysłów tytoniowego i zielarskiego
+573;Maszyny, urządzenia i aparaty dla przemysłu mięsnego
+574;Maszyny, urządzenia i aparaty dla przemysłu rybnego
+575;Maszyny, urządzenia i aparaty dla przemysłu tłuszczowego
+576;Maszyny, urządzenia i aparaty dla przemysłu mleczarskiego
+577;Maszyny, urządzenia i aparaty dla przemysłu jajczarsko-drobiarskiego
+578;Maszyny, urządzenia i aparaty dla przemysłu gastronomicznego
+579;Pozostałe maszyny, urządzenia i aparaty dla przemysłu spożywczego
+58;Maszyny do robót ziemnych, budowlanych i drogowych
+580;Maszyny do robót ziemnych i fundamentowych
+581;Maszyny do robót budowlanych
+582;Maszyny do robót drogowych
+583;Koparki i zwałowarki używane w kopalnictwie odkrywkowym
+584;Maszyny do robót torowych kolejowych
+59;Maszyny, urządzenia i narzędzia rolnicze i gospodarki leśnej
+590;Maszyny i narzędzia uprawowe
+591;Maszyny i urządzenia do siewu, sadzenia, nawożenia i deszczowania
+592;Maszyny i narzędzia pielęgnacyjne
+593;Maszyny i urządzenia do ochrony roślin
+594;Maszyny i urządzenia do zbioru ziemiopłodów
+595;Maszyny i urządzenia omłotowe, suszarnie i urządzenia pomocnicze
+596;Maszyny i urządzenia do czyszczenia, sortowania i zaprawiania ziemiopłodów
+597;Maszyny i urządzenia do przetwórstwa paszowego
+598;Maszyny oraz urządzenia do chowu i hodowli zwierząt
+599;Pozostałe maszyny, urządzenia i narzędzia rolnicze i dla gospodarki leśnej
+6;Urządzenia techniczne
+60;Zbiorniki
+600;Zbiorniki ceglane
+601;Zbiorniki betonowe
+602;Zbiorniki drewniane
+603;Zbiorniki z tworzyw naturalnych i sztucznych
+604;Zbiorniki stalowe
+605;Zbiorniki z metali nieżelaznych
+61;Urządzenia i aparatura energii elektrycznej
+610;Urządzenia rozdzielcze prądu zmiennego
+611;Urządzenia nastawcze prądu zmiennego i stałego
+612;Aparatura prądu zmiennego
+613;Stacje transformatorowe stałe i mobilne
+614;Urządzenia i aparatura rozdzielcza prądu stałego
+615;Aparatura prądu stałego
+62;Urządzenia dla radiofonii i telewizji, urządzenia telekomunikacyjne, urządzenia alarmowe i sygnalizacyjne
+620;Urządzenia nadawcze dla radiofonii i telewizji
+621;Urządzenia odbiorcze dla radiofonii i telewizji
+622;Urządzenia do zapisu i odtwarzania dźwięku i obrazu
+623;Urządzenia odbiorcze i transmisyjne dla telefonii i telegrafii
+624;Urządzenia alarmowe i sygnalizacyjne
+629;Pozostałe urządzenia dla radiofonii, telewizji i telekomunikacji
+63;Urządzenia elektroenergetyczne przetwórcze i zasilające
+630;Transformatory
+631;Zespoły prostownikowe
+632;Kondensatory statyczne
+633;Ogniwa i baterie galwaniczne oraz akumulatory elektryczne
+64;Dźwigi i przenośniki
+640;Dźwigi osobowe i towarowe
+641;Dźwigniki, wciągarki i wciągniki przejezdne i nieprzejezdne, kołowroty, wyciągniki
+642;Żurawie (dźwigi przeładunkowe)
+643;Przenośniki ogólnego zastosowania
+644;Przenośniki kopalniane
+645;Przenośniki powietrzne i wodne
+646;Suwnice i wsadzarki
+647;Przesuwnice, obrotnice i wywrotnice
+648;Tory, towarowe kolejki linowe i dźwignice linowe
+65;Urządzenia przemysłowe
+650;Przekładnie
+651;Urządzenia wentylacyjne
+652;Urządzenia klimatyzacyjne
+653;Urządzenia do oczyszczania wody i ścieków
+654;Urządzenia do oczyszczania gazów
+655;Urządzenia do odpopielania i odżużlania
+656;Akumulatory hydrauliczne
+659;Pozostałe urządzenia przemysłowe, gdzie indziej niesklasyfikowane
+66;Urządzenia nieprzemysłowe
+660;Wagi pojazdowe, wagonowe i inne wbudowane
+661;Urządzenia pralni i farbiarni
+662;Urządzenia i aparaty projekcyjne
+663;Urządzenia przeciwpożarowe
+664;Urządzenia i aparatura do przeprowadzania badań technicznych
+665;Urządzenia techniczne teatralne
+669;Pozostałe urządzenia nieprzemysłowe
+68;Pozostałe urządzenia techniczne
+681;Kontenery
+682;Nadwozia wymienne
+7;Środki transportu
+70;Tabor kolejowy naziemny
+700;Tabor kolejowy naziemny
+71;Tabor kolejowy podziemny
+710;Tabor kolejowy podziemny
+72;Tabor tramwajowy
+720;Tabor tramwajowy
+73;Pozostały tabor szynowy naziemny
+730;Pozostały tabor szynowy naziemny
+74;Pojazdy mechaniczne
+740;Motocykle, przyczepy i wózki motocyklowe
+741;Samochody osobowe
+742;Samochody ciężarowe
+743;Samochody specjalne
+744;Pojazdy samochodowe przeznaczone konstrukcyjnie do przewozu dziesięciu lub więcej osób, włączając kierowcę
+745;Trolejbusy i samochody o napędzie elektrycznym
+746;Ciągniki
+747;Naczepy i przyczepy
+75;Tabor konny
+750;Tabor konny
+76;Pozostały tabor bezszynowy
+760;Wózki jezdniowe
+77;Tabor pływający
+770;Tabor transportu morskiego
+771;Tabor rybołówstwa morskiego
+772;Tabor techniczny i ratowniczy morski
+773;Tabor transportu śródlądowego
+774;Tabor techniczny i ratowniczy śródlądowy
+779;Pozostały tabor pływający
+78;Tabor lotniczy
+780;Samoloty
+781;Śmigłowce
+782;Szybowce
+783;Balony
+789;Pozostałe środki transportu lotniczego
+79;Pozostałe środki transportu
+790;Pozostałe środki transportu
+8;Narzędzia, przyrządy, ruchomości i wyposażenie, gdzie indziej niesklasyfikowane
+80;Narzędzia, przyrządy, ruchomości i wyposażenie, gdzie indziej niesklasyfikowane
+800;Narzędzia, przyrządy, sprawdziany
+801;Wyposażenie, aparaty i sprzęt laboratoryjny
+802;Wyposażenie, aparaty i sprzęt medyczny
+803;Wyposażenie techniczne dla prac biurowych
+804;Urządzenia do rozrywki na wolnym powietrzu oraz sprzęt cyrkowy
+805;Wyposażenie i sprzęt kin, teatrów i innych placówek kulturalno-oświatowych
+806;Kioski, budki, baraki, domki kampingowe
+809;Pozostałe narzędzia, przyrządy, ruchomości i wyposażenie, gdzie indziej niesklasyfikowane i inne grupowania PKWiU dot. środków trwałych
+9;Inwentarz żywy
+90;Inwentarz żywy
+900;Inwentarz żywy

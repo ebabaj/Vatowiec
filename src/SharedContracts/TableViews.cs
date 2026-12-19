@@ -449,7 +449,7 @@ public static class TableCatalog
     private static TableColumn RuleNumber() => new("No", "Lp.", "Integer", 0, true, Width: 70);
     private static TableColumn RuleProblem(int order) => new("Problem", "Uwaga", "Text", order, true, Width: 300, Hint: "Co poprawić przed zatwierdzeniem.");
     public static readonly TableDefinition TaxRuleSets = Rules("TaxRuleSets",
-        new("Form", "Forma opodatkowania", "Text", 0, true, Width: 170), new("Year", "Rok", "Integer", 1, true, Format: "0", Width: 70),
+        new("Form", "Rodzaj", "Text", 0, true, Width: 170, Hint: "Forma opodatkowania albo środki trwałe."), new("Year", "Rok", "Integer", 1, true, Format: "0", Width: 70),
         new("Periods", "Okresy", "Text", 2, true, Width: 150), new("Name", "Nazwa", "Text", 3, true, Width: 260),
         new("State", "Stan", "Text", 4, true, Width: 210, Hint: "Własny zatwierdzony zestaw ma pierwszeństwo przed regułami programu dla swoich okresów."),
         new("Source", "Źródło prawne", "Text", 5, true, Width: 380),
@@ -468,7 +468,8 @@ public static class TableCatalog
         new("From", "Od kwoty", "Decimal", 2, true, Format: "#,##0.00", Width: 120, Hint: "Skala i podatek liniowy: próg podstawy, od którego działa stawka."),
         new("Reduction", "Kwota zmniejszająca", "Text", 3, true, Width: 260, Hint: "Skala: kwota albo formuła zmniejszająca podatek, gdy podstawa kończy się w tym progu."),
         new("Evidence", "W ewidencji", "Boolean", 4, true, Format: "YesNo", Width: 105, Hint: "Ryczałt: czy stawki używa się w ewidencji przychodów (nie tylko w najmie prywatnym)."),
-        RuleProblem(5), new("Description", "Opis", "Text", 6, true, Width: 420));
+        RuleProblem(5), new("Description", "Opis", "Text", 6, true, Width: 420),
+        new("Symbol", "Symbol KŚT", "Text", 7, true, Width: 100, Hint: "Środki trwałe: grupa, podgrupa albo rodzaj z Klasyfikacji Środków Trwałych."));
     public static readonly TableDefinition TaxRuleSteps = Rules("TaxRuleSteps", RuleNumber(),
         new("Name", "Krok", "Text", 1, true, Width: 200), new("Action", "Co zrobić", "Text", 2, true, Width: 150),
         new("Formula", "Kwota albo formuła", "Text", 3, true, Width: 260, Hint: "Np. zdrowotna / 2. Kwoty są od początku roku."),

@@ -10,7 +10,7 @@
     <desktop:WorkScreen.Toolbar>
       <StackPanel Spacing="4" IsVisible="{Binding IsOpen}">
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxRulesTitle"/>
-        <TabStrip ItemsSource="{x:Static vm:TaxRulesViewModel.Sections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" AutomationProperties.AutomationId="TaxRulesSections">
+        <TabStrip ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" AutomationProperties.AutomationId="TaxRulesSections">
           <TabStrip.Styles>
             <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
           </TabStrip.Styles>

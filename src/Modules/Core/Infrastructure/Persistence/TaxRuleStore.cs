@@ -107,7 +107,7 @@ public sealed class TaxRuleStore(SystemDbContext system, TimeProvider clock)
             {
                 FromPeriod = year * 100 + 1,
                 ToPeriod = year * 100 + 12,
-                Name = set.FromPeriod % 100 == 1 && set.Name.Contains(old, StringComparison.Ordinal) ? set.Name.Replace(old, text, StringComparison.Ordinal) : $"{IncomeTaxForms.Label(set.Form)} {text}",
+                Name = set.FromPeriod % 100 == 1 && set.FromPeriod / 100 == set.ToPeriod / 100 && set.Name.Contains(old, StringComparison.Ordinal) ? set.Name.Replace(old, text, StringComparison.Ordinal) : $"{TaxRuleValidator.FormLabel(set.Form)} {text}",
                 Notes = $"Skopiowano z „{set.Name}” — sprawdź stawki, progi i limity na {text} r. oraz źródło prawne."
             };
         }

@@ -2,4 +2,7 @@
   <ItemGroup>
     <PackageReference Include="libphonenumber-csharp" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data\*.txt" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,145 @@
+# Wykaz rocznych stawek amortyzacyjnych — załącznik nr 1 do ustawy o PIT (t.j. Dz.U. 2026 poz. 592). Przepisany z dokumentu 2026-12-19.
+# stawka;symbol KŚT (grupa, podgrupa lub rodzaj);nazwa środków trwałych
+2,5;10;Budynki niemieszkalne
+2,5;110;Placówki opiekuńczo-wychowawcze, domy opieki społecznej bez opieki medycznej
+2,5;121;Lokale niemieszkalne
+4,5;102;Podziemne garaże i zadaszone parkingi oraz budynki kontroli ruchu powietrznego (wieże)
+4,5;104;Zbiorniki, silosy oraz magazyny podziemne, zbiorniki i komory podziemne (z wyłączeniem budynków magazynowych i naziemnych)
+10;103;Kioski towarowe o kubaturze poniżej 500 m³ – trwale związane z gruntem
+10;109;Domki kempingowe, budynki zastępcze – trwale związane z gruntem
+10;010;Plantacje wikliny
+2,5;224;Budowle wodne, z wyłączeniem urządzeń melioracji wodnych, doków stałych zalądowionych, wałów i grobli
+2,5;21;Budowle sklasyfikowane jako budowle do uzdatniania wód, z wyjątkiem studni wierconych
+2,5;290;Budowle sportowe i rekreacyjne, z wyłączeniem ogrodów i parków publicznych, skwerów, ogrodów botanicznych i zoologicznych
+2,5;291;Wieże przeciwpożarowe
+2,5;225;Urządzenia melioracji wodnych podstawowych
+2,5;226;Urządzenia melioracji wodnych szczegółowych
+4,5;2;Obiekty inżynierii lądowej i wodnej, z wyłączeniem ogrodów i parków publicznych, skwerów, ogrodów botanicznych i zoologicznych
+10;211;Przewody sieci technologicznych wewnątrzzakładowych
+10;221;Urządzenia zabezpieczające ruch pociągów
+14;202;Wieże ekstrakcyjne
+20;200;Wieże wiertnicze, wieżomaszty
+7;3;Kotły i maszyny energetyczne
+14;322;Silniki spalinowe na paliwo lekkie (niezespolone)
+14;323;Silniki spalinowe na paliwo ciężkie (niezespolone)
+14;324;Silniki spalinowe na paliwo gazowe (niezespolone)
+14;325;Silniki powietrzne
+14;343;Zespoły elektroenergetyczne przenośne z silnikami spalinowymi na paliwo lekkie
+14;344;Zespoły elektroenergetyczne z silnikami spalinowymi na paliwo ciężkie
+14;349;Reaktory jądrowe
+7;431;Filtry (prasy) błotniarki, cedzidła mechaniczne
+7;450;Piece do przerobu surowców (z wyjątkiem pieców do przerobu surowców wielokomorowych)
+7;451;Piece do przetwarzania paliw (z wyjątkiem pieców koksowniczych)
+7;454;Piece do wypalania tunelowe
+7;473;Aparaty bębnowe
+7;475;Suszarki komorowe (z wyjątkiem suszarek z półkami obrotowymi i zgarniaczami)
+10;4;Maszyny, urządzenia i aparaty ogólnego zastosowania
+14;41;Obrabiarki do metali
+14;44;Maszyny i urządzenia do przetłaczania i sprężania cieczy i gazów
+14;46;Aparaty do wymiany ciepła (z wyjątkiem wymienników przeponowych rurowych oraz chłodnic odmulin i prób kołowych rozkładni gazu)
+14;47;Maszyny, urządzenia i aparaty do operacji i procesów materiałowych, w tym suszarki z półkami obrotowymi i zgarniaczami (z wyjątkiem: kolumn, aparatów bębnowych, suszarek komorowych bezpółkowych, tradycyjnych, owiewnych, półkowych owiewnych, próżniowych z grzejnymi półkami, suszarek z górnym i dolnym rozpylaniem cieczy oraz suszarek z pneumatycznym rozpylaczem ciał stałych i innych suszarek, odbieralnic hydraulicznych rozkładni gazu)
+18;449;Urządzenia dystrybucyjne do benzyny i olejów elektryczne i przepływomierze składowe do cieczy i paliw płynnych
+18;461;Wymienniki płynów obiegowych przy produkcji sody
+18;469;Chłodnice odmulin i prób kołowych rozkładni gazu
+18;472;Kolumny nitracyjne i denitracyjne
+18;479;Odbieralnice hydrauliczne rozkładni gazu
+18;481;Aparaty i urządzenia do powierzchniowej obróbki metali sposobem chemicznym i elektrogalwanicznym
+18;482;Aparaty i urządzenia do powierzchniowej obróbki metali sposobem cieplnym
+18;484;Urządzenia do spawania i napawania łukowego w ochronie gazów oraz do spawania i napawania plazmowego; wytwornice acetylenowe przenośne wysokiego ciśnienia; zgrzewarki oporowe i tarcicowe; urządzenia do metalizacji natryskowej i do natryskiwania tworzywami sztucznymi
+18;486;Maszyny i urządzenia do przygotowywania maszynowych nośników danych oraz maszyny analityczne
+18;488;Samodzielne urządzenia do automatycznej regulacji i sterowania procesami
+18;489;Roboty przemysłowe
+20;434;Maszyny do zamykania słoi, maszyny do zamykania puszek
+20;461;Wymienniki przeponowe rurowe sklasyfikowane jako chłodnice kwasu siarkowego
+30;487;Zespoły komputerowe
+7;506;Aparaty do rektyfikacji powietrza
+7;507;Krystalizatory, komory potne
+7;548;Maszyny, urządzenia i aparaty do produkcji materiału zecerskiego
+7;583;Koparki i zwałowarki w kopalniach odkrywkowych węgla, koparki w piaskowniach przemysłu węglowego
+10;512;Maszyny i urządzenia do eksploatacji otworów wiertniczych
+10;513;Maszyny i urządzenia do przeróbki mechanicznej rud i węgla
+10;514;Maszyny i urządzenia aglomerowni, wielkopiecowe, hutnicze stalowni; nożyce hutnicze do cięcia na gorąco, tabor hutniczy, walcowniczy; inne maszyny, urządzenia i aparaty hutnicze
+10;520;Maszyny i urządzenia dla przemysłu kamieniarskiego: traki ramowe i tarczowe, cyrkularki, szlifierki, tokarki i wiertarki do kamienia, kombajny do robót przygotowawczych
+10;523;Maszyny i urządzenia dla przemysłu cementowego
+10;525;Autoklawy
+10;529;Maszyny i urządzenia do produkcji elementów z lastriko i sztucznego kamienia
+10;56;Maszyny, urządzenia i aparaty dla przemysłu rolnego
+10;582;Maszyny do robót drogowych: pojemniki do bitumu stalowe o pojemności powyżej 20 000 l, odśnieżarki dróg, ulic i placów o mocy silników powyżej 120 KM
+14;50;Maszyny, urządzenia i aparaty dla przemysłu chemicznego
+14;517;Maszyny i urządzenia torfiarskie
+14;52;Maszyny dla przemysłu surowców mineralnych
+14;53;Maszyny do produkcji wyrobów z metali i tworzyw sztucznych
+14;54;Maszyny, urządzenia i aparaty do obróbki i przerobu drewna, produkcji wyrobów z drewna oraz maszyny, urządzenia i aparaty dla przemysłu papierniczego i poligraficznego
+14;55;Maszyny i urządzenia do produkcji wyrobów włókienniczych i odzieżowych oraz do obróbki skóry i produkcji wyrobów z niej
+14;561;Maszyny, urządzenia i aparaty do produkcji napojów
+14;568;Maszyny, urządzenia i aparaty dla przemysłu piekarniczego (z wyjątkiem pieców ceramicznych, cyklotermicznych i specjalnych)
+14;57;Maszyny, urządzenia i aparaty dla przemysłu spożywczego
+14;59;Maszyny, urządzenia i narzędzia rolnicze i gospodarki leśnej
+18;505;Piece prażalnicze fluidezyjne
+18;51;Maszyny, urządzenia i aparaty wiertnicze, górnicze, gazownicze, odlewnicze, torfiarskie oraz geodezyjne i kartograficzne
+18;58;Maszyny do robót ziemnych, budowlanych i drogowych
+20;506;Odgazowywacze
+20;510;Maszyny i urządzenia wiertnicze
+20;511;Obudowy zmechanizowane
+20;518;Aparaty i urządzenia do: pomiarów magnetycznych, pomiarów geologicznych, pomiarów sejsmicznych i radiometrycznych, elektrycznego profilowania odwiertów, karotażu gazowego, perforacji otworów wiertniczych
+20;535;Aparaty specjalne do wytwarzania kwasu wolframowego i maszyny do redukcyjnych, próżniowych i specjalnych wytopów metali; maszyny do produkcji węglanów i past emulsyjnych; urządzenia do produkcji półprzewodników
+20;579;Dystrybutory, młynki młotkowe, maszyny i urządzenia do przerobu odpadów zwierzęcych na mąkę pastewną i tłuszcze utylizacyjne, inne maszyny i urządzenia do przerobu odpadów zwierzęcych
+20;580;Maszyny do robót ziemnych i fundamentowych
+20;581;Maszyny do robót budowlanych
+20;582;Szczotki mechaniczne i osprzęt do utrzymania dróg
+25;501;Aparaty szklane i porcelanowe do destylacji, porcelanowe młyny kulowe
+25;511;Maszyny górnicze, z wyłączeniem obudów zmechanizowanych
+25;524;Piece do topienia żużla wielkopiecowego i bazaltu
+25;571;Autoklawy do hydrolizy, neutralizatory stalowe oraz neutralizatory i hydrolizatory betonowe lub murowane
+25;581;Wibratory, wibromłoty oraz zacieraczki do tynku
+4,5;600;Zbiorniki naziemne ceglane
+4,5;601;Zbiorniki naziemne betonowe (z wyjątkiem wyposażonych w wykładzinę chemoodporną dla kwasu ponitracyjnego)
+4,5;623;Urządzenia telefoniczne systemów nośnych na liniach WN
+4,5;641;Wyciągi kopalniane (bez wyciągów przy głębieniu szybów)
+4,5;648;Towarowe kolejki linowe i dźwignice linowe
+4,5;656;Akumulatory hydrauliczne
+4,5;660;Wagi pojazdowe, wagonowe i inne wbudowane
+10;6;Urządzenia techniczne
+18;61;Urządzenia rozdzielcze i aparatura energii elektrycznej przewoźna
+18;641;Dźwigniki, wciągarki i wciągniki przejezdne oraz nieprzejezdne, kołowroty, wyciągniki (z wyjątkiem kołowrotów szybowych oraz wyciągników kopalnianych łącznie z wyciągami przy głębieniu szybów, a także wyciągi kolei i kolejek linowych)
+18;662;Projektory przenośne 16 mm i 35 mm
+18;681;Kontenery
+20;629;Telefony komórkowe
+20;669;Kasy fiskalne i rejestrujące (z wyjątkiem zaliczonych do poz. 04 – zespoły komputerowe)
+20;633;Baterie akumulatorów elektrycznych stacjonarnych i zasadowych
+20;662;Ekrany kinowe
+20;644;Przenośniki w kopalniach i zakładach przetwórczych rud i węgla
+20;664;Urządzenia do przeprowadzania badań technicznych
+25;644;Przenośniki zgrzebłowe ciężkie i lekkie
+7;70;Tabor kolejowy naziemny
+7;71;Tabor kolejowy podziemny
+7;72;Tabor tramwajowy
+7;73;Pozostały tabor szynowy naziemny
+7;77;Tabor pływający
+14;700;Drezyny i przyczepy do drezyn
+14;710;Lokomotywy akumulatorowe, lokomotywy ognioszczelne i typu „Karlik”, wozy kopalniane
+14;770;Kontenerowce
+14;773;Wodoloty
+14;780;Samoloty
+14;781;Śmigłowce
+14;743;Samochody specjalne
+14;745;Trolejbusy i samochody ciężarowe o napędzie elektrycznym
+14;746;Ciągniki
+14;747;Naczepy i przyczepy
+14;76;Pozostały tabor bezszynowy (wózki jezdniowe akumulatorowe, widłowe i inne wózki jezdniowe)
+18;745;Pozostałe samochody o napędzie elektrycznym
+18;783;Balony
+18;789;Pozostałe środki transportu lotniczego
+18;79;Pozostałe środki transportu
+20;740;Motocykle, przyczepy i wózki motocyklowe
+20;741;Samochody osobowe
+20;742;Samochody ciężarowe
+20;744;Autobusy i autokary
+20;782;Szybowce
+10;805;Wyposażenie kin, teatrów, placówek kulturalno-oświatowych oraz instrumenty muzyczne
+10;806;Kioski, budki, baraki, domki kempingowe – niezwiązane trwale z gruntem
+14;803;Maszyny biurowe piszące, liczące i licząco-piszące, dalekopisy do maszyn matematycznych
+20;8;Narzędzia, przyrządy, ruchomości i wyposażenie
+25;801;Elektroniczna aparatura kontrolno-pomiarowa do przeprowadzania badań laboratoryjnych
+25;802;Aparaty i sprzęt do hydro- i mechanoterapii
+25;804;Wyposażenie cyrkowe
