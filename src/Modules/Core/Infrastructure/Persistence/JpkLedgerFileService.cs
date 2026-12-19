@@ -333,7 +333,8 @@ public sealed class JpkLedgerFileService(CompanyDbContext db, CompanyFileStorage
         var assets = await new AssetService(db, clock, book).ReadAll(ct);
         var ids = assets.SelectMany(x => x.Events).Select(x => x.Event.DocumentId).OfType<int>().Distinct().ToArray();
         var numbers = await db.Documents.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.KsefNumber, ct);
-        var (rows, notes) = JpkAssetRows.Build(assets, scope.From, scope.To, book, id => numbers.GetValueOrDefault(id));
+        var (rows, notes) = JpkAssetRows.Build(assets, scope.From, scope.To, book, id => numbers.GetValueOrDefault(id),
+            scope.Entry is not { } entry || JpkDefinitionAreas.Words(entry.Definition).Any(x => x.StartsWith("srodek.odpisy", StringComparison.Ordinal)));
         remarks.AddRange(notes);
         if (rows.Length == 0 && scope.Old is null) remarks.Add(Remind("W tym okresie ewidencja środków trwałych jest pusta — plik będzie bez wierszy."));
         return rows;

@@ -294,7 +294,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 failed = false;
                 return;
             }
-            if (ex.StatusCode == 403 && (IsUsersSettings || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen || IsPrintTemplatesScreen || IsTaxRulesScreen))
+            if (ex.StatusCode == 403 && (IsUsersSettings || IsPasswordPolicyScreen || IsCompanyOperationsScreen || IsServerCertificateScreen || IsExchangeRateAdministrationScreen || IsPrintTemplatesScreen || IsTaxRulesScreen || IsJpkDefinitionsScreen))
             {
                 ResetUsersSettings(); ResetGusSettings(); ResetPasswordPolicy();
                 if (session != null) session = session with { IsInstallationAdministrator = false };

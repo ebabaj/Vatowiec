@@ -14,7 +14,7 @@ public sealed record JpkDefinitionSummary(int? Id, string SystemCode, string Sch
     DateTimeOffset? UpdatedAtUtc = null, string? UpdatedBy = null, int? ReplacesId = null)
 {
     public string Periods => $"od {Month(FromPeriod)}" + (ToPeriod == JpkDefinition.NoEnd ? "" : $" do {Month(ToPeriod)}");
-    private static string Month(int x) => TablePeriods.ValidMonth(x) ? $"{x / 100}-{x % 100:00}" : "…";
+    private static string Month(int x) => TablePeriods.ValidMonth(x) ? ClosedPeriodAreas.Month(x) : "…";
 }
 
 public sealed record JpkSchemaFileInfo(string FileName, string Sha256, string? Source, DateTimeOffset? AddedAtUtc, string? AddedBy, bool IsMain);

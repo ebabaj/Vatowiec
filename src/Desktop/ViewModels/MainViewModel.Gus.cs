@@ -30,7 +30,7 @@ public sealed partial class MainViewModel
     {
         ResetCompanyOperations(); serverCertificate = null; Leave(ActiveScreen.ServerCertificate);
         exchangeRateAdministration = null; Leave(ActiveScreen.ExchangeRates);
-        printTemplates = null; Leave(ActiveScreen.PrintTemplates); taxRules = null; Leave(ActiveScreen.TaxRules); Leave(ActiveScreen.InstallationSettings);
+        printTemplates = null; Leave(ActiveScreen.PrintTemplates); taxRules = null; Leave(ActiveScreen.TaxRules); jpkDefinitions = null; Leave(ActiveScreen.JpkDefinitions); Leave(ActiveScreen.InstallationSettings);
         installationSettings = null;
     }
 }

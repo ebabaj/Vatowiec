@@ -177,10 +177,12 @@ public static class JpkAssetReasons
     public static string Label(string? x) => x switch { "S" => "Sprzedaż", "X" => "Niedobór", "K" => "Kradzież", "D" => "Darowizna", "N" => "Wkład niepieniężny", "I" => "Inna", _ => x ?? "" };
 }
 
-// ADR-088 §6: karty środków → wiersze pliku. Wartości wyłącznie z AssetCard i zapisanych odpisów.
+// ADR-088 §6: karty środków → wiersze pliku. Wartości wyłącznie z AssetCard i zapisanych odpisów. Uwagi do odpisów wstrzymują tylko plik, który
+// podaje ich kwoty (usesWriteOffs); w innym pliku z definicji administratora zostają przypomnieniem (ADR-089).
 public static class JpkAssetRows
 {
-    public static (JpkAssetRow[] Rows, JpkLedgerRemark[] Remarks) Build(IEnumerable<AssetDetails> assets, DateOnly from, DateOnly to, TaxRuleBook book, Func<int, string?> ksefOf)
+    public static (JpkAssetRow[] Rows, JpkLedgerRemark[] Remarks) Build(IEnumerable<AssetDetails> assets, DateOnly from, DateOnly to, TaxRuleBook book, Func<int, string?> ksefOf,
+        bool usesWriteOffs = true)
     {
         var remarks = new List<JpkLedgerRemark>();
         var rows = new List<JpkAssetRow>();
@@ -197,9 +199,10 @@ public static class JpkAssetRows
             var subject = $"{data.InventoryNumber} {data.Name}".Trim();
             void Add(string kind, string text) => remarks.Add(new(kind, text, subject, AssetId: asset.Id));
 
-            foreach (var text in asset.Plan.Blocking) Add(JpkLedgerRemarkKinds.Blocking, text);
+            var planned = usesWriteOffs ? JpkLedgerRemarkKinds.Blocking : JpkLedgerRemarkKinds.Reminder;
+            foreach (var text in asset.Plan.Blocking) Add(planned, text);
             var waiting = asset.Plan.Rows.Where(x => !x.Booked && x.Period <= last && x.Kind != AssetWriteOffKinds.Residual).Select(x => x.Period).Distinct().ToArray();
-            if (waiting.Length > 0) Add(JpkLedgerRemarkKinds.Blocking, $"Niezatwierdzone odpisy do końca okresu: {waiting.Length} (pierwszy: {ClosedPeriodAreas.Month(waiting[0])}) — zatwierdź „Odpisy miesiąca”.");
+            if (waiting.Length > 0) Add(planned, $"Niezatwierdzone odpisy do końca okresu: {waiting.Length} (pierwszy: {ClosedPeriodAreas.Month(waiting[0])}) — zatwierdź „Odpisy miesiąca”.");
             if (asset.Plan.Difference != 0) Add(JpkLedgerRemarkKinds.Reminder, $"Zatwierdzone odpisy różnią się od wyliczonych o {AssetCard.Zl(asset.Plan.Difference)} — sprawdź, czy potrzebna jest korekta.");
 
             // Część niezamortyzowana przy wykreśleniu jest kosztem, ale nie odpisem.

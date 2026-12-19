@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.JpkDefinitionsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-089 §4, ADR-079 §10: Ustawienia instalacji → Pliki JPK — listy plików i pól własnych, a po otwarciu definicji pasek jej części i jedna
+       tabela zależna od części. Operacje w kolumnie po prawej. -->
+  <UserControl.Styles>
+    <Style Selector="StackPanel.jpkField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
+    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.jpkField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
+  </UserControl.Styles>
+  <desktop:WorkScreen DataContext="{Binding JpkDefinitions}" x:DataType="vm:JpkDefinitionsViewModel" Title="Pliki JPK" AutomationProperties.AutomationId="JpkDefinitionsScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="4">
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding IsOpen}" AutomationProperties.AutomationId="JpkDefinitionsTitle"/>
+        <TabStrip ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" IsVisible="{Binding IsTableShown}" AutomationProperties.AutomationId="JpkDefinitionsSections">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+          </TabStrip.Styles>
+        </TabStrip>
+        <CheckBox Content="Pokaż tylko pola nowe, zmienione i do uzupełnienia" IsChecked="{Binding OnlyOpen, Mode=TwoWay}" IsVisible="{Binding IsFieldSection}" AutomationProperties.AutomationId="JpkDefinitionsOnlyOpen"/>
+        <StackPanel IsVisible="{Binding IsTrial}" Spacing="2">
+          <WrapPanel>
+            <StackPanel Classes="jpkField"><TextBlock Text="Firma"/>
+              <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding TrialCompany, Mode=TwoWay}" Width="280" AutomationProperties.AutomationId="JpkDefinitionsTrialCompany"/></StackPanel>
+            <StackPanel Classes="jpkField" IsVisible="{Binding IsVat}"><TextBlock Text="Miesiąc (RRRR-MM)"/>
+              <TextBox Text="{Binding TrialMonth, Mode=TwoWay}" Width="90" MaxLength="7" AutomationProperties.AutomationId="JpkDefinitionsTrialMonth"/></StackPanel>
+            <StackPanel Classes="jpkField" IsVisible="{Binding HasTrialPeriod}"><TextBlock Text="Okres od"/>
+              <CalendarDatePicker SelectedDate="{Binding TrialFrom, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkDefinitionsTrialFrom"/></StackPanel>
+            <StackPanel Classes="jpkField" IsVisible="{Binding HasTrialPeriod}"><TextBlock Text="do"/>
+              <CalendarDatePicker SelectedDate="{Binding TrialTo, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkDefinitionsTrialTo"/></StackPanel>
+            <StackPanel Classes="jpkField" IsVisible="{Binding HasTrialStock}" ToolTip.Tip="Potrzebny tylko wtedy, gdy spisu nie ma w księdze firmy."><TextBlock Text="Spis na początek"/>
+              <TextBox Text="{Binding TrialOpening, Mode=TwoWay}" Width="130" TextAlignment="Right" AutomationProperties.AutomationId="JpkDefinitionsTrialOpening"/></StackPanel>
+            <StackPanel Classes="jpkField" IsVisible="{Binding HasTrialStock}" ToolTip.Tip="Potrzebny tylko wtedy, gdy spisu nie ma w księdze firmy."><TextBlock Text="Spis na koniec"/>
+              <TextBox Text="{Binding TrialClosing, Mode=TwoWay}" Width="130" TextAlignment="Right" AutomationProperties.AutomationId="JpkDefinitionsTrialClosing"/></StackPanel>
+            <CheckBox Content="Wpisz „brak” we wpisach bez kontrahenta" IsChecked="{Binding TrialPlaceholders, Mode=TwoWay}" IsVisible="{Binding HasTrialPlaceholders}" VerticalAlignment="Bottom"
+                      Margin="0,0,12,6" AutomationProperties.AutomationId="JpkDefinitionsTrialPlaceholders"/>
+          </WrapPanel>
+          <desktop:OwnFieldsPanel Inputs="{Binding TrialInputs}"/>
+          <TextBlock Text="{Binding TrialHint}" Foreground="#475467" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding TrialResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding TrialResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               AutomationProperties.AutomationId="JpkDefinitionsTrialResult"/>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsUpload}" Spacing="4" AutomationProperties.AutomationId="JpkDefinitionsUploadForm">
+          <TextBlock Text="Nowy wzór pliku" FontWeight="SemiBold"/>
+          <StackPanel Classes="jpkField"><TextBlock Text="Plik wzoru (XSD)"/><SelectableTextBlock Text="{Binding MainSchemaText}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkDefinitionsMainFile"/></StackPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Schematy typów, do których wzór się odwołuje"/><SelectableTextBlock Text="{Binding OtherSchemasText}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkDefinitionsOtherFiles"/></StackPanel>
+          <StackPanel Classes="jpkField" ToolTip.Tip="Adres strony, z której pochodzi plik — zostaje przy definicji."><TextBlock Text="Skąd pobrano (nieobowiązkowe)"/>
+            <TextBox Text="{Binding SchemaSource, Mode=TwoWay}" Width="620" MaxLength="1000" AutomationProperties.AutomationId="JpkDefinitionsSource"/></StackPanel>
+          <StackPanel Classes="jpkField" ToolTip.Tip="Przy nowej wersji tego samego pliku program przeniesie ustawienia i pokaże tylko różnice."><TextBlock Text="Z czego zacząć"/>
+            <ComboBox ItemsSource="{Binding StartChoices}" SelectedItem="{Binding StartFrom, Mode=TwoWay}" Width="620" AutomationProperties.AutomationId="JpkDefinitionsStartFrom"/></StackPanel>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsFieldForm}" Spacing="4" AutomationProperties.AutomationId="JpkDefinitionsFieldForm">
+          <TextBlock Text="Nowe pole własne" FontWeight="SemiBold"/>
+          <WrapPanel>
+            <StackPanel Classes="jpkField"><TextBlock Text="Nazwa na ekranach"/><TextBox Text="{Binding NewLabel, Mode=TwoWay}" Width="280" MaxLength="100" AutomationProperties.AutomationId="OwnFieldLabel"/></StackPanel>
+            <StackPanel Classes="jpkField"><TextBlock Text="Miejsce"/>
+              <ComboBox ItemsSource="{x:Static vm:JpkDefinitionsViewModel.PlaceChoices}" SelectedItem="{Binding NewPlace, Mode=TwoWay}" Width="220" AutomationProperties.AutomationId="OwnFieldPlace"/></StackPanel>
+            <StackPanel Classes="jpkField"><TextBlock Text="Rodzaj"/>
+              <ComboBox ItemsSource="{x:Static vm:JpkDefinitionsViewModel.KindChoices}" SelectedItem="{Binding NewKind, Mode=TwoWay}" Width="160" AutomationProperties.AutomationId="OwnFieldKind"/></StackPanel>
+            <StackPanel Classes="jpkField" ToolTip.Tip="Małe litery bez polskich znaków, cyfry i podkreślenia."><TextBlock Text="Nazwa w formułach"/>
+              <TextBox Text="{Binding NewName, Mode=TwoWay}" Width="220" MaxLength="64" AutomationProperties.AutomationId="OwnFieldName"/></StackPanel>
+          </WrapPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsNewChoice}"><TextBlock Text="Wartości listy (po średniku)"/>
+            <TextBox Text="{Binding NewOptions, Mode=TwoWay}" Width="620" AutomationProperties.AutomationId="OwnFieldOptions"/></StackPanel>
+          <TextBlock Text="{Binding NewFormulaName}" Foreground="#475467"/>
+        </StackPanel>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding ProblemsText}" TextWrapping="Wrap" IsVisible="{Binding ProblemsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="JpkDefinitionsProblems"/>
+        <TextBlock Classes="screenFooter" Text="{Binding StateText}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkDefinitionsState"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8" IsVisible="{Binding IsTableShown}">
+      <desktop:ConfigurableTable Name="JpkDefinitionTable" x:FieldModifier="public" TableId="{Binding TableId}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionTableColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="JpkDefinitionColumns" SettingsLabel="Konfiguracja kolumn definicji plików JPK">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="JpkDefinitionRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:JpkDefinitionRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitionTableColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitions.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitions.EditableColumns, FallbackValue={x:Null}}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkDefinitions.CellEditor, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding HasFieldText}" MaxHeight="150">
+        <ScrollViewer><SelectableTextBlock Text="{Binding FieldText}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkDefinitionsFieldText"/></ScrollViewer>
+      </Border>
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsHelpShown}" MaxHeight="300">
+        <ScrollViewer><SelectableTextBlock Text="{Binding HelpText}" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkDefinitionsHelpText"/></ScrollViewer>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

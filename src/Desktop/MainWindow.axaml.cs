@@ -46,6 +46,7 @@ public partial class MainWindow : Window
             else if (e.Row is IncomeTaxTableRow incomeTax) Run(() => model.IncomeTax?.WriteCell(incomeTax, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-084
             else if (e.Row is AssetRow asset) Run(() => model.Assets?.WriteCell(asset, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-087
             else if (e.Row is TaxRuleRow taxRule) Run(() => model.TaxRules?.WriteCell(taxRule, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-086
+            else if (e.Row is JpkDefinitionRow jpkDefinition) Run(() => model.JpkDefinitions?.WriteCell(jpkDefinition, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-089
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
@@ -67,6 +68,7 @@ public partial class MainWindow : Window
         WireTable(IncomeTaxScreen.IncomeTaxTable); // ADR-084
         WireTable(RevenueScreen.RevenueTable); WireTable(RevenueScreen.RevenuePendingTable); WireTable(LumpSumScreen.LumpSumTable); // ADR-085
         WireTable(TaxRulesScreen.TaxRuleTable); // ADR-086
+        WireTable(JpkDefinitionsScreen.JpkDefinitionTable); // ADR-089
         WireTable(AssetsScreen.AssetTable); // ADR-087
         WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
         WireTable(LegacyImportScreen.LegacyImportTable); // ADR-080
@@ -247,6 +249,7 @@ public partial class MainWindow : Window
     private void ServerCertificateClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenServerCertificate());
     private void ExchangeRateAdministrationClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenExchangeRateAdministration());
     private void PrintTemplatesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenPrintTemplates()); // ADR-083
+    private void JpkDefinitionsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkDefinitions()); // ADR-089
     private void TaxRulesClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenTaxRules()); // ADR-086
     private void ApplyConnectionCodeClick(object? sender, RoutedEventArgs e) => model.ApplyConnectionCode();
     private void ForgetServerTrustClick(object? sender, RoutedEventArgs e) => model.ForgetServerTrust();

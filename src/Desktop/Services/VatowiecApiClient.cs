@@ -134,6 +134,18 @@ public interface IVatowiecApiClient : IDisposable
     Task WithdrawAssetStatement(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
     Task<string> AssetPrint(Guid companyId, string query) => throw new NotSupportedException();
     // ADR-086: Ustawienia instalacji → Reguły podatkowe.
+    Task<JpkDefinitionsResponse> JpkDefinitions() => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> JpkDefinition(int id) => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> BuiltInJpkDefinition(string code) => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> CreateJpkDefinition(JpkDefinitionCreateRequest value) => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> ImportJpkDefinition(JpkDefinitionImportRequest value) => throw new NotSupportedException();
+    Task<JpkDefinitionFile> ExportJpkDefinition(int id) => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> SaveJpkDefinition(int id, JpkDefinitionWriteRequest value) => throw new NotSupportedException();
+    Task<JpkDefinitionDetails> ApproveJpkDefinition(int id, JpkDefinitionVersionRequest value) => throw new NotSupportedException();
+    Task DeleteJpkDefinition(int id, string rowVersion) => throw new NotSupportedException();
+    Task<JpkDefinitionTrial> TryJpkDefinition(int id, JpkDefinitionTrialRequest value) => throw new NotSupportedException();
+    Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => throw new NotSupportedException();
+    Task<OwnFieldItem> SaveOwnField(int id, OwnFieldWriteRequest value) => throw new NotSupportedException();
     Task<TaxRuleSetSummary[]> TaxRuleSets() => throw new NotSupportedException();
     Task<TaxRuleSetDetails> TaxRuleSet(int id) => throw new NotSupportedException();
     Task<TaxRuleSetDetails> BuiltInTaxRuleSet(string form, string version) => throw new NotSupportedException();
@@ -689,6 +701,19 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<AssetStatementItem> CorrectAsset(Guid companyId, AssetCorrectionRequest value) => Post<AssetStatementItem>(AssetsPath(companyId) + "/statements/corrections", value);
     public Task WithdrawAssetStatement(Guid companyId, int id, string rowVersion) => Remove<AssetDeleted>($"{AssetsPath(companyId)}/statements/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public async Task<string> AssetPrint(Guid companyId, string query) => Encoding.UTF8.GetString(await GetBytes($"{AssetsPath(companyId)}/print/{query}"));
+    private const string JpkDefinitionsPath = "api/v1/installation/jpk-definitions";
+    public Task<JpkDefinitionsResponse> JpkDefinitions() => Get<JpkDefinitionsResponse>(JpkDefinitionsPath);
+    public Task<JpkDefinitionDetails> JpkDefinition(int id) => Get<JpkDefinitionDetails>($"{JpkDefinitionsPath}/{id}");
+    public Task<JpkDefinitionDetails> BuiltInJpkDefinition(string code) => Get<JpkDefinitionDetails>($"{JpkDefinitionsPath}/built-in?code={Uri.EscapeDataString(code)}");
+    public Task<JpkDefinitionDetails> CreateJpkDefinition(JpkDefinitionCreateRequest value) => Post<JpkDefinitionDetails>(JpkDefinitionsPath, value);
+    public Task<JpkDefinitionDetails> ImportJpkDefinition(JpkDefinitionImportRequest value) => Post<JpkDefinitionDetails>(JpkDefinitionsPath + "/import", value);
+    public Task<JpkDefinitionFile> ExportJpkDefinition(int id) => Get<JpkDefinitionFile>($"{JpkDefinitionsPath}/{id}/export");
+    public Task<JpkDefinitionDetails> SaveJpkDefinition(int id, JpkDefinitionWriteRequest value) => Write<JpkDefinitionDetails>($"{JpkDefinitionsPath}/{id}", value, true);
+    public Task<JpkDefinitionDetails> ApproveJpkDefinition(int id, JpkDefinitionVersionRequest value) => Post<JpkDefinitionDetails>($"{JpkDefinitionsPath}/{id}/approve", value);
+    public Task DeleteJpkDefinition(int id, string rowVersion) => Remove<IncomeTaxDeleted>($"{JpkDefinitionsPath}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<JpkDefinitionTrial> TryJpkDefinition(int id, JpkDefinitionTrialRequest value) => Post<JpkDefinitionTrial>($"{JpkDefinitionsPath}/{id}/trial", value);
+    public Task<OwnFieldItem> CreateOwnField(OwnFieldWriteRequest value) => Post<OwnFieldItem>(JpkDefinitionsPath + "/own-fields", value);
+    public Task<OwnFieldItem> SaveOwnField(int id, OwnFieldWriteRequest value) => Write<OwnFieldItem>($"{JpkDefinitionsPath}/own-fields/{id}", value, true);
     private const string TaxRulesPath = "api/v1/installation/tax-rules";
     public Task<TaxRuleSetSummary[]> TaxRuleSets() => Get<TaxRuleSetSummary[]>(TaxRulesPath);
     public Task<TaxRuleSetDetails> TaxRuleSet(int id) => Get<TaxRuleSetDetails>($"{TaxRulesPath}/{id}");

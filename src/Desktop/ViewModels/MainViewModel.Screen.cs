@@ -21,6 +21,7 @@ public enum ActiveScreen
     ExchangeRates,
     PrintTemplates,
     TaxRules,
+    JpkDefinitions,
     OwnPassword,
 }
 
@@ -30,7 +31,7 @@ public sealed partial class MainViewModel
 
     // Ekrany „Ustawień instalacji” — dostępne także bez otwartej firmy.
     private bool IsInstallationArea => screen is ActiveScreen.InstallationSettings or ActiveScreen.Users or ActiveScreen.PasswordPolicy
-        or ActiveScreen.CompanyOperations or ActiveScreen.ServerCertificate or ActiveScreen.ExchangeRates or ActiveScreen.PrintTemplates or ActiveScreen.TaxRules;
+        or ActiveScreen.CompanyOperations or ActiveScreen.ServerCertificate or ActiveScreen.ExchangeRates or ActiveScreen.PrintTemplates or ActiveScreen.TaxRules or ActiveScreen.JpkDefinitions;
 
     private void Show(ActiveScreen value)
     {
@@ -144,6 +145,7 @@ public sealed partial class MainViewModel
         ActiveScreen.Currencies => (object?)currencies as ICountedTable,
         ActiveScreen.Users => (object?)users as ICountedTable,
         ActiveScreen.TaxRules => taxRules,
+        ActiveScreen.JpkDefinitions => jpkDefinitions,
         _ => null
     };
     public string StatusCountText => CountedScreen?.CountText ?? "";

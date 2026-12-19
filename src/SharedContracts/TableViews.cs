@@ -647,6 +647,39 @@ public static class TableCatalog
         TaxAmount("Difference", "Różnica", 5, true), TaxAmount("DueNow", "Za okres teraz", 6, true), TaxAmount("DueNew", "Za okres z zestawem", 7, true),
         new("Problem", "Uwaga", "Text", 8, true, Width: 360));
 
+    // ADR-089 §4: Ustawienia instalacji → Pliki JPK (listy w pamięci, tylko administrator instalacji). Nazwa pola ze wzoru jest tu daną, nie nagłówkiem.
+    private static TableColumn JpkText(string id, string label, int order, double width, string? hint = null, bool visible = true) => new(id, label, "Text", order, visible, Width: width, Hint: hint);
+    private static TableColumn JpkSource(int order) => JpkText("Source", "Źródło wierszy", order, 230, "Skąd brać powtarzane wiersze, np. wpisy księgi. W wierszach działają nazwy danych tego źródła.");
+    public static readonly TableDefinition JpkDefinitions = Rules("JpkDefinitions",
+        JpkText("SystemCode", "Plik", 0, 130), JpkText("Name", "Nazwa", 1, 280), JpkText("Periods", "Obowiązuje", 2, 190),
+        JpkText("State", "Stan", 3, 230, "Własna definicja ma pierwszeństwo przed wzorem programu w swoich miesiącach."), JpkText("Modes", "Kiedy się składa", 4, 260),
+        JpkText("SchemaVersion", "Wersja schematu", 5, 120), new("UpdatedAt", "Zmieniono", "DateTime", 6, true, Format: "dd.MM.yyyy HH:mm", Width: 130), JpkText("UpdatedBy", "Kto", 7, 140));
+    public static readonly TableDefinition JpkOwnFields = Rules("JpkOwnFields",
+        JpkText("Label", "Nazwa na ekranach", 0, 240), JpkText("Place", "Miejsce", 1, 200, "Gdzie użytkownik wpisuje wartość."), JpkText("Kind", "Rodzaj", 2, 130),
+        JpkText("Options", "Wartości listy", 3, 260, "Pozycje listy wyboru, rozdzielone średnikiem."), JpkText("Formula", "Nazwa w formułach", 4, 260),
+        new("IsActive", "Widoczne", "Boolean", 5, true, Format: "YesNo", Width: 95, Hint: "Ukryte pole znika z formularzy i tabel, a wpisane wartości zostają."));
+    public static readonly TableDefinition JpkDefinitionGeneral = Rules("JpkDefinitionGeneral",
+        JpkText("Field", "Dana", 0, 260), JpkText("Value", "Wartość", 1, 300), JpkText("Description", "Opis", 2, 560));
+    public static readonly TableDefinition JpkDefinitionFields = Rules("JpkDefinitionFields",
+        JpkText("Path", "Pole", 0, 240, "Nazwa pola we wzorze, razem z elementami, w których leży."), JpkText("Description", "Opis z MF", 1, 300),
+        new("Required", "Wymagane", "Boolean", 2, true, Format: "YesNo", Width: 95), JpkText("State", "Stan", 3, 120), JpkSource(4),
+        JpkText("Value", "Wartość", 5, 320, "Nazwa danej albo formuła, np. wpis.wolna_kwota. Nazwy pokazuje „Nazwy i funkcje”."),
+        JpkText("Condition", "Pod warunkiem", 6, 230, "Pole albo wiersz trafia do pliku tylko wtedy, gdy warunek jest spełniony. Puste — zawsze."),
+        JpkText("Missing", "Gdy pusto", 7, 130, "Co zrobić, gdy wartości nie ma."), JpkText("Text", "Stała albo treść uwagi", 8, 220),
+        JpkText("Problem", "Uwaga", 9, 320, "Co poprawić przed zatwierdzeniem."), JpkText("Type", "Rodzaj pola", 10, 180),
+        new("Cut", "Skróć za długi tekst", "Boolean", 11, false, Format: "YesNo", Width: 140, Hint: "Tak — program skróci tekst do długości pola i przypomni o tym. Nie — za długi tekst wstrzymuje plik."));
+    public static readonly TableDefinition JpkDefinitionChecks = Rules("JpkDefinitionChecks", RuleNumber(),
+        JpkText("Condition", "Gdy", 1, 380, "Warunek, przy którym program pokaże uwagę."), JpkText("Text", "Treść uwagi", 2, 420, "Wynik formuły można wstawić w klamrach, np. {wpis.lp}."),
+        new("Blocks", "Wstrzymuje plik", "Boolean", 3, true, Format: "YesNo", Width: 120), JpkSource(4));
+    public static readonly TableDefinition JpkDefinitionDictionaries = Rules("JpkDefinitionDictionaries", RuleNumber(),
+        JpkText("Name", "Słowniczek", 1, 200, "Nazwa używana w funkcji SŁOWNIK."), JpkText("From", "Wartość w programie", 2, 260), JpkText("To", "Wartość w pliku", 3, 260));
+    public static readonly TableDefinition JpkDefinitionChanges = Rules("JpkDefinitionChanges", RuleNumber(),
+        JpkText("Path", "Pole", 1, 260), JpkText("Change", "Zmiana", 2, 110), JpkText("Text", "Na czym polega", 3, 640));
+    public static readonly TableDefinition JpkDefinitionTrial = Rules("JpkDefinitionTrial", RuleNumber(),
+        JpkText("Kind", "Rodzaj", 1, 150), JpkText("Subject", "Pozycja", 2, 200), JpkText("Text", "Treść", 3, 700));
+    public static readonly TableDefinition JpkDefinitionSchema = Rules("JpkDefinitionSchema",
+        JpkText("Field", "Dana", 0, 180), JpkText("Value", "Wartość", 1, 380), JpkText("Description", "Opis", 2, 620));
+
     // ADR-087 §3: DOKUMENTY → Środki trwałe — środki trwałe, wartości niematerialne i wyposażenie na jednej liście (różni je status),
     // karta z częściami i odpisy miesiąca. Wszystkie listy w pamięci, sortowanie i autofiltr lokalnie.
     private static TableDefinition Assets(string id, params TableColumn[] columns) => new(id, "ViewDocuments", columns);
@@ -902,6 +935,15 @@ public static class TableCatalog
         "LumpSumPayments" => LumpSumPayments,
         "LumpSumHistory" => LumpSumHistory,
         "LumpSumOwn" => LumpSumOwn,
+        "JpkDefinitions" => JpkDefinitions,
+        "JpkOwnFields" => JpkOwnFields,
+        "JpkDefinitionGeneral" => JpkDefinitionGeneral,
+        "JpkDefinitionFields" => JpkDefinitionFields,
+        "JpkDefinitionChecks" => JpkDefinitionChecks,
+        "JpkDefinitionDictionaries" => JpkDefinitionDictionaries,
+        "JpkDefinitionChanges" => JpkDefinitionChanges,
+        "JpkDefinitionTrial" => JpkDefinitionTrial,
+        "JpkDefinitionSchema" => JpkDefinitionSchema,
         "TaxRuleSets" => TaxRuleSets,
         "TaxRuleSet" => TaxRuleSet,
         "TaxRuleParameters" => TaxRuleParameters,

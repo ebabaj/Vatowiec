@@ -147,7 +147,13 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
 - Ekran „Pliki JPK” bierze listę plików z serwera, więc plik dodany przez administratora pojawia się sam. Ekran pokazuje, według której definicji powstaje plik, i ma
   tryb miesięczny oraz pola własne pliku.
 
-**Baza i serwer dla kroków 3 i 4** są gotowe: definicje, schematy, pola własne i ich wartości, próbny plik, zatwierdzanie, zapis do pliku i odczyt.
+**Krok 3 (2026-12-19) — ekran Ustawienia instalacji → Pliki JPK.**
+
+- Dwie listy: „Pliki” i „Pola własne”. Otwarta definicja ma części: Dane ogólne, Pola, Sprawdzenia, Słowniczki, Zmiany wzoru, Próbny plik, Schemat.
+- Po wczytaniu nowego wzoru tabela „Pola” pokazuje tylko pola nowe, zmienione i do uzupełnienia. Brakujący schemat typów program podaje z nazwą i adresem.
+- Próbny plik można zapisać w `Raporty\JPK` firmy z przedrostkiem `PROBA`. Do tabeli deklaracji nie trafia.
+- Kryterium przyjęcia sprawdza `JpkDefinitionApiSqlTests`: wymyślona księga w wersji 4 z nowym polem i całkiem nowy plik ze środków trwałych powstają tylko z tego,
+  co administrator wpisuje na ekranie.
 
 **Rozstrzygnięcia przy wdrożeniu:**
 
@@ -160,4 +166,5 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
 5. Gdy jest kilka własnych definicji jednego pliku, obowiązuje ta z późniejszym miesiącem początkowym. Dwie nie mogą zaczynać się w tym samym miesiącu.
 6. Nowy wzór tego samego pliku przejmuje wszystkie ustawienia. Wzór innego pliku — tylko pola o tych samych nazwach (nagłówek, dane firmy). Miesiąca, od którego
    nowy wzór obowiązuje, program nie podpowiada.
-7. Kopia definicji jest zapisana przy każdej wytworzonej deklaracji (`tax.DeclarationDefinitions`).
+7. Uwagi do odpisów amortyzacyjnych wstrzymują tylko plik, który podaje kwoty odpisów. W innym pliku ze środkami trwałymi zostają przypomnieniem.
+8. Kopia definicji jest zapisana przy każdej wytworzonej deklaracji (`tax.DeclarationDefinitions`).
