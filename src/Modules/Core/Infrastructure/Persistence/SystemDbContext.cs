@@ -28,6 +28,9 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
     // ADR-083: szablony wydruków instalacji.
     public DbSet<PrintTemplate> PrintTemplates => Set<PrintTemplate>();
     public DbSet<PrintTemplateChange> PrintTemplateChanges => Set<PrintTemplateChange>();
+    // ADR-086: własne zestawy reguł podatkowych instalacji.
+    public DbSet<TaxRuleSetEntry> TaxRuleSets => Set<TaxRuleSetEntry>();
+    public DbSet<TaxRuleSetChange> TaxRuleSetChanges => Set<TaxRuleSetChange>();
     public DbSet<CompanyOperation> CompanyOperations => Set<CompanyOperation>();
     public DbSet<CompanyOperationEvent> CompanyOperationEvents => Set<CompanyOperationEvent>();
     public DbSet<CompanyBackup> CompanyBackups => Set<CompanyBackup>();
@@ -117,6 +120,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
         modelBuilder.ApplyConfiguration(new RegistryConfigurationChangeMapping());
         modelBuilder.ApplyConfiguration(new PrintTemplateMapping());
         modelBuilder.ApplyConfiguration(new PrintTemplateChangeMapping());
+        modelBuilder.ApplyConfiguration(new TaxRuleSetMapping());
+        modelBuilder.ApplyConfiguration(new TaxRuleSetChangeMapping());
         modelBuilder.Entity<GusConfiguration>(entity =>
         {
             entity.ToTable("GusConfiguration", "security", table =>
@@ -219,6 +224,8 @@ public sealed class SystemDbContext(DbContextOptions<SystemDbContext> options)
             throw new InvalidOperationException("Historia administracji użytkownikami jest niezmienna.");
         if (ChangeTracker.Entries<PrintTemplateChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia zmian szablonów wydruków jest niezmienna.");
+        if (ChangeTracker.Entries<TaxRuleSetChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Historia reguł podatkowych jest niezmienna.");
         if (ChangeTracker.Entries<RegistryConfigurationChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Audyt konfiguracji rejestrów jest niezmienny.");
         if (ChangeTracker.Entries<CompanyOperationEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))

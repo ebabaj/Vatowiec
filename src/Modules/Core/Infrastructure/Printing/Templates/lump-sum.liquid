@@ -36,12 +36,12 @@
   {%- endif %}
   <tr><td>Wpłaty:</td><td>{{ rozliczenie.wplaty | downcase }}{% if rozliczenie.najem_malzenstwa %}; najem całego małżeństwa rozliczany u podatnika{% endif %}</td></tr>
 </table>
-<p>Kwoty od przychodów do ryczałtu są liczone od początku roku i dotyczą udziału podatnika.</p>
+<p>{% if rozliczenie.kod_sposobu == "YearToDate" %}Kwoty od przychodów do ryczałtu są liczone od początku roku i dotyczą udziału podatnika.{% else %}Każdy okres jest liczony osobno; kwoty dotyczą udziału podatnika.{% endif %}</p>
 <table>
   <thead>
     <tr>
       <th>Okres</th><th>Przychody z działalności</th><th>Najem prywatny</th><th>Odliczenia i korekty</th><th>Podstawa</th>
-      <th>Ryczałt od początku roku</th><th>Ryczałt należny</th><th>Do wpłaty</th><th>Termin</th><th>Wpłacono</th><th>Rozliczenie</th>
+      <th>{% if rozliczenie.kod_sposobu == "YearToDate" %}Ryczałt od początku roku{% else %}Ryczałt{% endif %}</th><th>Ryczałt należny</th><th>Do wpłaty</th><th>Termin</th><th>Wpłacono</th><th>Rozliczenie</th>
     </tr>
   </thead>
   <tbody>
@@ -56,7 +56,8 @@
         {%- if o.inne_odliczenia != 0 %}inne odliczenia: {{ o.inne_odliczenia | kwota }}<br>{% endif -%}
         {%- if o.skladka_zdrowotna != 0 %}składka zdrowotna: {{ o.skladka_zdrowotna | kwota }}<br>{% endif -%}
         {%- if o.niezaplacone_zobowiazania != 0 %}niezapłacone zobowiązania: + {{ o.niezaplacone_zobowiazania | kwota }}<br>{% endif -%}
-        {%- if o.nieotrzymane_naleznosci != 0 %}nieotrzymane należności: {{ o.nieotrzymane_naleznosci | kwota }}{% endif -%}
+        {%- if o.nieotrzymane_naleznosci != 0 %}nieotrzymane należności: {{ o.nieotrzymane_naleznosci | kwota }}<br>{% endif -%}
+        {%- if o.odliczono_od_ryczaltu != 0 %}odliczono od ryczałtu: {{ o.odliczono_od_ryczaltu | kwota }}{% endif -%}
       </td>
       <td class="n">{{ o.podstawa | kwota }}</td>
       <td class="n">{{ o.ryczalt | kwota }}</td>
@@ -109,7 +110,7 @@
     </tr>
   </tfoot>
 </table>
-<p>Ryczałt w pełnych złotych: <b>{{ z.ryczalt | kwota }}</b>; wpłacono w ciągu roku: <b>{{ z.wplaty_razem | kwota }}</b>.</p>
+<p>{% if z.odliczono_od_ryczaltu != 0 %}Ryczałt według stawek: {{ z.ryczalt_przed_odliczeniem | kwota }}; odliczono od ryczałtu: {{ z.odliczono_od_ryczaltu | kwota }}. {% endif %}Ryczałt w pełnych złotych: <b>{{ z.ryczalt | kwota }}</b>; wpłacono w ciągu roku: <b>{{ z.wplaty_razem | kwota }}</b>.{% if rozliczenie.kod_sposobu != "YearToDate" %} Suma ryczałtu za okresy liczone osobno: {{ z.ryczalt_za_okresy | kwota }}.{% endif %}</p>
 {%- endif %}
 {%- if najem.size > 0 %}
 <h2>Najem prywatny</h2>

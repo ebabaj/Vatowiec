@@ -10,7 +10,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence;
 // i dane wpisywane ręcznie (korekty, wpłaty, podstawa uproszczona, straty). Liczy wyłącznie IncomeTaxCalculator. Każdy zapis:
 // blokada „Kpir” (jak księga), wersja wiersza, audyt audit.DocumentChanges, trwały wynik dodania. Zamknięty okres PIT wstrzymuje
 // rozliczenie, korekty i podstawę uproszczoną; wpłat nie wstrzymuje — płaci się zwykle po zamknięciu miesiąca.
-public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
+public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock, TaxRuleBook book)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string CalculationKind = "IncomeTaxCalculation";
@@ -25,13 +25,14 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
     // --- Odczyt ---
 
     private sealed record Loaded(IncomeTaxOwner[] Owners, int? ContactId, string? Problem, IncomeTaxInput? Input, IncomeTaxPeriod[] Periods,
-        List<TaxAdjustment> Adjustments, List<IncomeTaxPayment> Payments, List<TaxSimplifiedBase> Bases, List<TaxLoss> Losses, List<IncomeTaxCalculation> Saved);
+        List<TaxAdjustment> Adjustments, List<IncomeTaxPayment> Payments, List<TaxSimplifiedBase> Bases, List<TaxLoss> Losses, List<IncomeTaxCalculation> Saved,
+        TaxOwnValueItem[] Own);
 
     private async Task<Loaded> Load(int year, int? contactId, bool? yearEndInventory, CancellationToken ct)
     {
         var owners = await _store.Owners(ct);
         if (TaxItemStore.Taxpayer(year, contactId, owners) is not { } id)
-            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], []);
+            return new(owners, null, "Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null, [], [], [], [], [], [], []);
         var (january, december) = (year * 100 + 1, year * 100 + 12);
         var ledger = await db.KpirEntries.AsNoTracking().Where(x => x.Period >= january && x.Period <= december).GroupBy(x => x.Period)
             .Select(g => new
@@ -52,12 +53,13 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
         var inventories = await new KpirInventoryService(db, clock).List(year, year, ct);
         var last = _store.LastPeriod(year, ledger.Select(x => x.Key).Concat(adjustments.Select(x => x.Period)).Concat(bases.Select(x => x.FromPeriod)));
         var withInventory = yearEndInventory ?? saved.FirstOrDefault(x => x.Period == december)?.YearEndInventory ?? false;
-        var (problem, input) = IncomeTaxSetup.Build(new(year, last, id, owners, await _store.Firm(ct), [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))],
+        var own = await _store.OwnValues(id, year, ct);
+        var (problem, input) = IncomeTaxSetup.Build(book, new(year, last, id, owners, await _store.Firm(ct), [.. ledger.Select(x => new IncomeTaxMonth(x.Key, x.Revenue, x.Costs))],
             await _store.Contributions(year, ct), [.. adjustments.Select(x => new IncomeTaxAdjustmentAmount(x.Period, x.Kind, x.Amount))],
             [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Period, x.Amount))],
             losses.SelectMany(x => x.Deductions).Where(x => x.Year == year).Sum(x => x.Amount), inventories,
-            [.. bases.Select(x => new IncomeTaxSimplifiedBase(x.FromPeriod, x.ReturnYear, x.Income))], withInventory));
-        return new(owners, id, problem, input, input is null ? [] : IncomeTaxCalculator.Calculate(input), adjustments, payments, bases, losses, saved);
+            [.. bases.Select(x => new IncomeTaxSimplifiedBase(x.FromPeriod, x.ReturnYear, x.Income))], withInventory, TaxItemStore.Amounts(own)));
+        return new(owners, id, problem, input, input is null ? [] : IncomeTaxCalculator.Calculate(book, input), adjustments, payments, bases, losses, saved, own);
     }
 
     // Skrót kwot decydujących o wyniku, bez wpłat: późniejsza wpłata nie oznacza, że rozliczenie się zmieniło. Kwoty jako
@@ -65,18 +67,24 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
     private static string Key(string form, string mode, IncomeTaxPeriod x)
     {
         decimal?[] amounts = [x.Revenue, x.Costs, x.OtherRevenue, x.OtherCosts, x.InventoryDifference, x.LossDeduction, x.SocialDeduction, x.HealthDeduction,
-            x.OtherDeduction, x.UnpaidIncrease, x.UnpaidDecrease, x.TaxBase, x.Tax, x.DueEarlier, x.Due, x.SimplifiedIncome];
+            x.OtherDeduction, x.UnpaidIncrease, x.UnpaidDecrease, x.TaxBase, x.TaxDeduction, x.Tax, x.DueEarlier, x.Due, x.SimplifiedIncome];
         return TaxItemStore.Hash(new { form, mode, x.Period, x.YearEndInventory, x.SimplifiedReturnYear, Amounts = amounts.Select(TaxItemStore.Amount).ToArray() });
     }
 
     private static string Token(IncomeTaxInput input, IncomeTaxPeriod x) =>
         TaxItemStore.Hash(new { Key = Key(input.Form, input.Mode, x), Paid = TaxItemStore.Amount(x.PaidEarlier), ToPay = TaxItemStore.Amount(x.ToPay), x.Blocking });
 
-    private static IncomeTaxSaved Saved(IncomeTaxCalculation x) => new(x.Id, x.Version, x.Form, x.Mode, x.RulesVersion,
+    // Termin i kwota bez wpłaty według reguł zapisanych z rozliczeniem, a w rozliczeniach sprzed ADR-086 — według reguł programu.
+    private static IncomeTaxSaved Saved(IncomeTaxCalculation x)
+    {
+        var steps = x.StepsJson is { } json ? JsonSerializer.Deserialize<TaxStepResult[]>(json, Json) : null;
+        var rules = TaxRuleStore.Read(x.RulesJson) ?? TaxRuleBook.BuiltIn.For(x.Form, x.Period)!;
+        return new(x.Id, x.Version, x.Form, x.Mode, x.RulesVersion,
         new(x.Period, x.Revenue, x.Costs, x.OtherRevenue, x.OtherCosts, x.InventoryDifference, x.YearEndInventory, x.Income, x.LossDeduction, x.SocialDeduction,
             x.HealthDeduction, x.OtherDeduction, x.UnpaidIncrease, x.UnpaidDecrease, x.TaxBase, x.Tax, x.DueEarlier, x.Due, x.PaidEarlier, x.ToPay,
-            x.Mode != AdvancePaymentModes.Simplified && x.ToPay is > 0 and <= IncomeTaxCalculator.SkipLimit, 0, IncomeTaxRules.AdvanceDueDate(x.Period), [], [], null,
-            x.SimplifiedIncome, x.SimplifiedReturnYear), x.ActorName, x.SavedAtUtc);
+            x.Mode != AdvancePaymentModes.Simplified && x.ToPay > 0 && x.ToPay <= rules.Constant(TaxRuleNames.SkipPayment), 0, rules.DueDate(x.Period), [], [], null,
+            x.SimplifiedIncome, x.SimplifiedReturnYear, TaxStepResult.TaxDeduction(steps), steps), x.ActorName, x.SavedAtUtc);
+    }
 
     public async Task<IncomeTaxYearResponse> Year(int year, int? contactId, bool? yearEndInventory, CancellationToken ct)
     {
@@ -89,12 +97,13 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
             return new IncomeTaxRow(x, Token(data.Input!, x), saved, changed, closed.Contains(x.Period));
         }).ToArray();
         var numbers = await _store.DocumentNumbers(data.Adjustments.Select(x => x.DocumentId), ct);
-        var rules = IncomeTaxRules.TaxYearFor(year);
-        return new(year, data.Owners, data.ContactId, data.Input?.Form, data.Input?.Mode, rules?.Version, rules?.Source, rows, data.Problem,
+        var rules = TaxItemStore.Rules(book, data.Input?.Form, year);
+        return new(year, data.Owners, data.ContactId, data.Input?.Form, data.Input?.Mode, TaxItemStore.Versions(rules), TaxItemStore.Sources(rules), rows, data.Problem,
             [.. data.Adjustments.Select(x => new TaxAdjustmentItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion), x.DocumentId is { } d ? numbers.GetValueOrDefault(d) : null))],
             [.. data.Payments.Select(x => new IncomeTaxPaymentItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))],
             [.. data.Bases.Select(x => new TaxSimplifiedBaseItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))],
-            [.. data.Losses.Select(x => new TaxLossItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))]);
+            [.. data.Losses.Select(x => new TaxLossItem(x.Id, Draft(x), TaxItemStore.Version(x.RowVersion)))])
+        { Rules = rules, Years = [.. OwnerTaxRules.Forms.SelectMany(book.Years).Distinct().Order()], Own = data.Own };
     }
 
     // Wszystkie zapisane wersje okresu, od najnowszej.
@@ -179,6 +188,7 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
         if (latest is not null && latest.PaidEarlier == row.PaidEarlier && latest.ToPay == row.ToPay && Saved(latest) is var same
             && Key(same.Form, same.Mode, same.Values) == Key(data.Input!.Form, data.Input.Mode, row)) return same;
         var version = (latest?.Version ?? 0) + 1;
+        var rules = book.For(data.Input!.Form, row.Period)!;
         var entity = new IncomeTaxCalculation
         {
             ContactId = request.ContactId,
@@ -186,7 +196,7 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
             Version = version,
             Form = data.Input!.Form,
             Mode = data.Input.Mode,
-            RulesVersion = IncomeTaxRules.TaxYearFor(data.Input.Year)!.Version,
+            RulesVersion = rules.Version,
             Revenue = row.Revenue,
             Costs = row.Costs,
             OtherRevenue = row.OtherRevenue,
@@ -209,6 +219,8 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
             SimplifiedIncome = row.SimplifiedIncome,
             SimplifiedReturnYear = (short?)row.SimplifiedReturnYear,
             InputJson = JsonSerializer.Serialize(data.Input, Json),
+            RulesJson = TaxRuleStore.Write(rules),
+            StepsJson = JsonSerializer.Serialize(row.Steps ?? [], Json),
             ActorId = actor.Id,
             ActorIssuerId = actor.Issuer,
             ActorName = actor.Name,
@@ -321,4 +333,10 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
     public Task DeleteSimplifiedBase(int id, string? rowVersion, VatEntryActor actor, CancellationToken ct) => _store.Remove(Bases, id, rowVersion, actor, ct);
 
     public Task DeleteLoss(int id, string? rowVersion, VatEntryActor actor, CancellationToken ct) => _store.Remove(Losses, id, rowVersion, actor, ct);
+
+    // --- Własne dane reguł (ADR-086) ---
+
+    public Task<TaxOwnValueItem> SaveOwn(int? id, IncomeTaxWriteRequest<TaxOwnValueDraft>? request, VatEntryActor actor, CancellationToken ct) => _store.SaveOwn(id, request, actor, ct);
+
+    public Task DeleteOwn(int id, string? rowVersion, VatEntryActor actor, CancellationToken ct) => _store.DeleteOwn(id, rowVersion, actor, ct);
 }

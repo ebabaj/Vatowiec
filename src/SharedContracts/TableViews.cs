@@ -173,29 +173,30 @@ public static class TableCatalog
         TaxAmount("Income", "Dochód", from + 5, true, "Dochód od początku roku; strata ze znakiem minus."),
         TaxAmount("LossDeduction", "Strata z lat ubiegłych", from + 6, true, "Odliczona w tym roku (art. 9 ust. 3 ustawy o PIT)."),
         TaxAmount("SocialDeduction", "Składki społeczne", from + 7, true, "Zapłacone od początku roku i odliczone od dochodu."),
-        TaxAmount("HealthDeduction", "Składka zdrowotna", from + 8, true, "Tylko przy podatku liniowym, do rocznego limitu."),
+        TaxAmount("HealthDeduction", "Składka zdrowotna", from + 8, true, "Odliczona od dochodu — od 2022 r. tylko przy podatku liniowym, do rocznego limitu."),
         TaxAmount("OtherDeduction", "Inne odliczenia", from + 9, false),
         TaxAmount("UnpaidIncrease", "Niezapłacone zobowiązania", from + 10, false, "Zwiększenie dochodu po 90 dniach od terminu płatności (art. 44 ust. 17 i nast. ustawy o PIT)."),
         TaxAmount("UnpaidDecrease", "Nieotrzymane należności", from + 11, false, "Zmniejszenie dochodu po 90 dniach od terminu płatności (art. 44 ust. 17 i nast. ustawy o PIT)."),
         TaxAmount("TaxBase", "Podstawa", from + 12, true, "Podstawa opodatkowania w pełnych złotych."),
-        TaxAmount("Tax", "Podatek", from + 13, true, "Podatek od początku roku w pełnych złotych."),
-        TaxAmount("DueEarlier", "Zaliczki wcześniejsze", from + 14, history, "Należne za wcześniejsze okresy roku."),
-        TaxAmount("Due", "Zaliczka należna", from + 15, true, "Za ten okres."),
-        TaxAmount("PaidEarlier", "Wpłacono wcześniej", from + 16, false, "Wpłaty za wcześniejsze okresy roku."),
-        TaxAmount("ToPay", "Do wpłaty", from + 17, true, "Podatek od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
+        TaxAmount("TaxDeduction", "Odliczono od podatku", from + 13, false, "Odliczenia od podatku według reguł roku, np. składka zdrowotna do 2021 r."),
+        TaxAmount("Tax", "Podatek", from + 14, true, "Podatek od początku roku po odliczeniach, w pełnych złotych."),
+        TaxAmount("DueEarlier", "Zaliczki wcześniejsze", from + 15, history, "Należne za wcześniejsze okresy roku."),
+        TaxAmount("Due", "Zaliczka należna", from + 16, true, "Za ten okres."),
+        TaxAmount("PaidEarlier", "Wpłacono wcześniej", from + 17, false, "Wpłaty za wcześniejsze okresy roku."),
+        TaxAmount("ToPay", "Do wpłaty", from + 18, true, "Podatek od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
 
     public static readonly TableDefinition IncomeTaxPeriods = new("IncomeTaxPeriods", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, a przy zaliczkach kwartalnych — ostatni miesiąc kwartału. Kwoty są liczone od początku roku."),
         .. IncomeTaxAmounts(1, false),
-        new("DueDate", "Termin", "Date", 19, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
-        TaxAmount("Paid", "Wpłacono", 20, true, "Wpłaty za ten okres. Jedną wpłatę poprawisz w komórce, nową dodaje operacja „Dodaj wpłatę”."),
-        new("PaidOn", "Data wpłaty", "Date", 21, true, Format: "dd.MM.yyyy", Width: 105),
-        TaxAmount("Remaining", "Pozostaje", 22, false, "Do wpłaty po odjęciu wpłat za ten okres."),
-        new("State", "Stan", "Text", 23, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
-        new("Version", "Wersja", "Integer", 24, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
-        new("SavedAt", "Zapisano", "DateTime", 25, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
-        new("IsClosed", "Okres zamknięty", "Boolean", 26, false, Width: 110),
-        new("PaymentNotes", "Uwagi do wpłaty", "Text", 27, false, Width: 200)]);
+        new("DueDate", "Termin", "Date", 20, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
+        TaxAmount("Paid", "Wpłacono", 21, true, "Wpłaty za ten okres. Jedną wpłatę poprawisz w komórce, nową dodaje operacja „Dodaj wpłatę”."),
+        new("PaidOn", "Data wpłaty", "Date", 22, true, Format: "dd.MM.yyyy", Width: 105),
+        TaxAmount("Remaining", "Pozostaje", 23, false, "Do wpłaty po odjęciu wpłat za ten okres."),
+        new("State", "Stan", "Text", 24, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
+        new("Version", "Wersja", "Integer", 25, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
+        new("SavedAt", "Zapisano", "DateTime", 26, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("IsClosed", "Okres zamknięty", "Boolean", 27, false, Width: 110),
+        new("PaymentNotes", "Uwagi do wpłaty", "Text", 28, false, Width: 200)]);
 
     public static readonly TableDefinition IncomeTaxAdjustments = new("IncomeTaxAdjustments", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, od którego kwota wchodzi do sumy od początku roku."),
@@ -250,9 +251,9 @@ public static class TableCatalog
         new("SavedAt", "Zapisano", "DateTime", 1, true, Format: "dd.MM.yyyy HH:mm", Width: 130),
         new("ActorName", "Kto", "Text", 2, true, Width: 160),
         .. IncomeTaxAmounts(3, true),
-        new("Form", "Forma", "Text", 21, false, Width: 130),
-        new("Mode", "Zaliczki", "Text", 22, false, Width: 150),
-        new("RulesVersion", "Reguły", "Text", 23, false, Width: 110, Hint: "Oznaczenie reguł podatkowych użytych do obliczenia.")]);
+        new("Form", "Forma", "Text", 22, false, Width: 130),
+        new("Mode", "Zaliczki", "Text", 23, false, Width: 150),
+        new("RulesVersion", "Reguły", "Text", 24, false, Width: 110, Hint: "Oznaczenie reguł podatkowych użytych do obliczenia.")]);
 
     // ADR-082 §5: DOKUMENTY → Księga przychodów i rozchodów — wpisy zakresu miesięcy (lista w pamięci, sortowanie i autofiltr
     // lokalnie). Nagłówki po polsku, numer kolumny wzoru w dymku (wzór od 2026 — Dz.U. 2025 poz. 1299; 2020–2025 — Dz.U. 2019 poz. 2544).
@@ -327,7 +328,7 @@ public static class TableCatalog
         new("Notes", "Uwagi", "Text", 10, false, Width: 200)]);
 
     // ADR-085 §5: DOKUMENTY → Ewidencja przychodów (firma na ryczałcie). Numer kolumny wzoru w dymku; kolumny stawek z RevenueRecordRules.
-    private static string Revenue(int column, string text) => $"{text} Kolumna {column} ewidencji (wzór od 2026 — {RevenueRecordRules.Source}).";
+    private static string Revenue(int column, string text) => $"{text} Kolumna {column} ewidencji (wzór od 2026 — {RevenueRecordRules.Layouts[^1].Source}).";
 
     public static readonly TableDefinition RevenueEntries = new("RevenueEntries", "ViewDocuments", [
         new("Lp", "Lp.", "Integer", 0, true, Width: 60, Hint: Revenue(1, "Numeracja od 1 w każdym roku: miesiąc ewidencji, data uzyskania przychodu, kolejność wpisu.")),
@@ -337,12 +338,14 @@ public static class TableCatalog
         new("KsefNumber", "Numer KSeF", "Text", 4, true, Width: 200, Hint: Revenue(4, "Numer faktury w KSeF.")),
         new("ProofNumber", "Numer dowodu", "Text", 5, true, Width: 150, Hint: Revenue(5, "Numer dowodu, na podstawie którego dokonano wpisu.")),
         new("CounterpartyTaxId", "NIP kontrahenta", "Text", 6, true, Width: 120, Hint: Revenue(6, "Identyfikator podatkowy kontrahenta.")),
-        .. RevenueRecordRules.RateColumns.Select((x, i) => new TableColumn(x.Key, $"Przychód {RevenueRecordRules.RateText(x.Value)}", "Decimal", 7 + i, true, Format: "#,##0.00", Width: 105,
-            Hint: Revenue(7 + i, $"Przychód opodatkowany stawką {RevenueRecordRules.RateText(x.Value)}."))),
-        new("Total", "Ogółem", "Decimal", 16, true, Format: "#,##0.00", Width: 110, Hint: Revenue(RevenueRecordRules.RevenueTotalColumn, "Ogółem przychód — liczy program.")),
-        new("Notes", "Uwagi", "Text", 17, true, Width: 200, Hint: Revenue(17, "Uwagi.")),
-        new("EntryKind", "Rodzaj wpisu", "Text", 18, false, Width: 110),
-        new("DocumentKind", "Rodzaj dokumentu", "Text", 19, false, Width: 110)]);
+        .. RevenueRecordRules.RateColumns.Select((x, i) => new TableColumn(x.Key, $"Przychód {RevenueRecordRules.RateText(x.Value)}", "Decimal", 7 + i, x.Value != 20, Format: "#,##0.00", Width: 105,
+            Hint: RevenueRecordRules.Layouts[^1].Rates.TryGetValue(x.Value, out var number) ? Revenue(number, $"Przychód opodatkowany stawką {RevenueRecordRules.RateText(x.Value)}.")
+                : $"Przychód opodatkowany stawką {RevenueRecordRules.RateText(x.Value)} — we wzorze ewidencji do 2020 r.")),
+        new(RevenueRecordRules.OtherRates, "Inne stawki", "Text", 17, false, Width: 160, Hint: "Przychody ze stawką, która nie ma własnej kolumny (np. wprowadzoną później w regułach podatkowych). Wpisz: 4%: 1 200,00; kolejne rozdziel średnikiem."),
+        new("Total", "Ogółem", "Decimal", 18, true, Format: "#,##0.00", Width: 110, Hint: Revenue(RevenueRecordRules.Layouts[^1].TotalColumn, "Ogółem przychód — liczy program.")),
+        new("Notes", "Uwagi", "Text", 19, true, Width: 200, Hint: Revenue(17, "Uwagi.")),
+        new("EntryKind", "Rodzaj wpisu", "Text", 20, false, Width: 110),
+        new("DocumentKind", "Rodzaj dokumentu", "Text", 21, false, Width: 110)]);
 
     public static readonly TableDefinition RevenuePendingDocuments = new("RevenuePendingDocuments", "ViewDocuments", [
         new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer dokumentu", "Text", 1, true, Width: 180),
@@ -360,29 +363,30 @@ public static class TableCatalog
         TaxAmount("RentRevenue", "Najem prywatny", from + 1, true, "Otrzymany od początku roku."),
         TaxAmount("LossDeduction", "Strata z lat ubiegłych", from + 2, false, "Odliczona w tym roku (art. 11 ust. 1 ustawy o ryczałcie)."),
         TaxAmount("SocialDeduction", "Składki społeczne", from + 3, true, "Zapłacone od początku roku i odliczone od przychodów."),
-        TaxAmount("HealthDeduction", "Składka zdrowotna (50%)", from + 4, true, "Połowa zapłaconej składki zdrowotnej, tylko od przychodów z działalności (art. 11 ust. 1a)."),
+        TaxAmount("HealthDeduction", "Składka zdrowotna", from + 4, true, "Odliczona od przychodów według reguł roku — od czerwca 2022 r. połowa zapłaconej, tylko od przychodów z działalności (art. 11 ust. 1a)."),
         TaxAmount("OtherDeduction", "Inne odliczenia", from + 5, false),
         TaxAmount("UnpaidIncrease", "Niezapłacone zobowiązania", from + 6, false, "Zwiększenie przychodu po 90 dniach od terminu płatności (art. 11 ust. 4 i nast.)."),
         TaxAmount("UnpaidDecrease", "Nieotrzymane należności", from + 7, false, "Zmniejszenie przychodu po 90 dniach od terminu płatności (art. 11 ust. 4 i nast.)."),
         TaxAmount("TaxBase", "Podstawa", from + 8, true, "Suma podstaw według stawek, każda w pełnych złotych."),
-        TaxAmount("Tax", "Ryczałt od początku roku", from + 9, true, "Suma ryczałtu według stawek w pełnych złotych."),
-        TaxAmount("DueEarlier", "Należny wcześniej", from + 10, history, "Ryczałt należny za wcześniejsze okresy roku."),
-        TaxAmount("Due", "Ryczałt należny", from + 11, true, "Za ten okres."),
-        TaxAmount("PaidEarlier", "Wpłacono wcześniej", from + 12, false, "Wpłaty za wcześniejsze okresy roku."),
-        TaxAmount("ToPay", "Do wpłaty", from + 13, true, "Ryczałt od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
+        TaxAmount("TaxDeduction", "Odliczono od ryczałtu", from + 9, false, "Odliczenia od podatku według reguł roku, np. składka zdrowotna do 2021 r."),
+        TaxAmount("Tax", "Ryczałt", from + 10, true, "Suma ryczałtu według stawek po odliczeniach, w pełnych złotych — od początku roku, a przy liczeniu osobno za sam okres."),
+        TaxAmount("DueEarlier", "Należny wcześniej", from + 11, history, "Ryczałt należny za wcześniejsze okresy roku."),
+        TaxAmount("Due", "Ryczałt należny", from + 12, true, "Za ten okres."),
+        TaxAmount("PaidEarlier", "Wpłacono wcześniej", from + 13, false, "Wpłaty za wcześniejsze okresy roku."),
+        TaxAmount("ToPay", "Do wpłaty", from + 14, true, "Ryczałt od początku roku pomniejszony o wpłaty za wcześniejsze okresy.")];
 
     public static readonly TableDefinition LumpSumPeriods = new("LumpSumPeriods", "ViewDocuments", [
         new("Period", "Okres", "Text", 0, true, Width: 90, Hint: "Miesiąc, a przy wpłatach kwartalnych — ostatni miesiąc kwartału. Kwoty są liczone od początku roku."),
         .. LumpSumAmounts(1, false),
-        new("DueDate", "Termin", "Date", 15, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
-        TaxAmount("Paid", "Wpłacono", 16, true, "Wpłaty za ten okres. Jedną wpłatę poprawisz w komórce, nową dodaje operacja „Dodaj wpłatę”."),
-        new("PaidOn", "Data wpłaty", "Date", 17, true, Format: "dd.MM.yyyy", Width: 105),
-        TaxAmount("Remaining", "Pozostaje", 18, false, "Do wpłaty po odjęciu wpłat za ten okres."),
-        new("State", "Stan", "Text", 19, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
-        new("Version", "Wersja", "Integer", 20, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
-        new("SavedAt", "Zapisano", "DateTime", 21, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
-        new("IsClosed", "Okres zamknięty", "Boolean", 22, false, Width: 110),
-        new("PaymentNotes", "Uwagi do wpłaty", "Text", 23, false, Width: 200)]);
+        new("DueDate", "Termin", "Date", 16, true, Format: "dd.MM.yyyy", Width: 100, Hint: "20. dzień następnego miesiąca; sobota i niedziela przesuwa się na poniedziałek. Świąt program nie uwzględnia."),
+        TaxAmount("Paid", "Wpłacono", 17, true, "Wpłaty za ten okres. Jedną wpłatę poprawisz w komórce, nową dodaje operacja „Dodaj wpłatę”."),
+        new("PaidOn", "Data wpłaty", "Date", 18, true, Format: "dd.MM.yyyy", Width: 105),
+        TaxAmount("Remaining", "Pozostaje", 19, false, "Do wpłaty po odjęciu wpłat za ten okres."),
+        new("State", "Stan", "Text", 20, true, Width: 170, Hint: "Nie zapisano, zapisano, zmieniło się po zapisie albo wstrzymane."),
+        new("Version", "Wersja", "Integer", 21, false, Width: 75, Hint: "Numer obowiązującej zapisanej wersji."),
+        new("SavedAt", "Zapisano", "DateTime", 22, false, Format: "dd.MM.yyyy HH:mm", Width: 130),
+        new("IsClosed", "Okres zamknięty", "Boolean", 23, false, Width: 110),
+        new("PaymentNotes", "Uwagi do wpłaty", "Text", 24, false, Width: 200)]);
 
     // Obliczenie okresu według stawek; ostatni okres roku jest zestawieniem rocznym do PIT-28.
     public static readonly TableDefinition LumpSumRates = new("LumpSumRates", "ViewDocuments", [
@@ -393,7 +397,7 @@ public static class TableCatalog
         TaxAmount("Loss", "Strata z lat ubiegłych", 4, true),
         TaxAmount("Social", "Składki społeczne", 5, true),
         TaxAmount("Other", "Inne odliczenia", 6, true),
-        TaxAmount("Health", "Składka zdrowotna (50%)", 7, true, "Tylko od przychodów z działalności."),
+        TaxAmount("Health", "Składka zdrowotna", 7, true, "Odliczona od przychodów, od których pozwalają reguły roku."),
         TaxAmount("Unpaid", "Niezapłacone faktury", 8, true, "Zwiększenie ze znakiem plus, zmniejszenie ze znakiem minus."),
         TaxAmount("TaxBase", "Podstawa", 9, true, "W pełnych złotych."),
         TaxAmount("Tax", "Ryczałt", 10, true, "Z groszami; w pełnych złotych jest dopiero suma.")]);
@@ -402,7 +406,7 @@ public static class TableCatalog
         new("ReceivedOn", "Data otrzymania", "Date", 0, true, Format: "dd.MM.yyyy", Width: 120, Hint: "Przychód z najmu prywatnego powstaje w dniu otrzymania pieniędzy."),
         TaxAmount("Amount", "Kwota", 1, true),
         new("Description", "Opis", "Text", 2, true, Width: 300, Hint: "Np. czego dotyczy najem i za jaki miesiąc."),
-        new("RelatedParty", "Najemca powiązany", "Boolean", 3, true, Width: 130, Hint: "Od 2027 r. ponad próg obowiązuje przy podmiocie powiązanym stawka 15% (art. 12 ust. 1 ustawy o ryczałcie)."),
+        new("RelatedParty", "Najemca powiązany", "Boolean", 3, true, Width: 130, Hint: "Najem podmiotowi powiązanemu może mieć ponad próg wyższą stawkę — od 2027 r. 15% (art. 12 ust. 1 ustawy o ryczałcie)."),
         new("Notes", "Uwagi", "Text", 4, true, Width: 260)]);
 
     public static readonly TableDefinition LumpSumAdjustments = new("LumpSumAdjustments", "ViewDocuments", [
@@ -425,8 +429,71 @@ public static class TableCatalog
         new("SavedAt", "Zapisano", "DateTime", 1, true, Format: "dd.MM.yyyy HH:mm", Width: 130),
         new("ActorName", "Kto", "Text", 2, true, Width: 160),
         .. LumpSumAmounts(3, true),
-        new("Mode", "Wpłaty", "Text", 17, false, Width: 110),
-        new("RulesVersion", "Reguły", "Text", 18, false, Width: 110, Hint: "Oznaczenie reguł podatkowych użytych do obliczenia.")]);
+        new("Mode", "Wpłaty", "Text", 18, false, Width: 110),
+        new("RulesVersion", "Reguły", "Text", 19, false, Width: 110, Hint: "Oznaczenie reguł podatkowych użytych do obliczenia."),
+        new("Method", "Sposób liczenia", "Text", 20, false, Width: 200)]);
+
+    // ADR-086 §6: wielkości, których program nie zna, a używają ich reguły podatkowe — jedna lista dla ryczałtu i zaliczek.
+    private static TableDefinition OwnValues(string id) => new(id, "ViewDocuments", [
+        new("Description", "Co wpisać", "Text", 0, true, Width: 340, Hint: "Opis z reguł podatkowych (Ustawienia instalacji → Reguły podatkowe)."),
+        new("Month", "Za miesiąc", "Text", 1, true, Width: 110, Hint: "„cały rok” — jedna wartość na rok."),
+        new("Amount", "Wartość", "Decimal", 2, true, Format: "#,##0.00##", Width: 130, Hint: "Puste — brak danych, który wstrzymuje obliczenie. Gdy nic nie przysługuje, wpisz 0."),
+        new("Notes", "Uwagi", "Text", 3, true, Width: 300),
+        new("Name", "Nazwa w regułach", "Text", 4, false, Width: 180)]);
+
+    public static readonly TableDefinition LumpSumOwn = OwnValues("LumpSumOwn");
+    public static readonly TableDefinition IncomeTaxOwn = OwnValues("IncomeTaxOwn");
+
+    // ADR-086 §5: Ustawienia instalacji → Reguły podatkowe (listy w pamięci, tylko administrator instalacji).
+    private static TableDefinition Rules(string id, params TableColumn[] columns) => new(id, InstallationAdministrator, columns);
+    private static TableColumn RuleNumber() => new("No", "Lp.", "Integer", 0, true, Width: 70);
+    private static TableColumn RuleProblem(int order) => new("Problem", "Uwaga", "Text", order, true, Width: 300, Hint: "Co poprawić przed zatwierdzeniem.");
+    public static readonly TableDefinition TaxRuleSets = Rules("TaxRuleSets",
+        new("Form", "Forma opodatkowania", "Text", 0, true, Width: 170), new("Year", "Rok", "Integer", 1, true, Format: "0", Width: 70),
+        new("Periods", "Okresy", "Text", 2, true, Width: 150), new("Name", "Nazwa", "Text", 3, true, Width: 260),
+        new("State", "Stan", "Text", 4, true, Width: 210, Hint: "Własny zatwierdzony zestaw ma pierwszeństwo przed regułami programu dla swoich okresów."),
+        new("Source", "Źródło prawne", "Text", 5, true, Width: 380),
+        new("Version", "Oznaczenie", "Text", 6, false, Width: 130, Hint: "Zapisuje się w rozliczeniu policzonym tym zestawem."),
+        new("UpdatedAt", "Zmieniono", "DateTime", 7, false, Format: "dd.MM.yyyy HH:mm", Width: 130), new("UpdatedBy", "Kto", "Text", 8, false, Width: 140));
+    public static readonly TableDefinition TaxRuleSet = Rules("TaxRuleSet",
+        new("Field", "Pole", "Text", 0, true, Width: 210), new("Value", "Wartość", "Text", 1, true, Width: 420), RuleProblem(2),
+        new("Description", "Opis", "Text", 3, true, Width: 520));
+    public static readonly TableDefinition TaxRuleParameters = Rules("TaxRuleParameters", RuleNumber(),
+        new("Name", "Nazwa", "Text", 1, true, Width: 230, Hint: "Tej nazwy używa się w formułach: małe litery, cyfry i podkreślenia."),
+        new("Formula", "Kwota albo formuła", "Text", 2, true, Width: 320, Hint: "Np. 100 000 albo JEŻELI(miesiac < 7; 60 000; 30 000). Stawkę można zapisać jako 8,5% albo 0,085."),
+        new("Value", "Wynik", "Decimal", 3, true, Format: "#,##0.00##", Width: 110, Hint: "Wartość parametru, który nie zależy od danych podatnika — liczy program."),
+        RuleProblem(4), new("Description", "Opis", "Text", 5, true, Width: 320), new("Source", "Źródło", "Text", 6, true, Width: 260));
+    public static readonly TableDefinition TaxRuleRates = Rules("TaxRuleRates", RuleNumber(),
+        new("Rate", "Stawka (%)", "Decimal", 1, true, Format: "0.##", Width: 95),
+        new("From", "Od kwoty", "Decimal", 2, true, Format: "#,##0.00", Width: 120, Hint: "Skala i podatek liniowy: próg podstawy, od którego działa stawka."),
+        new("Reduction", "Kwota zmniejszająca", "Text", 3, true, Width: 260, Hint: "Skala: kwota albo formuła zmniejszająca podatek, gdy podstawa kończy się w tym progu."),
+        new("Evidence", "W ewidencji", "Boolean", 4, true, Format: "YesNo", Width: 105, Hint: "Ryczałt: czy stawki używa się w ewidencji przychodów (nie tylko w najmie prywatnym)."),
+        RuleProblem(5), new("Description", "Opis", "Text", 6, true, Width: 420));
+    public static readonly TableDefinition TaxRuleSteps = Rules("TaxRuleSteps", RuleNumber(),
+        new("Name", "Krok", "Text", 1, true, Width: 200), new("Action", "Co zrobić", "Text", 2, true, Width: 150),
+        new("Formula", "Kwota albo formuła", "Text", 3, true, Width: 260, Hint: "Np. zdrowotna / 2. Kwoty są od początku roku."),
+        new("Place", "Skąd", "Text", 4, true, Width: 110, Hint: "Od przychodu albo dochodu, czy od podatku."),
+        new("Scope", "Z których przychodów", "Text", 5, true, Width: 150, Hint: "Ryczałt: ze wszystkich, tylko z działalności albo tylko z najmu prywatnego."),
+        new("Limit", "Najwyżej", "Text", 6, true, Width: 200, Hint: "Kwota albo formuła, której odliczenie nie może przekroczyć. Puste — bez limitu."),
+        new("Condition", "Pod warunkiem", "Text", 7, true, Width: 200, Hint: "Np. przychod < 1 000 000. Puste — zawsze."),
+        new("CarryOver", "Reszta na później", "Boolean", 8, true, Format: "YesNo", Width: 130, Hint: "Czy kwota, która się nie zmieściła, przechodzi na kolejne okresy roku."),
+        new("Column", "Rubryka rozliczenia", "Text", 9, true, Width: 170), RuleProblem(10), new("Notes", "Uwagi", "Text", 11, true, Width: 300));
+    public static readonly TableDefinition TaxRuleOwnData = Rules("TaxRuleOwnData", RuleNumber(),
+        new("Name", "Nazwa", "Text", 1, true, Width: 230, Hint: "Tej nazwy używa się w formułach."),
+        new("Description", "Co wpisać", "Text", 2, true, Width: 460, Hint: "Opis, który zobaczy osoba rozliczająca firmę."),
+        new("Monthly", "Co miesiąc", "Boolean", 3, true, Format: "YesNo", Width: 110, Hint: "Tak — osobna kwota na każdy miesiąc, Nie — jedna kwota na rok."), RuleProblem(4));
+    public static readonly TableDefinition TaxRuleExamples = Rules("TaxRuleExamples", RuleNumber(),
+        new("Name", "Przykład", "Text", 1, true, Width: 220), new("Month", "Miesiąc", "Integer", 2, true, Width: 85, Hint: "Miesiąc kończący okres, 1–12."),
+        new("Data", "Dane", "Text", 3, true, Width: 400, Hint: "Kwoty od początku roku, np. przychod_8_5 = 120 000; zdrowotna = 3 000."),
+        new("Tax", "Ma wyjść", "Decimal", 4, true, Format: "#,##0.00", Width: 110),
+        new("Result", "Wychodzi", "Decimal", 5, true, Format: "#,##0.00", Width: 110, Hint: "Liczy ten sam kalkulator co rozliczenie."),
+        RuleProblem(6), new("Source", "Źródło", "Text", 7, true, Width: 260));
+    public static readonly TableDefinition TaxRuleTrial = Rules("TaxRuleTrial", RuleNumber(),
+        new("Owner", "Właściciel", "Text", 1, true, Width: 200), new("Period", "Okres", "Text", 2, true, Width: 90),
+        TaxAmount("TaxNow", "Podatek teraz", 3, true, "Od początku roku, według reguł, które dziś obowiązują."),
+        TaxAmount("TaxNew", "Podatek z zestawem", 4, true, "Od początku roku, według tego zestawu."),
+        TaxAmount("Difference", "Różnica", 5, true), TaxAmount("DueNow", "Za okres teraz", 6, true), TaxAmount("DueNew", "Za okres z zestawem", 7, true),
+        new("Problem", "Uwaga", "Text", 8, true, Width: 360));
 
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
@@ -580,6 +647,7 @@ public static class TableCatalog
         "IncomeTaxBases" => IncomeTaxBases,
         "IncomeTaxLosses" => IncomeTaxLosses,
         "IncomeTaxHistory" => IncomeTaxHistory,
+        "IncomeTaxOwn" => IncomeTaxOwn,
         "KpirEntries" => KpirEntries,
         "KpirPendingDocuments" => KpirPendingDocuments,
         "KpirInventories" => KpirInventories,
@@ -592,6 +660,15 @@ public static class TableCatalog
         "LumpSumAdjustments" => LumpSumAdjustments,
         "LumpSumPayments" => LumpSumPayments,
         "LumpSumHistory" => LumpSumHistory,
+        "LumpSumOwn" => LumpSumOwn,
+        "TaxRuleSets" => TaxRuleSets,
+        "TaxRuleSet" => TaxRuleSet,
+        "TaxRuleParameters" => TaxRuleParameters,
+        "TaxRuleRates" => TaxRuleRates,
+        "TaxRuleSteps" => TaxRuleSteps,
+        "TaxRuleOwnData" => TaxRuleOwnData,
+        "TaxRuleExamples" => TaxRuleExamples,
+        "TaxRuleTrial" => TaxRuleTrial,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,

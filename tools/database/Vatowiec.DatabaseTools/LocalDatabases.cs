@@ -319,12 +319,11 @@ internal static class LocalDatabases
         Console.WriteLine("Potwierdzono sprzątanie danych testowych w bazach testowych; historie migracji zachowane.");
     }
 
-    private static async Task ShowSchema(DbContext context, string database, string[] expectedTables, string migrationSuffix)
+    private static async Task ShowSchema(DbContext context, string database)
     {
         await CheckOwnership(database);
         var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
-        if (applied.Length == 0 || !applied[^1].EndsWith(migrationSuffix, StringComparison.Ordinal) ||
-            (await context.Database.GetPendingMigrationsAsync()).Any() || context.Database.HasPendingModelChanges())
+        if (!applied.SequenceEqual(context.Database.GetMigrations()) || (await context.Database.GetPendingMigrationsAsync()).Any() || context.Database.HasPendingModelChanges())
             throw new InvalidOperationException($"Niezgodna historia migracji w {database}.");
         await using var connection = new SqlConnection(Connection(database));
         await connection.OpenAsync();
@@ -335,7 +334,10 @@ internal static class LocalDatabases
         await using var reader = await command.ExecuteReaderAsync();
         var tables = new List<string>();
         while (await reader.ReadAsync()) tables.Add(reader.GetString(0));
-        if (!tables.Order().SequenceEqual(expectedTables.Order()))
+        // Oczekiwane tabele wynikają z modelu — bez osobnej listy, która zostawałaby w tyle za migracjami.
+        var expected = context.Model.GetEntityTypes().Where(x => x.GetTableName() is not null).Select(x => $"{x.GetSchema() ?? "dbo"}.{x.GetTableName()}")
+            .Append("dbo.__EFMigrationsHistory").Distinct();
+        if (!tables.Order().SequenceEqual(expected.Order()))
             throw new InvalidOperationException($"Nieoczekiwane tabele w {database}.");
         Console.WriteLine($"{database}: {string.Join(", ", tables)}; migracje {string.Join(", ", applied)}.");
     }
@@ -343,9 +345,7 @@ internal static class LocalDatabases
     public static async Task Verify()
     {
         await using var system = SystemContext(SystemDatabase);
-        await ShowSchema(system, SystemDatabase, ["core.Companies", "core.CompanyDatabases", "dbo.__EFMigrationsHistory",
-            "security.Users", "security.Roles", "security.UserRoles", "security.UserClaims", "security.UserLogins",
-            "security.UserTokens", "security.RoleClaims", "security.CompanyAccess", "security.UserSessions", "security.Installation", "security.GusConfiguration", "security.RegistryConfigurations", "audit.RegistryConfigurationChanges", "audit.UserAdministrationChanges", "security.PasswordPolicy", "audit.PasswordPolicyChanges", "security.UserPasswordHistory", "ref.TaxIdentifierSchemes", "security.TableViews", "audit.TableViewChanges", "ops.CompanyOperations", "ops.CompanyOperationEvents", "ops.CompanyBackups", "ops.BackupPolicy", "ops.CompanyBackupSchedules", "ops.BackupSettingChanges", "ops.BackupReminderSnoozes", "ops.DeletedCompanies", "ops.RestoreImportFiles", "security.ServerTlsConfiguration", "security.ServerTlsState", "audit.ServerTlsChanges", "ref.Currencies", "ref.ExchangeRates", "ops.ExchangeRateSync", "ops.ExchangeRateConflicts", "audit.ExchangeRateOperations", "ops.ServiceKeys", "ops.KsefSchedules"], "_KsefServiceKeys");
+        await ShowSchema(system, SystemDatabase);
         if (await system.InstallationIdentities.CountAsync() != 1 || (await system.InstallationIdentities.SingleAsync()).Id == Guid.Empty)
             throw new InvalidOperationException("Brak trwałej identyfikacji instalacji.");
         // Firmy demonstracyjne A/B muszą istnieć; firmy utworzone z aplikacji (ADR-044) są dozwolone obok nich.
@@ -363,15 +363,7 @@ internal static class LocalDatabases
             if (registration.ServerName != Server || registration.DatabaseName != database)
                 throw new InvalidOperationException("Błędna lokalizacja firmy.");
             await using var company = CompanyContext(database, id);
-            await ShowSchema(company, database, ["core.CompanyProfile", "core.Contractors", "core.ContractorTradeTerms", "core.ContractorCreditLimits", "ref.PaymentMethods", "core.ContractorAddresses", "core.ContractorContacts", "core.ContractorBankAccounts", "core.IdempotentOperations", "ref.AddressTypes", "audit.ContractorChanges", "audit.ExternalVerifications", "security.DataPortConfiguration", "ref.Currencies", "audit.CurrencyOperations", "dbo.__EFMigrationsHistory",
-                "doc.Documents", "doc.DocumentKinds", "doc.NumberingSeries", "doc.NumberingCounters", "doc.DocumentLines", "doc.DocumentVatSummaries",
-                "doc.DocumentParties", "doc.DocumentPartyRoles", "doc.DocumentRelations", "doc.DocumentRelationKinds", "doc.DocumentDescriptions",
-                "doc.DocumentBankAccounts", "doc.DocumentPayments", "doc.DocumentSettlements", "doc.DocumentExchangeRates", "ref.DocumentDescriptionKinds",
-                "ref.ExchangeRateKinds", "ref.VatRates", "ref.VatCategories", "ref.VatFaMappings", "ref.GtuCodes", "ref.ProcedureCodes",
-                "ref.AccountingCategories", "core.Products", "core.ProductGroups", "audit.DocumentChanges",
-                "doc.VatRegisterImports", "doc.VatRegisterEntries", "doc.VatRegisterAmounts", "doc.VatRegisterMarkers", "doc.VatRegisterImportContractors",
-                "security.FakturaXlConfiguration", "doc.FakturaXlFetches", "doc.FakturaXlFetchDocuments", "doc.FakturaXlDocuments",
-                "security.KsefConfiguration", "ksef.Downloads", "ksef.Invoices", "core.ContractorNames"], "_ContractorCodeOptional");
+            await ShowSchema(company, database);
             var profile = await company.CompanyProfiles.IgnoreQueryFilters().SingleAsync();
             if (profile.CompanyId != id)
                 throw new InvalidOperationException("Niezgodna tożsamość danych firmy.");

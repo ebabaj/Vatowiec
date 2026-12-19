@@ -39,10 +39,11 @@ public sealed class IncomeTaxRulesTests
     public void LumpSumRates_MatchArticle12AndEvidenceForm2026()
     {
         // Art. 12 ust. 1 (t.j. Dz.U. 2025 poz. 843): dziesięć stawek; wzór ewidencji 2026 (Dz.U. 2025 poz. 1294) — kol. 7–15, bez 2 %.
-        Assert.Equal([17m, 15m, 14m, 12.5m, 12m, 10m, 8.5m, 5.5m, 3m, 2m], IncomeTaxRules.LumpSumRates.Select(x => x.Rate));
-        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15], IncomeTaxRules.LumpSumRates.Where(x => x.EvidenceColumn2026 is not null).Select(x => x.EvidenceColumn2026!.Value));
-        Assert.Null(IncomeTaxRules.LumpSumRates.Single(x => x.Rate == 2m).EvidenceColumn2026);
-        Assert.False(IncomeTaxRules.IsLumpSumRate(20m));
+        Assert.Equal([17m, 15m, 14m, 12.5m, 12m, 10m, 8.5m, 5.5m, 3m, 2m], TaxRuleBook.BuiltIn.LumpSumRates(202601).Select(x => x.Rate));
+        Assert.Equal([7, 8, 9, 10, 11, 12, 13, 14, 15], TaxRuleBook.BuiltIn.LumpSumRates(202601).Where(x => x.Evidence).Select(x => RevenueRecordRules.LayoutFor(2026).Rates[x.Rate]));
+        Assert.False(TaxRuleBook.BuiltIn.LumpSumRates(202601).Single(x => x.Rate == 2m).Evidence);
+        Assert.Contains("20%", RevenueRecordRules.Problem(TaxRuleBook.BuiltIn, 202601, [new(20, 1)]));
+        Assert.Null(RevenueRecordRules.Problem(TaxRuleBook.BuiltIn, 202012, [new(20, 1)]));
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public sealed class IncomeTaxRulesTests
         Assert.Contains("KpirField", Check(("Code", "K1"), ("KpirField", "TotalExpenses")).Keys);
         Assert.Contains("ResearchCost", Check(("Code", "K1"), ("KpirField", IncomeTaxRules.SalesRevenue), ("ResearchCost", "true")).Keys);
         Assert.Contains("ResearchCost", Check(("Code", "K1"), ("ResearchCost", "true")).Keys);
-        Assert.Contains("LumpSumRate", Check(("Code", "K1"), ("LumpSumRate", "20")).Keys);
+        Assert.Contains("LumpSumRate", Check(("Code", "K1"), ("LumpSumRate", "120")).Keys);
         Assert.Equal("Wydatki — pozostałe wydatki", DocumentDictionaries.ChoiceLabel(IncomeTaxRules.OtherExpenses));
     }
 
@@ -68,7 +69,7 @@ public sealed class IncomeTaxRulesTests
         seed = seed[..seed.IndexOf("AS v (", StringComparison.Ordinal)];
         foreach (var field in IncomeTaxRules.KpirFields) Assert.Contains($"'{field}'", seed);
         Assert.Contains("'OtherExpenses', 1, NULL", seed); // koszt B+R — kolumna kosztu i kolumna B+R
-        foreach (var rate in IncomeTaxRules.LumpSumRates) Assert.Contains($", {rate.Rate.ToString("0.00", CultureInfo.InvariantCulture)})", seed);
+        foreach (var rate in new[] { 17, 15, 14, 12.5m, 12, 10, 8.5m, 5.5m, 3, 2 }) Assert.Contains($", {rate.ToString("0.00", CultureInfo.InvariantCulture)})", seed);
         Assert.Contains("WHERE NOT EXISTS (SELECT 1 FROM [ref].[AccountingCategories] c WHERE c.[Code] = v.[Code])", sql);
         foreach (var code in Codes(seed)) Assert.True(code.Length <= 16, code);
     }

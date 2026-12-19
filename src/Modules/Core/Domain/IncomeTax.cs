@@ -102,6 +102,9 @@ public sealed class IncomeTaxCalculation
     public decimal? SimplifiedIncome { get; set; }
     public short? SimplifiedReturnYear { get; set; }
     public string InputJson { get; set; } = "";
+    // Kopia reguł i kroki obliczenia (ADR-086 §4); puste w rozliczeniach zapisanych wcześniej.
+    public string? RulesJson { get; set; }
+    public string? StepsJson { get; set; }
     public Guid ActorId { get; set; }
     public Guid ActorIssuerId { get; set; }
     public string ActorName { get; set; } = "";

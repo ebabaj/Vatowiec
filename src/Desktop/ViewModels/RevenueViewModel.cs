@@ -18,6 +18,7 @@ public sealed record RevenueEntryRow(RevenueEntryItem Item) : ITableRowValues
         "ProofNumber" => Item.Entry.ProofNumber,
         "CounterpartyTaxId" => Item.Entry.CounterpartyTaxId,
         "Total" => Item.Entry.Total,
+        RevenueRecordRules.OtherRates => RevenueRecordRules.OtherRatesText(Item.Entry.Amounts),
         "Notes" => Item.Entry.Notes,
         "EntryKind" => KpirEntryKinds.Label(Item.Entry.EntryKind),
         "DocumentKind" => Item.DocumentKind,
@@ -105,7 +106,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
-    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys];
+    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates];
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w ewidencji przychodów ({Period.Label})." : "";
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty sprzedaży ({Period.Label}) są w ewidencji przychodów."
@@ -268,6 +269,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
             "ProofNumber" => entry with { ProofNumber = value },
             "CounterpartyTaxId" => entry with { CounterpartyTaxId = value },
             "Notes" => entry with { Notes = value },
+            RevenueRecordRules.OtherRates => entry.WithOtherRates(value),
             _ => throw new ArgumentException("Tej kolumny nie można zmienić.")
         };
     }

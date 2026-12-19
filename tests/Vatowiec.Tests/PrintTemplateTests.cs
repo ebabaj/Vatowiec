@@ -73,7 +73,7 @@ public sealed class PrintTemplateTests
         Assert.Contains("Firma &lt;Fikcyjna&gt;", html);
         Assert.Contains("Brak przychodów w tym miesiącu.", html);
         Assert.Contains("<th>16</th><th>17</th>", html);
-        Assert.Throws<PrintTemplateException>(() => RevenuePrintModel.Build(new(new(null, null, null), 202512, 202512, [], [], null, Now)));
+        Assert.Throws<PrintTemplateException>(() => RevenuePrintModel.Build(new(new(null, null, null), 201712, 201712, [], [], null, Now)));
     }
 
     [Fact]

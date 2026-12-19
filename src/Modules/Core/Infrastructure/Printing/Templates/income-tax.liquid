@@ -54,6 +54,7 @@
         {%- if o.strata_z_lat_ubieglych != 0 %}strata z lat ubiegłych: {{ o.strata_z_lat_ubieglych | kwota }}<br>{% endif -%}
         {%- if o.skladki_spoleczne != 0 %}składki społeczne: {{ o.skladki_spoleczne | kwota }}<br>{% endif -%}
         {%- if o.skladka_zdrowotna != 0 %}składka zdrowotna: {{ o.skladka_zdrowotna | kwota }}<br>{% endif -%}
+        {%- if o.odliczono_od_podatku != 0 %}odliczono od podatku: {{ o.odliczono_od_podatku | kwota }}<br>{% endif -%}
         {%- if o.inne_odliczenia != 0 %}inne odliczenia: {{ o.inne_odliczenia | kwota }}<br>{% endif -%}
         {%- if o.niezaplacone_zobowiazania != 0 %}niezapłacone zobowiązania: + {{ o.niezaplacone_zobowiazania | kwota }}<br>{% endif -%}
         {%- if o.nieotrzymane_naleznosci != 0 %}nieotrzymane należności: {{ o.nieotrzymane_naleznosci | kwota }}<br>{% endif -%}

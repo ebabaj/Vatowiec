@@ -14,7 +14,8 @@ rozliczenie.okresy — lista okresów (o). Okres zapisany ma kwoty z obowiązuj�
 obliczenia. Kwoty od początku roku, w udziale podatnika:
   okres, przychody, koszty, inne_przychody, inne_koszty (korekty i dane otwarcia), roznica_remanentow, spis_na_31_grudnia
   (prawda/fałsz), dochod (strata ze znakiem minus), strata_z_lat_ubieglych, skladki_spoleczne, skladka_zdrowotna,
-  inne_odliczenia, niezaplacone_zobowiazania, nieotrzymane_naleznosci, podstawa, podatek, zaliczki_wczesniejsze,
+  inne_odliczenia, niezaplacone_zobowiazania, nieotrzymane_naleznosci, podstawa, odliczono_od_podatku,
+  kroki (kroki z reguł podatkowych: nazwa, od_podatku, kwota, limit, uwzgledniono), podatek, zaliczki_wczesniejsze,
   wplacono_wczesniej;
 za sam okres: zaliczka_nalezna i do_wplaty (puste, gdy okres jest wstrzymany), termin (DD.MM.RRRR), wplacono, pozostaje;
 przy zaliczkach uproszczonych: dochod_z_zeznania, rok_zeznania (poza tym puste);

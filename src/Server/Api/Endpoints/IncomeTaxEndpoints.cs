@@ -30,6 +30,7 @@ public static class IncomeTaxEndpoints
         Items<TaxAdjustmentDraft>(root, IncomeTaxItems.Adjustments, false, async (x, id, value, actor, ct) => await x.SaveAdjustment(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteAdjustment(id, v, actor, ct));
         Items<IncomeTaxPaymentDraft>(root, IncomeTaxItems.Payments, false, async (x, id, value, actor, ct) => await x.SavePayment(id, value, actor, ct), (x, id, v, actor, ct) => x.DeletePayment(id, v, actor, ct));
         Items<TaxSimplifiedBaseDraft>(root, IncomeTaxItems.SimplifiedBases, false, async (x, id, value, actor, ct) => await x.SaveSimplifiedBase(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteSimplifiedBase(id, v, actor, ct));
+        Items<TaxOwnValueDraft>(root, IncomeTaxItems.Own, false, async (x, id, value, actor, ct) => await x.SaveOwn(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteOwn(id, v, actor, ct));
         Items<TaxLossDraft>(root, IncomeTaxItems.Losses, true, async (x, id, value, actor, ct) => await x.SaveLoss(id, value, actor, ct), (x, id, v, actor, ct) => x.DeleteLoss(id, v, actor, ct));
     }
 
@@ -49,12 +50,15 @@ public static class IncomeTaxEndpoints
             }));
     }
 
+    private static async Task<IncomeTaxService> Service(CompanyDbContext db, HttpContext http, IncomeTaxRequestServices s) =>
+        new(db, s.Clock, await TaxRuleStore.Book(s.System, http.RequestAborted));
+
     private static async Task<IResult> Year(Guid companyId, int year, int? contactId, bool? yearEndInventory, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
         return await Run(async () =>
         {
-            var result = await new IncomeTaxService(access.Context, s.Clock).Year(year, contactId, yearEndInventory, http.RequestAborted);
+            var result = await (await Service(access.Context, http, s)).Year(year, contactId, yearEndInventory, http.RequestAborted);
             return result with { CanEditLosses = await TaxSettingsEndpoints.CanEdit(access, s.System, http) };
         });
     }
@@ -66,7 +70,7 @@ public static class IncomeTaxEndpoints
         return await Respond(async () =>
         {
             var ct = http.RequestAborted;
-            var data = await new IncomeTaxService(access.Context, s.Clock).Year(year, contactId, yearEndInventory, ct);
+            var data = await (await Service(access.Context, http, s)).Year(year, contactId, yearEndInventory, ct);
             if (data.Problem is { } problem) return Error(409, "income_tax_blocked", problem);
             var (company, owner, office) = await Taxpayer(access.Context, s.System, data.Owners, data.ContactId, year, ct);
             var model = IncomeTaxPrintModel.Build(new(company, owner.Name, owner.TaxOfficeCode, office, data, s.Clock.GetUtcNow()));
@@ -85,13 +89,13 @@ public static class IncomeTaxEndpoints
     private static async Task<IResult> Unpaid(Guid companyId, int year, int contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
-        return await Run(async () => await new IncomeTaxService(access.Context, s.Clock).Unpaid(year, contactId, http.RequestAborted));
+        return await Run(async () => await (await Service(access.Context, http, s)).Unpaid(year, contactId, http.RequestAborted));
     }
 
     private static async Task<IResult> History(Guid companyId, int contactId, int period, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
-        return await Run(async () => await new IncomeTaxService(access.Context, s.Clock).History(contactId, period, http.RequestAborted));
+        return await Run(async () => await (await Service(access.Context, http, s)).History(contactId, period, http.RequestAborted));
     }
 
     private static async Task<IResult> Write(Guid companyId, HttpContext http, IncomeTaxRequestServices s, bool taxSettings,
@@ -102,7 +106,8 @@ public static class IncomeTaxEndpoints
         if (taxSettings && !await TaxSettingsEndpoints.CanEdit(access, s.System, http))
             return Error(403, "tax_settings_permission_denied", "Straty z lat ubiegłych zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
         if (await http.AuditActor(s.System) is not { } actor) return NoAuditActor();
-        return await Run(() => action(new IncomeTaxService(access.Context, s.Clock), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
+        var service = await Service(access.Context, http, s);
+        return await Run(() => action(service, new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
     }
 
     internal static Task<IResult> Run(Func<Task<object>> action) => Respond(async () => Results.Ok(await action()));

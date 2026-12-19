@@ -97,7 +97,8 @@ public sealed record IncomeTaxProblem(int FromPeriod, string Text, bool Blocking
 public sealed record IncomeTaxInput(int Year, string Form, string Mode, int FirstPeriod, int LastPeriod,
     IncomeTaxMonth[] Months, IncomeTaxContribution[] Contributions, IncomeTaxAdjustmentAmount[] Adjustments,
     IncomeTaxPaymentAmount[] Payments, decimal LossDeduction = 0, decimal? OpeningInventory = null, IncomeTaxInventory[]? Inventories = null,
-    bool YearEndInventory = false, IncomeTaxSimplifiedBase[]? SimplifiedBases = null, IncomeTaxProblem[]? Problems = null);
+    bool YearEndInventory = false, IncomeTaxSimplifiedBase[]? SimplifiedBases = null, IncomeTaxProblem[]? Problems = null,
+    TaxOwnAmount[]? Own = null);
 
 // Drugi wariant ostatniego okresu roku: ze spisem na 31 grudnia albo bez niego (ADR-084 §4, decyzja właściciela 2026-12-19).
 public sealed record IncomeTaxVariant(bool YearEndInventory, decimal Income, decimal TaxBase, decimal Tax, decimal Due, decimal ToPay);
@@ -107,7 +108,8 @@ public sealed record IncomeTaxPeriod(int Period, decimal Revenue, decimal Costs,
     decimal InventoryDifference, bool YearEndInventory, decimal Income, decimal LossDeduction, decimal SocialDeduction, decimal HealthDeduction,
     decimal OtherDeduction, decimal UnpaidIncrease, decimal UnpaidDecrease, decimal TaxBase, decimal Tax, decimal DueEarlier, decimal? Due,
     decimal PaidEarlier, decimal? ToPay, bool MaySkipPayment, decimal Paid, DateOnly DueDate, string[] Blocking, string[] Info,
-    IncomeTaxVariant? Variant = null, decimal? SimplifiedIncome = null, int? SimplifiedReturnYear = null)
+    IncomeTaxVariant? Variant = null, decimal? SimplifiedIncome = null, int? SimplifiedReturnYear = null, decimal TaxDeduction = 0,
+    TaxStepResult[]? Steps = null)
 {
     // Ile brakuje do zapłacenia po wpłatach wpisanych za ten okres.
     public decimal? Remaining => ToPay is { } x ? Math.Max(0, x - Paid) : null;

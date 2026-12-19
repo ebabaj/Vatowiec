@@ -155,9 +155,9 @@ public static class PrintKinds
             [.. Enumerable.Range(1, 12).Select(m => new LumpSumMonth(202600 + m, [new(12m, 4000m), new(8.5m, 6000m)]))],
             [.. rents.Select(x => new LumpSumRent(x.ReceivedOn!.Value, x.Amount!.Value))], false, [],
             [new(202606, LumpSumAdjustmentKinds.OtherDeduction, 1200m)], [new(payment.Period, payment.Amount!.Value)]);
-        var periods = LumpSumCalculator.Calculate(input);
+        var periods = LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, input);
         var saved = new LumpSumSaved(1, 1, input.Mode, "RYC-2026-1", periods[0], "Anna Przykładowa", now);
-        var year = new LumpSumYearResponse(2026, [], 1, input.Mode, "RYC-2026-1", IncomeTaxRules.LumpSumYearFor(2026)!.Source,
+        var year = new LumpSumYearResponse(2026, [], 1, input.Mode, "RYC-2026-1", TaxRuleBook.BuiltIn.For(IncomeTaxForms.LumpSum, 202601)!.Source,
             [.. periods.Select((x, i) => new LumpSumPeriodRow(x, "", i == 0 ? saved : null, false, false))], null, null,
             [new(1, new(1, 202606, LumpSumAdjustmentKinds.OtherDeduction, 1200m, Description: "ulga przykładowa"), "")],
             [new(1, payment, "")], [.. rents.Select((x, i) => new PrivateRentItem(i + 1, x, ""))]);

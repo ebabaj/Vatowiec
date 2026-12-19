@@ -10,7 +10,8 @@ public sealed record IncomeTaxOwnedContribution(int? ContactId, IncomeTaxContrib
 // Dane firmy i podatnika odczytane z bazy — jeszcze bez rozstrzygnięć.
 public sealed record IncomeTaxSource(int Year, int LastPeriod, int ContactId, IncomeTaxOwner[] Owners, IncomeTaxFirmTerms[] Firm,
     IncomeTaxMonth[] Ledger, IncomeTaxOwnedContribution[] Contributions, IncomeTaxAdjustmentAmount[] Adjustments, IncomeTaxPaymentAmount[] Payments,
-    decimal LossDeduction, KpirInventorySummary[] Inventories, IncomeTaxSimplifiedBase[] SimplifiedBases, bool YearEndInventory);
+    decimal LossDeduction, KpirInventorySummary[] Inventories, IncomeTaxSimplifiedBase[] SimplifiedBases, bool YearEndInventory,
+    TaxOwnAmount[]? Own = null);
 
 // ADR-084 §3 pkt 3 i §4: dane wejściowe kalkulatora z ustawień firmy, udziałów i składek. Brak albo niejednoznaczność danych
 // daje Problem (nie ma czego liczyć) albo przeszkodę od miesiąca w danych wejściowych — program niczego nie zakłada.
@@ -18,11 +19,11 @@ public static class IncomeTaxSetup
 {
     private static int Month(DateOnly date) => date.Year * 100 + date.Month;
 
-    public static (string? Problem, IncomeTaxInput? Input) Build(IncomeTaxSource source)
+    public static (string? Problem, IncomeTaxInput? Input) Build(TaxRuleBook book, IncomeTaxSource source)
     {
         var year = source.Year;
-        if (IncomeTaxRules.TaxYearFor(year) is null)
-            return ($"Program nie ma reguł podatkowych na {year} r. — zaliczek nie oblicza (reguły: {string.Join(", ", IncomeTaxRules.TaxYears.Select(x => x.Year))}).", null);
+        if (!OwnerTaxRules.Forms.Any(x => book.Years(x).Contains(year)))
+            return ($"Nie ma reguł podatkowych na {year} r. — program zaliczek nie oblicza. Zestaw dodaje administrator (Ustawienia instalacji → Reguły podatkowe).", null);
         if (source.Owners.SingleOrDefault(x => x.ContactId == source.ContactId) is not { } owner)
             return ("Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null);
 
@@ -68,11 +69,15 @@ public static class IncomeTaxSetup
 
         // Składki: wskazany właściciel albo — gdy jest tylko jeden wspólnik — on; inaczej nie wiadomo, czyja.
         var form = Form(first)!;
+        if (!book.Years(form).Contains(year))
+            return ($"Nie ma reguł na {year} r. dla formy „{IncomeTaxForms.Label(form)}” — zestaw dodaje administrator (Ustawienia instalacji → Reguły podatkowe).", null);
+        // Składka zdrowotna liczy się tylko tam, gdzie reguły któregoś okresu roku z niej korzystają (na skali do 2021 r.).
+        var withHealth = active.Any(x => book.For(form, x)?.Uses(TaxRuleNames.Health) == true);
         var partners = source.Owners.Where(x => active.Any(m => Share(x, m).Numerator > 0)).Select(x => x.ContactId).ToArray();
         var contributions = new List<IncomeTaxContribution>();
         foreach (var (contactId, value) in source.Contributions.Where(x => x.Value.PaidOn.Year == year).OrderBy(x => x.Value.PaidOn))
         {
-            if (value.Treatment == SocialContributionTreatments.Elsewhere || (value.Kind == SocialContributionKinds.Health && form != IncomeTaxForms.Linear)) continue;
+            if (value.Treatment == SocialContributionTreatments.Elsewhere || (value.Kind == SocialContributionKinds.Health && !withHealth)) continue;
             if (contactId == owner.ContactId || (contactId is null && partners.Length == 1 && partners[0] == owner.ContactId)) contributions.Add(value);
             else if (contactId is null && partners.Length != 1)
                 problems.Add(new(Math.Max(first, Month(value.PaidOn)), "Są składki ZUS bez wskazanego właściciela — uzupełnij kolumnę „Właściciel” (Składki ZUS)."));
@@ -94,6 +99,6 @@ public static class IncomeTaxSetup
                 .OrderBy(x => x.Date).ThenBy(x => x.Id).LastOrDefault(x => x.Date.Year == year);
 
         return (null, new IncomeTaxInput(year, form, modes[0]!, first, last, ledger, [.. contributions], source.Adjustments, source.Payments,
-            source.LossDeduction, opening?.Total, [.. closing], source.YearEndInventory, source.SimplifiedBases, [.. problems]));
+            source.LossDeduction, opening?.Total, [.. closing], source.YearEndInventory, source.SimplifiedBases, [.. problems], source.Own));
     }
 }

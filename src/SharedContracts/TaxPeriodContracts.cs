@@ -79,7 +79,7 @@ public static class TaxYearSettingRules
         if (value.LumpSumRate is { } rate)
         {
             if (value.IncomeTaxForm != IncomeTaxForms.LumpSum) errors["LumpSumRate"] = ["Stawkę podstawową wybiera się tylko przy ryczałcie."];
-            else if (!RevenueRecordRules.IsRate(rate)) errors["LumpSumRate"] = [$"Stawka podstawowa: {RevenueRecordRules.RatesText(RevenueRecordRules.Rates)}."];
+            else if (!RevenueRecordRules.IsRate(rate)) errors["LumpSumRate"] = ["Stawka podstawowa: stawka ryczałtu z listy."];
         }
         if (value.Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
         return errors;

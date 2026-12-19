@@ -86,6 +86,7 @@ public sealed class CompanyDbContext(
     // ADR-085: ewidencja przychodów i ryczałt.
     public DbSet<RevenueEntry> RevenueEntries => Set<RevenueEntry>();
     public DbSet<LumpSumYear> LumpSumYears => Set<LumpSumYear>();
+    public DbSet<TaxOwnValue> TaxOwnValues => Set<TaxOwnValue>();
     public DbSet<PrivateRentRevenue> PrivateRentRevenues => Set<PrivateRentRevenue>();
     public DbSet<LumpSumAdjustment> LumpSumAdjustments => Set<LumpSumAdjustment>();
     public DbSet<LumpSumPayment> LumpSumPayments => Set<LumpSumPayment>();
@@ -265,11 +266,12 @@ public sealed class CompanyDbContext(
         Filter<IncomeTaxPayment>(modelBuilder); Filter<IncomeTaxCalculation>(modelBuilder);
         modelBuilder.ApplyConfiguration(new RevenueEntryConfiguration());
         modelBuilder.ApplyConfiguration(new LumpSumYearConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxOwnValueConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateRentRevenueConfiguration());
         modelBuilder.ApplyConfiguration(new LumpSumAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new LumpSumPaymentConfiguration());
         modelBuilder.ApplyConfiguration(new LumpSumCalculationConfiguration());
-        Filter<RevenueEntry>(modelBuilder); Filter<LumpSumYear>(modelBuilder); Filter<PrivateRentRevenue>(modelBuilder);
+        Filter<RevenueEntry>(modelBuilder); Filter<LumpSumYear>(modelBuilder); Filter<TaxOwnValue>(modelBuilder); Filter<PrivateRentRevenue>(modelBuilder);
         Filter<LumpSumAdjustment>(modelBuilder); Filter<LumpSumPayment>(modelBuilder); Filter<LumpSumCalculation>(modelBuilder);
     }
 

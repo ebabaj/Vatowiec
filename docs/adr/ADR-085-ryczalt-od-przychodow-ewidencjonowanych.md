@@ -154,7 +154,8 @@ w ADR-084 §9 krok 5 w kolejnym kroku.
 
 ## 8. Przyjęte domyślnie — do ewentualnej zmiany przez właściciela
 
-1. Obliczenie od początku roku, a nie osobno dla każdego miesiąca (różnica do kilku złotych między miesiącami, zgodna suma roku).
+1. Obliczenie od początku roku, a nie osobno dla każdego miesiąca. Sprostowanie 2026-12-19: różnica nie kończy się na kilku złotych.
+   Gdy składki miesiąca przekraczają jego przychód, sięga kilkuset złotych (pomiar w [ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md) §7).
 2. Proporcja odliczeń bez zaokrąglania procentu. PIT-28 podaje procenty z dwoma miejscami, więc kwoty przy stawkach mogą się różnić
    o ułamek promila.
 3. Próg 100 000 zł **w działalności** (art. 12 ust. 1 pkt 4, np. najem w ramach firmy) nie jest pilnowany: po samej stawce 8,5%

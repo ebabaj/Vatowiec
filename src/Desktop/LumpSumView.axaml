@@ -84,7 +84,12 @@
               <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Modes}" SelectedItem="{Binding NewMode, Mode=TwoWay}" Width="310" AutomationProperties.AutomationId="LumpSumMode"
                         ToolTip.Tip="Wybierz, gdy firma nie jest na ryczałcie albo właściciel płaci inaczej, niż ustawiono w firmie (np. sam najem prywatny)."/>
             </StackPanel>
-            <CheckBox Content="Najem całego małżeństwa u tego właściciela (próg 200 000 zł)" IsChecked="{Binding NewJoint, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,12,4"
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock Text="Sposób liczenia" Classes="cardLabel"/>
+              <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Methods}" SelectedItem="{Binding NewMethod, Mode=TwoWay}" Width="430" AutomationProperties.AutomationId="LumpSumMethod"
+                        ToolTip.Tip="Od początku roku — odliczenia rozkładają się według przychodów całego roku i wynik zgadza się z PIT-28. Każdy okres osobno — wpłaty jak w programach, które liczą sam miesiąc; różnicę wyrównuje zestawienie roczne."/>
+            </StackPanel>
+            <CheckBox Content="{Binding JointText}" IsChecked="{Binding NewJoint, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,12,4"
                       ToolTip.Tip="Po oświadczeniu małżonków, że całość najmu rozlicza jedno z nich (art. 12 ust. 6, 8 i 13 ustawy o ryczałcie)." AutomationProperties.AutomationId="LumpSumJoint"/>
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Uwagi" Classes="cardLabel"/>
@@ -112,7 +117,7 @@
             </StackPanel>
             <StackPanel Margin="0,0,12,4" IsVisible="{Binding NeedsRate}">
               <TextBlock Text="Stawka" Classes="cardLabel"/>
-              <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.RateChoices}" SelectedItem="{Binding NewRate}" Width="100" AutomationProperties.AutomationId="LumpSumNewRate"/>
+              <ComboBox ItemsSource="{Binding RateChoices}" SelectedItem="{Binding NewRate}" Width="100" AutomationProperties.AutomationId="LumpSumNewRate"/>
             </StackPanel>
             <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsAdjustment}">
               <TextBlock Text="Data wpłaty" Classes="cardLabel" IsVisible="{Binding AddsPayment}"/>
@@ -128,7 +133,7 @@
               <TextBox Text="{Binding NewText}" Width="260" MaxLength="500" AutomationProperties.AutomationId="LumpSumNewDescription"/>
             </StackPanel>
             <CheckBox Content="Najemca powiązany" IsChecked="{Binding NewRelated, Mode=TwoWay}" IsVisible="{Binding AddsRent}" VerticalAlignment="Bottom" Margin="0,0,12,4"
-                      ToolTip.Tip="Podmiot powiązany z wynajmującym — od 2027 r. ponad próg obowiązuje stawka 15%."/>
+                      ToolTip.Tip="Podmiot powiązany z wynajmującym — stawkę ponad próg podają reguły roku."/>
             <StackPanel Margin="0,0,12,4">
               <TextBlock Text="Uwagi" Classes="cardLabel"/>
               <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>

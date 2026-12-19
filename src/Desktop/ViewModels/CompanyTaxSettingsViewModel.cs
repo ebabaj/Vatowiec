@@ -47,11 +47,15 @@ public sealed class TaxYearRow : EditorRow
     public static readonly TaxCodeChoice[] Advances = [new(null, "(nie ustalono)"), .. AdvancePaymentModes.All.Select(x => new TaxCodeChoice(x, AdvancePaymentModes.Label(x)))];
     public static readonly TaxCodeChoice[] Statuses = [new(null, "(nie ustalono)"), .. VatStatuses.All.Select(x => new TaxCodeChoice(x, VatStatuses.Label(x)))];
     // ADR-085 §1: stawka podstawowa ryczałtu — dostają ją pozycje bez stawki w kategorii księgowej, po zatwierdzeniu przez użytkownika.
-    public static readonly TaxCodeChoice[] LumpSumRates = [new(null, "(brak)"), .. RevenueRecordRules.Rates.Select(x => new TaxCodeChoice(x.ToString(CultureInfo.InvariantCulture), RevenueRecordRules.RateText(x)))];
+    // Stawki podają reguły podatkowe instalacji; czy stawka obowiązuje od tego miesiąca, sprawdza serwer.
+    public TaxCodeChoice[] LumpSumRates { get; }
     private string year = "", fromMonth = "1", notes = "";
-    private TaxCodeChoice form = Forms[0], advance = Advances[0], status = Statuses[0], lumpSumRate = LumpSumRates[0];
-    public TaxYearRow(TaxYearSettingResponse? value)
+    private TaxCodeChoice form = Forms[0], advance = Advances[0], status = Statuses[0], lumpSumRate;
+    public TaxYearRow(TaxYearSettingResponse? value, decimal[]? rates = null)
     {
+        var all = (rates is { Length: > 0 } ? rates : RevenueRecordRules.Rates).Concat(value?.LumpSumRate is { } own ? [own] : []).Distinct().OrderDescending();
+        LumpSumRates = [new(null, "(brak)"), .. all.Select(x => new TaxCodeChoice(x.ToString("0.##", CultureInfo.InvariantCulture), RevenueRecordRules.RateText(x)))];
+        lumpSumRate = LumpSumRates[0];
         if (value is null) return;
         year = value.Year.ToString(CultureInfo.InvariantCulture);
         fromMonth = value.FromMonth.ToString(CultureInfo.InvariantCulture);
@@ -181,7 +185,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
     public void AddTaxYear()
     {
         if (!CanEdit) return;
-        TaxYears.Insert(0, new TaxYearRow(null) { Year = DateTime.Today.Year.ToString(CultureInfo.InvariantCulture) });
+        TaxYears.Insert(0, new TaxYearRow(null, settings?.LumpSumRates) { Year = DateTime.Today.Year.ToString(CultureInfo.InvariantCulture) });
     }
 
     public Task SaveTaxYear(TaxYearRow row)
@@ -314,7 +318,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         VatDeductionProportions.Clear();
         foreach (var row in value.Proportions) VatDeductionProportions.Add(new VatDeductionProportionRow(row));
         TaxYears.Clear();
-        foreach (var row in value.TaxYears.OrderByDescending(x => x.Period)) TaxYears.Add(new TaxYearRow(row));
+        foreach (var row in value.TaxYears.OrderByDescending(x => x.Period)) TaxYears.Add(new TaxYearRow(row, value.LumpSumRates));
         ClosedPeriods.Clear();
         foreach (var row in value.ClosedPeriods.OrderBy(x => x.Area).ThenByDescending(x => x.Period))
             ClosedPeriods.Add(new ClosedPeriodRow(row.Area, row.Period, $"{ClosedPeriodAreas.Month(row.Period)} — {ClosedPeriodAreas.Label(row.Area)} — zamknął(a) {row.ActorName}"

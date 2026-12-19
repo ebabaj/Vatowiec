@@ -5,8 +5,11 @@ firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firm
 
 ewidencja.rok — rok; ewidencja.od, ewidencja.do — pierwszy i ostatni miesiąc (MM.RRRR); ewidencja.okres — opis okresu słownie;
 ewidencja.wzor — rozporządzenie ze wzorem ewidencji; ewidencja.liczba_wpisow; ewidencja.uwaga — uwaga programu albo pusto.
-ewidencja.kolumny — kolumny stawek wzoru (k): k.stawka (np. 8,5%), k.numer (numer kolumny wzoru), k.klucz (nazwa kwoty).
-ewidencja.kolumna_ogolem — numer kolumny „Ogółem przychody”.
+ewidencja.kolumny — kolumny stawek wzoru roku (k): k.stawka (np. 8,5%), k.numer (numer kolumny wzoru), k.klucz (nazwa kwoty).
+Stawka, której wzór nie przewiduje, ma dodatkową kolumnę na końcu listy, bez numeru.
+ewidencja.kolumny_po_ogolem — kolumny stawek, których wzór nie wlicza do „Ogółem” (do 2020 r. 10%); w późniejszych wzorach pusta.
+ewidencja.kolumna_ogolem — numer kolumny „Ogółem przychody”; ewidencja.kolumna_uwag, ewidencja.kolumna_dowodu — numery kolumn;
+ewidencja.kolumna_ksef, ewidencja.kolumna_nip — numery kolumn od wzoru 2026, wcześniej puste.
 ewidencja.suma — sumy drukowanych miesięcy; ewidencja.od_poczatku_roku — od 1 stycznia do ostatniego drukowanego miesiąca.
 ewidencja.wpisy — wszystkie wpisy po kolei; ewidencja.miesiace — miesiące (każdy: okres, nazwa, liczba_wpisow, wpisy, suma,
 od_poczatku_roku).
@@ -17,11 +20,12 @@ Każda strona: strona.numer, strona.liczba_stron, strona.ostatnia, strona.miesia
 strona.liczba_wpisow, strona.suma_strony, strona.przeniesienie (z poprzedniej strony tego miesiąca), strona.od_poczatku_miesiaca,
 strona.koniec_miesiaca (prawda na ostatniej stronie miesiąca), strona.od_poczatku_roku (do końca tego miesiąca).
 
-WPIS (w): lp, miesiac, data_wpisu, data_przychodu, ksef (numer KSeF), nr_dowodu, kontrahent_nip, kwoty, ogolem, uwagi,
+WPIS (w): lp, miesiac, data_wpisu, data_przychodu, ksef (numer KSeF), nr_dowodu, kontrahent_nip, kwoty, ogolem (bez kolumn po „Ogółem”), uwagi,
 rodzaj (rodzaj wpisu), dokument (symbol rodzaju dokumentu).
 
 KWOTY WEDŁUG STAWEK — w pętli: {% for k in ewidencja.kolumny %}{{ w.kwoty[k.klucz] | kwota }}{% endfor %} albo wprost:
-w.kwoty.stawka_17, stawka_15, stawka_14, stawka_12_5, stawka_12, stawka_10, stawka_8_5, stawka_5_5, stawka_3.
+w.kwoty.stawka_17, stawka_15, stawka_14, stawka_12_5, stawka_12, stawka_10, stawka_8_5, stawka_5_5, stawka_3 (do 2020 r. stawka_20)
+— pola mają tylko stawki z list kolumn.
 Sumy (suma, suma_strony, przeniesienie, od_poczatku_miesiaca, od_poczatku_roku) mają te same pola: s.kwoty.stawka_8_5, s.ogolem.
 
 wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.

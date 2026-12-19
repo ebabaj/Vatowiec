@@ -62,6 +62,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Straty z lat ubiegłych", "IncomeTaxLosses", () => Fire(() => t.Open(IncomeTaxViewModel.Losses)), () => true),
         .. t.IsSimplified ? new[] { DocumentOperation("Podstawa uproszczona", "IncomeTaxBases", () => Fire(() => t.Open(IncomeTaxViewModel.Bases)), () => true,
             hint: "Dochód z zeznania, od którego liczy się zaliczki uproszczone.") } : [],
+        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "IncomeTaxOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => true,
+            hint: "Kwoty, których wymagają reguły podatkowe tego roku, a program sam ich nie zna.") } : [],
         DocumentOperation("Historia wersji", "IncomeTaxHistory", () => Fire(() => t.Open(IncomeTaxViewModel.History)), () => t.HasDetails),
         DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.HasDetails, gap: true,
             hint: "Księga od początku roku do zaznaczonego okresu. „Zamknij” wraca do zaliczek."),
@@ -79,7 +81,9 @@ public sealed partial class MainViewModel
         ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ] : [
-        .. t.View != IncomeTaxViewModel.History ? new[] {
+        .. t.View == TaxYearViewModel.OwnData ? new[] { DocumentOperation("Usuń wartość", "IncomeTaxOwnDelete", () => Fire(t.Delete), () => t.CanDelete,
+            hint: "Wartość wpisuje się w komórce (F2). Gdy nic nie przysługuje, wpisz 0 — brak wartości wstrzymuje wynik.") }
+        : t.View != IncomeTaxViewModel.History ? new[] {
             DocumentOperation("Dodaj", "IncomeTaxAdd", t.StartAdding, () => t.CanEditView && !t.IsAdding,
                 hint: t.CanEditView ? null : t.View == IncomeTaxViewModel.Losses ? "Straty zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji."
                     : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),

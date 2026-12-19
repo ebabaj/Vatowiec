@@ -23,7 +23,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     public IncomeTaxViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
         Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null)
-        : base(api, companyId, canEdit, run, report, sort, filters, IncomeTaxRules.TaxYears.Select(x => x.Year), year, contactId, today) { }
+        : base(api, companyId, canEdit, run, report, sort, filters, [.. TaxRuleBook.BuiltIn.Years(IncomeTaxForms.Scale)], year, contactId, today) { }
 
     // --- Podatnik i widok ---
 
@@ -36,6 +36,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Bases => "Podstawa zaliczek uproszczonych — dochód z zeznania",
         Losses => "Straty z lat ubiegłych",
         Unpaid => "Niezapłacone faktury — 90 dni po terminie płatności",
+        OwnData => "Własne dane do reguł podatkowych",
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
@@ -48,9 +49,10 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Losses => "IncomeTaxLosses",
         History => "IncomeTaxHistory",
         Unpaid => "IncomeTaxUnpaid",
+        OwnData => "IncomeTaxOwn",
         _ => "IncomeTaxPeriods"
     };
-    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid }.Select(TableOf)];
+    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid, OwnData }.Select(TableOf)];
 
     public override bool CanEditView => view switch { Periods or History => false, Losses => data?.CanEditLosses == true, _ => canEdit } && data?.ContactId is not null;
     public bool IsSimplified => data?.Mode == AdvancePaymentModes.Simplified || data?.SimplifiedBases.Length > 0;
@@ -61,7 +63,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     // --- Tabela ---
 
-    protected override string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", Unpaid => "Faktury", _ => "Okresy" };
+    protected override string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", Unpaid => "Faktury", OwnData => "Wartości", _ => "Okresy" };
     public string ListStatus => data is null || Problem.Length > 0 && IsPeriods || all.Length > 0 ? "" : view switch
     {
         Adjustments => $"Brak korekt i odliczeń w {year} r.",
@@ -69,6 +71,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Bases => $"Brak dochodu z zeznania dla zaliczek uproszczonych {year} r.",
         Losses => "Brak strat z lat ubiegłych.",
         History => "Tego okresu jeszcze nie zapisano.",
+        OwnData => $"Reguły na {year} r. nie wymagają własnych danych.",
         Unpaid => data.Mode == AdvancePaymentModes.Simplified ? "Przy zaliczkach uproszczonych tych korekt nie stosuje się (art. 44 ust. 17 dotyczy zaliczek z ust. 3 i 3f–3h)."
             : $"Brak faktur z księgi, dla których 90 dni od terminu płatności przypada w {year} r.",
         _ => $"Nie ma jeszcze okresów do rozliczenia w {year} r."
@@ -81,6 +84,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         var unpaid = view == Unpaid && response.ContactId is { } taxpayer && response.Mode != AdvancePaymentModes.Simplified
             ? await api.IncomeTaxUnpaid(companyId, year, taxpayer) : [];
         data = response;
+        AcceptRules(response.Rules, response.Years, response.Own);
         Accept(response.Owners, response.ContactId, view switch
         {
             Adjustments => [.. response.Adjustments.Select(AdjustmentRow)],
@@ -88,6 +92,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
             Bases => [.. response.SimplifiedBases.Select(BaseRow)],
             Losses => [.. response.Losses.Select(LossRow)],
             History => [.. saved.Select(HistoryRow)],
+            OwnData => OwnRows(),
             Unpaid => [.. unpaid.Select(x => UnpaidRow(x, all.Any(old => old.Selected && old.Key == UnpaidKey(x))))],
             _ => [.. response.Periods.Select(PeriodRow)]
         });
@@ -132,6 +137,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         "UnpaidIncrease" => x.UnpaidIncrease,
         "UnpaidDecrease" => x.UnpaidDecrease,
         "TaxBase" => x.TaxBase,
+        "TaxDeduction" => x.TaxDeduction,
         "Tax" => x.Tax,
         "DueEarlier" => x.DueEarlier,
         "Due" => x.Due,
@@ -343,13 +349,18 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Optional("Inne koszty i dane otwarcia", x.OtherCosts, "− ");
         Optional("Różnica spisów z natury", x.InventoryDifference);
         steps.Add(new(x.Income < 0 ? "Strata" : "Dochód", Zloty(x.Income), true));
-        Optional("Strata z lat ubiegłych", x.LossDeduction, "− ");
-        Optional("Składki społeczne", x.SocialDeduction, "− ");
-        Optional("Składka zdrowotna", x.HealthDeduction, "− ");
-        Optional("Inne odliczenia", x.OtherDeduction, "− ");
+        if (x.Steps is { Length: > 0 }) steps.AddRange(RuleSteps(x.Steps, TaxRulePlaces.Base));
+        else
+        {
+            Optional("Strata z lat ubiegłych", x.LossDeduction, "− ");
+            Optional("Składki społeczne", x.SocialDeduction, "− ");
+            Optional("Składka zdrowotna", x.HealthDeduction, "− ");
+            Optional("Inne odliczenia", x.OtherDeduction, "− ");
+        }
         Optional("Niezapłacone zobowiązania (zwiększenie)", x.UnpaidIncrease);
         Optional("Nieotrzymane należności (zmniejszenie)", x.UnpaidDecrease, "− ");
         steps.Add(new("Podstawa opodatkowania (pełne złote)", Zloty(x.TaxBase), true));
+        steps.AddRange(RuleSteps(x.Steps, TaxRulePlaces.Tax).Select(s => s with { Label = "Od podatku: " + s.Label }));
         steps.Add(new(form == IncomeTaxForms.Linear ? "Podatek liniowy od początku roku" : "Podatek według skali od początku roku", Zloty(x.Tax)));
         if (simplified && x.SimplifiedIncome is { } income) steps.Add(new($"Dochód z zeznania za {x.SimplifiedReturnYear} r.", Zloty(income)));
         Optional("Zaliczki należne za wcześniejsze okresy", x.DueEarlier, simplified ? "" : "− ");
@@ -407,7 +418,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
     public string AddHint => view switch
     {
         Payments => "Wpłatę można wpisać także do zamkniętego okresu.",
-        Bases => $"Dochód z działalności z zeznania złożonego w poprzednim roku, czyli za {year - 2} r. Gdy nie przekraczał 30 000 zł — za {year - 3} r. Przy korekcie zeznania dodaj kolejny wpis od miesiąca po jej złożeniu.",
+        Bases => $"Dochód z działalności z zeznania złożonego w poprzednim roku, czyli za {year - 2} r. Gdy nie przekraczał {(rules.LastOrDefault()?.Constant(TaxRuleNames.FreeIncome) is { } free ? Zloty(free) : "kwoty z reguł")} — za {year - 3} r. Przy korekcie zeznania dodaj kolejny wpis od miesiąca po jej złożeniu.",
         Losses => $"Odliczenie wpisane tu dotyczy {year} r. Najwyższą kwotę pokaże kolumna „Najwyżej w tym roku”.",
         _ => "Kwotę wpisz bez znaku — zwiększenie albo zmniejszenie wynika z rodzaju."
     };
@@ -421,7 +432,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     public void StartAdding()
     {
-        if (!CanEditView || IsUnpaid) return;
+        if (!CanEditView || IsUnpaid || view == OwnData) return;
         BeginAdding();
         if (view == Bases) newPeriod = $"01.{year}";
         newThird = "";
@@ -470,7 +481,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         }
     });
 
-    public bool CanDelete => CanEditView && !IsUnpaid && current?.Id is not null;
+    public bool CanDelete => CanEditView && !IsUnpaid && current?.Id is not null; // własne dane: usuwa wartość
 
     public Task Delete() => !CanDelete || current is not { Id: { } id, RowVersion: { } version } ? Task.CompletedTask : run(async () =>
     {
@@ -485,6 +496,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Payments => IncomeTaxItems.Payments,
         Bases => IncomeTaxItems.SimplifiedBases,
         Losses => IncomeTaxItems.Losses,
+        OwnData => IncomeTaxItems.Own,
         _ => IncomeTaxItems.Adjustments
     };
 
@@ -498,6 +510,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         Payments => ["Period", "PaidOn", "Amount", "Notes"],
         Bases => ["FromPeriod", "ReturnYear", "Income", "Notes"],
         Unpaid => ["Amount"],
+        OwnData => OwnColumns,
         Losses => ["Year", "Amount", "DeductedBefore", "OneTimeUsed", "Deduction", "DeductionKind", "Notes"],
         _ => []
     };
@@ -515,6 +528,10 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         switch (row.Item)
         {
             // Kwota podpowiedzi zostaje na ekranie do „Dodaj korekty”; puste pole przywraca kwotę programu.
+            case TaxOwnCell cell:
+                await WriteOwn(cell, column, value, (id, request) => api.SaveIncomeTaxItem(companyId, IncomeTaxItems.Own, id, request),
+                    (id, version) => api.DeleteIncomeTaxItem(companyId, IncomeTaxItems.Own, id, version));
+                break;
             case IncomeTaxUnpaidCandidate:
                 if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[row.Key] = own; else unpaidAmounts.Remove(row.Key);
                 unpaidResults.Remove(row.Key);

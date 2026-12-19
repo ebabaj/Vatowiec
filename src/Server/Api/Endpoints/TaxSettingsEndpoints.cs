@@ -44,6 +44,9 @@ public static class TaxSettingsEndpoints
         if (!await CanEdit(access, system, http))
             return Error(403, "tax_settings_permission_denied", "Formę opodatkowania zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.");
         var errors = TaxYearSettingRules.Validate(year, month, value);
+        // Stawka podstawowa musi być w regułach miesiąca, od którego obowiązuje wpis (ADR-086); miesiąc bez reguł nie blokuje wpisu.
+        if (errors.Count == 0 && value.LumpSumRate is { } rate && await TaxRuleStore.Book(system, ct) is var book && book.For(IncomeTaxForms.LumpSum, year * 100 + month) is not null
+            && RevenueRecordRules.Problem(book, year * 100 + month, [new(rate, 1)]) is { } unknown) errors["LumpSumRate"] = [unknown];
         if (errors.Count != 0) return Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
         if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
         var db = access.Context;
@@ -385,7 +388,8 @@ public static class TaxSettingsEndpoints
                 Convert.ToBase64String(x.RowVersion)))],
             TaxYears = [.. years.Select(x => new TaxYearSettingResponse(x.Year, x.FromMonth, x.IncomeTaxForm, x.AdvancePayments, x.VatStatus, x.Notes,
                 Convert.ToBase64String(x.RowVersion), x.LumpSumRate))],
-            ClosedPeriods = [.. closed.Select(x => new ClosedPeriodResponse(x.Area, x.Period, x.Notes, x.ActorName, x.ClosedAtUtc))]
+            ClosedPeriods = [.. closed.Select(x => new ClosedPeriodResponse(x.Area, x.Period, x.Notes, x.ActorName, x.ClosedAtUtc))],
+            LumpSumRates = [.. (await TaxRuleStore.Book(system, ct)).LumpSumRates().Where(x => x.Evidence).Select(x => x.Rate)]
         };
     }
 }

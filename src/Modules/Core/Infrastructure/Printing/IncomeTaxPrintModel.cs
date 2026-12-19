@@ -34,6 +34,8 @@ public static class IncomeTaxPrintModel
                 ["niezaplacone_zobowiazania"] = x.UnpaidIncrease,
                 ["nieotrzymane_naleznosci"] = x.UnpaidDecrease,
                 ["podstawa"] = x.TaxBase,
+                ["odliczono_od_podatku"] = x.TaxDeduction,
+                ["kroki"] = LumpSumPrintModel.Steps(x.Steps),
                 ["podatek"] = x.Tax,
                 ["dochod_z_zeznania"] = x.SimplifiedIncome,
                 ["rok_zeznania"] = x.SimplifiedReturnYear,

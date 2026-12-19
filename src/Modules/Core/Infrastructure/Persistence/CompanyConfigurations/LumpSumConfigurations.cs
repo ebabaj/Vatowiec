@@ -45,13 +45,36 @@ internal sealed class LumpSumYearConfiguration : IEntityTypeConfiguration<LumpSu
         {
             t.HasCheckConstraint("CK_LumpSumYears_Year", "[Year] BETWEEN 2000 AND 9999");
             t.HasCheckConstraint("CK_LumpSumYears_Mode", TaxPeriodModel.In("Mode", [AdvancePaymentModes.Monthly, AdvancePaymentModes.Quarterly], true));
+            t.HasCheckConstraint("CK_LumpSumYears_Method", TaxPeriodModel.In("Method", LumpSumMethods.All, true));
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.Mode).HasMaxLength(16).IsUnicode(false);
+        b.Property(x => x.Method).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.Notes).HasMaxLength(2000);
         DocumentModel.Tracked(b);
         b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.ContactId, x.Year }).IsUnique();
+    }
+}
+
+// ADR-086 §6: własne dane reguł podatkowych.
+internal sealed class TaxOwnValueConfiguration : IEntityTypeConfiguration<TaxOwnValue>
+{
+    public void Configure(EntityTypeBuilder<TaxOwnValue> b)
+    {
+        b.ToTable("TaxOwnValues", "core", t =>
+        {
+            t.HasCheckConstraint("CK_TaxOwnValues_Year", "[Year] BETWEEN 2000 AND 9999");
+            t.HasCheckConstraint("CK_TaxOwnValues_Month", "[Month] IS NULL OR [Month] BETWEEN 1 AND 12");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Name).HasMaxLength(64);
+        b.Property(x => x.Amount).HasPrecision(18, 4);
+        b.Property(x => x.Notes).HasMaxLength(2000);
+        DocumentModel.Tracked(b);
+        b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.NoAction);
+        // Bez filtra: w indeksie SQL Server puste miesiące są równe, więc wielkość roczna też może być tylko jedna.
+        b.HasIndex(x => new { x.ContactId, x.Year, x.Name, x.Month }).IsUnique().HasFilter(null);
     }
 }
 
@@ -124,6 +147,8 @@ internal sealed class LumpSumCalculationConfiguration : IEntityTypeConfiguration
             t.HasCheckConstraint("CK_LumpSumCalculations_Version", "[Version] > 0");
             t.HasCheckConstraint("CK_LumpSumCalculations_Mode", TaxPeriodModel.In("Mode", [AdvancePaymentModes.Monthly, AdvancePaymentModes.Quarterly]));
             t.HasCheckConstraint("CK_LumpSumCalculations_Json", "ISJSON([RowsJson]) = 1 AND ISJSON([InputJson]) = 1");
+            t.HasCheckConstraint("CK_LumpSumCalculations_Method", TaxPeriodModel.In("Method", LumpSumMethods.All, true));
+            t.HasCheckConstraint("CK_LumpSumCalculations_Rules", "([RulesJson] IS NULL OR ISJSON([RulesJson]) = 1) AND ([StepsJson] IS NULL OR ISJSON([StepsJson]) = 1)");
             t.HasCheckConstraint("CK_LumpSumCalculations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
@@ -133,6 +158,9 @@ internal sealed class LumpSumCalculationConfiguration : IEntityTypeConfiguration
             b.Property(property.PropertyType, property.Name).HasPrecision(18, 2);
         b.Property(x => x.RowsJson).HasColumnType("nvarchar(max)");
         b.Property(x => x.InputJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.RulesJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.StepsJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.Method).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.ActorName).HasMaxLength(256);
         b.Property(x => x.SavedAtUtc).HasColumnType("datetimeoffset(7)");
         b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.NoAction);

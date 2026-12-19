@@ -793,6 +793,11 @@ wpisywane ręcznie wspólne z zaliczkami — `TaxItemStore`. Nowa zakładka ewid
 wiersza ignoruje `null`, dopóki wiersz jest na liście (inaczej lista czyści zaznaczenie i znika obliczenie). Wydruki: rodzaje
 `revenue-records` i `lump-sum`. W zakresie ADR-085 agent sam robi commity (tytuł `ADR-085: …`) **i push**.
 
+**Konfigurowalne reguły podatkowe (polecenie właściciela 2026-12-19):** „chcę aby user mógł wszystko skonfigurować sam, bez konieczności
+zmian w programie”, „chcę mieć tabelę, według której każdy rok program poprawnie policzy”, „user może stosować formuły”. Zastępuje to
+zasadę reguł podatku dochodowego w kodzie (ADR-081 §2.4, ADR-084 §3 pkt 4). Projekt: [ADR-086](docs/adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md)
+(**PROPOZYCJA**, nic niewdrożone). Do wdrożenia nie dopisuj kolejnych lat do `IncomeTaxRules`.
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —

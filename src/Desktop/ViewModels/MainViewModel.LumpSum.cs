@@ -58,7 +58,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Drukuj ewidencję (HTML)", "RevenuePrint", () => Fire(() => PrintRevenue(r)), () => FileOpener != null && r.CanPrint, gap: true,
                 hint: r.CanPrint
                     ? "Ewidencja wybranych miesięcy według wzoru: strona tytułowa, podsumowania stron i sumy od początku miesiąca. Plik w Dokumenty\\[Firma]\\Raporty\\Ewidencja przychodów. Wygląd ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
-                    : "Wydruk obejmuje miesiące jednego roku, od 01.2026 — zmień okres.") },
+                    : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres.") },
         DocumentOperation("Odśwież", "RevenueRefresh", () => Fire(r.Refresh), () => true, gap: true),
         ColumnsOperation(r.CurrentTableId, "RevenueColumnsOperation", () => true),
         CloseOperation("RevenueClose", CloseDocumentArea)
@@ -168,8 +168,10 @@ public sealed partial class MainViewModel
         DocumentOperation("Korekty i odliczenia", "LumpSumAdjustments", () => Fire(() => t.Open(TaxYearViewModel.Adjustments)), () => true,
             hint: "Przychody spoza firmy, dane otwarcia, niezapłacone faktury, inne odliczenia. Straty z lat ubiegłych wpisuje się na ekranie „Zaliczki na podatek dochodowy”."),
         DocumentOperation("Wpłaty", "LumpSumPayments", () => Fire(() => t.Open(TaxYearViewModel.Payments)), () => true),
+        .. t.HasOwnData ? new[] { DocumentOperation("Własne dane", "LumpSumOwn", () => Fire(() => t.Open(TaxYearViewModel.OwnData)), () => true,
+            hint: "Kwoty, których wymagają reguły podatkowe tego roku, a program sam ich nie zna.") } : [],
         DocumentOperation("Ustawienia roku", "LumpSumChoice", t.StartChoosing, () => t.CanChoose && !t.IsChoosing,
-            hint: "Wpłaty miesięczne albo kwartalne tego właściciela i najem całego małżeństwa rozliczany u niego."),
+            hint: "Wpłaty miesięczne albo kwartalne tego właściciela, sposób liczenia i najem całego małżeństwa rozliczany u niego."),
         DocumentOperation("Historia wersji", "LumpSumHistory", () => Fire(() => t.Open(TaxYearViewModel.History)), () => t.HasPeriod),
         DocumentOperation("Pokaż ewidencję", "LumpSumRecords", () => Fire(() => OpenLumpSumRecords(t)), () => t.HasPeriod, gap: true,
             hint: "Ewidencja przychodów od początku roku do zaznaczonego okresu. „Zamknij” wraca do ryczałtu."),
@@ -182,6 +184,8 @@ public sealed partial class MainViewModel
         .. t.AddsAdjustment || t.AddsPayment || t.AddsRent ? new[] {
             DocumentOperation("Dodaj", "LumpSumAdd", t.StartAdding, () => t.CanEditView && !t.IsAdding, hint: t.CanEditView ? null : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
             DocumentOperation("Usuń", "LumpSumDelete", () => Fire(t.Delete), () => t.CanDelete) } : [],
+        .. t.View == TaxYearViewModel.OwnData ? new[] { DocumentOperation("Usuń wartość", "LumpSumOwnDelete", () => Fire(t.Delete), () => t.CanDelete,
+            hint: "Wartość wpisuje się w komórce (F2). Gdy nic nie przysługuje, wpisz 0 — brak wartości wstrzymuje wynik.") } : [],
         DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
         ColumnsOperation(t.TableId, "LumpSumColumnsOperation", () => true),
         CloseOperation("LumpSumBack", () => Fire(t.Back), "Wróć do rozliczenia")

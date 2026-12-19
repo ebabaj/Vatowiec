@@ -300,6 +300,7 @@
           <Button Content="Bezpieczeństwo → Certyfikat serwera" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
           <Button Content="Dane referencyjne → Kursy NBP" Click="ExchangeRateAdministrationClick" AutomationProperties.AutomationId="OpenExchangeRates"/>
           <Button Content="Wydruki (szablony)" Click="PrintTemplatesClick" ToolTip.Tip="Wygląd wydruków (np. księgi przychodów i rozchodów) — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenPrintTemplates"/>
+          <Button Content="Reguły podatkowe (ryczałt, skala, podatek liniowy)" Click="TaxRulesClick" ToolTip.Tip="Stawki, progi, odliczenia i formuły na każdy rok — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenTaxRules"/>
           <Button Content="Firmy → Tworzenie nowej firmy" Click="CompanyOperationsClick" AutomationProperties.AutomationId="OpenCompanyOperations"/>
           <TextBlock Text="Ustawienia instalacji → Integracje zewnętrzne" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <ComboBox SelectedIndex="{Binding RegistryServiceIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="RegistryService">
@@ -354,6 +355,7 @@
       <desktop:ServerCertificateView IsVisible="{Binding IsServerCertificateScreen}"/>
       <desktop:ExchangeRateAdministrationView IsVisible="{Binding IsExchangeRateAdministrationScreen}"/>
       <desktop:PrintTemplatesView IsVisible="{Binding IsPrintTemplatesScreen}"/>
+      <desktop:TaxRulesView Name="TaxRulesScreen" IsVisible="{Binding IsTaxRulesScreen}"/>
       <desktop:DocumentsView Name="DocumentsScreen" IsVisible="{Binding IsDocumentsScreen}"/>
       <desktop:DocumentDictionariesView Name="DictionariesScreen" IsVisible="{Binding IsDocumentDictionariesScreen}"/>
     <desktop:VatImportView Name="VatImportScreen" IsVisible="{Binding IsVatImportScreen}"/>
@@ -587,7 +589,7 @@
                     <TextBox Text="{Binding Year, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
                     <TextBox Grid.Column="1" Text="{Binding FromMonth, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
                     <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:TaxYearRow.Forms}" SelectedItem="{Binding Form, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:TaxYearRow.LumpSumRates}" SelectedItem="{Binding LumpSumRate, Mode=TwoWay}" HorizontalAlignment="Stretch" IsVisible="{Binding IsLumpSum}"
+                    <ComboBox Grid.Column="3" ItemsSource="{Binding LumpSumRates}" SelectedItem="{Binding LumpSumRate, Mode=TwoWay}" HorizontalAlignment="Stretch" IsVisible="{Binding IsLumpSum}"
                               ToolTip.Tip="Stawka podstawowa ryczałtu. Program zaproponuje ją dla pozycji, których kategoria księgowa nie ma stawki; zatwierdzasz ją sam przy „Do ewidencji”."
                               AutomationProperties.AutomationId="TaxYearLumpSumRate" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
                     <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:TaxYearRow.Advances}" SelectedItem="{Binding Advance, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>

@@ -504,12 +504,12 @@ public static class DocumentDictionaries
         }
         if (name == "AccountingCategories")
         {
-            // ADR-082 §2: kolumna B+R uzupełnia kolumnę kosztu; stawka ryczałtu tylko z katalogu art. 12 ust. 1.
+            // ADR-082 §2: kolumna B+R uzupełnia kolumnę kosztu; zgodność stawki ryczałtu z regułami okresu (ADR-086) sprawdza „Do ewidencji”.
             if (V("ResearchCost") == "true" && !IncomeTaxRules.IsCostField(V("KpirField")) && !errors.ContainsKey("ResearchCost"))
                 errors["ResearchCost"] = ["Koszt B+R wymaga pola kosztu księgi (zakup towarów, koszty uboczne, wynagrodzenia albo pozostałe wydatki)."];
             if (V("LumpSumRate") is { } rate && !errors.ContainsKey("LumpSumRate") &&
-                (!decimal.TryParse(rate, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var r) || !IncomeTaxRules.IsLumpSumRate(r)))
-                errors["LumpSumRate"] = ["Stawka ryczałtu: " + string.Join("; ", IncomeTaxRules.LumpSumRates.Select(x => x.Rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))) + " %."];
+                (!decimal.TryParse(rate, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var r) || !RevenueRecordRules.IsRate(r)))
+                errors["LumpSumRate"] = ["Stawka ryczałtu w procentach, np. 8.5."];
         }
     }
 }

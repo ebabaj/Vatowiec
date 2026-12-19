@@ -117,6 +117,15 @@ public interface IVatowiecApiClient : IDisposable
     Task<PrintTemplateResponse> SavePrintTemplate(string code, PrintTemplateWriteRequest value) => throw new NotSupportedException();
     Task<PrintTemplateResponse> ResetPrintTemplate(string code, string rowVersion) => throw new NotSupportedException();
     Task<string> PreviewPrintTemplate(string code, string content) => throw new NotSupportedException();
+    // ADR-086: Ustawienia instalacji → Reguły podatkowe.
+    Task<TaxRuleSetSummary[]> TaxRuleSets() => throw new NotSupportedException();
+    Task<TaxRuleSetDetails> TaxRuleSet(int id) => throw new NotSupportedException();
+    Task<TaxRuleSetDetails> BuiltInTaxRuleSet(string form, string version) => throw new NotSupportedException();
+    Task<TaxRuleSetDetails> CopyTaxRuleSet(TaxRuleCopyRequest value) => throw new NotSupportedException();
+    Task<TaxRuleSetDetails> SaveTaxRuleSet(int id, TaxRuleWriteRequest value) => throw new NotSupportedException();
+    Task<TaxRuleSetDetails> ApproveTaxRuleSet(int id, TaxRuleVersionRequest value) => throw new NotSupportedException();
+    Task DeleteTaxRuleSet(int id, string rowVersion) => throw new NotSupportedException();
+    Task<TaxRuleTrialResponse> TryTaxRuleSet(int id, TaxRuleTrialRequest value) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> DocumentSettings(Guid companyId) => throw new NotSupportedException();
     Task<CompanyDocumentSettingsResponse> SaveDocumentSettings(Guid companyId, CompanyDocumentSettingsRequest value) => throw new NotSupportedException();
     // ADR-068: komunikaty Latarni KSeF (żądanie bierne — nie przedłuża sesji).
@@ -575,6 +584,16 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Remove<PrintTemplateResponse>($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<string> PreviewPrintTemplate(string code, string content) =>
         PostText($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}/preview", new PrintTemplatePreviewRequest(content));
+    private const string TaxRulesPath = "api/v1/installation/tax-rules";
+    public Task<TaxRuleSetSummary[]> TaxRuleSets() => Get<TaxRuleSetSummary[]>(TaxRulesPath);
+    public Task<TaxRuleSetDetails> TaxRuleSet(int id) => Get<TaxRuleSetDetails>($"{TaxRulesPath}/{id}");
+    public Task<TaxRuleSetDetails> BuiltInTaxRuleSet(string form, string version) =>
+        Get<TaxRuleSetDetails>($"{TaxRulesPath}/built-in?form={Uri.EscapeDataString(form)}&version={Uri.EscapeDataString(version)}");
+    public Task<TaxRuleSetDetails> CopyTaxRuleSet(TaxRuleCopyRequest value) => Post<TaxRuleSetDetails>(TaxRulesPath, value);
+    public Task<TaxRuleSetDetails> SaveTaxRuleSet(int id, TaxRuleWriteRequest value) => Write<TaxRuleSetDetails>($"{TaxRulesPath}/{id}", value, true);
+    public Task<TaxRuleSetDetails> ApproveTaxRuleSet(int id, TaxRuleVersionRequest value) => Post<TaxRuleSetDetails>($"{TaxRulesPath}/{id}/approve", value);
+    public Task DeleteTaxRuleSet(int id, string rowVersion) => Remove<IncomeTaxDeleted>($"{TaxRulesPath}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<TaxRuleTrialResponse> TryTaxRuleSet(int id, TaxRuleTrialRequest value) => Post<TaxRuleTrialResponse>($"{TaxRulesPath}/{id}/trial", value);
     private async Task<string> PostText(string path, object value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");

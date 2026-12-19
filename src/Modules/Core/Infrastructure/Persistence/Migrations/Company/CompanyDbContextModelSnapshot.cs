@@ -4784,6 +4784,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("RulesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("RulesVersion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -4803,6 +4806,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<decimal>("SocialDeduction")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("StepsJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Tax")
                         .HasPrecision(18, 2)
@@ -4848,6 +4854,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_IncomeTaxCalculations_Mode", "[Mode] IN ('Monthly', 'Quarterly', 'Simplified')");
 
                             t.HasCheckConstraint("CK_IncomeTaxCalculations_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_IncomeTaxCalculations_Rules", "([RulesJson] IS NULL OR ISJSON([RulesJson]) = 1) AND ([StepsJson] IS NULL OR ISJSON([StepsJson]) = 1)");
 
                             t.HasCheckConstraint("CK_IncomeTaxCalculations_Version", "[Version] > 0");
                         });
@@ -5564,6 +5572,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Method")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<string>("Mode")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -5589,6 +5602,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("RulesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("RulesVersion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -5601,6 +5617,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<decimal>("SocialDeduction")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("StepsJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Tax")
                         .HasPrecision(18, 2)
@@ -5638,9 +5657,13 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             t.HasCheckConstraint("CK_LumpSumCalculations_Json", "ISJSON([RowsJson]) = 1 AND ISJSON([InputJson]) = 1");
 
+                            t.HasCheckConstraint("CK_LumpSumCalculations_Method", "[Method] IS NULL OR [Method] IN ('YearToDate', 'SeparateCarry', 'Separate')");
+
                             t.HasCheckConstraint("CK_LumpSumCalculations_Mode", "[Mode] IN ('Monthly', 'Quarterly')");
 
                             t.HasCheckConstraint("CK_LumpSumCalculations_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_LumpSumCalculations_Rules", "([RulesJson] IS NULL OR ISJSON([RulesJson]) = 1) AND ([StepsJson] IS NULL OR ISJSON([StepsJson]) = 1)");
 
                             t.HasCheckConstraint("CK_LumpSumCalculations_Version", "[Version] > 0");
                         });
@@ -5714,6 +5737,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<bool>("JointRent")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Method")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<string>("Mode")
                         .HasMaxLength(16)
                         .IsUnicode(false)
@@ -5742,6 +5770,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("LumpSumYears", "core", t =>
                         {
+                            t.HasCheckConstraint("CK_LumpSumYears_Method", "[Method] IS NULL OR [Method] IN ('YearToDate', 'SeparateCarry', 'Separate')");
+
                             t.HasCheckConstraint("CK_LumpSumYears_Mode", "[Mode] IS NULL OR [Mode] IN ('Monthly', 'Quarterly')");
 
                             t.HasCheckConstraint("CK_LumpSumYears_Year", "[Year] BETWEEN 2000 AND 9999");
@@ -6520,6 +6550,61 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_TaxLosses_Amount", "[Amount] > 0 AND [DeductedBefore] BETWEEN 0 AND [Amount]");
 
                             t.HasCheckConstraint("CK_TaxLosses_Year", "[Year] BETWEEN 2000 AND 9999");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxOwnValue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ContactId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte?>("Month")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<short>("Year")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "Year", "Name", "Month")
+                        .IsUnique();
+
+                    b.ToTable("TaxOwnValues", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_TaxOwnValues_Month", "[Month] IS NULL OR [Month] BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_TaxOwnValues_Year", "[Year] BETWEEN 2000 AND 9999");
                         });
                 });
 
@@ -8716,6 +8801,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
 
                     b.Navigation("Deductions");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.TaxOwnValue", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.ContractorContact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.TaxSimplifiedBase", b =>

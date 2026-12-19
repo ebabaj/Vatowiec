@@ -32,6 +32,7 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
         LumpSumAdjustmentItem x => x.Id,
         PrivateRentItem x => x.Id,
         LumpSumSaved x => x.Id,
+        TaxOwnCell x => x.Saved?.Id,
         _ => null
     };
     // Ten sam wiersz po ponownym odczycie: rekord po Id, okres po miesiącu, stawka po źródle i wysokości.
@@ -39,9 +40,13 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
     {
         IncomeTaxUnpaidCandidate x => $"{view}:{x.DocumentId}:{x.DueDate:yyyyMMdd}",
         LumpSumRow x => $"{view}:{x.Source}:{x.Rate}",
+        TaxOwnCell x => $"{view}:{x.Name}:{x.Month}",
         _ => $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period ?? (item as LumpSumPeriodRow)?.Values.Period}"
     };
 }
+
+// ADR-086 §6: wielkość z reguł podatkowych do wpisania — na cały rok (Month puste) albo na miesiąc; Saved — wpisana wartość.
+public sealed record TaxOwnCell(string Name, string Description, int? Month, TaxOwnValueItem? Saved);
 
 // ADR-084 §7 i ADR-085 §5: wspólna część ekranów „Zaliczki na podatek dochodowy” i „Ryczałt” — rok i właściciel nad tabelą, jedna
 // tabela zależna od widoku, wejście w widok szczegółowy i powrót do okresu, panel dodawania jednego wpisu, edycja w komórkach.
@@ -51,6 +56,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public const string Adjustments = "Adjustments";
     public const string Payments = "Payments";
     public const string History = "History";
+    public const string OwnData = "OwnData";
 
     protected readonly IVatowiecApiClient api;
     protected readonly Guid companyId;
@@ -84,7 +90,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Rok, właściciel, widok ---
 
-    public int[] Years { get; }
+    public int[] Years { get; private set; }
     public int Year { get => year; set { if (value == 0 || value == year) return; year = value; ChangedChoice(); } }
     public IncomeTaxOwner[] Owners { get; private set; } = [];
     public TaxCodeChoice[] OwnerChoices { get; private set; } = [];
@@ -134,6 +140,64 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public Task Refresh() => Reload();
     protected Task Reload() => run(Read);
     protected abstract Task Read();
+
+    // --- Reguły roku (ADR-086) i wielkości, które według nich wpisuje użytkownik ---
+
+    protected TaxRuleSet[] rules = [];
+    private TaxOwnValueItem[] ownValues = [];
+    public bool HasOwnData => ownValues.Length > 0 || rules.Any(x => x.OwnData.Length > 0);
+
+    protected void AcceptRules(TaxRuleSet[] set, int[] years, TaxOwnValueItem[] own)
+    {
+        rules = set; ownValues = own;
+        // Lista lat zmienia się tylko z nowymi regułami — wymiana listy czyści wybór w ComboBox.
+        int[] all = [.. years.Append(year).Distinct().Order()];
+        if (!all.SequenceEqual(Years)) Years = all;
+    }
+
+    // Wiersz dla każdej wielkości z reguł: roczna — jeden, miesięczna — na każdy miesiąc obowiązywania; na końcu wartości, których reguły już nie używają.
+    protected IncomeTaxTableRow[] OwnRows()
+    {
+        var cells = new List<TaxOwnCell>();
+        foreach (var item in rules.SelectMany(x => x.OwnData).DistinctBy(x => (x.Name, x.Monthly)))
+        {
+            int?[] months = item.Monthly
+                ? [.. Enumerable.Range(1, 12).Where(m => rules.Any(x => x.Covers(year * 100 + m) && x.OwnData.Any(o => o.Name == item.Name && o.Monthly))).Select(m => (int?)m)] : [null];
+            cells.AddRange(months.Select(m => new TaxOwnCell(item.Name, item.Description, m, ownValues.FirstOrDefault(x => x.Value.Name == item.Name && x.Value.Month == m))));
+        }
+        cells.AddRange(ownValues.Where(x => cells.All(c => c.Saved?.Id != x.Id)).Select(x => new TaxOwnCell(x.Value.Name!, "(reguły tego roku jej nie używają)", x.Value.Month, x)));
+        return [.. cells.Select(x => new IncomeTaxTableRow(OwnData, x, column => column switch
+        {
+            "Description" => x.Description,
+            "Month" => x.Month is { } m ? ClosedPeriodAreas.Month(year * 100 + m) : "cały rok",
+            "Amount" => x.Saved?.Value.Amount,
+            "Notes" => x.Saved?.Value.Notes,
+            "Name" => x.Name,
+            _ => null
+        }, x.Saved?.RowVersion))];
+    }
+
+    protected static readonly string[] OwnColumns = ["Amount", "Notes"];
+
+    // Pusta wartość usuwa wpis (wielkość znów jest nieznana), zero jest wartością.
+    protected async Task WriteOwn(TaxOwnCell cell, string column, string? value, Func<int?, IncomeTaxWriteRequest<TaxOwnValueDraft>, Task> save, Func<int, string, Task> delete)
+    {
+        if (contactId is not { } contact) return;
+        if (column == "Amount" && value is null)
+        {
+            if (cell.Saved is { } old) await delete(old.Id, old.RowVersion);
+            return;
+        }
+        if (cell.Saved is null && column != "Amount") throw new ArgumentException("Najpierw wpisz wartość.");
+        var draft = cell.Saved?.Value ?? new TaxOwnValueDraft(contact, year, cell.Month, cell.Name, null);
+        draft = column == "Amount" ? draft with { Amount = Number(value, "Wartość") } : draft with { Notes = value };
+        await (cell.Saved is { } saved ? save(saved.Id, new(draft, saved.RowVersion)) : save(null, new(draft, OperationId: Guid.NewGuid())));
+    }
+
+    // Kroki z reguł: co i ile odjęto albo dodano; gdy limit nie pozwolił na całość, w nawiasie kwota, która przysługiwała.
+    protected static IEnumerable<IncomeTaxStep> RuleSteps(TaxStepResult[]? steps, string place) => (steps ?? [])
+        .Where(x => x.Place == place && x.Action != TaxRuleActions.Unpaid && (x.Used != 0 || x.Amount != 0))
+        .Select(x => new IncomeTaxStep(x.Name + (x.Amount != x.Used ? $" (z {Zloty(x.Amount)})" : ""), (x.Action == TaxRuleActions.Deduct ? "− " : "") + Zloty(x.Used)));
 
     protected void Accept(IncomeTaxOwner[] owners, int? contact, IncomeTaxTableRow[] items)
     {

@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.TaxRulesView" x:DataType="vm:MainViewModel">
+  <!-- ADR-086 §5, ADR-079 §10: Ustawienia instalacji → Reguły podatkowe — lista zestawów, a po otwarciu zestawu pasek jego części, jedna
+       tabela zależna od części, pod nią opis nazw do formuł i uwagi. Operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding TaxRules}" x:DataType="vm:TaxRulesViewModel" Title="Reguły podatkowe" AutomationProperties.AutomationId="TaxRulesScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="4" IsVisible="{Binding IsOpen}">
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxRulesTitle"/>
+        <TabStrip ItemsSource="{x:Static vm:TaxRulesViewModel.Sections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" AutomationProperties.AutomationId="TaxRulesSections">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+          </TabStrip.Styles>
+        </TabStrip>
+        <WrapPanel IsVisible="{Binding IsTrial}">
+          <TextBlock Text="Firma" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding TrialCompany, Mode=TwoWay}" Width="280" Margin="0,0,12,4" IsEnabled="{Binding CanTry}" AutomationProperties.AutomationId="TaxRulesTrialCompany"/>
+          <TextBlock Text="Rok" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <TextBox Text="{Binding TrialYear, Mode=TwoWay}" Width="80" MaxLength="4" Margin="0,0,12,4" IsEnabled="{Binding CanTry}" AutomationProperties.AutomationId="TaxRulesTrialYear"/>
+          <Button Content="Przelicz" Click="TryClick" IsEnabled="{Binding CanTry}" Margin="0,0,12,4" AutomationProperties.AutomationId="TaxRulesTry"/>
+          <TextBlock Text="{Binding TrialHint}" Opacity="0.8" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4"/>
+        </WrapPanel>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding ProblemsText}" TextWrapping="Wrap" IsVisible="{Binding ProblemsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="TaxRulesProblems"/>
+        <TextBlock Classes="screenFooter" Text="{Binding StateText}" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxRulesState"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="TaxRuleTable" TableId="{Binding TableId}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleTableColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="TaxRuleColumns" SettingsLabel="Konfiguracja kolumn reguł podatkowych">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="TaxRuleRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TaxRuleRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRuleTableColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRules.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRules.EditableColumns, FallbackValue={x:Null}}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).TaxRules.CellEditor, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsHelpShown}" MaxHeight="300">
+        <ScrollViewer>
+          <SelectableTextBlock Text="{Binding HelpText}" TextWrapping="Wrap" AutomationProperties.AutomationId="TaxRulesHelpText"/>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

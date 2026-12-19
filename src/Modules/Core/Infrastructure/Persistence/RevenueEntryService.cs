@@ -10,7 +10,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence;
 // ADR-085 §3: ewidencja przychodów — „Do ewidencji”, wpis bez dokumentu, zmiana, wycofanie, miesiące i dokumenty do ujęcia. Zasady
 // zapisu jak w księdze (KpirEntryService): wspólna blokada „Kpir”, wersja wiersza, audyt RevenueEntry, trwały wynik dodania,
 // zamknięty okres PIT. Dokument jest albo w księdze, albo w ewidencji przychodów.
-public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
+public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock, TaxRuleBook rules)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "RevenueEntry";
@@ -28,7 +28,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
         var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.LumpSumRate }).ToListAsync(ct))
             .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.LumpSumRate }).ToList();
         return new(context.Categories, context.VatStatusFor, context.IncomeTaxFormFor,
-            period => TaxYearSettingRules.EffectiveFor(years, x => x.Period, period)?.LumpSumRate);
+            period => TaxYearSettingRules.EffectiveFor(years, x => x.Period, period)?.LumpSumRate, rules);
     }
 
     public async Task<RevenueProposal> Propose(int documentId, CancellationToken ct) => await Propose(documentId, await Context(ct), ct);
@@ -97,8 +97,11 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
     }
 
     // ADR-081 §2.2 i ADR-085 §3.2: zamknięty okres PIT i forma inna niż ryczałt wstrzymują zapis.
-    private async Task EnsureWritable(IEnumerable<int> periods, CancellationToken ct)
+    private async Task EnsureWritable(IEnumerable<int> periods, RevenueEntryDraft[] entries, CancellationToken ct)
     {
+        // Stawki według reguł okresu (ADR-086).
+        foreach (var entry in entries)
+            if (RevenueRecordRules.Problem(rules, entry.Period, entry.Amounts) is { } wrong) throw Invalid(wrong, "Amounts");
         var list = periods.Distinct().ToList();
         if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, list, ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
         var context = await Context(ct);
@@ -143,7 +146,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
         if (await _store.Replay<RevenueEntryItem>(OperationKind, request.OperationId, hash, actor, ct) is { } previous) return (previous, true);
-        await EnsureWritable([request.Entry.Period], ct);
+        await EnsureWritable([request.Entry.Period], [request.Entry], ct);
         var entry = (await Add(null, [request.Entry], actor, ct)).Single();
         var result = Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
         _store.Remember(OperationKind, request.OperationId, hash, actor, result);
@@ -161,7 +164,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
             throw Error(409, "document_changed", "Dokument zmienił się po przygotowaniu propozycji — przygotuj ją ponownie.");
         if (await Registered(documentId, ct) is { } registered && (registered.Code != "revenue_document_registered" || entries.Any(x => x.EntryKind == KpirEntryKinds.Regular)))
             throw registered;
-        await EnsureWritable(entries.Select(x => x.Period), ct);
+        await EnsureWritable(entries.Select(x => x.Period), entries, ct);
         await Add(documentId, entries, actor, ct);
     }
 
@@ -193,7 +196,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
         var draft = request.Entry with { EntryKind = entry.EntryKind };
         var errors = draft.Validate("Entry.");
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
-        await EnsureWritable([entry.Period, draft.Period], ct);
+        await EnsureWritable([entry.Period, draft.Period], [draft], ct);
         var before = Snapshot(entry);
         Apply(entry, draft);
         var after = Snapshot(entry);

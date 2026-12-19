@@ -34,6 +34,8 @@ public sealed record CompanyTaxSettingsResponse(Guid CompanyId, string? VatTaxOf
     // ADR-081: forma opodatkowania od miesiąca roku (malejąco) i zamknięte okresy (malejąco).
     public TaxYearSettingResponse[] TaxYears { get; init; } = [];
     public ClosedPeriodResponse[] ClosedPeriods { get; init; } = [];
+    // Stawki ryczałtu ze wszystkich zestawów reguł (ADR-086) — do wyboru stawki podstawowej.
+    public decimal[] LumpSumRates { get; init; } = [];
 }
 
 // JpkMergeEntryParts null — bez zmiany (zgodność ze starszym klientem).

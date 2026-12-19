@@ -20,7 +20,7 @@ public sealed class IncomeTaxSetupTests
 
     private static IncomeTaxInput Input(IncomeTaxSource source)
     {
-        var (problem, input) = IncomeTaxSetup.Build(source);
+        var (problem, input) = IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, source);
         Assert.Null(problem);
         return input!;
     }
@@ -35,22 +35,22 @@ public sealed class IncomeTaxSetupTests
         Assert.Equal((1, 1), (input.Months[0].ShareNumerator, input.Months[0].ShareDenominator));
         Assert.Equal(3, input.Months.Length); // także miesiące bez wpisów
         // 60 000 − 1 000 → 59 000 · 12 % − 3 600 = 3 480
-        Assert.Equal([3_600m, 3_480m, 3_480m], IncomeTaxCalculator.Calculate(input).Select(x => x.Tax));
+        Assert.Equal([3_600m, 3_480m, 3_480m], IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input).Select(x => x.Tax));
     }
 
     [Fact]
     public void MissingSettings_AreReported_NotAssumed()
     {
-        Assert.Contains("reguł podatkowych na 2028", IncomeTaxSetup.Build(Source(year: 2028)).Problem);
-        Assert.Contains("Właściciel", IncomeTaxSetup.Build(Source([])).Problem);
-        Assert.Contains("Nie ustalono formy", IncomeTaxSetup.Build(Source(firm: [])).Problem);
-        Assert.Contains("wpłaca zaliczki", IncomeTaxSetup.Build(Source(firm: [new(202601, IncomeTaxForms.Scale, null)])).Problem);
-        Assert.Contains("Ryczałt", IncomeTaxSetup.Build(Source(firm: [new(202601, IncomeTaxForms.LumpSum, null)])).Problem);
-        Assert.Contains("między skalą a podatkiem liniowym", IncomeTaxSetup.Build(Source(firm: [.. Scale, new(202607, IncomeTaxForms.Linear, AdvancePaymentModes.Monthly)])).Problem);
-        Assert.Contains("w trakcie 2026", IncomeTaxSetup.Build(Source(firm: [.. Scale, new(202607, IncomeTaxForms.Scale, AdvancePaymentModes.Quarterly)])).Problem);
+        Assert.Contains("reguł podatkowych na 2028", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(year: 2028)).Problem);
+        Assert.Contains("Właściciel", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source([])).Problem);
+        Assert.Contains("Nie ustalono formy", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(firm: [])).Problem);
+        Assert.Contains("wpłaca zaliczki", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(firm: [new(202601, IncomeTaxForms.Scale, null)])).Problem);
+        Assert.Contains("Ryczałt", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(firm: [new(202601, IncomeTaxForms.LumpSum, null)])).Problem);
+        Assert.Contains("między skalą a podatkiem liniowym", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(firm: [.. Scale, new(202607, IncomeTaxForms.Linear, AdvancePaymentModes.Monthly)])).Problem);
+        Assert.Contains("w trakcie 2026", IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, Source(firm: [.. Scale, new(202607, IncomeTaxForms.Scale, AdvancePaymentModes.Quarterly)])).Problem);
         // Ustawienie dopiero od marca, a księga ma wpis w styczniu — nie może po cichu wypaść.
         var late = Input(Source(firm: [new(202603, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly)]));
-        Assert.Contains("01.2026", IncomeTaxCalculator.Calculate(late).Single().Blocking.Single());
+        Assert.Contains("01.2026", IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, late).Single().Blocking.Single());
     }
 
     [Fact]
@@ -69,13 +69,13 @@ public sealed class IncomeTaxSetupTests
         var input = Input(Source(owners, contributions: [Contribution(1, 1), Contribution(2, 1)]));
         Assert.Empty(input.Problems!);
         Assert.Single(input.Contributions);
-        Assert.Equal(30_000m, IncomeTaxCalculator.Calculate(input)[0].Income);
+        Assert.Equal(30_000m, IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input)[0].Income);
         // Składka bez właściciela wstrzymuje dopiero od miesiąca zapłaty.
-        var unassigned = IncomeTaxCalculator.Calculate(Input(Source(owners, contributions: [Contribution(null, 2)])));
+        var unassigned = IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, Input(Source(owners, contributions: [Contribution(null, 2)])));
         Assert.Empty(unassigned[0].Blocking);
         Assert.Contains("bez wskazanego właściciela", unassigned[1].Blocking.Single());
         // Udziały razem 50 % — wstrzymane od pierwszego miesiąca; równych części program nie zakłada.
-        var missing = IncomeTaxCalculator.Calculate(Input(Source([owners[0], owners[1] with { Terms = [] }])));
+        var missing = IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, Input(Source([owners[0], owners[1] with { Terms = [] }])));
         Assert.Contains("nie dają razem 100%", missing[0].Blocking.Single());
     }
 
@@ -92,7 +92,7 @@ public sealed class IncomeTaxSetupTests
     public void AfterLumpSum_StartsFromChange_AndRemindsAboutContributions()
     {
         IncomeTaxFirmTerms[] firm = [new(202601, IncomeTaxForms.LumpSum, AdvancePaymentModes.Monthly), new(202603, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly)];
-        var row = Assert.Single(IncomeTaxCalculator.Calculate(Input(Source(firm: firm, ledger: [new(202603, 50_000, 0)], contributions: [Contribution(null, 1)]))));
+        var row = Assert.Single(IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, Input(Source(firm: firm, ledger: [new(202603, 50_000, 0)], contributions: [Contribution(null, 1)]))));
         Assert.Equal(202603, row.Period);
         Assert.Empty(row.Blocking);
         Assert.Contains(row.Info, x => x.Contains("Odliczona gdzie indziej"));
@@ -109,7 +109,7 @@ public sealed class IncomeTaxSetupTests
         ]));
         Assert.Equal(5_000m, input.OpeningInventory);
         Assert.Equal(202602, Assert.Single(input.Inventories!).Period);
-        var result = IncomeTaxCalculator.Calculate(input);
+        var result = IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input);
         Assert.Equal([60_000m, 64_000m, 60_000m], result.Select(x => x.Income));
         Assert.Contains(result[2].Info, x => x.Contains("nie wchodzi do zaliczki"));
         Assert.DoesNotContain(result[1].Info, x => x.Contains("nie wchodzi do zaliczki"));

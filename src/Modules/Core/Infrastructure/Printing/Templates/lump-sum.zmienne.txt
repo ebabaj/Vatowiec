@@ -6,15 +6,18 @@ firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firm
 podatnik.nazwa, podatnik.kod_urzedu, podatnik.urzad — właściciel, którego dotyczy rozliczenie, i jego urząd skarbowy (puste,
 gdy nie wskazano go w kontakcie „Właściciel”).
 
-rozliczenie.rok, rozliczenie.wplaty (słownie), rozliczenie.kod_wplat (Monthly, Quarterly), rozliczenie.najem_malzenstwa
+rozliczenie.rok, rozliczenie.wplaty (słownie), rozliczenie.kod_wplat (Monthly, Quarterly), rozliczenie.sposob_liczenia (słownie),
+rozliczenie.kod_sposobu (YearToDate — od początku roku; SeparateCarry i Separate — każdy okres osobno), rozliczenie.najem_malzenstwa
 (prawda, gdy podatnik rozlicza najem całego małżeństwa), rozliczenie.reguly (oznaczenie reguł roku), rozliczenie.podstawa_prawna,
 rozliczenie.ryczalt_razem (suma ryczałtu należnego za okresy), rozliczenie.wplaty_razem.
 
 rozliczenie.okresy — lista okresów (o). Okres zapisany ma kwoty z obowiązującej zapisanej wersji, niezapisany — z bieżącego
-obliczenia. Kwoty od początku roku, w udziale podatnika:
+obliczenia. Kwoty w udziale podatnika, od początku roku (przy liczeniu osobno — za sam okres):
   okres, przychody_z_dzialalnosci, najem, przychody (razem), strata_z_lat_ubieglych, skladki_spoleczne, inne_odliczenia,
   skladka_zdrowotna (odliczana część), niezaplacone_zobowiazania, nieotrzymane_naleznosci, podstawa, ryczalt,
-  ryczalt_wczesniejszy, wplacono_wczesniej;
+  ryczalt_wczesniejszy, wplacono_wczesniej, ryczalt_przed_odliczeniem (według stawek, z groszami), odliczono_od_ryczaltu;
+  kroki — kroki obliczenia z reguł podatkowych (k): nazwa, od_podatku (prawda — odjęte od ryczałtu, fałsz — od przychodu),
+  kwota (z formuły), limit, uwzgledniono (ile rzeczywiście odjęto albo dodano);
 za sam okres: ryczalt_nalezny i do_wplaty (puste, gdy okres jest wstrzymany), termin (DD.MM.RRRR), wplacono, pozostaje;
 zapis: zapisano (prawda/fałsz), wersja, zapisal, data_zapisu, zmienione_po_zapisie, uwagi (lista przyczyn wstrzymania);
 stawki — obliczenie według stawek (s): zrodlo (Działalność, Najem prywatny), kod_zrodla (Business, Rent), stawka (np. 8,5%),
@@ -22,7 +25,8 @@ stawki — obliczenie według stawek (s): zrodlo (Działalność, Najem prywatny
   niezaplacone_faktury (zwiększenie dodatnie, zmniejszenie ujemne), podstawa, ryczalt.
 
 zestawienie — ostatni okres roku z tymi samymi polami co okres (o), czyli kwoty całego roku do przepisania do PIT-28, oraz:
-  caly_rok (prawda, gdy obejmuje grudzień; inaczej to stan do miesiąca do_miesiaca), do_miesiaca (MM.RRRR), wplaty_razem.
+  caly_rok (prawda, gdy obejmuje grudzień; inaczej to stan do miesiąca do_miesiaca), do_miesiaca (MM.RRRR), wplaty_razem,
+  ryczalt_za_okresy (suma za okresy). Przy liczeniu każdego okresu osobno zestawienie jest oddzielnym obliczeniem od początku roku.
   Puste, gdy nie ma jeszcze żadnego okresu.
 
 najem — wpływy z najmu prywatnego (n): data, kwota, opis, powiazany (prawda/fałsz), uwagi.

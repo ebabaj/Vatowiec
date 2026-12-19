@@ -17,7 +17,7 @@ public sealed class RevenueEntryCalculatorTests
     };
 
     private static RevenueContext Context(decimal? rate = null, string? form = IncomeTaxForms.LumpSum, string? vat = VatStatuses.Active) =>
-        new(Categories, _ => vat, _ => form, _ => rate);
+        new(Categories, _ => vat, _ => form, _ => rate, TaxRuleBook.BuiltIn);
 
     private static readonly KpirCounterparty Party = new("DE", null, "DE123456789", "Fikcyjna GmbH", null);
 
@@ -92,7 +92,7 @@ public sealed class RevenueEntryCalculatorTests
         Blocked(sale with { CurrencyCode = "EUR" }, Context(), "EUR");
         Blocked(sale with { Direction = DocumentDirection.Purchase }, Context(), "zakupu");
         Blocked(sale, Context(form: IncomeTaxForms.Scale), "nie prowadzi");
-        Blocked(sale with { IssueDate = new(2025, 12, 31), SaleDate = null }, Context(), "01.2026");
+        Blocked(sale with { IssueDate = new(2017, 12, 31), SaleDate = null }, Context(), "01.2018");
         Blocked(sale with { IssueDate = null, SaleDate = null }, Context(), "datę");
         Blocked(sale with { Number = null }, Context(), "numeru");
         Blocked(Sale(L("Jajka", 100, 4)), Context(), "2%");
@@ -107,9 +107,9 @@ public sealed class RevenueEntryCalculatorTests
     {
         var draft = new RevenueEntryDraft(202601, new(2026, 1, 5), [new(12, 100)], ProofNumber: "FS 1");
         Assert.Empty(draft.Validate());
-        Assert.Contains("Period", (draft with { Period = 202512 }).Validate().Keys);
+        Assert.Contains("Period", (draft with { Period = 201712 }).Validate().Keys);
         Assert.Contains("ProofNumber", (draft with { ProofNumber = " " }).Validate().Keys);
-        Assert.Contains("Amounts", (draft with { Amounts = [new(2, 100)] }).Validate().Keys);
+        Assert.Contains("Amounts", (draft with { Amounts = [new(100, 100)] }).Validate().Keys);
         Assert.Contains("Amounts", (draft with { Amounts = [new(12, 1), new(12, 2)] }).Validate().Keys);
         Assert.Contains("Amounts", (draft with { Amounts = [] }).Validate().Keys);
         Assert.Contains("Amounts", (draft with { Amounts = [new(12, 1.001m)] }).Validate().Keys);

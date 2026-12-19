@@ -109,14 +109,51 @@ public sealed class LumpSumDesktopTests
         Assert.True(model.NeedsRate);
         model.NewPeriod = "01.2026"; model.NewAmount = "500";
         await Assert.ThrowsAsync<ArgumentException>(model.Add); // przychód bez stawki
-        model.NewRate = LumpSumViewModel.RateChoices.Single(x => x.Code == "3");
+        model.NewRate = model.RateChoices.Single(x => x.Code == "3");
         await model.Add();
         Assert.Equal(3m, ((IncomeTaxWriteRequest<LumpSumAdjustmentDraft>)api.Items[^1].Request).Value!.Rate);
 
         var deduction = LumpSumViewModel.Changed(new LumpSumAdjustmentDraft(7, 202601, LumpSumAdjustmentKinds.OtherRevenue, 5, 3m), "Kind", LumpSumAdjustmentKinds.OtherDeduction);
         Assert.Null(deduction.Rate);
         Assert.Equal(8.5m, LumpSumViewModel.Changed(new LumpSumAdjustmentDraft(7, 202601, LumpSumAdjustmentKinds.OtherRevenue, 5, 3m), "Rate", "8.5").Rate);
-        Assert.Throws<ArgumentException>(() => LumpSumViewModel.Changed(new LumpSumAdjustmentDraft(7, 202601, LumpSumAdjustmentKinds.OtherRevenue, 5, 3m), "Rate", "9"));
+        Assert.Throws<ArgumentException>(() => LumpSumViewModel.Changed(new LumpSumAdjustmentDraft(7, 202601, LumpSumAdjustmentKinds.OtherRevenue, 5, 3m), "Rate", "dziewięć"));
+    }
+
+    // ADR-086 §6: wielkości z reguł wpisuje się w komórkach; puste pole usuwa wartość, reguły bez własnych danych nie pokazują widoku.
+    [Fact]
+    public async Task OwnData_RowsFromRulesAndCellSave()
+    {
+        var (model, api, _) = Create();
+        await model.Load();
+        Assert.False(model.HasOwnData);
+        var rules = TaxRuleBook.BuiltIn.For(IncomeTaxForms.LumpSum, 202601)!;
+        api.Rules = [rules with { OwnData = [new("ulga", "Ulga na rok"), new("dojazdy", "Dojazdy", true)] }];
+        await model.Load();
+        Assert.True(model.HasOwnData);
+        await model.Open(TaxYearViewModel.OwnData);
+        Assert.Equal(("LumpSumOwn", 13), (model.TableId, model.Rows.Length));
+        Assert.Equal(("cały rok", "03.2026"), (model.Rows[0].Cell("Month"), model.Rows[3].Cell("Month")));
+        await model.WriteCell(model.Rows[3], "Amount", "120,50");
+        var (path, id, request) = api.Items[^1];
+        Assert.Equal((LumpSumItems.Own, null, new TaxOwnValueDraft(7, 2026, 3, "dojazdy", 120.50m)), (path, id, ((IncomeTaxWriteRequest<TaxOwnValueDraft>)request).Value));
+        Assert.Equal(120.50m, model.Rows[3].Cell("Amount"));
+        await model.WriteCell(model.Rows[3], "Notes", "bilety");
+        Assert.Equal((14, "v1"), (api.Items[^1].Id, ((IncomeTaxWriteRequest<TaxOwnValueDraft>)api.Items[^1].Request).RowVersion));
+    }
+
+    [Fact]
+    public async Task Method_IsChosenForYear()
+    {
+        var (model, api, _) = Create();
+        await model.Load();
+        model.StartChoosing();
+        Assert.Null(model.NewMethod.Code);
+        model.NewMethod = LumpSumViewModel.Methods.Single(x => x.Code == LumpSumMethods.SeparateCarry);
+        await model.SaveChoice();
+        Assert.Equal(LumpSumMethods.SeparateCarry, ((IncomeTaxWriteRequest<LumpSumYearDraft>)api.Items[^1].Request).Value!.Method);
+        Assert.Contains("każdy okres osobno", model.TermsText);
+        Assert.Contains("kwoty tego okresu", model.DetailsTitle);
+        Assert.Contains(model.Steps, x => x.Label == "Ryczałt za okres (pełne złote)");
     }
 
     [Fact]
@@ -176,6 +213,8 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
     private readonly List<PrivateRentItem> rents = [];
     private readonly Dictionary<int, LumpSumSaved> versions = [];
     private LumpSumYearItem? choice;
+    public TaxRuleSet[]? Rules;
+    private readonly List<TaxOwnValueItem> own = [];
 
     public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId)
     {
@@ -185,9 +224,10 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
             [new(year * 100 + 1, [new(8.5m, 10_000)]), new(year * 100 + 2, [new(12m, 5_000)])],
             [.. rents.Select(x => new LumpSumRent(x.Value.ReceivedOn!.Value, x.Value.Amount!.Value, x.Value.RelatedParty))], choice?.Value.JointRent == true,
             [], [], [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Value.Period, x.Value.Amount!.Value))]);
-        var rows = Problem is null ? LumpSumCalculator.Calculate(input).Select(x => new LumpSumPeriodRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
+        var rows = Problem is null ? LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, input).Select(x => new LumpSumPeriodRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
         return Task.FromResult(new LumpSumYearResponse(year, [new(7, "Jan Fikcyjny", [])], 7, Problem is null ? mode : null, "RYCZALT-2026-1", "źródło",
-            rows, Problem, choice, [], [.. payments], [.. rents]));
+            rows, Problem, choice, [], [.. payments], [.. rents])
+        { Rules = Rules ?? [TaxRuleBook.BuiltIn.For(IncomeTaxForms.LumpSum, year * 100 + 1)!], Years = [2025, 2026, 2027], Own = [.. own], Method = choice?.Value.Method });
     }
 
     public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value)
@@ -209,6 +249,7 @@ internal sealed class LumpSumFakeApi : IVatowiecApiClient
         {
             case IncomeTaxPaymentDraft x: payments.RemoveAll(p => p.Id == id); payments.Add(new(id ?? 11, x, "v1")); break;
             case PrivateRentDraft x: rents.RemoveAll(p => p.Id == id); rents.Add(new(id ?? 12, x, "v1")); break;
+            case TaxOwnValueDraft x: own.RemoveAll(p => p.Id == id); own.Add(new(id ?? 14, x, "v1")); break;
             case LumpSumYearDraft x: choice = new(id ?? 13, x, "v1"); break;
         }
         return Task.CompletedTask;

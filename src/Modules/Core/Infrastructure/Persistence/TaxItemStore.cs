@@ -103,6 +103,40 @@ internal sealed class TaxItemStore(CompanyDbContext db, TimeProvider clock)
     public void Audit(string kind, int id, VatEntryActor actor, string? before, string? after) =>
         db.DocumentChanges.Add(new DocumentChange(kind, id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, after));
 
+    // --- Własne dane reguł podatkowych (ADR-086 §6): wspólne dla ryczałtu i zaliczek ---
+
+    private static TaxOwnValueDraft Draft(TaxOwnValue x) => new(x.ContactId, x.Year, x.Month, x.Name, x.Amount, x.Notes);
+
+    private TaxItemShape<TaxOwnValue, TaxOwnValueDraft> OwnShape => new("TaxOwnValue", db.TaxOwnValues, x => x.Id, x => x.RowVersion, Draft, x => x.ContactId, x => x.Validate(),
+        (row, x) =>
+        {
+            row.ContactId = x.ContactId;
+            row.Year = (short)x.Year;
+            row.Month = (byte?)x.Month;
+            row.Name = x.Name!;
+            row.Amount = x.Amount!.Value;
+            row.Notes = Text(x.Notes);
+        }, x => x.Month is { } month ? [x.Year * 100 + month] : []);
+
+    public async Task<TaxOwnValueItem[]> OwnValues(int contactId, int year, CancellationToken ct) =>
+        [.. (await db.TaxOwnValues.AsNoTracking().Where(x => x.ContactId == contactId && x.Year == year).OrderBy(x => x.Name).ThenBy(x => x.Month).ToListAsync(ct))
+            .Select(x => new TaxOwnValueItem(x.Id, Draft(x), Version(x.RowVersion)))];
+
+    public static TaxOwnAmount[] Amounts(IEnumerable<TaxOwnValueItem> items) => [.. items.Select(x => new TaxOwnAmount(x.Value.Name!, x.Value.Month, x.Value.Amount!.Value))];
+
+    public async Task<TaxOwnValueItem> SaveOwn(int? id, IncomeTaxWriteRequest<TaxOwnValueDraft>? request, VatEntryActor actor, CancellationToken ct) =>
+        await Write(OwnShape, id, request, actor, ct) is var x ? new(x.Id, x.Value, x.RowVersion) : null!;
+
+    public Task DeleteOwn(int id, string? rowVersion, VatEntryActor actor, CancellationToken ct) => Remove(OwnShape, id, rowVersion, actor, ct);
+
+    // Reguły okresów roku dla formy — bez powtórzeń, w kolejności okresów.
+    public static TaxRuleSet[] Rules(TaxRuleBook book, string? form, int year) =>
+        form is null ? [] : [.. Enumerable.Range(1, 12).Select(x => book.For(form, year * 100 + x)).OfType<TaxRuleSet>().Distinct()];
+
+    public static string? Versions(TaxRuleSet[] rules) => rules.Length == 0 ? null : string.Join(", ", rules.Select(x => x.Version));
+
+    public static string? Sources(TaxRuleSet[] rules) => rules.Length == 0 ? null : string.Join("; ", rules.Select(x => x.Source).Distinct());
+
     // --- Zapis wiersza ---
 
     public async Task<TaxItemWritten<TDraft>> Write<TEntity, TDraft>(TaxItemShape<TEntity, TDraft> shape, int? id, IncomeTaxWriteRequest<TDraft>? request,

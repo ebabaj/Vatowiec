@@ -5,7 +5,7 @@ namespace Vatowiec.Core.Application;
 
 // Ustawienia firmy w miesiącu (ADR-081, ADR-085): forma, status VAT i stawka podstawowa ryczałtu — null: nie ustalono.
 public sealed record RevenueContext(IReadOnlyDictionary<int, KpirCategory> Categories, Func<int, string?> VatStatusFor, Func<int, string?> IncomeTaxFormFor,
-    Func<int, decimal?> DefaultRateFor);
+    Func<int, decimal?> DefaultRateFor, TaxRuleBook Rules);
 
 public sealed record RevenueCalculation(RevenueEntryDraft[] Entries, string[] Blocking, string[] Info, decimal? DefaultRate = null);
 
@@ -99,8 +99,7 @@ public static class RevenueEntryCalculator
             blocking.Add("Brak stawki ryczałtu — przypisz pozycjom kategorię ze stawką albo wybierz stawkę podstawową firmy (Ustawienia firmy → Podatki): " + KpirEntryCalculator.Names(withoutRate) + ".");
         if (defaulted.Count > 0)
             info.Add($"Stawka podstawowa firmy {RevenueRecordRules.RatesText(defaults)} — sprawdź pozycje: {KpirEntryCalculator.Names(defaulted)}.");
-        if (entries.SelectMany(x => x.Amounts!).Any(x => !RevenueRecordRules.IsRate(x.Rate)))
-            blocking.Add("Przychody ze stawką 2% mają osobną ewidencję sprzedaży (art. 15 ust. 8 ustawy o ryczałcie), której program nie prowadzi.");
+        blocking.AddRange(entries.Where(x => x.Period >= RevenueRecordRules.FirstPeriod).Select(x => RevenueRecordRules.Problem(context.Rules, x.Period, x.Amounts)).OfType<string>());
         if (blocking.Count == 0 && entries.All(x => x.Amounts!.Length == 0)) blocking.Add("Przychód z pozycji dokumentu wynosi zero.");
         if (string.IsNullOrWhiteSpace(source.Number)) blocking.Add("Dokument nie ma numeru — wpisz numer dowodu.");
         return new([.. entries.Where(x => x.Amounts!.Length > 0 || entries.Count == 1)], [.. blocking.Distinct()], [.. info.Distinct()],

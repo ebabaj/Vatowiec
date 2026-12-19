@@ -19,8 +19,8 @@ public sealed partial class MainViewModel
     public TableFilter[] UserFilters => FiltersOf("Users");
     public TableFilter[] VatImportFilters => FiltersOf("VatImports");
 
-    // Lista użytkowników instalacji działa także bez otwartej firmy (ADR-057 krok 6b).
-    private bool TableOpen(string tableId) => tableId == "Users" ? IsUsersSettings : profile != null;
+    // Lista użytkowników instalacji i reguły podatkowe działają także bez otwartej firmy (ADR-057 krok 6b).
+    private bool TableOpen(string tableId) => tableId == "Users" ? IsUsersSettings : IsTaxRuleTable(tableId) ? IsTaxRulesScreen : profile != null;
 
     public TableFilter[] FiltersOf(string tableId)
     {
@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
         DocumentLinesTableId => DocumentLineColumns,
         VatSuppliersTableId => VatSupplierColumns,
-        _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) => Visible(View(tableId)),
+        _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsTaxRuleTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
         _ => []
@@ -79,6 +79,7 @@ public sealed partial class MainViewModel
         VatSuppliersTableId => ArrangeVatSuppliers(),
         _ when IsIncomeTaxTable(tableId) => incomeTax?.Arrange() ?? Task.CompletedTask,
         _ when IsLumpSumTable(tableId) => lumpSum?.Arrange() ?? Task.CompletedTask,
+        _ when IsTaxRuleTable(tableId) => taxRules?.Arrange() ?? Task.CompletedTask,
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.ArrangeDetails(),
@@ -90,7 +91,7 @@ public sealed partial class MainViewModel
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
             nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
-            nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters) })
+            nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters) })
             Changed(name);
     }
 
@@ -129,6 +130,8 @@ public sealed partial class MainViewModel
     {
         if (tableId == "Users" && IsUsersSettings && users != null)
             return users.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
+        if (IsTaxRulesScreen && taxRules != null && tableId == taxRules.TableId)
+            return taxRules.ColumnValues(columnId, search, FiltersOf(tableId).Where(f => f.Column != columnId).ToArray());
         if (api == null || profile == null) throw new ApiException(401, "Sesja wygasła.");
         var companyId = profile.CompanyId;
         var others = FiltersOf(tableId).Where(f => f.Column != columnId).ToArray();

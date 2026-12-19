@@ -111,6 +111,7 @@ internal sealed class IncomeTaxCalculationConfiguration : IEntityTypeConfigurati
             t.HasCheckConstraint("CK_IncomeTaxCalculations_Form", TaxPeriodModel.In("Form", OwnerTaxRules.Forms));
             t.HasCheckConstraint("CK_IncomeTaxCalculations_Mode", TaxPeriodModel.In("Mode", AdvancePaymentModes.All));
             t.HasCheckConstraint("CK_IncomeTaxCalculations_Input", "ISJSON([InputJson]) = 1");
+            t.HasCheckConstraint("CK_IncomeTaxCalculations_Rules", "([RulesJson] IS NULL OR ISJSON([RulesJson]) = 1) AND ([StepsJson] IS NULL OR ISJSON([StepsJson]) = 1)");
             t.HasCheckConstraint("CK_IncomeTaxCalculations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
@@ -120,6 +121,8 @@ internal sealed class IncomeTaxCalculationConfiguration : IEntityTypeConfigurati
         foreach (var property in typeof(IncomeTaxCalculation).GetProperties().Where(x => x.PropertyType == typeof(decimal) || x.PropertyType == typeof(decimal?)))
             b.Property(property.PropertyType, property.Name).HasPrecision(18, 2);
         b.Property(x => x.InputJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.RulesJson).HasColumnType("nvarchar(max)");
+        b.Property(x => x.StepsJson).HasColumnType("nvarchar(max)");
         b.Property(x => x.ActorName).HasMaxLength(256);
         b.Property(x => x.SavedAtUtc).HasColumnType("datetimeoffset(7)");
         b.HasOne<ContractorContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.NoAction);

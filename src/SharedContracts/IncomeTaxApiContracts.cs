@@ -115,7 +115,28 @@ public static class IncomeTaxItems
     public const string Payments = "payments";
     public const string SimplifiedBases = "simplified-bases";
     public const string Losses = "losses";
+    public const string Own = TaxOwnValueDraft.Path;
 }
+
+// ADR-086 §6: wielkość z reguł podatkowych wpisana przez użytkownika dla podatnika i roku; Month puste — na cały rok.
+public sealed record TaxOwnValueDraft(int ContactId, int Year, int? Month, string? Name, decimal? Amount, string? Notes = null)
+{
+    public const string Path = "own-values";
+
+    public Dictionary<string, string[]> Validate()
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (Year is < 2000 or > 9998) errors["Year"] = ["Rok RRRR."];
+        if (Month is < 1 or > 12) errors["Month"] = ["Miesiąc od 1 do 12 albo puste — cały rok."];
+        if (!TaxFormula.IsName(Name)) errors["Name"] = ["Nazwa z reguł podatkowych."];
+        if (Amount is not { } amount || decimal.Round(amount, 4) != amount || Math.Abs(amount) >= 10_000_000_000_000m)
+            errors["Amount"] = ["Wpisz wartość, najwyżej cztery miejsca po przecinku. Gdy nic nie przysługuje, wpisz 0."];
+        IncomeTaxText.Text(errors, "Notes", Notes, 2000);
+        return errors;
+    }
+}
+
+public sealed record TaxOwnValueItem(int Id, TaxOwnValueDraft Value, string RowVersion);
 
 // Zapisana wersja rozliczenia: kwoty z chwili zapisu i kto zapisał.
 public sealed record IncomeTaxSaved(int Id, int Version, string Form, string Mode, string RulesVersion, IncomeTaxPeriod Values, string ActorName, DateTimeOffset SavedAtUtc);
@@ -126,6 +147,12 @@ public sealed record IncomeTaxRow(IncomeTaxPeriod Values, string Token, IncomeTa
 
 public sealed record IncomeTaxYearResponse(int Year, IncomeTaxOwner[] Owners, int? ContactId, string? Form, string? Mode, string? RulesVersion, string? RulesSource,
     IncomeTaxRow[] Periods, string? Problem, TaxAdjustmentItem[] Adjustments, IncomeTaxPaymentItem[] Payments, TaxSimplifiedBaseItem[] SimplifiedBases,
-    TaxLossItem[] Losses, bool CanEditLosses = false);
+    TaxLossItem[] Losses, bool CanEditLosses = false)
+{
+    // Reguły okresów roku (ADR-086), lata z regułami i wielkości wpisane przez użytkownika.
+    public TaxRuleSet[] Rules { get; init; } = [];
+    public int[] Years { get; init; } = [];
+    public TaxOwnValueItem[] Own { get; init; } = [];
+}
 
 public sealed record IncomeTaxSaveRequest(Guid OperationId, int ContactId, int Period, string Token, bool YearEndInventory = false);

@@ -16,9 +16,9 @@ public static class LumpSumPrintModel
         string Name(int period) => quarterly ? $"{(period % 100 + 2) / 3}. kwartał {period / 100}" : ClosedPeriodAreas.Month(period);
         static LumpSumPeriod Values(LumpSumPeriodRow row) => row.Saved?.Values ?? row.Values;
 
-        JsonObject Period(LumpSumPeriodRow row)
+        JsonObject Period(LumpSumPeriodRow row, LumpSumPeriod? annual = null)
         {
-            var x = Values(row);
+            var x = annual ?? Values(row);
             var paid = row.Values.Paid; // wpłaty zawsze bieżące — zapisuje się je zwykle po rozliczeniu
             return new JsonObject
             {
@@ -33,6 +33,9 @@ public static class LumpSumPrintModel
                 ["niezaplacone_zobowiazania"] = x.UnpaidIncrease,
                 ["nieotrzymane_naleznosci"] = x.UnpaidDecrease,
                 ["podstawa"] = x.TaxBase,
+                ["ryczalt_przed_odliczeniem"] = x.GrossTax,
+                ["odliczono_od_ryczaltu"] = x.TaxDeduction,
+                ["kroki"] = Steps(x.Steps),
                 ["ryczalt"] = x.Tax,
                 ["ryczalt_wczesniejszy"] = x.DueEarlier,
                 ["ryczalt_nalezny"] = x.Due,
@@ -65,14 +68,16 @@ public static class LumpSumPrintModel
             };
         }
 
-        // Ostatni okres liczony od początku roku jest zestawieniem rocznym; przed końcem roku — stanem do tego okresu.
+        // Ostatni okres liczony od początku roku jest zestawieniem rocznym; przed końcem roku — stanem do tego okresu. Gdy okresy liczy się
+        // każdy osobno, zestawienie roczne jest oddzielnym obliczeniem.
         JsonObject? summary = null;
         if (year.Periods is [.., var last])
         {
-            summary = Period(last);
+            summary = Period(last, year.Annual);
             summary["caly_rok"] = Values(last).Period % 100 == 12;
             summary["do_miesiaca"] = ClosedPeriodAreas.Month(Values(last).Period);
             summary["wplaty_razem"] = year.Payments.Sum(x => x.Value.Amount ?? 0);
+            summary["ryczalt_za_okresy"] = year.Periods.Sum(x => Values(x).Due ?? 0);
         }
         return new(new JsonObject
         {
@@ -83,6 +88,8 @@ public static class LumpSumPrintModel
                 ["rok"] = year.Year,
                 ["wplaty"] = year.Mode is { } mode ? AdvancePaymentModes.Label(mode) : null,
                 ["kod_wplat"] = year.Mode,
+                ["sposob_liczenia"] = LumpSumMethods.Label(year.Method),
+                ["kod_sposobu"] = year.Method ?? LumpSumMethods.YearToDate,
                 ["najem_malzenstwa"] = year.Choice?.Value.JointRent == true,
                 ["reguly"] = year.RulesVersion,
                 ["podstawa_prawna"] = year.RulesSource,
@@ -120,4 +127,14 @@ public static class LumpSumPrintModel
             ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
         });
     }
+
+    // Kroki z reguł podatkowych (ADR-086): co i ile odjęto albo dodano.
+    internal static JsonArray Steps(TaxStepResult[]? steps) => new([.. (steps ?? []).Select(x => (JsonNode)new JsonObject
+    {
+        ["nazwa"] = x.Name,
+        ["od_podatku"] = x.Place == TaxRulePlaces.Tax,
+        ["kwota"] = x.Amount,
+        ["limit"] = x.Limit,
+        ["uwzgledniono"] = x.Used
+    })]);
 }

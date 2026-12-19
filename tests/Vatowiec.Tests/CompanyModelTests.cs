@@ -48,7 +48,7 @@ public sealed class CompanyModelTests
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration), typeof(DeclarationEntry), typeof(DeclarationSubmission), typeof(DeclarationSubmissionPart),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
-                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(IncomeTaxCalculation), typeof(IncomeTaxPayment), typeof(KpirEntry), typeof(KpirInventory), typeof(KpirInventoryItem), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(LumpSumAdjustment), typeof(LumpSumCalculation), typeof(LumpSumPayment), typeof(LumpSumYear), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(PrivateRentRevenue), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(RevenueEntry), typeof(RevenueEntryAmount), typeof(SocialContribution), typeof(TaxAdjustment), typeof(TaxLoss), typeof(TaxLossDeduction), typeof(TaxSimplifiedBase), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
+                typeof(FakturaXlConfiguration), typeof(FakturaXlDocumentLink), typeof(FakturaXlFetch), typeof(FakturaXlFetchDocument), typeof(FileStore), typeof(GtuCode), typeof(IdempotentOperation), typeof(IncomeTaxCalculation), typeof(IncomeTaxPayment), typeof(KpirEntry), typeof(KpirInventory), typeof(KpirInventoryItem), typeof(KsefConfiguration), typeof(KsefDownload), typeof(KsefInvoice), typeof(LegalForm), typeof(LumpSumAdjustment), typeof(LumpSumCalculation), typeof(LumpSumPayment), typeof(LumpSumYear), typeof(NumberingCounter), typeof(NumberingSeries), typeof(PaymentMethod), typeof(PrivateRentRevenue), typeof(ProcedureCode), typeof(Product), typeof(ProductGroup), typeof(RevenueEntry), typeof(RevenueEntryAmount), typeof(SocialContribution), typeof(TaxAdjustment), typeof(TaxLoss), typeof(TaxLossDeduction), typeof(TaxOwnValue), typeof(TaxSimplifiedBase), typeof(TaxYearSetting), typeof(VatCategory), typeof(VatDeductionProportion), typeof(VatFaMapping), typeof(VatRate),
                 typeof(VatRegister), typeof(VatRegisterAmount), typeof(VatRegisterCoverage), typeof(VatRegisterEntry), typeof(VatRegisterEntryBase), typeof(VatRegisterEntryLine), typeof(VatRegisterEntryMarginSource), typeof(VatRegisterImport), typeof(VatRegisterImportContractor), typeof(VatRegisterMarker) },
             company.Model.GetEntityTypes().Select(x => x.ClrType).OrderBy(x => x.Name));
         var contractor = company.Model.FindEntityType(typeof(Contractor))!;
@@ -128,10 +128,10 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(30, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_PrintTemplatesAdr083", system.Database.GetMigrations().Last());
-        Assert.Equal(35, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_LumpSumAdr085", company.Database.GetMigrations().Last());
+        Assert.Equal(31, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_TaxRulesAdr086", system.Database.GetMigrations().Last());
+        Assert.Equal(36, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_TaxRulesAdr086", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).

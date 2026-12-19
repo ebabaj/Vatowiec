@@ -21,7 +21,7 @@ public sealed class LumpSumSetupTests
 
     private static LumpSumInput Input(LumpSumSource source)
     {
-        var (problem, input) = LumpSumSetup.Build(source);
+        var (problem, input) = LumpSumSetup.Build(TaxRuleBook.BuiltIn, source);
         Assert.Null(problem);
         return input!;
     }
@@ -39,9 +39,9 @@ public sealed class LumpSumSetupTests
     [Fact]
     public void MissingDataIsNamed()
     {
-        void Problem(LumpSumSource source, string text) => Assert.Contains(text, LumpSumSetup.Build(source).Problem);
+        void Problem(LumpSumSource source, string text) => Assert.Contains(text, LumpSumSetup.Build(TaxRuleBook.BuiltIn, source).Problem);
         IncomeTaxFirmTerms[] lumpSum = [Firm(202601, IncomeTaxForms.LumpSum)];
-        Problem(Source(lumpSum, year: 2025), "nie ma reguł");
+        Problem(Source(lumpSum, year: 2028), "Nie ma reguł");
         Problem(Source(lumpSum, owners: []), "Właściciel");
         Problem(Source([]), "Nie ustalono formy");
         Problem(Source([Firm(202601, IncomeTaxForms.Scale)]), "nie ma najmu prywatnego");
@@ -56,10 +56,10 @@ public sealed class LumpSumSetupTests
     public void PrivateRentWhenCompanyKeepsLedger()
     {
         LumpSumRent[] rents = [new(new(2026, 4, 10), 2_000)];
-        Assert.Contains("miesięcznie czy kwartalnie", LumpSumSetup.Build(Source([Firm(202601, IncomeTaxForms.Scale)], rents: rents)).Problem);
+        Assert.Contains("miesięcznie czy kwartalnie", LumpSumSetup.Build(TaxRuleBook.BuiltIn, Source([Firm(202601, IncomeTaxForms.Scale)], rents: rents)).Problem);
         var x = Input(Source([Firm(202601, IncomeTaxForms.Scale)], rents: rents, contributions: [Zus(4, 1)], loss: 500, mode: AdvancePaymentModes.Quarterly));
         Assert.Equal((202604, 202612, 0m, 0, 0), (x.FirstPeriod, x.LastPeriod, x.LossDeduction, x.Months.Length, x.Contributions.Length));
-        Assert.Equal(170m, LumpSumCalculator.Calculate(x)[^1].Tax);
+        Assert.Equal(170m, LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, x)[^1].Tax);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Vatowiec.Core.Application;
 // Mode i JointRent — wybór właściciela na rok (core.LumpSumYears).
 public sealed record LumpSumSource(int Year, int LastPeriod, int ContactId, IncomeTaxOwner[] Owners, IncomeTaxFirmTerms[] Firm, LumpSumMonth[] Records,
     LumpSumRent[] Rents, IncomeTaxOwnedContribution[] Contributions, LumpSumAdjustmentAmount[] Adjustments, IncomeTaxPaymentAmount[] Payments,
-    decimal LossDeduction, string? Mode, bool JointRent);
+    decimal LossDeduction, string? Mode, bool JointRent, string? Method = null, TaxOwnAmount[]? Own = null);
 
 // ADR-085 §4.1 i §4.4: dane wejściowe kalkulatora ryczałtu. Brak albo niejednoznaczność danych daje Problem (nie ma czego liczyć)
 // albo przeszkodę od miesiąca — program niczego nie zakłada.
@@ -16,11 +16,11 @@ public static class LumpSumSetup
 
     private static string Months(IEnumerable<int> months) => string.Join(", ", months.Distinct().Order().Select(ClosedPeriodAreas.Month));
 
-    public static (string? Problem, LumpSumInput? Input) Build(LumpSumSource source)
+    public static (string? Problem, LumpSumInput? Input) Build(TaxRuleBook book, LumpSumSource source)
     {
         var year = source.Year;
-        if (IncomeTaxRules.LumpSumYearFor(year) is null)
-            return ($"Program nie ma reguł ryczałtu na {year} r. — niczego nie oblicza (reguły: {string.Join(", ", IncomeTaxRules.LumpSumYears.Select(x => x.Year))}).", null);
+        if (!book.Years(IncomeTaxForms.LumpSum).Contains(year))
+            return ($"Nie ma reguł ryczałtu na {year} r. — program niczego nie oblicza. Zestaw dodaje administrator (Ustawienia instalacji → Reguły podatkowe).", null);
         if (source.Owners.SingleOrDefault(x => x.ContactId == source.ContactId) is not { } owner)
             return ("Nie ma podatnika. Na karcie własnej firmy (Kontakty) dodaj kontakt ze stanowiskiem „Właściciel”.", null);
 
@@ -94,6 +94,6 @@ public static class LumpSumSetup
             problems.Add(new(first, "W tym roku firma prowadziła też księgę — stratę z lat ubiegłych odlicza ekran „Zaliczki na podatek dochodowy”.", false));
 
         return (null, new LumpSumInput(year, modes[0]!, first, last, records, source.Rents, source.JointRent, [.. contributions], source.Adjustments, source.Payments,
-            loss, [.. problems]));
+            loss, [.. problems], source.Method, source.Own));
     }
 }

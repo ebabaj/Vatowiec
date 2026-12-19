@@ -8,12 +8,18 @@ namespace Vatowiec.Core.Infrastructure.Printing;
 // Dane wydruku ewidencji przychodów: wpisy miesięcy jednego roku (z Lp.) i sumy od 1 stycznia do miesiąca przed pierwszym drukowanym.
 public sealed record RevenuePrintData(PrintCompany Company, int From, int To, RevenueEntryItem[] Entries, LumpSumAmount[] Before, string? Notice, DateTimeOffset PrintedAt);
 
-// ADR-085 §6, ADR-083: model szablonu „Ewidencja przychodów” według wzoru od 2026 r. Zmienne są kontraktem szablonów instalacji.
+// ADR-085 §6, ADR-083: model szablonu „Ewidencja przychodów” według wzoru roku (RevenueRecordRules.Layouts). Zmienne są kontraktem szablonów instalacji.
 public static class RevenuePrintModel
 {
-    // Kolumny stawek wzoru z numerem; klucz kwoty w szablonie, np. stawka_8_5.
-    private static readonly (string Key, decimal Rate, int Number)[] Columns = [.. IncomeTaxRules.LumpSumRates.Where(x => x.EvidenceColumn2026 is not null)
-        .Select(x => (Key(x.Rate), x.Rate, x.EvidenceColumn2026!.Value))];
+    // Kolumna stawki: numer ze wzoru albo brak — stawka, której wzór nie przewiduje (np. wprowadzona później w regułach podatkowych),
+    // ma dodatkową kolumnę na końcu. AfterTotal — kolumna poza „Ogółem” (10% do 2020 r.).
+    private sealed record Column(string Key, decimal Rate, int? Number, bool AfterTotal);
+
+    private static Column[] Columns(RevenueLayout layout, IEnumerable<LumpSumAmount> amounts) =>
+    [
+        .. layout.Rates.OrderBy(x => x.Value).Select(x => new Column(Key(x.Key), x.Key, x.Value, layout.OutsideTotal.Contains(x.Key))),
+        .. amounts.Where(x => x.Amount != 0).Select(x => x.Rate).Distinct().Where(x => !layout.Rates.ContainsKey(x)).OrderDescending().Select(x => new Column(Key(x), x, null, false))
+    ];
 
     public static string Key(decimal rate) => "stawka_" + rate.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', '_');
 
@@ -21,6 +27,8 @@ public static class RevenuePrintModel
     {
         if (data.From < RevenueRecordRules.FirstPeriod)
             throw new PrintTemplateException($"Program zna wzór ewidencji przychodów od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)}.");
+        var layout = RevenueRecordRules.LayoutFor(data.From / 100);
+        var columns = Columns(layout, data.Entries.SelectMany(Amounts).Concat(data.Before));
         var months = new List<(int Period, RevenueEntryItem[] Entries, LumpSumAmount[] ToDate)>();
         var running = data.Before;
         for (var period = data.From; period <= data.To; period++)
@@ -38,31 +46,38 @@ public static class RevenuePrintModel
                 ["od"] = ClosedPeriodAreas.Month(data.From),
                 ["do"] = ClosedPeriodAreas.Month(data.To),
                 ["okres"] = data.From == data.To ? KpirPrintModel.MonthName(data.From) : $"{KpirPrintModel.MonthName(data.From)} – {KpirPrintModel.MonthName(data.To)}",
-                ["wzor"] = RevenueRecordRules.Source,
-                ["kolumny"] = new JsonArray([.. Columns.Select(x => (JsonNode)new JsonObject
-                {
-                    ["klucz"] = x.Key,
-                    ["stawka"] = RevenueRecordRules.RateText(x.Rate),
-                    ["numer"] = x.Number
-                })]),
-                ["kolumna_ogolem"] = RevenueRecordRules.RevenueTotalColumn,
+                ["wzor"] = layout.Source,
+                ["kolumny"] = ColumnList(columns.Where(x => !x.AfterTotal)),
+                ["kolumny_po_ogolem"] = ColumnList(columns.Where(x => x.AfterTotal)),
+                ["kolumna_ksef"] = layout.KsefNumberColumn,
+                ["kolumna_dowodu"] = layout.ProofNumberColumn,
+                ["kolumna_nip"] = layout.CounterpartyIdColumn,
+                ["kolumna_ogolem"] = layout.TotalColumn,
+                ["kolumna_uwag"] = layout.NotesColumn,
                 ["liczba_wpisow"] = data.Entries.Length,
                 ["uwaga"] = data.Notice,
-                ["suma"] = Sums(data.Entries.SelectMany(Amounts)),
-                ["od_poczatku_roku"] = Sums(running),
-                ["wpisy"] = new JsonArray([.. months.SelectMany(x => x.Entries).Select(x => (JsonNode)Entry(x))]),
-                ["miesiace"] = new JsonArray([.. months.Select(x => (JsonNode)Month(x.Period, x.Entries, x.ToDate))])
+                ["suma"] = Sums(columns, data.Entries.SelectMany(Amounts)),
+                ["od_poczatku_roku"] = Sums(columns, running),
+                ["wpisy"] = new JsonArray([.. months.SelectMany(x => x.Entries).Select(x => (JsonNode)Entry(columns, x))]),
+                ["miesiace"] = new JsonArray([.. months.Select(x => (JsonNode)Month(columns, x.Period, x.Entries, x.ToDate))])
             },
             ["wydruk"] = KpirPrintModel.Printed(data.PrintedAt)
         };
-        return new(model, (rows, _) => Pages(months, rows));
+        return new(model, (rows, _) => Pages(columns, months, rows));
     }
+
+    private static JsonArray ColumnList(IEnumerable<Column> columns) => new([.. columns.Select(x => (JsonNode)new JsonObject
+    {
+        ["klucz"] = x.Key,
+        ["stawka"] = RevenueRecordRules.RateText(x.Rate),
+        ["numer"] = x.Number
+    })]);
 
     private static IEnumerable<LumpSumAmount> Amounts(RevenueEntryItem item) => item.Entry.Amounts ?? [];
 
     // Wzór sumuje na stronie przychody „od początku miesiąca”, dlatego każdy miesiąc zaczyna się od nowej strony, a przeniesienie
     // na jego pierwszej stronie jest zerowe. „Ostatnia strona miesiąca” ma dodatkowo sumy od początku roku.
-    private static JsonArray Pages(List<(int Period, RevenueEntryItem[] Entries, LumpSumAmount[] ToDate)> months, int rows)
+    private static JsonArray Pages(Column[] columns, List<(int Period, RevenueEntryItem[] Entries, LumpSumAmount[] ToDate)> months, int rows)
     {
         rows = rows is < 1 or > 100_000 ? 100_000 : rows;
         var pages = new JsonArray();
@@ -79,12 +94,12 @@ public static class RevenuePrintModel
                     ["numer"] = pages.Count + 1,
                     ["miesiac"] = KpirPrintModel.MonthName(period),
                     ["okres"] = ClosedPeriodAreas.Month(period),
-                    ["wpisy"] = new JsonArray([.. chunks[i].Select(x => (JsonNode)Entry(x))]),
+                    ["wpisy"] = new JsonArray([.. chunks[i].Select(x => (JsonNode)Entry(columns, x))]),
                     ["liczba_wpisow"] = chunks[i].Length,
-                    ["suma_strony"] = Sums(sum),
-                    ["przeniesienie"] = Sums(carry),
-                    ["od_poczatku_miesiaca"] = Sums(total),
-                    ["od_poczatku_roku"] = Sums(toDate),
+                    ["suma_strony"] = Sums(columns, sum),
+                    ["przeniesienie"] = Sums(columns, carry),
+                    ["od_poczatku_miesiaca"] = Sums(columns, total),
+                    ["od_poczatku_roku"] = Sums(columns, toDate),
                     ["koniec_miesiaca"] = i == chunks.Length - 1,
                     ["ostatnia"] = false
                 });
@@ -96,20 +111,20 @@ public static class RevenuePrintModel
         return pages;
     }
 
-    private static JsonObject Month(int period, RevenueEntryItem[] entries, LumpSumAmount[] toDate) => new()
+    private static JsonObject Month(Column[] columns, int period, RevenueEntryItem[] entries, LumpSumAmount[] toDate) => new()
     {
         ["okres"] = ClosedPeriodAreas.Month(period),
         ["nazwa"] = KpirPrintModel.MonthName(period),
         ["liczba_wpisow"] = entries.Length,
-        ["suma"] = Sums(entries.SelectMany(Amounts)),
-        ["od_poczatku_roku"] = Sums(toDate),
-        ["wpisy"] = new JsonArray([.. entries.Select(x => (JsonNode)Entry(x))])
+        ["suma"] = Sums(columns, entries.SelectMany(Amounts)),
+        ["od_poczatku_roku"] = Sums(columns, toDate),
+        ["wpisy"] = new JsonArray([.. entries.Select(x => (JsonNode)Entry(columns, x))])
     };
 
-    private static JsonObject Entry(RevenueEntryItem item)
+    private static JsonObject Entry(Column[] columns, RevenueEntryItem item)
     {
         var amounts = new JsonObject();
-        foreach (var (key, rate, _) in Columns) amounts[key] = item.Entry.Amount(rate);
+        foreach (var x in columns) amounts[x.Key] = item.Entry.Amount(x.Rate);
         return new JsonObject
         {
             ["lp"] = item.Lp,
@@ -120,33 +135,37 @@ public static class RevenuePrintModel
             ["nr_dowodu"] = item.Entry.ProofNumber,
             ["kontrahent_nip"] = item.Entry.CounterpartyTaxId,
             ["kwoty"] = amounts,
-            ["ogolem"] = item.Entry.Total,
+            ["ogolem"] = Total(columns, Amounts(item)),
             ["uwagi"] = item.Entry.Notes,
             ["rodzaj"] = item.Entry.EntryKind,
             ["dokument"] = item.DocumentKind
         };
     }
 
+    // „Ogółem” bez stawek, których wzór do niego nie wlicza.
+    private static decimal Total(Column[] columns, IEnumerable<LumpSumAmount> amounts) =>
+        amounts.Where(x => !columns.Any(c => c.AfterTotal && c.Rate == x.Rate)).Sum(x => x.Amount);
+
     // Kwoty każdej stawki wzoru (także zerowe) i ogółem.
-    private static JsonObject Sums(IEnumerable<LumpSumAmount> amounts)
+    private static JsonObject Sums(Column[] columns, IEnumerable<LumpSumAmount> amounts)
     {
         var list = amounts.ToArray();
         var kwoty = new JsonObject();
-        foreach (var (key, rate, _) in Columns) kwoty[key] = list.Where(x => x.Rate == rate).Sum(x => x.Amount);
-        return new JsonObject { ["kwoty"] = kwoty, ["ogolem"] = list.Sum(x => x.Amount) };
+        foreach (var column in columns) kwoty[column.Key] = list.Where(x => x.Rate == column.Rate).Sum(x => x.Amount);
+        return new JsonObject { ["kwoty"] = kwoty, ["ogolem"] = Total(columns, list) };
     }
 }
 
 // Miesiące jednego roku — wpisy, Lp. i sumy jak na ekranie (RevenueEntryService); dane firmy na ostatni dzień okresu.
-public sealed class RevenuePrintService(CompanyDbContext db, TimeProvider clock)
+public sealed class RevenuePrintService(CompanyDbContext db, TimeProvider clock, TaxRuleBook rules)
 {
     public async Task<PrintModel> Records(int from, int to, CancellationToken ct)
     {
         if (!ClosedPeriodAreas.IsPeriod(from) || !ClosedPeriodAreas.IsPeriod(to) || to < from || from / 100 != to / 100 || from < RevenueRecordRules.FirstPeriod)
             throw new VatEntryException(400, "validation_failed",
-                $"Wydruk ewidencji przychodów obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} (wzór {RevenueRecordRules.Source}).",
+                $"Wydruk ewidencji przychodów obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)}.",
                 new() { ["Period"] = ["Miesiące jednego roku."] });
-        var month = await new RevenueEntryService(db, clock).Month(from, to, ct);
+        var month = await new RevenueEntryService(db, clock, rules).Month(from, to, ct);
         var company = await KpirPrintService.Company(db, new DateOnly(to / 100, to % 100, 1).AddMonths(1).AddDays(-1), ct);
         return RevenuePrintModel.Build(new(company, from, to, month.Entries, LumpSumAmount.Subtract(month.YearToDate, month.Month), month.Notice, clock.GetUtcNow()));
     }

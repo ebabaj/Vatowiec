@@ -34,6 +34,23 @@ public sealed class LumpSumYear : ITrackedEntity
     public short Year { get; set; }
     public string? Mode { get; set; }
     public bool JointRent { get; set; }
+    // ADR-086 §7: sposób liczenia (SharedContracts.LumpSumMethods); puste — od początku roku.
+    public string? Method { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+}
+
+// ADR-086 §6: wielkość z reguł podatkowych, której program sam nie zna — wpisana dla podatnika i roku (miesiąc pusty: na cały rok).
+public sealed class TaxOwnValue : ITrackedEntity
+{
+    public int Id { get; private set; }
+    public int ContactId { get; set; }
+    public short Year { get; set; }
+    public byte? Month { get; set; }
+    public string Name { get; set; } = "";
+    public decimal Amount { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -95,6 +112,7 @@ public sealed class LumpSumCalculation
     public int Period { get; set; }
     public int Version { get; set; }
     public string Mode { get; set; } = "";
+    public string? Method { get; set; }
     public string RulesVersion { get; set; } = "";
     public decimal BusinessRevenue { get; set; }
     public decimal RentRevenue { get; set; }
@@ -112,6 +130,9 @@ public sealed class LumpSumCalculation
     public decimal ToPay { get; set; }
     public string RowsJson { get; set; } = "";
     public string InputJson { get; set; } = "";
+    // Kopia reguł i kroki obliczenia (ADR-086 §4); puste w rozliczeniach zapisanych wcześniej.
+    public string? RulesJson { get; set; }
+    public string? StepsJson { get; set; }
     public Guid ActorId { get; set; }
     public Guid ActorIssuerId { get; set; }
     public string ActorName { get; set; } = "";
