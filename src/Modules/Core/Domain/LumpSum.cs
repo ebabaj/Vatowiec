@@ -11,6 +11,7 @@ public sealed class RevenueEntry : ITrackedEntity
     public string EntryKind { get; set; } = "Regular";
     public string? KsefNumber { get; set; }
     public string? ProofNumber { get; set; }
+    public string? CounterpartyCountryCode { get; set; }
     public string? CounterpartyTaxId { get; set; }
     public string? Notes { get; set; }
     public List<RevenueEntryAmount> Amounts { get; private set; } = [];

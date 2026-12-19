@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(31, system.Database.GetMigrations().Count());
         Assert.EndsWith("_TaxRulesAdr086", system.Database.GetMigrations().Last());
-        Assert.Equal(37, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_AssetsAdr087", company.Database.GetMigrations().Last());
+        Assert.Equal(38, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_JpkLedgerFilesAdr088", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -175,6 +175,10 @@ public sealed class CompanyModelTests
         var assetsSql = Script("_AssetsAdr087");
         Assert.Contains("CREATE TABLE [asset].[AssetWriteOffs]", assetsSql); Assert.Contains("TR_AssetWriteOffs_Immutable", assetsSql); Assert.Contains("WHERE NOT EXISTS", assetsSql);
         Assert.DoesNotContain("DROP ", assetsSql); Assert.DoesNotContain("ALTER TABLE", assetsSql);
+        // ADR-088: same nowe kolumny; kraj uzupełniany tylko przy numerze zgodnym z dokumentem.
+        var ledgerSql = Script("_JpkLedgerFilesAdr088");
+        Assert.Contains("ADD [CounterpartyCountryCode] char(2) NULL", ledgerSql); Assert.Contains("CROSS APPLY", ledgerSql);
+        Assert.DoesNotContain("DROP ", ledgerSql); Assert.DoesNotContain("CREATE TABLE", ledgerSql);
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.
         using (var files = new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFilesDbContextFactory().CreateDbContext([]))
         {

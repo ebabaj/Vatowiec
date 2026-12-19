@@ -59,6 +59,7 @@ public sealed class KpirEntry : ITrackedEntity
     public string EntryKind { get; set; } = "Regular";
     public string? KsefNumber { get; set; }
     public string? ProofNumber { get; set; }
+    public string? CounterpartyCountryCode { get; set; }
     public string? CounterpartyTaxId { get; set; }
     public string? CounterpartyName { get; set; }
     public string? CounterpartyAddress { get; set; }

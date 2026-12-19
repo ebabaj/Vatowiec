@@ -2379,6 +2379,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("CaseNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("ComputerName")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -2439,12 +2443,21 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<bool>("IsExternal")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsOnDemand")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
                     b.Property<int?>("Period")
                         .HasColumnType("int");
+
+                    b.Property<DateOnly?>("PeriodFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PeriodTo")
+                        .HasColumnType("date");
 
                     b.Property<decimal?>("PreviousSurplus")
                         .HasPrecision(18, 2)
@@ -2551,6 +2564,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                             t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR ([Period] BETWEEN 200001 AND 999912 AND [Period] % 100 BETWEEN 1 AND 12)");
 
+                            t.HasCheckConstraint("CK_Declarations_PeriodRange", "([PeriodFrom] IS NULL AND [PeriodTo] IS NULL) OR ([PeriodFrom] IS NOT NULL AND [PeriodTo] IS NOT NULL AND [PeriodFrom] <= [PeriodTo] AND YEAR([PeriodFrom]) = YEAR([PeriodTo]))");
+
                             t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
                         });
                 });
@@ -2636,6 +2651,13 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(8)")
+                        .HasDefaultValue("JPK")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("Environment")
                         .IsRequired()
                         .HasColumnType("varchar(16)")
@@ -2720,6 +2742,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("DeclarationSubmissions", "tax", t =>
                         {
                             t.HasCheckConstraint("CK_DeclarationSubmissions_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_DeclarationSubmissions_DocumentType", "[DocumentType] IN ('JPK', 'JPKAH')");
 
                             t.HasCheckConstraint("CK_DeclarationSubmissions_Environment", "[Environment] IN ('Production', 'Test')");
 
@@ -5296,6 +5320,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
 
+                    b.Property<string>("CounterpartyCountryCode")
+                        .HasColumnType("char(2)");
+
                     b.Property<string>("CounterpartyName")
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
@@ -5395,6 +5422,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("KpirEntries", "doc", t =>
                         {
+                            t.HasCheckConstraint("CK_KpirEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
+
                             t.HasCheckConstraint("CK_KpirEntries_EntryKind", "[EntryKind] IN ('Regular', 'Correction', 'Manual')");
 
                             t.HasCheckConstraint("CK_KpirEntries_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
@@ -6675,6 +6704,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CounterpartyCountryCode")
+                        .HasColumnType("char(2)");
+
                     b.Property<string>("CounterpartyTaxId")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -6729,6 +6761,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("RevenueEntries", "doc", t =>
                         {
+                            t.HasCheckConstraint("CK_RevenueEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
+
                             t.HasCheckConstraint("CK_RevenueEntries_EntryKind", "[EntryKind] IN ('Regular', 'Correction', 'Manual')");
 
                             t.HasCheckConstraint("CK_RevenueEntries_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");

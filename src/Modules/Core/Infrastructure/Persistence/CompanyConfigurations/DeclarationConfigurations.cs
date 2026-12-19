@@ -13,6 +13,7 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
         {
             t.HasCheckConstraint("CK_Declarations_FormCode", DocumentModel.NotBlank("FormCode"));
             t.HasCheckConstraint("CK_Declarations_Period", "[Period] IS NULL OR (" + VatRegisterModel.PeriodCheck + ")");
+            t.HasCheckConstraint("CK_Declarations_PeriodRange", "([PeriodFrom] IS NULL AND [PeriodTo] IS NULL) OR ([PeriodFrom] IS NOT NULL AND [PeriodTo] IS NOT NULL AND [PeriodFrom] <= [PeriodTo] AND YEAR([PeriodFrom]) = YEAR([PeriodTo]))");
             t.HasCheckConstraint("CK_Declarations_Status", "[Status] IN ('Created', 'Sent', 'Processing', 'Accepted', 'Rejected')");
             t.HasCheckConstraint("CK_Declarations_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
             t.HasCheckConstraint("CK_Declarations_GatewayEnvironment", "[GatewayEnvironment] IS NULL OR [GatewayEnvironment] IN ('Production', 'Test')");
@@ -21,6 +22,9 @@ internal sealed class DeclarationConfiguration : IEntityTypeConfiguration<Declar
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.FormCode).HasColumnType("varchar(30)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.FormVariant).HasColumnType("varchar(30)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.PeriodFrom).HasColumnType("date");
+        b.Property(x => x.PeriodTo).HasColumnType("date");
+        b.Property(x => x.CaseNumber).HasMaxLength(100);
         b.Property(x => x.DocumentNumber).HasMaxLength(60);
         b.Property(x => x.TaxId).HasMaxLength(30);
         b.Property(x => x.TaxOfficeCode).HasColumnType("varchar(4)").UseCollation(DocumentModel.Bin2);
@@ -108,6 +112,7 @@ internal sealed class DeclarationSubmissionConfiguration : IEntityTypeConfigurat
         b.ToTable("DeclarationSubmissions", "tax", t =>
         {
             t.HasCheckConstraint("CK_DeclarationSubmissions_Environment", "[Environment] IN ('Production', 'Test')");
+            t.HasCheckConstraint("CK_DeclarationSubmissions_DocumentType", "[DocumentType] IN ('JPK', 'JPKAH')");
             t.HasCheckConstraint("CK_DeclarationSubmissions_Method", "[Method] IN ('AuthData', 'Signature')");
             t.HasCheckConstraint("CK_DeclarationSubmissions_Status", "[Status] IN ('ToSign', 'Ready', 'Sending', 'Sent', 'Failed', 'Cancelled')");
             t.HasCheckConstraint("CK_DeclarationSubmissions_Actor", "[ActorId] <> '00000000-0000-0000-0000-000000000000' AND [ActorIssuerId] <> '00000000-0000-0000-0000-000000000000'");
@@ -116,6 +121,7 @@ internal sealed class DeclarationSubmissionConfiguration : IEntityTypeConfigurat
         b.Property(x => x.Environment).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.Method).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.Status).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.DocumentType).HasColumnType("varchar(8)").UseCollation(DocumentModel.Bin2).HasDefaultValue(JpkDocumentTypes.Standard);
         b.Property(x => x.InitUpload).HasColumnType("varbinary(max)");
         b.Property(x => x.SignedInitUpload).HasColumnType("varbinary(max)");
         b.Property(x => x.SignerName).HasMaxLength(256);

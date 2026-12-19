@@ -16,6 +16,7 @@ public sealed record KpirEntryRow(KpirEntryItem Item) : ITableRowValues
         "EventDate" => Item.Entry.EventDate,
         "KsefNumber" => Item.Entry.KsefNumber,
         "ProofNumber" => Item.Entry.ProofNumber,
+        "CounterpartyCountryCode" => Item.Entry.CounterpartyCountryCode,
         "CounterpartyTaxId" => Item.Entry.CounterpartyTaxId,
         "CounterpartyName" => Item.Entry.CounterpartyName,
         "CounterpartyAddress" => Item.Entry.CounterpartyAddress,
@@ -142,7 +143,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
     public bool CanOpenDocument => DocumentToOpen is not null;
     public string[] EditableColumns => !canEdit ? [] :
-        ["Period", "EventDate", "ProofNumber", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress", "Description", "FreeText",
+        ["Period", "EventDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress", "Description", "FreeText",
          "ResearchDescription", "Notes", .. AmountColumns.Keys];
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w księdze ({Period.Label})." : "";
@@ -419,6 +420,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
             "Period" => entry with { Period = CompanyTaxSettingsViewModel.ParseMonth(value) ?? throw new ArgumentException("Miesiąc księgi: wpisz miesiąc, np. 11.2026.") },
             "EventDate" => entry with { EventDate = ParseDate(value) ?? throw new ArgumentException("Data zdarzenia: wpisz datę dd.mm.rrrr.") },
             "ProofNumber" => entry with { ProofNumber = value },
+            "CounterpartyCountryCode" => entry with { CounterpartyCountryCode = CounterpartyCountries.IsValid(value) ? CounterpartyCountries.Normalize(value) : throw new ArgumentException(CounterpartyCountries.Error) },
             "CounterpartyTaxId" => entry with { CounterpartyTaxId = value },
             "CounterpartyName" => entry with { CounterpartyName = value },
             "CounterpartyAddress" => entry with { CounterpartyAddress = value },

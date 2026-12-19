@@ -115,7 +115,7 @@ public static class KpirEntryCalculator
             Amount(amounts, IncomeTaxRules.SalesRevenue), Amount(amounts, IncomeTaxRules.OtherRevenue), Amount(amounts, IncomeTaxRules.PurchaseGoods),
             Amount(amounts, IncomeTaxRules.IncidentalCosts), Amount(amounts, IncomeTaxRules.Salaries), Amount(amounts, IncomeTaxRules.OtherExpenses),
             Amount(amounts, IncomeTaxRules.FreeColumn), null, research == 0 ? null : decimal.Round(research, 2),
-            researchNames.Count == 0 ? null : Text(string.Join("; ", researchNames.Distinct()), 500));
+            researchNames.Count == 0 ? null : Text(string.Join("; ", researchNames.Distinct()), 500), CounterpartyCountryCode: Country(counterparty));
         if (!draft.HasAmount) blocking.Add("Kwoty pozycji z kolumną księgi wynoszą zero.");
         if (counterparty is null && source.Direction != DocumentDirection.Internal) info.Add("Dokument nie ma kontrahenta (strony przeciwnej).");
         return new([draft], [.. blocking], [.. info]);
@@ -129,6 +129,9 @@ public static class KpirEntryCalculator
         if (!string.IsNullOrWhiteSpace(party.VatEuId)) return party.VatEuId.Trim();
         return string.IsNullOrWhiteSpace(party.TaxId) ? null : party.CountryCode + party.TaxId.Trim();
     }
+
+    // ADR-088 §4.2: kraj numeru podatkowego — tylko razem z numerem.
+    public static string? Country(KpirCounterparty? party) => TaxId(party) is null ? null : CounterpartyCountries.Normalize(party!.CountryCode);
 
     private static int Sign(KpirSourceLine line) => line.IsBeforeCorrection ? -1 : 1;
 

@@ -16,7 +16,7 @@ public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId
         "Wpis księgi nie ma zmian do zapisania.", "Wpis wycofano z księgi. Dokument zostaje; zmiana jest w historii.");
 
     public static readonly LedgerDefinition<KpirEntryDraft> Definition = new(TableCatalog.KpirEntries,
-        ["Period", "EventDate", "ProofNumber", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress",
+        ["Period", "EventDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress",
             "Description", "SalesRevenue", "OtherRevenue", "PurchaseGoods", "IncidentalCosts", "Salaries", "OtherExpenses", "FreeAmount", "FreeText",
             "ResearchAmount", "ResearchDescription", "Notes"],
         Text, KpirViewModel.Changed,
@@ -48,6 +48,7 @@ public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId
         "Period" => ClosedPeriodAreas.Month(entry.Period),
         "EventDate" => DocumentText.Date(entry.EventDate, ""),
         "ProofNumber" => entry.ProofNumber ?? "",
+        "CounterpartyCountryCode" => entry.CounterpartyCountryCode ?? "",
         "CounterpartyTaxId" => entry.CounterpartyTaxId ?? "",
         "CounterpartyName" => entry.CounterpartyName ?? "",
         "CounterpartyAddress" => entry.CounterpartyAddress ?? "",

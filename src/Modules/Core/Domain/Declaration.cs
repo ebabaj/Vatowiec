@@ -24,6 +24,11 @@ public sealed class Declaration : ITrackedEntity
     public string FormCode { get; set; } = "";
     public string? FormVariant { get; set; }
     public int? Period { get; set; }
+    // ADR-088 §8: okres plików księgi, ewidencji przychodów i środków trwałych (Period — miesiąc końca okresu), plik na żądanie urzędu i znak sprawy.
+    public DateOnly? PeriodFrom { get; set; }
+    public DateOnly? PeriodTo { get; set; }
+    public bool IsOnDemand { get; set; }
+    public string? CaseNumber { get; set; }
     public byte? Purpose { get; set; }
     public string? DocumentNumber { get; set; }
     public string? TaxId { get; set; }
@@ -117,6 +122,12 @@ public static class JpkGatewayEnvironment
     public static readonly string[] All = [Production, Test];
 }
 
+public static class JpkDocumentTypes
+{
+    public const string Standard = "JPK", OnDemand = "JPKAH";
+    public static readonly string[] All = [Standard, OnDemand];
+}
+
 public static class DeclarationSubmissionMethod
 {
     // Dane autoryzujące (osoba fizyczna: NIP/PESEL, imię, nazwisko, data urodzenia, kwota przychodu sprzed 2 lat).
@@ -143,6 +154,8 @@ public sealed class DeclarationSubmission : ITrackedEntity
     public string Environment { get; set; } = JpkGatewayEnvironment.Test;
     public string Method { get; set; } = DeclarationSubmissionMethod.Signature;
     public string Status { get; set; } = DeclarationSubmissionStatus.ToSign;
+    // Typ dokumentu w bramce: JPK albo JPKAH (plik na żądanie urzędu — ADR-088 §3).
+    public string DocumentType { get; set; } = JpkDocumentTypes.Standard;
     public byte[] InitUpload { get; set; } = [];
     public byte[]? SignedInitUpload { get; set; }
     public string? SignerName { get; set; }

@@ -92,7 +92,8 @@ public static class RevenueEntryCalculator
             entries.Add(new(period, group.Key, [.. LumpSumAmount.Sum(amounts).Select(x => x with { Amount = decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero) })
                     .Where(x => x.Amount != 0)], null, source.IsCorrection ? KpirEntryKinds.Correction : KpirEntryKinds.Regular,
                 KpirEntryCalculator.Text(source.KsefNumber, 64), KpirEntryCalculator.Text(source.Number, 256),
-                source.Direction == DocumentDirection.Internal ? null : KpirEntryCalculator.Text(KpirEntryCalculator.TaxId(source.Counterparty), 100)));
+                source.Direction == DocumentDirection.Internal ? null : KpirEntryCalculator.Text(KpirEntryCalculator.TaxId(source.Counterparty), 100),
+                CounterpartyCountryCode: source.Direction == DocumentDirection.Internal ? null : KpirEntryCalculator.Country(source.Counterparty)));
         }
         if (grossOnly.Count > 0) blocking.Add("Pozycje bez kwoty netto — wpisz przychód bez VAT ręcznie: " + KpirEntryCalculator.Names(grossOnly) + ".");
         if (withoutRate.Count > 0)

@@ -14,11 +14,13 @@ internal sealed class RevenueEntryConfiguration : IEntityTypeConfiguration<Reven
         {
             t.HasCheckConstraint("CK_RevenueEntries_Period", TaxPeriodModel.Period);
             t.HasCheckConstraint("CK_RevenueEntries_EntryKind", TaxPeriodModel.In("EntryKind", KpirEntryKinds.All));
+            t.HasCheckConstraint("CK_RevenueEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.EntryKind).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.KsefNumber).HasMaxLength(64);
         b.Property(x => x.ProofNumber).HasMaxLength(256);
+        b.Property(x => x.CounterpartyCountryCode).HasColumnType("char(2)");
         b.Property(x => x.CounterpartyTaxId).HasMaxLength(100);
         b.Property(x => x.Notes).HasMaxLength(2000);
         DocumentModel.Tracked(b);

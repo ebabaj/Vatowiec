@@ -103,7 +103,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
 
     public static KpirEntryDraft Draft(KpirEntry x) => new(x.Period, x.EventDate, x.EntryKind, x.KsefNumber, x.ProofNumber, x.CounterpartyTaxId,
         x.CounterpartyName, x.CounterpartyAddress, x.Description, x.SalesRevenue, x.OtherRevenue, x.PurchaseGoods, x.IncidentalCosts, x.Salaries,
-        x.OtherExpenses, x.FreeAmount, x.FreeText, x.ResearchAmount, x.ResearchDescription, x.Notes);
+        x.OtherExpenses, x.FreeAmount, x.FreeText, x.ResearchAmount, x.ResearchDescription, x.Notes, x.CounterpartyCountryCode);
 
     private static KpirEntryItem Item(KpirEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
 
@@ -119,6 +119,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         entry.EntryKind = draft.EntryKind!;
         entry.KsefNumber = T(draft.KsefNumber);
         entry.ProofNumber = T(draft.ProofNumber);
+        entry.CounterpartyCountryCode = CounterpartyCountries.Normalize(draft.CounterpartyCountryCode);
         entry.CounterpartyTaxId = T(draft.CounterpartyTaxId);
         entry.CounterpartyName = T(draft.CounterpartyName);
         entry.CounterpartyAddress = T(draft.CounterpartyAddress);

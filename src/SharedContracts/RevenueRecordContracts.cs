@@ -98,7 +98,8 @@ public static class RevenueRecordRules
 // Wiersz ewidencji: data wpisu (kolumna 2), data uzyskania przychodu (3), numer KSeF (4), numer dowodu (5), identyfikator
 // kontrahenta (6), kwoty według stawek (7–15) i uwagi (17); ogółem (16) liczy program. Numery kolumn — wzór od 2026 r.
 public sealed record RevenueEntryDraft(int Period, DateOnly? RevenueDate, LumpSumAmount[]? Amounts, DateOnly? EntryDate = null,
-    string? EntryKind = KpirEntryKinds.Regular, string? KsefNumber = null, string? ProofNumber = null, string? CounterpartyTaxId = null, string? Notes = null)
+    string? EntryKind = KpirEntryKinds.Regular, string? KsefNumber = null, string? ProofNumber = null, string? CounterpartyTaxId = null, string? Notes = null,
+    string? CounterpartyCountryCode = null)
 {
     public decimal Total => (Amounts ?? []).Sum(x => x.Amount);
 
@@ -125,6 +126,7 @@ public sealed record RevenueEntryDraft(int Period, DateOnly? RevenueDate, LumpSu
         if (EntryKind is null || !KpirEntryKinds.All.Contains(EntryKind)) errors[prefix + "EntryKind"] = ["Rodzaj wpisu: zwykły, korekta albo ręczny."];
         foreach (var (name, value, max) in new[] { ("KsefNumber", KsefNumber, 64), ("ProofNumber", ProofNumber, 256), ("CounterpartyTaxId", CounterpartyTaxId, 100), ("Notes", Notes, 2000) })
             if (value?.Length > max) errors[prefix + name] = [$"Najwyżej {max} znaków."];
+        if (!CounterpartyCountries.IsValid(CounterpartyCountryCode)) errors[prefix + "CounterpartyCountryCode"] = [CounterpartyCountries.Error];
         if (string.IsNullOrWhiteSpace(ProofNumber)) errors[prefix + "ProofNumber"] = ["Podaj numer dowodu, z którego wynika przychód."];
         var amounts = Amounts ?? [];
         if (amounts.Any(x => x is null) || amounts.GroupBy(x => x.Rate).Any(g => g.Count() > 1) || amounts.Any(x => !RevenueRecordRules.IsRate(x.Rate)))

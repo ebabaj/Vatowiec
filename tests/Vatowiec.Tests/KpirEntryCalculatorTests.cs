@@ -39,6 +39,7 @@ public sealed class KpirEntryCalculatorTests
         var entry = Assert.Single(result.Entries);
         Assert.Equal((202611, new DateOnly(2026, 11, 30), 1000m, (decimal?)null), (entry.Period, entry.EventDate!.Value, entry.SalesRevenue!.Value, entry.OtherExpenses));
         Assert.Equal(("FS 1/2026", "1111111111", "Fikcyjna Sp. z o.o.", "Usługa"), (entry.ProofNumber, entry.CounterpartyTaxId, entry.CounterpartyName, entry.Description));
+        Assert.Equal("PL", entry.CounterpartyCountryCode);
         Assert.Contains(result.Info, x => x.Contains("NKUP"));
         Assert.Equal(1000m, entry.TotalRevenue);
     }
@@ -95,10 +96,15 @@ public sealed class KpirEntryCalculatorTests
         var internalProof = new KpirSource(3, DocumentDirection.Internal, false, "DW 1/2026", null, new(2026, 12, 1), null, null, null, "Wynagrodzenie",
             [new("Wynagrodzenie", 3000m, 0m, 3000m, 2, false)], Party, null);
         var entry = KpirEntryCalculator.Propose(internalProof, Context()).Entries[0];
+        Assert.Null(entry.CounterpartyCountryCode);
         Assert.Equal((null, null, 3000m), (entry.CounterpartyName, entry.CounterpartyTaxId, entry.OtherExpenses!.Value));
 
         Assert.Equal("DE123456789", KpirEntryCalculator.TaxId(new("DE", "12/345", "DE123456789", null, null)));
         Assert.Equal("US12-345", KpirEntryCalculator.TaxId(new("US", "12-345", null, null, null)));
+        // ADR-088 §4.2: kraj tylko razem z numerem; Grecja w wykazie MF to GR, choć numer VAT zaczyna się od EL.
+        Assert.Equal(("DE", "GR", null), (KpirEntryCalculator.Country(new("DE", null, "DE123456789", null, null)), KpirEntryCalculator.Country(new("EL", null, "EL123456789", null, null)),
+            KpirEntryCalculator.Country(new("PL", null, null, "Bez numeru", null))));
+        Assert.Equal(("GR", true, false, false), (CounterpartyCountries.Normalize(" el "), CounterpartyCountries.IsValid(null), CounterpartyCountries.IsValid("POL"), CounterpartyCountries.IsValid("P1")));
     }
 
     [Fact]

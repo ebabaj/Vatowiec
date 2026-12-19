@@ -10,6 +10,14 @@ public static class KpirEntryKinds
     public static string Label(string? kind) => kind switch { Regular => "Zwykły", Correction => "Korekta", Manual => "Ręczny", _ => kind ?? "" };
 }
 
+// ADR-088 §4.2: kraj kontrahenta we wpisie — kod z wykazu MF. Grecja to GR, choć jej numer VAT zaczyna się od EL.
+public static class CounterpartyCountries
+{
+    public const string Error = "Kod kraju to dwie litery, np. PL, DE, GR (Grecja).";
+    public static string? Normalize(string? code) => code?.Trim().ToUpperInvariant() switch { null or "" => null, "EL" => "GR", var x => x };
+    public static bool IsValid(string? code) => Normalize(code) is not { } x || x.Length == 2 && x.All(char.IsAsciiLetterUpper);
+}
+
 // Dane wpisu: miesiąc księgi, data zdarzenia (kolumna 2), kopia kolumn opisowych z chwili wpisu i kwoty kolumn.
 // Kwoty mogą być ujemne (korekty). Sumy „razem” liczy program, nie zapisuje.
 public sealed record KpirEntryDraft(int Period, DateOnly? EventDate, string? EntryKind = KpirEntryKinds.Regular,
@@ -17,7 +25,7 @@ public sealed record KpirEntryDraft(int Period, DateOnly? EventDate, string? Ent
     string? CounterpartyAddress = null, string? Description = null,
     decimal? SalesRevenue = null, decimal? OtherRevenue = null, decimal? PurchaseGoods = null, decimal? IncidentalCosts = null,
     decimal? Salaries = null, decimal? OtherExpenses = null, decimal? FreeAmount = null, string? FreeText = null,
-    decimal? ResearchAmount = null, string? ResearchDescription = null, string? Notes = null)
+    decimal? ResearchAmount = null, string? ResearchDescription = null, string? Notes = null, string? CounterpartyCountryCode = null)
 {
     public decimal TotalRevenue => (SalesRevenue ?? 0) + (OtherRevenue ?? 0);
     public decimal TotalExpenses => (Salaries ?? 0) + (OtherExpenses ?? 0);
@@ -60,6 +68,7 @@ public sealed record KpirEntryDraft(int Period, DateOnly? EventDate, string? Ent
                      ("CounterpartyName", CounterpartyName, 512), ("CounterpartyAddress", CounterpartyAddress, 512), ("Description", Description, 1000),
                      ("FreeText", FreeText, 500), ("ResearchDescription", ResearchDescription, 500), ("Notes", Notes, 2000) })
             if (value?.Length > max) errors[prefix + name] = [$"Najwyżej {max} znaków."];
+        if (!CounterpartyCountries.IsValid(CounterpartyCountryCode)) errors[prefix + "CounterpartyCountryCode"] = [CounterpartyCountries.Error];
         foreach (var field in IncomeTaxRules.KpirFields.Append(IncomeTaxRules.Research))
             if (Amount(field) is { } amount && (decimal.Round(amount, 2) != amount || Math.Abs(amount) >= 10_000_000_000_000m))
                 errors[prefix + field] = ["Kwota z dokładnością do grosza."];

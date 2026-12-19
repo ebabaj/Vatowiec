@@ -69,7 +69,8 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     }
 
     public static RevenueEntryDraft Draft(RevenueEntry x) => new(x.Period, x.RevenueDate,
-        [.. x.Amounts.OrderByDescending(a => a.Rate).Select(a => new LumpSumAmount(a.Rate, a.Amount))], x.EntryDate, x.EntryKind, x.KsefNumber, x.ProofNumber, x.CounterpartyTaxId, x.Notes);
+        [.. x.Amounts.OrderByDescending(a => a.Rate).Select(a => new LumpSumAmount(a.Rate, a.Amount))], x.EntryDate, x.EntryKind, x.KsefNumber, x.ProofNumber, x.CounterpartyTaxId, x.Notes,
+        x.CounterpartyCountryCode);
 
     private static RevenueEntryItem Item(RevenueEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
 
@@ -84,6 +85,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         entry.EntryKind = draft.EntryKind!;
         entry.KsefNumber = TaxItemStore.Text(draft.KsefNumber);
         entry.ProofNumber = TaxItemStore.Text(draft.ProofNumber);
+        entry.CounterpartyCountryCode = CounterpartyCountries.Normalize(draft.CounterpartyCountryCode);
         entry.CounterpartyTaxId = TaxItemStore.Text(draft.CounterpartyTaxId);
         entry.Notes = TaxItemStore.Text(draft.Notes);
         var wanted = draft.Amounts!.Where(x => x.Amount != 0).ToList();

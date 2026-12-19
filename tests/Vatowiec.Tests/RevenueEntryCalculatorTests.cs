@@ -37,6 +37,7 @@ public sealed class RevenueEntryCalculatorTests
         var entry = Assert.Single(x.Entries);
         Assert.Equal((202611, new DateOnly(2026, 11, 30), "FS 1/2026", KpirEntryCalculator.TaxId(Party)),
             (entry.Period, entry.RevenueDate!.Value, entry.ProofNumber, entry.CounterpartyTaxId));
+        Assert.Equal(Party.CountryCode, entry.CounterpartyCountryCode);
         Assert.Equal([(12m, 1_000m), (3m, 550m)], Amounts(entry));
         Assert.Contains(x.Info, t => t.Contains("NKUP"));
         Assert.Null(x.DefaultRate);

@@ -17,7 +17,7 @@ public sealed class DocumentRevenueViewModel(IVatowiecApiClient api, Guid compan
         "Wpis ewidencji nie ma zmian do zapisania.", "Wpis wycofano z ewidencji przychodów. Dokument zostaje; zmiana jest w historii.");
 
     public static readonly LedgerDefinition<RevenueEntryDraft> Definition = new(TableCatalog.RevenueEntries,
-        ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyTaxId", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates, "Notes"],
+        ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates, "Notes"],
         Text, RevenueViewModel.Changed,
         x => KpirEntryKinds.Label(x.EntryKind) + " wpis" + (x.KsefNumber is { Length: > 0 } ksef ? $" · numer KSeF {ksef}" : ""),
         x => $"Ogółem przychód: {DocumentText.Amount(x.Total)}",
@@ -61,6 +61,7 @@ public sealed class DocumentRevenueViewModel(IVatowiecApiClient api, Guid compan
         "EntryDate" => DocumentText.Date(entry.EntryDate, ""),
         "RevenueDate" => DocumentText.Date(entry.RevenueDate, ""),
         "ProofNumber" => entry.ProofNumber ?? "",
+        "CounterpartyCountryCode" => entry.CounterpartyCountryCode ?? "",
         "CounterpartyTaxId" => entry.CounterpartyTaxId ?? "",
         "Notes" => entry.Notes ?? "",
         RevenueRecordRules.OtherRates => RevenueRecordRules.OtherRatesText(entry.Amounts) ?? "",

@@ -16,6 +16,7 @@ public sealed record RevenueEntryRow(RevenueEntryItem Item) : ITableRowValues
         "RevenueDate" => Item.Entry.RevenueDate,
         "KsefNumber" => Item.Entry.KsefNumber,
         "ProofNumber" => Item.Entry.ProofNumber,
+        "CounterpartyCountryCode" => Item.Entry.CounterpartyCountryCode,
         "CounterpartyTaxId" => Item.Entry.CounterpartyTaxId,
         "Total" => Item.Entry.Total,
         RevenueRecordRules.OtherRates => RevenueRecordRules.OtherRatesText(Item.Entry.Amounts),
@@ -106,7 +107,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
-    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates];
+    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates];
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w ewidencji przychodów ({Period.Label})." : "";
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty sprzedaży ({Period.Label}) są w ewidencji przychodów."
@@ -267,6 +268,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
             "RevenueDate" => entry with { RevenueDate = KpirViewModel.ParseDate(value) ?? throw new ArgumentException("Data uzyskania przychodu: wpisz datę dd.mm.rrrr.") },
             "EntryDate" => entry with { EntryDate = KpirViewModel.ParseDate(value) ?? throw new ArgumentException("Data wpisu: wpisz datę dd.mm.rrrr.") },
             "ProofNumber" => entry with { ProofNumber = value },
+            "CounterpartyCountryCode" => entry with { CounterpartyCountryCode = CounterpartyCountries.IsValid(value) ? CounterpartyCountries.Normalize(value) : throw new ArgumentException(CounterpartyCountries.Error) },
             "CounterpartyTaxId" => entry with { CounterpartyTaxId = value },
             "Notes" => entry with { Notes = value },
             RevenueRecordRules.OtherRates => entry.WithOtherRates(value),
