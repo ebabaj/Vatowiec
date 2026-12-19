@@ -316,6 +316,9 @@ public static class DocumentEndpoints
             // ADR-082 §3: dokument z wpisem w księdze przychodów i rozchodów — najpierw „Wycofaj z księgi”.
             if (await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_kpir", "Dokument jest w księdze przychodów i rozchodów. Najpierw wycofaj go z księgi, potem usuń dokument.");
+            // ADR-085 §3.2: to samo w ewidencji przychodów (ryczałt).
+            if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct))
+                return Error(409, "document_in_revenue_records", "Dokument jest w ewidencji przychodów. Najpierw wycofaj go z ewidencji, potem usuń dokument.");
             if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
             var before = JsonSerializer.Serialize((await Load(db, companyId, documentId, ct))!.Data, Json);

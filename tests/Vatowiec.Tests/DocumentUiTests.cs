@@ -61,6 +61,21 @@ public sealed class DocumentUiTests
                         Assert.Equal("Dokument niezapisany · pozycja niezapisana", model.StatusRecordText);
                         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "184,50");
                         Save(window, Path.Combine(output, "document-editor.png"));
+                        // ADR-085 §3.2: zakładki „Księga” i „Ewidencja przychodów” to ten sam widok — teksty i pola z modelu zakładki.
+                        var tabs = window.GetVisualDescendants().OfType<TabControl>().Single(x => x.IsEffectivelyVisible && x.Classes.Contains("docTabs"));
+                        TabItem Tab(string header) => tabs.Items.OfType<TabItem>().Single(x => x.Header as string == header);
+                        Assert.False(Tab("Ewidencja przychodów").IsVisible);
+                        var records = new DocumentRevenueViewModel(new RevenueFakeApi(), Guid.NewGuid(), 10, true, action => action(), _ => { });
+                        records.Apply(new Vatowiec.SharedContracts.RevenueDocumentEntries(10, [], true));
+                        editor.RevenuePanel = records;
+                        Assert.True(Tab("Ewidencja przychodów").IsVisible);
+                        tabs.SelectedItem = Tab("Ewidencja przychodów");
+                        await records.Propose(); await Task.Delay(150);
+                        var ledger = window.GetVisualDescendants().OfType<DocumentLedgerView>().Single(x => x.IsEffectivelyVisible && x.DataContext == records);
+                        Assert.Contains(ledger.GetVisualDescendants().OfType<TextBox>(), x => x.IsEffectivelyVisible && x.Text == "FS 2/2026");
+                        Assert.Contains(ledger.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.Content as string == "Zapisz w ewidencji");
+                        Save(window, Path.Combine(output, "document-revenue-tab.png"));
+                        tabs.SelectedIndex = 0;
                         model.CloseDocumentEditor(); Assert.NotNull(model.Documents!.Editor); // niezapisane pozycje: program pyta o porzucenie
                         model.Documents.Close(); await Task.Delay(100);
                         await model.OpenKsef(); await Task.Delay(200);

@@ -18,6 +18,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     private const string OperationKind = "KpirEntry";
     public const string LockResource = "Kpir";
     public const int BatchLimit = 500;
+    private const string InRevenueRecords = "Dokument jest w ewidencji przychodów (ryczałt). Najpierw wycofaj go z ewidencji.";
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
 
@@ -61,7 +62,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         where documentIds.Contains(d.DocumentId) && d.DocumentLineId == null && k.Code == JpkV7Fields.InvoiceToReceipt
         select d.DocumentId;
 
-    private async Task<KpirContext> Context(CancellationToken ct)
+    internal async Task<KpirContext> Context(CancellationToken ct)
     {
         var categories = await db.AccountingCategories.AsNoTracking()
             .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate)).ToDictionaryAsync(x => x.Id, ct);
@@ -79,6 +80,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         var row = Convert.ToBase64String(version);
         if (await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
             return new(documentId, row, [], ["Dokument jest już w księdze — zmień istniejący wpis albo wycofaj go z księgi."], []);
+        if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct)) return new(documentId, row, [], [InRevenueRecords], []);
         var result = KpirEntryCalculator.Propose(source, await Context(ct));
         return new(documentId, row, result.Entries, result.Blocking, result.Info);
     }
@@ -186,6 +188,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             throw Error(409, "document_changed", "Dokument zmienił się po przygotowaniu propozycji — przygotuj ją ponownie.");
         if (entries.Any(x => x.EntryKind == KpirEntryKinds.Regular) && await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct))
             throw Error(409, "kpir_document_registered", "Dokument jest już w księdze — zmień istniejący wpis albo wycofaj go z księgi.");
+        if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct)) throw Error(409, "kpir_document_in_revenue_records", InRevenueRecords);
         await EnsureWritable(entries.Select(x => x.Period), ct);
         var created = entries.Select(draft => { var entry = new KpirEntry { DocumentId = documentId }; Apply(entry, draft); return entry; }).ToList();
         db.KpirEntries.AddRange(created);
@@ -269,11 +272,11 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             notices.Count == 0 ? null : string.Join(" ", notices), last);
     }
 
-    private static string Months(List<int> months) =>
+    internal static string Months(List<int> months) =>
         string.Join(", ", months.Take(6).Select(ClosedPeriodAreas.Month)) + (months.Count > 6 ? $" i {months.Count - 6} innych" : "");
 
     // Zakres miesięcy RRRRMM (do — puste: jeden miesiąc), najwyżej TablePeriods.MaxMonths.
-    private static int Range(int from, int? to)
+    internal static int Range(int from, int? to)
     {
         var last = to ?? from;
         if (!ClosedPeriodAreas.IsPeriod(from) || !ClosedPeriodAreas.IsPeriod(last) || last < from || TablePeriods.Months(from, last) > TablePeriods.MaxMonths)
@@ -295,7 +298,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
                               : k.Direction == DocumentDirection.Sale ? (d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate)
                               : d.IssueDate
                           where date >= start && date < end
-                              && !db.KpirEntries.Any(e => e.DocumentId == d.Id)
+                              && !db.KpirEntries.Any(e => e.DocumentId == d.Id) && !db.RevenueEntries.Any(e => e.DocumentId == d.Id)
                               && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
                                   || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || bookCategories.Contains(l.AccountingCategoryId.Value))))
                           orderby date, d.Id

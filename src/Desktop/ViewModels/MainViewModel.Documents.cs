@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
     {
         if (busy || documents is null) return;
         var screen = documents;
-        void Close() { screen.Close(); if (!ReturnToVatRegisters()) ReturnToKpir(); }
+        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKpir()) ReturnToRevenue(); }
         if (screen.IsDirty) RequestDiscard(Close); else Close();
     }
 
@@ -89,8 +89,9 @@ public sealed partial class MainViewModel
     }
 
     private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
-        vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; jpkVat?.StopSuppliers(); jpkVat = null; }
+        vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
+        revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0;
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); jpkVat?.StopSuppliers(); jpkVat = null; }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -132,7 +133,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
-        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : "Zamknij dokument (Esc)")
+        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
         DocumentOperation("Pokaż / edytuj (Enter)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),

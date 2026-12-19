@@ -78,6 +78,21 @@ public interface IVatowiecApiClient : IDisposable
     Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => throw new NotSupportedException();
     // ADR-082: księga przychodów i rozchodów.
     Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => throw new NotSupportedException();
+    // ADR-085: ewidencja przychodów i ryczałt; path — rodzaj danych z LumpSumItems.
+    Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) => throw new NotSupportedException();
+    Task<RevenuePendingDocument[]> RevenuePending(Guid companyId, int from, int to) => throw new NotSupportedException();
+    Task<RevenueBatchResponse> RevenueBatch(Guid companyId, RevenueBatchRequest value) => throw new NotSupportedException();
+    Task CreateRevenueEntry(Guid companyId, RevenueCreateRequest value) => throw new NotSupportedException();
+    Task UpdateRevenueEntry(Guid companyId, int id, RevenueUpdateRequest value) => throw new NotSupportedException();
+    Task WithdrawRevenueEntry(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<RevenueDocumentEntries> RevenueState(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<RevenueProposal> RevenuePropose(Guid companyId, int documentId) => throw new NotSupportedException();
+    Task<RevenueDocumentEntries> RevenueSave(Guid companyId, int documentId, RevenueSaveRequest value) => throw new NotSupportedException();
+    Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => throw new NotSupportedException();
+    Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
+    Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => throw new NotSupportedException();
+    Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => throw new NotSupportedException();
+    Task DeleteLumpSumItem(Guid companyId, string path, int id, string rowVersion) => throw new NotSupportedException();
     Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) => Task.FromResult<KpirPendingDocument[]>([]);
     Task<KpirBatchResponse> KpirBatch(Guid companyId, KpirBatchRequest value) => throw new NotSupportedException();
     Task<KpirEntryItem> UpdateKpirEntry(Guid companyId, int id, KpirUpdateRequest value) => throw new NotSupportedException();
@@ -751,6 +766,34 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<System.Text.Json.JsonElement>($"api/v1/companies/{companyId}/income-tax/{path}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
     public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) =>
         Remove<IncomeTaxDeleted>($"api/v1/companies/{companyId}/income-tax/{path}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) =>
+        Get<RevenueMonthResponse>($"api/v1/companies/{companyId}/revenue-entries/{from}?to={to}");
+    public Task<RevenuePendingDocument[]> RevenuePending(Guid companyId, int from, int to) =>
+        Get<RevenuePendingDocument[]>($"api/v1/companies/{companyId}/revenue-entries/{from}/pending?to={to}");
+    public Task<RevenueBatchResponse> RevenueBatch(Guid companyId, RevenueBatchRequest value) =>
+        Post<RevenueBatchResponse>($"api/v1/companies/{companyId}/revenue-entries/batch", value);
+    public Task CreateRevenueEntry(Guid companyId, RevenueCreateRequest value) =>
+        Post<RevenueEntryItem>($"api/v1/companies/{companyId}/revenue-entries", value);
+    public Task UpdateRevenueEntry(Guid companyId, int id, RevenueUpdateRequest value) =>
+        Write<RevenueEntryItem>($"api/v1/companies/{companyId}/revenue-entries/entries/{id}", value, true);
+    public Task WithdrawRevenueEntry(Guid companyId, int id, string rowVersion) =>
+        Remove<IncomeTaxDeleted>($"api/v1/companies/{companyId}/revenue-entries/entries/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<RevenueDocumentEntries> RevenueState(Guid companyId, int documentId) =>
+        Get<RevenueDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/revenue-entries");
+    public Task<RevenueProposal> RevenuePropose(Guid companyId, int documentId) =>
+        Post<RevenueProposal>($"api/v1/companies/{companyId}/documents/{documentId}/revenue-entries/proposal", new { });
+    public Task<RevenueDocumentEntries> RevenueSave(Guid companyId, int documentId, RevenueSaveRequest value) =>
+        Post<RevenueDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/revenue-entries", value);
+    public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) =>
+        Get<LumpSumYearResponse>($"api/v1/companies/{companyId}/lump-sum/{year}" + (contactId is { } id ? $"?contactId={id}" : ""));
+    public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) =>
+        Get<LumpSumSaved[]>($"api/v1/companies/{companyId}/lump-sum/calculations?contactId={contactId}&period={period}");
+    public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) =>
+        Post<LumpSumSaved>($"api/v1/companies/{companyId}/lump-sum/calculations", value);
+    public Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class =>
+        Write<System.Text.Json.JsonElement>($"api/v1/companies/{companyId}/lump-sum/{path}" + (id is { } x ? $"/{x}" : ""), value, id.HasValue);
+    public Task DeleteLumpSumItem(Guid companyId, string path, int id, string rowVersion) =>
+        Remove<IncomeTaxDeleted>($"api/v1/companies/{companyId}/lump-sum/{path}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) =>
         Get<KpirMonthResponse>($"api/v1/companies/{companyId}/kpir/{from}?to={to}");
     public Task<KpirPendingDocument[]> KpirPending(Guid companyId, int from, int to) =>

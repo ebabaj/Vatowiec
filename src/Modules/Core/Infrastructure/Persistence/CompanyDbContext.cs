@@ -83,6 +83,13 @@ public sealed class CompanyDbContext(
     public DbSet<TaxSimplifiedBase> TaxSimplifiedBases => Set<TaxSimplifiedBase>();
     public DbSet<IncomeTaxPayment> IncomeTaxPayments => Set<IncomeTaxPayment>();
     public DbSet<IncomeTaxCalculation> IncomeTaxCalculations => Set<IncomeTaxCalculation>();
+    // ADR-085: ewidencja przychodów i ryczałt.
+    public DbSet<RevenueEntry> RevenueEntries => Set<RevenueEntry>();
+    public DbSet<LumpSumYear> LumpSumYears => Set<LumpSumYear>();
+    public DbSet<PrivateRentRevenue> PrivateRentRevenues => Set<PrivateRentRevenue>();
+    public DbSet<LumpSumAdjustment> LumpSumAdjustments => Set<LumpSumAdjustment>();
+    public DbSet<LumpSumPayment> LumpSumPayments => Set<LumpSumPayment>();
+    public DbSet<LumpSumCalculation> LumpSumCalculations => Set<LumpSumCalculation>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -256,6 +263,14 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new IncomeTaxCalculationConfiguration());
         Filter<TaxLoss>(modelBuilder); Filter<TaxAdjustment>(modelBuilder); Filter<TaxSimplifiedBase>(modelBuilder);
         Filter<IncomeTaxPayment>(modelBuilder); Filter<IncomeTaxCalculation>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new RevenueEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new LumpSumYearConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateRentRevenueConfiguration());
+        modelBuilder.ApplyConfiguration(new LumpSumAdjustmentConfiguration());
+        modelBuilder.ApplyConfiguration(new LumpSumPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new LumpSumCalculationConfiguration());
+        Filter<RevenueEntry>(modelBuilder); Filter<LumpSumYear>(modelBuilder); Filter<PrivateRentRevenue>(modelBuilder);
+        Filter<LumpSumAdjustment>(modelBuilder); Filter<LumpSumPayment>(modelBuilder); Filter<LumpSumCalculation>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>
@@ -314,7 +329,8 @@ public sealed class CompanyDbContext(
             throw new InvalidOperationException("Historia dokumentów jest niezmienna.");
         if (ChangeTracker.Entries<CompanyProfileChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Historia parametrów firmy jest niezmienna.");
-        if (ChangeTracker.Entries<IncomeTaxCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        if (ChangeTracker.Entries<IncomeTaxCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<LumpSumCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Zapisane rozliczenie podatku jest niezmienne.");
         if (ChangeTracker.Entries<IdempotentOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");

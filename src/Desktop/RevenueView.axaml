@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.RevenueView" x:DataType="vm:MainViewModel">
+  <!-- ADR-085 §5, ADR-079 §10: DOKUMENTY → Ewidencja przychodów — okres i widok w jednej linii, tabela, pod nią stan, uwaga o formie
+       opodatkowania i sumy według stawek; wpis bez dokumentu w panelu pod tabelą. -->
+  <desktop:WorkScreen DataContext="{Binding Revenue}" x:DataType="vm:RevenueViewModel" Title="Ewidencja przychodów" AutomationProperties.AutomationId="RevenueScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <WrapPanel>
+        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Revenue" Margin="0,0,12,4"/>
+        <ComboBox ItemsSource="{x:Static vm:RevenueViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
+                  ToolTip.Tip="Ewidencja — wpisy według miesiąca ewidencji. Dokumenty do ujęcia — dokumenty sprzedaży z okresu bez wpisu, ze stawkami, które program zaproponuje."
+                  AutomationProperties.AutomationId="RevenueView"/>
+      </WrapPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="RevenueListStatus"/>
+        <TextBlock Classes="screenFooter" Text="{Binding Notice}" TextWrapping="Wrap" IsVisible="{Binding HasNotice}" Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="RevenueNotice"/>
+        <SelectableTextBlock Text="{Binding TotalsText}" TextWrapping="Wrap" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="RevenueTotals"
+                             ToolTip.Tip="Sumy wszystkich wpisów wybranego okresu (bez autofiltru) i od początku roku do ostatniego miesiąca okresu."/>
+        <TextBlock Classes="screenFooter" Text="{Binding PendingStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowPending}" AutomationProperties.AutomationId="RevenuePendingStatus"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="RevenueTable" TableId="RevenueEntries" IsVisible="{Binding ShowEntries}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="RevenueColumns" SettingsLabel="Konfiguracja kolumn ewidencji przychodów">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="RevenueRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:RevenueEntryRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Revenue.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Revenue.EditableColumns, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <desktop:ConfigurableTable Name="RevenuePendingTable" TableId="RevenuePendingDocuments" HeaderInset="28" IsVisible="{Binding ShowPending}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenuePendingColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenuePendingTable}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenuePendingSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenuePendingFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="RevenuePendingColumns" SettingsLabel="Konfiguracja kolumn listy dokumentów do ujęcia w ewidencji przychodów">
+        <ListBox ItemsSource="{Binding PendingRows}" SelectedItem="{Binding CurrentPending, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="RevenuePendingRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:RevenuePendingRow">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox Width="20" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).Revenue.CanEdit, FallbackValue=False}"
+                          AutomationProperties.AutomationId="RevenuePendingRowCheck" AutomationProperties.Name="{Binding Name}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenuePendingColumns}"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsAdding}" MaxHeight="380" AutomationProperties.AutomationId="RevenueAddPanel">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Text="Nowy wpis bez dokumentu" Classes="cardSection"/>
+            <ItemsControl ItemsSource="{Binding NewEntry.Fields}" AutomationProperties.AutomationId="RevenueNewFields">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LedgerFieldEdit">
+                  <StackPanel Margin="0,0,12,4" Width="{Binding Width}" ToolTip.Tip="{Binding Hint}">
+                    <TextBlock Text="{Binding Label}" Classes="cardLabel" TextTrimming="CharacterEllipsis"/>
+                    <TextBox Text="{Binding Text, Mode=TwoWay}" AutomationProperties.Name="{Binding Label}"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding NewEntry.Totals}" FontWeight="SemiBold"/>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="Np. raport miesięczny kasy albo dowód wewnętrzny. Wpisz numer dowodu i przychód przy właściwych stawkach (bez VAT, gdy firma jest podatnikiem VAT)."/>
+            <WrapPanel>
+              <Button Content="Zapisz" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="RevenueAddSave"/>
+              <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="RevenueAddCancel"/>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

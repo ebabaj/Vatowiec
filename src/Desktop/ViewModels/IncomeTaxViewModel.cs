@@ -1,111 +1,34 @@
-using System.ComponentModel;
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// Krok obliczenia zaznaczonego okresu (panel pod tabelą).
-public sealed record IncomeTaxStep(string Label, string Amount, bool IsResult = false);
-
-// Wiersz ekranu zaliczek: okres roku, korekta, wpłata, podstawa uproszczona, strata, zapisana wersja albo niezapłacona faktura.
-public sealed class IncomeTaxTableRow(string view, object item, Func<string, object?> cell, string? rowVersion = null) : EditorRow, ITableRowValues
-{
-    private bool selected;
-    // Zaznaczenie do wpisu zbiorczego — tylko w podpowiedziach niezapłaconych faktur.
-    public bool Selected { get => selected; set => Set(ref selected, value); }
-    public bool HasCheck => item is IncomeTaxUnpaidCandidate;
-    public string Name => item is IncomeTaxUnpaidCandidate x ? x.Number ?? $"dokument {x.DocumentId}" : "";
-    public string View => view;
-    public object Item => item; // ID rekordu na pasku stanu
-    public string? RowVersion => rowVersion;
-    public object? Cell(string column) => cell(column);
-    public int? Id => item switch
-    {
-        TaxAdjustmentItem x => x.Id,
-        IncomeTaxPaymentItem x => x.Id,
-        TaxSimplifiedBaseItem x => x.Id,
-        TaxLossItem x => x.Id,
-        IncomeTaxSaved x => x.Id,
-        IncomeTaxUnpaidCandidate x => x.DocumentId,
-        _ => null
-    };
-    // Ten sam wiersz po ponownym odczycie: rekord po Id, okres po miesiącu.
-    public string Key => item is IncomeTaxUnpaidCandidate x ? $"{view}:{x.DocumentId}:{x.DueDate:yyyyMMdd}" : $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period}";
-}
-
 // ADR-084 §7: DOKUMENTY → Zaliczki na podatek dochodowy. Rok i podatnik nad tabelą; okresy roku z obliczeniem krok po kroku,
 // a w osobnych widokach korekty, wpłaty, straty, podstawa uproszczona i zapisane wersje. Liczy serwer; ekran niczego nie zakłada.
-public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
+public sealed class IncomeTaxViewModel : TaxYearViewModel
 {
-    public const string Periods = "Periods";
-    public const string Adjustments = "Adjustments";
-    public const string Payments = "Payments";
     public const string Bases = "Bases";
     public const string Losses = "Losses";
-    public const string History = "History";
     public const string Unpaid = "Unpaid";
 
     public static readonly TaxCodeChoice[] AdjustmentKinds = [.. TaxAdjustmentKinds.All.Select(x => new TaxCodeChoice(x, TaxAdjustmentKinds.Label(x)))];
     public static readonly TaxCodeChoice[] LossKinds = [.. TaxLossDeductionKinds.All.Select(x => new TaxCodeChoice(x, TaxLossDeductionKinds.Label(x)))];
 
-    private readonly IVatowiecApiClient api;
-    private readonly Guid companyId;
-    private readonly bool canEdit;
-    private readonly Func<Func<Task>, Task> run;
-    private readonly Action<string> report;
-    private readonly Func<string, TableSort[]>? sort;
-    private readonly Func<string, TableFilter[]>? filters;
-    private readonly CellEdits edits;
     private IncomeTaxYearResponse? data;
-    private IncomeTaxTableRow[] all = [], rows = [];
-    private IncomeTaxTableRow? current;
-    private string view = Periods;
-    private int year;
-    private int? contactId, historyPeriod;
     private bool? yearEndInventory;
-    private bool adding, oneTimeUsed;
-    private Guid? operationId;
-    private string newPeriod = "", newDate = "", newAmount = "", newText = "", newNotes = "", newSecond = "", newThird = "";
+    private bool oneTimeUsed;
+    private string newSecond = "", newThird = "";
     private TaxCodeChoice newKind = AdjustmentKinds[0], newLossKind = LossKinds[0];
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     public IncomeTaxViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
         Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, int? year = null, int? contactId = null, DateOnly? today = null)
-    {
-        this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.sort = sort; this.filters = filters;
-        edits = new(run, report);
-        // Domyślnie rok poprzedniego miesiąca: w styczniu rozlicza się jeszcze grudzień.
-        this.year = year ?? (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1).Year;
-        this.contactId = contactId;
-        Years = [.. IncomeTaxRules.TaxYears.Select(x => x.Year).Append(this.year).Distinct().Order()];
-    }
+        : base(api, companyId, canEdit, run, report, sort, filters, IncomeTaxRules.TaxYears.Select(x => x.Year), year, contactId, today) { }
 
-    // --- Rok, podatnik, widok ---
+    // --- Podatnik i widok ---
 
-    public int[] Years { get; }
-    public int Year { get => year; set { if (value == 0 || value == year) return; year = value; yearEndInventory = null; historyPeriod = null; adding = false; if (view == History) view = Periods; _ = Reload(); } }
-    public IncomeTaxOwner[] Owners => data?.Owners ?? [];
-    public TaxCodeChoice[] OwnerChoices { get; private set; } = [];
-    public bool HasManyOwners => Owners.Length > 1;
-    public TaxCodeChoice? Owner
-    {
-        get => OwnerChoices.FirstOrDefault(x => x.Code == Text(contactId));
-        set
-        {
-            if (value?.Code is not { } code || code == Text(contactId)) return;
-            contactId = int.Parse(code, CultureInfo.InvariantCulture); yearEndInventory = null; historyPeriod = null; adding = false;
-            if (view == History) view = Periods;
-            _ = Reload();
-        }
-    }
-    public int? ContactId => contactId;
-    public string OwnerName => Owners.FirstOrDefault(x => x.ContactId == contactId)?.Name ?? "";
+    protected override void ResetChoice() => yearEndInventory = null;
     public bool? YearEndInventory => yearEndInventory; // wybór na ekranie; null — jak w zapisanym rozliczeniu grudnia
-    public string View => view;
-    public bool IsPeriods => view == Periods;
     public string ViewTitle => view switch
     {
         Adjustments => "Korekty i odliczenia",
@@ -116,7 +39,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
-    public string TableId => TableOf(view);
+    public override string TableId => TableOf(view);
     public static string TableOf(string view) => view switch
     {
         Adjustments => "IncomeTaxAdjustments",
@@ -128,10 +51,8 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         _ => "IncomeTaxPeriods"
     };
     public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid }.Select(TableOf)];
-    private TableDefinition Table => TableCatalog.Find(TableId)!;
 
-    public bool CanEdit => canEdit;
-    public bool CanEditView => view switch { Periods or History => false, Losses => data?.CanEditLosses == true, _ => canEdit } && data?.ContactId is not null;
+    public override bool CanEditView => view switch { Periods or History => false, Losses => data?.CanEditLosses == true, _ => canEdit } && data?.ContactId is not null;
     public bool IsSimplified => data?.Mode == AdvancePaymentModes.Simplified || data?.SimplifiedBases.Length > 0;
     public string TermsText => data?.Form is { } form && data.Mode is { } mode
         ? $"{IncomeTaxForms.Label(form)} · zaliczki: {AdvancePaymentModes.Label(mode).ToLowerInvariant()}" : "";
@@ -140,12 +61,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Tabela ---
 
-    public IncomeTaxTableRow[] Rows => rows;
-    public IncomeTaxTableRow? Current { get => current; set { current = value; ChangedAll(); } }
-    public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
-        + (all.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
-    public string CountHint => TableCounts.Hint(CountName, $"za {year} r.", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
-    private string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", Unpaid => "Faktury", _ => "Okresy" };
+    protected override string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", Unpaid => "Faktury", _ => "Okresy" };
     public string ListStatus => data is null || Problem.Length > 0 && IsPeriods || all.Length > 0 ? "" : view switch
     {
         Adjustments => $"Brak korekt i odliczeń w {year} r.",
@@ -158,22 +74,14 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         _ => $"Nie ma jeszcze okresów do rozliczenia w {year} r."
     };
 
-    public Task Load() => Reload();
-    public Task Refresh() => Reload();
-    private Task Reload() => run(Read);
-
-    private async Task Read()
+    protected override async Task Read()
     {
         var response = await api.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.IncomeTaxHistory(companyId, id, period) : [];
         var unpaid = view == Unpaid && response.ContactId is { } taxpayer && response.Mode != AdvancePaymentModes.Simplified
             ? await api.IncomeTaxUnpaid(companyId, year, taxpayer) : [];
         data = response;
-        contactId = response.ContactId;
-        // Stała lista wyboru, dopóki podatnicy się nie zmienią (ComboBox porównuje pozycje).
-        TaxCodeChoice[] choices = [.. response.Owners.Select(x => new TaxCodeChoice(Text(x.ContactId), x.Name))];
-        if (!choices.SequenceEqual(OwnerChoices)) OwnerChoices = choices;
-        all = view switch
+        Accept(response.Owners, response.ContactId, view switch
         {
             Adjustments => [.. response.Adjustments.Select(AdjustmentRow)],
             Payments => [.. response.Payments.Select(PaymentRow)],
@@ -182,30 +90,14 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
             History => [.. saved.Select(HistoryRow)],
             Unpaid => [.. unpaid.Select(x => UnpaidRow(x, all.Any(old => old.Selected && old.Key == UnpaidKey(x))))],
             _ => [.. response.Periods.Select(PeriodRow)]
-        };
-        ArrangeRows();
+        });
     }
 
-    private void ArrangeRows()
-    {
-        var key = current?.Key;
-        rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
-        // Po odczycie okresów — ostatnio wskazany, a bez niego pierwszy do zapisania.
-        current = all.FirstOrDefault(x => x.Key == key)
-            ?? (IsPeriods ? all.FirstOrDefault(x => ((IncomeTaxRow)x.Item).Saved is null) ?? all.LastOrDefault() : null);
-        ChangedAll();
-    }
+    protected override bool IsSaved(IncomeTaxTableRow period) => ((IncomeTaxRow)period.Item).Saved is not null;
 
-    public Task Arrange() { ArrangeRows(); return Task.CompletedTask; }
+    private IncomeTaxPaymentItem[] PaymentsOf(int period) => PaymentsOf(data?.Payments ?? [], period, data?.Mode);
 
-    public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(all, Table, column, others, search, (row, id) => row.Cell(id));
-
-    private IncomeTaxPaymentItem[] PaymentsOf(int period) =>
-        [.. (data?.Payments ?? []).Where(x => x.Value.Period <= period && x.Value.Period > period - (data?.Mode == AdvancePaymentModes.Quarterly ? 3 : 1))];
-
-    public static string State(IncomeTaxRow x) => x.Saved is null ? x.Values.Blocking.Length > 0 ? "wstrzymane" : "nie zapisano"
-        : x.ChangedAfterSave ? "zmieniło się po zapisie" : "zapisano";
+    public static string State(IncomeTaxRow x) => StateText(x.Saved is not null, x.ChangedAfterSave, x.Values.Blocking.Length > 0);
 
     private IncomeTaxTableRow PeriodRow(IncomeTaxRow item)
     {
@@ -425,6 +317,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Obliczenie okresu krok po kroku ---
 
+    protected override int? CurrentPeriod => Row?.Values.Period;
     private IncomeTaxRow? Row => IsPeriods ? current?.Item as IncomeTaxRow : null;
     private IncomeTaxPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as IncomeTaxSaved)?.Values : null);
     public bool HasDetails => Shown is not null;
@@ -437,11 +330,6 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         ? $"Zapisano wersję {saved.Version}: {Zloty(saved.Values.ToPay)} do wpłaty, {saved.SavedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}, {saved.ActorName}."
             + (x.ChangedAfterSave ? $" Od tego czasu dane się zmieniły — teraz wychodzi {Zloty(x.Values.ToPay)}. Zapisana wersja zostaje bez zmian." : "")
         : "Rozliczenia tego okresu jeszcze nie zapisano.";
-
-    public static string PeriodName(int period, string? mode) =>
-        mode == AdvancePaymentModes.Quarterly ? $"{(period % 100 + 2) / 3}. kwartał {period / 100}" : ClosedPeriodAreas.Month(period);
-
-    private static string Zloty(decimal? value) => value is { } x ? DocumentText.Amount(x) + " zł" : "—";
 
     public static IncomeTaxStep[] StepsOf(IncomeTaxPeriod x, string? form, string? mode)
     {
@@ -509,35 +397,8 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         return Reload();
     }
 
-    // --- Widoki ---
-
-    public Task Open(string target)
-    {
-        if (target == History)
-        {
-            if (Row is not { } row) return Task.CompletedTask;
-            historyPeriod = row.Values.Period;
-        }
-        if (IsPeriods) periodKey = current?.Key;
-        adding = false;
-        view = target;
-        current = null;
-        all = rows = [];
-        ChangedAll();
-        return Reload();
-    }
-
-    private string? periodKey; // okres wskazany przed wejściem w widok szczegółowy
-
-    public async Task Back()
-    {
-        await Open(Periods);
-        if (all.FirstOrDefault(x => x.Key == periodKey) is { } row) Current = row;
-    }
-
     // --- Dodawanie (panel jednego wpisu pod tabelą) ---
 
-    public bool IsAdding => adding;
     public bool AddsAdjustment => view == Adjustments;
     public bool AddsPayment => view == Payments;
     public bool AddsBase => view == Bases;
@@ -550,11 +411,6 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         Losses => $"Odliczenie wpisane tu dotyczy {year} r. Najwyższą kwotę pokaże kolumna „Najwyżej w tym roku”.",
         _ => "Kwotę wpisz bez znaku — zwiększenie albo zmniejszenie wynika z rodzaju."
     };
-    public string NewPeriod { get => newPeriod; set { newPeriod = value ?? ""; Changed(); } }
-    public string NewDate { get => newDate; set { newDate = value ?? ""; Changed(); } }
-    public string NewAmount { get => newAmount; set { newAmount = value ?? ""; Changed(); } }
-    public string NewText { get => newText; set { newText = value ?? ""; Changed(); } }
-    public string NewNotes { get => newNotes; set { newNotes = value ?? ""; Changed(); } }
     // Podstawa: rok zeznania; strata: rok straty.
     public string NewSecond { get => newSecond; set { newSecond = value ?? ""; Changed(); } }
     // Strata: odliczenie w wybranym roku (NewText — odliczono wcześniej).
@@ -566,14 +422,12 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
     public void StartAdding()
     {
         if (!CanEditView || IsUnpaid) return;
-        newPeriod = view == Bases ? $"01.{year}" : periodKey?.Split(':')[^1] is { Length: 6 } key ? ClosedPeriodAreas.Month(int.Parse(key, CultureInfo.InvariantCulture)) : $"01.{year}";
-        newDate = DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-        newAmount = newText = newNotes = newThird = "";
+        BeginAdding();
+        if (view == Bases) newPeriod = $"01.{year}";
+        newThird = "";
         newSecond = view switch { Bases => Text(year - 2)!, Losses => Text(year - 1)!, _ => "" };
         newDocumentId = null;
         newKind = AdjustmentKinds[0]; newLossKind = LossKinds[0]; oneTimeUsed = false;
-        operationId = Guid.NewGuid();
-        adding = true;
         ChangedAll();
     }
 
@@ -585,8 +439,6 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         StartAdding();
         if (x.Remaining is > 0 and var rest) NewAmount = DocumentText.Amount(rest);
     }
-
-    public void CancelAdding() { adding = false; operationId = null; ChangedAll(); }
 
     public Task Add() => !CanEditView || !adding || contactId is not { } contact ? Task.CompletedTask : run(async () =>
     {
@@ -638,7 +490,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Edycja w komórkach: zapis całego wpisu z jednym zmienionym polem i wersją wiersza ---
 
-    public string[] EditableColumns => view switch
+    public override string[] EditableColumns => view switch
     {
         Periods => canEdit ? ["Paid", "PaidOn", "PaymentNotes"] : [],
         _ when !CanEditView => [],
@@ -658,44 +510,24 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         _ => null
     };
 
-    public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
-
-    public Task WriteCell(IncomeTaxTableRow row, string column, string? text) => row.View != view || !EditableColumns.Contains(column) ? Task.CompletedTask :
-        edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
+    public Task WriteCell(IncomeTaxTableRow row, string column, string? text) => EditCell(row, column, text, async value =>
     {
-        if ((text ?? "").Trim() == (TableFilters.Canonical(row.Cell(column)) ?? "")) return;
-        var value = DocumentText.Text(text);
-        // Kwota podpowiedzi zostaje na ekranie do „Dodaj korekty”; puste pole przywraca kwotę programu.
-        if (row.Item is IncomeTaxUnpaidCandidate)
+        switch (row.Item)
         {
-            if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[row.Key] = own; else unpaidAmounts.Remove(row.Key);
-            unpaidResults.Remove(row.Key);
-            ArrangeRows();
-            return;
-        }
-        try
-        {
-            switch (row.Item)
-            {
-                case IncomeTaxRow period:
-                    var payment = PaymentsOf(period.Values.Period) switch
-                    {
-                        [var one] => one,
-                        [] => throw new ArgumentException("Nie ma jeszcze wpłaty za ten okres — użyj „Dodaj wpłatę” (data i kwota)."),
-                        _ => throw new ArgumentException("Za ten okres jest kilka wpłat — popraw je w widoku „Wpłaty”.")
-                    };
-                    await Update(IncomeTaxItems.Payments, payment.Id, payment.RowVersion, Changed(payment.Value, column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column }, value));
-                    break;
-                case TaxAdjustmentItem x: await Update(IncomeTaxItems.Adjustments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
-                case IncomeTaxPaymentItem x: await Update(IncomeTaxItems.Payments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
-                case TaxSimplifiedBaseItem x: await Update(IncomeTaxItems.SimplifiedBases, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
-                case TaxLossItem x: await Update(IncomeTaxItems.Losses, x.Id, x.RowVersion, Changed(x.Value, year, column, value)); break;
-            }
-        }
-        catch (ApiException error) when (error.Code == "income_tax_item_conflict")
-        {
-            await Read();
-            throw;
+            // Kwota podpowiedzi zostaje na ekranie do „Dodaj korekty”; puste pole przywraca kwotę programu.
+            case IncomeTaxUnpaidCandidate:
+                if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[row.Key] = own; else unpaidAmounts.Remove(row.Key);
+                unpaidResults.Remove(row.Key);
+                ArrangeRows();
+                return;
+            case IncomeTaxRow period:
+                var payment = OnlyPayment(PaymentsOf(period.Values.Period));
+                await Update(IncomeTaxItems.Payments, payment.Id, payment.RowVersion, Changed(payment.Value, column switch { "Paid" => "Amount", "PaymentNotes" => "Notes", _ => column }, value));
+                break;
+            case TaxAdjustmentItem x: await Update(IncomeTaxItems.Adjustments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
+            case IncomeTaxPaymentItem x: await Update(IncomeTaxItems.Payments, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
+            case TaxSimplifiedBaseItem x: await Update(IncomeTaxItems.SimplifiedBases, x.Id, x.RowVersion, Changed(x.Value, column, value)); break;
+            case TaxLossItem x: await Update(IncomeTaxItems.Losses, x.Id, x.RowVersion, Changed(x.Value, year, column, value)); break;
         }
         await Read();
         report("Zapisano zmianę.");
@@ -704,23 +536,12 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
             api.SaveIncomeTaxItem(companyId, path, id, new IncomeTaxWriteRequest<T>(draft, version));
     });
 
-    private static ArgumentException ReadOnly() => new("Tej kolumny nie można zmienić.");
-
     public static TaxAdjustmentDraft Changed(TaxAdjustmentDraft x, string column, string? value) => column switch
     {
         "Period" => x with { Period = Month(value) },
         "Kind" => x with { Kind = Code(AdjustmentKinds, value) ?? throw new ArgumentException("Rodzaj: wybierz z listy.") },
         "Amount" => x with { Amount = Number(value, "Kwota") },
         "Description" => x with { Description = value },
-        "Notes" => x with { Notes = value },
-        _ => throw ReadOnly()
-    };
-
-    public static IncomeTaxPaymentDraft Changed(IncomeTaxPaymentDraft x, string column, string? value) => column switch
-    {
-        "Period" => x with { Period = Month(value) },
-        "PaidOn" => x with { PaidOn = Date(value) },
-        "Amount" => x with { Amount = Number(value, "Kwota") },
         "Notes" => x with { Notes = value },
         _ => throw ReadOnly()
     };
@@ -755,21 +576,5 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         };
     }
 
-    private static string? Code(TaxCodeChoice[] choices, string? text) => choices.FirstOrDefault(x =>
-        x.Code == text || string.Equals(x.Label, text, StringComparison.CurrentCultureIgnoreCase))?.Code;
 
-    private static int Month(string? text) => CompanyTaxSettingsViewModel.ParseMonth(text) ?? throw new ArgumentException("Miesiąc: wpisz np. 01.2027.");
-
-    private static DateOnly Date(string? text) => SocialContributionsViewModel.ParseDate(text) ?? throw new ArgumentException("Data wpłaty: wpisz datę dd.mm.rrrr.");
-
-    private static decimal Number(string? text, string name) => DocumentText.Decimal(text, name) ?? throw new ArgumentException($"{name}: wpisz kwotę.");
-
-    private static int FullYear(string? text, string name) =>
-        int.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value is >= 2000 and <= 9990
-            ? value : throw new ArgumentException($"{name}: wpisz rok, np. 2025.");
-
-    private static string? Text(int? value) => value?.ToString(CultureInfo.InvariantCulture);
-
-    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() => Changed(string.Empty);
 }

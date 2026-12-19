@@ -17,13 +17,15 @@ public static class TablePeriods
     public const string VatPeriod = "VatPeriod";
     // ADR-082 §5: księga przychodów i rozchodów — według miesiąca księgi wpisu.
     public const string KpirPeriod = "KpirPeriod";
+    // ADR-085 §5: ewidencja przychodów — według miesiąca ewidencji wpisu.
+    public const string RevenuePeriod = "RevenuePeriod";
 
     public static string KindLabel(string kind) => kind switch
     {
         Issue => "data wystawienia",
         Operation => "data operacji",
         Received => "data wpływu",
-        VatPeriod => "miesiąc ewidencji",
+        VatPeriod or RevenuePeriod => "miesiąc ewidencji",
         KpirPeriod => "miesiąc księgi",
         _ => kind
     };

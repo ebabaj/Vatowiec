@@ -1079,7 +1079,12 @@ public sealed class DocumentEditor : EditorRow
     // ADR-082 §4: zakładka „Księga” — wpisy księgi dokumentu i wpis pojedynczy (brak — starsze API albo nowy dokument).
     private DocumentKpirViewModel? kpirPanel;
     public DocumentKpirViewModel? KpirPanel { get => kpirPanel; set { kpirPanel = value; Notify(nameof(KpirPanel)); Notify(nameof(HasKpirPanel)); } }
-    public bool HasKpirPanel => kpirPanel is not null;
+    // Firma na ryczałcie ma w tym miejscu „Ewidencję przychodów”; wpis księgi, jeżeli jest, pozostaje widoczny.
+    public bool HasKpirPanel => kpirPanel is { } panel && (panel.HasEntries || revenuePanel is not { KeepsRecords: true });
+    // ADR-085 §3.2: zakładka „Ewidencja przychodów” — tylko przy ryczałcie w miesiącu dokumentu albo gdy wpis już jest.
+    private DocumentRevenueViewModel? revenuePanel;
+    public DocumentRevenueViewModel? RevenuePanel { get => revenuePanel; set { revenuePanel = value; Notify(nameof(RevenuePanel)); Notify(nameof(HasRevenuePanel)); Notify(nameof(HasKpirPanel)); } }
+    public bool HasRevenuePanel => revenuePanel is { } panel && (panel.KeepsRecords || panel.HasEntries);
 
     internal static string Describe(VatRegisterEntryItem x) =>
         $"{VatRegisterText.Register(x.Register)} · okres {VatRegisterText.Period(x.Period)}" +

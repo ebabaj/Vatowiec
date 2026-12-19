@@ -99,9 +99,10 @@ public static class IncomeTaxEndpoints
         return await Run(() => action(new IncomeTaxService(access.Context, s.Clock), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
     }
 
-    private static Task<IResult> Run(Func<Task<object>> action) => Respond(async () => Results.Ok(await action()));
+    internal static Task<IResult> Run(Func<Task<object>> action) => Respond(async () => Results.Ok(await action()));
 
-    private static async Task<IResult> Respond(Func<Task<IResult>> action)
+    // Kody błędów wspólne dla podatku dochodowego: zaliczki, ewidencja przychodów i ryczałt (ADR-084, ADR-085).
+    internal static async Task<IResult> Respond(Func<Task<IResult>> action)
     {
         try { return await action(); }
         catch (PrintTemplateException error) { return Error(422, "print_template_failed", error.Message + " Szablon poprawia administrator instalacji: Ustawienia instalacji → Wydruki."); }
@@ -114,7 +115,11 @@ public static class IncomeTaxEndpoints
         catch (DbUpdateConcurrencyException) { return Error(409, "income_tax_item_conflict", "Ktoś zmienił te dane w tym samym czasie. Odśwież ekran i ponów zmianę."); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
         {
-            return Error(409, "income_tax_duplicate", "Taki wpis już jest (strata za ten rok albo podstawa od tego miesiąca). Odśwież ekran i zmień istniejący.");
+            return Error(409, "income_tax_duplicate", "Taki wpis już jest (np. strata albo wybór na ten rok, podstawa od tego miesiąca). Odśwież ekran i zmień istniejący.");
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
+        {
+            return Error(409, "income_tax_rejected", "Baza odrzuciła zapis (np. dokument usunięty w tym czasie). Odśwież dane i ponów.");
         }
         catch (SqlException error) when (SqlErrors.IsCompanyLockUnavailable(error)) { return Error(409, "kpir_busy", "Księgę albo rozliczenie zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
     }

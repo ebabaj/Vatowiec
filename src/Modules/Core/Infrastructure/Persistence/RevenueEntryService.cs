@@ -1,0 +1,340 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Persistence;
+
+// ADR-085 §3: ewidencja przychodów — „Do ewidencji”, wpis bez dokumentu, zmiana, wycofanie, miesiące i dokumenty do ujęcia. Zasady
+// zapisu jak w księdze (KpirEntryService): wspólna blokada „Kpir”, wersja wiersza, audyt RevenueEntry, trwały wynik dodania,
+// zamknięty okres PIT. Dokument jest albo w księdze, albo w ewidencji przychodów.
+public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const string OperationKind = "RevenueEntry";
+    public const int BatchLimit = 500;
+    private readonly KpirEntryService _ledger = new(db, clock);
+    private readonly TaxItemStore _store = new(db, clock);
+
+    private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
+
+    private static VatEntryException Invalid(string message, string field) => new(400, "validation_failed", message, new() { [field] = [message] });
+
+    private async Task<RevenueContext> Context(CancellationToken ct)
+    {
+        var context = await _ledger.Context(ct);
+        var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.LumpSumRate }).ToListAsync(ct))
+            .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.LumpSumRate }).ToList();
+        return new(context.Categories, context.VatStatusFor, context.IncomeTaxFormFor,
+            period => TaxYearSettingRules.EffectiveFor(years, x => x.Period, period)?.LumpSumRate);
+    }
+
+    public async Task<RevenueProposal> Propose(int documentId, CancellationToken ct) => await Propose(documentId, await Context(ct), ct);
+
+    private async Task<RevenueProposal> Propose(int documentId, RevenueContext context, CancellationToken ct)
+    {
+        var (source, version) = await _ledger.Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
+        var row = Convert.ToBase64String(version);
+        if (await Registered(documentId, ct) is { } registered) return new(documentId, row, [], [registered.Message], []);
+        var result = RevenueEntryCalculator.Propose(source, context);
+        return new(documentId, row, result.Entries, result.Blocking, result.Info, result.DefaultRate);
+    }
+
+    private async Task<VatEntryException?> Registered(int documentId, CancellationToken ct) =>
+        await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct)
+            ? Error(409, "revenue_document_registered", "Dokument jest już w ewidencji przychodów — zmień istniejący wpis albo wycofaj go z ewidencji.")
+            : await db.KpirEntries.AnyAsync(x => x.DocumentId == documentId, ct)
+                ? Error(409, "revenue_document_in_kpir", "Dokument jest w księdze przychodów i rozchodów. Najpierw wycofaj go z księgi.")
+                : null;
+
+    public async Task<RevenueDocumentEntries> Read(int documentId, CancellationToken ct)
+    {
+        var entries = await db.RevenueEntries.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Period).ThenBy(x => x.RevenueDate).ThenBy(x => x.Id).ToListAsync(ct);
+        var positions = await Positions(entries.Select(x => x.Period / 100).Distinct(), ct);
+        var document = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => new { x.IssueDate, x.SaleDate }).SingleOrDefaultAsync(ct)
+            ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
+        var date = document.IssueDate ?? document.SaleDate;
+        var keeps = date is { } d && RevenueRecordRules.KeepsRecords((await Context(ct)).IncomeTaxFormFor(d.Year * 100 + d.Month));
+        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id)))], keeps);
+    }
+
+    private async Task<Dictionary<int, int>> Positions(IEnumerable<int> years, CancellationToken ct)
+    {
+        var list = years.ToList();
+        if (list.Count == 0) return [];
+        return RevenueOrder.Positions(await db.RevenueEntries.AsNoTracking().Where(x => list.Contains(x.Period / 100))
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.RevenueDate)).ToListAsync(ct));
+    }
+
+    public static RevenueEntryDraft Draft(RevenueEntry x) => new(x.Period, x.RevenueDate,
+        [.. x.Amounts.OrderByDescending(a => a.Rate).Select(a => new LumpSumAmount(a.Rate, a.Amount))], x.EntryDate, x.EntryKind, x.KsefNumber, x.ProofNumber, x.CounterpartyTaxId, x.Notes);
+
+    private static RevenueEntryItem Item(RevenueEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
+
+    private static string Snapshot(RevenueEntry x) => JsonSerializer.Serialize(Draft(x), Json);
+
+    private void Apply(RevenueEntry entry, RevenueEntryDraft draft)
+    {
+        entry.Period = draft.Period;
+        entry.RevenueDate = draft.RevenueDate!.Value;
+        // Data wpisu: podana, dotychczasowa albo dzień zapisu.
+        entry.EntryDate = draft.EntryDate ?? (entry.EntryDate == default ? PolishTime.Today(clock) : entry.EntryDate);
+        entry.EntryKind = draft.EntryKind!;
+        entry.KsefNumber = TaxItemStore.Text(draft.KsefNumber);
+        entry.ProofNumber = TaxItemStore.Text(draft.ProofNumber);
+        entry.CounterpartyTaxId = TaxItemStore.Text(draft.CounterpartyTaxId);
+        entry.Notes = TaxItemStore.Text(draft.Notes);
+        var wanted = draft.Amounts!.Where(x => x.Amount != 0).ToList();
+        entry.Amounts.RemoveAll(a => wanted.All(w => w.Rate != a.Rate));
+        foreach (var item in wanted)
+        {
+            var amount = entry.Amounts.SingleOrDefault(a => a.Rate == item.Rate);
+            if (amount is null) entry.Amounts.Add(amount = new RevenueEntryAmount { Rate = item.Rate });
+            amount.Amount = item.Amount;
+        }
+    }
+
+    // ADR-081 §2.2 i ADR-085 §3.2: zamknięty okres PIT i forma inna niż ryczałt wstrzymują zapis.
+    private async Task EnsureWritable(IEnumerable<int> periods, CancellationToken ct)
+    {
+        var list = periods.Distinct().ToList();
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, list, ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
+        var context = await Context(ct);
+        foreach (var period in list)
+            if (context.IncomeTaxFormFor(period) is { } form && !RevenueRecordRules.KeepsRecords(form))
+                throw Error(409, "revenue_not_applicable",
+                    $"W {ClosedPeriodAreas.Month(period)} forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi wtedy ewidencji przychodów.");
+    }
+
+    private static void Validate(RevenueEntryDraft?[]? entries)
+    {
+        if (entries is not { Length: > 0 and <= 50 }) throw Invalid("Podaj od 1 do 50 wpisów ewidencji.", "Entries");
+        var errors = new Dictionary<string, string[]>();
+        for (var i = 0; i < entries.Length; i++)
+            foreach (var (key, value) in entries[i]?.Validate($"Entries[{i}].") ?? new() { [$"Entries[{i}]"] = ["Brak wpisu."] }) errors[key] = value;
+        if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
+    }
+
+    // „Do ewidencji” — zapis zatwierdzonych wpisów dokumentu. Ponowienie tej samej operacji zwraca zapisany wynik; inna treść — 409.
+    public async Task<(RevenueDocumentEntries Result, bool Replay)> Save(int documentId, RevenueSaveRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request is null || request.OperationId == Guid.Empty) throw Invalid("Brak klucza operacji.", "OperationId");
+        Validate(request.Entries);
+        var hash = TaxItemStore.Hash(new { documentId, request.DocumentRowVersion, request.Entries });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+        if (await _store.Replay<RevenueDocumentEntries>(OperationKind, request.OperationId, hash, actor, ct) is { } previous) return (previous, true);
+        await Insert(documentId, request.DocumentRowVersion, request.Entries, actor, ct);
+        var result = await Read(documentId, ct);
+        _store.Remember(OperationKind, request.OperationId, hash, actor, result);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    // Wpis bez dokumentu: raport kasy, dowód wewnętrzny, dane przepisane z zewnątrz.
+    public async Task<(RevenueEntryItem Result, bool Replay)> Create(RevenueCreateRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request is null || request.OperationId == Guid.Empty) throw Invalid("Brak klucza operacji.", "OperationId");
+        Validate([request.Entry]);
+        var hash = TaxItemStore.Hash(request.Entry);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+        if (await _store.Replay<RevenueEntryItem>(OperationKind, request.OperationId, hash, actor, ct) is { } previous) return (previous, true);
+        await EnsureWritable([request.Entry.Period], ct);
+        var entry = (await Add(null, [request.Entry], actor, ct)).Single();
+        var result = Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+        _store.Remember(OperationKind, request.OperationId, hash, actor, result);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    // Wspólny zapis wpisów dokumentu (pod blokadą i w transakcji wywołującego): wersja dokumentu, okres, forma, bez drugiego zwykłego wpisu.
+    private async Task Insert(int documentId, string? documentRowVersion, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
+    {
+        var version = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => x.RowVersion).SingleOrDefaultAsync(ct)
+            ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
+        if (Convert.ToBase64String(version) != documentRowVersion)
+            throw Error(409, "document_changed", "Dokument zmienił się po przygotowaniu propozycji — przygotuj ją ponownie.");
+        if (await Registered(documentId, ct) is { } registered && (registered.Code != "revenue_document_registered" || entries.Any(x => x.EntryKind == KpirEntryKinds.Regular)))
+            throw registered;
+        await EnsureWritable(entries.Select(x => x.Period), ct);
+        await Add(documentId, entries, actor, ct);
+    }
+
+    private async Task<List<RevenueEntry>> Add(int? documentId, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
+    {
+        var created = entries.Select(draft => { var entry = new RevenueEntry { DocumentId = documentId }; Apply(entry, draft); return entry; }).ToList();
+        db.RevenueEntries.AddRange(created);
+        await db.SaveChangesAsync(ct);
+        foreach (var entry in created) _store.Audit(OperationKind, entry.Id, actor, null, Snapshot(entry));
+        await db.SaveChangesAsync(ct);
+        return created;
+    }
+
+    private async Task<RevenueEntry> Locked(int entryId, string? rowVersion, CancellationToken ct)
+    {
+        await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+        var entry = await db.RevenueEntries.SingleOrDefaultAsync(x => x.Id == entryId, ct) ?? throw Error(404, "revenue_entry_not_found", "Nie znaleziono wpisu ewidencji.");
+        if (Convert.ToBase64String(entry.RowVersion) != rowVersion)
+            throw Error(409, "revenue_entry_conflict", "Ktoś zmienił wpis ewidencji. Odśwież ją i ponów zmianę.");
+        return entry;
+    }
+
+    // Zmiana miesiąca, dat, opisu i kwot. Rodzaj wpisu i dokument się nie zmieniają.
+    public async Task<RevenueEntryItem> Update(int entryId, RevenueUpdateRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request?.Entry is null) throw Invalid("Brak wpisu.", "Entry");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var entry = await Locked(entryId, request.RowVersion, ct);
+        var draft = request.Entry with { EntryKind = entry.EntryKind };
+        var errors = draft.Validate("Entry.");
+        if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
+        await EnsureWritable([entry.Period, draft.Period], ct);
+        var before = Snapshot(entry);
+        Apply(entry, draft);
+        var after = Snapshot(entry);
+        if (before != after)
+        {
+            // Zmiana samych kwot (osobna tabela) też podnosi wersję wpisu.
+            db.Entry(entry).Property(x => x.UpdatedAtUtc).IsModified = true;
+            _store.Audit(OperationKind, entryId, actor, before, after);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+    }
+
+    // „Wycofaj z ewidencji” — usuwa wpis, dokument zostaje; historia w audycie.
+    public async Task Withdraw(int entryId, string? rowVersion, VatEntryActor actor, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var entry = await Locked(entryId, rowVersion, ct);
+        if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [entry.Period], ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
+        _store.Audit(OperationKind, entryId, actor, Snapshot(entry), null);
+        db.RevenueEntries.Remove(entry);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    // Ewidencja zakresu miesięcy: wpisy z Lp. roku, sumy według stawek z zakresu i od początku roku ostatniego miesiąca.
+    public async Task<RevenueMonthResponse> Month(int from, int? to, CancellationToken ct)
+    {
+        var last = KpirEntryService.Range(from, to);
+        var january = last / 100 * 100 + 1;
+        var first = Math.Min(from, january);
+        var rows = await db.RevenueEntries.AsNoTracking().Where(x => x.Period >= first && x.Period <= last).ToListAsync(ct);
+        var range = rows.Where(x => x.Period >= from).ToList();
+        var positions = await Positions(Enumerable.Range(from / 100, last / 100 - from / 100 + 1), ct);
+        var ids = range.Select(x => x.DocumentId).OfType<int>().Distinct().ToList();
+        var kinds = await (from d in db.Documents.AsNoTracking()
+                           join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+                           where ids.Contains(d.Id)
+                           select new { d.Id, k.Symbol }).ToDictionaryAsync(x => x.Id, x => x.Symbol, ct);
+        var context = await Context(ct);
+        var months = Enumerable.Range(0, TablePeriods.Months(from, last)).Select(x => TablePeriods.Shift(from, x)).ToList();
+        var missing = months.Where(x => context.IncomeTaxFormFor(x) is null).ToList();
+        var other = months.Where(x => context.IncomeTaxFormFor(x) is { } f && !RevenueRecordRules.KeepsRecords(f)).ToList();
+        var notices = new List<string>();
+        if (missing.Count > 0) notices.Add($"Nie ustalono formy opodatkowania na: {KpirEntryService.Months(missing)} (Ustawienia firmy → Podatki).");
+        if (other.Count > 0) notices.Add($"Firma nie prowadzi ewidencji przychodów (inna forma opodatkowania) w: {KpirEntryService.Months(other)}.");
+        if (from < RevenueRecordRules.FirstPeriod) notices.Add($"Program prowadzi ewidencję przychodów od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)}.");
+        static LumpSumAmount[] Sum(IEnumerable<RevenueEntry> entries) => LumpSumAmount.Sum(entries.SelectMany(x => x.Amounts).Select(x => new LumpSumAmount(x.Rate, x.Amount)));
+        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id))
+                .Select(x => Item(x, positions.GetValueOrDefault(x.Id), x.DocumentId is { } d ? kinds.GetValueOrDefault(d) : null))],
+            Sum(range), Sum(rows.Where(x => x.Period >= january)), context.IncomeTaxFormFor(last), notices.Count == 0 ? null : string.Join(" ", notices), last, context.DefaultRateFor(last));
+    }
+
+    // „Dokumenty do ujęcia”: dokumenty sprzedaży i wewnętrzne zakresu bez wpisu w ewidencji i w księdze, z pozycjami przychodu albo bez
+    // kategorii. Stawki i przeszkody podaje ten sam silnik co „Do ewidencji”.
+    public async Task<RevenuePendingDocument[]> Pending(int from, int? to, CancellationToken ct)
+    {
+        var start = TablePeriods.First(Math.Max(from, RevenueRecordRules.FirstPeriod));
+        var end = TablePeriods.Next(KpirEntryService.Range(from, to));
+        var context = await Context(ct);
+        var revenue = context.Categories.Values.Where(RevenueEntryCalculator.IsRevenue).Select(x => x.Id).ToList();
+        var rows = await (from d in db.Documents.AsNoTracking()
+                          join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+                          let correction = k.InvoiceKind != null && k.InvoiceKind.StartsWith("KOR")
+                          let date = !correction && d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate
+                          where k.Direction != DocumentDirection.Purchase && date >= start && date < end
+                              && !db.RevenueEntries.Any(e => e.DocumentId == d.Id) && !db.KpirEntries.Any(e => e.DocumentId == d.Id)
+                              && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
+                                  || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || revenue.Contains(l.AccountingCategoryId.Value))))
+                          orderby date, d.Id
+                          select new
+                          {
+                              d.Id,
+                              k.Symbol,
+                              k.Direction,
+                              k.InvoiceKind,
+                              Correction = correction,
+                              d.Number,
+                              d.IssueDate,
+                              d.SaleDate,
+                              d.CurrencyCode,
+                              Date = date,
+                              Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
+                              Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
+                              Counterparty = (from p in db.DocumentParties
+                                              join r in db.DocumentPartyRoles on p.PartyRoleId equals r.Id
+                                              where p.DocumentId == d.Id && r.Code == "Buyer"
+                                              orderby p.Id
+                                              select (int?)p.ContractorId).FirstOrDefault()
+                          }).Take(2000).ToListAsync(ct);
+        var ids = rows.Select(x => x.Id).ToList();
+        var lines = (await db.DocumentLines.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.Id)
+            .Select(x => new { x.DocumentId, Line = new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection, x.LineSaleDate) })
+            .ToListAsync(ct)).ToLookup(x => x.DocumentId, x => x.Line);
+        var receipts = (await _ledger.IsInvoiceToReceipt(ids).ToListAsync(ct)).ToHashSet();
+        var names = new Dictionary<int, string?>();
+        foreach (var group in rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).GroupBy(x => x.IssueDate))
+            foreach (var view in await DocumentStore.PartyViews(db, group.Select(x => x.Counterparty!.Value), group.Key, ct))
+                foreach (var row in group.Where(x => x.Counterparty == view.ContractorId)) names[row.Id] = view.Name;
+        return [.. rows.Select(x =>
+        {
+            var proposal = RevenueEntryCalculator.Propose(new(x.Id, x.Direction, x.Correction, x.Number, null, x.IssueDate, x.SaleDate, null, x.CurrencyCode, null,
+                [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id)), context);
+            return new RevenuePendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, names.GetValueOrDefault(x.Id), x.Net,
+                x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0),
+                [.. proposal.Entries.SelectMany(e => e.Amounts!).Select(a => a.Rate).Distinct().OrderDescending()], proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault());
+        })];
+    }
+
+    // Wpis zbiorczy: każdy dokument osobno — propozycja i zapis bez uwag wstrzymujących; reszta pominięta z powodem.
+    public async Task<RevenueBatchResponse> Batch(RevenueBatchRequest? request, VatEntryActor actor, CancellationToken ct)
+    {
+        if (request?.DocumentIds is not { Length: > 0 } ids || ids.Length > BatchLimit) throw Invalid($"Wybierz od 1 do {BatchLimit} dokumentów.", "DocumentIds");
+        var context = await Context(ct);
+        var (saved, defaults) = (0, 0);
+        var skipped = new List<KpirBatchSkipped>();
+        foreach (var id in ids.Distinct())
+        {
+            var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
+            try
+            {
+                var proposal = await Propose(id, context, ct);
+                if (proposal.Blocking.Length > 0 || proposal.Entries.Length == 0)
+                {
+                    skipped.Add(new(id, number, proposal.Blocking.FirstOrDefault() ?? "Brak kwot do ewidencji."));
+                    continue;
+                }
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+                await Insert(id, proposal.DocumentRowVersion, proposal.Entries, actor, ct);
+                await transaction.CommitAsync(ct);
+                saved++;
+                if (proposal.DefaultRate is not null) defaults++;
+            }
+            catch (VatEntryException error)
+            {
+                db.ChangeTracker.Clear();
+                skipped.Add(new(id, number, error.Message));
+            }
+        }
+        return new(saved, defaults, [.. skipped]);
+    }
+}

@@ -9,6 +9,8 @@ public sealed class TaxYearSetting : ITrackedEntity
     public string IncomeTaxForm { get; set; } = "";
     public string? AdvancePayments { get; set; }
     public string? VatStatus { get; set; }
+    // ADR-085: stawka podstawowa ryczałtu dla pozycji bez stawki; tylko przy formie LumpSum.
+    public decimal? LumpSumRate { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }

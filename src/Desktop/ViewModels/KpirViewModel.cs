@@ -134,7 +134,8 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 
     public KpirEntryRow[] Rows => rows;
     public KpirPendingRow[] PendingRows => pendingRows;
-    public KpirEntryRow? Current { get => current; set { current = value; ChangedAll(); } }
+    // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
+    public KpirEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
     public KpirPendingRow? CurrentPending { get => currentPending; set { currentPending = value; ChangedAll(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);

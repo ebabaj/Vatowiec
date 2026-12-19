@@ -23,6 +23,9 @@ public static class RevenueRecordRules
     // Stawki z kolumną we wzorze ewidencji (bez 2 % — osobna ewidencja, art. 15 ust. 8 ustawy).
     public static readonly decimal[] Rates = [.. IncomeTaxRules.LumpSumRates.Where(x => x.EvidenceColumn2026 is not null).Select(x => x.Rate)];
 
+    // Kolumny stawek w tabelach i formularzach programu, np. „Rate85” — 8,5%.
+    public static readonly IReadOnlyDictionary<string, decimal> RateColumns = Rates.ToDictionary(x => "Rate" + (x * 10).ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+
     public static bool IsRate(decimal rate) => Rates.Contains(rate);
 
     public static string RateText(decimal rate) => rate.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + "%";

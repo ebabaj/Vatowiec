@@ -246,6 +246,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         pdf = null; PdfTargetChanged();
         await LoadVatRegister(editor, id);
         await LoadKpir(editor, id);
+        await LoadRevenue(editor, id);
     });
 
     // ADR-051/069: wiersze rejestru VAT z działaniami ewidencji; brak odpowiedzi nie blokuje formularza dokumentu.
@@ -282,6 +283,19 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         catch (NotSupportedException) { }
     }
 
+    // ADR-085 §3.2: zakładka „Ewidencja przychodów” — na tych samych zasadach.
+    private async Task LoadRevenue(DocumentEditor target, int id)
+    {
+        try
+        {
+            var panel = new DocumentRevenueViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
+            panel.Apply(await api.RevenueState(companyId, id));
+            target.RevenuePanel = panel;
+        }
+        catch (ApiException ex) { report("Nie wczytano zakładki „Ewidencja przychodów”: " + ex.Message); }
+        catch (NotSupportedException) { }
+    }
+
     public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
 
     public Task Save() => run(async () =>
@@ -298,6 +312,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
         await LoadVatRegister(editor, saved.Id);
         await LoadKpir(editor, saved.Id);
+        await LoadRevenue(editor, saved.Id);
     });
 
     public Task Delete() => run(async () =>

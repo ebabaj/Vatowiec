@@ -1,0 +1,184 @@
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// ADR-085 §5: nawigacja do ekranów DOKUMENTY → Ewidencja przychodów (RevenueViewModel) i Ryczałt (LumpSumViewModel). Prawa jak
+// dokumenty: odczyt ViewDocuments, zapis EditDocuments.
+public sealed partial class MainViewModel
+{
+    private RevenueViewModel? revenue;
+    private RevenueViewModel? parkedRevenue; // ekran, do którego wraca dokument otwarty z ewidencji
+    public RevenueViewModel? Revenue => revenue;
+    public bool IsRevenueScreen => IsWorkspace && revenue != null;
+    public bool IsDocumentFromRevenue => parkedRevenue != null;
+    public TableViewResponse RevenueTable => View(RevenueViewModel.TableId);
+    public TableColumn[] RevenueColumns => Visible(RevenueTable);
+    public TableSort[] RevenueSort => SortOf(RevenueViewModel.TableId);
+    public TableFilter[] RevenueFilters => FiltersOf(RevenueViewModel.TableId);
+    public TableViewResponse RevenuePendingTable => View(RevenueViewModel.PendingTableId);
+    public TableColumn[] RevenuePendingColumns => Visible(RevenuePendingTable);
+    public TableSort[] RevenuePendingSort => SortOf(RevenueViewModel.PendingTableId);
+    public TableFilter[] RevenuePendingFilters => FiltersOf(RevenueViewModel.PendingTableId);
+
+    public Task OpenRevenue()
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenRevenue(); }); return Task.CompletedTask; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
+        var opened = revenue = new RevenueViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf);
+        SharePeriod(opened.Period);
+        WatchScreen(opened, () => revenue == opened, nameof(RevenueOperations));
+        ChangedAll();
+        return LoadRevenue();
+    }
+
+    private async Task LoadRevenue()
+    {
+        await ReadTableView(RevenueViewModel.TableId);
+        await ReadTableView(RevenueViewModel.PendingTableId);
+        ChangedAll();
+        if (revenue != null) await revenue.Load();
+    }
+
+    public WorkspaceOperation[] RevenueOperations => revenue is not { } r ? [] : [
+        .. r.ShowPending ? new[] {
+            DocumentOperation("Do ewidencji (zaznaczone)", "RevenueBook", () => Fire(r.BookSelected), () => r.CanBook,
+                hint: "Zapisuje propozycję programu dla każdego zaznaczonego dokumentu: stawka z kategorii księgowej pozycji, a bez niej — stawka podstawowa firmy (kolumna „Stawki”). Dokumenty wymagające Twojej decyzji pomija z powodem w kolumnie „Stan”."),
+            DocumentOperation("Zaznacz wszystkie", "RevenueSelectAll", () => r.SelectAllPending(true), () => r.CanEdit, gap: true),
+            DocumentOperation("Odznacz", "RevenueSelectNone", () => r.SelectAllPending(false), () => r.CanEdit),
+            DocumentOperation("Pokaż dokument", "RevenuePendingOpenDocument", () => OpenRevenueDocument(r), () => r.DocumentToOpen is not null, gap: true) }
+        : new[] {
+            DocumentOperation("Pokaż dokument (Enter)", "RevenueOpenDocument", () => OpenRevenueDocument(r), () => r.DocumentToOpen is not null),
+            DocumentOperation("Dodaj wpis bez dokumentu", "RevenueAdd", r.StartAdding, () => r.CanEdit && !r.IsAdding,
+                hint: "Np. raport miesięczny kasy albo dowód wewnętrzny — kwoty według stawek wpisujesz sam."),
+            DocumentOperation("Wycofaj z ewidencji", "RevenueWithdraw", () => Fire(r.Withdraw), () => r.CanWithdraw,
+                hint: r.CanEdit ? "Usuwa wskazany wpis z ewidencji (dokument zostaje). Miesiąc, daty, kwoty i uwagi poprawia się w komórce (F2)." : null) },
+        DocumentOperation("Odśwież", "RevenueRefresh", () => Fire(r.Refresh), () => true, gap: true),
+        ColumnsOperation(r.CurrentTableId, "RevenueColumnsOperation", () => true),
+        CloseOperation("RevenueClose", CloseDocumentArea)
+    ];
+
+    private void OpenRevenueDocument(RevenueViewModel screen)
+    {
+        if (screen.DocumentToOpen is { } id) Fire(() => OpenDocumentFromRevenue(id));
+    }
+
+    // Jak z księgi: formularz dokumentu, a po jego zamknięciu powrót do ewidencji w tym samym stanie.
+    public async Task OpenDocumentFromRevenue(int documentId)
+    {
+        if (busy) { Report("Trwa inna operacja — otwórz dokument po jej zakończeniu."); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentFromRevenue(documentId); }); return; }
+        var screen = revenue;
+        await OpenDocuments();
+        if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
+        parkedRevenue = screen;
+        await documents.OpenId(documentId);
+        if (documents?.IsEditing != true) ReturnToRevenue();
+        else ChangedAll();
+    }
+
+    private bool ReturnToRevenue()
+    {
+        if (parkedRevenue is not { } screen) return false;
+        parkedRevenue = null;
+        documents?.StopCellWrites(); documents = null;
+        revenue = screen;
+        while (returns.Count > 0 && returns[^1].Key == "Revenue") returns.RemoveAt(returns.Count - 1);
+        Show(ActiveScreen.DocumentArea);
+        ChangedAll();
+        Fire(screen.Refresh);
+        return true;
+    }
+
+    // --- Ryczałt: jedna tabela, której układ zależy od widoku (jak zaliczki) ---
+
+    private LumpSumViewModel? lumpSum;
+    private (Guid Company, int Year, int? Contact)? lumpSumChoice; // wybór z ostatniego otwarcia — powrót z ewidencji wraca do niego
+    public LumpSumViewModel? LumpSum => lumpSum;
+    public bool IsLumpSumScreen => IsWorkspace && lumpSum != null;
+    public string LumpSumTableId => lumpSum?.TableId ?? LumpSumViewModel.TableOf(TaxYearViewModel.Periods);
+    public TableViewResponse LumpSumTableView => View(LumpSumTableId);
+    public TableColumn[] LumpSumColumns => Visible(LumpSumTableView);
+    public TableSort[] LumpSumSort => SortOf(LumpSumTableId);
+    public TableFilter[] LumpSumFilters => FiltersOf(LumpSumTableId);
+    private static bool IsLumpSumTable(string tableId) => LumpSumViewModel.Tables.Contains(tableId);
+
+    public Task OpenLumpSum()
+    {
+        if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenLumpSum(); }); return Task.CompletedTask; }
+        CancelContractorLoading(); ClearNavigationDrafts();
+        Show(ActiveScreen.DocumentArea);
+        var last = lumpSumChoice is { } choice && choice.Company == selectedCompany.CompanyId ? lumpSumChoice : null;
+        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact);
+        var table = opened.TableId;
+        opened.PropertyChanged += (_, _) =>
+        {
+            if (lumpSum != opened || opened.TableId == table) return;
+            table = opened.TableId;
+            foreach (var name in new[] { nameof(LumpSumTableId), nameof(LumpSumTableView), nameof(LumpSumColumns), nameof(LumpSumSort), nameof(LumpSumFilters) }) Changed(name);
+        };
+        WatchScreen(opened, () => lumpSum == opened, nameof(LumpSumOperations));
+        ChangedAll();
+        return LoadLumpSum();
+    }
+
+    private async Task LoadLumpSum()
+    {
+        foreach (var table in LumpSumViewModel.Tables) await ReadTableView(table);
+        ChangedAll();
+        if (lumpSum != null) await lumpSum.Load();
+    }
+
+    public WorkspaceOperation[] LumpSumOperations => lumpSum is not { } t ? [] : t.IsPeriods ? [
+        DocumentOperation("Zapisz rozliczenie", "LumpSumSave", () => Fire(t.Save), () => t.CanSave, hint: t.SaveHint),
+        DocumentOperation("Dodaj wpłatę", "LumpSumPay", () => Fire(t.PayCurrent), () => t.CanEdit && t.HasPeriod,
+            hint: "Wpłata ryczałtu za zaznaczony okres — kwotę i datę sprawdzasz przed zapisem."),
+        DocumentOperation("Obliczenie według stawek", "LumpSumRates", () => Fire(t.OpenRates), () => t.HasPeriod, gap: true,
+            hint: "Przychody, odliczenia i ryczałt każdej stawki do zaznaczonego okresu."),
+        DocumentOperation("Zestawienie roczne (PIT-28)", "LumpSumYearSummary", () => Fire(t.OpenYearSummary), () => t.HasYearSummary,
+            hint: "Kwoty od początku roku do ostatniego okresu, według stawek — do przepisania do zeznania PIT-28."),
+        DocumentOperation("Najem prywatny", "LumpSumRents", () => Fire(() => t.Open(LumpSumViewModel.Rents)), () => true, gap: true,
+            hint: "Wpływy z najmu prywatnego właściciela i próg wyższej stawki."),
+        DocumentOperation("Korekty i odliczenia", "LumpSumAdjustments", () => Fire(() => t.Open(TaxYearViewModel.Adjustments)), () => true,
+            hint: "Przychody spoza firmy, dane otwarcia, niezapłacone faktury, inne odliczenia. Straty z lat ubiegłych wpisuje się na ekranie „Zaliczki na podatek dochodowy”."),
+        DocumentOperation("Wpłaty", "LumpSumPayments", () => Fire(() => t.Open(TaxYearViewModel.Payments)), () => true),
+        DocumentOperation("Ustawienia roku", "LumpSumChoice", t.StartChoosing, () => t.CanChoose && !t.IsChoosing,
+            hint: "Wpłaty miesięczne albo kwartalne tego właściciela i najem całego małżeństwa rozliczany u niego."),
+        DocumentOperation("Historia wersji", "LumpSumHistory", () => Fire(() => t.Open(TaxYearViewModel.History)), () => t.HasPeriod),
+        DocumentOperation("Pokaż ewidencję", "LumpSumRecords", () => Fire(() => OpenLumpSumRecords(t)), () => t.HasPeriod, gap: true,
+            hint: "Ewidencja przychodów od początku roku do zaznaczonego okresu. „Zamknij” wraca do ryczałtu."),
+        DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
+        ColumnsOperation(t.TableId, "LumpSumColumnsOperation", () => true),
+        CloseOperation("LumpSumClose", CloseDocumentArea)
+    ] : [
+        .. t.AddsAdjustment || t.AddsPayment || t.AddsRent ? new[] {
+            DocumentOperation("Dodaj", "LumpSumAdd", t.StartAdding, () => t.CanEditView && !t.IsAdding, hint: t.CanEditView ? null : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
+            DocumentOperation("Usuń", "LumpSumDelete", () => Fire(t.Delete), () => t.CanDelete) } : [],
+        DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
+        ColumnsOperation(t.TableId, "LumpSumColumnsOperation", () => true),
+        CloseOperation("LumpSumBack", () => Fire(t.Back), "Wróć do rozliczenia")
+    ];
+
+    private async Task OpenLumpSumRecords(LumpSumViewModel screen)
+    {
+        if (busy || screen.Current?.Item is not LumpSumPeriodRow row) return;
+        RememberLumpSumChoice();
+        workingPeriod = (row.Values.Period / 100 * 100 + 1, row.Values.Period);
+        await OpenRevenue();
+    }
+
+    private void RememberLumpSumChoice()
+    {
+        if (lumpSum is { } t && selectedCompany is { } company) lumpSumChoice = (company.CompanyId, t.Year, t.ContactId);
+    }
+
+    private void CloseLumpSumScreens()
+    {
+        revenue = null; parkedRevenue = null;
+        RememberLumpSumChoice();
+        lumpSum = null;
+    }
+}

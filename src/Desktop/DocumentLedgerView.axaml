@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.DocumentLedgerView" x:DataType="vm:DocumentLedgerViewModel">
+  <!-- ADR-082 §4, ADR-085 §3.2: zakładka „Księga” albo „Ewidencja przychodów” formularza dokumentu — wpisy dokumentu i wpis
+       pojedynczy z poprawianą propozycją. Style pól (Classes „field”, „row”) są z formularza dokumentu. -->
+  <UserControl.DataTemplates>
+    <DataTemplate x:DataType="vm:LedgerFieldEdit">
+      <StackPanel Classes="field" Width="{Binding Width}" ToolTip.Tip="{Binding Hint}">
+        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+        <TextBox Text="{Binding Text, Mode=TwoWay}" IsReadOnly="{Binding !IsEditable}" AutomationProperties.Name="{Binding Label}"/>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <StackPanel Spacing="8" AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Panel}">
+    <TextBlock Text="{Binding Texts.Empty}" IsVisible="{Binding !HasEntries}" Opacity="0.75" TextWrapping="Wrap"/>
+    <ItemsControl ItemsSource="{Binding Entries}" AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Entries}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:LedgerDraftRow">
+          <Border Classes="row"><StackPanel Spacing="4">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <WrapPanel>
+              <TextBlock Text="{Binding Totals}" Opacity="0.75" VerticalAlignment="Center" Margin="0,0,16,0"/>
+              <WrapPanel IsVisible="{Binding IsEditable}">
+                <Button Content="Zapisz zmiany wpisu" Click="SaveEntryClick" IsEnabled="{Binding IsChanged}" Margin="0,0,8,0"/>
+                <Button Content="Cofnij zmiany" Click="UndoEntryClick" IsEnabled="{Binding IsChanged}" Margin="0,0,12,0"/>
+                <Button Content="{Binding $parent[UserControl].((vm:DocumentLedgerViewModel)DataContext).Texts.Withdraw}" Click="WithdrawClick"/>
+              </WrapPanel>
+            </WrapPanel>
+          </StackPanel></Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Content="{Binding Texts.Propose}" Click="ProposeClick" IsVisible="{Binding CanPropose}" ToolTip.Tip="{Binding Texts.ProposeHint}"
+            AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Propose}"/>
+    <StackPanel Spacing="6" IsVisible="{Binding HasProposal}">
+      <TextBlock Text="{Binding Texts.ProposalTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <SelectableTextBlock Text="{Binding Blocking}" IsVisible="{Binding HasBlocking}" Foreground="{x:Static vm:MessageTones.WarningBrush}" TextWrapping="Wrap"/>
+      <SelectableTextBlock Text="{Binding Info}" IsVisible="{Binding HasInfo}" Opacity="0.75" TextWrapping="Wrap"/>
+      <ItemsControl ItemsSource="{Binding ProposalEntries}" AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Proposal}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LedgerDraftRow">
+            <Border Classes="row"><StackPanel Spacing="4">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+              <ItemsControl ItemsSource="{Binding Fields}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <TextBlock Text="{Binding Totals}" Opacity="0.75"/>
+            </StackPanel></Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <WrapPanel>
+        <Button Content="Wpisz ręcznie" Click="ManualClick" IsVisible="{Binding CanWriteManually}" Margin="0,0,8,0" ToolTip.Tip="{Binding Texts.ManualHint}"
+                AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Manual}"/>
+        <Button Content="{Binding Texts.Save}" Click="SaveProposalClick" IsEnabled="{Binding CanSaveProposal}" Margin="0,0,8,0"
+                AutomationProperties.AutomationId="{Binding Texts.Code, StringFormat=Document{0}Save}"/>
+        <Button Content="Anuluj propozycję" Click="CancelProposalClick"/>
+      </WrapPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

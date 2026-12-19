@@ -38,6 +38,8 @@ public static class CompanyEndpoints
         group.MapSocialContributions();
         group.MapKpir();
         group.MapIncomeTax();
+        group.MapRevenueRecords();
+        group.MapLumpSum();
         group.MapContractorNames();
         group.MapContractorFinance();
         group.MapVerifications();

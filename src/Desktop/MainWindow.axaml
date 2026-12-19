@@ -32,7 +32,9 @@
         <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
         <MenuItem Header="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir"/>
+        <MenuItem Header="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue"/>
         <MenuItem Header="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax"/>
+        <MenuItem Header="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum"/>
         <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
       </MenuItem>
       <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
@@ -362,6 +364,8 @@
     <desktop:SocialContributionsView Name="SocialContributionsScreen" IsVisible="{Binding IsSocialContributionsScreen}"/>
     <desktop:IncomeTaxView Name="IncomeTaxScreen" IsVisible="{Binding IsIncomeTaxScreen}"/>
     <desktop:KpirView Name="KpirScreen" IsVisible="{Binding IsKpirScreen}"/>
+    <desktop:RevenueView Name="RevenueScreen" IsVisible="{Binding IsRevenueScreen}"/>
+    <desktop:LumpSumView Name="LumpSumScreen" IsVisible="{Binding IsLumpSumScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
@@ -573,21 +577,24 @@
             <TextBlock Text="Forma opodatkowania podatkiem dochodowym" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
             <TextBlock Opacity="0.7" TextWrapping="Wrap"
                        Text="Wpisz, od którego roku i miesiąca firma rozlicza się według danej formy. Wpis obowiązuje do następnego wpisu. Forma decyduje o ewidencji: zasady ogólne i podatek liniowy — księga przychodów i rozchodów, ryczałt — ewidencja przychodów. Program nie ustala formy sam."/>
-            <Grid ColumnDefinitions="70,50,250,130,170,*,Auto,Auto" ColumnSpacing="8" Opacity="0.7">
-              <TextBlock Text="Rok"/><TextBlock Grid.Column="1" Text="Od mies."/><TextBlock Grid.Column="2" Text="Forma"/><TextBlock Grid.Column="3" Text="Zaliczki"/><TextBlock Grid.Column="4" Text="VAT"/><TextBlock Grid.Column="5" Text="Uwagi"/>
+            <Grid ColumnDefinitions="70,50,250,100,130,170,*,Auto,Auto" ColumnSpacing="8" Opacity="0.7">
+              <TextBlock Text="Rok"/><TextBlock Grid.Column="1" Text="Od mies."/><TextBlock Grid.Column="2" Text="Forma"/><TextBlock Grid.Column="3" Text="Stawka podst."/><TextBlock Grid.Column="4" Text="Zaliczki"/><TextBlock Grid.Column="5" Text="VAT"/><TextBlock Grid.Column="6" Text="Uwagi"/>
             </Grid>
             <ItemsControl ItemsSource="{Binding TaxYears}" AutomationProperties.AutomationId="TaxYears">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TaxYearRow">
-                  <Grid ColumnDefinitions="70,50,250,130,170,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                  <Grid ColumnDefinitions="70,50,250,100,130,170,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
                     <TextBox Text="{Binding Year, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
                     <TextBox Grid.Column="1" Text="{Binding FromMonth, Mode=TwoWay}" IsEnabled="{Binding IsNew}"/>
                     <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:TaxYearRow.Forms}" SelectedItem="{Binding Form, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:TaxYearRow.Advances}" SelectedItem="{Binding Advance, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:TaxYearRow.Statuses}" SelectedItem="{Binding Status, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <TextBox Grid.Column="5" Text="{Binding Notes, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <Button Grid.Column="6" Content="Zapisz" Click="SaveTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
-                    <Button Grid.Column="7" Content="Usuń" Click="DeleteTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:TaxYearRow.LumpSumRates}" SelectedItem="{Binding LumpSumRate, Mode=TwoWay}" HorizontalAlignment="Stretch" IsVisible="{Binding IsLumpSum}"
+                              ToolTip.Tip="Stawka podstawowa ryczałtu. Program zaproponuje ją dla pozycji, których kategoria księgowa nie ma stawki; zatwierdzasz ją sam przy „Do ewidencji”."
+                              AutomationProperties.AutomationId="TaxYearLumpSumRate" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:TaxYearRow.Advances}" SelectedItem="{Binding Advance, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <ComboBox Grid.Column="5" ItemsSource="{x:Static vm:TaxYearRow.Statuses}" SelectedItem="{Binding Status, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <TextBox Grid.Column="6" Text="{Binding Notes, Mode=TwoWay}" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <Button Grid.Column="7" Content="Zapisz" Click="SaveTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
+                    <Button Grid.Column="8" Content="Usuń" Click="DeleteTaxYearClick" IsEnabled="{Binding $parent[ItemsControl].((vm:CompanyTaxSettingsViewModel)DataContext).CanEdit}"/>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

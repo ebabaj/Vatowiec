@@ -46,8 +46,10 @@ public sealed class TaxYearRow : EditorRow
     public static readonly TaxCodeChoice[] Forms = [.. IncomeTaxForms.All.Select(x => new TaxCodeChoice(x, IncomeTaxForms.Label(x)))];
     public static readonly TaxCodeChoice[] Advances = [new(null, "(nie ustalono)"), .. AdvancePaymentModes.All.Select(x => new TaxCodeChoice(x, AdvancePaymentModes.Label(x)))];
     public static readonly TaxCodeChoice[] Statuses = [new(null, "(nie ustalono)"), .. VatStatuses.All.Select(x => new TaxCodeChoice(x, VatStatuses.Label(x)))];
+    // ADR-085 §1: stawka podstawowa ryczałtu — dostają ją pozycje bez stawki w kategorii księgowej, po zatwierdzeniu przez użytkownika.
+    public static readonly TaxCodeChoice[] LumpSumRates = [new(null, "(brak)"), .. RevenueRecordRules.Rates.Select(x => new TaxCodeChoice(x.ToString(CultureInfo.InvariantCulture), RevenueRecordRules.RateText(x)))];
     private string year = "", fromMonth = "1", notes = "";
-    private TaxCodeChoice form = Forms[0], advance = Advances[0], status = Statuses[0];
+    private TaxCodeChoice form = Forms[0], advance = Advances[0], status = Statuses[0], lumpSumRate = LumpSumRates[0];
     public TaxYearRow(TaxYearSettingResponse? value)
     {
         if (value is null) return;
@@ -56,6 +58,7 @@ public sealed class TaxYearRow : EditorRow
         form = Forms.FirstOrDefault(x => x.Code == value.IncomeTaxForm) ?? new TaxCodeChoice(value.IncomeTaxForm, value.IncomeTaxForm);
         advance = Advances.FirstOrDefault(x => x.Code == value.AdvancePayments) ?? Advances[0];
         status = Statuses.FirstOrDefault(x => x.Code == value.VatStatus) ?? Statuses[0];
+        lumpSumRate = LumpSumRates.FirstOrDefault(x => x.Code is { } code && decimal.Parse(code, CultureInfo.InvariantCulture) == value.LumpSumRate) ?? LumpSumRates[0];
         notes = value.Notes ?? "";
         RowVersion = value.RowVersion;
     }
@@ -63,7 +66,11 @@ public sealed class TaxYearRow : EditorRow
     public bool IsNew => RowVersion is null;
     public string Year { get => year; set => Set(ref year, value ?? ""); }
     public string FromMonth { get => fromMonth; set => Set(ref fromMonth, value ?? ""); }
-    public TaxCodeChoice Form { get => form; set { if (value is not null) Set(ref form, value); } }
+    public TaxCodeChoice Form { get => form; set { if (value is not null) { Set(ref form, value); Notify(nameof(IsLumpSum)); } } }
+    public bool IsLumpSum => form.Code == IncomeTaxForms.LumpSum;
+    public TaxCodeChoice LumpSumRate { get => lumpSumRate; set { if (value is not null) Set(ref lumpSumRate, value); } }
+    // Przy innej formie stawki się nie zapisuje.
+    public decimal? LumpSumRateValue => IsLumpSum && lumpSumRate.Code is { } code ? decimal.Parse(code, CultureInfo.InvariantCulture) : null;
     public TaxCodeChoice Advance { get => advance; set { if (value is not null) Set(ref advance, value); } }
     public TaxCodeChoice Status { get => status; set { if (value is not null) Set(ref status, value); } }
     public string Notes { get => notes; set => Set(ref notes, value ?? ""); }
@@ -183,7 +190,7 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
         return run(async () =>
         {
             var (year, month) = YearMonth(row);
-            var request = new TaxYearSettingRequest(row.Form.Code, row.Advance.Code, row.Status.Code, DocumentText.Text(row.Notes), row.RowVersion);
+            var request = new TaxYearSettingRequest(row.Form.Code, row.Advance.Code, row.Status.Code, DocumentText.Text(row.Notes), row.RowVersion, row.LumpSumRateValue);
             Accept(await api!.SaveTaxYear(companyId!.Value, year, month, request));
             report($"Zapisano formę opodatkowania od {month:00}.{year}.");
         });

@@ -59,6 +59,7 @@ public static class TaxSettingsEndpoints
             row.IncomeTaxForm = value.IncomeTaxForm!;
             row.AdvancePayments = value.AdvancePayments;
             row.VatStatus = value.VatStatus;
+            row.LumpSumRate = value.LumpSumRate;
             row.Notes = string.IsNullOrWhiteSpace(value.Notes) ? null : value.Notes.Trim();
             var after = TaxYearSnapshot(row);
             if (before != after)
@@ -97,7 +98,7 @@ public static class TaxSettingsEndpoints
 
     private static string TaxYearSnapshot(TaxYearSetting row) => JsonSerializer.Serialize(new
     {
-        TaxYearSetting = new { row.Year, row.FromMonth, row.IncomeTaxForm, row.AdvancePayments, row.VatStatus, row.Notes }
+        TaxYearSetting = new { row.Year, row.FromMonth, row.IncomeTaxForm, row.AdvancePayments, row.VatStatus, row.LumpSumRate, row.Notes }
     });
 
     // ADR-081 §2.2: zamknięcie miesięcy (wiele naraz, już zamknięte pomija) i otwarcie jednego — decyzja użytkownika z audytem.
@@ -383,7 +384,7 @@ public static class TaxSettingsEndpoints
             Proportions = [.. proportions.Select(x => new VatDeductionProportionResponse(x.Year, x.PreliminaryPercent, x.FinalPercent, x.Notes,
                 Convert.ToBase64String(x.RowVersion)))],
             TaxYears = [.. years.Select(x => new TaxYearSettingResponse(x.Year, x.FromMonth, x.IncomeTaxForm, x.AdvancePayments, x.VatStatus, x.Notes,
-                Convert.ToBase64String(x.RowVersion)))],
+                Convert.ToBase64String(x.RowVersion), x.LumpSumRate))],
             ClosedPeriods = [.. closed.Select(x => new ClosedPeriodResponse(x.Area, x.Period, x.Notes, x.ActorName, x.ClosedAtUtc))]
         };
     }

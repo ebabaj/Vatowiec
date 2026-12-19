@@ -51,13 +51,15 @@ public static class VatStatuses
 }
 
 public sealed record TaxYearSettingResponse(int Year, int FromMonth, string IncomeTaxForm, string? AdvancePayments, string? VatStatus,
-    string? Notes, string RowVersion)
+    string? Notes, string RowVersion, decimal? LumpSumRate = null)
 {
     public int Period => Year * 100 + FromMonth;
 }
 
 // RowVersion null — nowy wpis (rok i miesiąc z adresu); inaczej wersja wiersza do kontroli konfliktu.
-public sealed record TaxYearSettingRequest(string? IncomeTaxForm, string? AdvancePayments, string? VatStatus, string? Notes, string? RowVersion = null);
+// LumpSumRate — stawka podstawowa ryczałtu (ADR-085): dostają ją pozycje bez stawki, po zatwierdzeniu przez użytkownika.
+public sealed record TaxYearSettingRequest(string? IncomeTaxForm, string? AdvancePayments, string? VatStatus, string? Notes, string? RowVersion = null,
+    decimal? LumpSumRate = null);
 
 public static class TaxYearSettingRules
 {
@@ -74,6 +76,11 @@ public static class TaxYearSettingRules
         if (value.IncomeTaxForm is not { } form || !IncomeTaxForms.All.Contains(form)) errors["IncomeTaxForm"] = ["Wybierz formę opodatkowania."];
         if (value.AdvancePayments is { } mode && !AdvancePaymentModes.All.Contains(mode)) errors["AdvancePayments"] = ["Miesięcznie, kwartalnie albo uproszczone."];
         if (value.VatStatus is { } status && !VatStatuses.All.Contains(status)) errors["VatStatus"] = ["Czynny albo zwolniony."];
+        if (value.LumpSumRate is { } rate)
+        {
+            if (value.IncomeTaxForm != IncomeTaxForms.LumpSum) errors["LumpSumRate"] = ["Stawkę podstawową wybiera się tylko przy ryczałcie."];
+            else if (!RevenueRecordRules.IsRate(rate)) errors["LumpSumRate"] = [$"Stawka podstawowa: {RevenueRecordRules.RatesText(RevenueRecordRules.Rates)}."];
+        }
         if (value.Notes?.Length > 2000) errors["Notes"] = ["Najwyżej 2000 znaków."];
         return errors;
     }

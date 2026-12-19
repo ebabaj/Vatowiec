@@ -25,11 +25,13 @@ internal sealed class TaxYearSettingConfiguration : IEntityTypeConfiguration<Tax
             t.HasCheckConstraint("CK_TaxYearSettings_Form", TaxPeriodModel.In("IncomeTaxForm", IncomeTaxForms.All));
             t.HasCheckConstraint("CK_TaxYearSettings_Advance", TaxPeriodModel.In("AdvancePayments", AdvancePaymentModes.All, true));
             t.HasCheckConstraint("CK_TaxYearSettings_VatStatus", TaxPeriodModel.In("VatStatus", VatStatuses.All, true));
+            t.HasCheckConstraint("CK_TaxYearSettings_LumpSumRate", "[LumpSumRate] IS NULL OR ([IncomeTaxForm] = 'LumpSum' AND [LumpSumRate] > 0 AND [LumpSumRate] < 100)");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.IncomeTaxForm).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.AdvancePayments).HasMaxLength(16).IsUnicode(false);
         b.Property(x => x.VatStatus).HasMaxLength(16).IsUnicode(false);
+        b.Property(x => x.LumpSumRate).HasPrecision(5, 2);
         b.Property(x => x.Notes).HasMaxLength(2000);
         b.Ignore(x => x.Period);
         DocumentModel.Tracked(b);

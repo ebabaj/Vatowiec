@@ -315,6 +315,95 @@ public sealed partial class DesktopTests
         });
     }
 
+    // ADR-085 §5: ryczałt — okresy i obliczenie, zapis, wpłata, najem, ustawienia roku i przejście do ewidencji przychodów.
+    [RealSecurityUiFact]
+    public Task LumpSum_PeriodsRentsAndRecords_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"] };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenLumpSum();
+            var rows = await Shown<ListBox>(window, "LumpSumRows");
+            await Until(() => rows.ItemCount == 2);
+            Assert.Equal(model.LumpSum!.Steps.Length, Find<ItemsControl>(window, "LumpSumSteps").ItemCount);
+            Assert.Contains(rows.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == ClosedPeriodAreas.Month(model.LumpSum.Year * 100 + 1));
+            Snapshot(window, "ryczalt-okresy");
+            Click(window, "LumpSumSave");
+            await Until(() => api.LumpSum.Saved != null && model.LumpSum.SavedText.StartsWith("Zapisano wersję 1", StringComparison.Ordinal));
+            Click(window, "LumpSumPay");
+            Assert.NotEqual("", (await Shown<TextBox>(window, "LumpSumNewAmount")).Text);
+            Click(window, "LumpSumAddSave");
+            await Until(() => api.LumpSum.Items.Count == 1 && rows.ItemCount == 1);
+            Click(window, "LumpSumBack");
+            await Until(() => model.LumpSum.IsPeriods && rows.ItemCount == 2);
+            Click(window, "LumpSumYearSummary");
+            await Until(() => model.LumpSum.View == LumpSumViewModel.Rates && rows.ItemCount == 2);
+            Snapshot(window, "ryczalt-stawki");
+            Click(window, "LumpSumBack");
+            await Until(() => model.LumpSum.IsPeriods);
+            Click(window, "LumpSumRents");
+            await Until(() => model.LumpSum.AddsRent);
+            Click(window, "LumpSumAdd");
+            (await Shown<TextBox>(window, "LumpSumNewDate")).Text = $"05.02.{model.LumpSum.Year}";
+            Find<TextBox>(window, "LumpSumNewAmount").Text = "1500";
+            Snapshot(window, "ryczalt-najem");
+            Click(window, "LumpSumAddSave");
+            await Until(() => rows.ItemCount == 1);
+            Click(window, "LumpSumBack");
+            await Until(() => model.LumpSum.IsPeriods);
+            Click(window, "LumpSumChoice");
+            (await Shown<CheckBox>(window, "LumpSumJoint")).IsChecked = true;
+            Click(window, "LumpSumChoiceSave");
+            await Until(() => model.LumpSum.TermsText.Contains("małżeństwa", StringComparison.Ordinal));
+
+            await Until(() => rows.SelectedItem == model.LumpSum.Current); // zapis ustawień nie gubi wskazanego okresu
+            Assert.True(model.LumpSum.HasPeriod);
+            await Until(() => Find<Button>(window, "LumpSumRecords").IsEffectivelyEnabled);
+            Click(window, "LumpSumRecords");
+            var entries = await Shown<ListBox>(window, "RevenueRows");
+            await Until(() => model.IsRevenueScreen && api.Revenue.Months.Count > 0);
+            Assert.Equal(1, api.Revenue.Months[^1].From % 100); // od początku roku do zaznaczonego okresu
+            Click(window, "RevenueClose");
+            await Until(() => model.IsLumpSumScreen && rows.ItemCount == 2);
+            Click(window, "LumpSumClose");
+            await Until(() => model.IsDashboard);
+        });
+    }
+
+    [RealSecurityUiFact]
+    public Task Revenue_EntriesManualEntryAndPending_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"] };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenRevenue();
+            var screen = model.Revenue!;
+            while (screen.Period.To > 202611) await screen.Period.Previous();
+            var rows = await Shown<ListBox>(window, "RevenueRows");
+            await Until(() => rows.ItemCount == 1);
+            Assert.Contains("8,5%", Find<SelectableTextBlock>(window, "RevenueTotals").Text);
+            Click(window, "RevenueAdd");
+            var fields = await Shown<ItemsControl>(window, "RevenueNewFields");
+            Assert.Equal(screen.NewEntry!.Fields.Length, fields.ItemCount);
+            screen.NewEntry.Fields.Single(x => x.Column == "ProofNumber").Text = "RF 11/2026";
+            screen.NewEntry.Fields.Single(x => x.Column == "Rate55").Text = "300";
+            Snapshot(window, "ewidencja-wpis");
+            Click(window, "RevenueAddSave");
+            await Until(() => api.Revenue.Created.Count == 1 && rows.ItemCount == 2);
+            screen.View = RevenueViewModel.Views[1];
+            var pending = await Shown<ListBox>(window, "RevenuePendingRows");
+            await Until(() => pending.ItemCount == 3);
+            Click(window, "RevenueSelectAll");
+            Snapshot(window, "ewidencja-do-ujecia");
+            Click(window, "RevenueBook");
+            await Until(() => pending.ItemCount == 2);
+            Click(window, "RevenueClose");
+            await Until(() => model.IsDashboard);
+        });
+    }
+
     // Obraz okna do obejrzenia układu — tylko gdy wskazano katalog (VATOWIEC_UI_SHOTS).
     private static void Snapshot(Window window, string name)
     {
@@ -327,6 +416,17 @@ public sealed partial class DesktopTests
 
     private sealed partial class FakeApi
     {
+        public readonly LumpSumFakeApi LumpSum = new();
+        public readonly RevenueFakeApi Revenue = new();
+        public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => LumpSum.LumpSumYear(companyId, year, contactId);
+        public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => LumpSum.LumpSumHistory(companyId, contactId, period);
+        public Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => LumpSum.SaveLumpSum(companyId, value);
+        public Task SaveLumpSumItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => LumpSum.SaveLumpSumItem(companyId, path, id, value);
+        public Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) => Revenue.RevenueMonth(companyId, from, to);
+        public Task<RevenuePendingDocument[]> RevenuePending(Guid companyId, int from, int to) => Revenue.RevenuePending(companyId, from, to);
+        public Task<RevenueBatchResponse> RevenueBatch(Guid companyId, RevenueBatchRequest value) => Revenue.RevenueBatch(companyId, value);
+        public Task CreateRevenueEntry(Guid companyId, RevenueCreateRequest value) => Revenue.CreateRevenueEntry(companyId, value);
+
         public readonly IncomeTaxFakeApi IncomeTax = new();
         public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => IncomeTax.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => IncomeTax.IncomeTaxHistory(companyId, contactId, period);
