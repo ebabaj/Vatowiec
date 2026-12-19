@@ -32,6 +32,7 @@ Ustawa o PIT — t.j. **Dz.U. 2026 poz. 592** i zmiany ogłoszone po nim (poz. 7
 | Zaliczka — skala | art. 44 ust. 3 | od miesiąca, w którym dochód przekroczył 30 000 zł (3 600 / 12 %); dalej podatek od początku roku minus suma zaliczek za miesiące poprzednie |
 | Zaliczka — liniowy | art. 44 ust. 3f | podatek od początku roku minus suma należnych zaliczek za poprzednie miesiące |
 | Zaliczki kwartalne | art. 44 ust. 3g, 3h | mały podatnik i rozpoczynający działalność; ta sama zasada na kwartały |
+| Zaliczki uproszczone | art. 44 ust. 6b–6j | co miesiąc 1/12 podatku od dochodu z wcześniejszego zeznania (§4.1) |
 | Termin | art. 44 ust. 6 | do 20. dnia następnego miesiąca (po kwartale); za ostatni okres roku — do 20 stycznia |
 | Próg 1 000 zł | art. 44 ust. 15 | można nie wpłacać, gdy podatek od początku roku minus zaliczki **wpłacone** nie przekracza 1 000 zł; po przekroczeniu wpłaca się całą różnicę |
 | Składki społeczne | art. 26 ust. 1 pkt 2 lit. a, art. 30c ust. 2 pkt 1 | zapłacone w roku, własne i osób współpracujących, o ile nie są w kosztach |
@@ -51,7 +52,7 @@ sprawdzić, czy Sejm weta nie odrzucił.
 
 **Remanent w zaliczce za grudzień.** Przepis nie rozstrzyga wprost, czy roczny spis na 31 grudnia wchodzi do zaliczki.
 Według opracowań MF (odpowiedź z 30.01.2017) i NSA (II FSK 2958/14) zostawiają wybór podatnikowi. Tych dwóch
-dokumentów nie czytaliśmy w oryginale; potwierdzić przed wdrożeniem (§10 pyt. 3).
+dokumentów nie czytaliśmy w oryginale; potwierdzić przed wdrożeniem.
 
 ## 3. Zasady
 
@@ -94,8 +95,9 @@ Przy stracie (krok 4 ujemny) kroki 5–8 nic nie odejmują, a zwiększenie z kro
 stycznia, a nie lutego; ekran pokazuje „zapisano / teraz wynosi”. Odsetek od zaległości program nie liczy.
 
 **Remanent.** Spis na koniec miesiąca (`Monthly`, `TaxOffice`) włącza art. 24 ust. 2 dla okresu, który się nim kończy:
-dochód + (spis końcowy − spis na początek roku). Następny okres bez spisu wraca do różnicy z księgi. Spis na 31 grudnia —
-według pytania 3. Brak spisu na początek roku przy spisie końcowym wstrzymuje zapis.
+dochód + (spis końcowy − spis na początek roku). Następny okres bez spisu wraca do różnicy z księgi. Spis na 31 grudnia
+domyślnie nie wchodzi do zaliczki za ostatni okres roku; program pokazuje obie kwoty i użytkownik może wybrać wariant ze
+spisem (decyzja właściciela 2026-12-19). Wybór jest zapisany w rozliczeniu. Brak spisu na początek roku przy spisie końcowym wstrzymuje zapis.
 
 **Zmiana formy w trakcie roku.** Po utracie prawa do ryczałtu okres na skali zaczyna się od miesiąca zmiany. Składek
 odliczonych wcześniej od ryczałtu nie wolno odliczyć drugi raz, a program nie wie, które to były — w takim roku
@@ -104,6 +106,27 @@ jako błąd ustawienia i wstrzymuje obliczenie.
 
 **PIT kasowy** (art. 14c) nie wymaga osobnego obliczenia: o miesiącu przychodu decyduje miesiąc wpisu w księdze,
 który ustala użytkownik. Osobnego ustawienia teraz nie dodajemy.
+
+### 4.1. Zaliczki uproszczone
+
+Decyzja właściciela z 2026-12-19: w pierwszej wersji, bo korzystają z nich jego firmy. Kwota nie zależy od bieżącej
+księgi, więc kroki 1–13 jej nie dotyczą.
+
+- **Podstawa:** dochód z działalności wykazany w zeznaniu złożonym **w roku poprzednim** (dla 2027 r. — zeznanie za 2025 r.
+  złożone w 2026 r.). Gdy nie było tam dochodu albo nie przekroczył on 30 000 zł — zeznanie złożone rok wcześniej (za 2024 r.).
+  Gdy i tam nie przekroczył — zaliczki uproszczone są niedostępne (ust. 6b).
+- **Skala:** 1/12 podatku według skali **roku, za który płaci się zaliczki**. **Liniowy:** 1/12 z 19 % dochodu; można ją obniżyć
+  o 19 % składki zdrowotnej zapłaconej w danym miesiącu, w ramach rocznego limitu (ust. 6h, 6j).
+- Tylko miesięcznie i przez cały rok (ust. 6c). Niedostępne dla osób, które po raz pierwszy podjęły działalność w tym albo
+  poprzednim roku (ust. 6e) — program tego nie wie, więc tylko przypomina.
+- **Korekta zeznania** (ust. 6f): złożona do końca poprzedniego roku zmienia zaliczki od stycznia, złożona w trakcie roku — od
+  miesiąca po jej złożeniu, późniejsza nic nie zmienia.
+- Progu 1 000 zł (ust. 15) ani korekt za niezapłacone faktury (ust. 17) nie stosuje się: oba przepisy wymieniają tylko
+  zaliczki z ust. 3 i 3f–3h.
+- Ekran obok zaliczki uproszczonej pokazuje informacyjnie podatek wynikający z księgi, żeby było widać, ile zabraknie albo
+  zostanie w zeznaniu rocznym.
+
+Dochód z zeznania wpisuje użytkownik; program nie ma zeznań rocznych.
 
 ## 5. Dane — migracja bazy firmy (tylko nowe tabele i kolumny)
 
@@ -148,6 +171,11 @@ do sumy narastającej. Rodzaje:
 - zwiększenie o niezapłacone zobowiązanie i jego cofnięcie po zapłacie; zmniejszenie o nieotrzymaną należność
   i jego cofnięcie;
 - inne odliczenie od dochodu (opis wymagany).
+
+### 5.3a. `core.TaxSimplifiedBases` — podstawa zaliczek uproszczonych
+
+`ContactId`, `FromPeriod` (RRRRMM — styczeń albo miesiąc po korekcie), `ReturnYear` (rok, za który złożono zeznanie), `Income`,
+`Notes`. Sposób „uproszczone” (`Simplified`) dochodzi do listy zaliczek firmy (ADR-081) i właściciela (§5.1).
 
 ### 5.4. `tax.IncomeTaxCalculations` — zapisane rozliczenia
 
@@ -222,13 +250,17 @@ zobowiązanie 4 000 zł — podstawa 62 000 zł, podatek 3 840 zł.
 
 **G. Trzech wspólników po 1/3:** dochód spółki 100 000,00 zł — po 33 333,33 zł; różnica 1 grosza zostaje i jest widoczna.
 
-Kryteria akceptacji: przykłady A–G; zapis po zmianie księgi tworzy nową wersję, a poprzednia się nie zmienia; rok bez
+**H. Zaliczki uproszczone 2027, dochód 150 000 zł z zeznania za 2025 r.:** skala — podatek 20 400 zł, zaliczka 1 700 zł
+miesięcznie; liniowy — podatek 28 500 zł, zaliczka 2 375 zł, a po zapłacie 1 000 zł składki zdrowotnej w miesiącu 2 185 zł.
+Po korekcie zeznania do 90 000 zł złożonej w maju: skala — od czerwca 600 zł.
+
+Kryteria akceptacji: przykłady A–H; zapis po zmianie księgi tworzy nową wersję, a poprzednia się nie zmienia; rok bez
 reguł nie daje wyniku; zamknięty okres odrzuca rozliczenie, a przyjmuje wpłatę; dwie równoczesne próby zapisu dają jedną
 wersję; porównanie jednego roku firmy właściciela ze starym programem — lokalnie, bez danych w repozytorium.
 
 ## 9. Kroki wdrożenia i zakres
 
-1. Reguły 2026–2027, `IncomeTaxCalculator`, przykłady A–G w testach — bez bazy.
+1. Reguły 2026–2027, `IncomeTaxCalculator`, przykłady A–H w testach — bez bazy.
 2. Migracja, `IncomeTaxService`, API; straty w Ustawieniach firmy; kolumny składek.
 3. Ekran, wpłaty, korekty, historia wersji.
 4. Wydruk na szablonie.
@@ -238,17 +270,18 @@ Po kroku 3 można prowadzić zaliczki od stycznia 2027 r.; pierwszy termin wpła
 
 **Poza zakresem:** zeznania PIT-36/PIT-36L i rozliczenie z małżonkiem (ADR-009), danina solidarnościowa (rozliczana
 rocznie, art. 30h), ulgi rozliczane w zeznaniu (B+R, IP Box, IKZE przy liniowym), obliczanie składki zdrowotnej, odsetki
-od zaległości, przelewy i mikrorachunek, zwolnienie z art. 44 ust. 7a, przedsiębiorstwo w spadku, dochody zagraniczne,
-ryczałt (etap 4).
+od zaległości, przelewy i mikrorachunek, zwolnienie z art. 44 ust. 7a, przedsiębiorstwo w spadku, dochody zagraniczne.
+
+**Ryczałt ewidencjonowany** jest potrzebny firmom właściciela (2026-12-19). Ma własną ewidencję przychodów i własne zasady, więc
+dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych samych danych wspólników, składek i wpłat.
 
 ## 10. Pytania do właściciela (pojedynczo)
 
 1. ~~Wspólnicy od razu czy później?~~ — **od razu spółka cywilna ze wspólnikami i udziałami**, dane w kontakcie
    „Właściciel” (decyzja właściciela 2026-12-19, §5.1).
-2. **Zaliczki uproszczone** (art. 44 ust. 6b: stała kwota, 1/12 podatku od dochodu z wcześniejszego zeznania).
-   *Propozycja:* później, chyba że któraś z firm z nich korzysta.
-3. **Remanent w zaliczce za grudzień.** *Propozycja:* wybór użytkownika przy rozliczeniu grudnia, domyślnie bez remanentu;
-   program pokazuje obie kwoty.
+2. ~~Zaliczki uproszczone~~ — **tak, w pierwszej wersji** (decyzja właściciela 2026-12-19, §4.1).
+3. ~~Remanent w zaliczce za grudzień~~ — **domyślnie bez remanentu**; program pokazuje obie kwoty, a użytkownik może przy
+   rozliczeniu grudnia wybrać wariant z remanentem (decyzja właściciela 2026-12-19).
 4. **Kwota zmniejszająca podatek.** Stary program miał opcję „bez kwoty wolnej”. Przepis o zaliczkach przedsiębiorcy takiej
    opcji nie ma. *Propozycja:* nie przenosimy; wyższą wpłatę użytkownik może wpisać sam.
 5. **Niezapłacone faktury.** *Propozycja:* najpierw kwoty wpisywane ręcznie (krok 3), potem lista podpowiedzi (krok 5), bo

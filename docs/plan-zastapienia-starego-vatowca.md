@@ -105,6 +105,8 @@ Wdrożone z niego: dane wspólników (urząd, udziały, forma) w kontakcie „W�
 
 ### Etap 4 — ryczałt od przychodów ewidencjonowanych
 
+Potwierdzone przez właściciela 2026-12-19: potrzebny jego firmom. ADR zaraz po ADR-084, przed importem.
+
 - **Ewidencja przychodów** — zapis z dokumentów sprzedaży według stawek ryczałtu (kategoria pozycji → stawka
   z okresem); jeden dokument może mieć kilka stawek (RYC-001, T-004); korekty w okresie właściwym według przepisów.
 - Ryczałt miesięczny/kwartalny narastająco, odliczenia składek, składka zdrowotna zależna od przychodu (reguły

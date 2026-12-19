@@ -772,7 +772,9 @@ w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają)
 nie wdrażać do akceptacji, pytania z §10 zadawać pojedynczo. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
 i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela podatników) — wdrożone: `ContractorContacts.TaxOfficeCode`
 i `core.ContactOwnerTerms` (udział jako ułamek, forma i zaliczki **od miesiąca**; puste = jak firma). Zapis udziału, wpis dla
-miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19) — przed
+miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. **Zaliczki uproszczone** (art. 44 ust. 6b) — w pierwszej wersji (ADR-084 §4.1), bo
+firmy właściciela z nich korzystają; spis z natury na 31 grudnia **domyślnie nie wchodzi** do zaliczki za grudzień (program pokazuje
+obie kwoty, wybiera użytkownik); **ryczałt ewidencjonowany** też jest potrzebny — osobny ADR (etap 4) zaraz po ADR-084, przed importem. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19) — przed
 wdrożeniem sprawdzić ponownie w API Sejmu. Zgoda na commity i push z etapu 2 nie obejmuje etapu 3.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
