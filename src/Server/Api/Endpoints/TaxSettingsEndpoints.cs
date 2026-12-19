@@ -121,25 +121,7 @@ public static class TaxSettingsEndpoints
         if (await http.AuditActor(system) is not { } actor) return NoAuditActor();
         var db = access.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
-        var wanted = value!.Periods.Distinct().ToArray();
-        var existing = await db.ClosedPeriods.Where(x => x.Area == value.Area && wanted.Contains(x.Period)).Select(x => x.Period).ToListAsync(ct);
-        var now = clock.GetUtcNow();
-        var added = wanted.Except(existing).Order().Select(period => new ClosedPeriod
-        {
-            Area = value.Area,
-            Period = period,
-            Notes = string.IsNullOrWhiteSpace(value.Notes) ? null : value.Notes.Trim(),
-            ActorId = http.UserId(),
-            ActorIssuerId = actor.Issuer,
-            ActorName = actor.Name,
-            ClosedAtUtc = now
-        }).ToList();
-        db.ClosedPeriods.AddRange(added);
-        await db.SaveChangesAsync(ct);
-        foreach (var row in added)
-            db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, http.UserId(), actor.Issuer, actor.Name, now, http.TraceIdentifier, null, ClosedSnapshot(row)));
-        await db.SaveChangesAsync(ct);
+        await ClosedPeriodGuard.Close(db, value!.Area, value.Periods, value.Notes, new(http.UserId(), actor.Issuer, actor.Name, http.TraceIdentifier), clock.GetUtcNow(), ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
     }
@@ -158,14 +140,12 @@ public static class TaxSettingsEndpoints
         await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
         var row = await db.ClosedPeriods.SingleOrDefaultAsync(x => x.Area == area && x.Period == period, ct);
         if (row is null) return Error(404, "closed_period_not_found", "Ten okres nie jest zamknięty. Odśwież parametry.");
-        db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, http.UserId(), actor.Issuer, actor.Name, clock.GetUtcNow(), http.TraceIdentifier, ClosedSnapshot(row), null));
+        db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, http.UserId(), actor.Issuer, actor.Name, clock.GetUtcNow(), http.TraceIdentifier, ClosedPeriodGuard.Snapshot(row), null));
         db.ClosedPeriods.Remove(row);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(await Response(db, await db.CompanyProfiles.AsNoTracking().SingleAsync(ct), system, true, ct));
     }
-
-    private static string ClosedSnapshot(ClosedPeriod row) => JsonSerializer.Serialize(new { row.Area, row.Period, row.Notes, row.ActorName, row.ClosedAtUtc });
 
     private static async Task<IResult> Read(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, SystemDbContext system)
     {

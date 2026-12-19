@@ -406,3 +406,58 @@ Największy katalog przeniósł się w około 7 sekund.
 - Wszystkie różnice wynikają z dokumentów, które czekają na decyzję w słownikach. Żaden przeniesiony wpis nie miał innej kwoty.
 - Katalog D: od 2019 r. stary program ma kod formy, którego nie tłumaczymy, dlatego 39 dokumentów czeka na formę opodatkowania. Miesiące „zgodne” nie mają tam jeszcze żadnych kwot.
 - Największy katalog przeniósł się w około 2 sekundy.
+
+### 10.6. Krok 5 — wdrożony 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Plan kart, odpisów i wyposażenia | `LegacyAssets` (Core.Application/Legacy, bez EF) |
+| Zapis | `LegacyAssetService`; karty zapisuje `AssetService`, blokada „Kpir” |
+| Dokument odpisu | `asset.AssetWriteOffs.DocumentId`, tylko odpisy sprzed prowadzenia kartoteki; migracja `LegacyAssetsAdr080` |
+| API | `…/assets`, `…/assets/resolve` |
+| Ekran | zakładka „Środki trwałe” |
+
+**Odpisy**
+
+- Stary program zapisuje cały plan odpisów z góry, już przy założeniu karty. Wykonany jest tylko odpis z numerem dokumentu kosztu i tylko taki przenosimy, jako dotychczasowy odpis karty.
+- Koszt odpisu to kwota z księgi starego programu. Może być mniejsza od odpisu, np. przez limit samochodu. W miesiącu bez księgi koszt wynosi 0,00. Gdy kwoty kosztu nie da się ustalić, karta czeka.
+- Karta wskazuje dokumenty odpisów przeniesione w kroku 3. Nowych dokumentów ani wpisów księgi ten krok nie tworzy, więc koszt nie powstaje drugi raz. Dokumentu odpisu nie można usunąć, dopóki wskazuje go karta.
+- Dalsze odpisy Vatowiec liczy sam i zatwierdza się je jako „Odpisy miesiąca”.
+
+**Karta**
+
+- Metoda liniowa jest wpisywana tylko wtedy, gdy potwierdzają ją wszystkie zapisane odpisy (podstawa × stawka / 12). Inaczej karta nie ma metody i dalszych odpisów nie będzie, dopóki użytkownik jej nie wybierze.
+- `STZ` podaje nową wartość środka, a karta — różnicę, jako korektę wartości. Stary program nie mówi, czy to było ulepszenie.
+- Symbol KŚT spoza obecnej klasyfikacji zostaje pusty, z uwagą. Powtórzony numer inwentarzowy dostaje dopisek z numerem komputerowym starego programu.
+- Przyczyna wykreślenia jest w starym programie dowolnym tekstem, więc rodzaj wykreślenia wybiera użytkownik. Niezamortyzowana wartość nie staje się kosztem w Vatowcu.
+- Wyposażenie to ta sama kartoteka ze statusem „wyposażenie”. Nazwa pochodzi z katalogu towarów, wartość to cena razy ilość.
+- Środek wykreślony przed rokiem, od którego przenosimy, zostaje poza importem. Numer inwentarzowy zajęty w Vatowcu oznacza, że środek już tu jest.
+
+**Ponowny import**
+
+- Nowe odpisy dopisują się także do karty uzupełnionej w Vatowcu. Inna zmiana po obu stronach czeka na wybór użytkownika.
+- Karty z odpisami zatwierdzonymi w Vatowcu import nie zastępuje.
+
+**Próba na pięciu katalogach właściciela** (tylko odczyt, firma tymczasowa). Środki trwałe są w dwóch, po jednym; wyposażenia nie ma w żadnym.
+
+| Katalog | Wykonane odpisy | Suma odpisów | W tym koszt | Zaplanowane, nieprzeniesione | Koniec planu Vatowca |
+|---|---|---|---|---|---|
+| B | 70 | 10 657,50 | 0,00 (cały okres na ryczałcie) | od 05.2025 | 08.2026, wartość netto 0,00 |
+| C | 70 | 10 657,50 | 1 827,00 (2022 r. na skali) | od 05.2025 | 08.2026, wartość netto 0,00 |
+
+Oba środki dostały metodę liniową, a plan Vatowca nie ma różnicy z przeniesionymi odpisami.
+
+### 10.7. Zakończenie — wdrożone 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Propozycja miesięcy | `LegacyClosing` (Core.Application/Legacy, bez EF) |
+| Zapis | `LegacyClosingService`; okresy zamyka wyłącznie `ClosedPeriodGuard.Close`, wspólne z Ustawieniami firmy |
+| API | `…/closing`, `…/completion` |
+| Ekran | zakładka „Zakończenie” |
+
+- Propozycją jest miesiąc, w którym kwoty obu programów są równe i uzgodnienie nie ma uwag. Osobno dla VAT i dla podatku dochodowego. Bieżącego miesiąca nie można tu zamknąć.
+- Miesiąc z różnicą albo uwagą zamyka się pojedynczo, z wyjaśnieniem. Wyjaśnienie zostaje przy zamkniętym okresie i w historii. Zastępuje to osobną tabelę wyjaśnień z §4.8.
+- Zamykanie wymaga prawa do parametrów podatkowych firmy, tak jak w Ustawieniach firmy.
+- „Zakończ import” obejmuje wszystkie paczki firmy i wstrzymuje zapisy kroków (409 `legacy_import_completed`). Niczego nie usuwa i można go cofnąć przyciskiem „Wznów import”.
+- Przyjęcie nowej paczki po zakończeniu jest świadomym wznowieniem dla tej paczki.

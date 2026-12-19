@@ -131,3 +131,37 @@ Zakładka **Uzgodnienie podatku** porównuje miesiąc po miesiącu przychody i k
 Dochód, składki i podstawę podatku włączysz prawym przyciskiem na nagłówku tabeli → Kolumny.
 
 Dawne rozliczenia są tylko do wglądu. Wpłaty i stratę roku, w którym zmieniasz program, wpisz w **DOKUMENTY → Zaliczki na podatek dochodowy** albo w ryczałcie.
+
+## 10. Środki trwałe
+
+Zakładka **Środki trwałe** zakłada karty środków i wyposażenia. Najpierw przenieś dokumenty i księgę (pkt 6 i 8).
+
+1. Sprawdź stany. Pełna treść uwagi zaznaczonego środka jest pod tabelą.
+2. Kliknij **Przenieś środki**.
+3. Przy środku wykreślonym wybierz pod tabelą **Rodzaj wykreślenia** i kliknij **Weź ze starego**.
+4. Obejrzyj karty w **DOKUMENTY → Środki trwałe**.
+
+Co warto wiedzieć:
+
+- Stary program zapisuje odpisy z góry na wszystkie lata. Przechodzą tylko te, które miały dokument kosztu. Następne zatwierdzisz w Vatowcu jako **Odpisy miesiąca**.
+- Koszt nie powstaje drugi raz: odpisy są już w przeniesionej księdze, a karta tylko je pokazuje.
+- Gdy uwaga mówi o metodzie amortyzacji, wybierz ją na karcie. Bez metody program nie naliczy dalszych odpisów.
+- Zmiany wartości są na karcie jako korekty wartości.
+
+## 11. Zakończenie
+
+Zakładka **Zakończenie** pokazuje miesiące obu programów, osobno dla VAT i podatku dochodowego.
+
+| Stan | Znaczenie |
+|---|---|
+| do zamknięcia | kwoty są zgodne i nie ma uwag |
+| wymaga wyjaśnienia | jest różnica albo uwaga — jej treść zobaczysz pod tabelą |
+| miesiąc trwa | zamkniesz go później w Ustawieniach firmy |
+| zamknięty | zapis w tym miesiącu jest wstrzymany |
+
+- **Zamknij zgodne** zamyka miesiące „do zamknięcia” widoczne w tabeli. Autofiltr pozwala wybrać np. jeden rok.
+- **Zamknij miesiąc** zamyka zaznaczony miesiąc. Przy różnicy najpierw wpisz pod tabelą wyjaśnienie.
+- Zamykanie wymaga prawa „Parametry podatkowe firmy”. Miesiąc otworzysz w **Ustawieniach firmy → Podatki**.
+- Zamknięty miesiąc wstrzymuje też import, więc zamykaj dopiero to, czego nie będziesz już poprawiać w starym programie.
+
+**Zakończ import** wstrzymuje przenoszenie danych. Wszystko, co przeniesiono, i kopia plików starego programu zostają. Gdy trzeba coś jeszcze przenieść, kliknij **Wznów import**.

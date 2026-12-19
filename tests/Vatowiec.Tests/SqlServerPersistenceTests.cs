@@ -38,7 +38,7 @@ public sealed class SqlServerPersistenceTests
         await b.Seed(idB);
         await using var first = a.Company(idA);
         await using var second = b.Company(idB);
-        Assert.EndsWith("_LegacyLedgerAdr080", (await first.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.EndsWith("_LegacyAssetsAdr080", (await first.Database.GetAppliedMigrationsAsync()).Last());
         Assert.Empty(await first.Database.GetPendingMigrationsAsync());
         Assert.Equal("KLIENT", (await first.Contractors.SingleAsync(x => x.Id != 0)).Code);
         Assert.Equal("KLIENT", (await second.Contractors.SingleAsync(x => x.Id != 0)).Code);

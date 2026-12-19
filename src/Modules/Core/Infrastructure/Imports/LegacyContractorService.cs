@@ -80,7 +80,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         var state = await Plan(package, ct);
         if (state.Token != value.PlanToken) throw Stale();
         var plans = state.Plans.ToDictionary(x => x.Source.Key, StringComparer.Ordinal);
@@ -133,7 +133,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct); // pozostałe importy też zakładają kontrahentów
         var state = await Plan(package, ct);
         if (state.Token != value?.PlanToken) throw Stale();

@@ -1189,7 +1189,7 @@ Weryfikacja etapu Identity: 70/70 testów, w tym 32 SQL/API, bez pominięć; bui
 
 **Plan (2026-12-14):** kolejność prac nad KPiR, ryczałtem i środkami trwałymi oraz przejście firm ze starego programu —
 [plan zastąpienia starego VATowca](docs/plan-zastapienia-starego-vatowca.md); import danych historycznych z DBF wersji
-4,20 — [ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (przyjęty, w trakcie wdrażania). Rozrachunki, magazyn, kadry i płace
+4,20 — [ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (przyjęty i wdrożony 2026-12-19). Rozrachunki, magazyn, kadry i płace
 pozostają poza tym planem (decyzja właściciela).
 
 ### M3 — VAT, JPK, deklaracje

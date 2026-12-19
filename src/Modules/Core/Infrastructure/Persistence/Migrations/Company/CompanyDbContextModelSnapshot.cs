@@ -458,6 +458,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
                     b.Property<string>("InputJson")
                         .HasColumnType("nvarchar(max)");
 
@@ -475,6 +478,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DocumentId");
+
                     b.HasIndex("StatementId");
 
                     b.HasIndex("AssetId", "Period", "Kind")
@@ -484,6 +489,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("AssetWriteOffs", "asset", t =>
                         {
                             t.HasTrigger("TR_AssetWriteOffs_Immutable");
+
+                            t.HasCheckConstraint("CK_AssetWriteOffs_Document", "[DocumentId] IS NULL OR [Kind] = 'Opening'");
 
                             t.HasCheckConstraint("CK_AssetWriteOffs_Json", "[InputJson] IS NULL OR ISJSON([InputJson]) = 1");
 
@@ -9029,6 +9036,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("AssetId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Vatowiec.Core.Domain.AssetStatement", null)
                         .WithMany()

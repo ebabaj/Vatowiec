@@ -72,6 +72,24 @@ public static class LegacyImportEndpoints
                 : Error(403, "tax_settings_permission_denied", "Formę opodatkowania zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.")));
         root.MapGet("/{batchId:int}/tax-check", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Read(companyId, http, s, async (x, ct) => await (await x.Ledger(ct)).TaxCheck(batchId, ct)));
+
+        // Krok 5: środki trwałe i wyposażenie.
+        root.MapGet("/{batchId:int}/assets", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, async (x, ct) => await (await x.Assets(ct)).View(batchId, ct)));
+        root.MapPost("/{batchId:int}/assets", (Guid companyId, int batchId, LegacyAssetMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Assets(ct)).Move(batchId, value, actor, ct))));
+        root.MapPost("/{batchId:int}/assets/resolve", (Guid companyId, int batchId, LegacyAssetResolve? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Assets(ct)).Resolve(batchId, value, actor, ct))));
+
+        // Zakończenie: miesiące do zamknięcia i koniec importu. Okresy zamyka ta sama osoba co w Ustawieniach firmy → Podatki.
+        root.MapGet("/{batchId:int}/closing", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, async (x, ct) => await (await x.Closing(ct)).View(batchId, ct)));
+        root.MapPost("/{batchId:int}/closing", (Guid companyId, int batchId, LegacyClosingRequest? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => await TaxSettingsEndpoints.CanEdit(x.Access, s.System, http)
+                ? Results.Ok(await (await x.Closing(ct)).Close(batchId, value, actor, ct))
+                : Error(403, "tax_settings_permission_denied", "Okresy zamyka osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.")));
+        root.MapPost("/{batchId:int}/completion", (Guid companyId, int batchId, LegacyCompletion? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Closing(ct)).Complete(batchId, value, actor, ct))));
     }
 
     // Usługi importu dla bazy jednej firmy.
@@ -83,6 +101,8 @@ public static class LegacyImportEndpoints
         public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
         public LegacyDocumentService Documents => new(access.Context, Imports, s.Clock);
         public async Task<LegacyLedgerService> Ledger(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
+        public async Task<LegacyClosingService> Closing(CancellationToken ct) => new(access.Context, Imports, Contractors, Documents, await Ledger(ct), await Assets(ct), s.Clock);
+        public async Task<LegacyAssetService> Assets(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, LegacyImportServices s) =>

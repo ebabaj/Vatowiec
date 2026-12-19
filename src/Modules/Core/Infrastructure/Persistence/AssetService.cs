@@ -39,7 +39,7 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
                                from s in statements.DefaultIfEmpty()
                                where id == null || w.AssetId == id
                                orderby w.Period, w.Id
-                               select new { w.AssetId, Item = new AssetWriteOffItem(w.Id, w.Period, w.Kind, w.Amount, w.Cost, w.StatementId, s == null ? null : s.Number, s == null ? null : s.DocumentId) }).ToListAsync(ct);
+                               select new { w.AssetId, Item = new AssetWriteOffItem(w.Id, w.Period, w.Kind, w.Amount, w.Cost, w.StatementId, s == null ? null : s.Number, s == null ? w.DocumentId : s.DocumentId) }).ToListAsync(ct);
         var eventsOf = events.ToLookup(x => x.AssetId, x => new AssetEventItem(x.Id,
             new(x.Kind, x.Date, x.FromPeriod, x.ToPeriod, x.Amount, x.ResidualExcluded, x.DocumentId, x.DocumentNumber, x.Notes), x.ReversesEventId,
             reversed.TryGetValue(x.Id, out var by) ? by : null, x.ActorName, x.CreatedAtUtc));
@@ -323,8 +323,10 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
     private async Task SaveOpenings(int id, AssetOpening[] before, AssetOpening[] after, CancellationToken ct)
     {
         if (before.OrderBy(x => x.Period).SequenceEqual(after.OrderBy(x => x.Period))) return;
+        // Dokumenty kosztu odpisów z importu zostają przy swoich miesiącach.
+        var documents = await db.AssetWriteOffs.AsNoTracking().Where(x => x.AssetId == id && x.Kind == AssetWriteOffKinds.Opening && x.DocumentId != null).ToDictionaryAsync(x => x.Period, x => x.DocumentId!.Value, ct);
         await db.AssetWriteOffs.Where(x => x.AssetId == id && x.Kind == AssetWriteOffKinds.Opening).ExecuteDeleteAsync(ct);
-        db.AssetWriteOffs.AddRange(after.Select(x => new AssetWriteOff { AssetId = id, Period = x.Period, Kind = AssetWriteOffKinds.Opening, Amount = x.Amount, Cost = x.Cost, CreatedAtUtc = clock.GetUtcNow() }));
+        AddOpenings(id, after, documents);
     }
 
     // Komórki listy (§8): pola opisowe, bez wpływu na odpisy. Konflikt tylko wtedy, gdy ktoś zmienił to samo pole.
@@ -364,13 +366,7 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var current = await Locked(id, rowVersion, ct);
-        if (current.Locked) throw Error(409, "asset_locked", "Karta ma zatwierdzone odpisy, więc nie można jej usunąć. Zakończenie używania zapisuje się zdarzeniem (sprzedaż, likwidacja).");
-        await db.AssetWriteOffs.Where(x => x.AssetId == id).ExecuteDeleteAsync(ct);
-        await db.AssetEvents.Where(x => x.AssetId == id && x.ReversesEventId != null).ExecuteDeleteAsync(ct);
-        await db.AssetEvents.Where(x => x.AssetId == id).ExecuteDeleteAsync(ct);
-        db.Assets.Remove(await db.Assets.AsTracking().SingleAsync(x => x.Id == id, ct));
-        Audit(CardKind, id, new { current.Data, current.Events }, null, actor);
-        await db.SaveChangesAsync(ct);
+        await Remove(current, actor, ct);
         await transaction.CommitAsync(ct);
         return new(id);
     }

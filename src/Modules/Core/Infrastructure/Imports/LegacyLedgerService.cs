@@ -87,7 +87,7 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
         var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value?.PlanToken) throw Stale();
@@ -114,7 +114,7 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
         var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value?.PlanToken) throw Stale();
@@ -132,7 +132,7 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
         var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value?.PlanToken) throw Stale();

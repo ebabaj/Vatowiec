@@ -20,7 +20,7 @@
         </TabStrip>
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDocuments}">
           <TextBlock Text="Przenieś dokumenty" VerticalAlignment="Center" Foreground="#475467"/>
-          <ComboBox ItemsSource="{Binding StartYears}" SelectedItem="{Binding StartYear, Mode=TwoWay}" IsEnabled="{Binding CanImport}" MinWidth="170" AutomationProperties.AutomationId="LegacyStartYear"/>
+          <ComboBox ItemsSource="{Binding StartYears}" SelectedItem="{Binding StartYear, Mode=TwoWay}" IsEnabled="{Binding CanEditSteps}" MinWidth="170" AutomationProperties.AutomationId="LegacyStartYear"/>
         </StackPanel>
       </StackPanel>
     </desktop:WorkScreen.Toolbar>
@@ -45,6 +45,15 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
+      <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasRemarkPanel}" AutomationProperties.AutomationId="LegacyRemarkPanel">
+        <StackPanel Spacing="4">
+          <SelectableTextBlock Text="{Binding CurrentRemark}" TextWrapping="Wrap" Foreground="#B54708" IsVisible="{Binding CurrentRemark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <StackPanel Spacing="2" IsVisible="{Binding AsksEndKind}"><TextBlock Text="Rodzaj wykreślenia" Classes="cardHint"/>
+            <ComboBox ItemsSource="{Binding EndKinds}" SelectedItem="{Binding EndKind, Mode=TwoWay}" Width="320" HorizontalAlignment="Left" AutomationProperties.AutomationId="LegacyAssetEndKind"/></StackPanel>
+          <StackPanel Spacing="2" IsVisible="{Binding AsksClosingNotes}"><TextBlock Text="Wyjaśnienie różnicy (zapisze się przy zamkniętym miesiącu)" Classes="cardHint"/>
+            <TextBox Text="{Binding ClosingNotes, Mode=TwoWay}" MaxLength="400" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LegacyClosingNotes"/></StackPanel>
+        </StackPanel>
+      </Border>
       <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasMapping}" AutomationProperties.AutomationId="LegacyMappingPanel">
         <StackPanel Spacing="4" DataContext="{Binding Mapping}" x:DataType="vm:LegacyMappingEditor">
           <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>

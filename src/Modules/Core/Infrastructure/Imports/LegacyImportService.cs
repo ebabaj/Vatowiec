@@ -49,6 +49,14 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
     internal async Task<LegacyImportBatch> Batch(int batchId, CancellationToken ct) =>
         await db.LegacyImportBatches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == batchId, ct) ?? throw Error(404, "legacy_batch_not_found", "Nie ma tej paczki danych starego programu.");
 
+    // Blokada zapisu kroku importu; zakończony import najpierw trzeba wznowić.
+    internal async Task Lock(int batchId, CancellationToken ct)
+    {
+        await CompanyWriteLock.Acquire(db, LockResource, ct);
+        if ((await Batch(batchId, ct)).State == LegacyImportBatch.Completed)
+            throw Error(409, "legacy_import_completed", "Import ze starego programu jest zakończony. Żeby coś jeszcze przenieść, kliknij „Wznów import” w zakładce „Zakończenie”.");
+    }
+
     internal async Task<LegacyPackage> Package(int batchId, CancellationToken ct) => await Package(await Batch(batchId, ct), ct);
 
     internal async Task<LegacyPackage> Package(LegacyImportBatch batch, CancellationToken ct) =>

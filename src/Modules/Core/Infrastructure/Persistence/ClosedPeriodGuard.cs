@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence;
@@ -21,4 +23,29 @@ public static class ClosedPeriodGuard
 
     public static async Task<string?> Problem(CompanyDbContext db, string area, IEnumerable<int> periods, CancellationToken ct) =>
         await FirstClosed(db, area, periods, ct) is { } period ? ClosedPeriodAreas.Message(area, period) : null;
+
+    public static string Snapshot(ClosedPeriod row) => JsonSerializer.Serialize(new { row.Area, row.Period, row.Notes, row.ActorName, row.ClosedAtUtc });
+
+    // Jedyny zapis zamknięcia (w transakcji wywołującego): okresy już zamknięte zostają bez zmian, każdy nowy ma wpis w historii.
+    public static async Task Close(CompanyDbContext db, string area, int[] periods, string? notes, VatEntryActor actor, DateTimeOffset now, CancellationToken ct)
+    {
+        await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+        var wanted = periods.Distinct().ToArray();
+        var existing = await db.ClosedPeriods.Where(x => x.Area == area && wanted.Contains(x.Period)).Select(x => x.Period).ToListAsync(ct);
+        var added = wanted.Except(existing).Order().Select(period => new ClosedPeriod
+        {
+            Area = area,
+            Period = period,
+            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            ActorId = actor.Id,
+            ActorIssuerId = actor.Issuer,
+            ActorName = actor.Name,
+            ClosedAtUtc = now
+        }).ToList();
+        db.ClosedPeriods.AddRange(added);
+        await db.SaveChangesAsync(ct);
+        foreach (var row in added)
+            db.DocumentChanges.Add(new DocumentChange("ClosedPeriod", row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
+        await db.SaveChangesAsync(ct);
+    }
 }

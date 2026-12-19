@@ -53,7 +53,7 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
             throw Error(400, "validation_failed", "Wskaż pozycje słowników do zatwierdzenia, każdą raz.");
         var items = LegacyDictionaries.Used(await imports.Package(batchId, ct)).ToDictionary(x => (x.Kind, x.Key));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         var targets = await Targets(ct);
         var rows = await db.LegacyMappings.ToDictionaryAsync(x => (x.Kind, x.SourceKey), ct);
         var changed = new List<(LegacyMapping Row, string? Before)>();

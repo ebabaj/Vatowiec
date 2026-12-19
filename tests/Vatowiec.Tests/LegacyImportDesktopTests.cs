@@ -104,7 +104,7 @@ public sealed class LegacyImportDesktopTests : IDisposable
             await first.Choose(root);
             Assert.Equal(3, first.Tabs.Length); // słowniki i kontrahenci dopiero po przyjęciu danych
             await first.AcceptPackage();
-            Assert.Equal(9, first.Tabs.Length);
+            Assert.Equal(11, first.Tabs.Length);
         }
         var screen = Screen(canImport);
         await screen.Load();
@@ -267,6 +267,60 @@ public sealed class LegacyImportDesktopTests : IDisposable
         Assert.Equal((LegacyImportViewModel.TaxCheckTable, "zgodne", 800m), (screen.TableId, (string?)screen.Rows[0].Cell("State"), (decimal?)screen.Rows[0].Cell("Income")));
         Assert.Equal((null, "nie ustalono"), (screen.Rows[1].Cell("Tax"), (string?)screen.Rows[1].Cell("Form")));
         Assert.StartsWith("Zgodne miesiące: 1 z 2.", screen.FooterText, StringComparison.Ordinal);
+        screen.Current = screen.Rows[1];
+        Assert.Equal((true, "Nieprzeniesione dokumenty: 1."), (screen.HasRemarkPanel, screen.CurrentRemark));
+    }
+
+    [Fact]
+    public async Task Closing_ProposedAtOnce_DifferentOnlyWithNote_ThenImportEnds()
+    {
+        var screen = await Accepted(LegacyImportViewModel.ClosingTab);
+        Assert.Equal("do zamknięcia: 1 · wymaga wyjaśnienia: 1" + Environment.NewLine + "Nieprzeniesione pozycje — Dokumenty: 2.", screen.FooterText);
+        List<string> questions = [];
+        var answer = false;
+        screen.Confirm = text => { questions.Add(text); return Task.FromResult(answer); };
+        await screen.CloseMonths();
+        Assert.Null(api.Closed); // bez zgody nic się nie zamyka
+        answer = true;
+        await screen.CloseMonths();
+        Assert.Equal(new LegacyClosingMonth(ClosedPeriodAreas.Vat, 202301), Assert.Single(api.Closed!.Months!));
+
+        screen.Current = screen.Rows[1];
+        Assert.Equal((true, false, "Różnica: koszt -5,00. Inna kwota."), (screen.AsksClosingNotes, screen.CanCloseMonth, screen.CurrentRemark));
+        screen.ClosingNotes = "poprawka z korekty";
+        await screen.CloseMonth();
+        Assert.Equal(("poprawka z korekty", (string?)null), (api.Closed!.Notes, screen.ClosingNotes));
+
+        await screen.Complete();
+        Assert.Contains("Nie wszystko przeniesiono — Dokumenty: 2.", questions[^1], StringComparison.Ordinal);
+        Assert.Equal((false, true, true), (screen.CanComplete, screen.CanResume, screen.CanImport));
+        Assert.Equal(LegacyBatchStates.Completed, screen.Batch!.State);
+        screen.Tab = LegacyImportViewModel.AssetsTab;
+        Assert.False(screen.CanMoveAssets); // po zakończeniu kroki są tylko do wglądu
+        screen.Tab = LegacyImportViewModel.ClosingTab;
+        await screen.Resume();
+        Assert.Equal((true, LegacyBatchStates.Open), (screen.CanComplete, screen.Batch!.State));
+    }
+
+    [Fact]
+    public async Task Assets_Move_ThenEndKindIsChosenByUser()
+    {
+        var screen = await Accepted(LegacyImportViewModel.AssetsTab);
+        Assert.Equal((LegacyImportViewModel.AssetsTable, true, "gotowy: 1 · czeka: 1"), (screen.TableId, screen.CanMoveAssets, screen.FooterText));
+        Assert.Equal((9000m, 202303), ((decimal?)screen.Rows[0].Cell("Net"), (int?)screen.Rows[0].Cell("LastPeriod")));
+        await screen.MoveAssets();
+        Assert.Equal("Przeniesiono środki trwałe. Nowe karty: 1, odświeżone: 0. Czekają: 1. Sprawdź karty w DOKUMENTY → Środki trwałe.", messages[^1]);
+        screen.Current = screen.Rows[0];
+        Assert.Equal((false, false, false), (screen.CanTakeOldAsset, screen.CanKeepNewAsset, screen.AsksEndKind));
+
+        screen.Current = screen.Rows[1];
+        Assert.Equal((true, false, true), (screen.AsksEndKind, screen.CanTakeOldAsset, screen.HasRemarkPanel));
+        screen.EndKind = AssetEventKinds.Label(AssetEventKinds.Sale);
+        Assert.True(screen.CanTakeOldAsset);
+        await screen.TakeOldAsset();
+        Assert.Equal((new LegacyAssetResolve("assets", "002", true, AssetEventKinds.Sale), "przeniesiony"), (api.ResolvedAsset, (string?)screen.Current!.Cell("State")));
+        Assert.Null(screen.EndKind);
+        Assert.False((await Accepted(LegacyImportViewModel.AssetsTab, false)).CanMoveAssets);
     }
 }
 
@@ -382,6 +436,42 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
     Task<LegacyVatCheck> IVatowiecApiClient.LegacyVatCheck(Guid companyId, int batchId) => Task.FromResult(new LegacyVatCheck([
         new(202303, VatRegisterSides.Sale, 2, 300m, 69m, 69m, 2, 300m, 69m, null),
         new(202303, VatRegisterSides.Purchase, 1, 40m, 10m, null, 0, 0m, 0m, "Nieprzeniesione dokumenty: 1.")], 202306, 12.34m));
+
+    public LegacyClosingRequest? Closed;
+    private bool completed;
+    private LegacyClosingRow[] months = [new(ClosedPeriodAreas.Vat, 202301, LegacyClosingStates.Proposed, null, null, null, null),
+        new(ClosedPeriodAreas.Pit, 202301, LegacyClosingStates.Differs, "koszt -5,00", "Inna kwota.", null, null)];
+    private LegacyClosingView ClosingView() => new(months, [new("Dokumenty", 2)], completed, "closing");
+    Task<LegacyClosingView> IVatowiecApiClient.LegacyClosing(Guid companyId, int batchId) => Task.FromResult(ClosingView());
+    Task<LegacyClosingView> IVatowiecApiClient.CloseLegacyMonths(Guid companyId, int batchId, LegacyClosingRequest value)
+    {
+        Closed = value;
+        months = [.. months.Select(x => value.Months!.Contains(new(x.Area, x.Period)) ? x with { State = LegacyClosingStates.Closed, Notes = value.Notes, ActorName = "Anna" } : x)];
+        return Task.FromResult(ClosingView());
+    }
+    Task<LegacyClosingView> IVatowiecApiClient.CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value)
+    {
+        completed = value.Completed;
+        for (var i = 0; i < Batches.Count; i++) Batches[i] = (Batches[i].Batch with { State = completed ? LegacyBatchStates.Completed : LegacyBatchStates.Open }, Batches[i].Content);
+        return Task.FromResult(ClosingView());
+    }
+    public LegacyAssetResolve? ResolvedAsset;
+    private LegacyAssetRow[] assets = [
+        new("001", LegacyLedgerStates.Ready, AssetStatuses.FixedAsset, "1", "Frezarka", "412", new(2022, 12, 5), 12000m, 10m, 3, 3000m, 3000m, 202303, null, null, null, null),
+        new("002", LegacyLedgerStates.Waiting, AssetStatuses.FixedAsset, "2", "Laptop", "487", new(2020, 1, 5), 5000m, 30m, 12, 1500m, 1500m, 202101, new(2021, 1, 20), "sprzedany",
+            "Wybierz rodzaj wykreślenia pod tabelą i kliknij „Weź ze starego”.", null) { NeedsEndKind = true, CanUseOld = true }];
+    private LegacyAssetView AssetMoved(string key)
+    {
+        assets = [.. assets.Select(x => x.Key == key ? x with { State = LegacyLedgerStates.Moved, Remark = null, AssetId = 1 } : x)];
+        return new(assets, "assets");
+    }
+    Task<LegacyAssetView> IVatowiecApiClient.LegacyAssets(Guid companyId, int batchId) => Task.FromResult(new LegacyAssetView(assets, "assets"));
+    Task<LegacyAssetMoved> IVatowiecApiClient.MoveLegacyAssets(Guid companyId, int batchId, LegacyAssetMove value) => Task.FromResult(new LegacyAssetMoved(1, 0, AssetMoved("001")));
+    Task<LegacyAssetView> IVatowiecApiClient.ResolveLegacyAsset(Guid companyId, int batchId, LegacyAssetResolve value)
+    {
+        ResolvedAsset = value;
+        return Task.FromResult(AssetMoved(value.Key));
+    }
 
     public LegacyLedgerResolve? Resolved;
     private int ledgerStep;
@@ -511,6 +601,32 @@ public sealed partial class DesktopTests
             model.LegacyImport!.Tab = LegacyImportViewModel.TaxCheckTab;
             await Until(() => rows.ItemCount == 2);
             Snapshot(window, "import-starego-uzgodnienie-podatku");
+
+            // Krok 5: środki trwałe i rodzaj wykreślenia wybrany pod tabelą.
+            model.LegacyImport!.Tab = LegacyImportViewModel.AssetsTab;
+            await Until(() => rows.ItemCount == 2 && Find<Button>(window, "LegacyAssetMove").IsEffectivelyEnabled);
+            Click(window, "LegacyAssetMove");
+            await Until(() => (string?)model.LegacyImport!.Rows[0].Cell("State") == "przeniesiony");
+            rows.SelectedIndex = 1;
+            await Until(() => Find<ComboBox>(window, "LegacyAssetEndKind").IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "LegacyAssetTakeOld").IsEffectivelyEnabled);
+            Find<ComboBox>(window, "LegacyAssetEndKind").SelectedIndex = 0;
+            await Until(() => Find<Button>(window, "LegacyAssetTakeOld").IsEffectivelyEnabled);
+            Snapshot(window, "import-starego-srodki");
+            Click(window, "LegacyAssetTakeOld");
+            await Until(() => model.LegacyImport!.Rows.All(x => (string?)x.Cell("State") == "przeniesiony"));
+
+            // Zakończenie: wyjaśnienie różnicy pod tabelą odblokowuje zamknięcie miesiąca.
+            model.LegacyImport!.Tab = LegacyImportViewModel.ClosingTab;
+            await Until(() => rows.ItemCount == 2 && Find<Button>(window, "LegacyComplete").IsEffectivelyEnabled);
+            rows.SelectedIndex = 1;
+            await Until(() => Find<TextBox>(window, "LegacyClosingNotes").IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "LegacyCloseMonth").IsEffectivelyEnabled);
+            Find<TextBox>(window, "LegacyClosingNotes").Text = "poprawka z korekty";
+            await Until(() => Find<Button>(window, "LegacyCloseMonth").IsEffectivelyEnabled);
+            Snapshot(window, "import-starego-zakonczenie");
+            Click(window, "LegacyCloseMonth");
+            await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "zamknięty");
             await Until(() => Find<Button>(window, "LegacyImportClose").IsEffectivelyEnabled);
             Click(window, "LegacyImportClose");
             await Until(() => model.IsDashboard);
@@ -540,5 +656,11 @@ public sealed partial class DesktopTests
         public Task<LegacyLedgerView> ResolveLegacyLedger(Guid companyId, int batchId, LegacyLedgerResolve value) => legacy.ResolveLegacyLedger(companyId, batchId, value);
         public Task<LegacyLedgerView> AcceptLegacyTaxForms(Guid companyId, int batchId, LegacyLedgerMove value) => legacy.AcceptLegacyTaxForms(companyId, batchId, value);
         public Task<LegacyTaxCheck> LegacyTaxCheck(Guid companyId, int batchId) => legacy.LegacyTaxCheck(companyId, batchId);
+        public Task<LegacyAssetView> LegacyAssets(Guid companyId, int batchId) => legacy.LegacyAssets(companyId, batchId);
+        public Task<LegacyClosingView> LegacyClosing(Guid companyId, int batchId) => legacy.LegacyClosing(companyId, batchId);
+        public Task<LegacyClosingView> CloseLegacyMonths(Guid companyId, int batchId, LegacyClosingRequest value) => legacy.CloseLegacyMonths(companyId, batchId, value);
+        public Task<LegacyClosingView> CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value) => legacy.CompleteLegacyImport(companyId, batchId, value);
+        public Task<LegacyAssetMoved> MoveLegacyAssets(Guid companyId, int batchId, LegacyAssetMove value) => legacy.MoveLegacyAssets(companyId, batchId, value);
+        public Task<LegacyAssetView> ResolveLegacyAsset(Guid companyId, int batchId, LegacyAssetResolve value) => legacy.ResolveLegacyAsset(companyId, batchId, value);
     }
 }

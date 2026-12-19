@@ -107,7 +107,37 @@ public sealed class LegacyImportSqlTests
         await Documents(client, asReader, $"{route}/{batch.Id}", Company);
         await Ledger(client, asReader, $"{route}/{batch.Id}", Company);
         await Again(client, route, async vat => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(Data().Set("RV", 0, "VAT", vat).Set("RVV", 0, "VAT", vat))), HttpStatusCode.Created), Company);
+        await Assets(client, asReader, route, batch.Id, async data => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(data)), HttpStatusCode.Created), Data, Company);
+        await Closing(client, asReader, route, Company);
     });
+
+    // Zgodny miesiąc zamyka się od razu, z różnicą dopiero z wyjaśnieniem; zakończony import wstrzymuje kroki do wznowienia.
+    private static async Task Closing(HttpClient client, HttpClient reader, string root, Func<CompanyDbContext> company)
+    {
+        var route = $"{root}/{(await Ok<LegacyBatch[]>(client.GetAsync(root)))[0].Id}";
+        await Fails(reader.GetAsync(route + "/closing"), HttpStatusCode.Forbidden);
+        var view = await Ok<LegacyClosingView>(client.GetAsync(route + "/closing"));
+        static LegacyClosingMonth Month(LegacyClosingRow x) => new(x.Area, x.Period);
+        var proposed = view.Rows.First(x => x.State == LegacyClosingStates.Proposed);
+        var differs = view.Rows.First(x => x.State == LegacyClosingStates.Differs);
+        await Fails(client.PostAsJsonAsync(route + "/closing", new LegacyClosingRequest("stary", [Month(proposed)])), HttpStatusCode.Conflict, "legacy_plan_stale");
+        await Fails(client.PostAsJsonAsync(route + "/closing", new LegacyClosingRequest(view.PlanToken, [Month(proposed), Month(differs)])), HttpStatusCode.BadRequest, "validation_failed");
+        view = await Ok<LegacyClosingView>(client.PostAsJsonAsync(route + "/closing", new LegacyClosingRequest(view.PlanToken, [Month(proposed)])));
+        view = await Ok<LegacyClosingView>(client.PostAsJsonAsync(route + "/closing", new LegacyClosingRequest(view.PlanToken, [Month(differs)], "wyjaśnione")));
+        Assert.Equal((LegacyClosingStates.Closed, "Import ze starego VATowca: wyjaśnione"), (view.Rows.Single(x => Month(x) == Month(differs)).State, view.Rows.Single(x => Month(x) == Month(differs)).Notes));
+        await using (var db = company())
+        {
+            var closed = await db.ClosedPeriods.Where(x => x.Notes!.StartsWith("Import ze starego")).Select(x => x.Id).ToListAsync();
+            Assert.Equal((2, 2), (closed.Count, await db.DocumentChanges.CountAsync(x => x.RecordType == "ClosedPeriod" && closed.Contains(x.RecordId) && x.CorrelationId.StartsWith("legacy-"))));
+        }
+
+        view = await Ok<LegacyClosingView>(client.PostAsJsonAsync(route + "/completion", new LegacyCompletion(view.PlanToken, true)));
+        Assert.True(view.IsCompleted);
+        Assert.All(await Ok<LegacyBatch[]>(client.GetAsync(root)), x => Assert.Equal(LegacyBatchStates.Completed, x.State));
+        foreach (var step in new[] { "contractors", "documents", "ledger", "assets" })
+            await Fails(client.PostAsJsonAsync($"{route}/{step}", new { planToken = "x" }), HttpStatusCode.Conflict, "legacy_import_completed");
+        Assert.False((await Ok<LegacyClosingView>(client.PostAsJsonAsync(route + "/completion", new LegacyCompletion(view.PlanToken, false)))).IsCompleted);
+    }
 
     // Próba na katalogach właściciela (tylko odczyt, poza repozytorium): VATOWIEC_LEGACY_SAMPLE — katalogi rozdzielone średnikiem, VATOWIEC_LEGACY_REPORT — plik
     // z samymi liczbami. Zatwierdza wszystkie propozycje programu; to, co czeka na decyzję użytkownika, zostaje.
@@ -131,6 +161,9 @@ public sealed class LegacyImportSqlTests
                 await SampleStep2(x, $"{x.Route}/{batch.Id}", report);
                 await SampleStep3(x, $"{x.Route}/{batch.Id}", report);
                 await SampleStep4(x, $"{x.Route}/{batch.Id}", report);
+                await SampleStep5(x, $"{x.Route}/{batch.Id}", report);
+                var closing = await Ok<LegacyClosingView>(x.Client.GetAsync($"{x.Route}/{batch.Id}/closing"));
+                report.Add("zakończenie: " + Counts(closing.Rows.Select(r => $"{r.Area} {r.State}")) + "; zostało: " + string.Join(", ", closing.OpenWork.Select(o => $"{o.Step} {o.Count}")));
             });
         if (Environment.GetEnvironmentVariable("VATOWIEC_LEGACY_REPORT") is { Length: > 0 } path) await File.WriteAllLinesAsync(path, report);
     }
@@ -186,6 +219,21 @@ public sealed class LegacyImportSqlTests
         var check = await Ok<LegacyTaxCheck>(x.Client.GetAsync(route + "/tax-check"));
         report.Add($"uzgodnienie podatku: zgodne {check.Rows.Count(r => r.IsEqual)}, różne {check.Rows.Count(r => !r.IsEqual)}, z rozliczeniem {check.Rows.Count(r => r.Settlement is not null)}");
         report.Add("uwagi uzgodnienia: " + Counts(check.Rows.Where(r => r.Remark is not null).Select(r => Anonymous(r.Remark))));
+    }
+
+    private static async Task SampleStep5(Setup x, string route, List<string> report)
+    {
+        var view = await Ok<LegacyAssetView>(x.Client.GetAsync(route + "/assets"));
+        report.Add("środki: " + Counts(view.Rows.Select(r => $"{r.State} {r.Status}")));
+        report.Add("uwagi środków: " + Counts(view.Rows.Where(r => r.Remark is not null).Select(r => Anonymous(r.Remark))));
+        if (view.Rows.All(r => r.State != LegacyLedgerStates.Ready)) return;
+        var moved = await Ok<LegacyAssetMoved>(x.Client.PostAsJsonAsync(route + "/assets", new LegacyAssetMove(view.PlanToken)));
+        await using var db = x.Company();
+        var service = new AssetService(db, TimeProvider.System, new TaxRuleBook([]));
+        foreach (var card in await service.ReadAll(default))
+            report.Add($"karta: odpisy {card.Data.Openings!.Length}, z dokumentem {card.WriteOffs.Count(w => w.DocumentId is not null)}, suma {card.Data.Openings.Sum(o => o.Amount)}, koszt {card.Data.Openings.Sum(o => o.Cost)}, metoda {card.Data.Terms!.FirstOrDefault()?.Method ?? "brak"}, "
+                + $"plan: następny {card.Plan.Rows.FirstOrDefault(r => !r.Booked)?.Period}, ostatni {card.Plan.LastPeriod}, netto na końcu {card.Plan.Rows.LastOrDefault()?.Net}, różnica {card.Plan.Difference}/{card.Plan.CostDifference}");
+        Assert.All(moved.View.Rows.Where(r => r.AssetId is not null), r => Assert.Equal(LegacyLedgerStates.Moved, r.State));
     }
 
     private static async Task SampleStep2(Setup x, string route, List<string> report)
@@ -445,6 +493,100 @@ public sealed class LegacyImportSqlTests
             Assert.Equal([(10m, null, null), (null, 1000m, null), (null, null, 200m)], entries.Select(x => (x.OtherRevenue, x.SalesRevenue, x.OtherExpenses)));
             Assert.Equal("Poprawiony opis", entries[1].Description);
             Assert.Equal(0, await db.LegacyRecordLinks.CountAsync(x => x.TargetType == "KpirEntry" && !db.KpirEntries.Any(e => e.Id == x.TargetId)));
+        }
+    }
+
+    // Krok 5: karta z wykonanymi odpisami bez drugiego kosztu, nowe odpisy, wykreślenie z wyborem rodzaju i karta usunięta w Vatowcu.
+    private static async Task Assets(HttpClient client, HttpClient reader, string root, int first, Func<LegacyFixture, Task<LegacyBatch>> accept, Func<LegacyFixture> data, Func<CompanyDbContext> company)
+    {
+        await Fails(reader.GetAsync($"{root}/{first}/assets"), HttpStatusCode.Forbidden);
+        Assert.Empty((await Ok<LegacyAssetView>(client.GetAsync($"{root}/{first}/assets"))).Rows);
+        LegacyFixture With(int done, string end = "")
+        {
+            var x = data().Add("ST", ("NR_ST", "001"), ("NR_INW", "7"), ("OPIS", "Frezarka fikcyjna"), ("KRST", "412"), ("DATA", "2023.05.12"), ("STAWKA", "10.00"), ("WAR_POCZ", "12000.00"), ("PODSTAWA", "12000.00"),
+                ("MIEJSCE", "Hala"), ("NR_DOK", "Z00001"), ("DATA_LIK", end), ("PRZYCZ_LIK", end.Length > 0 ? "sprzedana" : ""));
+            for (var i = 0; i < 4; i++)
+            {
+                var month = $"2023.{6 + i:00}";
+                if (i < done) x.Add("KD", ("NR_DOK", $"M0000{i}"), ("DATA", month + ".28"), ("RD", "PK"), ("NDK", $"AM/{6 + i}"), ("DST_KLI", "0000"), ("OPIS_ZG", "Amortyzacja"), ("KWOTA", "-100.00"), ("D_WYST", month + ".28"), ("ZK", "K"))
+                    .Add("KP", ("NR_DOK", $"M0000{i}"), ("KAT_KP", "K1"), ("KWOTA", "-100.00"), ("RMD", month));
+                x.Add("STP", ("NR_ST", "001"), ("RM", month), ("PODSTAWA", "12000.00"), ("STAWKA", "10.00"), ("ODPIS", "100.00"), ("NR_DOK", i < done ? $"M0000{i}" : ""));
+            }
+            return x;
+        }
+        async Task<string> Batch(LegacyFixture x) => $"{root}/{(await accept(x)).Id}/assets";
+        Task<LegacyAssetView> View(string route) => Ok<LegacyAssetView>(client.GetAsync(route));
+        async Task MoveDocuments(string route)
+        {
+            var documents = route.Replace("/assets", "/documents", StringComparison.Ordinal);
+            var mappings = route.Replace("/assets", "/mappings", StringComparison.Ordinal);
+            var rows = (await Ok<LegacyMappingView>(client.GetAsync(mappings))).Rows.Where(m => !m.IsApproved).ToArray();
+            if (rows.Length > 0)
+            {
+                int kind;
+                await using (var db = company()) kind = await db.DocumentKinds.Where(k => k.Symbol == "PK").Select(k => k.Id).SingleAsync();
+                await Ok<LegacyMappingView>(client.PutAsJsonAsync(mappings, rows.Select(m => new LegacyMappingWrite(m.Kind, m.Key, m.Proposal ?? new(DocumentKindId: kind), m.RowVersion)).ToArray()));
+            }
+            var view = await Ok<LegacyDocumentView>(client.GetAsync(documents));
+            await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(documents, new LegacyDocumentMove(view.PlanToken)));
+        }
+
+        var route = await Batch(With(2));
+        var view = await View(route);
+        Assert.Equal(LegacyLedgerStates.Waiting, Assert.Single(view.Rows).State);
+        Assert.Contains("Najpierw przenieś dokumenty", view.Rows[0].Remark, StringComparison.Ordinal);
+        await Fails(client.PostAsJsonAsync(route, new LegacyAssetMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_nothing_ready");
+        await MoveDocuments(route);
+        await Fails(client.PostAsJsonAsync(route, new LegacyAssetMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_plan_stale");
+        view = await View(route);
+        Assert.Equal((LegacyLedgerStates.Ready, 2, 200m, 200m, 202307), (view.Rows[0].State, view.Rows[0].WriteOffs, view.Rows[0].Written, view.Rows[0].WrittenCost, view.Rows[0].LastPeriod!.Value));
+        int entries;
+        await using (var db = company()) entries = await db.KpirEntries.CountAsync();
+        var moved = await Ok<LegacyAssetMoved>(client.PostAsJsonAsync(route, new LegacyAssetMove(view.PlanToken)));
+        Assert.Equal((1, 0, LegacyLedgerStates.Moved), (moved.Created, moved.Replaced, moved.View.Rows[0].State));
+        var id = moved.View.Rows[0].AssetId!.Value;
+        var actor = new VatEntryActor(Guid.NewGuid(), Guid.NewGuid(), "test", "zwykła zmiana");
+        await using (var db = company())
+        {
+            Assert.Equal((entries, 0), (await db.KpirEntries.CountAsync(), await db.AssetStatements.CountAsync())); // bez drugiego kosztu
+            var service = new AssetService(db, TimeProvider.System, new TaxRuleBook([]));
+            var card = await service.Read(id, default);
+            Assert.Equal(("7", "412", new DateOnly(2023, 5, 12), "abc / 7", "Hala"), (card.Data.InventoryNumber, card.Data.Symbol, card.Data.EnteredOn!.Value, card.Data.DocumentNumber, card.Data.Place));
+            Assert.Equal((DepreciationMethods.Linear, 10m), (Assert.Single(card.Data.Terms!).Method, card.Data.Terms![0].Rate!.Value));
+            Assert.All(card.WriteOffs, w => Assert.NotNull(w.DocumentId));
+            Assert.Equal((202308, 100m, 0m), (card.Plan.Rows.First(r => !r.Booked).Period, card.Plan.Monthly!.Value, card.Plan.Difference));
+            // Zmiana na karcie nie gubi dokumentów odpisów.
+            card = await service.Save(id, new(card.Data with { Person = "Jan Fikcyjny", Openings = [card.Data.Openings![0], card.Data.Openings[1] with { Cost = 90m }] }, card.RowVersion, AcceptWarnings: true), actor, default);
+            Assert.All(card.WriteOffs, w => Assert.NotNull(w.DocumentId));
+            card = await service.Save(id, new(card.Data with { Openings = [card.Data.Openings![0], card.Data.Openings[1] with { Cost = 100m }] }, card.RowVersion, AcceptWarnings: true), actor, default);
+        }
+
+        // Nowy odpis w starym programie dopisuje się do karty, zmienionej tymczasem w Vatowcu.
+        route = await Batch(With(3));
+        await MoveDocuments(route);
+        view = await View(route);
+        Assert.Equal((LegacyLedgerStates.Ready, 3), (view.Rows[0].State, view.Rows[0].WriteOffs));
+        moved = await Ok<LegacyAssetMoved>(client.PostAsJsonAsync(route, new LegacyAssetMove(view.PlanToken)));
+        Assert.Equal((0, 1, id), (moved.Created, moved.Replaced, moved.View.Rows[0].AssetId!.Value));
+        await using (var db = company())
+        {
+            Assert.Equal((3, "Jan Fikcyjny"), (await db.AssetWriteOffs.CountAsync(w => w.AssetId == id && w.DocumentId != null), (await db.Assets.SingleAsync()).Person));
+            var service = new AssetService(db, TimeProvider.System, new TaxRuleBook([]));
+            await service.Delete(id, (await service.Read(id, default)).RowVersion, actor, default);
+        }
+
+        // Karta usunięta w Vatowcu nie wraca sama; wykreślenie wymaga rodzaju wybranego przez użytkownika.
+        route = await Batch(With(3, "2023.08.30"));
+        view = await View(route);
+        Assert.Equal((LegacyLedgerStates.Withdrawn, true, true), (view.Rows[0].State, view.Rows[0].NeedsEndKind, view.Rows[0].CanUseOld));
+        await Fails(client.PostAsJsonAsync(route + "/resolve", new LegacyAssetResolve(view.PlanToken, "001", true)), HttpStatusCode.BadRequest, "validation_failed");
+        view = await Ok<LegacyAssetView>(client.PostAsJsonAsync(route + "/resolve", new LegacyAssetResolve(view.PlanToken, "001", true, AssetEventKinds.Sale)));
+        Assert.Equal(LegacyLedgerStates.Moved, view.Rows[0].State);
+        await using (var db = company())
+        {
+            var end = await db.AssetEvents.SingleAsync();
+            Assert.Equal((AssetEventKinds.Sale, new DateOnly(2023, 8, 30), true), (end.Kind, end.Date, end.ResidualExcluded));
+            Assert.Contains("sprzedana", end.Notes, StringComparison.Ordinal);
         }
     }
 

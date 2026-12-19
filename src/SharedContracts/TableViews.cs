@@ -256,6 +256,33 @@ public static class TableCatalog
         new("PaidOn", "Data wpłaty", "Date", 20, false, Format: "dd.MM.yyyy", Width: 100),
         new("Remark", "Uwaga", "Text", 21, true, Width: 460)]);
 
+    public static readonly TableDefinition LegacyAssets = new("LegacyAssets", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 120, Hint: "„Gotowy” zostanie przeniesiony, „czeka” — jeszcze nie; powód jest w uwadze."),
+        new("InventoryNumber", "Nr inwentarzowy", "Text", 1, true, CanHide: false, Width: 130),
+        new("Name", "Nazwa", "Text", 2, true, Width: 240),
+        new("Status", "Rodzaj", "Text", 3, true, Width: 120),
+        new("Symbol", "KŚT", "Text", 4, true, Width: 60, Hint: "Symbol Klasyfikacji Środków Trwałych."),
+        new("EnteredOn", "Wprowadzony", "Date", 5, true, Format: "dd.MM.yyyy", Width: 110),
+        new("Value", "Wartość początkowa", "Decimal", 6, true, Format: "N2", Width: 140),
+        new("Rate", "Stawka %", "Decimal", 7, true, Format: "0.##", Width: 80),
+        new("WriteOffs", "Wykonane odpisy", "Integer", 8, true, Width: 125, Hint: "Liczba odpisów z dokumentem kosztu. Odpisy tylko zaplanowane w starym programie nie są przenoszone."),
+        new("LastPeriod", "Ostatni odpis", "Integer", 9, true, Format: "0000-00", Width: 105),
+        new("Written", "Suma odpisów", "Decimal", 10, true, Format: "N2", Width: 115),
+        new("WrittenCost", "W tym koszt", "Decimal", 11, true, Format: "N2", Width: 110, Hint: "Część odpisów, która była kosztem podatkowym. Na ryczałcie odpis nie jest kosztem."),
+        new("Net", "Wartość netto", "Decimal", 12, true, Format: "N2", Width: 115),
+        new("EndedOn", "Wykreślony", "Date", 13, true, Format: "dd.MM.yyyy", Width: 100),
+        new("EndReason", "Przyczyna wykreślenia", "Text", 14, false, Width: 160, Hint: "Tekst ze starego programu."),
+        new("Remark", "Uwaga", "Text", 15, true, Width: 460)]);
+
+    public static readonly TableDefinition LegacyClosing = new("LegacyClosing", "ViewDocuments", [
+        new("Period", "Miesiąc", "Integer", 0, true, CanHide: false, Format: "0000-00", Width: 85),
+        new("Area", "Obszar", "Text", 1, true, Width: 290),
+        new("State", "Stan", "Text", 2, true, Width: 150, Hint: "„Do zamknięcia” — kwoty są zgodne i nie ma uwag. Program sam niczego nie zamyka."),
+        new("Difference", "Różnica", "Text", 3, true, Width: 320, Hint: "Kwoty w Vatowcu minus kwoty w starym programie."),
+        new("Remark", "Uwaga", "Text", 4, true, Width: 460),
+        new("Notes", "Wyjaśnienie", "Text", 5, true, Width: 320),
+        new("ClosedBy", "Kto zamknął", "Text", 6, true, Width: 150)]);
+
     public static readonly TableDefinition LegacyVatCheck = new("LegacyVatCheck", "ViewDocuments", [
         new("Period", "Miesiąc", "Integer", 0, true, CanHide: false, Format: "0000-00", Width: 85),
         new("Register", "Strona", "Text", 1, true, Width: 90),
@@ -851,6 +878,8 @@ public static class TableCatalog
         "LegacyVatCheck" => LegacyVatCheck,
         "LegacyLedger" => LegacyLedger,
         "LegacyTaxCheck" => LegacyTaxCheck,
+        "LegacyAssets" => LegacyAssets,
+        "LegacyClosing" => LegacyClosing,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

@@ -106,7 +106,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         if (value is null || value.Year is < 1990 or > 2100) throw Error(400, "validation_failed", "Podaj rok, od którego przenieść dokumenty, albo wybierz całą historię.");
         var package = await imports.Package(batchId, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         var batch = await db.LegacyImportBatches.SingleAsync(x => x.Id == batchId, ct);
         if (batch.StartYear != value.Year)
         {
@@ -127,7 +127,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value.PlanToken) throw Stale();
         var plans = state.Plans.ToDictionary(x => x.Key, StringComparer.Ordinal);
@@ -167,7 +167,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var batch = await imports.Batch(batchId, ct);
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LegacyImportService.LockResource, ct);
+        await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
         await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
         var state = await Plan(package, batch.StartYear, ct);

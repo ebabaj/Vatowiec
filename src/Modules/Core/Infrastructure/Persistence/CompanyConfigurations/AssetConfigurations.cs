@@ -142,6 +142,7 @@ internal sealed class AssetWriteOffConfiguration : IEntityTypeConfiguration<Asse
             t.HasCheckConstraint("CK_AssetWriteOffs_Period", "[Period] / 100 BETWEEN 1900 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
             t.HasCheckConstraint("CK_AssetWriteOffs_Kind", TaxPeriodModel.In("Kind", AssetWriteOffKinds.All));
             t.HasCheckConstraint("CK_AssetWriteOffs_Statement", "([Kind] = 'Opening' AND [StatementId] IS NULL) OR ([Kind] <> 'Opening' AND [StatementId] IS NOT NULL)");
+            t.HasCheckConstraint("CK_AssetWriteOffs_Document", "[DocumentId] IS NULL OR [Kind] = 'Opening'");
             t.HasCheckConstraint("CK_AssetWriteOffs_Json", "[InputJson] IS NULL OR ISJSON([InputJson]) = 1");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
@@ -152,6 +153,8 @@ internal sealed class AssetWriteOffConfiguration : IEntityTypeConfiguration<Asse
         b.Property(x => x.CreatedAtUtc).HasColumnType("datetimeoffset(7)");
         b.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<AssetStatement>().WithMany().HasForeignKey(x => x.StatementId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => x.DocumentId);
         // Dwie osoby nie zatwierdzą tego samego odpisu drugi raz — pilnuje tego też baza.
         b.HasIndex(x => new { x.AssetId, x.Period, x.Kind }).IsUnique().HasFilter("[Kind] <> 'Correction'");
         b.HasIndex(x => x.StatementId);

@@ -41,8 +41,7 @@ public static class LegacyLedger
         var amounts = package["KP"].Active.ToLookup(x => x["NR_DOK"], StringComparer.Ordinal);
         var names = package["DK"].Active.GroupBy(x => x["DST_KLI"], StringComparer.Ordinal).ToDictionary(g => g.Key, g => LegacyContractors.Name(g.First()), StringComparer.Ordinal);
         var earlier = moved.ToDictionary(x => x.Key, StringComparer.Ordinal);
-        var changes = FormChanges(package);
-        (string?, string?) FormFor(int period) => EffectiveForm(period, setup.FormFor(period), changes.LastOrDefault(x => x.Period <= period));
+        var FormFor = FormResolver(package, setup.FormFor);
         var result = new List<LegacyLedgerPlan>();
         foreach (var group in LegacyRows.Dated(package["KD"]).GroupBy(x => x["NR_DOK"], StringComparer.Ordinal))
         {
@@ -222,6 +221,13 @@ public static class LegacyLedger
         return change.Period > setting.From && Books(change.Form) != Books(setting.Form)
             ? (null, $"Od {ClosedPeriodAreas.Month(change.Period)} stary program ma inną formę opodatkowania („{change.Source}”), a w Vatowcu nadal jest „{IncomeTaxForms.Label(setting.Form)}”. Ustal formę od tego miesiąca w Ustawieniach firmy → Podatki.")
             : (setting.Form, null);
+    }
+
+    // Forma miesiąca z Vatowca albo powód, dla którego trzeba ją najpierw ustalić.
+    public static Func<int, (string? Form, string? Problem)> FormResolver(LegacyPackage package, Func<int, LegacyFormSetting?> formFor)
+    {
+        var changes = FormChanges(package);
+        return period => EffectiveForm(period, formFor(period), changes.LastOrDefault(x => x.Period <= period));
     }
 
     private static (int Period, string? Form, string Source)[] FormChanges(LegacyPackage package)

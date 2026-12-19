@@ -9,7 +9,7 @@ namespace Vatowiec.Tests;
 // Rekord to pary „pole, wartość”; pola spoza rekordu są puste. Nazwy, numery i kwoty są zmyślone.
 internal sealed class LegacyFixture
 {
-    private static readonly HashSet<string> Numeric = ["KWOTA", "NETTO", "VAT", "KURS", "IL", "CENA", "ZALICZKA", "ZAPLATA", "STRATAPOP", "ZALKWRT", "PRZENIES", "STAWKA", "WAR_POCZ", "ODPIS", "WARTOSC", "BRUTTO", "VPRC", "DO_ZAPLATY", "NALEZNY", "ZAKUP_VAT", "RE", "PRZYCHOD", "KOSZT", "DOCHOD", "STRATA", "ZUS", "PDST_POD", "PODATEK"];
+    private static readonly HashSet<string> Numeric = ["KWOTA", "NETTO", "VAT", "KURS", "IL", "CENA", "ZALICZKA", "ZAPLATA", "STRATAPOP", "ZALKWRT", "PRZENIES", "STAWKA", "WAR_POCZ", "WAR_KONC", "PODSTAWA", "CEN", "ODPIS", "WARTOSC", "BRUTTO", "VPRC", "DO_ZAPLATY", "NALEZNY", "ZAKUP_VAT", "RE", "PRZYCHOD", "KOSZT", "DOCHOD", "STRATA", "ZUS", "PDST_POD", "PODATEK"];
     private readonly Dictionary<string, List<(bool Deleted, Dictionary<string, string> Values)>> _rows = [];
     private readonly Dictionary<string, HashSet<string>> _dropped = [];
 

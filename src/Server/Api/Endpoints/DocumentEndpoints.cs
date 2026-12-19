@@ -326,6 +326,8 @@ public static class DocumentEndpoints
             // ADR-087 §5: dokument wskazany na karcie środka — najpierw zmiana wskazania.
             if (await db.Assets.AnyAsync(x => x.DocumentId == documentId || x.ValueItems.Any(i => i.DocumentId == documentId), ct) || await db.AssetEvents.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_assets", "Dokument jest wskazany na karcie środka trwałego albo w jego zdarzeniu. Najpierw zmień to wskazanie na karcie.");
+            if (await db.AssetWriteOffs.AnyAsync(x => x.DocumentId == documentId, ct))
+                return Error(409, "document_in_assets", "Dokument jest kosztem odpisu na karcie środka trwałego. Najpierw usuń ten miesiąc z dotychczasowych odpisów karty.");
             if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
             var before = JsonSerializer.Serialize((await Load(db, companyId, documentId, ct))!.Data, Json);

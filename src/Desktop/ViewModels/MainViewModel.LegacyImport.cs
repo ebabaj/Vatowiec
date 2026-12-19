@@ -39,7 +39,8 @@ public sealed partial class MainViewModel
 
     private LegacyImportViewModel NewLegacyImport(IVatowiecApiClient client, Guid companyId)
     {
-        var created = new LegacyImportViewModel(client, companyId, CanImportLegacy, Run, Report, SortOf, FiltersOf);
+        var created = new LegacyImportViewModel(client, companyId, CanImportLegacy, Run, Report, SortOf, FiltersOf)
+        { Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         var table = created.TableId;
         created.PropertyChanged += (_, _) =>
         {
@@ -97,6 +98,17 @@ public sealed partial class MainViewModel
             DocumentOperation("Weź ze starego", "LegacyLedgerTakeOld", () => Fire(t.TakeOldEntry), () => t.CanTakeOldEntry, gap: true, hint: "Zaznaczony wpis, zmieniony albo wycofany w Vatowcu, dostaje treść ze starego programu."),
             DocumentOperation("Zostaw z Vatowca", "LegacyLedgerKeep", () => Fire(t.KeepNewEntry), () => t.CanKeepNewEntry, hint: "Zaznaczony wpis zostaje taki jak w Vatowcu."),
             DocumentOperation("Pokaż dokument", "LegacyLedgerOpen", () => { if (t.LedgerDocumentToOpen is { } id) Fire(() => OpenDocumentFromLegacyImport(id)); }, () => t.LedgerDocumentToOpen is not null, gap: true),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.AssetsTab => [
+            DocumentOperation("Przenieś środki", "LegacyAssetMove", () => Fire(t.MoveAssets), () => t.CanMoveAssets, gap: true, hint: "Zakłada karty środków „gotowych” z wykonanymi odpisami. Nowych dokumentów ani wpisów w księdze nie tworzy."),
+            DocumentOperation("Weź ze starego", "LegacyAssetTakeOld", () => Fire(t.TakeOldAsset), () => t.CanTakeOldAsset, gap: true, hint: "Zaznaczony środek dostaje treść ze starego programu. Dla wykreślonego najpierw wybierz rodzaj wykreślenia pod tabelą."),
+            DocumentOperation("Zostaw z Vatowca", "LegacyAssetKeep", () => Fire(t.KeepNewAsset), () => t.CanKeepNewAsset, hint: "Zaznaczona karta zostaje taka jak w Vatowcu."),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.ClosingTab => [
+            DocumentOperation("Zamknij zgodne", "LegacyCloseMonths", () => Fire(t.CloseMonths), () => t.CanCloseMonths, gap: true, hint: "Zamyka miesiące „do zamknięcia” widoczne w tabeli. Wymaga prawa do parametrów podatkowych firmy."),
+            DocumentOperation("Zamknij miesiąc", "LegacyCloseMonth", () => Fire(t.CloseMonth), () => t.CanCloseMonth, hint: "Zamyka zaznaczony miesiąc. Przy różnicy najpierw wpisz wyjaśnienie pod tabelą."),
+            DocumentOperation("Zakończ import", "LegacyComplete", () => Fire(t.Complete), () => t.CanComplete, gap: true, hint: "Wstrzymuje kroki importu. Przeniesione dane i kopia plików starego programu zostają."),
+            DocumentOperation("Wznów import", "LegacyResume", () => Fire(t.Resume), () => t.CanResume, hint: "Pozwala dalej przenosić dane."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
         LegacyImportViewModel.VatCheckTab or LegacyImportViewModel.TaxCheckTab => [
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],

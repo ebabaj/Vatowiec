@@ -116,6 +116,8 @@ public sealed class AssetWriteOff
     public string Kind { get; set; } = "Regular";
     public decimal Amount { get; set; }
     public decimal Cost { get; set; }
+    // Dokument kosztu odpisu sprzed prowadzenia kartoteki (import ze starego programu); odpis z zestawienia ma dokument zestawienia.
+    public int? DocumentId { get; set; }
     public string? InputJson { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

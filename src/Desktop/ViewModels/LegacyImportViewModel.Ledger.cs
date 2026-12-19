@@ -9,7 +9,7 @@ public sealed partial class LegacyImportViewModel
     private LegacyLedgerView? ledger;
     private LegacyTaxCheck? taxCheck;
 
-    private void ForgetLedger() => (ledger, taxCheck) = (null, null);
+    private void ForgetLedger() => (ledger, taxCheck, assets, closing) = (null, null, null, null);
 
     private static LegacyImportRow LedgerRow(LegacyLedgerRow x) => new(x, column => column switch
     {
@@ -72,7 +72,7 @@ public sealed partial class LegacyImportViewModel
     public Task AcceptForms() => !CanAcceptForms || Batch is not { } batch ? Task.CompletedTask : run(async () =>
     {
         ledger = await api.AcceptLegacyTaxForms(companyId, batch.Id, new(ledger!.PlanToken));
-        taxCheck = null;
+        (taxCheck, assets) = (null, null);
         Arrange(current?.Item);
         report("Zapisano formy opodatkowania ze starego programu. Sprawdź je w Ustawieniach firmy → Podatki.");
     });
