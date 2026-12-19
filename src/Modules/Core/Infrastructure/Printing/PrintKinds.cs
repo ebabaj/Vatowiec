@@ -1,4 +1,5 @@
 using System.Reflection;
+using Vatowiec.Core.Application;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 
@@ -33,6 +34,12 @@ public static class PrintKinds
         new(PrintKindCodes.IncomeTax, "Zaliczki na podatek dochodowy",
             "Rozliczenie podatnika (właściciela) za rok: przychody, koszty, odliczenia, podstawa, podatek i zaliczka każdego okresu, z kwotami do wpłaty, terminami i wpłatami.",
             IncomeTaxSample),
+        new(PrintKindCodes.RevenueRecords, "Ewidencja przychodów (ryczałt)",
+            "Wydruk ewidencji przychodów według wzoru od 2026 r.: strona tytułowa, kwoty według stawek ryczałtu, podsumowanie strony, przeniesienie i suma od początku miesiąca (każdy miesiąc od nowej strony).",
+            RevenueSample),
+        new(PrintKindCodes.LumpSum, "Ryczałt — rozliczenie roku",
+            "Rozliczenie ryczałtu podatnika (właściciela) za rok: okresy z kwotami do wpłaty, zestawienie roczne według stawek do przepisania do PIT-28, najem prywatny, korekty i wpłaty.",
+            LumpSumSample),
     ];
 
     public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
@@ -122,6 +129,39 @@ public static class PrintKinds
             [new(1, new(1, 202602, TaxAdjustmentKinds.UnpaidLiability, 2000m, "faktura niezapłacona 90 dni po terminie"), "", "FZ 7/2026")],
             [new(1, new(1, 202601, new DateOnly(2026, 2, 18), 1995m), "")], [], []);
         return IncomeTaxPrintModel.Build(new(SampleCompany, "Jan Przykładowy", null, null, year, now));
+    }
+
+    private static PrintModel RevenueSample(DateTimeOffset now)
+    {
+        var entries = new List<RevenueEntryItem>();
+        for (var month = 1; month <= 2; month++)
+            for (var day = 1; day <= 26; day++)
+            {
+                var date = new DateOnly(2026, month, day);
+                LumpSumAmount[] amounts = day == 9 ? [new(12m, 800m), new(8.5m, 200m)] : day == 20 ? [new(8.5m, -150m)] : [new(day % 3 == 0 ? 5.5m : 8.5m, 1000m + day * 10)];
+                entries.Add(new(entries.Count + 1, 0, new(202600 + month, date, amounts, date, day == 20 ? KpirEntryKinds.Correction : KpirEntryKinds.Regular,
+                    $"0000000000-2026{month:00}{day:00}-00000000000{day % 10}-{day:00}", (day == 20 ? "KOR " : "FS ") + $"{day}/{month:00}/2026", "0000000000",
+                    day == 1 ? "uwaga przykładowa" : null), "", entries.Count + 1, day == 20 ? "KOR" : "FS"));
+            }
+        return RevenuePrintModel.Build(new(SampleCompany, 202601, 202602, [.. entries], [], null, now));
+    }
+
+    // Cały rok: dwie stawki, składki i najem prywatny ponad próg; styczeń zapisany i wpłacony.
+    private static PrintModel LumpSumSample(DateTimeOffset now)
+    {
+        PrivateRentDraft[] rents = [.. Enumerable.Range(1, 12).Select(m => new PrivateRentDraft(1, new DateOnly(2026, m, 10), 9000m, "najem lokalu"))];
+        var payment = new IncomeTaxPaymentDraft(1, 202601, new DateOnly(2026, 2, 18), 1700m);
+        var input = new LumpSumInput(2026, AdvancePaymentModes.Monthly, 202601, 202612,
+            [.. Enumerable.Range(1, 12).Select(m => new LumpSumMonth(202600 + m, [new(12m, 4000m), new(8.5m, 6000m)]))],
+            [.. rents.Select(x => new LumpSumRent(x.ReceivedOn!.Value, x.Amount!.Value))], false, [],
+            [new(202606, LumpSumAdjustmentKinds.OtherDeduction, 1200m)], [new(payment.Period, payment.Amount!.Value)]);
+        var periods = LumpSumCalculator.Calculate(input);
+        var saved = new LumpSumSaved(1, 1, input.Mode, "RYC-2026-1", periods[0], "Anna Przykładowa", now);
+        var year = new LumpSumYearResponse(2026, [], 1, input.Mode, "RYC-2026-1", IncomeTaxRules.LumpSumYearFor(2026)!.Source,
+            [.. periods.Select((x, i) => new LumpSumPeriodRow(x, "", i == 0 ? saved : null, false, false))], null, null,
+            [new(1, new(1, 202606, LumpSumAdjustmentKinds.OtherDeduction, 1200m, Description: "ulga przykładowa"), "")],
+            [new(1, payment, "")], [.. rents.Select((x, i) => new PrivateRentItem(i + 1, x, ""))]);
+        return LumpSumPrintModel.Build(new(SampleCompany, "Jan Przykładowy", null, null, year, now));
     }
 
     private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(

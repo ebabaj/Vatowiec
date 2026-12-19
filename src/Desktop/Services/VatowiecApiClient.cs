@@ -88,6 +88,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<RevenueDocumentEntries> RevenueState(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<RevenueProposal> RevenuePropose(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<RevenueDocumentEntries> RevenueSave(Guid companyId, int documentId, RevenueSaveRequest value) => throw new NotSupportedException();
+    Task<string> RevenuePrint(Guid companyId, int from, int to) => throw new NotSupportedException();
+    Task<string> LumpSumPrint(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => throw new NotSupportedException();
     Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
     Task<LumpSumSaved> SaveLumpSum(Guid companyId, LumpSumSaveRequest value) => throw new NotSupportedException();
@@ -784,6 +786,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<RevenueProposal>($"api/v1/companies/{companyId}/documents/{documentId}/revenue-entries/proposal", new { });
     public Task<RevenueDocumentEntries> RevenueSave(Guid companyId, int documentId, RevenueSaveRequest value) =>
         Post<RevenueDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/revenue-entries", value);
+    public async Task<string> RevenuePrint(Guid companyId, int from, int to) =>
+        Encoding.UTF8.GetString(await GetBytes($"api/v1/companies/{companyId}/revenue-entries/print?from={from}&to={to}"));
+    public async Task<string> LumpSumPrint(Guid companyId, int year, int contactId) =>
+        Encoding.UTF8.GetString(await GetBytes($"api/v1/companies/{companyId}/lump-sum/{year}/print?contactId={contactId}"));
     public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) =>
         Get<LumpSumYearResponse>($"api/v1/companies/{companyId}/lump-sum/{year}" + (contactId is { } id ? $"?contactId={id}" : ""));
     public Task<LumpSumSaved[]> LumpSumHistory(Guid companyId, int contactId, int period) =>

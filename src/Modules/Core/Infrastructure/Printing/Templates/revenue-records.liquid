@@ -1,0 +1,137 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Ewidencja przychodów” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+  Liczba wpisów na stronie: zmień liczbę 24 poniżej. Każdy miesiąc zaczyna się od nowej strony, bo wzór ewidencji sumuje
+  przychody od początku miesiąca. Sumy i przeniesienia liczy program.
+{%- endcomment -%}
+{%- assign strony = ewidencja | strony: 24 -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ewidencja przychodów {{ ewidencja.okres }} — {{ firma.nazwa }}</title>
+<style>
+  @page { size: A4 landscape; margin: 8mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 7.5pt; margin: 0; color: #000; }
+  .tytul { page-break-after: always; text-align: center; padding-top: 40mm; }
+  .tytul h1 { font-size: 20pt; margin: 0 0 18mm; }
+  .tytul .pole { font-size: 12pt; margin: 8mm auto 1mm; width: 150mm; min-height: 6mm; border-bottom: 1px dotted #000; }
+  .tytul .opis { font-size: 8pt; color: #444; }
+  .tytul .wzor { margin-top: 20mm; font-size: 8pt; color: #444; }
+  .strona { page-break-after: always; }
+  .strona.ostatnia { page-break-after: auto; }
+  .naglowek { display: flex; justify-content: space-between; margin-bottom: 2mm; font-size: 8pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #000; padding: 1px 2px; vertical-align: top; overflow-wrap: anywhere; }
+  th { font-weight: normal; font-size: 6.5pt; text-align: center; vertical-align: middle; background: #f2f2f2; }
+  th.lp, th.stawka { white-space: nowrap; }
+  th.lp { width: 7mm; } th.data { width: 16mm; } th.ksef { width: 50mm; } th.dowod { width: 32mm; } th.nip { width: 22mm; }
+  th.ogolem { width: 17mm; } th.uwagi { width: 20mm; }
+  tr.numery th { font-size: 6pt; background: #fff; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.c { text-align: center; white-space: nowrap; }
+  tr.suma td { font-weight: bold; }
+  tr.rok td { font-style: italic; }
+  .male { font-size: 6pt; color: #444; }
+  .stopka { margin-top: 2mm; font-size: 6.5pt; color: #444; display: flex; justify-content: space-between; }
+  @media screen {
+    body { margin: 8mm; }
+    .strona, .tytul { border-bottom: 2px dashed #999; margin-bottom: 8mm; padding-bottom: 4mm; }
+  }
+</style>
+</head>
+<body>
+
+<div class="tytul">
+  <h1>EWIDENCJA PRZYCHODÓW</h1>
+  <div class="pole">{{ firma.nazwa }}</div>
+  <div class="opis">(imię i nazwisko (nazwa firmy))</div>
+  <div class="pole">{{ firma.adres }}</div>
+  <div class="opis">(adres)</div>
+  <div class="pole"></div>
+  <div class="opis">Rodzaj działalności</div>
+  <div class="wzor">NIP {{ firma.nip }} · rok podatkowy {{ ewidencja.rok }} · okres wydruku: {{ ewidencja.okres }}<br>
+    Wzór ewidencji: {{ ewidencja.wzor }}</div>
+</div>
+
+{%- for strona in strony %}
+<div class="strona{% if strona.ostatnia %} ostatnia{% endif %}">
+  <div class="naglowek">
+    <span><b>{{ firma.nazwa }}</b> · NIP {{ firma.nip }}</span>
+    <span>Ewidencja przychodów · {{ strona.miesiac }}</span>
+    <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th rowspan="2" class="lp">Lp.</th>
+        <th rowspan="2" class="data">Data wpisu</th>
+        <th rowspan="2" class="data">Data uzyskania przychodu</th>
+        <th rowspan="2" class="ksef">Numer identyfikujący fakturę w Krajowym Systemie e-Faktur</th>
+        <th rowspan="2" class="dowod">Numer dowodu, na podstawie którego dokonano wpisu</th>
+        <th rowspan="2" class="nip">Identyfikator podatkowy kontrahenta</th>
+        <th colspan="{{ ewidencja.kolumny.size }}">Kwota przychodu opodatkowana według stawki</th>
+        <th rowspan="2" class="ogolem">Ogółem przychody</th>
+        <th rowspan="2" class="uwagi">Uwagi</th>
+      </tr>
+      <tr>{% for k in ewidencja.kolumny %}<th class="stawka">{{ k.stawka }}</th>{% endfor %}</tr>
+      <tr class="numery">
+        <th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th>
+        {%- for k in ewidencja.kolumny %}<th>{{ k.numer }}</th>{% endfor %}
+        <th>{{ ewidencja.kolumna_ogolem }}</th><th>{{ ewidencja.kolumna_ogolem | plus: 1 }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {%- for w in strona.wpisy %}
+      <tr>
+        <td class="c">{{ w.lp }}</td>
+        <td class="c">{{ w.data_wpisu }}</td>
+        <td class="c">{{ w.data_przychodu }}</td>
+        <td>{{ w.ksef }}</td>
+        <td>{{ w.nr_dowodu }}</td>
+        <td>{{ w.kontrahent_nip }}</td>
+        {%- for k in ewidencja.kolumny %}<td class="n">{{ w.kwoty[k.klucz] | kwota }}</td>{% endfor %}
+        <td class="n">{{ w.ogolem | kwota }}</td>
+        <td>{{ w.uwagi }}</td>
+      </tr>
+    {%- endfor %}
+    {%- if strona.liczba_wpisow == 0 %}
+      <tr><td colspan="{{ ewidencja.kolumny.size | plus: 8 }}">Brak przychodów w tym miesiącu.</td></tr>
+    {%- endif %}
+    </tbody>
+    <tfoot>
+      <tr class="suma">
+        <td colspan="6">Podsumowanie strony</td>
+        {%- for k in ewidencja.kolumny %}<td class="n">{{ strona.suma_strony.kwoty[k.klucz] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.suma_strony.ogolem | kwota }}</td><td></td>
+      </tr>
+      <tr>
+        <td colspan="6">Przeniesienie z poprzedniej strony</td>
+        {%- for k in ewidencja.kolumny %}<td class="n">{{ strona.przeniesienie.kwoty[k.klucz] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.przeniesienie.ogolem | kwota }}</td><td></td>
+      </tr>
+      <tr class="suma">
+        <td colspan="6">Suma przychodów od początku miesiąca</td>
+        {%- for k in ewidencja.kolumny %}<td class="n">{{ strona.od_poczatku_miesiaca.kwoty[k.klucz] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.od_poczatku_miesiaca.ogolem | kwota }}</td><td></td>
+      </tr>
+      {%- if strona.koniec_miesiaca %}
+      <tr class="rok">
+        <td colspan="6">Od początku roku do końca miesiąca</td>
+        {%- for k in ewidencja.kolumny %}<td class="n">{{ strona.od_poczatku_roku.kwoty[k.klucz] | kwota }}</td>{% endfor %}
+        <td class="n">{{ strona.od_poczatku_roku.ogolem | kwota }}</td><td></td>
+      </tr>
+      {%- endif %}
+    </tfoot>
+  </table>
+  <div class="stopka">
+    <span>Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}</span>
+    <span>Strona {{ strona.numer }} z {{ strona.liczba_stron }}</span>
+  </div>
+</div>
+{%- endfor %}
+{%- if ewidencja.uwaga %}
+<p class="male">Uwaga programu: {{ ewidencja.uwaga }}</p>
+{%- endif %}
+</body>
+</html>

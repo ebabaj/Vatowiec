@@ -163,7 +163,19 @@ w ADR-084 §9 krok 5 w kolejnym kroku.
 
 ## 9. Wdrożenie
 
+Wszystkie kroki wdrożone 2026-12-19:
+
 1. Reguły roku, propozycja wpisu, kalkulator — testy przykładów z §4.3.
-2. Migracja `LumpSumAdr085`, usługi i API, testy SQL.
-3. Ekrany.
-4. Wydruki.
+2. Migracja firmy `LumpSumAdr085`, usługi i API, testy SQL. Migracja tylko dodaje tabele i kolumny.
+3. Ekrany „Ewidencja przychodów (ryczałt)” i „Ryczałt” oraz zakładka „Ewidencja przychodów” w formularzu dokumentu.
+4. Wydruki `revenue-records` i `lump-sum`.
+
+Ustalenia z wdrożenia:
+
+- Właściciel, który rozlicza ryczałtem tylko najem prywatny, musi wybrać sposób wpłat w ustawieniach roku. Program go nie zakłada.
+- Faktury zaliczkowe i faktury do paragonów (FP) zostają na liście „do ujęcia” z podanym powodem; zbiorczy wpis ich nie obejmuje.
+- Na wydruku ewidencji każdy miesiąc zaczyna nową stronę, bo wzór sumuje przychody od początku miesiąca.
+- Po odświeżeniu tabeli zaznaczony okres zostaje zaznaczony. Wcześniej obliczenie znikało z ekranu; błąd dotyczył też
+  „Zaliczek na podatek dochodowy” i „Księgi”, więc poprawiono wszystkie trzy ekrany.
+- Nie ma listy podpowiedzi korekt za niezapłacone faktury (jest w zaliczkach, ADR-084). Przy ryczałcie korektę wpisuje się ręcznie.
+- Obliczenie sprawdzono na przykładach z §4.3 i danych fikcyjnych. Porównania z rozliczeniem rzeczywistej firmy jeszcze nie było.

@@ -68,12 +68,18 @@ public static class IncomeTaxEndpoints
             var ct = http.RequestAborted;
             var data = await new IncomeTaxService(access.Context, s.Clock).Year(year, contactId, yearEndInventory, ct);
             if (data.Problem is { } problem) return Error(409, "income_tax_blocked", problem);
-            var owner = data.Owners.Single(x => x.ContactId == data.ContactId);
-            var office = owner.TaxOfficeCode is { } code ? await s.System.TaxOffices.AsNoTracking().Where(x => x.Code == code).Select(x => x.Name).SingleOrDefaultAsync(ct) : null;
-            var company = await KpirPrintService.Company(access.Context, new DateOnly(year, 12, 31), ct);
+            var (company, owner, office) = await Taxpayer(access.Context, s.System, data.Owners, data.ContactId, year, ct);
             var model = IncomeTaxPrintModel.Build(new(company, owner.Name, owner.TaxOfficeCode, office, data, s.Clock.GetUtcNow()));
             return Results.Content(await PrintTemplateStore.Render(s.System, PrintKindCodes.IncomeTax, model, ct), "text/html; charset=utf-8");
         });
+    }
+
+    // Nagłówek wydruku rozliczenia roku: firma na 31 grudnia, właściciel i nazwa jego urzędu skarbowego.
+    internal static async Task<(PrintCompany Company, IncomeTaxOwner Owner, string? Office)> Taxpayer(CompanyDbContext db, SystemDbContext system, IncomeTaxOwner[] owners, int? contactId, int year, CancellationToken ct)
+    {
+        var owner = owners.Single(x => x.ContactId == contactId);
+        var office = owner.TaxOfficeCode is { } code ? await system.TaxOffices.AsNoTracking().Where(x => x.Code == code).Select(x => x.Name).SingleOrDefaultAsync(ct) : null;
+        return (await KpirPrintService.Company(db, new DateOnly(year, 12, 31), ct), owner, office);
     }
 
     private static async Task<IResult> Unpaid(Guid companyId, int year, int contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s)

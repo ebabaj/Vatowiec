@@ -21,7 +21,7 @@ po akceptacji.
 | Rejestry VAT, deklaracja, JPK_V7 | `RV`, `RVV`, `RVK`, `PVAT` | jest (ADR-069, 072–076) | import historii, przeniesienie nadwyżki |
 | **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | jest od 2026-12-14 (ADR-082: księga, spis z natury, wydruki) | import |
 | **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | forma opodatkowania i składki ZUS (ADR-081); zaliczki na skali i liniowo (ADR-084) | etap 3 — wdrożony 2026-12-19 |
-| **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | **brak** | etap 4 |
+| **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | jest od 2026-12-19 (ADR-085: ewidencja, ryczałt, najem prywatny, wydruki) | import, plik PIT-28 |
 | **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | **brak** | etap 5 |
 | Ewidencja wyposażenia | `WYPOSAZ` | brak | etap 5 (zakres do decyzji) |
 | JPK_PKPIR / JPK_EWP / JPK_ST | — | brak (jest generator i wysyłka JPK_V7 — wzór) | etap 6 |
@@ -104,7 +104,8 @@ dokument z dwiema kategoriami i korektą w innym miesiącu; zapis do zamknięteg
 
 ### Etap 4 — ryczałt od przychodów ewidencjonowanych
 
-Potwierdzone przez właściciela 2026-12-19: potrzebny jego firmom. ADR zaraz po ADR-084, przed importem.
+**[ADR-085](adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md) — przyjęty i wdrożony 2026-12-19** (stan w §9 ADR).
+Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właściciela).
 
 - **Ewidencja przychodów** — zapis z dokumentów sprzedaży według stawek ryczałtu (kategoria pozycji → stawka
   z okresem); jeden dokument może mieć kilka stawek (RYC-001, T-004); korekty w okresie właściwym według przepisów.

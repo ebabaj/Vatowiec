@@ -1,0 +1,34 @@
+ZMIENNE WYDRUKU „RYCZAŁT”
+Wstawienie wartości: {{ podatnik.nazwa }}. Kwoty: {{ o.do_wplaty | kwota }} → 1 234,56. Warunek: {% if o.zapisano %}…{% endif %}.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na koniec roku.
+
+podatnik.nazwa, podatnik.kod_urzedu, podatnik.urzad — właściciel, którego dotyczy rozliczenie, i jego urząd skarbowy (puste,
+gdy nie wskazano go w kontakcie „Właściciel”).
+
+rozliczenie.rok, rozliczenie.wplaty (słownie), rozliczenie.kod_wplat (Monthly, Quarterly), rozliczenie.najem_malzenstwa
+(prawda, gdy podatnik rozlicza najem całego małżeństwa), rozliczenie.reguly (oznaczenie reguł roku), rozliczenie.podstawa_prawna,
+rozliczenie.ryczalt_razem (suma ryczałtu należnego za okresy), rozliczenie.wplaty_razem.
+
+rozliczenie.okresy — lista okresów (o). Okres zapisany ma kwoty z obowiązującej zapisanej wersji, niezapisany — z bieżącego
+obliczenia. Kwoty od początku roku, w udziale podatnika:
+  okres, przychody_z_dzialalnosci, najem, przychody (razem), strata_z_lat_ubieglych, skladki_spoleczne, inne_odliczenia,
+  skladka_zdrowotna (odliczana część), niezaplacone_zobowiazania, nieotrzymane_naleznosci, podstawa, ryczalt,
+  ryczalt_wczesniejszy, wplacono_wczesniej;
+za sam okres: ryczalt_nalezny i do_wplaty (puste, gdy okres jest wstrzymany), termin (DD.MM.RRRR), wplacono, pozostaje;
+zapis: zapisano (prawda/fałsz), wersja, zapisal, data_zapisu, zmienione_po_zapisie, uwagi (lista przyczyn wstrzymania);
+stawki — obliczenie według stawek (s): zrodlo (Działalność, Najem prywatny), kod_zrodla (Business, Rent), stawka (np. 8,5%),
+  przychod, procent_przychodow, strata_z_lat_ubieglych, skladki_spoleczne, inne_odliczenia, skladka_zdrowotna,
+  niezaplacone_faktury (zwiększenie dodatnie, zmniejszenie ujemne), podstawa, ryczalt.
+
+zestawienie — ostatni okres roku z tymi samymi polami co okres (o), czyli kwoty całego roku do przepisania do PIT-28, oraz:
+  caly_rok (prawda, gdy obejmuje grudzień; inaczej to stan do miesiąca do_miesiaca), do_miesiaca (MM.RRRR), wplaty_razem.
+  Puste, gdy nie ma jeszcze żadnego okresu.
+
+najem — wpływy z najmu prywatnego (n): data, kwota, opis, powiazany (prawda/fałsz), uwagi.
+korekty — kwoty wpisane ręcznie (k): okres, rodzaj, kod_rodzaju, stawka, kwota, opis, dokument (numer faktury), uwagi.
+wplaty — wpłaty (w): okres, data, kwota, uwagi.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

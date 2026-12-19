@@ -48,6 +48,54 @@ public sealed class PrintTemplateTests
         Assert.DoesNotContain("Urząd skarbowy", tax);
     }
 
+    // ADR-085 §6: wzór ewidencji sumuje przychody od początku miesiąca, więc przeniesienie nie przechodzi między miesiącami.
+    [Fact]
+    public async Task RevenueRecords_PagesCarryWithinMonthOnly()
+    {
+        static RevenueEntryItem E(int lp, int period, params LumpSumAmount[] amounts) =>
+            new(lp, null, new(period, new DateOnly(period / 100, period % 100, 3), amounts, ProofNumber: $"D{lp}"), "", lp);
+        var model = RevenuePrintModel.Build(new(new("Firma <Fikcyjna>", null, "0000000000"), 202602, 202604,
+            [E(4, 202602, new LumpSumAmount(8.5m, 100)), E(5, 202602, new LumpSumAmount(8.5m, 50), new LumpSumAmount(12, 10)), E(6, 202602, new LumpSumAmount(3, 5)), E(7, 202603, new LumpSumAmount(8.5m, -20))],
+            [new(8.5m, 1_000)], null, Now));
+        var pages = model.Pages!(2, false);
+        Assert.Equal(4, pages.Count); // luty 2 strony, marzec 1, kwiecień bez wpisów 1
+        static decimal Total(JsonNode? page, string sum) => (decimal)page![sum]!["ogolem"]!;
+        Assert.Equal((160m, 0m, 160m), (Total(pages[0], "suma_strony"), Total(pages[0], "przeniesienie"), Total(pages[0], "od_poczatku_miesiaca")));
+        Assert.Equal((5m, 160m, 165m), (Total(pages[1], "suma_strony"), Total(pages[1], "przeniesienie"), Total(pages[1], "od_poczatku_miesiaca")));
+        Assert.Equal((false, true, 1_165m), ((bool)pages[0]!["koniec_miesiaca"]!, (bool)pages[1]!["koniec_miesiaca"]!, Total(pages[1], "od_poczatku_roku")));
+        Assert.Equal((0m, -20m, 1_145m), (Total(pages[2], "przeniesienie"), Total(pages[2], "od_poczatku_miesiaca"), Total(pages[2], "od_poczatku_roku")));
+        Assert.Equal((0, true), ((int)pages[3]!["liczba_wpisow"]!, (bool)pages[3]!["ostatnia"]!));
+        Assert.Equal(1_130m, (decimal)model.Data["ewidencja"]!["od_poczatku_roku"]!["kwoty"]!["stawka_8_5"]!);
+        Assert.Equal((13, "8,5%"), model.Data["ewidencja"]!["kolumny"]!.AsArray().Where(x => (string)x!["klucz"]! == "stawka_8_5").Select(x => ((int)x!["numer"]!, (string)x["stawka"]!)).Single());
+
+        var html = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.RevenueRecords)!.DefaultTemplate, model, CancellationToken.None);
+        Assert.Contains("EWIDENCJA PRZYCHODÓW", html);
+        Assert.Contains("Firma &lt;Fikcyjna&gt;", html);
+        Assert.Contains("Brak przychodów w tym miesiącu.", html);
+        Assert.Contains("<th>16</th><th>17</th>", html);
+        Assert.Throws<PrintTemplateException>(() => RevenuePrintModel.Build(new(new(null, null, null), 202512, 202512, [], [], null, Now)));
+    }
+
+    [Fact]
+    public async Task LumpSum_YearSummaryFollowsLastPeriod()
+    {
+        var kind = PrintKinds.Find(PrintKindCodes.LumpSum)!;
+        var model = kind.Sample(Now);
+        var summary = model.Data["zestawienie"]!;
+        // Najem 108 000 zł: do 100 000 zł 8,5%, nadwyżka 12,5%; działalność 12% i 8,5%.
+        Assert.Equal((true, "12.2026", 120_000m, 108_000m, 4), ((bool)summary["caly_rok"]!, (string)summary["do_miesiaca"]!, (decimal)summary["przychody_z_dzialalnosci"]!,
+            (decimal)summary["najem"]!, summary["stawki"]!.AsArray().Count));
+        Assert.Equal((decimal)summary["ryczalt"]!, (decimal)model.Data["rozliczenie"]!["ryczalt_razem"]!);
+        var html = await PrintEngine.Render(kind.DefaultTemplate, model, CancellationToken.None);
+        Assert.Contains("Zestawienie roczne do PIT-28 za 2026 r.", html);
+        Assert.Contains("zapisane 14.12.2026, wersja 1, Anna Przykładowa", html);
+        Assert.Contains("inne odliczenia: 1 200,00", html);
+
+        var empty = LumpSumPrintModel.Build(new(new(null, null, null), "Jan Fikcyjny", null, null,
+            new(2026, [], 1, AdvancePaymentModes.Monthly, "RYC-2026-1", "źródło", [], null, null, [], [], []), Now));
+        Assert.DoesNotContain("PIT-28", await PrintEngine.Render(kind.DefaultTemplate, empty, CancellationToken.None));
+    }
+
     [Fact]
     public async Task FiltersEncodingErrorsAndLimits()
     {

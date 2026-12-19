@@ -705,6 +705,10 @@ liniowym — miesięczne, kwartalne i uproszczone — osobno dla każdego wspól
 | RYC-005 | Zestawienie roczne i obsługa PIT-28 w ustalonym zakresie | P1 |
 | RYC-006 | Walidacja przychodów o mieszanych stawkach i korektach z poprzednich okresów | P1 |
 
+`RYC-001`–`RYC-004`, `RYC-006` (stan 2026-12-19, [ADR-085](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md)): ewidencja przychodów
+z kilkoma stawkami w jednym dokumencie i ryczałt miesięczny albo kwartalny, osobno dla każdego wspólnika, od 2026 r.; także
+najem prywatny właściciela. `RYC-005`: zestawienie roczne na ekranie i wydruku; plik PIT-28 — później.
+
 **Uwaga projektowa:** nie zakodujemy na sztywno stawek ani reguł składek zdrowotnych z 2026 r. Wszystkie zasady mają wersje okresowe i testy wzorcowe. Nie wolno bez analizy kopiować przykładów ze starej instrukcji.
 
 ### 6.5. VAT, JPK i deklaracje

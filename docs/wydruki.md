@@ -155,7 +155,21 @@ Okresy drukuje pętla `{% for o in rozliczenie.okresy %}`; tylko okresy zapisane
 Kwoty od przychodów do podatku są liczone od początku roku; `zaliczka_nalezna`, `do_wplaty` i `wplacono` dotyczą samego
 okresu. Poza tym są listy `wplaty` i `korekty` oraz `podatnik.*`.
 
-## 8. Gdy coś pójdzie nie tak
+## 8. Ewidencja przychodów (`revenue-records`)
+
+Wydruk z ekranu DOKUMENTY → Ewidencja przychodów (ryczałt) → **Drukuj ewidencję (HTML)**: miesiące jednego roku, w kolumnach
+wzoru ewidencji. Plik: `Dokumenty\[Firma]\Raporty\Ewidencja przychodów\Ewidencja_przychodow_RRRR-MM_RRRR-MM.html`.
+
+Liczbę wpisów na stronie zmienia liczba w wierszu `{% assign strony = ewidencja | strony: 24 %}`. Każdy miesiąc zaczyna nową
+stronę. Kolumny stawek drukuje pętla `{% for k in ewidencja.kolumny %}`; sumy stron i przeniesienia liczy program.
+
+## 9. Ryczałt (`lump-sum`)
+
+Wydruk z ekranu DOKUMENTY → Ryczałt → **Drukuj (HTML)**: cały rok wybranego właściciela — okresy, zestawienie roczne do
+przepisania do PIT-28, najem prywatny, korekty i wpłaty. Okres niezapisany ma dopisek „niezapisane”. Plik:
+`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Ryczalt_RRRR_<właściciel>.html`.
+
+## 10. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.

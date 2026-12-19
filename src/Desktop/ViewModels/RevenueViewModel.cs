@@ -103,6 +103,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public RevenuePendingRow? CurrentPending { get => currentPending; set { currentPending = value; ChangedAll(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
+    public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
     public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys];
 

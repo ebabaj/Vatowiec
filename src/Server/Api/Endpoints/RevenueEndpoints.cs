@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -26,6 +27,8 @@ public static class RevenueEndpoints
             Read(companyId, http, s, (db, ct) => Box(new RevenueEntryService(db, s.Clock).Month(period, to, ct)))); // ?to=RRRRMM — zakres miesięcy
         root.MapGet("/revenue-entries/{period:int}/pending", (Guid companyId, int period, int? to, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, ct) => Box(new RevenueEntryService(db, s.Clock).Pending(period, to, ct))));
+        root.MapGet("/revenue-entries/print", (Guid companyId, int from, int? to, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Print(companyId, http, s, PrintKindCodes.RevenueRecords, (db, ct) => new RevenuePrintService(db, s.Clock).Records(from, to ?? from, ct)));
         root.MapPost("/revenue-entries", (Guid companyId, RevenueCreateRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Write(companyId, http, s, async (db, actor, ct) => (await new RevenueEntryService(db, s.Clock).Create(value, actor, ct)).Result));
         root.MapPost("/revenue-entries/batch", (Guid companyId, RevenueBatchRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
@@ -49,6 +52,14 @@ public static class RevenueEndpoints
         var root = companies.MapGroup("/{companyId:guid}/lump-sum").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/{year:int}", (Guid companyId, int year, int? contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, ct) => Box(new LumpSumService(db, s.Clock).Year(year, contactId, ct))));
+        root.MapGet("/{year:int}/print", (Guid companyId, int year, int? contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Print(companyId, http, s, PrintKindCodes.LumpSum, async (db, ct) =>
+            {
+                var data = await new LumpSumService(db, s.Clock).Year(year, contactId, ct);
+                if (data.Problem is { } problem) throw new VatEntryException(409, "lump_sum_blocked", problem);
+                var (company, owner, office) = await IncomeTaxEndpoints.Taxpayer(db, s.System, data.Owners, data.ContactId, year, ct);
+                return LumpSumPrintModel.Build(new(company, owner.Name, owner.TaxOfficeCode, office, data, s.Clock.GetUtcNow()));
+            }));
         root.MapGet("/calculations", (Guid companyId, int contactId, int period, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, ct) => Box(new LumpSumService(db, s.Clock).History(contactId, period, ct))));
         root.MapPost("/calculations", (Guid companyId, LumpSumSaveRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
@@ -75,6 +86,15 @@ public static class RevenueEndpoints
     }
 
     private static async Task<object> Box<T>(Task<T> task) where T : notnull => await task;
+
+    // Wydruk według szablonu instalacji (ADR-083); nic nie zapisuje.
+    private static async Task<IResult> Print(Guid companyId, HttpContext http, IncomeTaxRequestServices s, string kind, Func<CompanyDbContext, CancellationToken, Task<PrintModel>> build)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
+        return await IncomeTaxEndpoints.Respond(async () => Results.Content(
+            await PrintTemplateStore.Render(s.System, kind, await build(access.Context, http.RequestAborted), http.RequestAborted), "text/html; charset=utf-8"));
+    }
 
     private static async Task<IResult> Read(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<CompanyDbContext, CancellationToken, Task<object>> action)
     {

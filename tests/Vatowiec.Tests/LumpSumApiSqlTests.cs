@@ -153,6 +153,11 @@ public sealed class LumpSumApiSqlTests
         Assert.Equal([1, 2, 3], month.Entries.Select(x => x.Lp));
         Assert.Equal((8.5m, "FS", (string?)null), (month.DefaultRate!.Value, month.Entries[0].DocumentKind, month.Notice));
 
+        var book = await read.GetStringAsync(root + "/revenue-entries/print?from=202701&to=202702");
+        Assert.Contains("EWIDENCJA PRZYCHODÓW", book);
+        Assert.Contains("18 000,00", book); // od początku roku
+        await Refused(read.GetAsync(root + "/revenue-entries/print?from=202612&to=202701"), HttpStatusCode.BadRequest, "validation_failed");
+
         // Zamknięty okres PIT wstrzymuje wpis, zmianę i wycofanie.
         await Ok<JsonElement>(edit.PostAsJsonAsync(root + "/tax-settings/closed-periods", new ClosedPeriodsRequest(ClosedPeriodAreas.Pit, [202702]), Web));
         await Refused(edit.PostAsJsonAsync(root + "/revenue-entries", receipts with { OperationId = Guid.NewGuid() }, Web), HttpStatusCode.Conflict, ClosedPeriodGuard.Code);
@@ -201,6 +206,10 @@ public sealed class LumpSumApiSqlTests
         var quarter = Assert.Single(year.Periods);
         Assert.Equal((202703, 120_000m, 500m, 500m, 5_000m), (quarter.Values.Period, quarter.Values.RentRevenue, quarter.Values.HealthDeduction, quarter.Values.UnpaidDecrease, quarter.Values.Paid));
         Assert.Equal(120_000m, Assert.Single(quarter.Values.Rows, x => x.Source == LumpSumSources.Rent).TaxBase); // próg 200 000 zł
+        var settlement = await read.GetStringAsync(ryc + "/2027/print");
+        Assert.Contains("1. kwartał 2027", settlement);
+        Assert.Contains("Obliczenie według stawek od początku roku do 03.2027", settlement); // rok niepełny — to nie jest jeszcze zestawienie roczne
+        Assert.Contains("najem całego małżeństwa", settlement);
         Assert.Equal((true, 1, 1, 1), (year.Choice!.Value.JointRent, year.Rents.Length, year.Adjustments.Length, year.Payments.Length));
         await Ok<IncomeTaxDeleted>(edit.DeleteAsync(ryc + $"/rents/{rent.Id}" + V(rent.RowVersion)));
         await Ok<IncomeTaxDeleted>(edit.DeleteAsync(ryc + $"/adjustments/{adjustment.Id}" + V(adjustment.RowVersion)));

@@ -781,6 +781,18 @@ dane wejściowe składa wyłącznie `IncomeTaxSetup`; zapisanego rozliczenia nie
 kolejna wersja. Ekran DOKUMENTY → „Zaliczki na podatek dochodowy” ma jedną tabelę z układem zależnym od widoku. W zakresie ADR-084 agent sam robi
 commity (tytuł `ADR-084: …`, po buildzie, testach i `dotnet format`) **i push**.
 
+**Etap 4 — ryczałt ewidencjonowany (właściciel 2026-12-19: „przygotuj projekt ADR dla ryczałtu ewidencjonowanego wdrażaj,
+commituj i rób push”):** [ADR-085](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md) **przyjęty i wdrożony** 2026-12-19 (stan
+w §9). Decyzje właściciela: pozycja bez stawki dostaje **podpowiedź ze stawki podstawowej firmy**, którą użytkownik zatwierdza
+pojedynczo albo zbiorczo (bez stawki podstawowej zapis czeka); **najem prywatny właścicieli od razu** (próg 100 000 zł,
+małżeństwo 200 000 zł); PIT-28 jako **zestawienie roczne** na ekranie i wydruku, plik PIT-28 później. Ryczałt liczy wyłącznie
+`LumpSumCalculator` (od początku roku), dane wejściowe składa `LumpSumSetup`, propozycję wpisu `RevenueEntryCalculator`, Lp.
+`RevenueOrder`; zapis wyłącznie przez `RevenueEntryService` i `LumpSumService` (blokada „Kpir”, zamknięty okres PIT), a dane
+wpisywane ręcznie wspólne z zaliczkami — `TaxItemStore`. Nowa zakładka ewidencji w dokumencie dziedziczy po
+`DocumentLedgerViewModel`, nowy ekran roku podatkowego — po `TaxYearViewModel`. Zaznaczenie po odświeżeniu tabeli: setter bieżącego
+wiersza ignoruje `null`, dopóki wiersz jest na liście (inaczej lista czyści zaznaczenie i znika obliczenie). Wydruki: rodzaje
+`revenue-records` i `lump-sum`. W zakresie ADR-085 agent sam robi commity (tytuł `ADR-085: …`) **i push**.
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —

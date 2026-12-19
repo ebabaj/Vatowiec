@@ -9,7 +9,8 @@ public static class PrintFiles
     public const string KpirFolder = "KPiR";
     public const string InventoryFolder = "Spisy z natury";
     public const string VatRegisterFolder = "Rejestry VAT";
-    public const string IncomeTaxFolder = "Podatek dochodowy";
+    public const string IncomeTaxFolder = "Podatek dochodowy"; // zaliczki i ryczałt
+    public const string RevenueFolder = "Ewidencja przychodów";
 
     // Fragment nazwy pliku z tekstu użytkownika (np. nazwy rejestru): znaki niedozwolone i spacje → „_”.
     public static string NamePart(string text)

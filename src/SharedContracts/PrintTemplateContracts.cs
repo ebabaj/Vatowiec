@@ -8,6 +8,8 @@ public static class PrintKindCodes
     public const string VatRegister = "vat-register";
     public const string VatRecords = "vat-records";
     public const string IncomeTax = "income-tax";
+    public const string RevenueRecords = "revenue-records";
+    public const string LumpSum = "lump-sum";
 }
 
 public sealed record PrintTemplateSummary(string Code, string Name, string Description, bool IsCustomized, DateTimeOffset? UpdatedAtUtc, string? UpdatedBy);
