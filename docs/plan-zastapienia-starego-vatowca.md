@@ -20,7 +20,7 @@ po akceptacji.
 | Dokumenty (faktury, dowody) | `KD`, `RV`, `RVP`, `RVV`, `ND` | dokumenty FA(3) (ADR-049), KSeF, FakturaXL, import JPK | dowody wewnętrzne bez VAT jako typowy przypadek, import |
 | Rejestry VAT, deklaracja, JPK_V7 | `RV`, `RVV`, `RVK`, `PVAT` | jest (ADR-069, 072–076) | import historii, przeniesienie nadwyżki |
 | **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | jest od 2026-12-14 (ADR-082: księga, spis z natury, wydruki) | import |
-| **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | forma opodatkowania i składki ZUS (ADR-081); obliczenia **brak** | etap 3 — ADR-084 (w toku) |
+| **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | forma opodatkowania i składki ZUS (ADR-081); zaliczki na skali i liniowo (ADR-084) | etap 3 — wdrożony 2026-12-19 |
 | **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | **brak** | etap 4 |
 | **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | **brak** | etap 5 |
 | Ewidencja wyposażenia | `WYPOSAZ` | brak | etap 5 (zakres do decyzji) |
@@ -91,7 +91,7 @@ dokument z dwiema kategoriami i korektą w innym miesiącu; zapis do zamknięteg
 
 ### Etap 3 — rozliczenie podatku dochodowego (zaliczki)
 
-**[ADR-084](adr/ADR-084-zaliczki-na-podatek-dochodowy.md) — przyjęty przez właściciela 2026-12-19, wdrażany krokami** (stan w §11 ADR).
+**[ADR-084](adr/ADR-084-zaliczki-na-podatek-dochodowy.md) — przyjęty i wdrożony 2026-12-19** (stan w §11 ADR).
 
 - Zaliczki miesięczne i kwartalne na skali i liniowo, narastająco od początku roku, z uwzględnieniem straty
   z lat ubiegłych, składek i odliczeń, udziału właściciela (PIT-003, PIT-004).
@@ -174,7 +174,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 |
 | 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | ADR-081 — wdrożone 2026-12-14 |
 | 4 | KPiR | ADR-082 — wdrożone 2026-12-14 |
-| 5 | Zaliczki PIT | ADR-084 (przyjęty 2026-12-19) |
+| 5 | Zaliczki PIT | ADR-084 — wdrożone 2026-12-19 |
 | 6 | Ryczałt | nowy ADR (etap 4) |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | nowy ADR (etap 5) |

@@ -71,6 +71,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-084: zaliczki na podatek dochodowy; path — rodzaj danych z IncomeTaxItems.
     Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => throw new NotSupportedException();
     Task<string> IncomeTaxPrint(Guid companyId, int year, int contactId, bool? yearEndInventory) => throw new NotSupportedException();
+    Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => throw new NotSupportedException();
     Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => throw new NotSupportedException();
     Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => throw new NotSupportedException();
     Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => throw new NotSupportedException();
@@ -538,6 +539,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         var source = response.Headers.TryGetValues(DocumentPdfSources.Header, out var values) ? values.FirstOrDefault() : null;
         return new(await response.Content.ReadAsByteArrayAsync(), source ?? DocumentPdfSources.Document);
     }
+    public Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) =>
+        Get<IncomeTaxUnpaidCandidate[]>($"api/v1/companies/{companyId}/income-tax/{year}/unpaid?contactId={contactId}");
     public async Task<string> IncomeTaxPrint(Guid companyId, int year, int contactId, bool? yearEndInventory) =>
         Encoding.UTF8.GetString(await GetBytes($"api/v1/companies/{companyId}/income-tax/{year}/print?contactId={contactId}"
             + (yearEndInventory is { } choice ? $"&yearEndInventory={(choice ? "true" : "false")}" : "")));

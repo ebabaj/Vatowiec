@@ -205,6 +205,21 @@ public static class TableCatalog
         new("DocumentNumber", "Dokument", "Text", 4, true, Width: 160, Hint: "Faktura, której dotyczy kwota (gdy ją wskazano)."),
         new("Notes", "Uwagi", "Text", 5, true, Width: 240)]);
 
+    // Podpowiedzi korekt za niezapłacone faktury — 90. dzień od terminu płatności w wybranym roku.
+    public static readonly TableDefinition IncomeTaxUnpaid = new("IncomeTaxUnpaid", "ViewDocuments", [
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer dokumentu", "Text", 1, true, Width: 150),
+        new("IssueDate", "Data wystawienia", "Date", 2, false, Format: "dd.MM.yyyy", Width: 120),
+        new("CounterpartyName", "Kontrahent", "Text", 3, true, Width: 180),
+        new("Effect", "Korekta dochodu", "Text", 4, true, Width: 125, Hint: "Niezapłacony zakup zwiększa dochód (obowiązek), nieotrzymana należność może go zmniejszyć (prawo) — art. 44 ust. 17 ustawy o PIT."),
+        new("TotalAmount", "Kwota dokumentu", "Decimal", 5, false, Format: "N2", Width: 120),
+        new("CurrencyCode", "Waluta", "Text", 6, false, Width: 70),
+        new("DueDate", "Termin płatności", "Date", 7, true, Format: "dd.MM.yyyy", Width: 115),
+        new("Day90", "90. dzień", "Date", 8, false, Format: "dd.MM.yyyy", Width: 100),
+        new("Period", "Okres korekty", "Text", 9, true, Width: 105, Hint: "Miesiąc 90. dnia po terminie, ale nie wcześniejszy niż wpis w księdze."),
+        TaxAmount("LedgerAmount", "Kwota w księdze", 10, false, "Przychód albo koszt z wpisów księgi dla tego dokumentu."),
+        TaxAmount("Amount", "Kwota korekty", 11, true, "Udział podatnika. Przy zapłacie części albo kilku terminach wpisz niezapłaconą kwotę (w udziale podatnika)."),
+        new("State", "Stan", "Text", 12, true, Width: 300)]);
+
     public static readonly TableDefinition IncomeTaxPayments = new("IncomeTaxPayments", "ViewDocuments", [
         new("Period", "Za okres", "Text", 0, true, Width: 90),
         new("PaidOn", "Data wpłaty", "Date", 1, true, Format: "dd.MM.yyyy", Width: 110),
@@ -459,6 +474,7 @@ public static class TableCatalog
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,
         "IncomeTaxPayments" => IncomeTaxPayments,
+        "IncomeTaxUnpaid" => IncomeTaxUnpaid,
         "IncomeTaxBases" => IncomeTaxBases,
         "IncomeTaxLosses" => IncomeTaxLosses,
         "IncomeTaxHistory" => IncomeTaxHistory,

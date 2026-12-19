@@ -131,6 +131,61 @@ public sealed class IncomeTaxService(CompanyDbContext db, TimeProvider clock)
     public async Task<IncomeTaxSaved[]> History(int contactId, int period, CancellationToken ct) =>
         [.. (await db.IncomeTaxCalculations.AsNoTracking().Where(x => x.ContactId == contactId && x.Period == period).OrderByDescending(x => x.Version).ToListAsync(ct)).Select(Saved)];
 
+    // Podpowiedzi korekt za niezapłacone faktury (§9 krok 5): dokumenty ujęte w księdze, z terminem płatności, którego 90. dzień
+    // przypada w roku albo które dopiero w tym roku weszły do księgi, bez wcześniejszej korekty tego podatnika.
+    public async Task<IncomeTaxUnpaidCandidate[]> Unpaid(int year, int contactId, CancellationToken ct)
+    {
+        if (year is < 2001 or > 9998) throw new VatEntryException(400, "validation_failed", "Podaj rok RRRR.", new() { ["Year"] = ["Rok RRRR."] });
+        var owners = await Owners(ct);
+        var owner = owners.SingleOrDefault(x => x.ContactId == contactId)
+            ?? throw Error(404, "taxpayer_not_found", "Nie ma takiego podatnika. Odśwież ekran — kontakt „Właściciel” mógł się zmienić.");
+        var (january, december) = (year * 100 + 1, year * 100 + 12);
+        var (dueFrom, dueTo) = (new DateOnly(year, 1, 1).AddDays(-90), new DateOnly(year + 1, 1, 1).AddDays(-90));
+        var ids = await db.DocumentPayments.AsNoTracking()
+            .Where(x => x.PaymentKind == DocumentPaymentKind.Due && x.Date != null && x.Date < dueTo
+                && db.KpirEntries.Any(k => k.DocumentId == x.DocumentId && (x.Date >= dueFrom || k.Period >= january && k.Period <= december)))
+            .Select(x => x.DocumentId).Distinct().ToListAsync(ct);
+        var payments = (await db.DocumentPayments.AsNoTracking()
+            .Where(x => ids.Contains(x.DocumentId) && (x.PaymentKind == DocumentPaymentKind.Due || x.PaymentKind == DocumentPaymentKind.Paid))
+            .Select(x => new { x.DocumentId, x.PaymentKind, x.Date, x.Amount }).ToListAsync(ct)).ToLookup(x => x.DocumentId);
+        var ledger = (await db.KpirEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
+            .Select(x => new
+            {
+                x.DocumentId,
+                x.Period,
+                Revenue = (x.SalesRevenue ?? 0) + (x.OtherRevenue ?? 0),
+                Costs = (x.PurchaseGoods ?? 0) + (x.IncidentalCosts ?? 0) + (x.Salaries ?? 0) + (x.OtherExpenses ?? 0)
+            }).ToListAsync(ct)).ToLookup(x => x.DocumentId);
+        var adjusted = (await db.TaxAdjustments.AsNoTracking().Where(x => x.ContactId == contactId && x.DocumentId != null && ids.Contains(x.DocumentId.Value))
+            .Select(x => new { DocumentId = x.DocumentId!.Value, x.Kind, x.Period }).ToListAsync(ct)).ToLookup(x => (x.DocumentId, x.Kind), x => x.Period);
+        var documents = await DocumentTableQuery.Rows(db)
+            .Where(x => ids.Contains(x.Document.Id) && (x.Direction == DocumentDirection.Sale || x.Direction == DocumentDirection.Purchase))
+            .Select(x => new
+            {
+                x.Document.Id,
+                x.Symbol,
+                x.Direction,
+                x.Document.Number,
+                x.Document.IssueDate,
+                x.CounterpartyName,
+                x.CounterpartyTaxId,
+                x.CounterpartyCountry,
+                IsRelated = db.Contractors.Any(c => c.Id == x.CounterpartyId && c.IsRelatedParty),
+                x.Document.TotalAmount,
+                x.Document.CurrencyCode
+            }).ToListAsync(ct);
+        return [.. documents.SelectMany(x =>
+        {
+            var sale = x.Direction == DocumentDirection.Sale;
+            return IncomeTaxUnpaidRules.Candidates(year, owner, owners.Length, new(x.Id, sale, x.Symbol, x.Number, x.IssueDate, x.CounterpartyName, x.CounterpartyTaxId,
+                x.CounterpartyCountry, x.IsRelated, x.TotalAmount, x.CurrencyCode,
+                [.. payments[x.Id].Where(p => p.PaymentKind == DocumentPaymentKind.Due).Select(p => p.Date).OfType<DateOnly>()],
+                [.. ledger[x.Id].Select(e => new IncomeTaxLedgerAmount(e.Period, sale ? e.Revenue : e.Costs)).Where(e => e.Amount != 0)],
+                [.. adjusted[(x.Id, sale ? TaxAdjustmentKinds.UnpaidReceivable : TaxAdjustmentKinds.UnpaidLiability)]],
+                payments[x.Id].Where(p => p.PaymentKind == DocumentPaymentKind.Paid).Sum(p => p.Amount ?? 0)));
+        }).OrderBy(x => x.Day90).ThenBy(x => x.DocumentId)];
+    }
+
     // --- Zapis rozliczenia ---
 
     public async Task<IncomeTaxSaved> Save(IncomeTaxSaveRequest? request, VatEntryActor actor, CancellationToken ct)

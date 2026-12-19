@@ -17,6 +17,7 @@ public static class TableDisplayNames
         "IncomeTaxPeriods" => "Zaliczki na podatek dochodowy",
         "IncomeTaxAdjustments" => "Zaliczki — korekty i odliczenia",
         "IncomeTaxPayments" => "Zaliczki — wpłaty",
+        "IncomeTaxUnpaid" => "Zaliczki — niezapłacone faktury (90 dni)",
         "IncomeTaxBases" => "Zaliczki — podstawa uproszczona",
         "IncomeTaxLosses" => "Zaliczki — straty z lat ubiegłych",
         "IncomeTaxHistory" => "Zaliczki — zapisane wersje",

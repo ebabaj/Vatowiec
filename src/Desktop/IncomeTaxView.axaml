@@ -29,7 +29,7 @@
       </StackPanel>
     </desktop:WorkScreen.Footer>
     <Grid RowDefinitions="*,Auto" RowSpacing="8">
-      <desktop:ConfigurableTable Name="IncomeTaxTable" TableId="{Binding TableId}"
+      <desktop:ConfigurableTable Name="IncomeTaxTable" TableId="{Binding TableId}" HeaderInset="{Binding HeaderInset}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxTableView}"
                                  Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxSort}"
@@ -40,10 +40,15 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:IncomeTaxTableRow">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
-                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellStates}"
-                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.EditableColumns, FallbackValue={x:Null}}"
-                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellEditor, FallbackValue={x:Null}}"/>
+              <StackPanel Orientation="Horizontal">
+                <CheckBox Width="20" Margin="0,0,8,0" IsVisible="{Binding HasCheck}" IsChecked="{Binding Selected, Mode=TwoWay}"
+                          IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CanEditView, FallbackValue=False}"
+                          AutomationProperties.AutomationId="IncomeTaxUnpaidCheck" AutomationProperties.Name="{Binding Name}"/>
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTaxColumns}"
+                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellStates}"
+                                    EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.EditableColumns, FallbackValue={x:Null}}"
+                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).IncomeTax.CellEditor, FallbackValue={x:Null}}"/>
+              </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

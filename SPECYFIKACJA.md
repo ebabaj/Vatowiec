@@ -686,7 +686,11 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | PIT-008 | Obsługa stosownych rocznych formularzy PIT (np. PIT-36/PIT-36L) przez odrębne, wersjonowane adaptery | P1* |
 
 `PIT-006` (stan 2026-12-14, ADR-082 §8): spisy z natury z pozycjami, wyceną i arkuszem do podpisu są wdrożone; remanent
-początkowy i końcowy roku jest pokazywany przy księdze. Różnice remanentowe w dochodzie — z zaliczkami (etap 3).
+początkowy i końcowy roku jest pokazywany przy księdze. Różnice remanentowe w dochodzie — z zaliczkami (ADR-084).
+
+`PIT-003`, `PIT-004` (stan 2026-12-19, [ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md)): zaliczki na skali i podatku
+liniowym — miesięczne, kwartalne i uproszczone — osobno dla każdego wspólnika, od 2026 r.; wydruk i korekty za niezapłacone faktury.
+`PIT-005`: składki z datą zapłaty, właścicielem i sposobem ujęcia. Zeznania roczne poza zakresem (`PIT-008`).
 
 `PIT-008`: dokładny zakres danych i formularzy zależy od typu podatnika, rozliczenia wspólnego, dochodów spoza działalności i załączników; wymagane osobne uzgodnienie minimalnego zestawu dla 1.0. Bez tego nie ogłaszamy pełnej obsługi deklaracji rocznych.
 

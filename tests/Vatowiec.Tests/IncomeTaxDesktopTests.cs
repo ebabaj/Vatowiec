@@ -101,6 +101,64 @@ public sealed class IncomeTaxDesktopTests
     }
 
     [Fact]
+    public async Task UnpaidInvoices_OnlyMarkedOnesBecomeAdjustments()
+    {
+        var (model, api, messages) = Create();
+        var past = new DateOnly(2026, 1, 20);
+        IncomeTaxUnpaidCandidate Invoice(int id, decimal? amount, string? exclusion = null, DateOnly? due = null) => new(id, TaxAdjustmentKinds.UnpaidLiability, "FZ", $"F {id}/2026",
+            past, "Kontrahent Fikcyjny", 1_230m, "PLN", due ?? past, (due ?? past).AddDays(90), 202704, 1_000m, amount, exclusion, amount is null ? "kilka terminów płatności — wpisz kwotę raty" : null);
+        api.Unpaid = [Invoice(1, 1_000m), Invoice(2, null), Invoice(3, 500m, "podmiot powiązany"), Invoice(4, 700m), Invoice(5, 5m, due: DateOnly.FromDateTime(DateTime.Today))];
+        await model.Load();
+        await model.Open(IncomeTaxViewModel.Unpaid);
+        Assert.Equal(("IncomeTaxUnpaid", 28d, "Faktury: 5"), (model.TableId, model.HeaderInset, model.CountText));
+        Assert.Equal("90 dni jeszcze nie minęło", model.Rows[4].Cell("State"));
+        Assert.False(model.CanApplyUnpaid);
+        Assert.False(model.CanDelete);
+        model.SelectAllUnpaid(true);
+        Assert.Equal([true, true, false, true, false], model.Rows.Select(x => x.Selected)); // wyłączone i przedwczesne zostają bez zaznaczenia
+        model.Rows[3].Selected = false;
+        await model.WriteCell(model.Rows[0], "Amount", "900");
+        Assert.Equal((900m, true), (model.Rows[0].Cell("Amount"), model.Rows[0].Selected));
+        Assert.Empty(api.Items);
+
+        await model.ApplyUnpaid();
+        var draft = Assert.IsType<IncomeTaxWriteRequest<TaxAdjustmentDraft>>(Assert.Single(api.Items).Request).Value!;
+        Assert.Equal((7, 202704, TaxAdjustmentKinds.UnpaidLiability, 900m, 1), (draft.ContactId, draft.Period, draft.Kind, draft.Amount!.Value, draft.DocumentId!.Value));
+        Assert.Contains("zapisano: 1, pominięto: 1", messages[^1]);
+        Assert.Contains("wpisz kwotę", model.Rows.Single(x => x.Name == "F 2/2026").Cell("State")!.ToString());
+
+        // Zerwane połączenie: ponowienie idzie z tym samym kluczem operacji.
+        foreach (var x in model.Rows) x.Selected = x.Name == "F 4/2026";
+        api.Broken = true;
+        await Assert.ThrowsAsync<HttpRequestException>(model.ApplyUnpaid);
+        api.Broken = false;
+        Assert.Contains("wynik nieustalony", model.Rows.Single(x => x.Name == "F 4/2026").Cell("State")!.ToString());
+        await model.ApplyUnpaid();
+        var retried = api.Items.Skip(1).Select(x => ((IncomeTaxWriteRequest<TaxAdjustmentDraft>)x.Request).OperationId).ToArray();
+        Assert.Equal(2, retried.Length);
+        Assert.Equal(retried[0], retried[1]);
+    }
+
+    [Fact]
+    public async Task PaidInvoice_PreparesReverseAdjustment()
+    {
+        var (model, api, _) = Create();
+        api.Adjustments = [new(4, new(7, 202704, TaxAdjustmentKinds.UnpaidReceivable, 900m, DocumentId: 12), "A1", "F 1/2027"), new(5, new(7, 202704, TaxAdjustmentKinds.OtherCosts, 1m), "A2")];
+        await model.Load();
+        await model.Open(IncomeTaxViewModel.Adjustments);
+        model.Current = model.Rows[1];
+        Assert.False(model.CanSettle);
+        model.Current = model.Rows[0];
+        model.StartSettlement();
+        Assert.Equal((TaxAdjustmentKinds.ReceivablePaid, "", "zapłata F 1/2027"), (model.NewKind.Code, model.NewPeriod, model.NewText));
+        await Assert.ThrowsAsync<ArgumentException>(model.Add); // miesiąc zapłaty wpisuje użytkownik
+        model.NewPeriod = "06.2027";
+        await model.Add();
+        var draft = ((IncomeTaxWriteRequest<TaxAdjustmentDraft>)api.Items.Single().Request).Value!;
+        Assert.Equal((202706, TaxAdjustmentKinds.ReceivablePaid, 900m, 12), (draft.Period, draft.Kind, draft.Amount!.Value, draft.DocumentId!.Value));
+    }
+
+    [Fact]
     public async Task YearEndInventoryIsUsersChoice()
     {
         var (model, api, _) = Create();
@@ -154,6 +212,9 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
     public readonly List<(string Path, int? Id, object Request)> Items = [];
     public IncomeTaxSaveRequest? Saved;
     public TaxLossItem[] Losses = [];
+    public IncomeTaxUnpaidCandidate[] Unpaid = [];
+    public TaxAdjustmentItem[] Adjustments = [];
+    public bool Broken;
     public bool CanEditLosses = true, Stale, December, YearEndInventory;
     public string? Problem;
     public int Reads, HistoryPeriod;
@@ -171,7 +232,7 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
             December ? [new(year * 100 + 12, KpirInventoryReasons.YearEnd, 11_000)] : null, YearEndInventory);
         var rows = Problem is null ? IncomeTaxCalculator.Calculate(input).Select(x => new IncomeTaxRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
         return Task.FromResult(new IncomeTaxYearResponse(year, [new(7, "Jan Fikcyjny", [])], 7, Problem is null ? input.Form : null, Problem is null ? input.Mode : null,
-            "PIT-2027-1", "źródło", rows, Problem, [], [.. payments], [], Losses, CanEditLosses));
+            "PIT-2027-1", "źródło", rows, Problem, Adjustments, [.. payments], [], Losses, CanEditLosses));
     }
 
     public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value)
@@ -188,6 +249,8 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
     public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class
     {
         Items.Add((path, id, value));
+        if (Broken) throw new HttpRequestException("zerwane połączenie");
+        if (value.Value is TaxAdjustmentDraft { DocumentId: { } document }) Unpaid = [.. Unpaid.Where(x => x.DocumentId != document)];
         if (value.Value is IncomeTaxPaymentDraft payment)
         {
             payments.RemoveAll(x => x.Id == id);
@@ -195,6 +258,8 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
         }
         return Task.CompletedTask;
     }
+
+    public Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => Task.FromResult(Unpaid);
 
     public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => Task.CompletedTask;
 

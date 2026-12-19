@@ -97,6 +97,12 @@ public sealed record TaxSimplifiedBaseItem(int Id, TaxSimplifiedBaseDraft Value,
 
 public sealed record TaxLossItem(int Id, TaxLossDraft Value, string RowVersion);
 
+// §9 krok 5: faktura z terminem płatności, którego 90. dzień przypada w roku (korekta dochodu — art. 44 ust. 17 ustawy o PIT). O zapłacie
+// program nie wie — niezapłacone zaznacza użytkownik. LedgerAmount — przychód albo koszt z księgi, Amount — udział podatnika (puste:
+// kwotę wpisuje użytkownik), Exclusion — dlaczego przepis jej nie obejmuje, Note — uwaga bez wstrzymania.
+public sealed record IncomeTaxUnpaidCandidate(int DocumentId, string Kind, string? KindSymbol, string? Number, DateOnly? IssueDate, string? CounterpartyName,
+    decimal? TotalAmount, string? CurrencyCode, DateOnly DueDate, DateOnly Day90, int Period, decimal LedgerAmount, decimal? Amount, string? Exclusion, string? Note);
+
 // Dodanie — OperationId bez RowVersion; zmiana — RowVersion bez OperationId.
 public sealed record IncomeTaxWriteRequest<T>(T? Value, string? RowVersion = null, Guid? OperationId = null) where T : class;
 

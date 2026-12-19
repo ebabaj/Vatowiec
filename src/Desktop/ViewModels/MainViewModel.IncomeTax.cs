@@ -56,6 +56,8 @@ public sealed partial class MainViewModel
             hint: "Spis z natury na koniec roku domyślnie nie wchodzi do zaliczki za ostatni okres — pod tabelą widać obie kwoty.") } : [],
         DocumentOperation("Korekty i odliczenia", "IncomeTaxAdjustments", () => Fire(() => t.Open(IncomeTaxViewModel.Adjustments)), () => true, gap: true,
             hint: "Przychody i koszty spoza firmy, dane otwarcia, niezapłacone faktury, inne odliczenia."),
+        .. t.IsSimplified ? Array.Empty<WorkspaceOperation>() : [DocumentOperation("Niezapłacone faktury", "IncomeTaxUnpaid", () => Fire(() => t.Open(IncomeTaxViewModel.Unpaid)), () => t.ContactId != null,
+            hint: "Faktury, od których terminu płatności minęło 90 dni — podpowiedzi korekt dochodu. Niezapłacone zaznaczasz sam.")],
         DocumentOperation("Wpłaty", "IncomeTaxPayments", () => Fire(() => t.Open(IncomeTaxViewModel.Payments)), () => true),
         DocumentOperation("Straty z lat ubiegłych", "IncomeTaxLosses", () => Fire(() => t.Open(IncomeTaxViewModel.Losses)), () => true),
         .. t.IsSimplified ? new[] { DocumentOperation("Podstawa uproszczona", "IncomeTaxBases", () => Fire(() => t.Open(IncomeTaxViewModel.Bases)), () => true,
@@ -68,12 +70,22 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
         ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxClose", CloseDocumentArea)
+    ] : t.IsUnpaid ? [
+        DocumentOperation("Dodaj korekty (zaznaczone)", "IncomeTaxUnpaidApply", () => Fire(t.ApplyUnpaid), () => t.CanApplyUnpaid,
+            hint: t.CanEditView ? "Zapisuje korektę dochodu dla każdej zaznaczonej faktury. Zaznacz tylko te, których nie zapłacono." : "Dodawanie korekt wymaga prawa do edycji dokumentów."),
+        DocumentOperation("Zaznacz wszystkie", "IncomeTaxUnpaidSelectAll", () => t.SelectAllUnpaid(true), () => t.CanEditView, gap: true),
+        DocumentOperation("Odznacz", "IncomeTaxUnpaidSelectNone", () => t.SelectAllUnpaid(false), () => t.CanEditView),
+        DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
+        ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
+        CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ] : [
         .. t.View != IncomeTaxViewModel.History ? new[] {
             DocumentOperation("Dodaj", "IncomeTaxAdd", t.StartAdding, () => t.CanEditView && !t.IsAdding,
                 hint: t.CanEditView ? null : t.View == IncomeTaxViewModel.Losses ? "Straty zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji."
                     : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
             DocumentOperation("Usuń", "IncomeTaxDelete", () => Fire(t.Delete), () => t.CanDelete) } : [],
+        .. t.View == IncomeTaxViewModel.Adjustments ? new[] { DocumentOperation("Zapłacono…", "IncomeTaxSettle", t.StartSettlement, () => t.CanSettle,
+            hint: "Cofa wskazaną korektę za niezapłaconą fakturę od miesiąca zapłaty.") } : [],
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
         ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")

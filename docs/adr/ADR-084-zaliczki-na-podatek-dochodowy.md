@@ -1,7 +1,7 @@
 # ADR-084: Zaliczki na podatek dochodowy — skala i podatek liniowy (etap 3)
 
-- **Status:** PRZYJĘTY przez właściciela 2026-12-19 („Akceptuję, wdrażaj ADR-084, rób commity i pushe”). Wdrażany krokami
-  z §9; stan w §11.
+- **Status:** PRZYJĘTY przez właściciela 2026-12-19 („Akceptuję, wdrażaj ADR-084, rób commity i pushe”). Kroki
+  1–5 z §9 wdrożone 2026-12-19; stan w §11.
 - **Data:** 2026-12-19. Polecenie właściciela: „Przygotuj projekt etapu 3 — zaliczki PIT”.
 - **Powiązane:** [plan zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md) — etap 3,
   [ADR-081](ADR-081-profil-podatkowy-okresy-i-skladki.md) (forma opodatkowania, zamknięte okresy, składki),
@@ -354,3 +354,23 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
 - Okres zapisany drukuje się z kwotami zapisanej wersji, niezapisany z bieżącego obliczenia i z takim dopiskiem. Wpłaty są zawsze
   bieżące. Gdy dane zmieniły się po zapisie, wydruk to zaznacza.
 - `GET …/income-tax/{rok}/print`; wstrzymanego roku (brak formy, udziałów) nie drukuje, tylko podaje przyczynę (409).
+
+### 11.6. Krok 5 — niezapłacone faktury (2026-12-19)
+
+Źródło: art. 44 ust. 17–25 i art. 26i ustawy o PIT, przeczytane w tekście jednolitym Dz.U. 2026 poz. 592. Późniejszych
+nowelizacji nie sprawdzano pod kątem tych dwóch przepisów.
+
+- Operacja „Niezapłacone faktury” na ekranie zaliczek: dokumenty ujęte w księdze, których 90. dzień po terminie płatności przypada
+  w wybranym roku. Dni liczy się od dnia po terminie (art. 26i ust. 11). Reguły są w `IncomeTaxUnpaidRules` (bez bazy).
+- Okres korekty to miesiąc 90. dnia, ale nie wcześniejszy niż wpis w księdze. Kwota to przychód albo koszt z księgi w udziale podatnika.
+- Program nie wie, co zapłacono: niezapłacone zaznacza użytkownik, a „Dodaj korekty (zaznaczone)” zapisuje osobną korektę
+  dla każdej faktury. Faktura z korektą znika z listy.
+- Kwoty nie podpowiada przy kilku terminach płatności ani przy zapłacie części zapisanej na dokumencie. Wpisuje ją wtedy użytkownik.
+- Z powodem w kolumnie „Stan” pomijane są: podmioty powiązane (ust. 18), faktury po 2 latach od końca roku wystawienia
+  (ust. 10 pkt 2), kontrahenci zagraniczni i bez NIP (ust. 10 pkt 3), faktury oznaczone jako zapłacone i te, dla których 90 dni jeszcze
+  nie minęło. Jeżeli przepis mimo to ma zastosowanie, korektę dodaje się ręcznie w „Korekty i odliczenia”.
+- Podmiot powiązany to oznaczenie TP z kartoteki; definicja z art. 23m ust. 1 pkt 4 nie jest sprawdzana osobno.
+- Czego program nie sprawdza i o czym decyduje użytkownik: restrukturyzacja, upadłość albo likwidacja dłużnika (ust. 10 pkt 1),
+  termin płatności niezgodny z ustawą o nadmiernych opóźnieniach (ust. 15), PIT kasowy (art. 44 ust. 25).
+- „Zapłacono…” w widoku korekt przygotowuje korektę odwrotną (art. 44 ust. 21 i 22). Miesiąc zapłaty wpisuje użytkownik.
+- Przy zaliczkach uproszczonych lista jest niedostępna, bo przepis ich nie obejmuje (§4.1).

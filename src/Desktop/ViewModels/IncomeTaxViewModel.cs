@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
@@ -9,9 +10,14 @@ namespace Vatowiec.Desktop.ViewModels;
 // Krok obliczenia zaznaczonego okresu (panel pod tabelą).
 public sealed record IncomeTaxStep(string Label, string Amount, bool IsResult = false);
 
-// Wiersz ekranu zaliczek: okres roku, korekta, wpłata, podstawa uproszczona, strata albo zapisana wersja rozliczenia.
-public sealed class IncomeTaxTableRow(string view, object item, Func<string, object?> cell, string? rowVersion = null) : ITableRowValues
+// Wiersz ekranu zaliczek: okres roku, korekta, wpłata, podstawa uproszczona, strata, zapisana wersja albo niezapłacona faktura.
+public sealed class IncomeTaxTableRow(string view, object item, Func<string, object?> cell, string? rowVersion = null) : EditorRow, ITableRowValues
 {
+    private bool selected;
+    // Zaznaczenie do wpisu zbiorczego — tylko w podpowiedziach niezapłaconych faktur.
+    public bool Selected { get => selected; set => Set(ref selected, value); }
+    public bool HasCheck => item is IncomeTaxUnpaidCandidate;
+    public string Name => item is IncomeTaxUnpaidCandidate x ? x.Number ?? $"dokument {x.DocumentId}" : "";
     public string View => view;
     public object Item => item; // ID rekordu na pasku stanu
     public string? RowVersion => rowVersion;
@@ -23,10 +29,11 @@ public sealed class IncomeTaxTableRow(string view, object item, Func<string, obj
         TaxSimplifiedBaseItem x => x.Id,
         TaxLossItem x => x.Id,
         IncomeTaxSaved x => x.Id,
+        IncomeTaxUnpaidCandidate x => x.DocumentId,
         _ => null
     };
     // Ten sam wiersz po ponownym odczycie: rekord po Id, okres po miesiącu.
-    public string Key => $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period}";
+    public string Key => item is IncomeTaxUnpaidCandidate x ? $"{view}:{x.DocumentId}:{x.DueDate:yyyyMMdd}" : $"{view}:{Id ?? (item as IncomeTaxRow)?.Values.Period}";
 }
 
 // ADR-084 §7: DOKUMENTY → Zaliczki na podatek dochodowy. Rok i podatnik nad tabelą; okresy roku z obliczeniem krok po kroku,
@@ -39,6 +46,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
     public const string Bases = "Bases";
     public const string Losses = "Losses";
     public const string History = "History";
+    public const string Unpaid = "Unpaid";
 
     public static readonly TaxCodeChoice[] AdjustmentKinds = [.. TaxAdjustmentKinds.All.Select(x => new TaxCodeChoice(x, TaxAdjustmentKinds.Label(x)))];
     public static readonly TaxCodeChoice[] LossKinds = [.. TaxLossDeductionKinds.All.Select(x => new TaxCodeChoice(x, TaxLossDeductionKinds.Label(x)))];
@@ -104,6 +112,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         Payments => "Wpłaty zaliczek",
         Bases => "Podstawa zaliczek uproszczonych — dochód z zeznania",
         Losses => "Straty z lat ubiegłych",
+        Unpaid => "Niezapłacone faktury — 90 dni po terminie płatności",
         History => historyPeriod is { } x ? $"Zapisane wersje rozliczenia za {ClosedPeriodAreas.Month(x)}" : "Zapisane wersje",
         _ => ""
     };
@@ -115,9 +124,10 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         Bases => "IncomeTaxBases",
         Losses => "IncomeTaxLosses",
         History => "IncomeTaxHistory",
+        Unpaid => "IncomeTaxUnpaid",
         _ => "IncomeTaxPeriods"
     };
-    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History }.Select(TableOf)];
+    public static readonly string[] Tables = [.. new[] { Periods, Adjustments, Payments, Bases, Losses, History, Unpaid }.Select(TableOf)];
     private TableDefinition Table => TableCatalog.Find(TableId)!;
 
     public bool CanEdit => canEdit;
@@ -132,9 +142,10 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
 
     public IncomeTaxTableRow[] Rows => rows;
     public IncomeTaxTableRow? Current { get => current; set { current = value; ChangedAll(); } }
-    public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
+    public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
+        + (all.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");
     public string CountHint => TableCounts.Hint(CountName, $"za {year} r.", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
-    private string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", _ => "Okresy" };
+    private string CountName => view switch { Adjustments => "Korekty", Payments => "Wpłaty", Bases => "Podstawy", Losses => "Straty", History => "Wersje", Unpaid => "Faktury", _ => "Okresy" };
     public string ListStatus => data is null || Problem.Length > 0 && IsPeriods || all.Length > 0 ? "" : view switch
     {
         Adjustments => $"Brak korekt i odliczeń w {year} r.",
@@ -142,6 +153,8 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         Bases => $"Brak dochodu z zeznania dla zaliczek uproszczonych {year} r.",
         Losses => "Brak strat z lat ubiegłych.",
         History => "Tego okresu jeszcze nie zapisano.",
+        Unpaid => data.Mode == AdvancePaymentModes.Simplified ? "Przy zaliczkach uproszczonych tych korekt nie stosuje się (art. 44 ust. 17 dotyczy zaliczek z ust. 3 i 3f–3h)."
+            : $"Brak faktur z księgi, dla których 90 dni od terminu płatności przypada w {year} r.",
         _ => $"Nie ma jeszcze okresów do rozliczenia w {year} r."
     };
 
@@ -153,6 +166,8 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
     {
         var response = await api.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.IncomeTaxHistory(companyId, id, period) : [];
+        var unpaid = view == Unpaid && response.ContactId is { } taxpayer && response.Mode != AdvancePaymentModes.Simplified
+            ? await api.IncomeTaxUnpaid(companyId, year, taxpayer) : [];
         data = response;
         contactId = response.ContactId;
         // Stała lista wyboru, dopóki podatnicy się nie zmienią (ComboBox porównuje pozycje).
@@ -165,6 +180,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
             Bases => [.. response.SimplifiedBases.Select(BaseRow)],
             Losses => [.. response.Losses.Select(LossRow)],
             History => [.. saved.Select(HistoryRow)],
+            Unpaid => [.. unpaid.Select(x => UnpaidRow(x, all.Any(old => old.Selected && old.Key == UnpaidKey(x))))],
             _ => [.. response.Periods.Select(PeriodRow)]
         };
         ArrangeRows();
@@ -295,6 +311,117 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         "RulesVersion" => x.RulesVersion,
         _ => Amount(x.Values, column)
     });
+
+    // --- Niezapłacone faktury: podpowiedzi korekt (art. 44 ust. 17 ustawy o PIT) ---
+
+    private readonly Dictionary<string, decimal> unpaidAmounts = []; // kwoty wpisane przez użytkownika przed zapisem korekty
+    private readonly Dictionary<string, string> unpaidResults = [];
+    private readonly Dictionary<string, (TaxAdjustmentDraft Draft, Guid Id)> unpaidOperations = []; // ponowienie po zerwaniu nie tworzy drugiej korekty
+    public bool IsUnpaid => view == Unpaid;
+    public double HeaderInset => IsUnpaid ? 28 : 0;
+
+    private static string UnpaidKey(IncomeTaxUnpaidCandidate x) => $"{Unpaid}:{x.DocumentId}:{x.DueDate:yyyyMMdd}";
+
+    private static string? Waiting(IncomeTaxUnpaidCandidate x) => x.Day90 >= DateOnly.FromDateTime(DateTime.Today) ? "90 dni jeszcze nie minęło" : null;
+
+    private IncomeTaxTableRow UnpaidRow(IncomeTaxUnpaidCandidate x, bool selected)
+    {
+        var key = UnpaidKey(x);
+        var row = new IncomeTaxTableRow(Unpaid, x, column => column switch
+        {
+            "KindSymbol" => x.KindSymbol,
+            "Number" => x.Number,
+            "IssueDate" => x.IssueDate,
+            "CounterpartyName" => x.CounterpartyName,
+            "Effect" => x.Kind == TaxAdjustmentKinds.UnpaidLiability ? "zwiększenie" : "zmniejszenie",
+            "TotalAmount" => x.TotalAmount,
+            "CurrencyCode" => x.CurrencyCode,
+            "DueDate" => x.DueDate,
+            "Day90" => x.Day90,
+            "Period" => ClosedPeriodAreas.Month(x.Period),
+            "LedgerAmount" => x.LedgerAmount,
+            "Amount" => UnpaidAmount(x),
+            "State" => unpaidResults.GetValueOrDefault(key) ?? x.Exclusion ?? Waiting(x) ?? (UnpaidAmount(x) is null ? x.Note : null) ?? "do decyzji: niezapłacona?",
+            _ => null
+        })
+        { Selected = selected };
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IncomeTaxTableRow.Selected)) { Changed(nameof(CanApplyUnpaid)); Changed(nameof(CountText)); } };
+        return row;
+    }
+
+    private decimal? UnpaidAmount(IncomeTaxUnpaidCandidate x) => unpaidAmounts.TryGetValue(UnpaidKey(x), out var own) ? own : x.Amount;
+
+    public bool CanApplyUnpaid => IsUnpaid && CanEditView && all.Any(x => x.Selected);
+
+    public void SelectAllUnpaid(bool value)
+    {
+        if (!IsUnpaid) return;
+        // „Zaznacz wszystkie” — wiersze widoczne po filtrach, poza wyłączonymi z przepisu; „Odznacz” — wszystkie.
+        foreach (var row in value ? rows : all) row.Selected = value && row.Item is IncomeTaxUnpaidCandidate { Exclusion: null } x && Waiting(x) is null;
+        ChangedAll();
+    }
+
+    // Każda zaznaczona faktura to osobna korekta z numerem dokumentu; wyłączone, przedwczesne i bez kwoty są pomijane z powodem.
+    public Task ApplyUnpaid() => !CanApplyUnpaid || contactId is not { } contact ? Task.CompletedTask : run(async () =>
+    {
+        int saved = 0, skipped = 0, errors = 0;
+        Exception? stopped = null;
+        foreach (var row in all.Where(x => x.Selected).ToArray())
+        {
+            var x = (IncomeTaxUnpaidCandidate)row.Item;
+            if ((x.Exclusion ?? Waiting(x) ?? (UnpaidAmount(x) is null ? "wpisz kwotę korekty" : null)) is { } reason)
+            {
+                unpaidResults[row.Key] = "pominięta — " + reason; skipped++;
+                continue;
+            }
+            var draft = new TaxAdjustmentDraft(contact, x.Period, x.Kind, UnpaidAmount(x), $"niezapłacona, termin {x.DueDate:dd.MM.yyyy}, 90. dzień {x.Day90:dd.MM.yyyy}", x.DocumentId);
+            if (!unpaidOperations.TryGetValue(row.Key, out var operation) || operation.Draft != draft) unpaidOperations[row.Key] = operation = (draft, Guid.NewGuid());
+            try
+            {
+                await api.SaveIncomeTaxItem(companyId, IncomeTaxItems.Adjustments, null, new IncomeTaxWriteRequest<TaxAdjustmentDraft>(draft, OperationId: operation.Id));
+                unpaidOperations.Remove(row.Key); unpaidAmounts.Remove(row.Key); unpaidResults.Remove(row.Key);
+                row.Selected = false; saved++;
+            }
+            catch (ApiException error) when (error.StatusCode is >= 400 and < 500 and not (401 or 403 or 408))
+            {
+                unpaidResults[row.Key] = "błąd — " + error.Message; errors++;
+            }
+            catch (Exception error)
+            {
+                unpaidResults[row.Key] = "wynik nieustalony — ponów, korekta nie zapisze się drugi raz";
+                stopped = error; break;
+            }
+        }
+        if (stopped is not null) { ArrangeRows(); ExceptionDispatchInfo.Throw(stopped); }
+        await Read();
+        report($"Korekty za niezapłacone faktury — zapisano: {saved}, pominięto: {skipped}, błędy: {errors}." + (skipped + errors > 0 ? " Powody są w kolumnie „Stan”." : ""));
+    });
+
+    // --- Cofnięcie korekty po zapłacie (art. 44 ust. 21 i 22) ---
+
+    private int? newDocumentId;
+
+    private static string? PaidKind(string? kind) => kind switch
+    {
+        TaxAdjustmentKinds.UnpaidLiability => TaxAdjustmentKinds.LiabilityPaid,
+        TaxAdjustmentKinds.UnpaidReceivable => TaxAdjustmentKinds.ReceivablePaid,
+        _ => null
+    };
+
+    public bool CanSettle => CanEditView && !adding && current?.Item is TaxAdjustmentItem x && PaidKind(x.Value.Kind) is not null;
+
+    // Panel dodawania wypełniony odwrotną korektą; miesiąc zapłaty i kwotę (przy zapłacie części) sprawdza użytkownik.
+    public void StartSettlement()
+    {
+        if (!CanSettle || current?.Item is not TaxAdjustmentItem x) return;
+        StartAdding();
+        newKind = AdjustmentKinds.First(k => k.Code == PaidKind(x.Value.Kind));
+        newAmount = x.Value.Amount is { } amount ? DocumentText.Amount(amount) : "";
+        newText = "zapłata" + (x.DocumentNumber is { } number ? " " + number : "");
+        newPeriod = ""; // miesiąc zapłaty zna tylko użytkownik
+        newDocumentId = x.Value.DocumentId;
+        ChangedAll();
+    }
 
     // --- Obliczenie okresu krok po kroku ---
 
@@ -438,11 +565,12 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
 
     public void StartAdding()
     {
-        if (!CanEditView) return;
+        if (!CanEditView || IsUnpaid) return;
         newPeriod = view == Bases ? $"01.{year}" : periodKey?.Split(':')[^1] is { Length: 6 } key ? ClosedPeriodAreas.Month(int.Parse(key, CultureInfo.InvariantCulture)) : $"01.{year}";
         newDate = DateTime.Today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         newAmount = newText = newNotes = newThird = "";
         newSecond = view switch { Bases => Text(year - 2)!, Losses => Text(year - 1)!, _ => "" };
+        newDocumentId = null;
         newKind = AdjustmentKinds[0]; newLossKind = LossKinds[0]; oneTimeUsed = false;
         operationId = Guid.NewGuid();
         adding = true;
@@ -466,7 +594,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         switch (view)
         {
             case Adjustments:
-                await Create(IncomeTaxItems.Adjustments, new TaxAdjustmentDraft(contact, Month(newPeriod), newKind.Code, Number(newAmount, "Kwota"), DocumentText.Text(newText), Notes: DocumentText.Text(newNotes)));
+                await Create(IncomeTaxItems.Adjustments, new TaxAdjustmentDraft(contact, Month(newPeriod), newKind.Code, Number(newAmount, "Kwota"), DocumentText.Text(newText), newDocumentId, DocumentText.Text(newNotes)));
                 break;
             case Payments:
                 await Create(IncomeTaxItems.Payments, new IncomeTaxPaymentDraft(contact, Month(newPeriod), Date(newDate), Number(newAmount, "Kwota"), DocumentText.Text(newNotes)));
@@ -490,7 +618,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         }
     });
 
-    public bool CanDelete => CanEditView && current?.Id is not null;
+    public bool CanDelete => CanEditView && !IsUnpaid && current?.Id is not null;
 
     public Task Delete() => !CanDelete || current is not { Id: { } id, RowVersion: { } version } ? Task.CompletedTask : run(async () =>
     {
@@ -517,6 +645,7 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         Adjustments => ["Period", "Kind", "Amount", "Description", "Notes"],
         Payments => ["Period", "PaidOn", "Amount", "Notes"],
         Bases => ["FromPeriod", "ReturnYear", "Income", "Notes"],
+        Unpaid => ["Amount"],
         Losses => ["Year", "Amount", "DeductedBefore", "OneTimeUsed", "Deduction", "DeductionKind", "Notes"],
         _ => []
     };
@@ -536,6 +665,14 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
     {
         if ((text ?? "").Trim() == (TableFilters.Canonical(row.Cell(column)) ?? "")) return;
         var value = DocumentText.Text(text);
+        // Kwota podpowiedzi zostaje na ekranie do „Dodaj korekty”; puste pole przywraca kwotę programu.
+        if (row.Item is IncomeTaxUnpaidCandidate)
+        {
+            if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[row.Key] = own; else unpaidAmounts.Remove(row.Key);
+            unpaidResults.Remove(row.Key);
+            ArrangeRows();
+            return;
+        }
         try
         {
             switch (row.Item)

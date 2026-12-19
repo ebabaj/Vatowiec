@@ -768,9 +768,10 @@ w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają)
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
 **Etap 3 — zaliczki PIT (właściciel 2026-12-19: „Akceptuję, wdrażaj ADR-084, rób commity i pushe”):**
-[ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) **przyjęty**, wdrażany krokami §9 (stan w §11). Zaliczki liczy
+[ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) **przyjęty**, kroki 1–5 wdrożone 2026-12-19 (stan w §11). Zaliczki liczy
 wyłącznie `IncomeTaxCalculator` (Core.Application, bez EF), reguły roku — `IncomeTaxRules.TaxYears` (brak roku = brak wyniku,
-nigdy kwoty z innego roku), limit straty — `TaxLossRules`. Niezapłacone faktury: najpierw kwoty ręczne, potem lista podpowiedzi. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
+nigdy kwoty z innego roku), limit straty — `TaxLossRules`. Niezapłacone faktury (90 dni): podpowiedzi wyłącznie z `IncomeTaxUnpaidRules`,
+niezapłacone zaznacza użytkownik (program nie wie o zapłacie), zapis jako zwykłe korekty. Wydruk — rodzaj `income-tax`. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
 i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela podatników) — wdrożone: `ContractorContacts.TaxOfficeCode`
 i `core.ContactOwnerTerms` (udział jako ułamek, forma i zaliczki **od miesiąca**; puste = jak firma). Zapis udziału, wpis dla
 miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. **Zaliczki uproszczone** (art. 44 ust. 6b) — w pierwszej wersji (ADR-084 §4.1), bo

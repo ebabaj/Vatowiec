@@ -271,6 +271,10 @@ public sealed partial class DesktopTests
     public Task IncomeTax_PeriodsStepsAndPayments_InRealWindow()
     {
         var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"] };
+        var due = new DateOnly(2026, 3, 2);
+        IncomeTaxUnpaidCandidate Invoice(int id, string kind, string? exclusion) => new(id, kind, "FZ", $"F {id}/2026", due.AddDays(-14), "Kontrahent Fikcyjny", 1_230m, "PLN",
+            due, due.AddDays(90), 202605, 1_000m, 1_000m, exclusion, null);
+        api.IncomeTax.Unpaid = [Invoice(1, TaxAdjustmentKinds.UnpaidLiability, null), Invoice(2, TaxAdjustmentKinds.UnpaidReceivable, "podmiot powiązany — przepis nie dotyczy (art. 26i ust. 18)")];
         return InRealWindow(api, "operator", async (window, model) =>
         {
             model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
@@ -295,6 +299,17 @@ public sealed partial class DesktopTests
             await Until(() => model.IncomeTax.View == IncomeTaxViewModel.Losses);
             Click(window, "IncomeTaxBack");
             await Until(() => model.IncomeTax.IsPeriods);
+            Click(window, "IncomeTaxUnpaid");
+            await Until(() => model.IncomeTax.IsUnpaid && rows.ItemCount == 2);
+            CheckBox[] Checks() => [.. rows.GetVisualDescendants().OfType<CheckBox>().Where(x => x.IsEffectivelyVisible && x.DataContext == model.IncomeTax.Rows[0])];
+            await Until(() => Checks().Length == 1);
+            Checks()[0].IsChecked = true;
+            Assert.True(model.IncomeTax.Rows[0].Selected);
+            Snapshot(window, "zaliczki-niezaplacone");
+            Click(window, "IncomeTaxUnpaidApply");
+            await Until(() => api.IncomeTax.Items.Count == 2 && rows.ItemCount == 1);
+            Click(window, "IncomeTaxBack");
+            await Until(() => model.IncomeTax.IsPeriods);
             Click(window, "IncomeTaxClose");
             await Until(() => model.IsDashboard);
         });
@@ -315,6 +330,7 @@ public sealed partial class DesktopTests
         public readonly IncomeTaxFakeApi IncomeTax = new();
         public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => IncomeTax.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => IncomeTax.IncomeTaxHistory(companyId, contactId, period);
+        public Task<IncomeTaxUnpaidCandidate[]> IncomeTaxUnpaid(Guid companyId, int year, int contactId) => IncomeTax.IncomeTaxUnpaid(companyId, year, contactId);
         public Task<IncomeTaxSaved> SaveIncomeTax(Guid companyId, IncomeTaxSaveRequest value) => IncomeTax.SaveIncomeTax(companyId, value);
         public Task SaveIncomeTaxItem<T>(Guid companyId, string path, int? id, IncomeTaxWriteRequest<T> value) where T : class => IncomeTax.SaveIncomeTaxItem(companyId, path, id, value);
         public Task DeleteIncomeTaxItem(Guid companyId, string path, int id, string rowVersion) => IncomeTax.DeleteIncomeTaxItem(companyId, path, id, rowVersion);

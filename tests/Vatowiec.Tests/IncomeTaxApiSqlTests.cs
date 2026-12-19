@@ -168,6 +168,21 @@ public sealed class IncomeTaxApiSqlTests
         var changed = await Ok<TaxAdjustmentItem>(editorClient.PutAsJsonAsync(root + $"/adjustments/{added.Id}", new IncomeTaxWriteRequest<TaxAdjustmentDraft>(adjustment with { Amount = 20_000m }, added.RowVersion), Web));
         await Refused(editorClient.PutAsJsonAsync(root + $"/adjustments/{added.Id}", new IncomeTaxWriteRequest<TaxAdjustmentDraft>(adjustment, added.RowVersion), Web), HttpStatusCode.Conflict, "income_tax_item_conflict");
 
+        // Niezapłacone faktury: dokument z księgi z terminem płatności, 90. dzień w roku; po dodaniu korekty znika z podpowiedzi.
+        Task<IncomeTaxUnpaidCandidate[]> Unpaid(int forYear = 2027) => Ok<IncomeTaxUnpaidCandidate[]>(clerkClient.GetAsync(root + $"/{forYear}/unpaid?contactId={contact.Id}"));
+        Assert.DoesNotContain(await Unpaid(), x => x.DocumentId == document.Id);
+        db.DocumentPayments.Add(new DocumentPayment { DocumentId = document.Id, PaymentKind = DocumentPaymentKind.Due, Date = new(2027, 1, 20) });
+        await db.SaveChangesAsync();
+        var unpaid = Assert.Single(await Unpaid(), x => x.DocumentId == document.Id);
+        Assert.Equal((TaxAdjustmentKinds.UnpaidReceivable, new DateOnly(2027, 4, 20), 202704, 100_000m, 100_000m), (unpaid.Kind, unpaid.Day90, unpaid.Period, unpaid.LedgerAmount, unpaid.Amount!.Value));
+        Assert.Contains("bez NIP", unpaid.Exclusion); // dokument bez strony — program tego nie zgaduje
+        Assert.DoesNotContain(await Unpaid(2026), x => x.DocumentId == document.Id);
+        var reduced = await Ok<TaxAdjustmentItem>(editorClient.PostAsJsonAsync(root + "/adjustments", new IncomeTaxWriteRequest<TaxAdjustmentDraft>(
+            new(contact.Id, unpaid.Period, unpaid.Kind, unpaid.Amount, DocumentId: document.Id), OperationId: Guid.NewGuid()), Web));
+        Assert.DoesNotContain(await Unpaid(), x => x.DocumentId == document.Id);
+        await Refused(clerkClient.GetAsync(root + "/2027/unpaid?contactId=" + int.MaxValue), HttpStatusCode.NotFound, "taxpayer_not_found");
+        await Ok<IncomeTaxDeleted>(editorClient.DeleteAsync(root + $"/adjustments/{reduced.Id}?rowVersion={Uri.EscapeDataString(reduced.RowVersion)}"));
+
         // Zamknięty okres PIT: bez rozliczenia i korekt, wpłata nadal dozwolona.
         await Ok<JsonElement>(ownerClient.PostAsJsonAsync(company + "/tax-settings/closed-periods", new ClosedPeriodsRequest(ClosedPeriodAreas.Pit, [202701]), Web));
         january = (await Year()).Periods[0];
@@ -207,7 +222,7 @@ public sealed class IncomeTaxApiSqlTests
         // Zapisanych wersji nie da się zmienić ani usunąć — także poza programem (wyzwalacz); audyt każdej zmiany.
         // Błąd wyzwalacza unieważnia transakcję, dlatego sprawdzany na końcu.
         Assert.Equal(2, await db.DocumentChanges.CountAsync(x => x.ActorId == editor.Id && x.RecordType == "IncomeTaxCalculation"));
-        Assert.Equal(3, await db.DocumentChanges.CountAsync(x => x.ActorId == editor.Id && x.RecordType == "TaxAdjustment"));
+        Assert.Equal(5, await db.DocumentChanges.CountAsync(x => x.ActorId == editor.Id && x.RecordType == "TaxAdjustment"));
         Assert.Equal(3, await db.DocumentChanges.CountAsync(x => x.ActorId == owner.Id && x.RecordType == "TaxLoss"));
         var error = await Assert.ThrowsAsync<SqlException>(() => db.IncomeTaxCalculations.Where(x => x.Id == saved.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Due, 1m)));
         Assert.True(SqlErrors.IsImmutableHistory(error), error.Message);

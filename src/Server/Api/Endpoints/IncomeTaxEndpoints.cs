@@ -23,6 +23,7 @@ public static class IncomeTaxEndpoints
         var root = companies.MapGroup("/{companyId:guid}/income-tax").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/{year:int}", Year); // ?contactId=&yearEndInventory=
         root.MapGet("/{year:int}/print", Print); // ?contactId=&yearEndInventory=
+        root.MapGet("/{year:int}/unpaid", Unpaid); // ?contactId=
         root.MapGet("/calculations", History); // ?contactId=&period=
         root.MapPost("/calculations", (Guid companyId, IncomeTaxSaveRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Write(companyId, http, s, false, async (x, actor, ct) => await x.Save(value, actor, ct)));
@@ -73,6 +74,12 @@ public static class IncomeTaxEndpoints
             var model = IncomeTaxPrintModel.Build(new(company, owner.Name, owner.TaxOfficeCode, office, data, s.Clock.GetUtcNow()));
             return Results.Content(await PrintTemplateStore.Render(s.System, PrintKindCodes.IncomeTax, model, ct), "text/html; charset=utf-8");
         });
+    }
+
+    private static async Task<IResult> Unpaid(Guid companyId, int year, int contactId, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await Run(async () => await new IncomeTaxService(access.Context, s.Clock).Unpaid(year, contactId, http.RequestAborted));
     }
 
     private static async Task<IResult> History(Guid companyId, int contactId, int period, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
