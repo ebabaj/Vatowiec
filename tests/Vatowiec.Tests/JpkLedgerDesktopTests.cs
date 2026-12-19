@@ -38,7 +38,7 @@ public sealed class JpkLedgerDesktopTests : IDisposable
         catch (ApiException error) { messages.Add(error.Message); }
     }
 
-    private static TaxCodeChoice Kind(string code) => JpkLedgerViewModel.KindChoices.Single(x => x.Code == code);
+    private static TaxCodeChoice Kind(JpkLedgerViewModel screen, string code) => screen.KindChoices.Single(x => x.Code == code);
 
     [Fact]
     public async Task DefaultPeriod_AnnualFrom2027_OnDemandBefore_AndAssetsOnlyOnDemand()
@@ -53,7 +53,7 @@ public sealed class JpkLedgerDesktopTests : IDisposable
 
         var screen = Screen(new(2027, 3, 10));
         Assert.Equal((true, "2026", 2), (screen.IsAnnual, screen.YearText, screen.ModeChoices.Length));
-        screen.Kind = Kind(JpkLedgerKinds.Assets);
+        screen.Kind = Kind(screen, JpkLedgerKinds.Assets);
         Assert.True(screen.IsOnDemand); // JPK_ST składa się co roku dopiero od 2029 r.
         Assert.Single(screen.ModeChoices);
         Assert.Equal(2, Screen(new(2030, 2, 1)).ModeChoices.Length);
@@ -66,7 +66,7 @@ public sealed class JpkLedgerDesktopTests : IDisposable
         var screen = Screen(new(2027, 3, 10));
         await screen.Load();
         Assert.Equal((JpkLedgerKinds.Revenue, 2), (screen.Kind.Code, api.Previews.Count));
-        screen.Kind = Kind(JpkLedgerKinds.Kpir); // świadomy wybór zostaje
+        screen.Kind = Kind(screen, JpkLedgerKinds.Kpir); // świadomy wybór zostaje
         await screen.Load();
         Assert.Equal(JpkLedgerKinds.Kpir, screen.Kind.Code);
     }
@@ -130,6 +130,36 @@ public sealed class JpkLedgerDesktopTests : IDisposable
         Assert.Contains("Dane zmieniły się", messages[^1]);
     }
 
+    // ADR-089: plik dodany przez administratora jest na liście, ma tryb miesięczny i pola własne; puste pole to brak wartości, nie zero.
+    [Fact]
+    public async Task AdministratorsFile_MonthlyMode_AndOwnFields()
+    {
+        api.Files = [.. api.Files, new("JPK_FLOTA", "Flota firmy", [JpkModes.Monthly], 2027)];
+        api.OwnFields = [new(OwnFieldPlaces.File, "paliwo", "Paliwo", OwnFieldKinds.Amount), new(OwnFieldPlaces.File, "odczyt", "Data odczytu", OwnFieldKinds.Date),
+            new(OwnFieldPlaces.File, "typ", "Typ", OwnFieldKinds.Choice, ["A", "B"])];
+        var screen = Screen(new(2027, 3, 10));
+        Assert.Equal(3, screen.KindChoices.Length);
+        await screen.Load();
+        Assert.Equal("Flota firmy — JPK_FLOTA", screen.KindChoices[^1].Label);
+        screen.Kind = screen.KindChoices[^1];
+        Assert.Equal((true, "2027-02", 1, false), (screen.IsMonthly, screen.MonthText, screen.ModeChoices.Length, screen.IsAnnual));
+        await screen.Calculate();
+        Assert.Equal((true, false, new DateOnly(2027, 2, 1)), (api.Previews[^1].Monthly, api.Previews[^1].OnDemand, api.Previews[^1].To!.Value));
+        Assert.Equal((false, false, 3, true), (screen.IsKpir, screen.HasCashMethod, screen.OwnInputs.Length, screen.CanGenerate));
+
+        screen.OwnInputs[0].Text = "dużo";
+        Assert.False(screen.CanGenerate);
+        await screen.Calculate();
+        Assert.Contains("Paliwo: wpisz kwotę", messages[^1]);
+        screen.OwnInputs[0].Text = "1 234,5";
+        screen.OwnInputs[1].Date = new DateTime(2027, 2, 28);
+        await screen.Calculate();
+        Assert.Equal([new OwnValue("paliwo", 1234.5m), new OwnValue("odczyt", Date: new(2027, 2, 28))], api.Previews[^1].Input!.Own!);
+        Assert.Equal(("1 234,50", "", "Definicja pliku: program."), (screen.OwnInputs[0].Text.Replace('\u00a0', ' '), screen.OwnInputs[2].Text, screen.OriginText));
+        await screen.Generate();
+        Assert.Equal(2, api.Generated[^1].Input!.Own!.Length);
+    }
+
     [Fact]
     public async Task CorrectionShowsDifferences_AndFillReportsClosedMonths()
     {
@@ -145,7 +175,7 @@ public sealed class JpkLedgerDesktopTests : IDisposable
         Assert.Contains("Wypełnionych pól nie zmieni", Assert.Single(questions));
         Assert.Equal((new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31)), (api.Fills.Single().From!.Value, api.Fills.Single().To!.Value));
         Assert.Equal("Uzupełnione wpisy: 4. Wpisy, w których nadal czegoś brakuje: 1. Pominięte zamknięte miesiące: 01.2026.", messages[^1]);
-        screen.Kind = Kind(JpkLedgerKinds.Assets);
+        screen.Kind = Kind(screen, JpkLedgerKinds.Assets);
         await screen.Calculate();
         Assert.False(screen.CanFill);
     }
@@ -177,6 +207,20 @@ public sealed class JpkLedgerFakeApi : IVatowiecApiClient
         (byte)(onDemand ? 0 : 1), $"{kind}/{id}", "0000000000", "1271", "VATowiec", false, file, null, "PC", sha, 10, null, "Tester", DateTimeOffset.UnixEpoch, DeclarationStatuses.Created, null, null, null, null,
         null, null, null, null, null, null, null, null, null, null, null, null, null, true, "AAAAAAAAAAE=", PeriodFrom: from, PeriodTo: to, IsOnDemand: onDemand, CaseNumber: caseNumber);
 
+    public JpkLedgerChoice[] Files =
+    [
+        .. JpkLedgerKinds.All.Select(x => new JpkLedgerChoice(x, JpkLedgerKinds.Label(x), [JpkModes.Yearly, JpkModes.OnDemand], x == JpkLedgerKinds.Assets ? 2029 : 2026))
+    ];
+    public OwnField[] OwnFields = [];
+    public Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => Task.FromResult(Files);
+    private static string[] Areas(string kind) => kind switch
+    {
+        JpkLedgerKinds.Kpir => [JpkDataAreas.Kpir],
+        JpkLedgerKinds.Revenue => [JpkDataAreas.Revenue],
+        JpkLedgerKinds.Assets => [JpkDataAreas.Assets],
+        _ => []
+    };
+
     public Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value)
     {
         Previews.Add(value);
@@ -184,7 +228,8 @@ public sealed class JpkLedgerFakeApi : IVatowiecApiClient
         return Task.FromResult(new JpkLedgerPreview(value.Kind!, $"{value.Kind} (3)", value.OnDemand, value.From ?? new(value.To!.Value.Year, 1, 1), value.To!.Value,
             (byte)(value.OnDemand ? 0 : Changes.Length > 0 ? 2 : 1), Form, 12, 1_000m, value.Kind == JpkLedgerKinds.Assets ? 50m : null,
             kpir ? new(1_000m, 100m, 200m, 0, 50m, 40m, 0, 290m, 710m, "spis z 01.01.2026", "spis z 31.12.2026", 700m, 202612) : null, value.Kind == JpkLedgerKinds.Assets ? 0 : 2, false, value.Input ?? new(),
-            Changes.Length > 0 ? 1 : null, Changes.Length > 0 ? "JPK_PKPIR/2026/1" : null, Changes, Changes.Length, Stored.Count, Remarks, Remarks.Any(x => x.IsBlocking) ? null : "odcisk"));
+            Changes.Length > 0 ? 1 : null, Changes.Length > 0 ? "JPK_PKPIR/2026/1" : null, Changes, Changes.Length, Stored.Count, Remarks, Remarks.Any(x => x.IsBlocking) ? null : "odcisk",
+            Origin: "program", Areas: Areas(value.Kind!), OwnFields: OwnFields));
     }
 
     public Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value)
@@ -241,7 +286,7 @@ public sealed partial class DesktopTests
             var rows = await Shown<ListBox>(window, "JpkLedgerRows");
             await Until(() => rows.ItemCount == 2);
             Snapshot(window, "jpk-ksiega");
-            screen.Kind = JpkLedgerViewModel.KindChoices.Single(x => x.Code == JpkLedgerKinds.Assets);
+            screen.Kind = screen.KindChoices.Single(x => x.Code == JpkLedgerKinds.Assets);
             screen.CaseNumber = "ABC.1";
             Assert.False(Find<Button>(window, "JpkLedgerGenerate").IsEffectivelyEnabled);
             Click(window, "JpkLedgerCalculate");
@@ -269,6 +314,7 @@ public sealed partial class DesktopTests
     private sealed partial class FakeApi
     {
         public readonly JpkLedgerFakeApi Ledger = new();
+        public Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => Ledger.JpkLedgerChoices(companyId);
         public Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => Ledger.JpkLedgerPreview(companyId, value);
     }
 }

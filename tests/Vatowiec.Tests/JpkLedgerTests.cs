@@ -13,8 +13,21 @@ public sealed class JpkLedgerTests
     private static readonly JpkV7Subject Partnership = new("1111111111", false, "Testowi s.c.", null, null, null, null, null);
     private static readonly JpkCompanyAddress Address = new("PL", "MAŁOPOLSKIE", "Kraków", "Kraków", "Prosta", "1", "2", "Kraków", "30-001", "Kraków");
 
-    private static JpkLedgerHead Head(string kind, int year = 2026, byte purpose = 1, JpkV7Subject? subject = null) =>
-        new(JpkLedgerForms.For(kind, year)!, purpose, new(year, 1, 1), new(year, 12, 31), "1210", Now, subject ?? Person, Address: Address);
+    // Wzory sprzed 2026 r. buduje kod programu, późniejsze — definicja (ADR-089).
+    private static JpkLedgerHead Head(string kind, int year) =>
+        new(JpkLedgerForms.For(kind, year)!, 1, new(year, 1, 1), new(year, 12, 31), "1210", Now, Person, Address);
+
+    private static JpkLedgerBuild New(string kind, Func<JpkFileData, JpkFileData> rows, byte purpose = 1, JpkV7Subject? subject = null, bool cash = false, bool accept = true, bool lumpSum = false,
+        DateOnly? from = null, DateTimeOffset? at = null) =>
+        JpkDefinitionBook.Program(kind, 202612)!.File.Build(rows(JpkLedgerData.Create(
+            JpkLedgerData.Common(subject ?? Person, purpose, from ?? new(2026, 1, 1), new(2026, 12, 31), at ?? Now, "1210", null, purpose == 0, lumpSum, cash, accept, "VATowiec", Address))));
+
+    private static JpkFileData With(JpkFileData data, JpkKpirRow[] rows) => data.With(JpkLedgerData.Year(KpirYearIncome.Calculate(rows, 100, 50, 0)))
+        .With("spisy", JpkLedgerData.Inventories([(new(2026, 6, 30), 75.5m)])).With("ksiega", JpkLedgerData.Kpir(rows));
+
+    private static JpkLedgerBuild NewKpir(params JpkKpirRow[] rows) => New(JpkLedgerKinds.Kpir, x => With(x, rows));
+    private static JpkLedgerBuild NewRevenue(params JpkRevenueRow[] rows) => New(JpkLedgerKinds.Revenue, x => x.With("przychody", JpkLedgerData.Revenue(rows)));
+    private static JpkLedgerBuild NewAssets(bool lumpSum, params JpkAssetRow[] rows) => New(JpkLedgerKinds.Assets, x => x.With("srodki", JpkLedgerData.Assets(rows)), lumpSum: lumpSum);
 
     private static JpkKpirRow Row(int lp, decimal? sales = null, decimal? goods = null, decimal? other = null) => new(lp, 100 + lp, lp, new(2026, 1, 15), $"FV {lp}/2026", null, "PL", "1111111111",
         "Kontrahent Sp. z o.o.", "ul. Długa 1, 00-001 Warszawa", "Towary", sales, null, goods, null, null, other, null, null, null, null);
@@ -42,10 +55,13 @@ public sealed class JpkLedgerTests
     public void Kpir_MatchesSchemaOfYear(int year, int variant)
     {
         var old = year < 2026;
-        var build = JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir, year),
+        JpkKpirRow[] rows =
+        [
             Row(1, 1000) with { KsefNumber = Ksef, Notes = "uwaga" },
             Row(2, goods: 200, other: 30.5m) with { Salaries = 10, FreeAmount = 1, ResearchAmount = 5, ResearchDescription = "badania" },
-            Row(3, 20) with { TaxId = null, Name = null, Address = null, CountryCode = null }));
+            Row(3, 20) with { TaxId = null, Name = null, Address = null, CountryCode = null }
+        ];
+        var build = old ? JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir, year), rows)) : NewKpir(rows);
         Assert.Empty(Blocking(build));
         Assert.Equal($"JPK_PKPIR ({variant})", build.Document!.Descendants().First(x => x.Name.LocalName == "KodFormularza").Attribute("kodSystemowy")!.Value);
         Assert.Equal("brak", Values(build, old ? "K_4" : "K_5A").Split('|')[2]);
@@ -64,7 +80,7 @@ public sealed class JpkLedgerTests
     [Fact]
     public void Kpir_PartnershipOnDemandAndCashMethod()
     {
-        var build = JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir, purpose: 0, subject: Partnership) with { CashMethod = true }, Row(7, 1)));
+        var build = New(JpkLedgerKinds.Kpir, x => With(x, [Row(7, 1)]), purpose: 0, subject: Partnership, cash: true);
         Assert.Empty(Blocking(build));
         Assert.Equal(("0", "1", "7", "Testowi s.c."), (Values(build, "CelZlozenia"), Values(build, "Kasowy_PIT"), Values(build, "K_1"), Values(build, "PelnaNazwa")));
     }
@@ -78,7 +94,7 @@ public sealed class JpkLedgerTests
     [InlineData("US", "12-3456789", "12-3456789")]
     public void Counterparty_CountryAndNumber(string country, string number, string expected)
     {
-        var build = JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir), Row(1, 1) with { CountryCode = country, TaxId = number }));
+        var build = NewKpir(Row(1, 1) with { CountryCode = country, TaxId = number });
         Assert.Empty(Blocking(build));
         Assert.Equal((country, expected), (Values(build, "K_4A"), Values(build, "K_4B")));
     }
@@ -86,20 +102,20 @@ public sealed class JpkLedgerTests
     [Fact]
     public void Kpir_MissingDataBlocksAndNamesTheEntry()
     {
-        var file = Kpir(Head(JpkLedgerKinds.Kpir), Row(1, 1) with { CountryCode = null }, Row(2, 1) with { Address = " " }, Row(3, 1) with { Description = null, ProofNumber = null },
-            Row(4, 1) with { KsefNumber = "123" }, Row(5, 1) with { TaxId = null, CountryCode = null, Name = null, Address = null }, Row(6, 1) with { Description = new string('x', 300) });
-        var build = JpkKpirWriter.Build(file with { AcceptPlaceholders = false });
+        JpkKpirRow[] rows = [Row(1, 1) with { CountryCode = null }, Row(2, 1) with { Address = " " }, Row(3, 1) with { Description = null, ProofNumber = null },
+            Row(4, 1) with { KsefNumber = "123" }, Row(5, 1) with { TaxId = null, CountryCode = null, Name = null, Address = null }, Row(6, 1) with { Description = new string('x', 300) }];
+        var build = New(JpkLedgerKinds.Kpir, x => With(x, rows), accept: false);
         Assert.Null(build.Content);
         var text = string.Join("\n", Blocking(build));
-        foreach (var part in new[] { "Brak kraju", "Brak adresu kontrahenta", "Brak opisu", "Brak numeru dowodu", "Numer KSeF „123”", "Wpisy bez kontrahenta: 1" }) Assert.Contains(part, text);
+        foreach (var part in new[] { "Brak kraju", "Brak adresu kontrahenta", "Brak opisu", "Brak numeru dowodu", "nie przyjmuje wartości „123”", "Wpisy bez kontrahenta: 1" }) Assert.Contains(part, text);
         Assert.Equal((2, 102), (build.Remarks.Single(x => x.Text.StartsWith("Brak adresu")).EntryId, build.Remarks.Single(x => x.Text.StartsWith("Brak adresu")).DocumentId));
         var cut = Assert.Single(build.Remarks, x => !x.IsBlocking);
-        Assert.Contains("opis zdarzenia", cut.Text);
+        Assert.Contains("Opis zdarzenia", cut.Text);
         Assert.Equal("Lp. 6, FV 6/2026", cut.Subject);
 
-        var empty = JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir)));
-        Assert.Contains("nie ma żadnego wpisu", Assert.Single(Blocking(empty)));
-        Assert.Contains("jednym roku", string.Join(" ", Blocking(JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir) with { From = new(2025, 12, 1) }, Row(1, 1))))));
+        var empty = NewKpir();
+        Assert.Contains("nie ma żadnego wpisu", Blocking(empty)[0]);
+        Assert.Contains("jednym roku", string.Join(" ", Blocking(New(JpkLedgerKinds.Kpir, x => With(x, [Row(1, 1)]), from: new(2025, 12, 1)))));
     }
 
     private static JpkRevenueRow Revenue(int lp, params LumpSumAmount[] amounts) => new(lp, 200 + lp, lp, new(2026, 2, 5), new(2026, 2, 3), $"R {lp}", null, null, null, amounts, null);
@@ -109,13 +125,12 @@ public sealed class JpkLedgerTests
     [Fact]
     public void Revenue_SeveralRatesRepeatTheSameNumber()
     {
-        var build = JpkRevenueWriter.Build(new(Head(JpkLedgerKinds.Revenue), [Revenue(1, new(8.5m, 100), new(3, 20.55m)) with { KsefNumber = Ksef, CountryCode = "PL", TaxId = "1111111111", Notes = "x" },
-            Revenue(2, new LumpSumAmount(12.5m, -10))], []));
+        var build = NewRevenue(Revenue(1, new(8.5m, 100), new(3, 20.55m)) with { KsefNumber = Ksef, CountryCode = "PL", TaxId = "1111111111", Notes = "x" }, Revenue(2, new LumpSumAmount(12.5m, -10)));
         Assert.Empty(Blocking(build));
         Assert.Equal("1|1|2", Values(build, "K_1"));
         Assert.Equal("8.5|3|12.5", Values(build, "K_9"));
         Assert.Equal(("3", "110.55"), (Values(build, "LiczbaWierszy"), Values(build, "SumaPrzychodow")));
-        Assert.Contains("nie zna stawki 2%", Assert.Single(Blocking(JpkRevenueWriter.Build(new(Head(JpkLedgerKinds.Revenue), [Revenue(1, new LumpSumAmount(2, 1))], [])))));
+        Assert.Contains("nie przyjmuje wartości „2”. Dozwolone: 17, 15", Assert.Single(Blocking(NewRevenue(Revenue(1, new LumpSumAmount(2, 1))))));
     }
 
     [Fact]
@@ -144,19 +159,19 @@ public sealed class JpkLedgerTests
     {
         JpkAssetRow[] rows = [Asset() with { CorrectedRate = 28, UpdatedValue = 12_000, ValueChange = 2_000, UpdatedWriteOffs = 5_000, Reclassified = true },
             Asset(2) with { IsIntangible = true, Symbol = null, AcceptanceNumber = null, End = new(new(2026, 5, 1), "S", "FV 7", [Ksef, Ksef]) }, Asset(3) with { Method = "X", BasicRate = 0 }];
-        var register = JpkAssetWriter.Build(new(Head(JpkLedgerKinds.Assets), false, rows));
+        var register = NewAssets(false, rows);
         Assert.Empty(Blocking(register));
         Assert.Equal(("2", "14|14|0", "28", "12000.00", "1|2|2"), (Values(register, "ZnacznikST"), Values(register, "G_10"), Values(register, "G_11"), Values(register, "G_13"), Values(register, "G_22")));
         Assert.Equal(("2022-03-01", Ksef + "|" + Ksef), (Values(register, "G_3"), Values(register, "G_21")));
         Assert.Contains(register.Remarks, x => x.Text.StartsWith("Brak numeru dokumentu przyjęcia"));
 
-        var list = JpkAssetWriter.Build(new(Head(JpkLedgerKinds.Assets), true, rows));
+        var list = NewAssets(true, rows);
         Assert.Empty(Blocking(list));
         Assert.Equal(("1", "12000.00", "S"), (Values(list, "ZnacznikST"), Values(list, "F_11"), Values(list, "F_13")));
-        foreach (var lumpSum in new[] { true, false }) Assert.Empty(Blocking(JpkAssetWriter.Build(new(Head(JpkLedgerKinds.Assets), lumpSum, []))));
+        foreach (var lumpSum in new[] { true, false }) Assert.Empty(Blocking(NewAssets(lumpSum)));
 
-        var bad = string.Join("\n", Blocking(JpkAssetWriter.Build(new(Head(JpkLedgerKinds.Assets), false, [Asset() with { AcquiredOn = null, AcquisitionKind = null, End = new(new(2026, 5, 1), "I", null, []) },
-            Asset(2) with { AcceptedOn = new(2026, 2, 1), AcceptanceNumber = null }]))));
+        var bad = string.Join("\n", Blocking(NewAssets(false, Asset() with { AcquiredOn = null, AcquisitionKind = null, End = new(new(2026, 5, 1), "I", null, []) },
+            Asset(2) with { AcceptedOn = new(2026, 2, 1), AcceptanceNumber = null })));
         foreach (var part in new[] { "daty nabycia", "rodzaju dokumentu", "dokumentu wykreślenia", "od 2026 r." }) Assert.Contains(part, bad);
     }
 
@@ -218,23 +233,28 @@ public sealed class JpkLedgerTests
     [Fact]
     public void Compare_ListsChangedRowsAndFingerprintIgnoresTime()
     {
-        XDocument Make(DateTimeOffset at, params JpkKpirRow[] rows) => JpkKpirWriter.Build(Kpir(Head(JpkLedgerKinds.Kpir) with { CreatedAt = at }, rows)).Document!;
+        XDocument Make(DateTimeOffset at, params JpkKpirRow[] rows) => New(JpkLedgerKinds.Kpir, x => With(x, rows), at: at).Document!;
+        var definition = JpkDefinitionBook.Program(JpkLedgerKinds.Kpir, 202612)!.Definition;
         var before = Make(Now, Row(1, 1), Row(2, 2), Row(3, 3));
         var same = Make(Now.AddDays(1), Row(1, 1), Row(2, 2), Row(3, 3));
-        Assert.Empty(JpkLedgerCompare.Changes(before, same));
-        Assert.Equal(JpkLedgerCompare.Fingerprint(before), JpkLedgerCompare.Fingerprint(same));
+        Assert.Empty(JpkFileCompare.Changes(definition, before, same));
+        Assert.Equal(JpkFileCompare.Fingerprint(before), JpkFileCompare.Fingerprint(same));
         // Wstawiony wpis przesuwa Lp. następnych — to nie jest ich zmiana.
         var after = Make(Now, Row(1, 1), Row(9, 2) with { Lp = 2 }, Row(2, 5) with { Lp = 3 });
-        Assert.NotEqual(JpkLedgerCompare.Fingerprint(before), JpkLedgerCompare.Fingerprint(after));
+        Assert.NotEqual(JpkFileCompare.Fingerprint(before), JpkFileCompare.Fingerprint(after));
         Assert.Equal(["dodany 2026-01-15, FV 9/2026", "usunięty 2026-01-15, FV 3/2026", "zmieniony 2026-01-15, FV 2/2026", "zmieniony dane firmy, okres albo podsumowanie roku"],
-            JpkLedgerCompare.Changes(before, after).Select(x => $"{x.Change} {x.Text}").Order(StringComparer.Ordinal));
+            JpkFileCompare.Changes(definition, before, after).Select(x => $"{x.Change} {x.Text}").Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public void Forms_FollowPeriod()
     {
         Assert.Null(JpkLedgerForms.For(JpkLedgerKinds.Assets, 2025));
-        Assert.Equal([1, 2, 3, 3, 4], new[] { 2020, 2021, 2022, 2025, 2026 }.Select(x => JpkLedgerForms.For(JpkLedgerKinds.Revenue, x)!.Variant));
-        Assert.Equal(["JPK_EWP (2)", "JPK_EWP (1)", "JPK_ST (1)"], JpkLedgerForms.All.Where(x => !x.AuthData).Select(x => x.SystemCode));
+        Assert.Null(JpkLedgerForms.For(JpkLedgerKinds.Revenue, 2026));
+        Assert.Equal([1, 2, 3, 3], new[] { 2020, 2021, 2022, 2025 }.Select(x => JpkLedgerForms.For(JpkLedgerKinds.Revenue, x)!.Variant));
+        Assert.Equal(["JPK_EWP (2)", "JPK_EWP (1)"], JpkLedgerForms.All.Where(x => !x.AuthData).Select(x => x.SystemCode));
+        Assert.Null(JpkDefinitionBook.Program(JpkLedgerKinds.Assets, 202512));
+        Assert.Equal(["JPK_PKPIR (3)", "JPK_EWP (4)", "JPK_ST (1)"], JpkLedgerKinds.All.Select(x => JpkDefinitionBook.Program(x, 202601)!.Definition.SystemCode));
+        Assert.False(JpkDefinitionBook.Program(JpkLedgerKinds.Assets, 202601)!.Definition.AuthData);
     }
 }

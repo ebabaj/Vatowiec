@@ -10,8 +10,12 @@ namespace Vatowiec.Core.Infrastructure.Persistence;
 
 // ADR-075: generator pliku JPK_V7M(3)/V7K(3) — składa dane z bazy firmy (parametry, Podmiot1, wiersze ewidencji),
 // liczy podgląd i wytwarza plik (JpkV7Writer, Core.Application) zapisany w tabeli deklaracji (DeclarationService.AddGenerated).
-public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock)
+public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock, JpkDefinitionBook? definitions = null)
 {
+    private readonly JpkDefinitionBook _definitions = definitions ?? JpkDefinitionBook.BuiltIn;
+    // Próbny plik (ADR-089 §3): szkic definicji zamiast obowiązującej.
+    private readonly JpkBookEntry? _trial;
+    public JpkVatFileService(CompanyDbContext db, CompanyFileStorage files, TimeProvider clock, JpkDefinitionBook definitions, JpkBookEntry trial) : this(db, files, clock, definitions) => _trial = trial;
     private static readonly string[] Submitted = [DeclarationStatus.Sent, DeclarationStatus.Processing, DeclarationStatus.Accepted];
 
     private sealed record Context(string? Form, int Period, int[] FileMonths, int[] DeclarationMonths, bool DeclarationAllowed, string? TaxOfficeCode,
@@ -97,8 +101,16 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             var sums = amounts[x.Id].GroupBy(a => a.Field, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount), StringComparer.Ordinal);
             return new JpkV7Entry(x.Id, x.DocumentId, x.Register, x.Period, x.EventKind, x.IssueDate, x.SaleDate, x.ReceivedDate, party?.CountryCode,
                 party?.TaxId, party?.VatEuId, x.Name, x.Number, x.KsefMarker, x.KsefNumber, x.JpkNoKsefMarker, [.. markers[x.Id]], sums,
-                x.PaymentDueDate, x.PaidDate);
+                x.PaymentDueDate, x.PaidDate, x.Party);
         })];
+    }
+
+    // ADR-089: wiersze ewidencji kolejnych miesięcy dla pliku JPK innego niż JPK_V7 — z tą samą kolejnością i oznaczeniami.
+    internal async Task<(JpkV7RowsResult Sales, JpkV7RowsResult Purchases)> Rows(int first, int last, CancellationToken ct)
+    {
+        var entries = await Entries([.. Enumerable.Range(first, last - first + 1)], ct);
+        var merge = await db.CompanyProfiles.AsNoTracking().Select(x => x.JpkMergeEntryParts).SingleAsync(ct);
+        return (JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Sale), merge), JpkV7Rows.Build(entries.Where(x => x.Register == VatRegisterKind.Purchase), merge));
     }
 
     private static (JpkV7RowsResult Sales, JpkV7RowsResult Purchases) MonthRows(Context context, int month)
@@ -149,7 +161,18 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
     private sealed record Built(JpkV7File File, JpkV7Build Build, JpkV7DeclarationResult? Declaration, IReadOnlyList<JpkV7Row> Sales,
         IReadOnlyList<JpkV7Row> Purchases, List<string> Errors);
 
-    private Built Compose(Context context, bool records, bool declaration, JpkV7DeclarationInput input, DateTimeOffset now)
+    // Definicja pliku okresu: własna zatwierdzona albo programu (ADR-089).
+    private JpkBookEntry? Entry(Context context) => _trial ?? (context.Form is { } form ? _definitions.For(form, context.Period) : null);
+
+    // Plik według definicji — razem z wartościami pól własnych, jeżeli definicja z nich korzysta.
+    private async Task<JpkV7Build> Build(JpkBookEntry entry, JpkV7File file, OwnValue[]? own, CancellationToken ct)
+    {
+        var values = new OwnFieldValues(db, _definitions.OwnFields, entry.Definition);
+        var contractors = await values.Contractors([.. (file.Sales ?? []).Concat(file.Purchases ?? []).Select(x => x.ContractorId).OfType<int>()], ct);
+        return JpkV7Writer.Build(file, entry.File, _definitions.OwnFields, JpkVatData.Create(file, contractors).With(values.File(own)));
+    }
+
+    private async Task<Built> Compose(Context context, bool records, bool declaration, JpkV7DeclarationInput input, OwnValue[]? own, DateTimeOffset now, CancellationToken ct)
     {
         var errors = new List<string>(context.Errors);
         var (sales, purchases) = MonthRows(context, context.Period);
@@ -166,16 +189,17 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         }
         var file = new JpkV7File(context.Form ?? "", context.Purpose, context.TaxOfficeCode, context.Period / 100, context.Period % 100, now, SystemName(),
             context.Subject, calculated?.Declaration, records ? sales.Rows : null, records ? purchases.Rows : null);
-        var build = errors.Count == 0 && context.Form is not null ? JpkV7Writer.Build(file) : new JpkV7Build(null, []);
+        var entry = Entry(context);
+        if (entry is null && context.Form is not null)
+            errors.Add($"Program nie ma definicji pliku {context.Form} za {ClosedPeriodAreas.Month(context.Period)}. Dodaje ją administrator: Ustawienia instalacji → Pliki JPK.");
+        var build = errors.Count == 0 && entry is not null ? await Build(entry, file, own, ct) : new JpkV7Build(null, [], null, []);
         errors.AddRange(build.Errors);
         return new(file, build, calculated, sales.Rows, purchases.Rows, errors);
     }
 
-    private static string? Canonical(Func<XDocument, string?> part, JpkV7File file)
-    {
-        try { return part(JpkV7Writer.Write(file)); }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NullReferenceException) { return null; }
-    }
+    // Część pliku do porównania ze złożonym. null — pliku nie da się teraz zbudować, więc nie wiadomo, czy się różni.
+    private async Task<string?> Canonical(Func<XDocument, string?> part, Context context, JpkV7File file, OwnValue[]? own, CancellationToken ct) =>
+        Entry(context) is { } entry && (await Build(entry, file, own, ct)).Document is { } document ? part(document) : null;
 
     public async Task<JpkVatPreviewResponse> Preview(JpkVatFileRequest? request, CancellationToken ct)
     {
@@ -188,7 +212,8 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
 
         // Zakres (ADR-075 §7): złożenie — cały plik; korekta — części różne od ostatniego złożonego pliku okresu.
         var (suggestRecords, suggestDeclaration) = (true, context.DeclarationAllowed);
-        var full = Compose(context, true, context.DeclarationAllowed, input, clock.GetUtcNow());
+        if (request.Own is { Length: > 200 }) throw Error(400, "validation_failed", "Za dużo pól własnych.");
+        var full = await Compose(context, true, context.DeclarationAllowed, input, request.Own, clock.GetUtcNow(), ct);
         if (context.Purpose == 2)
         {
             var filed = await db.Declarations.AsNoTracking()
@@ -202,15 +227,15 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
                 lastRecords ??= JpkV7Compare.Records(document);
                 lastDeclaration ??= JpkV7Compare.Declaration(document);
             }
-            var newRecords = Canonical(JpkV7Compare.Records, full.File with { Declaration = null });
+            var newRecords = await Canonical(JpkV7Compare.Records, context, full.File with { Declaration = null }, request.Own, ct);
             suggestRecords = lastRecords is null || newRecords != lastRecords;
             if (context.DeclarationAllowed && full.Declaration is not null)
-                suggestDeclaration = lastDeclaration is null || Canonical(JpkV7Compare.Declaration, full.File) != lastDeclaration;
+                suggestDeclaration = lastDeclaration is null || await Canonical(JpkV7Compare.Declaration, context, full.File, request.Own, ct) != lastDeclaration;
             if (!suggestRecords && !suggestDeclaration)
                 warnings.Add("Ewidencja i deklaracja nie różnią się od ostatniego złożonego pliku za ten okres — korekta nie jest potrzebna.");
         }
-        var built = Compose(context, request.Input is null ? suggestRecords || !suggestDeclaration : request.IncludeRecords,
-            context.DeclarationAllowed && (request.Input is null ? suggestDeclaration : request.IncludeDeclaration), input, clock.GetUtcNow());
+        var built = await Compose(context, request.Input is null ? suggestRecords || !suggestDeclaration : request.IncludeRecords,
+            context.DeclarationAllowed && (request.Input is null ? suggestDeclaration : request.IncludeDeclaration), input, request.Own, clock.GetUtcNow(), ct);
         warnings.AddRange(await Warnings(context, built, ct));
         var declaration = built.Declaration?.Declaration;
         return new JpkVatPreviewResponse(context.Form, context.Period, context.Purpose, context.DeclarationAllowed, suggestRecords,
@@ -218,14 +243,15 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             declaration is null ? [] : [.. JpkV7DeclarationCalculator.Order.Where(declaration.Amounts.ContainsKey).Select(f => new JpkVatAmount(f, declaration.Amounts[f]))],
             declaration is null ? [] : [.. JpkV7DeclarationCalculator.Order.Where(declaration.Flags.Contains)],
             built.Sales.Count, built.Purchases.Count, JpkV7Writer.OutputTax(built.Sales), JpkV7Writer.InputTax(built.Purchases), context.Unsent,
-            [.. built.Errors.Distinct()], [.. warnings]);
+            [.. built.Errors.Distinct()], [.. warnings], Entry(context)?.Origin,
+            Entry(context) is { } used ? OwnFieldValues.Used(used.Definition, _definitions.OwnFields, OwnFieldPlaces.File) : []);
     }
 
     // Uwagi bez blokady (ADR-075 §8): dokumenty okresu jeszcze nieujęte w ewidencji, kontrahenci BRAK, miesiące kwartału
     // zmienione po wysłaniu ich pliku.
     private async Task<List<string>> Warnings(Context context, Built built, CancellationToken ct)
     {
-        var warnings = new List<string>();
+        var warnings = new List<string>(built.Build.Warnings ?? []);
         var pending = new VatEntryService(db, clock);
         foreach (var (side, label) in new[] { (VatRegisterKind.Sale, "sprzedaży"), (VatRegisterKind.Purchase, "zakupu") })
         {
@@ -253,7 +279,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
                 if (await StoredFile(filed, ct) is not { } document) continue;
                 var (sales, purchases) = MonthRows(context, month);
                 var file = built.File with { Month = month % 100, Declaration = null, Sales = sales.Rows, Purchases = purchases.Rows };
-                if (Canonical(JpkV7Compare.Records, file) != JpkV7Compare.Records(document))
+                if (await Canonical(JpkV7Compare.Records, context, file, null, ct) is { } current && current != JpkV7Compare.Records(document))
                     warnings.Add($"Ewidencja za {label} zmieniła się po złożeniu pliku {filed.DocumentNumber} — rozważ korektę ewidencji tego miesiąca.");
             }
         }
@@ -283,7 +309,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         if (request.IncludeDeclaration && !request.InstructionsAccepted)
             throw Error(400, "jpk_vat_instructions", "Zaznacz „Zapoznałem się z pouczeniami” — bez tego plik z deklaracją nie powstanie.");
         var now = clock.GetUtcNow();
-        var built = Compose(context, request.IncludeRecords, request.IncludeDeclaration, ToInput(request.Input), now);
+        var built = await Compose(context, request.IncludeRecords, request.IncludeDeclaration, ToInput(request.Input), request.Own, now, ct);
         if (built.Errors.Count > 0 || built.Build.Content is not { } content)
             throw Error(400, "jpk_vat_invalid", string.Join(Environment.NewLine, built.Errors.Distinct()));
         var unsent = await db.Declarations.AsNoTracking()
@@ -307,9 +333,20 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var local = PolishTime.Local(now);
         var fileName = $"{context.Form}_{context.Period}_{(context.Purpose == 1 ? "zlozenie" : "korekta")}_{local:yyyyMMdd-HHmmss}.xml";
         var (result, replayed) = await declarations.AddGenerated(operationId, hash, content, fileName, request.ComputerName,
-            context.Purpose == 2 ? context.Corrects?.Id : null, entries, request.ReplaceUnsent ? unsent : [], actor, ct);
+            context.Purpose == 2 ? context.Corrects?.Id : null, entries, request.ReplaceUnsent ? unsent : [], actor, ct, entry: Entry(context));
         if (replayed) return (await FromStored(declarations, result, ct), true);
         return (new JpkVatGenerateResponse(result, fileName, Convert.ToBase64String(content), [.. await Warnings(context, built, ct)]), false);
+    }
+
+    // Plik według szkicu — bez zapisu: cały plik miesiąca z polami deklaracji podanymi w próbie.
+    public async Task<(XDocument? Document, byte[]? Content, string[] Errors, string[] Warnings, int Rows)> Trial(JpkVatFileRequest? request, CancellationToken ct)
+    {
+        if (request is null) throw Error(400, "validation_failed", "Brak danych pliku.");
+        var context = await Load(request.Period, ct);
+        if (_trial is { } trial && context.Form != trial.Definition.Kind)
+            throw Error(400, "validation_failed", $"Ta firma składa {context.Form ?? "JPK_VAT bez ustawionej formy"}. Próbny plik {trial.Definition.SystemCode} zrób na firmie z tą formą.");
+        var built = await Compose(context, true, context.DeclarationAllowed, ToInput(request.Input), request.Own, clock.GetUtcNow(), ct);
+        return (built.Build.Document, built.Build.Content, [.. built.Errors.Distinct()], [.. built.Build.Warnings ?? []], built.Sales.Count + built.Purchases.Count);
     }
 
     private static async Task<JpkVatGenerateResponse> FromStored(DeclarationService declarations, DeclarationResponse stored, CancellationToken ct)

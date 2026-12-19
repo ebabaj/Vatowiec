@@ -1,11 +1,10 @@
-using System.Globalization;
 using System.Xml.Linq;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
-// ADR-075: plik JPK_V7M(3) / JPK_V7K(3) — model, budowa XML i kontrola oficjalnym XSD. Bez EF: dane z bazy składa API.
+// ADR-075: plik JPK_V7M(3) / JPK_V7K(3) — model i sprawdzenia przed budową; pola pliku opisuje JpkDefinitionDefaults (ADR-089). Bez EF: dane z bazy składa API.
 // Kolejność elementów, pary pól i wzory — według XSD crd.gov.pl/wzor/2025/12/19/14090 (V7M) i …/14089 (V7K) oraz broszury
 // MF „JPK_VAT z deklaracją od 1 lutego 2026 r.” (s. 4–6, 14–15, 42, 49–67, 69–75).
 public static class JpkV7Forms
@@ -24,7 +23,7 @@ public sealed record JpkV7Subject(string? TaxId, bool IsNaturalPerson, string? F
 // albo OFF / BFK / DI. SecondDate: DataSprzedazy (sprzedaż) albo DataWplywu (zakup) — pomijana, gdy równa dacie wystawienia.
 public sealed record JpkV7Row(string Register, int Lp, string? CountryCode, string Number, string Name, string DocumentNumber,
     DateOnly IssueDate, DateOnly? SecondDate, string KsefMarker, IReadOnlySet<string> Markers, IReadOnlyDictionary<string, decimal> Amounts,
-    DateOnly? PaymentDueDate, DateOnly? PaidDate, IReadOnlyList<int> EntryIds)
+    DateOnly? PaymentDueDate, DateOnly? PaidDate, IReadOnlyList<int> EntryIds, int? ContractorId = null)
 {
     public bool IsInvoiceToReceipt => Markers.Contains(JpkV7Fields.InvoiceToReceipt);
 }
@@ -38,25 +37,21 @@ public sealed record JpkV7File(string Form, byte Purpose, string? TaxOfficeCode,
     public bool HasRecords => Sales is not null || Purchases is not null;
 }
 
-public sealed record JpkV7Build(byte[]? Content, IReadOnlyList<string> Errors);
+public sealed record JpkV7Build(byte[]? Content, IReadOnlyList<string> Errors, XDocument? Document = null, IReadOnlyList<string>? Warnings = null);
 
 public static class JpkV7Writer
 {
-    // Kody pól i oznaczeń oraz ich kolejność w XSD — wyłącznie JpkV7Fields (SharedContracts).
-    // SprzedazWiersz: GTU, potem procedury.
-    private static readonly IReadOnlyList<string> SaleFlags = [.. JpkV7Fields.Gtu, .. JpkV7Fields.SaleProcedures];
-
     public const string SystemNamePrefix = "VATowiec";
-    private static readonly XNamespace Etd = JpkV7Schema.TypesNamespace;
 
-    public static JpkV7Build Build(JpkV7File file)
+    // Sprawdzenia programu, a potem budowa według definicji (ADR-089): własnej albo programu.
+    public static JpkV7Build Build(JpkV7File file, JpkReadyDefinition? definition = null, IReadOnlyList<OwnField>? own = null, JpkFileData? data = null)
     {
         var errors = Check(file);
         if (errors.Count > 0) return new(null, errors);
-        var document = WriteValidated(file);
-        var schema = JpkV7Schema.Validate(document, file.Form);
-        if (schema.Count > 0) return new(null, schema);
-        return new(JpkPackageBuilder.Serialize(document), []);
+        definition ??= JpkDefinitionBook.Program(file.Form, file.Year * 100 + file.Month)!.File;
+        var build = definition.Build(data ?? JpkVatData.Create(file), own);
+        string Text(JpkLedgerRemark x) => x.Subject is null ? x.Text : $"{x.Subject}: {x.Text}";
+        return new(build.Content, [.. build.Remarks.Where(x => x.IsBlocking).Select(Text)], build.Document, [.. build.Remarks.Where(x => !x.IsBlocking).Select(Text)]);
     }
 
     // Kontrole przed budową — braki opisane po polsku (XSD podałby tylko nazwę elementu).
@@ -99,121 +94,10 @@ public static class JpkV7Writer
         return null;
     }
 
-    public static XDocument Write(JpkV7File file)
-    {
-        var errors = Check(file);
-        if (errors.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
-        return WriteValidated(file);
-    }
-
-    private static XDocument WriteValidated(JpkV7File file)
-    {
-        XNamespace t = JpkV7Schema.Namespace(file.Form);
-        var monthly = file.Form == JpkV7Forms.Monthly;
-        var header = new XElement(t + "Naglowek",
-            new XElement(t + "KodFormularza", new XAttribute("kodSystemowy", monthly ? "JPK_V7M (3)" : "JPK_V7K (3)"), new XAttribute("wersjaSchemy", "1-0E"), "JPK_VAT"),
-            new XElement(t + "WariantFormularza", 3),
-            new XElement(t + "DataWytworzeniaJPK", file.CreatedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
-            string.IsNullOrWhiteSpace(file.SystemName) ? null : new XElement(t + "NazwaSystemu", file.SystemName.Trim()),
-            new XElement(t + "CelZlozenia", new XAttribute("poz", "P_7"), file.Purpose),
-            new XElement(t + "KodUrzedu", file.TaxOfficeCode),
-            new XElement(t + "Rok", file.Year),
-            new XElement(t + "Miesiac", file.Month));
-        // Przestrzeń nazw wzoru (zależna od formy) jako domyślna — elementy bez prefiksu, jak w plikach przyjmowanych przez MF;
-        // typy MF z prefiksem etd. Atrybuty (kodSystemowy, poz, rola) są bez przestrzeni nazw, więc domyślna ich nie dotyczy.
-        var root = new XElement(t + "JPK", new XAttribute("xmlns", t.NamespaceName), new XAttribute(XNamespace.Xmlns + "etd", Etd.NamespaceName),
-            header, new XElement(t + "Podmiot1", new XAttribute("rola", "Podatnik"), JpkSubject.Element(t, Etd, file.Subject)));
-        if (file.Declaration is { } declaration) root.Add(Declaration(t, file, declaration));
-        if (file.HasRecords) root.Add(Records(t, file.Sales ?? [], file.Purchases ?? []));
-        return new XDocument(new XDeclaration("1.0", "UTF-8", null), root);
-    }
-
-    private static XElement Declaration(XNamespace t, JpkV7File file, JpkV7Declaration d)
-    {
-        var monthly = file.Form == JpkV7Forms.Monthly;
-        var header = new XElement(t + "Naglowek",
-            new XElement(t + "KodFormularzaDekl", new XAttribute("kodSystemowy", monthly ? "VAT-7 (23)" : "VAT-7K (17)"), new XAttribute("kodPodatku", "VAT"),
-                new XAttribute("rodzajZobowiazania", "Z"), new XAttribute("wersjaSchemy", "1-0E"), monthly ? "VAT-7" : "VAT-7K"),
-            new XElement(t + "WariantFormularzaDekl", monthly ? 23 : 17),
-            monthly ? null : new XElement(t + "Kwartal", (file.Month - 1) / 3 + 1));
-        var positions = new XElement(t + "PozycjeSzczegolowe");
-        foreach (var field in JpkV7DeclarationCalculator.Order)
-        {
-            if (d.Amounts.TryGetValue(field, out var amount)) positions.Add(new XElement(t + field, amount.ToString(CultureInfo.InvariantCulture)));
-            else if (d.Flags.Contains(field)) positions.Add(new XElement(t + field, 1));
-            else if (field == "P_61" && d.OffsetTaxKind is { } kind) positions.Add(new XElement(t + field, kind));
-            else if (field == "P_ORDZU" && d.Justification is { } text) positions.Add(new XElement(t + field, text));
-        }
-        return new XElement(t + "Deklaracja", header, positions, new XElement(t + "Pouczenia", 1));
-    }
-
-    private static XElement Records(XNamespace t, IReadOnlyList<JpkV7Row> sales, IReadOnlyList<JpkV7Row> purchases)
-    {
-        var records = new XElement(t + "Ewidencja");
-        foreach (var row in sales)
-        {
-            var element = new XElement(t + "SprzedazWiersz", new XElement(t + "LpSprzedazy", row.Lp));
-            Counterparty(t, element, row, "NrKontrahenta", "NazwaKontrahenta");
-            element.Add(new XElement(t + "DowodSprzedazy", row.DocumentNumber), new XElement(t + "DataWystawienia", Date(row.IssueDate)));
-            if (row.SecondDate is { } sale && sale != row.IssueDate) element.Add(new XElement(t + "DataSprzedazy", Date(sale)));
-            element.Add(Ksef(t, row.KsefMarker));
-            if (JpkV7Fields.SaleDocumentTypes.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "TypDokumentu", proof));
-            foreach (var flag in SaleFlags.Where(row.Markers.Contains)) element.Add(new XElement(t + flag, 1));
-            if (row.Markers.Contains(JpkV7Fields.BasisCorrection))
-                element.Add(new XElement(t + JpkV7Fields.BasisCorrection, 1), row.PaidDate is { } paid
-                    ? new XElement(t + "DataZaplaty", Date(paid)) : new XElement(t + "TerminPlatnosci", Date(row.PaymentDueDate!.Value)));
-            Amounts(t, element, row, JpkV7Fields.SaleAmounts);
-            records.Add(element);
-        }
-        records.Add(new XElement(t + "SprzedazCtrl", new XElement(t + "LiczbaWierszySprzedazy", sales.Count),
-            new XElement(t + "PodatekNalezny", Money(OutputTax(sales)))));
-        foreach (var row in purchases)
-        {
-            var element = new XElement(t + "ZakupWiersz", new XElement(t + "LpZakupu", row.Lp));
-            Counterparty(t, element, row, "NrDostawcy", "NazwaDostawcy");
-            element.Add(new XElement(t + "DowodZakupu", row.DocumentNumber), new XElement(t + "DataZakupu", Date(row.IssueDate)));
-            if (row.SecondDate is { } received && received != row.IssueDate) element.Add(new XElement(t + "DataWplywu", Date(received)));
-            element.Add(Ksef(t, row.KsefMarker));
-            if (JpkV7Fields.PurchaseDocumentTypes.FirstOrDefault(row.Markers.Contains) is { } proof) element.Add(new XElement(t + "DokumentZakupu", proof));
-            if (row.Markers.Contains(JpkV7Fields.Import)) element.Add(new XElement(t + JpkV7Fields.Import, 1));
-            Amounts(t, element, row, JpkV7Fields.PurchaseAmounts);
-            records.Add(element);
-        }
-        records.Add(new XElement(t + "ZakupCtrl", new XElement(t + "LiczbaWierszyZakupow", purchases.Count),
-            new XElement(t + "PodatekNaliczony", Money(InputTax(purchases)))));
-        return records;
-    }
-
     // Sumy kontrolne (opisy PodatekNalezny / PodatekNaliczony w XSD): należny bez wierszy FP.
     public static decimal OutputTax(IEnumerable<JpkV7Row> sales) => sales.Where(x => !x.IsInvoiceToReceipt)
         .Sum(x => JpkV7Fields.SaleTaxPlus.Sum(f => A(x, f)) - JpkV7Fields.SaleTaxMinus.Sum(f => A(x, f)));
     public static decimal InputTax(IEnumerable<JpkV7Row> purchases) => purchases.Sum(x => JpkV7Fields.PurchaseTax.Sum(f => A(x, f)));
 
     private static decimal A(JpkV7Row row, string field) => row.Amounts.TryGetValue(field, out var value) ? value : 0m;
-
-    private static void Counterparty(XNamespace t, XElement element, JpkV7Row row, string number, string name)
-    {
-        if (row.CountryCode is { Length: > 0 } country) element.Add(new XElement(t + "KodKrajuNadaniaTIN", country));
-        element.Add(new XElement(t + number, Text(row.Number)), new XElement(t + name, Text(row.Name)));
-    }
-
-    private static XElement Ksef(XNamespace t, string marker) =>
-        JpkV7Fields.KsefMarkers.Contains(marker) ? new XElement(t + marker, 1) : new XElement(t + "NrKSeF", marker);
-
-    private static void Amounts(XNamespace t, XElement element, JpkV7Row row, IReadOnlyList<string> fields)
-    {
-        var present = new HashSet<string>(row.Amounts.Where(x => x.Value != 0m).Select(x => x.Key), StringComparer.Ordinal);
-        foreach (var (first, second) in JpkV7Fields.RowPairs)
-            if (row.Amounts.ContainsKey(first) || row.Amounts.ContainsKey(second)) { present.Add(first); present.Add(second); }
-        foreach (var field in fields.Where(present.Contains)) element.Add(new XElement(t + field, Money(A(row, field))));
-    }
-
-    private static string Text(string? value)
-    {
-        var text = string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return text.Length == 0 ? "BRAK" : text;
-    }
-
-    private static string Date(DateOnly date) => JpkSubject.Date(date);
-    private static string Money(decimal value) => JpkSubject.Money(value);
 }

@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
         }
         if (target.EntryId is not { } entry) return;
         workingPeriod = (TablePeriods.Of(period.From), TablePeriods.Of(period.To));
-        if (screen.Kind.Code == JpkLedgerKinds.Revenue) { await OpenRevenue(); revenue?.ShowEntry(entry); }
+        if (screen.IsRevenue) { await OpenRevenue(); revenue?.ShowEntry(entry); }
         else { await OpenKpir(); kpir?.ShowEntry(entry); }
     }
 

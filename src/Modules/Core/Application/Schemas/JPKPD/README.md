@@ -23,4 +23,5 @@ Pliki pobrane 2026-12-19 bez zmian (bajt w bajt); główne schematy zapisane pod
 
 Wzory z 2026 r. korzystają też z typów v10-0E z `Schemas/FA3` i słownika urzędów z `Schemas/KUS`. Pliki są zasobami wbudowanymi
 `Vatowiec.Core.Application` (`MfSchemas`, `JpkLedgerSchema`); importy rozwiązywane są wyłącznie z tych zasobów, nigdy z sieci.
-Wersję wzoru według okresu wybiera `JpkLedgerForms`. Nowa wersja wzoru = nowe pliki obok, testy i wpis w ADR.
+Wersję wzoru według okresu wybiera definicja pliku (`JpkDefinitionDefaults`, ADR-089), a za okresy do 2025 r. — `JpkLedgerForms`. Nową wersję wzoru może dodać administrator
+instalacji (Ustawienia instalacji → Pliki JPK) albo program: nowe pliki obok, definicja i testy.

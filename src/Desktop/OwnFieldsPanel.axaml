@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.OwnFieldsPanel">
+  <!-- ADR-089 §5: pola własne administratora w formularzu — etykieta nad polem, kontrolka według rodzaju pola. DataContext nie zmienia się,
+       listę pól podaje Inputs. -->
+  <ItemsControl Name="Items" AutomationProperties.AutomationId="OwnFields">
+    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:OwnValueInput">
+        <StackPanel Margin="0,0,12,6">
+          <TextBlock Text="{Binding Label}" Foreground="#475467" Margin="0,0,0,2"/>
+          <TextBox Text="{Binding Text, Mode=TwoWay}" Width="140" TextAlignment="Right" HorizontalAlignment="Left" IsVisible="{Binding IsAmount}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
+          <TextBox Text="{Binding Text, Mode=TwoWay}" Width="260" MaxLength="2000" HorizontalAlignment="Left" IsVisible="{Binding IsText}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
+          <CalendarDatePicker SelectedDate="{Binding Date, Mode=TwoWay}" Width="140" HorizontalAlignment="Left" IsVisible="{Binding IsDate}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
+          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Text, Mode=TwoWay}" MinWidth="180" HorizontalAlignment="Left" IsVisible="{Binding IsChoice}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </StackPanel>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

@@ -44,10 +44,14 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
     }
 
     // ADR-088: wzory, dla których specyfikacja bramki MF nie przewiduje danych autoryzujących (JPK_ST, JPK_EWP sprzed 2022 r.).
-    private static string[] AuthDataProblems(Person person, Declaration row)
+    // Mówi o tym definicja, według której powstał plik (ADR-089), a przy plikach wcześniejszych i obcych — wzory znane programowi.
+    private async Task<string[]> AuthDataProblems(Person person, Declaration row, CancellationToken ct)
     {
-        if (JpkLedgerForms.BySystemCode($"{row.FormCode} ({row.FormVariant})") is { AuthData: false } form)
-            return [$"Plik {form.SystemCode} bramka MF przyjmuje tylko z podpisem (zaufanym albo kwalifikowanym) — bez danych autoryzujących."];
+        var code = $"{row.FormCode} ({row.FormVariant})";
+        var allowed = await db.DeclarationDefinitions.AsNoTracking().Where(x => x.DeclarationId == row.Id).Select(x => (bool?)x.AuthData).SingleOrDefaultAsync(ct)
+            ?? JpkLedgerForms.BySystemCode(code)?.AuthData ?? JpkDefinitionDefaults.All.FirstOrDefault(x => x.Definition.SystemCode == code)?.Definition.AuthData;
+        if (allowed == false)
+            return [$"Plik {code} bramka MF przyjmuje tylko z podpisem (zaufanym albo kwalifikowanym) — bez danych autoryzujących."];
         if (!person.IsNaturalPerson)
             return ["Dane autoryzujące są tylko dla osoby fizycznej (forma działalności firmy — kontrahent 0). Firma podpisuje plik metadanych."];
         var problems = new List<string>();
@@ -81,7 +85,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         var blocking = await Blocking(row, environment, ct)
             ?? (canSubmit ? null : "Wysyłkę zleca osoba z prawem firmy „Wysyłka deklaracji”.");
         return new(declarationId, environment, blocking is null, blocking, person.IsNaturalPerson, person.TaxId, person.FirstName, person.LastName,
-            person.BirthDate, year, canSeeAmount, amount, AuthDataProblems(person, row), await List(declarationId, ct));
+            person.BirthDate, year, canSeeAmount, amount, await AuthDataProblems(person, row, ct), await List(declarationId, ct));
     }
 
     // Zlecenie wysyłki: paczka (części AES i InitUpload) w bazie firmy. Dane autoryzujące — od razu do wysłania;
@@ -105,7 +109,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         if (request.Method == DeclarationSubmissionMethod.AuthData)
         {
             var person = await Owner(ct);
-            if (AuthDataProblems(person, row) is { Length: > 0 } problems) throw Error(400, "authorization_data_missing", string.Join(" ", problems));
+            if (await AuthDataProblems(person, row, ct) is { Length: > 0 } problems) throw Error(400, "authorization_data_missing", string.Join(" ", problems));
             if (request.Amount is not { } amount) throw Error(400, "validation_failed", $"Podaj kwotę przychodu z zeznania za {year} r.");
             authorization = new(person.TaxId, null, person.FirstName!, person.LastName!, person.BirthDate!.Value, amount);
             if (JpkPackageBuilder.AuthorizationErrors(authorization) is { Count: > 0 } errors) throw Error(400, "validation_failed", string.Join(" ", errors));

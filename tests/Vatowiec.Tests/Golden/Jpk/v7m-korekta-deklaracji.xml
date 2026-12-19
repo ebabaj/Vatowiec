@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<JPK xmlns="http://crd.gov.pl/wzor/2025/12/19/14090/" xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/09/13/eD/DefinicjeTypy/">
+  <Naglowek>
+    <KodFormularza kodSystemowy="JPK_V7M (3)" wersjaSchemy="1-0E">JPK_VAT</KodFormularza>
+    <WariantFormularza>3</WariantFormularza>
+    <DataWytworzeniaJPK>2027-02-01T10:00:00Z</DataWytworzeniaJPK>
+    <NazwaSystemu>VATowiec 1.0</NazwaSystemu>
+    <CelZlozenia poz="P_7">2</CelZlozenia>
+    <KodUrzedu>1210</KodUrzedu>
+    <Rok>2026</Rok>
+    <Miesiac>4</Miesiac>
+  </Naglowek>
+  <Podmiot1 rola="Podatnik">
+    <OsobaNiefizyczna>
+      <NIP>1111111111</NIP>
+      <PelnaNazwa>Testowi s.c.</PelnaNazwa>
+      <Email>biuro@example.pl</Email>
+    </OsobaNiefizyczna>
+  </Podmiot1>
+  <Deklaracja>
+    <Naglowek>
+      <KodFormularzaDekl kodSystemowy="VAT-7 (23)" kodPodatku="VAT" rodzajZobowiazania="Z" wersjaSchemy="1-0E">VAT-7</KodFormularzaDekl>
+      <WariantFormularzaDekl>23</WariantFormularzaDekl>
+    </Naglowek>
+    <PozycjeSzczegolowe>
+      <P_10>53134</P_10>
+      <P_11>26858</P_11>
+      <P_12>15459</P_12>
+      <P_13>33680</P_13>
+      <P_14>20128</P_14>
+      <P_15>25278</P_15>
+      <P_16>61181</P_16>
+      <P_17>29888</P_17>
+      <P_18>29965</P_18>
+      <P_19>53252</P_19>
+      <P_20>56574</P_20>
+      <P_21>33253</P_21>
+      <P_22>56755</P_22>
+      <P_23>60081</P_23>
+      <P_24>48382</P_24>
+      <P_25>34558</P_25>
+      <P_26>69364</P_26>
+      <P_27>44077</P_27>
+      <P_28>21438</P_28>
+      <P_29>65017</P_29>
+      <P_30>37873</P_30>
+      <P_31>34200</P_31>
+      <P_32>34589</P_32>
+      <P_33>53603</P_33>
+      <P_34>44181</P_34>
+      <P_35>38383</P_35>
+      <P_36>32115</P_36>
+      <P_360>28751</P_360>
+      <P_37>550031</P_37>
+      <P_38>357901</P_38>
+      <P_39>100000</P_39>
+      <P_40>30808</P_40>
+      <P_41>29168</P_41>
+      <P_42>24782</P_42>
+      <P_43>5786</P_43>
+      <P_44>51366</P_44>
+      <P_45>38738</P_45>
+      <P_46>-36485</P_46>
+      <P_47>51611</P_47>
+      <P_48>240184</P_48>
+      <P_51>117717</P_51>
+      <P_54>500</P_54>
+      <P_55>1</P_55>
+      <P_59>1</P_59>
+      <P_60>100</P_60>
+      <P_61>PIT</P_61>
+      <P_63>1</P_63>
+      <P_67>1</P_67>
+      <P_68>-200</P_68>
+      <P_69>-46</P_69>
+      <P_ORDZU>Korekta  kwot</P_ORDZU>
+    </PozycjeSzczegolowe>
+    <Pouczenia>1</Pouczenia>
+  </Deklaracja>
+</JPK>

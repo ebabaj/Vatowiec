@@ -16,6 +16,7 @@ public static class JpkLedgerEndpoints
     public static void MapJpkLedgers(this RouteGroupBuilder companies)
     {
         var root = companies.MapGroup("/{companyId:guid}/jpk-ledgers").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
+        root.MapGet("/choices", Choices);
         root.MapPost("/preview", Preview);
         root.MapPost("/", Generate);
         root.MapPost("/counterparties", Fill);
@@ -26,7 +27,14 @@ public static class JpkLedgerEndpoints
     {
         access.Context.Database.SetCommandTimeout(TimeSpan.FromMinutes(2));
         var files = new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock);
-        return new(access.Context, files, await TaxRuleStore.Book(s.System, ct), s.Clock);
+        return new(access.Context, files, await TaxRuleStore.Book(s.System, ct), s.Clock, await JpkDefinitionStore.Book(s.System, ct));
+    }
+
+    // ADR-089: pliki, które da się wytworzyć — opisane w programie i dodane przez administratora.
+    private static async Task<IResult> Choices(Guid companyId, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await JpkVatEndpoints.Run(async () => Results.Ok((await JpkDefinitionStore.Book(s.System, http.RequestAborted)).Choices()));
     }
 
     private static async Task<IResult> Preview(Guid companyId, JpkLedgerRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s)

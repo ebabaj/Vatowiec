@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<JPK xmlns="http://jpk.mf.gov.pl/wzor/2024/11/26/11262/" xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/">
+  <Naglowek>
+    <KodFormularza kodSystemowy="JPK_ST (1)" wersjaSchemy="1-2">JPK_ST</KodFormularza>
+    <WariantFormularza>1</WariantFormularza>
+    <CelZlozenia>1</CelZlozenia>
+    <DataWytworzeniaJPK>2027-02-01T10:00:00Z</DataWytworzeniaJPK>
+    <DataOd>2026-01-01</DataOd>
+    <DataDo>2026-12-31</DataDo>
+    <KodUrzedu>1210</KodUrzedu>
+  </Naglowek>
+  <Podmiot1 rola="Podatnik">
+    <OsobaNiefizyczna>
+      <NIP>1111111111</NIP>
+      <PelnaNazwa>Testowi s.c.</PelnaNazwa>
+      <Email>biuro@example.pl</Email>
+    </OsobaNiefizyczna>
+    <ZnacznikST>2</ZnacznikST>
+  </Podmiot1>
+  <PKPIR />
+</JPK>

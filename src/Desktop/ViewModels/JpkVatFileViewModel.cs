@@ -77,6 +77,10 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     public bool IncludeDeclaration { get => includeDeclaration; set { includeDeclaration = value; ChangedAll(); } }
     public bool InstructionsAccepted { get => instructionsAccepted; set { instructionsAccepted = value; ChangedAll(); } }
 
+    // ADR-089 §5: pola własne pliku i definicja, według której powstaje.
+    public OwnValueInput[] OwnInputs { get; private set; } = [];
+    public string OriginText => preview?.Origin is { Length: > 0 } origin ? $"Definicja pliku: {origin}." : "";
+
     public bool HasPreview => preview is not null;
     public bool IsCorrection => preview?.Purpose == 2;
     public bool DeclarationAllowed => preview?.DeclarationAllowed == true;
@@ -132,6 +136,9 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         return false;
     }
 
+    private void ShowOwn() => OwnInputs = OwnValueInput.Create(preview?.OwnFields, own, () => { });
+    private OwnValue[]? own;
+
     private JpkVatDeclarationInput? Input()
     {
         var errors = new List<string>();
@@ -140,6 +147,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         Amount(Abandoned, "Zaniechanie poboru (P_50)", errors, out var abandoned);
         Amount(Refund, "Zwrot (P_54)", errors, out var refund);
         Amount(RefundOffset, "Zwrot zaliczony na poczet zobowiązań (P_60)", errors, out var offset);
+        own = OwnValueInput.ReadAll(OwnInputs, errors) is { Length: > 0 } values ? values : null;
         if (errors.Count > 0) { report(string.Join(" ", errors)); return null; }
         return new JpkVatDeclarationInput(surplus, relief, abandoned, refund, RefundTerm.Code, offset, Text(RefundOffsetTaxKind),
             [.. Flags.Where(x => x.IsChecked).Select(x => x.Code)], Text(Justification));
@@ -154,9 +162,11 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         if (Period() is not { } period) return;
         var result = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, true, true, null, false));
         Fill(result.SuggestedInput);
+        own = null;
         (includeRecords, includeDeclaration) = (result.SuggestRecords, result.SuggestDeclaration);
         if (!includeRecords && !includeDeclaration) includeRecords = true;
         (preview, resultText, htmlPath, confirmReplace) = (result, null, null, false);
+        ShowOwn();
         ChangedAll();
     });
 
@@ -164,7 +174,8 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     public Task Recalculate() => preview is null ? Load() : run(async () =>
     {
         if (Period() is not { } period || Input() is not { } input) return;
-        preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted));
+        preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted, Own: own));
+        ShowOwn();
         ChangedAll();
     });
 
@@ -190,7 +201,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         if (Period() is not { } period || Input() is not { } input) return;
         operation ??= Guid.NewGuid();
         var request = new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted,
-            operation, Environment.MachineName, replace);
+            operation, Environment.MachineName, replace, own);
         // Zastępowane niewysłane pliki tej formy za okres — po zapisie ich pliki XML i HTML znikają z dysku (jak przy usuwaniu).
         var replaced = replace
             ? (await api.Declarations(companyId)).Where(x => x.Status == DeclarationStatuses.Created && x.Period == period && x.FormCode == preview?.Form).ToArray()
@@ -216,7 +227,8 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
             : $" i podgląd {Path.GetFileName(htmlPath)}.") + " Plik jest w tabeli RAPORTY → Deklaracje ze statusem „Wytworzony”.";
         resultText += removedFiles;
         report(resultText);
-        preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted));
+        preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted, Own: own));
+        ShowOwn();
         ChangedAll();
     });
 

@@ -20,8 +20,8 @@ public static class KpirYearIncome
     }
 }
 
-// Sprawdzenia wspólne wpisów księgi i ewidencji przychodów.
-internal sealed class JpkLedgerCheck(JpkLedgerForm form)
+// Sprawdzenia wspólne wpisów księgi i ewidencji przychodów we wzorach sprzed 2026 r. (nowsze wzory opisuje JpkDefinitionDefaults).
+internal sealed class JpkLedgerCheck
 {
     public List<JpkLedgerRemark> Remarks { get; } = [];
 
@@ -30,18 +30,12 @@ internal sealed class JpkLedgerCheck(JpkLedgerForm form)
     public void Remind(string text, string? subject = null, int? entryId = null, int? documentId = null, int? assetId = null) =>
         Remarks.Add(new(JpkLedgerRemarkKinds.Reminder, text, subject, entryId, documentId, assetId));
 
-    // Numer dowodu, numer KSeF, kraj i numer podatkowy, znaki niedozwolone w XML.
-    public void Entry(int lp, int entryId, int? documentId, string? proof, string? ksef, string? country, string? taxId, params (string Label, string? Text)[] texts)
+    // Numer dowodu i znaki niedozwolone w XML. Numeru KSeF i numeru podatkowego kontrahenta te wzory nie mają.
+    public void Entry(int lp, int entryId, int? documentId, string? proof, params (string Label, string? Text)[] texts)
     {
         var subject = JpkLedgerXml.Subject(lp, proof);
         if (string.IsNullOrWhiteSpace(proof)) Block("Brak numeru dowodu.", subject, entryId, documentId);
-        if (!form.OnDemandOnly)
-        {
-            if (!string.IsNullOrWhiteSpace(ksef) && !IsKsefNumber(ksef)) Block($"Numer KSeF „{Collapse(ksef)}” ma złą postać.", subject, entryId, documentId);
-            if (!string.IsNullOrWhiteSpace(taxId) && string.IsNullOrWhiteSpace(country)) Block("Brak kraju przy numerze podatkowym kontrahenta.", subject, entryId, documentId);
-            if (!string.IsNullOrWhiteSpace(taxId) && !string.IsNullOrWhiteSpace(country) && TaxNumber(country, taxId).Length is 0 or > 50) Block("Numer podatkowy kontrahenta jest pusty albo ma więcej niż 50 znaków.", subject, entryId, documentId);
-        }
-        if (HasForbiddenCharacter([proof, taxId, .. texts.Select(x => x.Text)])) Block("Wpis zawiera znak niedozwolony w pliku XML — popraw tekst.", subject, entryId, documentId);
+        if (HasForbiddenCharacter([proof, .. texts.Select(x => x.Text)])) Block("Wpis zawiera znak niedozwolony w pliku XML — popraw tekst.", subject, entryId, documentId);
         foreach (var (label, text) in texts.Prepend(("numer dowodu", proof)).Where(x => IsCut(x.Item2)))
             Remind($"Dłuższy niż {MaxText} znaków: {label} — w pliku będzie skrócony.", subject, entryId, documentId);
     }
@@ -49,18 +43,19 @@ internal sealed class JpkLedgerCheck(JpkLedgerForm form)
     public bool IsBlocked => Remarks.Any(x => x.IsBlocking);
 }
 
+// JPK_PKPIR (2): okresy do 2025 r., tylko na żądanie.
 public static class JpkKpirWriter
 {
     public static JpkLedgerBuild Build(JpkKpirFile file)
     {
         var form = file.Head.Form;
-        var check = new JpkLedgerCheck(form);
+        var check = new JpkLedgerCheck();
         foreach (var error in Errors(file.Head)) check.Block(error);
         if (file.Rows.Count == 0) check.Block("W tym okresie księga nie ma żadnego wpisu. Wzór MF wymaga co najmniej jednego wiersza, więc takiego pliku nie da się złożyć — co zrobić, ustal z urzędem skarbowym.");
         foreach (var x in file.Rows)
         {
             var subject = JpkLedgerXml.Subject(x.Lp, x.ProofNumber);
-            check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, x.KsefNumber, x.CountryCode, x.TaxId, ("nazwa kontrahenta", x.Name), ("adres kontrahenta", x.Address),
+            check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, ("nazwa kontrahenta", x.Name), ("adres kontrahenta", x.Address),
                 ("opis zdarzenia", x.Description), ("opis kosztu badań i rozwoju", x.ResearchDescription), ("uwagi", x.Notes));
             if (x.Date is null) check.Block("Brak daty zdarzenia.", subject, x.EntryId, x.DocumentId);
             if (string.IsNullOrWhiteSpace(x.Description)) check.Block("Brak opisu zdarzenia.", subject, x.EntryId, x.DocumentId);
@@ -76,31 +71,18 @@ public static class JpkKpirWriter
         var root = Root(file.Head);
         root.Add(new XElement(t + "PKPIRInfo", new XElement(t + "P_1", Money(file.Income.Opening)), new XElement(t + "P_2", Money(file.Income.Closing)),
             new XElement(t + "P_3", Money(file.Income.Costs)), new XElement(t + "P_4", Money(file.Income.Income))));
-        var type = form.OnDemandOnly ? new XAttribute("typ", "G") : null;
+        var type = new XAttribute("typ", "G");
         foreach (var (date, value) in file.Inventories.OrderBy(x => x.Date))
             root.Add(new XElement(t + "PKPIRSpis", type, new XElement(t + "P_5A", Date(date)), new XElement(t + "P_5B", Money(value))));
-        foreach (var x in file.Rows) root.Add(form.OnDemandOnly ? OldRow(t, type!, x) : Row(t, x));
+        foreach (var x in file.Rows) root.Add(Row(t, type, x));
         root.Add(new XElement(t + "PKPIRCtrl", new XElement(t + "LiczbaWierszy", file.Rows.Count), new XElement(t + "SumaPrzychodow", Money(file.Rows.Sum(x => x.Revenue)))));
         return Finish(form, root, check.Remarks);
     }
 
     private static string Filled(string? text) => string.IsNullOrWhiteSpace(text) ? Placeholder : Text(text);
-    private static XElement? Optional(XNamespace t, string name, decimal? value) => value is { } x ? new XElement(t + name, Money(x)) : null;
-
-    private static XElement Row(XNamespace t, JpkKpirRow x)
-    {
-        var expenses = x.Salaries is null && x.OtherExpenses is null ? (decimal?)null : (x.Salaries ?? 0) + (x.OtherExpenses ?? 0);
-        return new XElement(t + "PKPIRWiersz", new XElement(t + "K_1", x.Lp), new XElement(t + "K_2", Date(x.Date!.Value)), new XElement(t + "K_3A", Text(x.ProofNumber)),
-            string.IsNullOrWhiteSpace(x.KsefNumber) ? null : new XElement(t + "K_3B", x.KsefNumber.Trim()),
-            string.IsNullOrWhiteSpace(x.TaxId) ? null : new[] { new XElement(t + "K_4A", x.CountryCode), new XElement(t + "K_4B", TaxNumber(x.CountryCode, x.TaxId)) },
-            new XElement(t + "K_5A", Filled(x.Name)), new XElement(t + "K_5B", Filled(x.Address)), new XElement(t + "K_6", Text(x.Description)),
-            Optional(t, "K_7", x.Sales), Optional(t, "K_8", x.OtherRevenue), Optional(t, "K_9", x.Sales is null && x.OtherRevenue is null ? null : x.Revenue),
-            Optional(t, "K_10", x.PurchaseGoods), Optional(t, "K_11", x.IncidentalCosts), Optional(t, "K_12", x.Salaries), Optional(t, "K_13", x.OtherExpenses),
-            Optional(t, "K_14", expenses), Optional(t, "K_15", x.FreeAmount), Research(t, x), Notes(t, x));
-    }
 
     // Wzór (2) wymaga wszystkich kwot — puste kolumny księgi to 0,00; numeru KSeF i kraju kontrahenta nie zna.
-    private static XElement OldRow(XNamespace t, XAttribute type, JpkKpirRow x) =>
+    private static XElement Row(XNamespace t, XAttribute type, JpkKpirRow x) =>
         new(t + "PKPIRWiersz", type, new XElement(t + "K_1", x.Lp), new XElement(t + "K_2", Date(x.Date!.Value)), new XElement(t + "K_3", Text(x.ProofNumber)),
             new XElement(t + "K_4", Filled(x.Name)), new XElement(t + "K_5", Filled(x.Address)), new XElement(t + "K_6", Text(x.Description)),
             new XElement(t + "K_7", Money(x.Sales ?? 0)), new XElement(t + "K_8", Money(x.OtherRevenue ?? 0)), new XElement(t + "K_9", Money(x.Revenue)),
@@ -113,41 +95,30 @@ public static class JpkKpirWriter
     private static XElement? Notes(XNamespace t, JpkKpirRow x) => string.IsNullOrWhiteSpace(x.Notes) ? null : new XElement(t + "K_17", Text(x.Notes));
 }
 
+// JPK_EWP (1)–(3): okresy do 2025 r., tylko na żądanie.
 public static class JpkRevenueWriter
 {
     public static JpkLedgerBuild Build(JpkRevenueFile file)
     {
         var form = file.Head.Form;
-        var check = new JpkLedgerCheck(form);
+        var check = new JpkLedgerCheck();
         foreach (var error in Errors(file.Head)) check.Block(error);
         if (file.Rows.All(x => x.Amounts.Count == 0)) check.Block("W tym okresie ewidencja przychodów nie ma żadnego wpisu. Wzór MF wymaga co najmniej jednego wiersza, więc takiego pliku nie da się złożyć — co zrobić, ustal z urzędem skarbowym.");
         foreach (var x in file.Rows)
         {
             var subject = JpkLedgerXml.Subject(x.Lp, x.ProofNumber);
-            check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, x.KsefNumber, x.CountryCode, x.TaxId, ("uwagi", x.Notes));
+            check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, ("uwagi", x.Notes));
             if (x.EntryDate is null) check.Block("Brak daty wpisu.", subject, x.EntryId, x.DocumentId);
             if (x.RevenueDate is null) check.Block("Brak daty uzyskania przychodu.", subject, x.EntryId, x.DocumentId);
             if (x.Amounts.Where(a => !form.Rates.Contains(a.Rate)).Select(a => $"{a.Rate:0.##}%").ToArray() is { Length: > 0 } unknown)
                 check.Block($"Wzór {form.SystemCode} nie zna stawki {string.Join(", ", unknown)}.", subject, x.EntryId, x.DocumentId);
         }
-        foreach (var asset in file.Assets) JpkAssetWriter.Check(check, asset, lumpSum: true, toJpkSt: false);
+        foreach (var asset in file.Assets) Check(check, asset);
         if (check.IsBlocked) return new(null, null, check.Remarks);
 
         var t = JpkLedgerSchema.Namespace(form);
-        var types = JpkLedgerSchema.Types(form);
         var root = Root(file.Head);
-        if (form.OnDemandOnly) OldRows(t, root, file);
-        else
-        {
-            // Wpis z kilkoma stawkami to kilka wierszy z tą samą Lp. (odpowiedź MF nr 144).
-            var rows = file.Rows.SelectMany(x => LumpSumAmount.Sum(x.Amounts).Select(a => (Row: x, Amount: a))).ToArray();
-            foreach (var (x, amount) in rows)
-                root.Add(new XElement(t + "EWPWiersz", new XElement(t + "K_1", x.Lp), new XElement(t + "K_2", Date(x.EntryDate!.Value)), new XElement(t + "K_3", Date(x.RevenueDate!.Value)),
-                    new XElement(t + "K_4", Text(x.ProofNumber)), string.IsNullOrWhiteSpace(x.KsefNumber) ? null : new XElement(t + "K_5", x.KsefNumber.Trim()),
-                    string.IsNullOrWhiteSpace(x.TaxId) ? null : new[] { new XElement(t + "K_6", x.CountryCode), new XElement(t + "K_7", TaxNumber(x.CountryCode, x.TaxId)) },
-                    new XElement(t + "K_8", Money(amount.Amount)), new XElement(t + "K_9", Percent(amount.Rate)), string.IsNullOrWhiteSpace(x.Notes) ? null : new XElement(t + "K_10", Text(x.Notes))));
-            root.Add(new XElement(t + "EWPCtrl", new XElement(t + "LiczbaWierszy", rows.Length), new XElement(t + "SumaPrzychodow", Money(rows.Sum(x => x.Amount.Amount)))));
-        }
+        AddRows(t, root, file);
         if (form.HasAssetList && file.Assets.Count > 0)
         {
             foreach (var x in file.Assets)
@@ -162,8 +133,24 @@ public static class JpkRevenueWriter
         return Finish(form, root, check.Remarks);
     }
 
-    // Wzory (1)–(3): jeden wiersz na wpis, osobna kolumna każdej stawki. Wzór (1) ma 10% za sumą „Ogółem” i jej nie wlicza.
-    private static void OldRows(XNamespace t, XElement root, JpkRevenueFile file)
+    // Wykaz środków we wzorze (3).
+    private static void Check(JpkLedgerCheck check, JpkAssetRow x)
+    {
+        var subject = $"{x.InventoryNumber} {x.Name}".Trim();
+        void Block(string text) => check.Block(text, subject, assetId: x.AssetId);
+        if (x.AcquiredOn is null) Block(x.IsIntangible ? "Brak daty nabycia wartości niematerialnej." : "Brak daty nabycia.");
+        if (x.AcceptedOn is null) Block("Brak daty przyjęcia do używania.");
+        if (string.IsNullOrWhiteSpace(x.AcquisitionKind) && string.IsNullOrWhiteSpace(x.DocumentNumber)) Block("Brak rodzaju dokumentu nabycia.");
+        if (string.IsNullOrWhiteSpace(x.Name)) Block("Brak nazwy.");
+        if (x.BasicRate is null) Block("Brak stawki amortyzacyjnej — uzupełnij zasady odpisów albo symbol KŚT.");
+        if (x.BasicRate is < 0 or > 100) Block("Stawka amortyzacyjna jest większa niż 100% — wzór MF jej nie przyjmie.");
+        if (HasForbiddenCharacter(x.Name, x.Symbol, x.DocumentNumber)) Block("Karta zawiera znak niedozwolony w pliku XML — popraw tekst.");
+        if (!x.IsIntangible && string.IsNullOrWhiteSpace(x.Symbol)) check.Remind("Brak symbolu KŚT.", subject, assetId: x.AssetId);
+        if (IsCut(x.Name)) check.Remind($"Nazwa dłuższa niż {MaxText} znaków — w pliku będzie skrócona.", subject, assetId: x.AssetId);
+    }
+
+    // Jeden wiersz na wpis, osobna kolumna każdej stawki. Wzór (1) ma 10% za sumą „Ogółem” i jej nie wlicza.
+    private static void AddRows(XNamespace t, XElement root, JpkRevenueFile file)
     {
         var form = file.Head.Form;
         var first = form.Variant == 1;
@@ -188,73 +175,6 @@ public static class JpkRevenueWriter
 public static class JpkAssetReasons
 {
     public static string Label(string? x) => x switch { "S" => "Sprzedaż", "X" => "Niedobór", "K" => "Kradzież", "D" => "Darowizna", "N" => "Wkład niepieniężny", "I" => "Inna", _ => x ?? "" };
-}
-
-public static class JpkAssetWriter
-{
-    public static JpkLedgerBuild Build(JpkAssetFile file)
-    {
-        var form = file.Head.Form;
-        var check = new JpkLedgerCheck(form);
-        foreach (var error in Errors(file.Head)) check.Block(error);
-        foreach (var x in file.Rows) Check(check, x, file.LumpSum, toJpkSt: true);
-        if (check.IsBlocked) return new(null, null, check.Remarks);
-
-        var t = JpkLedgerSchema.Namespace(form);
-        var root = Root(file.Head);
-        root.Element(t + "Podmiot1")!.Add(new XElement(t + "ZnacznikST", file.LumpSum ? 1 : 2));
-        root.Add(new XElement(t + (file.LumpSum ? "EWP" : "PKPIR"), file.Rows.Select(x => file.LumpSum ? ListRow(t, x) : RegisterRow(t, x))));
-        return Finish(form, root, check.Remarks);
-    }
-
-    internal static void Check(JpkLedgerCheck check, JpkAssetRow x, bool lumpSum, bool toJpkSt)
-    {
-        var subject = $"{x.InventoryNumber} {x.Name}".Trim();
-        void Block(string text) => check.Block(text, subject, assetId: x.AssetId);
-        void Remind(string text) => check.Remind(text, subject, assetId: x.AssetId);
-        if (x.AcquiredOn is null) Block(x.IsIntangible ? "Brak daty nabycia wartości niematerialnej." : "Brak daty nabycia.");
-        if (x.AcceptedOn is null) Block("Brak daty przyjęcia do używania.");
-        if (string.IsNullOrWhiteSpace(x.AcquisitionKind) && (toJpkSt || string.IsNullOrWhiteSpace(x.DocumentNumber))) Block("Brak rodzaju dokumentu nabycia.");
-        if (string.IsNullOrWhiteSpace(x.Name)) Block("Brak nazwy.");
-        if (x.BasicRate is null) Block("Brak stawki amortyzacyjnej — uzupełnij zasady odpisów albo symbol KŚT.");
-        if (x.BasicRate is < 0 or > 100 || x.CorrectedRate is < 0 or > 100) Block("Stawka amortyzacyjna po korekcie jest większa niż 100% — wzór MF jej nie przyjmie.");
-        if (HasForbiddenCharacter(x.Name, x.AcceptanceNumber, x.Symbol, x.DocumentNumber, x.End?.DocumentNumber)) Block("Karta zawiera znak niedozwolony w pliku XML — popraw tekst.");
-        if (!x.IsIntangible && string.IsNullOrWhiteSpace(x.Symbol)) Remind("Brak symbolu KŚT.");
-        if (IsCut(x.Name)) Remind($"Nazwa dłuższa niż {MaxText} znaków — w pliku będzie skrócona.");
-        if (!toJpkSt) return;
-        if (string.IsNullOrWhiteSpace(x.AcceptanceNumber))
-        {
-            // Numer dokumentu przyjęcia można pominąć tylko przy środkach wpisanych przed 2026 r. (Dz.U. 2025 poz. 1311 § 5, poz. 1294 § 10).
-            if (x.AcceptedOn is { Year: >= 2026 }) Block("Brak numeru dokumentu przyjęcia do używania — pole wymagane dla składników wpisanych od 2026 r.");
-            else Remind("Brak numeru dokumentu przyjęcia do używania (składnik sprzed 2026 r. — można pominąć).");
-        }
-        if (x.End is not { } end) return;
-        if (string.IsNullOrWhiteSpace(end.DocumentNumber)) Block("Brak numeru dokumentu wykreślenia z ewidencji — uzupełnij zdarzenie.");
-        foreach (var number in end.KsefNumbers.Where(k => !IsKsefNumber(k))) Block($"Numer KSeF faktury sprzedaży „{number}” ma złą postać.");
-    }
-
-    private static XElement? Amount(XNamespace t, string name, decimal? value) => value is { } x ? new XElement(t + name, Money(x)) : null;
-    private static XElement? Optional(XNamespace t, string name, string? value) => string.IsNullOrWhiteSpace(value) ? null : new XElement(t + name, Text(value));
-
-    private static object?[] Start(XNamespace t, string prefix, JpkAssetRow x) =>
-    [
-        new XElement(t + $"{prefix}_1", x.Lp), new XElement(t + $"{prefix}_{(x.IsIntangible ? 3 : 2)}", Date(x.AcquiredOn!.Value)), new XElement(t + $"{prefix}_4", Date(x.AcceptedOn!.Value)),
-        Optional(t, $"{prefix}_5", x.AcceptanceNumber), new XElement(t + $"{prefix}_6", x.AcquisitionKind), new XElement(t + $"{prefix}_7", Text(x.Name)), Optional(t, $"{prefix}_8", x.Symbol)
-    ];
-
-    private static object?[] End(XNamespace t, string prefix, int field, JpkAssetRow x) => x.End is not { } end ? [] :
-    [
-        new XElement(t + $"{prefix}_{field}", Date(end.Date)), new XElement(t + $"{prefix}_{field + 1}", end.Reason), new XElement(t + $"{prefix}_{field + 2}", Text(end.DocumentNumber)),
-        end.KsefNumbers.Count == 0 ? null : new XElement(t + "KSeF", end.KsefNumbers.Select(k => new XElement(t + $"{prefix}_{field + 3}", k.Trim())))
-    ];
-
-    private static XElement ListRow(XNamespace t, JpkAssetRow x) => new(t + "Wiersz", Start(t, "F", x), new XElement(t + "F_9", Percent(x.BasicRate!.Value)),
-        new XElement(t + "F_10", Money(x.InitialValue)), Amount(t, "F_11", x.UpdatedValue), End(t, "F", 12, x), new XElement(t + "F_16", x.Reclassified ? 1 : 2));
-
-    private static XElement RegisterRow(XNamespace t, JpkAssetRow x) => new(t + "Wiersz", Start(t, "G", x), new XElement(t + "G_9", x.Method), new XElement(t + "G_10", Percent(x.BasicRate!.Value)),
-        x.CorrectedRate is { } corrected ? new XElement(t + "G_11", Percent(corrected)) : null, new XElement(t + "G_12", Money(x.InitialValue)), Amount(t, "G_13", x.UpdatedValue),
-        new XElement(t + "G_14", Money(x.YearWriteOffs)), new XElement(t + "G_15", Money(x.WriteOffs)), Amount(t, "G_16", x.UpdatedWriteOffs), Amount(t, "G_17", x.ValueChange),
-        End(t, "G", 18, x), new XElement(t + "G_22", x.Reclassified ? 1 : 2));
 }
 
 // ADR-088 §6: karty środków → wiersze pliku. Wartości wyłącznie z AssetCard i zapisanych odpisów.
@@ -321,61 +241,5 @@ public static class JpkAssetRows
         if (rates.Length == 1) return (method, Round(rates[0]), yearly == Round(rates[0]) ? null : yearly);
         if (rates.Length > 1) remind("Wykaz ma dla tego symbolu kilka stawek — w pliku jako podstawowa jest stawka indywidualna.");
         return (method, yearly, null);
-    }
-}
-
-// ADR-088 §8: różnice korekty od ostatniego złożonego pliku. Wiersze porównujemy bez Lp.; zmieniony — ta sama data i dowód (albo środek), inna treść.
-public static class JpkLedgerCompare
-{
-    private static readonly string[] RowNames = ["PKPIRWiersz", "EWPWiersz", "Wiersz", "Wykaz"];
-    private static readonly string[] SummaryNames = ["PKPIRInfo", "PKPIRSpis"];
-    private static readonly string[] Numbers = ["K_1", "F_1", "G_1", "KW_1"];
-
-    private static string Content(XElement row) =>
-        string.Join("|", row.Descendants().Where(x => !x.HasElements && !Numbers.Contains(x.Name.LocalName)).Select(x => $"{x.Name.LocalName}={Collapse(x.Value)}"));
-
-    private static string Key(XElement row)
-    {
-        string? Value(string name) => MfXml.Text(row, name);
-        return row.Name.LocalName switch
-        {
-            "PKPIRWiersz" => $"{Value("K_2")}, {Value("K_3A") ?? Value("K_3")}",
-            "EWPWiersz" => $"{Value("K_3")}, {Value("K_4")}{(Value("K_9") is { } rate && row.Elements().Any(x => x.Name.LocalName == "K_8") && Value("K_11") is null ? $", {rate}%" : "")}",
-            "Wiersz" => Value("F_7") ?? Value("G_7") ?? "",
-            _ => Value("KW_5") ?? ""
-        };
-    }
-
-    public static JpkLedgerChange[] Changes(XDocument before, XDocument after)
-    {
-        static List<XElement> Rows(XDocument x) => [.. x.Root!.Descendants().Where(e => RowNames.Contains(e.Name.LocalName))];
-        var left = Rows(before).GroupBy(Content).ToDictionary(x => x.Key, x => new Queue<XElement>(x));
-        var added = new List<XElement>();
-        foreach (var row in Rows(after))
-            if (left.TryGetValue(Content(row), out var same) && same.Count > 0) same.Dequeue();
-            else added.Add(row);
-        var removed = left.Values.SelectMany(x => x).ToList();
-        var changes = new List<JpkLedgerChange>();
-        foreach (var row in added)
-        {
-            var key = Key(row);
-            var old = removed.FirstOrDefault(x => Key(x) == key);
-            if (old is not null) removed.Remove(old);
-            changes.Add(new(old is null ? "dodany" : "zmieniony", key));
-        }
-        changes.AddRange(removed.Select(x => new JpkLedgerChange("usunięty", Key(x))));
-        static string Head(XDocument x) => string.Join("\n", x.Root!.Elements().Where(e => SummaryNames.Contains(e.Name.LocalName)).Select(Content)
-            .Append(string.Join("|", x.Root.Descendants().Where(e => e.Name.LocalName is "DataOd" or "DataDo" or "KodUrzedu" or "Kasowy_PIT" or "ZnacznikST" or "NIP" or "PelnaNazwa"
-                or "ImiePierwsze" or "Nazwisko" or "DataUrodzenia").Select(e => $"{e.Name.LocalName}={Collapse(e.Value)}"))));
-        if (Head(before) != Head(after)) changes.Add(new("zmieniony", "dane firmy, okres albo podsumowanie roku"));
-        return [.. changes];
-    }
-
-    // Odcisk treści pliku bez chwili wytworzenia: podgląd i wytworzenie muszą dotyczyć tych samych danych.
-    public static string Fingerprint(XDocument document)
-    {
-        var copy = new XDocument(document);
-        copy.Descendants().Where(x => x.Name.LocalName == "DataWytworzeniaJPK").Remove();
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JpkPackageBuilder.Serialize(copy)));
     }
 }

@@ -21,8 +21,8 @@ public static class JpkVatEndpoints
         root.MapPost("/jpk-vat", Generate);
     }
 
-    private static JpkVatFileService Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock) =>
-        new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock);
+    private static async Task<JpkVatFileService> Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock, CancellationToken ct) =>
+        new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock, await JpkDefinitionStore.Book(system, ct));
 
     // Wspólne z plikami JPK podatku dochodowego (JpkLedgerEndpoints).
     internal static async Task<IResult> Run(Func<Task<IResult>> action)
@@ -46,7 +46,7 @@ public static class JpkVatEndpoints
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        return await Run(async () => Results.Ok(await Service(access, system, clock).Preview(value, http.RequestAborted)));
+        return await Run(async () => Results.Ok(await (await Service(access, system, clock, http.RequestAborted)).Preview(value, http.RequestAborted)));
     }
 
     private static async Task<IResult> Generate(Guid companyId, JpkVatFileRequest? value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -61,7 +61,7 @@ public static class JpkVatEndpoints
         var actor = new DeclarationActor(http.UserId(), issuer, name, http.TraceIdentifier);
         return await Run(async () =>
         {
-            var (result, replay) = await Service(access, system, clock).Generate(value, actor, http.RequestAborted);
+            var (result, replay) = await (await Service(access, system, clock, http.RequestAborted)).Generate(value, actor, http.RequestAborted);
             return replay ? Results.Ok(result) : Results.Created($"/api/v1/companies/{companyId:D}/declarations/{result.Declaration.Id}", result);
         });
     }

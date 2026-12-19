@@ -2577,6 +2577,34 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationDefinition", b =>
+                {
+                    b.Property<int>("DeclarationId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AuthData")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("DeclarationId");
+
+                    b.ToTable("DeclarationDefinitions", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeclarationDefinitions_Json", "ISJSON([ContentJson]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -6651,6 +6679,80 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.OwnFieldValue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(24, 8)
+                        .HasColumnType("decimal(24,8)");
+
+                    b.Property<int?>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ContractorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("KpirEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("RevenueEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId", "Name")
+                        .IsUnique()
+                        .HasFilter("[AssetId] IS NOT NULL");
+
+                    b.HasIndex("ContractorId", "Name")
+                        .IsUnique()
+                        .HasFilter("[ContractorId] IS NOT NULL");
+
+                    b.HasIndex("KpirEntryId", "Name")
+                        .IsUnique()
+                        .HasFilter("[KpirEntryId] IS NOT NULL");
+
+                    b.HasIndex("RevenueEntryId", "Name")
+                        .IsUnique()
+                        .HasFilter("[RevenueEntryId] IS NOT NULL");
+
+                    b.ToTable("OwnFieldValues", "core", t =>
+                        {
+                            t.HasCheckConstraint("CK_OwnFieldValues_Record", "(CASE WHEN [KpirEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [RevenueEntryId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AssetId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [ContractorId] IS NULL THEN 0 ELSE 1 END) = 1");
+
+                            t.HasCheckConstraint("CK_OwnFieldValues_Value", "[Amount] IS NOT NULL OR [Text] IS NOT NULL OR [Date] IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.PaymentMethod", b =>
                 {
                     b.Property<int>("Id")
@@ -9202,6 +9304,15 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationDefinition", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Declaration", null)
+                        .WithOne()
+                        .HasForeignKey("Vatowiec.Core.Domain.DeclarationDefinition", "DeclarationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.DeclarationEntry", b =>
                 {
                     b.HasOne("Vatowiec.Core.Domain.Declaration", null)
@@ -9663,6 +9774,29 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasForeignKey("NumberingSeriesId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.OwnFieldValue", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.Contractor", null)
+                        .WithMany()
+                        .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.KpirEntry", null)
+                        .WithMany()
+                        .HasForeignKey("KpirEntryId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Vatowiec.Core.Domain.RevenueEntry", null)
+                        .WithMany()
+                        .HasForeignKey("RevenueEntryId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.PrivateRentRevenue", b =>

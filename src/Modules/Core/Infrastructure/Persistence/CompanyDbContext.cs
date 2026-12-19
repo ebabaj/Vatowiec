@@ -91,6 +91,9 @@ public sealed class CompanyDbContext(
     public DbSet<LumpSumAdjustment> LumpSumAdjustments => Set<LumpSumAdjustment>();
     public DbSet<LumpSumPayment> LumpSumPayments => Set<LumpSumPayment>();
     public DbSet<LumpSumCalculation> LumpSumCalculations => Set<LumpSumCalculation>();
+    // ADR-089: wartości pól własnych i kopia definicji wytworzonego pliku JPK.
+    public DbSet<OwnFieldValue> OwnFieldValues => Set<OwnFieldValue>();
+    public DbSet<DeclarationDefinition> DeclarationDefinitions => Set<DeclarationDefinition>();
     // ADR-087: środki trwałe, wartości niematerialne i wyposażenie.
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
@@ -301,6 +304,9 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new AssetEventConfiguration());
         modelBuilder.ApplyConfiguration(new AssetStatementConfiguration());
         modelBuilder.ApplyConfiguration(new AssetWriteOffConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnFieldValueConfiguration());
+        modelBuilder.ApplyConfiguration(new DeclarationDefinitionConfiguration());
+        Filter<OwnFieldValue>(modelBuilder); Filter<DeclarationDefinition>(modelBuilder);
         Filter<Asset>(modelBuilder); Filter<AssetEvent>(modelBuilder); Filter<AssetStatement>(modelBuilder); Filter<AssetWriteOff>(modelBuilder);
     }
 

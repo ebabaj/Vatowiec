@@ -272,6 +272,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<LegacyClosingView> CloseLegacyMonths(Guid companyId, int batchId, LegacyClosingRequest value) => throw new NotSupportedException();
     Task<LegacyClosingView> CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value) => throw new NotSupportedException();
     // ADR-088: pliki JPK księgi, ewidencji przychodów i środków trwałych.
+    Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => throw new NotSupportedException();
     Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
     Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
     Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) => throw new NotSupportedException();
@@ -591,6 +592,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<LegacyClosingView> CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value) => Post<LegacyClosingView>($"{LegacyPath(companyId)}/{batchId}/completion", value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
     private static string JpkLedgerPath(Guid companyId) => $"api/v1/companies/{companyId}/jpk-ledgers";
+    public Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => Get<JpkLedgerChoice[]>(JpkLedgerPath(companyId) + "/choices");
     public Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => Post<JpkLedgerPreview>(JpkLedgerPath(companyId) + "/preview", value);
     public Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => Post<JpkLedgerGenerated>(JpkLedgerPath(companyId), value);
     public Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) =>

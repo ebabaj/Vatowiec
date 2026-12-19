@@ -124,7 +124,7 @@ public sealed class JpkLedgerFileSqlTests
             Assert.Equal(("JPK_PKPIR/2026/1", (byte?)0, 202606, January, June, true, "ABC-1/2026"), (first.Declaration.DocumentNumber, first.Declaration.Purpose, first.Declaration.Period,
                 first.Declaration.PeriodFrom, first.Declaration.PeriodTo, first.Declaration.IsOnDemand, first.Declaration.CaseNumber));
             Assert.StartsWith("JPK_PKPIR_20260101-20260630_na-zadanie_", first.FileName);
-            Assert.Empty(JpkLedgerSchema.Validate(JpkV7Compare.Load(Convert.FromBase64String(first.ContentBase64))!, JpkLedgerForms.For(JpkLedgerKinds.Kpir, 2026)!));
+            Assert.Empty(JpkDefinitionBook.Program(JpkLedgerKinds.Kpir, 202606)!.File.Schema.Validate(JpkV7Compare.Load(Convert.FromBase64String(first.ContentBase64))!));
             Assert.Equal(first.Declaration.Id, (await Ok<JpkLedgerGenerated>(client.PostAsJsonAsync(route, generate))).Declaration.Id);
             await Fails(client.PostAsJsonAsync(route, generate with { ComputerName = "INNY" }), HttpStatusCode.Conflict, "operation_payload_mismatch");
 

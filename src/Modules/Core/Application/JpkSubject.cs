@@ -1,9 +1,8 @@
 using System.Globalization;
-using System.Xml.Linq;
 
 namespace Vatowiec.Core.Application;
 
-// Podatnik w plikach JPK (Podmiot1): wspólne sprawdzenia i elementy wszystkich wzorów bez adresu — JPK_V7(3), JPK_PKPIR(3), JPK_EWP(4), JPK_ST(1).
+// Podatnik w plikach JPK (Podmiot1): sprawdzenia JPK_V7 i wzorów sprzed 2026 r.
 public static class JpkSubject
 {
     public static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -31,21 +30,4 @@ public static class JpkSubject
         if (s.Phone is { Length: > 16 }) errors.Add("Telefon do JPK ma więcej niż 16 znaków.");
         return errors;
     }
-
-    // Dane osoby fizycznej (TIdentyfikatorOsobyFizycznej2) są w przestrzeni nazw typów MF, pozostałe elementy — wzoru.
-    public static XElement Element(XNamespace t, XNamespace types, JpkV7Subject s)
-    {
-        var contact = new[]
-        {
-            string.IsNullOrWhiteSpace(s.Email) ? null : new XElement(t + "Email", s.Email.Trim()),
-            string.IsNullOrWhiteSpace(s.Phone) ? null : new XElement(t + "Telefon", s.Phone.Trim())
-        };
-        return s.IsNaturalPerson
-            ? new XElement(t + "OsobaFizyczna",
-                new XElement(types + "NIP", s.TaxId), new XElement(types + "ImiePierwsze", FirstWord(s.FirstName)), new XElement(types + "Nazwisko", s.LastName!.Trim()),
-                new XElement(types + "DataUrodzenia", Date(s.BirthDate!.Value)), contact)
-            : new XElement(t + "OsobaNiefizyczna", new XElement(t + "NIP", s.TaxId), new XElement(t + "PelnaNazwa", s.FullName!.Trim()), contact);
-    }
-
-    private static string FirstWord(string? text) => (text ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 }

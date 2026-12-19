@@ -9,7 +9,7 @@ namespace Vatowiec.Core.Application;
 public sealed record JpkV7Entry(int Id, int DocumentId, string Register, int Period, string EventKind, DateOnly? IssueDate, DateOnly? SaleDate,
     DateOnly? ReceivedDate, string? CountryCode, string? TaxId, string? VatEuId, string? Name, string? DocumentNumber,
     string? PersistedKsefMarker, string? DocumentKsefNumber, string? KindKsefMarker, IReadOnlyCollection<string> Markers,
-    IReadOnlyDictionary<string, decimal> Amounts, DateOnly? PaymentDueDate, DateOnly? PaidDate);
+    IReadOnlyDictionary<string, decimal> Amounts, DateOnly? PaymentDueDate, DateOnly? PaidDate, int? ContractorId = null);
 
 public sealed record JpkV7RowsResult(IReadOnlyList<JpkV7Row> Rows, IReadOnlyList<string> Errors);
 
@@ -94,7 +94,7 @@ public static class JpkV7Rows
             var rowMarkers = parts.SelectMany(x => x.Markers).Where(x => !JpkV7Fields.KsefMarkers.Contains(x)).ToHashSet(StringComparer.Ordinal);
             var second = first.Register == VatRegisterKind.Purchase ? parts.Max(x => x.ReceivedDate) : parts.Max(x => x.SaleDate);
             rows.Add(new JpkV7Row(first.Register, lp, country, number, first.Name ?? "", first.DocumentNumber ?? "", issued, second, marker ?? "",
-                rowMarkers, amounts, first.PaymentDueDate, first.PaidDate, [.. parts.Select(x => x.Id)]));
+                rowMarkers, amounts, first.PaymentDueDate, first.PaidDate, [.. parts.Select(x => x.Id)], first.ContractorId));
         }
         return new(rows, errors);
     }

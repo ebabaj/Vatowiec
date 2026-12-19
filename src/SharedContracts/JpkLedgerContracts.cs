@@ -27,35 +27,31 @@ public static class JpkLedgerText
     public static string Purpose(byte? purpose) => purpose == 0 ? "na żądanie urzędu" : VatRegisterText.Purpose(purpose);
 }
 
-// Wersja wzoru MF. OnDemandOnly — wzór sprzed 2026 r.: tylko na żądanie, cel złożenia zawsze 1, potrzebny adres firmy.
-// RatesByColumn — JPK_EWP z osobną kolumną na każdą stawkę. AuthData — czy bramka przyjmuje dane autoryzujące zamiast podpisu.
-public sealed record JpkLedgerForm(string Kind, int Variant, string SchemaVersion, bool OnDemandOnly, bool AuthData, decimal[] Rates)
+// Wzór sprzed 2026 r.: tylko na żądanie, cel złożenia zawsze 1, potrzebny adres firmy. Rates — JPK_EWP z osobną kolumną na każdą stawkę.
+// AuthData — czy bramka przyjmuje dane autoryzujące zamiast podpisu. Nowsze wzory opisują definicje (ADR-089).
+public sealed record JpkLedgerForm(string Kind, int Variant, string SchemaVersion, bool AuthData, decimal[] Rates)
 {
     public string SystemCode => $"{Kind} ({Variant})";
     public bool HasAssetList => Kind == JpkLedgerKinds.Revenue && Variant == 3;
 }
 
-// Jedyne miejsce wyboru wzoru według okresu (ADR-088 §7). Źródła: broszury MF JPK_PKPIR(2), JPK_EWP(3), JPK_PKPIR(3), JPK_EWP(4), JPK_ST(1).
+// Wybór wzoru za okresy do 2025 r. (ADR-088 §7). Źródła: broszury MF JPK_PKPIR(2), JPK_EWP(3).
 public static class JpkLedgerForms
 {
     public static readonly JpkLedgerForm[] All =
     [
-        new(JpkLedgerKinds.Kpir, 3, "1-0", false, true, []),
-        new(JpkLedgerKinds.Kpir, 2, "1-0", true, true, []),
-        new(JpkLedgerKinds.Revenue, 4, "1-0", false, true, [17, 15, 14, 12.5m, 12, 10, 8.5m, 5.5m, 3]),
-        new(JpkLedgerKinds.Revenue, 3, "1-1", true, true, [17, 15, 14, 12.5m, 12, 10, 8.5m, 5.5m, 3]),
-        new(JpkLedgerKinds.Revenue, 2, "1-1", true, false, [17, 15, 12.5m, 10, 8.5m, 5.5m, 3]),
-        new(JpkLedgerKinds.Revenue, 1, "1-0", true, false, [20, 17, 8.5m, 5.5m, 3, 10]),
-        new(JpkLedgerKinds.Assets, 1, "1-2", false, false, [])
+        new(JpkLedgerKinds.Kpir, 2, "1-0", true, []),
+        new(JpkLedgerKinds.Revenue, 3, "1-1", true, [17, 15, 14, 12.5m, 12, 10, 8.5m, 5.5m, 3]),
+        new(JpkLedgerKinds.Revenue, 2, "1-1", false, [17, 15, 12.5m, 10, 8.5m, 5.5m, 3]),
+        new(JpkLedgerKinds.Revenue, 1, "1-0", false, [20, 17, 8.5m, 5.5m, 3, 10])
     ];
 
     public static JpkLedgerForm? For(string? kind, int year)
     {
-        int? variant = kind switch
+        int? variant = year >= JpkLedgerKinds.FirstAnnualYear ? null : kind switch
         {
-            JpkLedgerKinds.Kpir => year >= 2026 ? 3 : 2,
-            JpkLedgerKinds.Revenue => year >= 2026 ? 4 : year >= 2022 ? 3 : year == 2021 ? 2 : 1,
-            JpkLedgerKinds.Assets => year >= 2026 ? 1 : null,
+            JpkLedgerKinds.Kpir => 2,
+            JpkLedgerKinds.Revenue => year >= 2022 ? 3 : year == 2021 ? 2 : 1,
             _ => null
         };
         return variant is { } v ? All.Single(x => x.Kind == kind && x.Variant == v) : null;
@@ -67,11 +63,14 @@ public static class JpkLedgerForms
 // Dane, których program nie zna i nie zgaduje. Opening/Closing — wartość spisu z natury wpisana albo potwierdzona (0,00), gdy spisu nie ma
 // w programie. AcceptPlaceholders — zgoda na słowo „brak” we wpisach bez kontrahenta. Region–PostOffice — adres firmy we wzorach sprzed 2026 r.
 public sealed record JpkLedgerInput(bool CashMethod = false, decimal? InKindWages = null, decimal? Opening = null, decimal? Closing = null, bool AcceptPlaceholders = false,
-    string? Region = null, string? District = null, string? Commune = null, string? PostOffice = null);
+    string? Region = null, string? District = null, string? Commune = null, string? PostOffice = null, OwnValue[]? Own = null);
 
-// Okres: rok (tryb roczny; From tylko przy rozpoczęciu działalności w ciągu roku) albo dowolne „od–do” w jednym roku (na żądanie).
+// Plik do wyboru na ekranie: rodzaj, nazwa, kiedy się go składa (JpkModes) i pierwszy rok pliku rocznego.
+public sealed record JpkLedgerChoice(string Kind, string Label, string[] Modes, int YearlyFrom);
+
+// Okres: rok (tryb roczny; From tylko przy rozpoczęciu działalności w ciągu roku), miesiąc (Monthly, w To) albo dowolne „od–do” w jednym roku (na żądanie).
 public sealed record JpkLedgerRequest(string? Kind, bool OnDemand, DateOnly? From, DateOnly? To, JpkLedgerInput? Input = null, string? CaseNumber = null,
-    string? Fingerprint = null, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false);
+    string? Fingerprint = null, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false, bool Monthly = false);
 
 public static class JpkLedgerRemarkKinds
 {
@@ -95,8 +94,11 @@ public sealed record JpkLedgerChange(string Change, string Text);
 
 public sealed record JpkLedgerPreview(string Kind, string? FormLabel, bool OnDemand, DateOnly From, DateOnly To, byte Purpose, string? IncomeTaxForm, int Rows, decimal Total,
     decimal? YearWriteOffs, JpkLedgerIncome? Income, int Placeholders, bool NeedsAddress, JpkLedgerInput Input, int? CorrectsDeclarationId, string? CorrectsDocumentNumber,
-    JpkLedgerChange[] Changes, int ChangeCount, int Unsent, JpkLedgerRemark[] Remarks, string? Fingerprint)
+    JpkLedgerChange[] Changes, int ChangeCount, int Unsent, JpkLedgerRemark[] Remarks, string? Fingerprint, string? Name = null, string? Origin = null, string[]? Areas = null,
+    OwnField[]? OwnFields = null)
 {
+    // Część danych, z której korzysta plik (JpkDataAreas).
+    public bool Uses(string area) => Areas?.Contains(area) == true;
     public bool CanGenerate => Fingerprint is not null;
 }
 

@@ -47,8 +47,8 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
         _ => null
     };
 
-    // ADR-088: księga, ewidencja przychodów i środki trwałe mają okres „od–do”, JPK_V7 — miesiąc.
-    public bool IsLedger => JpkLedgerKinds.All.Contains(Item.FormCode);
+    // ADR-088/089: wszystkie pliki oprócz JPK_V7 mają okres „od–do”, JPK_V7 — miesiąc.
+    public bool IsLedger => Item.FormCode is not ("JPK_V7M" or "JPK_V7K");
     public string? PeriodText => Item is { PeriodFrom: { } from, PeriodTo: { } to } && IsLedger
         ? from is { Month: 1, Day: 1 } && to is { Month: 12, Day: 31 } ? $"{to.Year}" : $"{from:dd.MM}–{to:dd.MM.yyyy}"
         : Item.Period is { } p ? VatRegisterText.Period(p) : null;

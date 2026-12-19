@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Vatowiec.SharedContracts;
@@ -18,9 +19,13 @@ public sealed record JpkDeclarationInfo(string FormCode, string? FormVariant, by
 
 public sealed record JpkDeclarationReadResult(JpkDeclarationInfo? Info, IReadOnlyList<string> Errors);
 
-public static class JpkDeclarationReader
+public static partial class JpkDeclarationReader
 {
-    public static JpkDeclarationReadResult Read(byte[] content)
+    [GeneratedRegex(@"^(JPK_[A-Z0-9_]{1,26}) \(([0-9]{1,3})\)$")]
+    private static partial Regex SystemCode();
+
+    // AnyForm — plik wytworzony w programie z definicji (ADR-089), także nieznanego dotąd rodzaju.
+    public static JpkDeclarationReadResult Read(byte[] content, bool anyForm = false)
     {
         XDocument document;
         try
@@ -35,13 +40,14 @@ public static class JpkDeclarationReader
         var header = Child(root, "Naglowek");
         var form = header is null ? null : Child(header, "KodFormularza");
         var system = form?.Attribute("kodSystemowy")?.Value.Trim();
-        var code = system is null ? null : system.StartsWith("JPK_V7M", StringComparison.Ordinal) ? "JPK_V7M"
-            : system.StartsWith("JPK_V7K", StringComparison.Ordinal) ? "JPK_V7K" : null;
-        if (JpkLedgerForms.BySystemCode(system) is { } ledger) return Ledger(root, header!, ledger);
-        if (code is null) return new(null, ["Obsługiwane są tylko pliki JPK_V7M, JPK_V7K, JPK_PKPIR, JPK_EWP i JPK_ST."]);
+        var known = SystemCode().Match(system ?? "") is { Success: true } match ? (Kind: match.Groups[1].Value, Variant: match.Groups[2].Value) : default;
+        if (known.Kind is null || (!anyForm && !JpkV7Forms.IsKnown(known.Kind) && !JpkLedgerKinds.All.Contains(known.Kind)))
+            return new(null, ["Obsługiwane są tylko pliki JPK_V7M, JPK_V7K, JPK_PKPIR, JPK_EWP i JPK_ST."]);
+        var code = known.Kind;
+        if (!JpkV7Forms.IsKnown(code) && Text(header!, "DataOd") is not null) return Ledger(root, header!, code, known.Variant);
         var year = Int(Text(header!, "Rok")); var month = Int(Text(header!, "Miesiac"));
         int? period = year is >= 2000 and <= 9999 && month is >= 1 and <= 12 ? year * 100 + month : null;
-        if (period is null) return new(null, ["Nagłówek nie zawiera poprawnego roku i miesiąca."]);
+        if (period is null) return new(null, ["Nagłówek nie zawiera poprawnego okresu (rok i miesiąc albo DataOd i DataDo)."]);
         var (created, purpose, taxId) = (Created(header!), Purpose(header!), TaxId(root));
         var declaration = Child(root, "Deklaracja");
         var positions = declaration?.Descendants().FirstOrDefault(x => x.Name.LocalName == "PozycjeSzczegolowe");
@@ -60,14 +66,14 @@ public static class JpkDeclarationReader
         Child(root, "Podmiot1")?.Descendants().FirstOrDefault(x => x.Name.LocalName == "NIP")?.Value.Trim() is { Length: > 0 } taxId ? taxId : null;
 
     // Okres w tabeli deklaracji to miesiąc końca pliku. Wzory sprzed 2026 r. składało się wyłącznie na żądanie, z celem 1.
-    private static JpkDeclarationReadResult Ledger(XElement root, XElement header, JpkLedgerForm form)
+    private static JpkDeclarationReadResult Ledger(XElement root, XElement header, string kind, string variant)
     {
         DateOnly? Day(string name) =>
             DateOnly.TryParseExact(Text(header, name), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
         if (Day("DataOd") is not { } from || Day("DataDo") is not { } to || from > to || from.Year < 2000 || to.Year > 9998)
             return new(null, ["Nagłówek nie zawiera poprawnego okresu (DataOd, DataDo)."]);
         var purpose = Purpose(header);
-        return new(new JpkDeclarationInfo(form.Kind, form.Variant.ToString(CultureInfo.InvariantCulture), purpose, TablePeriods.Of(to), TaxId(root), Text(header, "KodUrzedu"), null,
-            Created(header), false, null, null, null, null, from, to, form.OnDemandOnly || purpose == 0), []);
+        return new(new JpkDeclarationInfo(kind, variant, purpose, TablePeriods.Of(to), TaxId(root), Text(header, "KodUrzedu"), null,
+            Created(header), false, null, null, null, null, from, to, purpose == 0 || JpkLedgerForms.BySystemCode($"{kind} ({variant})") is not null), []);
     }
 }

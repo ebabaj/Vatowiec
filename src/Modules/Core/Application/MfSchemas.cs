@@ -12,8 +12,29 @@ public static class MfSchemas
 
     public static XmlSchemaSet Load(string targetNamespace, string file)
     {
-        var set = new XmlSchemaSet { XmlResolver = new EmbeddedResolver() };
         using var stream = EmbeddedResolver.Open(file);
+        return Load(targetNamespace, stream, new EmbeddedResolver());
+    }
+
+    // Wzór wczytany przez administratora (ADR-089): schematy typów z podanych plików, a brakujące — wbudowane w program.
+    public static XmlSchemaSet Load(string targetNamespace, byte[] main, IReadOnlyDictionary<string, byte[]> files)
+    {
+        using var stream = new MemoryStream(main, false);
+        return Load(targetNamespace, stream, new EmbeddedResolver(files));
+    }
+
+    public static bool TryRead(string file, out byte[] content)
+    {
+        using var stream = EmbeddedResolver.Find(file);
+        using var memory = new MemoryStream();
+        stream?.CopyTo(memory);
+        content = memory.ToArray();
+        return stream is not null;
+    }
+
+    private static XmlSchemaSet Load(string targetNamespace, Stream stream, EmbeddedResolver resolver)
+    {
+        var set = new XmlSchemaSet { XmlResolver = resolver };
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }, targetNamespace + "schemat.xsd");
         set.Add(targetNamespace, reader);
         set.Compile();
@@ -42,14 +63,15 @@ public static class MfSchemas
         return names.Count == 0 ? "plik" : string.Join("/", names);
     }
 
-    private sealed class EmbeddedResolver : XmlResolver
+    private sealed class EmbeddedResolver(IReadOnlyDictionary<string, byte[]>? files = null) : XmlResolver
     {
-        public static Stream Open(string file) =>
-            Folders.Select(x => typeof(MfSchemas).Assembly.GetManifestResourceStream($"Vatowiec.Schemas.{x}.{file}")).FirstOrDefault(x => x is not null)
-            ?? throw new XmlException($"Brak wbudowanego schematu JPK: {file}.");
+        public static Stream? Find(string file) =>
+            Folders.Select(x => typeof(MfSchemas).Assembly.GetManifestResourceStream($"Vatowiec.Schemas.{x}.{file}")).FirstOrDefault(x => x is not null);
+
+        public static Stream Open(string file) => Find(file) ?? throw new XmlException($"Brak wbudowanego schematu JPK: {file}.");
 
         public override object GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn) =>
-            Open(System.IO.Path.GetFileName(absoluteUri.AbsolutePath));
+            System.IO.Path.GetFileName(absoluteUri.AbsolutePath) is var file && files?.TryGetValue(file, out var content) == true ? new MemoryStream(content, false) : Open(file);
 
         public override Uri ResolveUri(Uri? baseUri, string? relativeUri) =>
             baseUri is null ? new Uri(relativeUri ?? "", UriKind.Absolute) : new Uri(baseUri, relativeUri);

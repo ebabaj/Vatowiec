@@ -7,17 +7,17 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Application;
 
-// ADR-088: pliki JPK_PKPIR, JPK_EWP i JPK_ST — model, budowa XML i kontrola oficjalnym XSD. Bez EF: dane z bazy składa JpkLedgerFileService.
+// ADR-088: pliki JPK_PKPIR, JPK_EWP i JPK_ST — model danych oraz budowa wzorów sprzed 2026 r. Bez EF: dane z bazy składa JpkLedgerFileService.
 // Adres firmy potrzebują tylko wzory sprzed 2026 r.
 public sealed record JpkCompanyAddress(string? CountryCode, string? Region, string? District, string? Commune, string? Street, string? BuildingNo, string? ApartmentNo,
     string? City, string? PostalCode, string? PostOffice);
 
 public sealed record JpkLedgerHead(JpkLedgerForm Form, byte Purpose, DateOnly From, DateOnly To, string? TaxOfficeCode, DateTimeOffset CreatedAt, JpkV7Subject Subject,
-    bool CashMethod = false, JpkCompanyAddress? Address = null);
+    JpkCompanyAddress? Address = null);
 
 public sealed record JpkKpirRow(int EntryId, int? DocumentId, int Lp, DateOnly? Date, string? ProofNumber, string? KsefNumber, string? CountryCode, string? TaxId, string? Name,
     string? Address, string? Description, decimal? Sales, decimal? OtherRevenue, decimal? PurchaseGoods, decimal? IncidentalCosts, decimal? Salaries, decimal? OtherExpenses,
-    decimal? FreeAmount, string? ResearchDescription, decimal? ResearchAmount, string? Notes)
+    decimal? FreeAmount, string? ResearchDescription, decimal? ResearchAmount, string? Notes, string? FreeText = null)
 {
     public decimal Revenue => (Sales ?? 0) + (OtherRevenue ?? 0);
     // Wpis bez kontrahenta z natury rzeczy: raport fiskalny, lista płac, ZUS, odpisy (ADR-088 §4.3).
@@ -28,7 +28,7 @@ public sealed record JpkKpirFile(JpkLedgerHead Head, JpkLedgerIncome Income, IRe
     bool AcceptPlaceholders);
 
 public sealed record JpkRevenueRow(int EntryId, int? DocumentId, int Lp, DateOnly? EntryDate, DateOnly? RevenueDate, string? ProofNumber, string? KsefNumber, string? CountryCode,
-    string? TaxId, IReadOnlyList<LumpSumAmount> Amounts, string? Notes);
+    string? TaxId, IReadOnlyList<LumpSumAmount> Amounts, string? Notes, string? Name = null, string? Address = null);
 
 public sealed record JpkRevenueFile(JpkLedgerHead Head, IReadOnlyList<JpkRevenueRow> Rows, IReadOnlyList<JpkAssetRow> Assets);
 
@@ -38,16 +38,13 @@ public sealed record JpkAssetRow(int AssetId, int Lp, string? InventoryNumber, b
     string? AcquisitionKind, string? DocumentNumber, string? Name, string? Symbol, string Method, decimal? BasicRate, decimal? CorrectedRate, decimal InitialValue, decimal? UpdatedValue,
     decimal YearWriteOffs, decimal WriteOffs, decimal? UpdatedWriteOffs, decimal? ValueChange, JpkAssetEnd? End, bool Reclassified);
 
-public sealed record JpkAssetFile(JpkLedgerHead Head, bool LumpSum, IReadOnlyList<JpkAssetRow> Rows);
-
 public sealed record JpkLedgerBuild(byte[]? Content, XDocument? Document, IReadOnlyList<JpkLedgerRemark> Remarks);
 
-// Schematy MF (Schemas/JPKPD/README.md) i przestrzenie nazw wzorów.
+// Schematy MF wzorów sprzed 2026 r. (Schemas/JPKPD/README.md) i ich przestrzenie nazw.
 public static class JpkLedgerSchema
 {
     private sealed record Source(string Namespace, string Types, string File, Lazy<XmlSchemaSet> Schemas);
 
-    private const string Types2022 = "http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/";
     private const string Types2020 = "http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2020/03/11/eD/DefinicjeTypy/";
     private const string Types2016 = "http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2016/01/25/eD/DefinicjeTypy/";
 
@@ -56,13 +53,10 @@ public static class JpkLedgerSchema
 
     private static readonly Dictionary<string, Source> Sources = new(StringComparer.Ordinal)
     {
-        ["JPK_PKPIR (3)"] = New("http://jpk.mf.gov.pl/wzor/2024/10/30/10302/", Types2022, "JPK_PKPIR_3.xsd"),
         ["JPK_PKPIR (2)"] = New("http://jpk.mf.gov.pl/wzor/2016/10/26/10262/", Types2016, "JPK_PKPIR_2.xsd"),
-        ["JPK_EWP (4)"] = New("http://jpk.mf.gov.pl/wzor/2024/10/30/10301/", Types2022, "JPK_EWP_4.xsd"),
         ["JPK_EWP (3)"] = New("http://jpk.mf.gov.pl/wzor/2022/02/01/02011/", Types2020, "JPK_EWP_3.xsd"),
         ["JPK_EWP (2)"] = New("http://jpk.mf.gov.pl/wzor/2021/01/25/01251/", Types2020, "JPK_EWP_2.xsd"),
-        ["JPK_EWP (1)"] = New("http://jpk.mf.gov.pl/wzor/2016/03/09/03097/", Types2016, "JPK_EWP_1.xsd"),
-        ["JPK_ST (1)"] = New("http://jpk.mf.gov.pl/wzor/2024/11/26/11262/", Types2022, "JPK_ST_1.xsd")
+        ["JPK_EWP (1)"] = New("http://jpk.mf.gov.pl/wzor/2016/03/09/03097/", Types2016, "JPK_EWP_1.xsd")
     };
 
     public static XNamespace Namespace(JpkLedgerForm form) => Sources[form.SystemCode].Namespace;
@@ -123,7 +117,6 @@ public static partial class JpkLedgerXml
         if (head.From > head.To || head.From.Year != head.To.Year) yield return "Okres pliku musi mieścić się w jednym roku.";
         if (head.TaxOfficeCode is not { Length: 4 } office || !office.All(char.IsAsciiDigit)) yield return "Brak kodu urzędu skarbowego (podatek dochodowy) — Ustawienia firmy → Podatki.";
         foreach (var error in JpkSubject.Errors(head.Subject, emailRequired: false)) yield return error;
-        if (!head.Form.OnDemandOnly) yield break;
         if (head.Subject.IsNaturalPerson && string.IsNullOrWhiteSpace(head.Subject.FullName)) yield return "Brak nazwy firmy (kontrahent 0).";
         var a = head.Address;
         if (string.IsNullOrWhiteSpace(a?.City)) yield return "Ten wzór wymaga adresu firmy — uzupełnij adres rejestrowy na karcie własnej firmy (miejscowość).";
@@ -144,14 +137,10 @@ public static partial class JpkLedgerXml
             new XElement(t + "CelZlozenia", head.Purpose),
             new XElement(t + "DataWytworzeniaJPK", head.CreatedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
             new XElement(t + "DataOd", JpkSubject.Date(head.From)), new XElement(t + "DataDo", JpkSubject.Date(head.To)),
-            form.OnDemandOnly ? new XElement(t + "DomyslnyKodWaluty", "PLN") : null,
-            new XElement(t + "KodUrzedu", head.TaxOfficeCode));
-        var subject = form.OnDemandOnly
-            ? new XElement(t + "Podmiot1",
-                new XElement(t + "IdentyfikatorPodmiotu", new XElement(types + "NIP", head.Subject.TaxId), new XElement(types + "PelnaNazwa", Collapse(head.Subject.FullName))),
-                Address(head, t, types))
-            : new XElement(t + "Podmiot1", new XAttribute("rola", "Podatnik"), JpkSubject.Element(t, types, head.Subject),
-                head.CashMethod && form.Kind != JpkLedgerKinds.Assets ? new XElement(t + "Kasowy_PIT", 1) : null);
+            new XElement(t + "DomyslnyKodWaluty", "PLN"), new XElement(t + "KodUrzedu", head.TaxOfficeCode));
+        var subject = new XElement(t + "Podmiot1",
+            new XElement(t + "IdentyfikatorPodmiotu", new XElement(types + "NIP", head.Subject.TaxId), new XElement(types + "PelnaNazwa", Collapse(head.Subject.FullName))),
+            Address(head, t, types));
         // Przestrzeń nazw wzoru jako domyślna, typy MF z prefiksem etd — jak w plikach JPK_V7 przyjmowanych przez MF.
         return new XElement(t + "JPK", new XAttribute("xmlns", t.NamespaceName), new XAttribute(XNamespace.Xmlns + "etd", types.NamespaceName), header, subject);
     }

@@ -1,0 +1,1540 @@
+<?xml version="1.0" encoding="utf-8"?>
+<JPK xmlns="http://crd.gov.pl/wzor/2025/12/19/14090/" xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/09/13/eD/DefinicjeTypy/">
+  <Naglowek>
+    <KodFormularza kodSystemowy="JPK_V7M (3)" wersjaSchemy="1-0E">JPK_VAT</KodFormularza>
+    <WariantFormularza>3</WariantFormularza>
+    <DataWytworzeniaJPK>2027-02-01T10:00:00Z</DataWytworzeniaJPK>
+    <NazwaSystemu>VATowiec 1.0</NazwaSystemu>
+    <CelZlozenia poz="P_7">2</CelZlozenia>
+    <KodUrzedu>1210</KodUrzedu>
+    <Rok>2026</Rok>
+    <Miesiac>5</Miesiac>
+  </Naglowek>
+  <Podmiot1 rola="Podatnik">
+    <OsobaNiefizyczna>
+      <NIP>1111111111</NIP>
+      <PelnaNazwa>Testowi s.c.</PelnaNazwa>
+      <Email>biuro@example.pl</Email>
+    </OsobaNiefizyczna>
+  </Podmiot1>
+  <Ewidencja>
+    <SprzedazWiersz>
+      <LpSprzedazy>1</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 1</NazwaKontrahenta>
+      <DowodSprzedazy>FV 1</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_02>1</GTU_02>
+      <GTU_05>1</GTU_05>
+      <GTU_07>1</GTU_07>
+      <K_13>2728.76</K_13>
+      <K_19>0.00</K_19>
+      <K_20>8744.72</K_20>
+      <K_23>0.00</K_23>
+      <K_24>1951.55</K_24>
+      <K_27>0.00</K_27>
+      <K_28>6115.24</K_28>
+      <K_29>0.00</K_29>
+      <K_30>2245.30</K_30>
+      <K_35>766.02</K_35>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>2</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 2</NazwaKontrahenta>
+      <DowodSprzedazy>FV 2</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <OFF>1</OFF>
+      <GTU_06>1</GTU_06>
+      <GTU_07>1</GTU_07>
+      <TT_D>1</TT_D>
+      <I_42>1</I_42>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_27>0.00</K_27>
+      <K_28>4578.36</K_28>
+      <K_36>5976.11</K_36>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>3</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 3</NazwaKontrahenta>
+      <DowodSprzedazy>FV 3</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <DI>1</DI>
+      <GTU_09>1</GTU_09>
+      <GTU_12>1</GTU_12>
+      <K_27>0.00</K_27>
+      <K_28>7788.02</K_28>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>4</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 4</NazwaKontrahenta>
+      <DowodSprzedazy>FV 4</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_10>1</GTU_10>
+      <K_11>1954.96</K_11>
+      <K_15>0.00</K_15>
+      <K_16>7377.91</K_16>
+      <K_19>1286.21</K_19>
+      <K_20>7282.24</K_20>
+      <SprzedazVAT_Marza>5005.32</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>5</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 5</NazwaKontrahenta>
+      <DowodSprzedazy>FV 5</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <GTU_04>1</GTU_04>
+      <GTU_09>1</GTU_09>
+      <GTU_10>1</GTU_10>
+      <K_10>5280.89</K_10>
+      <K_12>5781.37</K_12>
+      <K_17>8524.68</K_17>
+      <K_18>0.00</K_18>
+      <K_25>0.00</K_25>
+      <K_26>6644.99</K_26>
+      <K_29>0.00</K_29>
+      <K_30>3267.42</K_30>
+      <K_31>3009.26</K_31>
+      <K_32>0.00</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>6</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 6</NazwaKontrahenta>
+      <DowodSprzedazy>FV 6</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <DI>1</DI>
+      <GTU_03>1</GTU_03>
+      <TT_WNT>1</TT_WNT>
+      <K_12>7163.99</K_12>
+      <K_27>0.00</K_27>
+      <K_28>7621.36</K_28>
+      <K_29>0.00</K_29>
+      <K_30>7598.24</K_30>
+      <K_33>8700.31</K_33>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>7</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 7</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <I_42>1</I_42>
+      <K_27>7055.45</K_27>
+      <K_28>0.00</K_28>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>8</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 8</NazwaKontrahenta>
+      <DowodSprzedazy>FV 8</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <GTU_01>1</GTU_01>
+      <GTU_02>1</GTU_02>
+      <GTU_04>1</GTU_04>
+      <GTU_10>1</GTU_10>
+      <TT_D>1</TT_D>
+      <I_42>1</I_42>
+      <K_14>1161.32</K_14>
+      <K_19>7973.51</K_19>
+      <K_20>0.00</K_20>
+      <K_21>3609.05</K_21>
+      <K_27>2532.59</K_27>
+      <K_28>0.00</K_28>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>9</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 9</NazwaKontrahenta>
+      <DowodSprzedazy>FV 9</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <GTU_04>1</GTU_04>
+      <GTU_06>1</GTU_06>
+      <GTU_11>1</GTU_11>
+      <TT_D>1</TT_D>
+      <K_19>4456.78</K_19>
+      <K_20>7261.81</K_20>
+      <K_27>0.00</K_27>
+      <K_28>8799.58</K_28>
+      <K_31>0.00</K_31>
+      <K_32>8599.46</K_32>
+      <K_33>2506.41</K_33>
+      <K_34>2462.12</K_34>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>10</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 10</NazwaKontrahenta>
+      <DowodSprzedazy>FV 10</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <IED>1</IED>
+      <K_17>0.00</K_17>
+      <K_18>5149.06</K_18>
+      <K_27>3029.04</K_27>
+      <K_28>7726.73</K_28>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>11</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 11</NazwaKontrahenta>
+      <DowodSprzedazy>FV 11</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <OFF>1</OFF>
+      <TypDokumentu>FP</TypDokumentu>
+      <K_15>7583.97</K_15>
+      <K_16>0.00</K_16>
+      <K_23>1456.10</K_23>
+      <K_24>6786.04</K_24>
+      <K_27>0.00</K_27>
+      <K_28>6961.25</K_28>
+      <K_29>7337.57</K_29>
+      <K_30>0.00</K_30>
+      <K_33>674.98</K_33>
+      <K_360>8063.68</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>12</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 12</NazwaKontrahenta>
+      <DowodSprzedazy>FV 12</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_03>1</GTU_03>
+      <GTU_10>1</GTU_10>
+      <K_17>6066.10</K_17>
+      <K_18>0.00</K_18>
+      <K_21>2632.98</K_21>
+      <K_360>5699.64</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>13</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 13</NazwaKontrahenta>
+      <DowodSprzedazy>FV 13</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_11>1</GTU_11>
+      <GTU_13>1</GTU_13>
+      <MR_T>1</MR_T>
+      <K_22>8187.91</K_22>
+      <K_23>3462.21</K_23>
+      <K_24>8335.61</K_24>
+      <K_31>1705.78</K_31>
+      <K_32>0.00</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>14</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 14</NazwaKontrahenta>
+      <DowodSprzedazy>FV 14</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_07>1</GTU_07>
+      <GTU_08>1</GTU_08>
+      <GTU_09>1</GTU_09>
+      <GTU_13>1</GTU_13>
+      <K_12>1056.67</K_12>
+      <K_23>0.00</K_23>
+      <K_24>1433.22</K_24>
+      <K_34>5278.03</K_34>
+      <K_360>6546.37</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>15</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 15</NazwaKontrahenta>
+      <DowodSprzedazy>FV 15</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <DI>1</DI>
+      <GTU_05>1</GTU_05>
+      <GTU_11>1</GTU_11>
+      <I_63>1</I_63>
+      <K_22>6282.84</K_22>
+      <K_360>5577.40</K_360>
+      <SprzedazVAT_Marza>7524.53</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>16</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 16</NazwaKontrahenta>
+      <DowodSprzedazy>FV 16</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <WSTO_EE>1</WSTO_EE>
+      <MR_UZ>1</MR_UZ>
+      <K_15>0.00</K_15>
+      <K_16>2571.87</K_16>
+      <K_25>0.00</K_25>
+      <K_26>5703.88</K_26>
+      <K_27>3310.78</K_27>
+      <K_28>0.00</K_28>
+      <K_33>2000.53</K_33>
+      <K_34>8211.92</K_34>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>17</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 17</NazwaKontrahenta>
+      <DowodSprzedazy>FV 17</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <GTU_08>1</GTU_08>
+      <TP>1</TP>
+      <K_14>4910.00</K_14>
+      <K_25>3467.11</K_25>
+      <K_26>0.00</K_26>
+      <K_29>0.00</K_29>
+      <K_30>4820.82</K_30>
+      <K_31>0.00</K_31>
+      <K_32>8819.19</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>18</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 18</NazwaKontrahenta>
+      <DowodSprzedazy>FV 18</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <OFF>1</OFF>
+      <TypDokumentu>RO</TypDokumentu>
+      <GTU_04>1</GTU_04>
+      <I_63>1</I_63>
+      <K_11>1319.89</K_11>
+      <K_13>6999.20</K_13>
+      <K_17>5558.80</K_17>
+      <K_18>0.00</K_18>
+      <K_22>6501.58</K_22>
+      <K_27>3685.46</K_27>
+      <K_28>0.00</K_28>
+      <K_29>0.00</K_29>
+      <K_30>618.26</K_30>
+      <K_35>5704.09</K_35>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>19</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 19</NazwaKontrahenta>
+      <DowodSprzedazy>FV 19</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_01>1</GTU_01>
+      <GTU_12>1</GTU_12>
+      <TT_WNT>1</TT_WNT>
+      <MR_T>1</MR_T>
+      <B_SPV_DOSTAWA>1</B_SPV_DOSTAWA>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_11>2384.93</K_11>
+      <K_12>8889.66</K_12>
+      <K_19>1343.28</K_19>
+      <K_20>0.00</K_20>
+      <K_35>7594.07</K_35>
+      <SprzedazVAT_Marza>7736.85</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>20</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 20</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_09>1</GTU_09>
+      <GTU_11>1</GTU_11>
+      <K_12>6249.19</K_12>
+      <K_13>822.09</K_13>
+      <K_15>8195.55</K_15>
+      <K_16>0.00</K_16>
+      <K_21>2591.03</K_21>
+      <K_27>3110.72</K_27>
+      <K_28>7843.42</K_28>
+      <K_29>0.00</K_29>
+      <K_30>3368.06</K_30>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>21</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 21</NazwaKontrahenta>
+      <DowodSprzedazy>FV 21</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <GTU_11>1</GTU_11>
+      <K_15>5295.55</K_15>
+      <K_16>0.00</K_16>
+      <K_23>8961.18</K_23>
+      <K_24>0.00</K_24>
+      <K_25>0.00</K_25>
+      <K_26>2584.44</K_26>
+      <K_360>5085.98</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>22</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 22</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <K_10>8912.10</K_10>
+      <K_13>6999.68</K_13>
+      <K_29>0.00</K_29>
+      <K_30>8124.28</K_30>
+      <K_31>8661.17</K_31>
+      <K_32>6121.11</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>23</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 23</NazwaKontrahenta>
+      <DowodSprzedazy>FV 23</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_01>1</GTU_01>
+      <K_12>1515.01</K_12>
+      <K_14>1819.11</K_14>
+      <K_35>6512.90</K_35>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>24</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 24</NazwaKontrahenta>
+      <DowodSprzedazy>FV 24</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <GTU_07>1</GTU_07>
+      <TT_D>1</TT_D>
+      <I_42>1</I_42>
+      <K_14>8803.69</K_14>
+      <K_22>4538.70</K_22>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>25</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 25</NazwaKontrahenta>
+      <DowodSprzedazy>FV 25</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <OFF>1</OFF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_02>1</GTU_02>
+      <GTU_09>1</GTU_09>
+      <TP>1</TP>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_10>1691.45</K_10>
+      <K_12>8067.90</K_12>
+      <K_17>2260.70</K_17>
+      <K_18>0.00</K_18>
+      <K_19>0.00</K_19>
+      <K_20>4290.55</K_20>
+      <K_360>6138.75</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>26</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 26</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_08>1</GTU_08>
+      <GTU_12>1</GTU_12>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_10>6901.72</K_10>
+      <K_11>8609.06</K_11>
+      <K_19>7266.63</K_19>
+      <K_20>0.00</K_20>
+      <K_22>6331.43</K_22>
+      <K_25>0.00</K_25>
+      <K_26>875.51</K_26>
+      <K_34>6197.16</K_34>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>27</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 27</NazwaKontrahenta>
+      <DowodSprzedazy>FV 27</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <OFF>1</OFF>
+      <KorektaPodstawyOpodt>1</KorektaPodstawyOpodt>
+      <TerminPlatnosci>2026-02-09</TerminPlatnosci>
+      <K_19>-100.00</K_19>
+      <K_20>-23.00</K_20>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>28</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 28</NazwaKontrahenta>
+      <DowodSprzedazy>FV 28</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_05>1</GTU_05>
+      <GTU_07>1</GTU_07>
+      <GTU_10>1</GTU_10>
+      <K_12>1211.10</K_12>
+      <K_19>0.00</K_19>
+      <K_20>8630.17</K_20>
+      <K_31>0.00</K_31>
+      <K_32>8371.51</K_32>
+      <SprzedazVAT_Marza>5266.30</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>29</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 29</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_02>1</GTU_02>
+      <GTU_06>1</GTU_06>
+      <GTU_11>1</GTU_11>
+      <IED>1</IED>
+      <TT_D>1</TT_D>
+      <MR_T>1</MR_T>
+      <K_27>4170.40</K_27>
+      <K_28>0.00</K_28>
+      <K_29>0.00</K_29>
+      <K_30>6404.00</K_30>
+      <K_31>0.00</K_31>
+      <K_32>301.71</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>30</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 30</NazwaKontrahenta>
+      <DowodSprzedazy>FV 30</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_09>1</GTU_09>
+      <GTU_10>1</GTU_10>
+      <GTU_11>1</GTU_11>
+      <MR_T>1</MR_T>
+      <K_12>5004.05</K_12>
+      <K_17>4338.10</K_17>
+      <K_18>0.00</K_18>
+      <K_29>0.00</K_29>
+      <K_30>4837.79</K_30>
+      <K_36>8891.01</K_36>
+      <K_360>3688.83</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>31</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 31</NazwaKontrahenta>
+      <DowodSprzedazy>FV 31</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <GTU_02>1</GTU_02>
+      <GTU_10>1</GTU_10>
+      <GTU_11>1</GTU_11>
+      <B_SPV>1</B_SPV>
+      <K_11>6784.12</K_11>
+      <K_17>8648.91</K_17>
+      <K_18>0.00</K_18>
+      <K_19>0.00</K_19>
+      <K_20>8094.63</K_20>
+      <K_23>3132.98</K_23>
+      <K_24>0.00</K_24>
+      <K_36>8538.86</K_36>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>32</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 32</NazwaKontrahenta>
+      <DowodSprzedazy>FV 32</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <DI>1</DI>
+      <KorektaPodstawyOpodt>1</KorektaPodstawyOpodt>
+      <DataZaplaty>2026-05-10</DataZaplaty>
+      <K_19>100.00</K_19>
+      <K_20>23.00</K_20>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>33</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 33</NazwaKontrahenta>
+      <DowodSprzedazy>FV 33</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_12>1</GTU_12>
+      <I_42>1</I_42>
+      <K_17>0.00</K_17>
+      <K_18>2167.54</K_18>
+      <K_23>6200.87</K_23>
+      <K_24>6812.86</K_24>
+      <K_25>0.00</K_25>
+      <K_26>1281.01</K_26>
+      <K_360>1971.94</K_360>
+      <SprzedazVAT_Marza>2442.91</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>34</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 34</NazwaKontrahenta>
+      <DowodSprzedazy>FV 34</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <OFF>1</OFF>
+      <KorektaPodstawyOpodt>1</KorektaPodstawyOpodt>
+      <DataZaplaty>2026-05-10</DataZaplaty>
+      <K_19>100.00</K_19>
+      <K_20>23.00</K_20>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>35</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 35</NazwaKontrahenta>
+      <DowodSprzedazy>FV 35</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>FP</TypDokumentu>
+      <GTU_07>1</GTU_07>
+      <GTU_12>1</GTU_12>
+      <MR_UZ>1</MR_UZ>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_11>7109.24</K_11>
+      <K_19>8165.07</K_19>
+      <K_20>0.00</K_20>
+      <K_23>8455.66</K_23>
+      <K_24>1137.56</K_24>
+      <K_31>3836.99</K_31>
+      <K_32>0.00</K_32>
+      <K_35>8807.01</K_35>
+      <SprzedazVAT_Marza>1248.53</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>36</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 36</NazwaKontrahenta>
+      <DowodSprzedazy>FV 36</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_08>1</GTU_08>
+      <K_10>7465.33</K_10>
+      <K_12>1195.99</K_12>
+      <K_15>6535.98</K_15>
+      <K_16>1387.74</K_16>
+      <K_23>2241.45</K_23>
+      <K_24>0.00</K_24>
+      <K_34>861.66</K_34>
+      <K_35>1908.92</K_35>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>37</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 37</NazwaKontrahenta>
+      <DowodSprzedazy>FV 37</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <KorektaPodstawyOpodt>1</KorektaPodstawyOpodt>
+      <TerminPlatnosci>2026-02-09</TerminPlatnosci>
+      <K_19>-100.00</K_19>
+      <K_20>-23.00</K_20>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>38</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 38</NazwaKontrahenta>
+      <DowodSprzedazy>FV 38</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>FP</TypDokumentu>
+      <GTU_07>1</GTU_07>
+      <WSTO_EE>1</WSTO_EE>
+      <IED>1</IED>
+      <B_SPV_DOSTAWA>1</B_SPV_DOSTAWA>
+      <K_11>5008.41</K_11>
+      <K_14>5773.40</K_14>
+      <K_23>1586.14</K_23>
+      <K_24>0.00</K_24>
+      <K_31>0.00</K_31>
+      <K_32>7523.65</K_32>
+      <K_35>6778.37</K_35>
+      <K_36>1402.02</K_36>
+      <SprzedazVAT_Marza>1584.36</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>39</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 39</NazwaKontrahenta>
+      <DowodSprzedazy>FV 39</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <KorektaPodstawyOpodt>1</KorektaPodstawyOpodt>
+      <DataZaplaty>2026-05-10</DataZaplaty>
+      <K_19>100.00</K_19>
+      <K_20>23.00</K_20>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>40</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 40</NazwaKontrahenta>
+      <DowodSprzedazy>FV 40</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <TP>1</TP>
+      <I_63>1</I_63>
+      <B_SPV>1</B_SPV>
+      <K_25>0.00</K_25>
+      <K_26>3665.28</K_26>
+      <K_29>993.47</K_29>
+      <K_30>8848.70</K_30>
+      <K_33>3473.57</K_33>
+      <K_34>8304.42</K_34>
+      <K_36>4589.72</K_36>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>41</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 41</NazwaKontrahenta>
+      <DowodSprzedazy>FV 41</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_01>1</GTU_01>
+      <K_11>1841.48</K_11>
+      <K_12>1401.79</K_12>
+      <K_17>4234.81</K_17>
+      <K_18>0.00</K_18>
+      <K_19>4708.71</K_19>
+      <K_20>0.00</K_20>
+      <K_29>0.00</K_29>
+      <K_30>2632.67</K_30>
+      <K_34>1631.34</K_34>
+      <K_36>8119.90</K_36>
+      <K_360>1388.99</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>42</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 42</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_09>1</GTU_09>
+      <IED>1</IED>
+      <MR_T>1</MR_T>
+      <B_SPV_DOSTAWA>1</B_SPV_DOSTAWA>
+      <K_14>4890.60</K_14>
+      <K_15>0.00</K_15>
+      <K_16>6840.07</K_16>
+      <K_23>5290.60</K_23>
+      <K_24>0.00</K_24>
+      <K_33>8152.75</K_33>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>43</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 43</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_07>1</GTU_07>
+      <TT_D>1</TT_D>
+      <B_SPV_DOSTAWA>1</B_SPV_DOSTAWA>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_11>1758.64</K_11>
+      <K_29>0.00</K_29>
+      <K_30>470.11</K_30>
+      <K_36>4906.44</K_36>
+      <K_360>1471.40</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>44</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 44</NazwaKontrahenta>
+      <DowodSprzedazy>FV 44</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <DI>1</DI>
+      <TT_WNT>1</TT_WNT>
+      <K_10>5122.84</K_10>
+      <K_17>0.00</K_17>
+      <K_18>7854.27</K_18>
+      <K_19>3746.48</K_19>
+      <K_20>6220.01</K_20>
+      <K_29>7588.08</K_29>
+      <K_30>1852.51</K_30>
+      <K_31>0.00</K_31>
+      <K_32>2022.68</K_32>
+      <K_33>7557.28</K_33>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>45</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 45</NazwaKontrahenta>
+      <DowodSprzedazy>FV 45</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <I_63>1</I_63>
+      <K_12>8481.87</K_12>
+      <K_13>7638.68</K_13>
+      <K_15>4622.43</K_15>
+      <K_16>4401.66</K_16>
+      <K_19>0.00</K_19>
+      <K_20>5554.14</K_20>
+      <K_23>3234.48</K_23>
+      <K_24>0.00</K_24>
+      <K_25>8873.05</K_25>
+      <K_26>0.00</K_26>
+      <K_27>0.00</K_27>
+      <K_28>8038.09</K_28>
+      <K_34>5691.68</K_34>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>46</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 46</NazwaKontrahenta>
+      <DowodSprzedazy>FV 46</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>FP</TypDokumentu>
+      <I_63>1</I_63>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_15>4867.25</K_15>
+      <K_16>0.00</K_16>
+      <K_21>8836.74</K_21>
+      <K_34>1204.85</K_34>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>47</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 47</NazwaKontrahenta>
+      <DowodSprzedazy>FV 47</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <OFF>1</OFF>
+      <GTU_07>1</GTU_07>
+      <GTU_11>1</GTU_11>
+      <TT_WNT>1</TT_WNT>
+      <TT_D>1</TT_D>
+      <I_63>1</I_63>
+      <K_21>6069.46</K_21>
+      <K_22>546.38</K_22>
+      <SprzedazVAT_Marza>7057.36</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>48</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 48</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_03>1</GTU_03>
+      <GTU_08>1</GTU_08>
+      <K_11>3262.58</K_11>
+      <K_12>2013.29</K_12>
+      <K_15>5402.10</K_15>
+      <K_16>7211.27</K_16>
+      <K_19>8001.83</K_19>
+      <K_20>0.00</K_20>
+      <SprzedazVAT_Marza>3562.23</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>49</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 49</NazwaKontrahenta>
+      <DowodSprzedazy>FV 49</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <BFK>1</BFK>
+      <GTU_05>1</GTU_05>
+      <K_25>4025.61</K_25>
+      <K_26>0.00</K_26>
+      <K_27>0.00</K_27>
+      <K_28>8373.73</K_28>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>50</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 50</NazwaKontrahenta>
+      <DowodSprzedazy>FV 50</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_11>1</GTU_11>
+      <MR_UZ>1</MR_UZ>
+      <B_MPV_PROWIZJA>1</B_MPV_PROWIZJA>
+      <K_14>5462.93</K_14>
+      <K_17>1499.90</K_17>
+      <K_18>1024.31</K_18>
+      <K_19>0.00</K_19>
+      <K_20>3951.36</K_20>
+      <K_33>5934.69</K_33>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>51</LpSprzedazy>
+      <NrKontrahenta>BRAK</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 51</NazwaKontrahenta>
+      <DowodSprzedazy>FV 51</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>FP</TypDokumentu>
+      <WSTO_EE>1</WSTO_EE>
+      <IED>1</IED>
+      <TP>1</TP>
+      <K_19>3217.68</K_19>
+      <K_20>0.00</K_20>
+      <K_27>0.00</K_27>
+      <K_28>1841.59</K_28>
+      <K_29>6748.06</K_29>
+      <K_30>0.00</K_30>
+      <K_36>5487.06</K_36>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>52</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 52</NazwaKontrahenta>
+      <DowodSprzedazy>FV 52</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_02>1</GTU_02>
+      <GTU_04>1</GTU_04>
+      <MR_UZ>1</MR_UZ>
+      <K_19>0.00</K_19>
+      <K_20>4668.60</K_20>
+      <K_33>3529.68</K_33>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>53</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 53</NazwaKontrahenta>
+      <DowodSprzedazy>FV 53</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_07>1</GTU_07>
+      <GTU_11>1</GTU_11>
+      <GTU_13>1</GTU_13>
+      <K_15>1355.61</K_15>
+      <K_16>0.00</K_16>
+      <K_17>0.00</K_17>
+      <K_18>1307.18</K_18>
+      <K_19>0.00</K_19>
+      <K_20>6952.72</K_20>
+      <K_27>0.00</K_27>
+      <K_28>986.04</K_28>
+      <K_29>0.00</K_29>
+      <K_30>4325.23</K_30>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>54</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 54</NazwaKontrahenta>
+      <DowodSprzedazy>FV 54</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_06>1</GTU_06>
+      <GTU_13>1</GTU_13>
+      <K_15>5704.48</K_15>
+      <K_16>7692.24</K_16>
+      <K_25>0.00</K_25>
+      <K_26>1622.39</K_26>
+      <K_31>0.00</K_31>
+      <K_32>8906.56</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>55</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 55</NazwaKontrahenta>
+      <DowodSprzedazy>FV 55</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <I_42>1</I_42>
+      <K_10>6198.11</K_10>
+      <K_19>2241.54</K_19>
+      <K_20>0.00</K_20>
+      <K_22>7328.45</K_22>
+      <K_23>2102.34</K_23>
+      <K_24>0.00</K_24>
+      <K_25>5146.38</K_25>
+      <K_26>0.00</K_26>
+      <K_360>7922.30</K_360>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>56</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 56</NazwaKontrahenta>
+      <DowodSprzedazy>FV 56</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <BFK>1</BFK>
+      <TypDokumentu>RO</TypDokumentu>
+      <GTU_09>1</GTU_09>
+      <GTU_11>1</GTU_11>
+      <WSTO_EE>1</WSTO_EE>
+      <I_42>1</I_42>
+      <K_10>266.11</K_10>
+      <K_11>5504.97</K_11>
+      <K_12>8394.54</K_12>
+      <K_19>681.82</K_19>
+      <K_20>0.00</K_20>
+      <K_25>974.74</K_25>
+      <K_26>0.00</K_26>
+      <K_27>6843.65</K_27>
+      <K_28>0.00</K_28>
+      <K_29>0.00</K_29>
+      <K_30>5354.87</K_30>
+      <K_33>1671.64</K_33>
+      <K_34>5466.20</K_34>
+      <K_35>6358.27</K_35>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>57</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 57</NazwaKontrahenta>
+      <DowodSprzedazy>FV 57</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TypDokumentu>WEW</TypDokumentu>
+      <GTU_03>1</GTU_03>
+      <GTU_07>1</GTU_07>
+      <K_25>28.01</K_25>
+      <K_26>0.00</K_26>
+      <K_27>0.00</K_27>
+      <K_28>3922.92</K_28>
+      <K_31>4055.60</K_31>
+      <K_32>0.00</K_32>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>58</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>BRAK</NazwaKontrahenta>
+      <DowodSprzedazy>FV 58</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DataSprzedazy>2026-05-07</DataSprzedazy>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <TT_WNT>1</TT_WNT>
+      <K_15>1590.46</K_15>
+      <K_16>0.00</K_16>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>59</LpSprzedazy>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 59</NazwaKontrahenta>
+      <DowodSprzedazy>FV 59</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <GTU_02>1</GTU_02>
+      <GTU_07>1</GTU_07>
+      <GTU_11>1</GTU_11>
+      <WSTO_EE>1</WSTO_EE>
+      <TP>1</TP>
+      <MR_UZ>1</MR_UZ>
+      <K_12>4667.83</K_12>
+      <K_27>0.00</K_27>
+      <K_28>4054.57</K_28>
+      <K_29>0.00</K_29>
+      <K_30>1251.43</K_30>
+    </SprzedazWiersz>
+    <SprzedazWiersz>
+      <LpSprzedazy>60</LpSprzedazy>
+      <KodKrajuNadaniaTIN>DE</KodKrajuNadaniaTIN>
+      <NrKontrahenta>123456789</NrKontrahenta>
+      <NazwaKontrahenta>Kontrahent 60</NazwaKontrahenta>
+      <DowodSprzedazy>FV 60</DowodSprzedazy>
+      <DataWystawienia>2026-05-10</DataWystawienia>
+      <DI>1</DI>
+      <MR_T>1</MR_T>
+      <K_21>3193.04</K_21>
+      <K_23>0.00</K_23>
+      <K_24>7179.17</K_24>
+      <K_27>2291.42</K_27>
+      <K_28>0.00</K_28>
+      <SprzedazVAT_Marza>844.02</SprzedazVAT_Marza>
+    </SprzedazWiersz>
+    <SprzedazCtrl>
+      <LiczbaWierszySprzedazy>60</LiczbaWierszySprzedazy>
+      <PodatekNalezny>332032.43</PodatekNalezny>
+    </SprzedazCtrl>
+    <ZakupWiersz>
+      <LpZakupu>1</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 1</NazwaDostawcy>
+      <DowodZakupu>FZ 1</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_40>3056.27</K_40>
+      <K_41>0.00</K_41>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>2</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 2</NazwaDostawcy>
+      <DowodZakupu>FZ 2</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <OFF>1</OFF>
+      <IMP>1</IMP>
+      <K_40>0.00</K_40>
+      <K_41>783.94</K_41>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>3</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 3</NazwaDostawcy>
+      <DowodZakupu>FZ 3</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>MK</DokumentZakupu>
+      <IMP>1</IMP>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>4</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 4</NazwaDostawcy>
+      <DowodZakupu>FZ 4</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_42>8995.98</K_42>
+      <K_43>0.00</K_43>
+      <K_46>-4521.14</K_46>
+      <K_47>6145.58</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>5</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 5</NazwaDostawcy>
+      <DowodZakupu>FZ 5</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>WEW</DokumentZakupu>
+      <K_40>5798.64</K_40>
+      <K_41>0.00</K_41>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>6</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 6</NazwaDostawcy>
+      <DowodZakupu>FZ 6</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_42>0.00</K_42>
+      <K_43>5693.00</K_43>
+      <K_45>3073.21</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>7</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 7</NazwaDostawcy>
+      <DowodZakupu>FZ 7</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <OFF>1</OFF>
+      <K_44>4848.51</K_44>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>8</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 8</NazwaDostawcy>
+      <DowodZakupu>FZ 8</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>WEW</DokumentZakupu>
+      <K_42>0.00</K_42>
+      <K_43>8959.55</K_43>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>9</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 9</NazwaDostawcy>
+      <DowodZakupu>FZ 9</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_40>0.00</K_40>
+      <K_41>8577.41</K_41>
+      <ZakupVAT_Marza>3731.27</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>10</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 10</NazwaDostawcy>
+      <DowodZakupu>FZ 10</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <BFK>1</BFK>
+      <K_45>8931.45</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>11</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 11</NazwaDostawcy>
+      <DowodZakupu>FZ 11</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <DI>1</DI>
+      <K_42>0.00</K_42>
+      <K_43>3057.69</K_43>
+      <K_47>4612.96</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>12</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 12</NazwaDostawcy>
+      <DowodZakupu>FZ 12</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <OFF>1</OFF>
+      <K_40>0.00</K_40>
+      <K_41>1256.02</K_41>
+      <K_42>2617.31</K_42>
+      <K_43>0.00</K_43>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>13</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 13</NazwaDostawcy>
+      <DowodZakupu>FZ 13</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>14</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 14</NazwaDostawcy>
+      <DowodZakupu>FZ 14</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <ZakupVAT_Marza>7562.02</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>15</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 15</NazwaDostawcy>
+      <DowodZakupu>FZ 15</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <OFF>1</OFF>
+      <K_44>7748.62</K_44>
+      <K_45>5094.23</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>16</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 16</NazwaDostawcy>
+      <DowodZakupu>FZ 16</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>VAT_RR</DokumentZakupu>
+      <IMP>1</IMP>
+      <K_47>368.30</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>17</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 17</NazwaDostawcy>
+      <DowodZakupu>FZ 17</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DI>1</DI>
+      <K_45>7471.38</K_45>
+      <K_46>-6692.35</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>18</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 18</NazwaDostawcy>
+      <DowodZakupu>FZ 18</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_47>2684.13</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>19</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 19</NazwaDostawcy>
+      <DowodZakupu>FZ 19</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_46>-5060.58</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>20</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 20</NazwaDostawcy>
+      <DowodZakupu>FZ 20</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_44>3174.91</K_44>
+      <ZakupVAT_Marza>4634.46</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>21</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 21</NazwaDostawcy>
+      <DowodZakupu>FZ 21</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <OFF>1</OFF>
+      <K_40>7830.93</K_40>
+      <K_41>0.00</K_41>
+      <K_44>8971.59</K_44>
+      <K_45>4717.00</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>22</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 22</NazwaDostawcy>
+      <DowodZakupu>FZ 22</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <BFK>1</BFK>
+      <DokumentZakupu>WEW</DokumentZakupu>
+      <IMP>1</IMP>
+      <K_47>3429.52</K_47>
+      <ZakupVAT_Marza>5666.72</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>23</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 23</NazwaDostawcy>
+      <DowodZakupu>FZ 23</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DI>1</DI>
+      <K_46>-6420.13</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>24</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 24</NazwaDostawcy>
+      <DowodZakupu>FZ 24</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_42>0.00</K_42>
+      <K_43>1765.04</K_43>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>25</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 25</NazwaDostawcy>
+      <DowodZakupu>FZ 25</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>WEW</DokumentZakupu>
+      <ZakupVAT_Marza>843.59</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>26</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 26</NazwaDostawcy>
+      <DowodZakupu>FZ 26</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_42>0.00</K_42>
+      <K_43>2847.87</K_43>
+      <ZakupVAT_Marza>3103.30</ZakupVAT_Marza>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>27</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 27</NazwaDostawcy>
+      <DowodZakupu>FZ 27</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>VAT_RR</DokumentZakupu>
+      <K_40>0.00</K_40>
+      <K_41>2010.94</K_41>
+      <K_47>3355.67</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>28</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 28</NazwaDostawcy>
+      <DowodZakupu>FZ 28</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <BFK>1</BFK>
+      <K_44>5583.72</K_44>
+      <K_46>-7350.46</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>29</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 29</NazwaDostawcy>
+      <DowodZakupu>FZ 29</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_46>-8997.07</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>30</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 30</NazwaDostawcy>
+      <DowodZakupu>FZ 30</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <BFK>1</BFK>
+      <DokumentZakupu>VAT_RR</DokumentZakupu>
+      <IMP>1</IMP>
+      <K_44>2295.71</K_44>
+      <K_45>1864.06</K_45>
+      <K_46>-1609.28</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>31</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 31</NazwaDostawcy>
+      <DowodZakupu>FZ 31</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <IMP>1</IMP>
+      <K_40>6525.84</K_40>
+      <K_41>0.00</K_41>
+      <K_46>-5882.85</K_46>
+      <K_47>7253.73</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>32</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 32</NazwaDostawcy>
+      <DowodZakupu>FZ 32</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <BFK>1</BFK>
+      <DokumentZakupu>WEW</DokumentZakupu>
+      <K_40>0.00</K_40>
+      <K_41>787.90</K_41>
+      <K_42>5617.67</K_42>
+      <K_43>3535.49</K_43>
+      <K_47>3462.04</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>33</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 33</NazwaDostawcy>
+      <DowodZakupu>FZ 33</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_40>8206.35</K_40>
+      <K_41>0.00</K_41>
+      <K_45>4398.47</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>34</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 34</NazwaDostawcy>
+      <DowodZakupu>FZ 34</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <OFF>1</OFF>
+      <IMP>1</IMP>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>35</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 35</NazwaDostawcy>
+      <DowodZakupu>FZ 35</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <OFF>1</OFF>
+      <K_47>8891.31</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>36</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 36</NazwaDostawcy>
+      <DowodZakupu>FZ 36</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>VAT_RR</DokumentZakupu>
+      <K_40>8493.51</K_40>
+      <K_41>0.00</K_41>
+      <K_46>-7304.82</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>37</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 37</NazwaDostawcy>
+      <DowodZakupu>FZ 37</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <K_45>4426.33</K_45>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>38</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 38</NazwaDostawcy>
+      <DowodZakupu>FZ 38</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <OFF>1</OFF>
+      <IMP>1</IMP>
+      <K_46>-1330.22</K_46>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>39</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 39</NazwaDostawcy>
+      <DowodZakupu>FZ 39</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <NrKSeF>1111111111-20260115-0123456789AB-CD</NrKSeF>
+      <DokumentZakupu>MK</DokumentZakupu>
+      <K_47>8894.45</K_47>
+    </ZakupWiersz>
+    <ZakupWiersz>
+      <LpZakupu>40</LpZakupu>
+      <NrDostawcy>6666666666</NrDostawcy>
+      <NazwaDostawcy>Dostawca 40</NazwaDostawcy>
+      <DowodZakupu>FZ 40</DowodZakupu>
+      <DataZakupu>2026-05-10</DataZakupu>
+      <DataWplywu>2026-05-12</DataWplywu>
+      <BFK>1</BFK>
+      <K_44>194.32</K_44>
+    </ZakupWiersz>
+    <ZakupCtrl>
+      <LiczbaWierszyZakupow>40</LiczbaWierszyZakupow>
+      <PodatekNaliczony>105997.15</PodatekNaliczony>
+    </ZakupCtrl>
+  </Ewidencja>
+</JPK>

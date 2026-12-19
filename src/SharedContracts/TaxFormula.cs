@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text;
+using static Vatowiec.SharedContracts.FormulaLexer;
 
 namespace Vatowiec.SharedContracts;
 
@@ -35,10 +35,6 @@ public sealed class TaxFormula
         ("SUMA(kwota; od miesiąca; do miesiąca)", "suma kwot miesięcy, np. SUMA(zdrowotna; 1; 6)")
     ];
 
-    private enum Kind { Number, Name, Function, Operator, Open, Close, Separator, End }
-
-    private readonly record struct Token(Kind Kind, string Text, decimal Number, int Position);
-
     // Wartość logiczna to liczba 1 albo 0; zgodność typów sprawdza parser.
     private abstract record Node(bool Logical, int Position);
     private sealed record Constant(decimal Value, int At) : Node(false, At);
@@ -57,16 +53,12 @@ public sealed class TaxFormula
 
     public bool IsCondition => _root.Logical;
 
-    public static bool IsName(string? name) => name is { Length: > 0 and <= 64 } && IsNameStart(name[0]) && name.All(IsNamePart) && name == Normalize(name)
+    public static bool IsName(string? name) => name is { Length: > 0 and <= 64 } && FormulaLexer.IsNameStart(name[0]) && name.All(FormulaLexer.IsNamePart) && name == Normalize(name)
         && !FunctionNames.Contains(name.ToUpperInvariant());
 
     public static string Normalize(string name) => name.Trim().ToLower(CultureInfo.GetCultureInfo("pl-PL"));
 
     private static readonly string[] FunctionNames = ["MIN", "MAX", "JEŻELI", "JEZELI", "ORAZ", "LUB", "NIE", "ZAOKR", "SUMA"];
-
-    private static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
-
-    private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // Formuła kwoty albo — condition — warunku.
     public static TaxFormula Parse(string? text, bool condition = false)
@@ -74,82 +66,11 @@ public sealed class TaxFormula
         if (string.IsNullOrWhiteSpace(text)) throw new TaxFormulaException("Formuła jest pusta.");
         if (text.Length > MaxLength) throw new TaxFormulaException($"Formuła ma najwyżej {MaxLength} znaków.");
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var parser = new Parser(Tokens(text), names);
+        var parser = new Parser(FormulaLexer.Tokens(text, FunctionNames), names);
         var root = parser.Formula();
         if (root.Logical != condition)
             throw new TaxFormulaException(condition ? "To ma być warunek, np. przychod > 100 000." : "To jest warunek, a nie kwota — użyj JEŻELI(warunek; kwota; kwota).", root.Position);
         return new(text.Trim(), root, [.. names]);
-    }
-
-    private static List<Token> Tokens(string text)
-    {
-        var tokens = new List<Token>();
-        var i = 0;
-        while (i < text.Length)
-        {
-            var c = text[i];
-            var at = i + 1;
-            if (char.IsWhiteSpace(c) || c is '\u00a0' or '\u202f') { i++; continue; }
-            if (char.IsAsciiDigit(c)) { tokens.Add(Number(text, ref i)); continue; }
-            if (IsNameStart(c))
-            {
-                var start = i;
-                while (i < text.Length && IsNamePart(text[i])) i++;
-                var word = text[start..i];
-                var upper = word.ToUpper(CultureInfo.GetCultureInfo("pl-PL"));
-                tokens.Add(FunctionNames.Contains(upper) ? new(Kind.Function, upper == "JEZELI" ? "JEŻELI" : upper, 0, at) : new(Kind.Name, Normalize(word), 0, at));
-                continue;
-            }
-            switch (c)
-            {
-                case '(': tokens.Add(new(Kind.Open, "(", 0, at)); break;
-                case ')': tokens.Add(new(Kind.Close, ")", 0, at)); break;
-                case ';': tokens.Add(new(Kind.Separator, ";", 0, at)); break;
-                case '+' or '*' or '/' or '=': tokens.Add(new(Kind.Operator, c.ToString(), 0, at)); break;
-                case '-' or '\u2212' or '\u2013': tokens.Add(new(Kind.Operator, "-", 0, at)); break;
-                case '<' or '>':
-                    var next = i + 1 < text.Length ? text[i + 1] : ' ';
-                    var two = next == '=' || (c == '<' && next == '>');
-                    tokens.Add(new(Kind.Operator, two ? $"{c}{next}" : c.ToString(), 0, at));
-                    if (two) i++;
-                    break;
-                case ',': throw new TaxFormulaException("Przecinek oddziela tylko grosze; argumenty funkcji rozdziela średnik.", at);
-                case '.': throw new TaxFormulaException("Kropka jest niedozwolona — ułamek zapisz z przecinkiem, np. 7,75.", at);
-                case '%': throw new TaxFormulaException("Znak % stoi zaraz za liczbą, np. 50%.", at);
-                default: throw new TaxFormulaException($"Niezrozumiały znak „{c}”.", at);
-            }
-            i++;
-        }
-        tokens.Add(new(Kind.End, "", 0, text.Length + 1));
-        return tokens;
-    }
-
-    // „100 000”, „7,75”, „50%”. Odstęp należy do liczby tylko przed pełną grupą trzech cyfr.
-    private static Token Number(string text, ref int i)
-    {
-        var at = i + 1;
-        var digits = new StringBuilder();
-        bool Digit(int index) => index < text.Length && char.IsAsciiDigit(text[index]);
-        while (Digit(i)) digits.Append(text[i++]);
-        if (digits.Length <= 3)
-            while (i < text.Length && text[i] is ' ' or '\u00a0' or '\u202f' && Digit(i + 1) && Digit(i + 2) && Digit(i + 3) && !Digit(i + 4))
-            {
-                digits.Append(text, i + 1, 3);
-                i += 4;
-            }
-        if (i < text.Length && text[i] == '.') throw new TaxFormulaException("Kropka jest niedozwolona — ułamek zapisz z przecinkiem, np. 7,75.", i + 1);
-        if (i < text.Length && text[i] == ',')
-        {
-            if (!Digit(i + 1)) throw new TaxFormulaException("Przecinek oddziela tylko grosze; argumenty funkcji rozdziela średnik.", i + 1);
-            digits.Append('.');
-            i++;
-            while (Digit(i)) digits.Append(text[i++]);
-        }
-        if (i < text.Length && IsNameStart(text[i])) throw new TaxFormulaException("Po liczbie brakuje działania, np. znaku *.", i + 1);
-        if (digits.Length > 24 || !decimal.TryParse(digits.ToString(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
-            throw new TaxFormulaException("Za długa liczba.", at);
-        if (i < text.Length && text[i] == '%') { value /= 100; i++; }
-        return new(Kind.Number, digits.ToString(), value, at);
     }
 
     private sealed class Parser(List<Token> tokens, HashSet<string> names)

@@ -1043,6 +1043,196 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkDefinitionChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("AfterJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("RecordId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecordType")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordType", "RecordId", "OccurredAtUtc");
+
+                    b.ToTable("JpkDefinitionChanges", "audit", t =>
+                        {
+                            t.HasTrigger("TR_JpkDefinitionChanges_Immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkDefinitionEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BasedOn")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ChangesJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("FromPeriod")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ReplacesId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("TestedHash")
+                        .HasColumnType("char(64)");
+
+                    b.Property<int>("ToPeriod")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "Kind", "FromPeriod");
+
+                    b.ToTable("JpkDefinitions", "tax", t =>
+                        {
+                            t.HasTrigger("TR_JpkDefinitions_Approved");
+
+                            t.HasCheckConstraint("CK_JpkDefinitions_Json", "ISJSON([ContentJson]) = 1");
+
+                            t.HasCheckConstraint("CK_JpkDefinitions_Status", "[Status] IN ('Draft', 'Approved')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkDefinitionSchema", b =>
+                {
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SchemaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("DefinitionId", "SchemaId");
+
+                    b.HasIndex("SchemaId");
+
+                    b.ToTable("JpkDefinitionSchemas", "tax");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkSchemaFile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("AddedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<byte[]>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sha256", "FileName")
+                        .IsUnique();
+
+                    b.ToTable("JpkSchemas", "tax", t =>
+                        {
+                            t.HasTrigger("TR_JpkSchemas_Immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.KsefLighthouseMessage", b =>
                 {
                     b.Property<string>("MessageId")
@@ -1153,6 +1343,60 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     b.HasIndex("NextRunAtUtc");
 
                     b.ToTable("KsefSchedules", "ops");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.OwnFieldEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Place", "Name")
+                        .IsUnique();
+
+                    b.ToTable("OwnFields", "tax", t =>
+                        {
+                            t.HasCheckConstraint("CK_OwnFields_Kind", "[Kind] IN ('Amount', 'Text', 'Date', 'Choice')");
+
+                            t.HasCheckConstraint("CK_OwnFields_Place", "[Place] IN ('File', 'Kpir', 'Revenue', 'Asset', 'Contractor')");
+                        });
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.PasswordPolicy", b =>
@@ -6345,6 +6589,23 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkDefinitionSchema", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.JpkDefinitionEntry", null)
+                        .WithMany("Schemas")
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.JpkSchemaFile", "Schema")
+                        .WithMany()
+                        .HasForeignKey("SchemaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Schema");
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Infrastructure.Identity.UserPasswordHistory", b =>
                 {
                     b.HasOne("Vatowiec.Core.Infrastructure.Identity.ApplicationUser", null)
@@ -6361,6 +6622,11 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.JpkDefinitionEntry", b =>
+                {
+                    b.Navigation("Schemas");
                 });
 #pragma warning restore 612, 618
         }

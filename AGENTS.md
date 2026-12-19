@@ -715,7 +715,7 @@ dołączonego PDF otwiera HTML w układzie urzędowego poświadczenia MF, tworzo
 podpowiadane z `P_62` poprzedniej deklaracji, pola kas/zwrotu/zaznaczeń wpisuje użytkownik; korekta tylko zmienionych
 części (broszura MF 01.2026); walidacja oficjalnym XSD wbudowanym; plik do tabeli deklaracji, bazy plików
 i `Raporty\JPK`; oznaczenia KSeF utrwalane przy statusie „Przyjęty”. Bez wysyłki (osobny ADR). Wdrożenie — ADR §12:
-plik buduje wyłącznie `JpkV7Writer` (Core.Application) z walidacją XSD — nowy plik JPK_V7 innej ścieżki też musi go użyć;
+plik buduje `JpkV7Writer` według definicji ADR-089 (`JpkDefinitionWriter`, Core.Application) z walidacją XSD — nowy plik JPK_V7 innej ścieżki też musi go użyć;
 API `JpkVatFileService` (`…/jpk-vat/preview`, `…/jpk-vat`), Lp. pliku w `tax.DeclarationEntries` (bez FK do wierszy
 ewidencji — plik jest zamrożony), odsyłacz korekty `CorrectsDeclarationId`. Ekran RAPORTY → „Plik JPK_VAT”. Porównanie
 z plikiem właściciela za 10.2026: deklaracja i 3084 wiersze identyczne, inna tylko kolejność Lp. (ADR-069 §8).
@@ -827,16 +827,20 @@ potem import historii. W zakresie ADR-087 agent sam robi commity (tytuł `ADR-08
 [docs/pliki-jpk-ksiega-ryczalt-srodki.md](docs/pliki-jpk-ksiega-ryczalt-srodki.md). JPK_PKPIR(3) i JPK_EWP(4) za 2026 r. do
 30 kwietnia 2027 r. dla składających JPK_V7M. JPK_ST za lata 2026–2028 nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697), ale urząd może go zażądać
 (Ordynacja art. 193a). Decyzje właściciela 2026-12-19: **wszystkie trzy pliki, także na żądanie za dowolny okres; JPK_ST robimy teraz** („Nie odkładamy na później
-tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 (wzory sprzed 2026 r.: 1), typ bramki `JPKAH`, bez korekt. Wzór według okresu wybiera i plik buduje wyłącznie
-`JpkLedgers`/`JpkLedgerWriters` (Core.Application, walidacja XSD), dane składa i plik zapisuje `JpkLedgerFileService` (blokada „Kpir”, odcisk podglądu). Nowy wpis księgi
+tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 (wzory sprzed 2026 r.: 1), typ bramki `JPKAH`, bez korekt. Od 2026 r. plik powstaje z definicji
+(ADR-089); `JpkLedgers`/`JpkLedgerWriters` (Core.Application, walidacja XSD) budują tylko wzory sprzed 2026 r. Dane składa i plik zapisuje `JpkLedgerFileService` (blokada „Kpir”, odcisk podglądu). Nowy wpis księgi
 i ewidencji przychodów musi mieć kraj kontrahenta (`CounterpartyCountryCode`). Słowo „brak” przy wpisie bez kontrahenta wymaga zgody użytkownika i nie ma potwierdzenia MF — nie
 wpisuj go po cichu. Zapis wytworzonego pliku na dysku: `GeneratedJpk`. Wydruk: rodzaj `jpk-ledger`. W zakresie ADR-088 agent sam robi
 commity (tytuł `ADR-088: …`, po buildzie, testach i `dotnet format`) **i push**.
 
-**Pliki JPK definiowane przez administratora (właściciel 2026-12-19: „chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”; „Akceptuję ADR-089, wdrożenie
-po imporcie historii”):** [ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md) **przyjęty, niewdrożony** — najpierw import historii (ADR-080). Administrator wczyta schemat MF
-i ustawi pola (dana programu, stała, formuła, pole własne). Pól własnych przy wpisach, środkach i kontrahentach program dziś nie ma; `core.TaxOwnValues` to tylko dane
-do podatku. Do wdrożenia nowe wzory JPK dochodzą w kodzie jak w ADR-088.
+**Pliki JPK definiowane przez administratora (właściciel 2026-12-19: „chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”; po imporcie historii:
+„Wdrażaj ADR-089, rób commity i pushe”):** [ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md) **przyjęty i wdrażany** od 2026-12-19 (stan w §11). Pliki od 2026 r., także
+JPK_V7, buduje wyłącznie `JpkDefinitionWriter` według definicji; definicje programu — `JpkDefinitionDefaults`, wybór definicji dla okresu — `JpkDefinitionBook` przez
+`JpkDefinitionStore.Book` (własna ma pierwszeństwo). Nie dopisuj generatorów plików w kodzie: nowy wzór to definicja. Zmianę w budowie pliku sprawdzają pliki wzorcowe
+`tests/Vatowiec.Tests/Golden` (identyczne co do bajta) — nie nadpisuj ich, żeby test przeszedł. Schemat czyta wyłącznie `JpkSchema` (bez DTD, sieci, z limitem). **Nazwy
+danych i źródeł w `JpkDataCatalog` są kontraktem** z definicjami instalacji: dodawaj nowe, istniejących nie zmieniaj. Zapis definicji i pól własnych — `JpkDefinitionStore`
+(System, niezmienna historia, zatwierdzonej się nie zmienia, zatwierdzenie wymaga próby tej samej treści), wartości pól własnych w firmie — wyłącznie `OwnFieldService`.
+Formuły — `JpkFormula`; brak danej nigdy nie staje się zerem. W zakresie ADR-089 agent sam robi commity (tytuł `ADR-089: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),

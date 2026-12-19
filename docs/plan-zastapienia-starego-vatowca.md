@@ -188,7 +188,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 — wdrożony 2026-12-19 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 i ADR-080 §10.6 — wdrożone 2026-12-19 |
 | 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — wdrożone 2026-12-19; próba na bramce TEST po stronie właściciela |
-| 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — przyjęty, niewdrożony |
+| 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — wdrażany od 2026-12-19, pliki od 2026 r. powstają już z definicji |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.

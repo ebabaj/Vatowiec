@@ -17,7 +17,7 @@ public static class JpkLedgerPrintModel
             ["plik"] = new JsonObject
             {
                 ["rodzaj"] = x.Kind,
-                ["nazwa"] = JpkLedgerKinds.Label(x.Kind),
+                ["nazwa"] = x.Name ?? JpkLedgerKinds.Label(x.Kind),
                 ["wzor"] = x.FormLabel,
                 ["na_zadanie"] = x.OnDemand,
                 ["okres_od"] = KpirPrintModel.Date(x.From),

@@ -17,7 +17,7 @@
       <StackPanel Spacing="2">
         <WrapPanel>
           <StackPanel Classes="jpkField"><TextBlock Text="Plik"/>
-            <ComboBox ItemsSource="{x:Static vm:JpkLedgerViewModel.KindChoices}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="360" AutomationProperties.AutomationId="JpkLedgerKind"/></StackPanel>
+            <ComboBox ItemsSource="{Binding KindChoices}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="360" AutomationProperties.AutomationId="JpkLedgerKind"/></StackPanel>
           <StackPanel Classes="jpkField"><TextBlock Text="Rodzaj okresu"/>
             <ComboBox ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding Mode, Mode=TwoWay}" Width="190" AutomationProperties.AutomationId="JpkLedgerMode"/></StackPanel>
           <StackPanel Classes="jpkField" IsVisible="{Binding IsAnnual}"><TextBlock Text="Rok"/>
@@ -25,6 +25,8 @@
           <StackPanel Classes="jpkField" IsVisible="{Binding IsAnnual}" ToolTip.Tip="Puste — program bierze cały rok albo miesiące tej formy opodatkowania.">
             <TextBlock Text="Początek działalności w ciągu roku"/>
             <CalendarDatePicker SelectedDate="{Binding Start, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkLedgerStart"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsMonthly}"><TextBlock Text="Miesiąc (RRRR-MM)"/>
+            <TextBox Text="{Binding MonthText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="90" MaxLength="7" AutomationProperties.AutomationId="JpkLedgerMonth"/></StackPanel>
           <StackPanel Classes="jpkField" IsVisible="{Binding IsOnDemand}"><TextBlock Text="Okres od"/>
             <CalendarDatePicker SelectedDate="{Binding From, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkLedgerFrom"/></StackPanel>
           <StackPanel Classes="jpkField" IsVisible="{Binding IsOnDemand}"><TextBlock Text="do"/>
@@ -34,6 +36,7 @@
             <TextBox Text="{Binding CaseNumber, Mode=TwoWay}" Width="220" MaxLength="100" AutomationProperties.AutomationId="JpkLedgerCase"/></StackPanel>
         </WrapPanel>
         <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkLedgerHeader"/>
+        <SelectableTextBlock Text="{Binding OriginText}" Foreground="#475467" TextWrapping="Wrap" IsVisible="{Binding OriginText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerOrigin"/>
         <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkLedgerSummary"/>
         <SelectableTextBlock Text="{Binding IncomeText}" TextWrapping="Wrap" IsVisible="{Binding IncomeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerIncome"/>
         <WrapPanel Margin="0,6,0,0" IsVisible="{Binding HasPreview}">
@@ -57,6 +60,7 @@
           <StackPanel Classes="jpkField"><TextBlock Text="Gmina"/><TextBox Text="{Binding Commune, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerCommune"/></StackPanel>
           <StackPanel Classes="jpkField"><TextBlock Text="Poczta"/><TextBox Text="{Binding PostOffice, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerPost"/></StackPanel>
         </WrapPanel>
+        <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" AutomationProperties.AutomationId="JpkLedgerOwnFields"/>
         <TabStrip ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasTabs}" AutomationProperties.AutomationId="JpkLedgerTabs">
           <TabStrip.Styles>
             <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>

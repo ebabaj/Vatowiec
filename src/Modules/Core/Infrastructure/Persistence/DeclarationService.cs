@@ -164,11 +164,12 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     // usuwane w tej samej transakcji (ADR-075 §7). Ponowienie tej samej operacji zwraca zapisany wynik.
     public async Task<(DeclarationResponse Result, bool Replay)> AddGenerated(Guid operationId, string hash, byte[] content, string fileName, string? computerName,
         int? correctsId, IReadOnlyCollection<DeclarationEntry> entries, IReadOnlyCollection<int> replaceIds, DeclarationActor actor, CancellationToken ct,
-        string? caseNumber = null)
+        string? caseNumber = null, JpkBookEntry? entry = null)
     {
         if (operationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
         if (await Previous(operationId, actor, ct) is { } done) return Replay(done, hash);
-        var read = JpkDeclarationReader.Read(content);
+        // Plik zbudowany według definicji: kod formularza może być nowy, nieznany programowi (ADR-089).
+        var read = JpkDeclarationReader.Read(content, anyForm: true);
         if (read.Info is not { } info) throw Error(400, "declaration_file_invalid", string.Join(" ", read.Errors));
         var sha = CompanyFileStorage.Sha256(content);
         var year = (short)(info.Period!.Value / 100);
@@ -199,7 +200,16 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         {
             throw Error(409, "declaration_duplicate", "Ten plik jest już w tabeli deklaracji.");
         }
-        foreach (var entry in entries) entry.DeclarationId = row.Id;
+        foreach (var line in entries) line.DeclarationId = row.Id;
+        if (entry is not null)
+            db.DeclarationDefinitions.Add(new DeclarationDefinition
+            {
+                DeclarationId = row.Id,
+                DefinitionId = entry.Id,
+                Name = entry.Definition.Name,
+                AuthData = entry.Definition.AuthData,
+                ContentJson = JsonSerializer.Serialize(entry.Definition, Json)
+            });
         db.DeclarationEntries.AddRange(entries);
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(row)));
         await db.SaveChangesAsync(ct);

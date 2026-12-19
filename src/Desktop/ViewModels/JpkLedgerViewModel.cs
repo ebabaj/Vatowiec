@@ -20,8 +20,7 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
     public const string RemarksTable = "JpkLedgerRemarks";
     public const string ChangesTable = "JpkLedgerChanges";
     public static readonly string[] Tables = [RemarksTable, ChangesTable];
-    public static readonly TaxCodeChoice[] KindChoices = [.. JpkLedgerKinds.All.Select(x => new TaxCodeChoice(x, $"{JpkLedgerKinds.Label(x)} — {x}"))];
-    private static readonly TaxCodeChoice Annual = new("Annual", "Plik roczny"), OnDemandMode = new("OnDemand", "Na żądanie urzędu");
+    private static readonly TaxCodeChoice Annual = new(JpkModes.Yearly, "Plik roczny"), MonthlyMode = new(JpkModes.Monthly, "Plik miesięczny"), OnDemandMode = new(JpkModes.OnDemand, "Na żądanie urzędu");
     public const string RemarksTab = "Uwagi", ChangesTab = "Różnice od złożonego pliku";
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
 
@@ -34,8 +33,12 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Func<string, TableSort[]>? sort;
     private readonly Func<string, TableFilter[]>? filters;
     private readonly int lastYear; // ostatni zakończony rok
-    private TaxCodeChoice kind = KindChoices[0], mode;
-    private string yearText, caseNumber = "", tab = RemarksTab;
+    // ADR-089: lista plików pochodzi z serwera (także dodane przez administratora); do jej wczytania — pliki programu.
+    private JpkLedgerChoice[] files = [.. JpkLedgerKinds.All.Select(x => new JpkLedgerChoice(x, JpkLedgerKinds.Label(x), [JpkModes.Yearly, JpkModes.OnDemand],
+        x == JpkLedgerKinds.Assets ? JpkLedgerKinds.FirstAnnualAssetsYear : JpkLedgerKinds.FirstAnnualYear))];
+    private bool hasFiles;
+    private TaxCodeChoice kind, mode;
+    private string yearText, monthText, caseNumber = "", tab = RemarksTab;
     private DateTime? start, from, to;
     private JpkLedgerPreview? preview;
     private bool changed, loaded;
@@ -51,11 +54,14 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         (this.api, this.companyId, this.companyName, this.canEdit, this.run, this.report, this.sort, this.filters) = (api, companyId, companyName, canEdit, run, report, sort, filters);
         var day = today ?? DateOnly.FromDateTime(DateTime.Today);
         lastYear = day.Year - 1;
+        KindChoices = Choices(files);
+        kind = KindChoices[0];
         yearText = Math.Max(lastYear, JpkLedgerKinds.FirstAnnualYear).ToString(CultureInfo.InvariantCulture);
         // Dopóki nie ma roku, za który składa się plik roczny — plik na żądanie za rok bieżący do końca poprzedniego miesiąca.
         mode = lastYear >= JpkLedgerKinds.FirstAnnualYear ? Annual : OnDemandMode;
         var end = new DateTime(day.Year, day.Month, 1).AddDays(-1);
         (from, to) = (new DateTime(end.Year, 1, 1), end);
+        monthText = $"{end:yyyy-MM}";
     }
 
     // Pytanie tak/nie — podaje okno.
@@ -64,6 +70,10 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Rodzaj, tryb i okres: zmiana czyści podgląd i dane wpisane do poprzedniego pliku ---
 
+    public TaxCodeChoice[] KindChoices { get; private set; }
+    private static TaxCodeChoice[] Choices(JpkLedgerChoice[] files) => [.. files.Select(x => new TaxCodeChoice(x.Kind, $"{x.Label} — {x.Kind}"))];
+    private JpkLedgerChoice File => files.First(x => x.Kind == kind.Code);
+
     public TaxCodeChoice Kind
     {
         get => kind;
@@ -71,15 +81,17 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         {
             if (value is null || value == kind) return;
             kind = value;
-            if (!ModeChoices.Contains(mode)) mode = OnDemandMode;
+            if (!ModeChoices.Contains(mode)) mode = ModeChoices[^1];
             Reset();
         }
     }
-    // JPK_ST składa się co roku dopiero od 2029 r. — wcześniej tylko na żądanie.
-    public TaxCodeChoice[] ModeChoices => kind.Code == JpkLedgerKinds.Assets && lastYear < JpkLedgerKinds.FirstAnnualAssetsYear ? [OnDemandMode] : [Annual, OnDemandMode];
+    // Plik roczny dopiero od roku, od którego się go składa (JPK_ST — od 2029 r.); wcześniej na żądanie.
+    public TaxCodeChoice[] ModeChoices => [.. new[] { Annual, MonthlyMode, OnDemandMode }.Where(x => File.Modes.Contains(x.Code) && (x != Annual || lastYear >= File.YearlyFrom || File.Modes.Length == 1))];
     public TaxCodeChoice Mode { get => mode; set { if (value is null || value == mode) return; mode = value; Reset(); } }
     public bool IsOnDemand => mode == OnDemandMode;
-    public bool IsAnnual => !IsOnDemand;
+    public bool IsAnnual => mode == Annual;
+    public bool IsMonthly => mode == MonthlyMode;
+    public string MonthText { get => monthText; set { if (value == monthText) return; monthText = value ?? ""; Reset(); } }
     public string YearText { get => yearText; set { if (value == yearText) return; yearText = value ?? ""; start = null; Reset(); } }
     public DateTime? Start { get => start; set { if (value == start) return; start = value; Reset(); } }
     public DateTime? From { get => from; set { if (value == from) return; from = value; Reset(); } }
@@ -91,6 +103,7 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         (preview, changed, resultText, operation, tab) = (null, false, null, null, RemarksTab);
         (InKindWages, Opening, Closing, Region, District, Commune, PostOffice) = ("", "", "", "", "", "", "");
         CashMethod = AcceptPlaceholders = false;
+        OwnInputs = [];
         Arrange(null);
     }
 
@@ -108,18 +121,30 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
     public string Commune { get => commune; set => Input(ref commune, value ?? ""); }
     public string PostOffice { get => postOffice; set => Input(ref postOffice, value ?? ""); }
 
-    private void Input<T>(ref T field, T value)
+    // Pola własne pliku (ADR-089 §5) — wartości podawane przy wytwarzaniu.
+    public OwnValueInput[] OwnInputs { get; private set; } = [];
+
+    private void Edited()
     {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
-        field = value;
         if (preview is null) return;
         changed = true;
         ChangedAll();
     }
 
+    private void Input<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        Edited();
+    }
+
     public bool HasPreview => preview is not null;
-    public bool IsKpir => HasPreview && kind.Code == JpkLedgerKinds.Kpir;
-    public bool HasCashMethod => HasPreview && kind.Code != JpkLedgerKinds.Assets;
+    private bool Uses(string area) => preview?.Uses(area) == true;
+    public bool IsKpir => Uses(JpkDataAreas.Kpir);
+    public bool IsRevenue => !IsKpir && Uses(JpkDataAreas.Revenue);
+    public bool HasCashMethod => IsKpir || IsRevenue;
+    private bool OnlyAssets => Uses(JpkDataAreas.Assets) && !HasCashMethod;
+    public string OriginText => preview?.Origin is { Length: > 0 } origin ? $"Definicja pliku: {origin}." : "";
     public bool HasPlaceholders => preview?.Placeholders > 0;
     public string PlaceholderText => $"Wpisy bez kontrahenta ({preview?.Placeholders ?? 0}): wpisz w pliku słowo „brak”";
     public bool NeedsAddress => preview?.NeedsAddress == true;
@@ -129,7 +154,7 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
     public string Header => preview is not { } x ? "Wybierz rodzaj pliku i okres, a potem kliknij „Przelicz”."
         : $"{x.FormLabel} · {x.From:dd.MM.yyyy}–{x.To:dd.MM.yyyy} · {JpkLedgerText.Purpose(x.Purpose)}" + (x.CorrectsDocumentNumber is { } number ? $" pliku {number}" : "")
             + (IncomeTaxForms.Label(x.IncomeTaxForm) is { Length: > 0 } form ? $" · {form}" : "");
-    public string Summary => preview is not { } x ? "" : kind.Code == JpkLedgerKinds.Assets
+    public string Summary => preview is not { } x ? "" : OnlyAssets
         ? $"Środki: {x.Rows} · wartość: {Money(x.Total)} · odpisy roku: {Money(x.YearWriteOffs ?? 0)}"
         : $"Wiersze: {x.Rows} · przychód: {Money(x.Total)}";
     public string IncomeText
@@ -206,8 +231,9 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         Amount(InKindWages, "Wynagrodzenia w naturze", errors, out var wages);
         Amount(Opening, "Spis na początek", errors, out var first);
         Amount(Closing, "Spis na koniec", errors, out var last);
+        var own = OwnValueInput.ReadAll(OwnInputs, errors);
         if (errors.Count > 0) { report(string.Join(" ", errors)); return null; }
-        return new(CashMethod, wages, first, last, AcceptPlaceholders, Text(Region), Text(District), Text(Commune), Text(PostOffice));
+        return new(CashMethod, wages, first, last, AcceptPlaceholders, Text(Region), Text(District), Text(Commune), Text(PostOffice), own is { Length: > 0 } ? own : null);
     }
 
     private JpkLedgerRequest? Request(JpkLedgerInput? input)
@@ -216,6 +242,13 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         {
             if (from is not null && to is not null) return new(kind.Code, true, Day(from), Day(to), input, Text(caseNumber));
             report("Podaj okres z wezwania urzędu: datę od i datę do.");
+            return null;
+        }
+        if (IsMonthly)
+        {
+            if (DateTime.TryParseExact(monthText.Trim(), ["yyyy-MM", "yyyyMM", "MM.yyyy", "MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
+                return new(kind.Code, false, null, DateOnly.FromDateTime(month), input, Monthly: true);
+            report("Miesiąc w postaci RRRR-MM, np. 2026-10.");
             return null;
         }
         if (int.TryParse(yearText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= 2000 and <= 9998)
@@ -231,6 +264,7 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         var x = value.Input;
         (cashMethod, acceptPlaceholders, inKindWages, opening, closing) = (x.CashMethod, x.AcceptPlaceholders, Text(x.InKindWages), Text(x.Opening), Text(x.Closing));
         (region, district, commune, postOffice) = (x.Region ?? "", x.District ?? "", x.Commune ?? "", x.PostOffice ?? "");
+        OwnInputs = OwnValueInput.Create(value.OwnFields, x.Own, Edited);
         changed = false;
         if (!Tabs.Contains(tab)) tab = RemarksTab;
         Arrange(item);
@@ -245,9 +279,21 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
         return true;
     }
 
+    private async Task ReadFiles()
+    {
+        if (hasFiles) return;
+        files = await api.JpkLedgerChoices(companyId);
+        hasFiles = true;
+        KindChoices = Choices(files);
+        kind = KindChoices.FirstOrDefault(x => x.Code == kind.Code) ?? KindChoices[0];
+        if (!ModeChoices.Contains(mode)) mode = ModeChoices[^1];
+        ChangedAll();
+    }
+
     // Otwarcie ekranu: rodzaj pliku według formy opodatkowania firmy (ryczałt — ewidencja przychodów).
     public Task Load() => run(async () =>
     {
+        await ReadFiles();
         await Read();
         if (loaded || preview is null) return;
         loaded = true;
@@ -305,7 +351,7 @@ public sealed class JpkLedgerViewModel : INotifyPropertyChanged, ICountedTable
 
     // --- Dane kontrahentów z kartoteki ---
 
-    public bool CanFill => canEdit && preview is not null && kind.Code != JpkLedgerKinds.Assets;
+    public bool CanFill => canEdit && preview is not null && kind.Code is (JpkLedgerKinds.Kpir or JpkLedgerKinds.Revenue);
     public async Task FillCounterparties()
     {
         if (!CanFill || Period is not { } period || Confirm is not { } ask) return;

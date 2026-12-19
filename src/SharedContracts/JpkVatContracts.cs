@@ -9,7 +9,7 @@ public sealed record JpkVatDeclarationInput(long? PreviousSurplus = null, long? 
 // Okres pliku (RRRRMM), części pliku i dane deklaracji. ReplaceUnsent — usuń niewysłane pliki tej formy za ten okres
 // (status „Wytworzony”) i zapisz nowy (ADR-075 §7).
 public sealed record JpkVatFileRequest(int Period, bool IncludeRecords, bool IncludeDeclaration, JpkVatDeclarationInput? Input,
-    bool InstructionsAccepted, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false);
+    bool InstructionsAccepted, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false, OwnValue[]? Own = null);
 
 public sealed record JpkVatAmount(string Field, long Amount);
 
@@ -34,7 +34,9 @@ public sealed record JpkVatPreviewResponse(
     decimal InputTax,
     int UnsentDeclarations,
     string[] Errors,
-    string[] Warnings);
+    string[] Warnings,
+    string? Origin = null,
+    OwnField[]? OwnFields = null);
 
 public sealed record JpkVatGenerateResponse(DeclarationResponse Declaration, string FileName, string ContentBase64, string[] Warnings);
 

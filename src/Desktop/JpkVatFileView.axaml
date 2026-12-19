@@ -16,6 +16,8 @@
         </WrapPanel>
         <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkVatHeader"/>
         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkVatSummary"/>
+        <TextBlock Text="{Binding OriginText}" Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding OriginText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkVatOrigin"/>
+        <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" AutomationProperties.AutomationId="JpkVatOwnFields"/>
 
         <!-- Uwaga właściciela 2026-12-13: status VAT dostawców miesiąca pliku (wykaz MF, VIES) — przed wytworzeniem JPK albo w trakcie. -->
         <StackPanel DataContext="{Binding Suppliers}" x:DataType="vm:VatSupplierCheckViewModel" IsVisible="{Binding IsVisible}" Spacing="4"

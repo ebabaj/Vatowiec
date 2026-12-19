@@ -1,7 +1,7 @@
 # ADR-089 — Definicje plików JPK zmieniane przez administratora
 
-Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję ADR-089, wdrożenie po imporcie historii”). Niewdrożony; kolejność — po imporcie
-historii ze starego programu (ADR-080).  
+Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję ADR-089, wdrożenie po imporcie historii”). Wdrażany od 2026-12-19 po zakończeniu importu
+(„Wdrażaj ADR-089, rób commity i pushe”); stan w §11.  
 Wymagania: VAT-007, SPECYFIKACJA §7.2–7.4 (rozszerzenia deklaratywne).  
 Powiązane: [ADR-075](ADR-075-generator-jpk-v7.md) i [ADR-088](ADR-088-pliki-jpk-pkpir-ewp-st.md) (dzisiejsze generatory),
 [ADR-083](ADR-083-szablony-wydrukow.md) (szablony wydruków), [ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md) (zestawy reguł i formuły),
@@ -12,7 +12,7 @@ Powiązane: [ADR-075](ADR-075-generator-jpk-v7.md) i [ADR-088](ADR-088-pliki-jpk
 Właściciel 2026-12-19: „chciałbym, żeby było elastyczne, żeby administrator mógł wczytać nowy schemat i go skonfigurować, np. dodać nowe pole i regułę
 obliczania. Fantazji urzędników nie przewidzimy, ale z grubsza chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”.
 
-Dziś schematy są wbudowane w program, a to, co trafia do każdego pola, zapisano w kodzie. Nowy wzór wymaga nowej wersji programu.
+Przed wdrożeniem schematy były wbudowane w program, a to, co trafia do każdego pola, zapisano w kodzie. Nowy wzór wymagał nowej wersji programu.
 
 ## 2. W skrócie
 
@@ -133,3 +133,31 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
 
 1. Projekt przyjęty.
 2. Wdrożenie **po imporcie historii ze starego programu**. Wzory na rozliczenie 2026 r. są już w programie, a import jest potrzebny do przejścia pierwszych firm.
+
+## 11. Stan wdrożenia
+
+**Kroki 1 i 2 (2026-12-19) — pliki od 2026 r. powstają z definicji.**
+
+- JPK_PKPIR(3), JPK_EWP(4), JPK_ST(1), JPK_V7M(3) i JPK_V7K(3) buduje wyłącznie `JpkDefinitionWriter`. Definicje programu są w `JpkDefinitionDefaults`, w tym samym
+  formacie co definicje administratora. Dawne generatory tych wzorów usunięto.
+- Dowodem zgodności jest 14 plików wzorcowych (`tests/Vatowiec.Tests/Golden`), zapisanych dawnymi generatorami. Definicje dają pliki **identyczne co do bajta**.
+  Porównanie zostaje w testach na stałe.
+- Wzory sprzed 2026 r. zostały w kodzie (`JpkKpirWriter`, `JpkRevenueWriter`, wybór: `JpkLedgerForms`).
+- Formuły pól to `JpkFormula`: zapis jak w regułach podatkowych, wspólny czytnik `FormulaLexer`. Nazwy danych są w `JpkDataCatalog`. Brak danej daje wynik pusty, nigdy zero.
+- Ekran „Pliki JPK” bierze listę plików z serwera, więc plik dodany przez administratora pojawia się sam. Ekran pokazuje, według której definicji powstaje plik, i ma
+  tryb miesięczny oraz pola własne pliku.
+
+**Baza i serwer dla kroków 3 i 4** są gotowe: definicje, schematy, pola własne i ich wartości, próbny plik, zatwierdzanie, zapis do pliku i odczyt.
+
+**Rozstrzygnięcia przy wdrożeniu:**
+
+1. **Lista pól własnych jest wspólna dla instalacji** (`tax.OwnFields` w bazie systemowej), a wartości są w bazie firmy (`core.OwnFieldValues`). §8 mówił o liście
+   w bazie firmy, ale definicja pliku jest wspólna dla wszystkich firm, więc pola, do których się odwołuje, też muszą być.
+2. Miejsca, nazwy w formułach i rodzaju pola własnego się nie zmienia. Niepotrzebne pole ukrywa się, a nie usuwa — zapisane wartości zostają.
+3. Próbny plik może dotyczyć dowolnego okresu, także przed pierwszym miesiącem obowiązywania: wzór na przyszły rok sprawdza się na danych z bieżącego.
+   JPK_V7 sprawdza się na firmie, która składa tę formę.
+4. Zatwierdzenie wymaga udanej próby **tej samej treści**. Każda zmiana definicji po próbie unieważnia próbę.
+5. Gdy jest kilka własnych definicji jednego pliku, obowiązuje ta z późniejszym miesiącem początkowym. Dwie nie mogą zaczynać się w tym samym miesiącu.
+6. Nowy wzór tego samego pliku przejmuje wszystkie ustawienia. Wzór innego pliku — tylko pola o tych samych nazwach (nagłówek, dane firmy). Miesiąca, od którego
+   nowy wzór obowiązuje, program nie podpowiada.
+7. Kopia definicji jest zapisana przy każdej wytworzonej deklaracji (`tax.DeclarationDefinitions`).
