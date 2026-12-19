@@ -63,6 +63,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Historia wersji", "IncomeTaxHistory", () => Fire(() => t.Open(IncomeTaxViewModel.History)), () => t.HasDetails),
         DocumentOperation("Pokaż księgę", "IncomeTaxLedger", () => Fire(() => OpenIncomeTaxLedger(t)), () => t.HasDetails, gap: true,
             hint: "Księga od początku roku do zaznaczonego okresu. „Zamknij” wraca do zaliczek."),
+        DocumentOperation("Drukuj (HTML)", "IncomeTaxPrint", () => Fire(() => PrintIncomeTax(t)), () => t.Rows.Length > 0 && t.Problem.Length == 0,
+            hint: "Rozliczenie całego roku wybranego właściciela według szablonu instalacji — otwiera się w przeglądarce."),
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
         ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxClose", CloseDocumentArea)
@@ -76,6 +78,15 @@ public sealed partial class MainViewModel
         ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ];
+
+    private Task PrintIncomeTax(IncomeTaxViewModel screen) => Run(async () =>
+    {
+        if (FileOpener is not { } open || selectedCompany is not { } company || api is null || screen.ContactId is not { } contact) return;
+        var html = await api.IncomeTaxPrint(company.CompanyId, screen.Year, contact, screen.YearEndInventory);
+        var path = await PrintFiles.Save(company.Name, PrintFiles.IncomeTaxFolder, $"Zaliczki_PIT_{screen.Year}_{PrintFiles.NamePart(screen.OwnerName)}.html", html);
+        await open(path);
+        Report("Wydruk rozliczenia zapisano w " + path + ".");
+    });
 
     private async Task OpenIncomeTaxLedger(IncomeTaxViewModel screen)
     {

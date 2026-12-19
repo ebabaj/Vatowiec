@@ -346,3 +346,11 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
 - „Pokaż księgę” otwiera księgę od stycznia do wskazanego okresu, a „Zamknij” wraca do zaliczek.
 - Składki ZUS mają właściciela i sposób ujęcia — także na ekranie składek, z edycją w komórkach.
 - Testy: `IncomeTaxDesktopTests` i `IncomeTax_PeriodsStepsAndPayments_InRealWindow` (`VATOWIEC_REAL_UI=1`).
+
+### 11.5. Krok 4 — wydruk (2026-12-19)
+
+- Rodzaj wydruku `income-tax` (ADR-083): rok wybranego właściciela, operacja „Drukuj (HTML)” na ekranie zaliczek, plik
+  `Dokumenty\[Firma]\Raporty\Podatek dochodowy\Zaliczki_PIT_RRRR_<właściciel>.html`.
+- Okres zapisany drukuje się z kwotami zapisanej wersji, niezapisany z bieżącego obliczenia i z takim dopiskiem. Wpłaty są zawsze
+  bieżące. Gdy dane zmieniły się po zapisie, wydruk to zaznacza.
+- `GET …/income-tax/{rok}/print`; wstrzymanego roku (brak formy, udziałów) nie drukuje, tylko podaje przyczynę (409).

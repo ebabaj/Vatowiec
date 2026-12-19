@@ -130,6 +130,17 @@ public sealed class IncomeTaxApiSqlTests
         january = Assert.Single((await Year()).Periods);
         Assert.Equal((1, false), (january.Saved!.Version, january.ChangedAfterSave));
 
+        // Wydruk roku według szablonu instalacji — kwoty zapisanej wersji, urząd z karty właściciela.
+        using (var printed = await clerkClient.GetAsync(root + $"/2027/print?contactId={contact.Id}"))
+        {
+            var html = (await printed.Content.ReadAsStringAsync()).Replace('\u00a0', ' ').Replace('\u202f', ' ');
+            Assert.True(printed.StatusCode == HttpStatusCode.OK, html);
+            Assert.Contains("Jan Fikcyjny", html);
+            Assert.Contains("3 600,00", html);
+            Assert.Contains("wersja 1, " + editor.UserName, html);
+            Assert.Contains("Urząd skarbowy:", html);
+        }
+
         // Zmiana księgi: zapisana wersja zostaje, ekran pokazuje różnicę; stary wynik nie daje się zapisać; nowy — wersja 2.
         entry.OtherExpenses = 30_000m;
         await db.SaveChangesAsync();

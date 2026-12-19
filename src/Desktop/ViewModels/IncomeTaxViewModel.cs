@@ -94,6 +94,8 @@ public sealed class IncomeTaxViewModel : INotifyPropertyChanged, ICountedTable
         }
     }
     public int? ContactId => contactId;
+    public string OwnerName => Owners.FirstOrDefault(x => x.ContactId == contactId)?.Name ?? "";
+    public bool? YearEndInventory => yearEndInventory; // wybór na ekranie; null — jak w zapisanym rozliczeniu grudnia
     public string View => view;
     public bool IsPeriods => view == Periods;
     public string ViewTitle => view switch

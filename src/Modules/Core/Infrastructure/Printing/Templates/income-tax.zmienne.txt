@@ -1,0 +1,28 @@
+ZMIENNE WYDRUKU „ZALICZKI NA PODATEK DOCHODOWY”
+Wstawienie wartości: {{ podatnik.nazwa }}. Kwoty: {{ o.do_wplaty | kwota }} → 1 234,56. Warunek: {% if o.zapisano %}…{% endif %}.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na koniec roku.
+
+podatnik.nazwa, podatnik.kod_urzedu, podatnik.urzad — właściciel, którego dotyczy rozliczenie, i jego urząd skarbowy (puste,
+gdy nie wskazano go w kontakcie „Właściciel”).
+
+rozliczenie.rok, rozliczenie.forma (słownie), rozliczenie.kod_formy (Scale, Linear), rozliczenie.zaliczki (słownie),
+rozliczenie.kod_zaliczek (Monthly, Quarterly, Simplified), rozliczenie.reguly (oznaczenie reguł roku),
+rozliczenie.podstawa_prawna, rozliczenie.zaliczki_razem (suma zaliczek należnych), rozliczenie.wplaty_razem.
+
+rozliczenie.okresy — lista okresów (o). Okres zapisany ma kwoty z obowiązującej zapisanej wersji, niezapisany — z bieżącego
+obliczenia. Kwoty od początku roku, w udziale podatnika:
+  okres, przychody, koszty, inne_przychody, inne_koszty (korekty i dane otwarcia), roznica_remanentow, spis_na_31_grudnia
+  (prawda/fałsz), dochod (strata ze znakiem minus), strata_z_lat_ubieglych, skladki_spoleczne, skladka_zdrowotna,
+  inne_odliczenia, niezaplacone_zobowiazania, nieotrzymane_naleznosci, podstawa, podatek, zaliczki_wczesniejsze,
+  wplacono_wczesniej;
+za sam okres: zaliczka_nalezna i do_wplaty (puste, gdy okres jest wstrzymany), termin (DD.MM.RRRR), wplacono, pozostaje;
+przy zaliczkach uproszczonych: dochod_z_zeznania, rok_zeznania (poza tym puste);
+zapis: zapisano (prawda/fałsz), wersja, zapisal, data_zapisu, zmienione_po_zapisie, uwagi (lista przyczyn wstrzymania).
+
+wplaty — lista wpłat (w): okres, data, kwota, uwagi.
+korekty — lista kwot wpisanych ręcznie (k): okres, rodzaj, kod_rodzaju, kwota, opis, dokument (numer faktury), uwagi.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

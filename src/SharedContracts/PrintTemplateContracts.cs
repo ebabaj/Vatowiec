@@ -7,6 +7,7 @@ public static class PrintKindCodes
     public const string KpirInventory = "kpir-inventory";
     public const string VatRegister = "vat-register";
     public const string VatRecords = "vat-records";
+    public const string IncomeTax = "income-tax";
 }
 
 public sealed record PrintTemplateSummary(string Code, string Name, string Description, bool IsCustomized, DateTimeOffset? UpdatedAtUtc, string? UpdatedBy);

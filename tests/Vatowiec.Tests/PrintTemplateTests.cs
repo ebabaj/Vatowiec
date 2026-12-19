@@ -38,6 +38,14 @@ public sealed class PrintTemplateTests
         Assert.Contains("cena zakupu (koszt wytworzenia): 9,10; cena rynkowa niższa", inventory);
         Assert.Contains("612,38", inventory); // 525 + 99,88 − 12,50
         Assert.DoesNotContain("osób uczestniczących", inventory);
+        var tax = await PrintEngine.Render(PrintKinds.Find(PrintKindCodes.IncomeTax)!.DefaultTemplate,
+            PrintKinds.Find(PrintKindCodes.IncomeTax)!.Sample(Now), CancellationToken.None);
+        Assert.Contains("Zaliczki na podatek dochodowy — 2026 r.", tax);
+        Assert.Contains("niezapłacone zobowiązania: + 2 000,00", tax.Replace('\u00a0', ' ').Replace('\u202f', ' '));
+        Assert.Contains("2 755,00", tax.Replace('\u00a0', ' ').Replace('\u202f', ' '));
+        Assert.Contains("zapisane 14.12.2026, wersja 1, Anna Przykładowa", tax);
+        Assert.Contains("niezapisane", tax);
+        Assert.DoesNotContain("Urząd skarbowy", tax);
     }
 
     [Fact]

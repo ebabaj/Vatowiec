@@ -1,0 +1,103 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Zaliczki na podatek dochodowy” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Zaliczki na podatek dochodowy {{ rozliczenie.rok }} — {{ podatnik.nazwa }}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 8.5pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Zaliczki na podatek dochodowy — {{ rozliczenie.rok }} r.</h1>
+<table class="dane">
+  <tr><td>Podatnik:</td><td><b>{{ podatnik.nazwa }}</b></td></tr>
+  <tr><td>Firma:</td><td>{{ firma.nazwa }}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</td></tr>
+  {%- if podatnik.kod_urzedu %}
+  <tr><td>Urząd skarbowy:</td><td>{{ podatnik.urzad | default: podatnik.kod_urzedu }}</td></tr>
+  {%- endif %}
+  <tr><td>Opodatkowanie:</td><td>{{ rozliczenie.forma }}, zaliczki: {{ rozliczenie.zaliczki | downcase }}</td></tr>
+</table>
+<p>Kwoty od przychodów do podatku są liczone od początku roku i dotyczą udziału podatnika.</p>
+<table>
+  <thead>
+    <tr>
+      <th>Okres</th><th>Przychody</th><th>Koszty</th><th>Dochód (strata)</th><th>Odliczenia i korekty</th><th>Podstawa</th><th>Podatek</th>
+      <th>Zaliczka należna</th><th>Do wpłaty</th><th>Termin</th><th>Wpłacono</th><th>Rozliczenie</th>
+    </tr>
+  </thead>
+  <tbody>
+  {%- for o in rozliczenie.okresy %}
+    <tr>
+      <td>{{ o.okres }}</td>
+      <td class="n">{{ o.przychody | plus: o.inne_przychody | kwota }}</td>
+      <td class="n">{{ o.koszty | plus: o.inne_koszty | kwota }}</td>
+      <td class="n">{{ o.dochod | kwota }}{% if o.roznica_remanentow != 0 %}<br><span class="male">w tym różnica spisów {{ o.roznica_remanentow | kwota }}</span>{% endif %}</td>
+      <td class="o">
+        {%- if o.strata_z_lat_ubieglych != 0 %}strata z lat ubiegłych: {{ o.strata_z_lat_ubieglych | kwota }}<br>{% endif -%}
+        {%- if o.skladki_spoleczne != 0 %}składki społeczne: {{ o.skladki_spoleczne | kwota }}<br>{% endif -%}
+        {%- if o.skladka_zdrowotna != 0 %}składka zdrowotna: {{ o.skladka_zdrowotna | kwota }}<br>{% endif -%}
+        {%- if o.inne_odliczenia != 0 %}inne odliczenia: {{ o.inne_odliczenia | kwota }}<br>{% endif -%}
+        {%- if o.niezaplacone_zobowiazania != 0 %}niezapłacone zobowiązania: + {{ o.niezaplacone_zobowiazania | kwota }}<br>{% endif -%}
+        {%- if o.nieotrzymane_naleznosci != 0 %}nieotrzymane należności: {{ o.nieotrzymane_naleznosci | kwota }}<br>{% endif -%}
+        {%- if o.rok_zeznania %}dochód z zeznania za {{ o.rok_zeznania }} r.: {{ o.dochod_z_zeznania | kwota }}{% endif -%}
+      </td>
+      <td class="n">{{ o.podstawa | kwota }}</td>
+      <td class="n">{{ o.podatek | kwota }}</td>
+      <td class="n">{{ o.zaliczka_nalezna | kwota }}</td>
+      <td class="n"><b>{{ o.do_wplaty | kwota }}</b></td>
+      <td>{{ o.termin }}</td>
+      <td class="n">{{ o.wplacono | kwota }}</td>
+      <td>
+        {%- if o.zapisano %}zapisane {{ o.data_zapisu }}, wersja {{ o.wersja }}, {{ o.zapisal }}{% if o.zmienione_po_zapisie %}<br>dane zmieniły się po zapisie{% endif %}
+        {%- else %}niezapisane{% for u in o.uwagi %}<br>{{ u }}{% endfor %}{% endif -%}
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="suma"><td colspan="7">Razem</td><td class="n">{{ rozliczenie.zaliczki_razem | kwota }}</td><td colspan="2"></td><td class="n">{{ rozliczenie.wplaty_razem | kwota }}</td><td></td></tr>
+  </tfoot>
+</table>
+{%- if korekty.size > 0 %}
+<h2>Korekty i odliczenia wpisane ręcznie</h2>
+<table>
+  <thead><tr><th>Okres</th><th>Rodzaj</th><th>Kwota</th><th>Opis</th><th>Dokument</th></tr></thead>
+  <tbody>
+  {%- for k in korekty %}
+    <tr><td>{{ k.okres }}</td><td>{{ k.rodzaj }}</td><td class="n">{{ k.kwota | kwota }}</td><td>{{ k.opis }}</td><td>{{ k.dokument }}</td></tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
+{%- if wplaty.size > 0 %}
+<h2>Wpłaty</h2>
+<table>
+  <thead><tr><th>Za okres</th><th>Data</th><th>Kwota</th><th>Uwagi</th></tr></thead>
+  <tbody>
+  {%- for w in wplaty %}
+    <tr><td>{{ w.okres }}</td><td>{{ w.data }}</td><td class="n">{{ w.kwota | kwota }}</td><td>{{ w.uwagi }}</td></tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
+<p class="male">Podstawa: {{ rozliczenie.podstawa_prawna }}. Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

@@ -30,6 +30,9 @@ public static class PrintKinds
         new(PrintKindCodes.VatRecords, "Ewidencja VAT (sprzedaż i zakup)",
             "Wydruk całej ewidencji VAT wybranych miesięcy: ewidencja sprzedaży i zakupu wszystkich rejestrów w kolejności pliku JPK, sumy stron i miesięcy oraz podsumowanie pól części deklaracyjnej JPK_V7 (w pełnych złotych, jak w pliku).",
             VatRecordsSample),
+        new(PrintKindCodes.IncomeTax, "Zaliczki na podatek dochodowy",
+            "Rozliczenie podatnika (właściciela) za rok: przychody, koszty, odliczenia, podstawa, podatek i zaliczka każdego okresu, z kwotami do wpłaty, terminami i wpłatami.",
+            IncomeTaxSample),
     ];
 
     public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
@@ -104,6 +107,21 @@ public static class PrintKinds
                 { KsefNumber = $"0000000000-2026{month:00}{day:00}-00000000000{day % 10}-{day:00}" });
             }
         return [.. rows];
+    }
+
+    // Podatek liniowy, zaliczki miesięczne: styczeń zapisany i wpłacony, luty policzony, jeszcze niezapisany.
+    private static PrintModel IncomeTaxSample(DateTimeOffset now)
+    {
+        var january = new IncomeTaxPeriod(202601, 20000m, 8000m, 0, 0, 0, false, 12000m, 0, 1500m, 0, 0, 0, 0, 10500m, 1995m, 0, 1995m, 0, 1995m, false,
+            1995m, new DateOnly(2026, 2, 20), [], []);
+        var february = new IncomeTaxPeriod(202602, 45000m, 18000m, 0, 0, 0, false, 27000m, 1000m, 3000m, 0, 0, 2000m, 0, 25000m, 4750m, 1995m, 2755m, 1995m, 2755m, false,
+            0, new DateOnly(2026, 3, 20), [], []);
+        var saved = new IncomeTaxSaved(1, 1, IncomeTaxForms.Linear, AdvancePaymentModes.Monthly, "PIT-2026", january, "Anna Przykładowa", now);
+        var year = new IncomeTaxYearResponse(2026, [], 1, IncomeTaxForms.Linear, AdvancePaymentModes.Monthly, "PIT-2026", "ustawa o podatku dochodowym od osób fizycznych",
+            [new(january, "", saved, false, false), new(february, "", null, false, false)], null,
+            [new(1, new(1, 202602, TaxAdjustmentKinds.UnpaidLiability, 2000m, "faktura niezapłacona 90 dni po terminie"), "", "FZ 7/2026")],
+            [new(1, new(1, 202601, new DateOnly(2026, 2, 18), 1995m), "")], [], []);
+        return IncomeTaxPrintModel.Build(new(SampleCompany, "Jan Przykładowy", null, null, year, now));
     }
 
     private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(

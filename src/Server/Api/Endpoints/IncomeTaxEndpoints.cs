@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -21,6 +22,7 @@ public static class IncomeTaxEndpoints
     {
         var root = companies.MapGroup("/{companyId:guid}/income-tax").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
         root.MapGet("/{year:int}", Year); // ?contactId=&yearEndInventory=
+        root.MapGet("/{year:int}/print", Print); // ?contactId=&yearEndInventory=
         root.MapGet("/calculations", History); // ?contactId=&period=
         root.MapPost("/calculations", (Guid companyId, IncomeTaxSaveRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Write(companyId, http, s, false, async (x, actor, ct) => await x.Save(value, actor, ct)));
@@ -56,6 +58,23 @@ public static class IncomeTaxEndpoints
         });
     }
 
+    // ADR-084 §7: rozliczenie roku podatnika według szablonu instalacji (ADR-083); nic nie zapisuje.
+    private static async Task<IResult> Print(Guid companyId, int year, int? contactId, bool? yearEndInventory, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await Respond(async () =>
+        {
+            var ct = http.RequestAborted;
+            var data = await new IncomeTaxService(access.Context, s.Clock).Year(year, contactId, yearEndInventory, ct);
+            if (data.Problem is { } problem) return Error(409, "income_tax_blocked", problem);
+            var owner = data.Owners.Single(x => x.ContactId == data.ContactId);
+            var office = owner.TaxOfficeCode is { } code ? await s.System.TaxOffices.AsNoTracking().Where(x => x.Code == code).Select(x => x.Name).SingleOrDefaultAsync(ct) : null;
+            var company = await KpirPrintService.Company(access.Context, new DateOnly(year, 12, 31), ct);
+            var model = IncomeTaxPrintModel.Build(new(company, owner.Name, owner.TaxOfficeCode, office, data, s.Clock.GetUtcNow()));
+            return Results.Content(await PrintTemplateStore.Render(s.System, PrintKindCodes.IncomeTax, model, ct), "text/html; charset=utf-8");
+        });
+    }
+
     private static async Task<IResult> History(Guid companyId, int contactId, int period, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
     {
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
@@ -73,9 +92,12 @@ public static class IncomeTaxEndpoints
         return await Run(() => action(new IncomeTaxService(access.Context, s.Clock), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
     }
 
-    private static async Task<IResult> Run(Func<Task<object>> action)
+    private static Task<IResult> Run(Func<Task<object>> action) => Respond(async () => Results.Ok(await action()));
+
+    private static async Task<IResult> Respond(Func<Task<IResult>> action)
     {
-        try { return Results.Ok(await action()); }
+        try { return await action(); }
+        catch (PrintTemplateException error) { return Error(422, "print_template_failed", error.Message + " Szablon poprawia administrator instalacji: Ustawienia instalacji → Wydruki."); }
         catch (VatEntryException error)
         {
             return error.Errors is { } errors

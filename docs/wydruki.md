@@ -145,7 +145,17 @@ Wydruk z formularza spisu: DOKUMENTY → Księga przychodów i rozchodów → Sp
 Drukuje stan formularza, także niezapisany. Plik: `Dokumenty\[Firma]\Raporty\Spisy z natury\Spis_z_natury_RRRR-MM-DD.html`.
 Zmienne: zakładka „Zmienne” (`spis.*`, lista `pozycje`, `firma.*`, `wydruk.*`).
 
-## 7. Gdy coś pójdzie nie tak
+## 7. Zaliczki na podatek dochodowy (`income-tax`)
+
+Wydruk z ekranu DOKUMENTY → Zaliczki na podatek dochodowy → **Drukuj (HTML)**: cały rok wybranego właściciela. Okres
+zapisany drukuje się z kwotami zapisanej wersji, niezapisany — z bieżącego obliczenia, z dopiskiem „niezapisane”. Plik:
+`Dokumenty\[Firma]\Raporty\Podatek dochodowy\Zaliczki_PIT_RRRR_<właściciel>.html`.
+
+Okresy drukuje pętla `{% for o in rozliczenie.okresy %}`; tylko okresy zapisane: `{% if o.zapisano %}…{% endif %}`.
+Kwoty od przychodów do podatku są liczone od początku roku; `zaliczka_nalezna`, `do_wplaty` i `wplacono` dotyczą samego
+okresu. Poza tym są listy `wplaty` i `korekty` oraz `podatnik.*`.
+
+## 8. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.
