@@ -380,6 +380,7 @@ public sealed partial class ContractorCardViewModel
         if (detailEditor is not null) detailEditor.PropertyChanged -= DetailFieldChanged;
         detailEditor = null; detailConflict = null; warningHash = null; warningMessage = ""; bankValidation = null;
         registryAddressDraft = false;
+        ownerTaxOfficeSearch = "";
         ResetBankLookup();
     }
     // Stan karty po (ponownym) otwarciu kontrahenta — jak dawne ResetDetails w oknie.

@@ -782,6 +782,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("TaxOfficeCode")
+                        .HasColumnType("char(4)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PositionId");
@@ -795,6 +799,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("ContractorContacts", "core", t =>
                         {
                             t.HasCheckConstraint("CK_ContractorContacts_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_ContractorContacts_TaxOffice", "[TaxOfficeCode] IS NULL OR ([TaxOfficeCode] NOT LIKE '%[^0-9]%' AND LEN([TaxOfficeCode]) = 4)");
                         });
                 });
 
@@ -7224,6 +7230,49 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .WithMany()
                         .HasForeignKey("PositionId")
                         .OnDelete(DeleteBehavior.NoAction);
+
+                    b.OwnsMany("Vatowiec.Core.Domain.ContactOwnerTerm", "OwnerTerms", b1 =>
+                        {
+                            b1.Property<int>("ContactId")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("FromPeriod")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("AdvancePayments")
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<string>("IncomeTaxForm")
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<int>("ShareDenominator")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("ShareNumerator")
+                                .HasColumnType("int");
+
+                            b1.HasKey("ContactId", "FromPeriod");
+
+                            b1.ToTable("ContactOwnerTerms", "core", t =>
+                                {
+                                    t.HasCheckConstraint("CK_ContactOwnerTerms_Advance", "[AdvancePayments] IS NULL OR [AdvancePayments] IN ('Monthly', 'Quarterly')");
+
+                                    t.HasCheckConstraint("CK_ContactOwnerTerms_Form", "[IncomeTaxForm] IS NULL OR [IncomeTaxForm] IN ('Scale', 'Linear')");
+
+                                    t.HasCheckConstraint("CK_ContactOwnerTerms_FromPeriod", "[FromPeriod] / 100 BETWEEN 2000 AND 9999 AND [FromPeriod] % 100 BETWEEN 1 AND 12");
+
+                                    t.HasCheckConstraint("CK_ContactOwnerTerms_Share", "[ShareDenominator] BETWEEN 1 AND 1000000 AND [ShareNumerator] BETWEEN 0 AND [ShareDenominator]");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("ContactId");
+                        });
+
+                    b.Navigation("OwnerTerms");
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.ContractorCreditLimit", b =>

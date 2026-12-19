@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence.CompanyConfigurations;
 
@@ -66,12 +67,33 @@ internal sealed class ContractorContactConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<ContractorContact> b)
     {
-        b.ToTable("ContractorContacts", "core", t => t.HasCheckConstraint("CK_ContractorContacts_Name", "LEN(LTRIM(RTRIM([Name]))) > 0"));
+        b.ToTable("ContractorContacts", "core", t =>
+        {
+            t.HasCheckConstraint("CK_ContractorContacts_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+            t.HasCheckConstraint("CK_ContractorContacts_TaxOffice", "[TaxOfficeCode] IS NULL OR ([TaxOfficeCode] NOT LIKE '%[^0-9]%' AND LEN([TaxOfficeCode]) = 4)");
+        });
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.Name).HasMaxLength(256).IsRequired();
         b.Property(x => x.FirstName).HasMaxLength(100);
         b.Property(x => x.BirthDate).HasColumnType("date");
+        b.Property(x => x.TaxOfficeCode).HasColumnType("char(4)").UseCollation(DocumentModel.Bin2);
+        // ADR-084 §5.1: udział i opodatkowanie właściciela od miesiąca — wczytywane i zapisywane z kontaktem.
+        b.OwnsMany(x => x.OwnerTerms, t =>
+        {
+            t.ToTable("ContactOwnerTerms", "core", c =>
+            {
+                c.HasCheckConstraint("CK_ContactOwnerTerms_FromPeriod", "[FromPeriod] / 100 BETWEEN 2000 AND 9999 AND [FromPeriod] % 100 BETWEEN 1 AND 12");
+                c.HasCheckConstraint("CK_ContactOwnerTerms_Share", $"[ShareDenominator] BETWEEN 1 AND {OwnerTaxRules.MaxDenominator} AND [ShareNumerator] BETWEEN 0 AND [ShareDenominator]");
+                c.HasCheckConstraint("CK_ContactOwnerTerms_Form", TaxPeriodModel.In("IncomeTaxForm", OwnerTaxRules.Forms, true));
+                c.HasCheckConstraint("CK_ContactOwnerTerms_Advance", TaxPeriodModel.In("AdvancePayments", AdvancePaymentModes.All, true));
+            });
+            t.WithOwner().HasForeignKey("ContactId");
+            t.HasKey("ContactId", nameof(ContactOwnerTerm.FromPeriod));
+            t.Property(x => x.FromPeriod).ValueGeneratedNever();
+            t.Property(x => x.IncomeTaxForm).HasMaxLength(16).IsUnicode(false);
+            t.Property(x => x.AdvancePayments).HasMaxLength(16).IsUnicode(false);
+        });
         b.Property(x => x.Email).HasMaxLength(256);
         b.Property(x => x.Phone).HasMaxLength(100);
         b.Property(x => x.Street).HasMaxLength(200);

@@ -586,6 +586,11 @@ public partial class MainWindow : Window
     }
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddAddressType() ?? Task.CompletedTask);
     private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddContactPosition() ?? Task.CompletedTask);
+    private void AddOwnerTermClick(object? sender, RoutedEventArgs e) => model.Card?.AddOwnerTerm();
+    private void RemoveOwnerTermClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ViewModels.OwnerTermRow row) model.Card?.RemoveOwnerTerm(row);
+    }
     private void AddLegalFormClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddLegalForm() ?? Task.CompletedTask);
     private void AcceptBankWarningClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.SaveDetail(true) ?? Task.CompletedTask);
     private void CancelBankWarningClick(object? sender, RoutedEventArgs e) => model.Card?.CancelBankWarning();

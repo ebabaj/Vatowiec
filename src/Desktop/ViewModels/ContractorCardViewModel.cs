@@ -31,6 +31,8 @@ public sealed class ContractorCardMemory
     public Guid LegalFormOperation { get; set; } = Guid.NewGuid();
     public ContractorDictionaryItemResponse[] LegalForms { get; set; } = [];
     public ContractorDictionaryItemResponse[] ContactPositions { get; set; } = [];
+    // ADR-084: słownik urzędów skarbowych (kontakt „Właściciel”) — wczytany przy pierwszej zakładce Kontakty.
+    public TaxOfficeResponse[] TaxOffices { get; set; } = [];
 }
 
 // ADR-018–ADR-062: karta kontrahenta — szkic danych głównych z kontrolą numerów i konfliktem wersji, zakładki pozycji

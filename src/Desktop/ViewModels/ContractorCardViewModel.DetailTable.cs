@@ -6,7 +6,8 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-060: wiersz tabeli pozycji karty kontrahenta (adres, kontakt, rachunek). Kolumny = pola DetailValues,
 // a dodatkowo nazwa rodzaju adresu i wynik kontroli numeru rachunku.
-public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName, string? positionName = null) : ITableRowValues
+public sealed class DetailTableRow(DetailResponse detail, string? addressTypeName, string? positionName = null, string? taxOffice = null,
+    string? ownerShare = null) : ITableRowValues
 {
     public DetailResponse Detail { get; } = detail;
     public object? Cell(string column) => column switch
@@ -14,6 +15,8 @@ public sealed class DetailTableRow(DetailResponse detail, string? addressTypeNam
         "AddressType" => addressTypeName ?? $"Rodzaj {Detail.Data.AddressTypeId}",
         "Position" => positionName ?? (Detail.Data.PositionId is { } p ? $"Stanowisko {p}" : null),
         "Validation" => Detail.BankValidation?.Message,
+        "TaxOfficeCode" => taxOffice ?? Detail.Data.TaxOfficeCode,
+        "OwnerShare" => ownerShare,
         "Phone" => PhoneNumberService.FormatForDisplay(Detail.Data.Phone),
         _ => typeof(DetailValues).GetProperty(column)?.GetValue(Detail.Data)
     };
@@ -48,12 +51,13 @@ public sealed partial class ContractorCardViewModel
     // Kolumny edytowalne w komórce: z prawem edycji kartoteki — także w podglądzie karty (ADR-062, decyzja właściciela
     // 2026-12-05: komórki pozycji edytuje się bez „Edytuj”, jak tabelę kontrahentów). Rodzaju adresu (lista wyboru),
     // numeru rachunku (kontrola i ostrzeżenia) i wyniku kontroli nie zmienia się w komórce — w formularzu pozycji.
+    // Tak samo urzędu właściciela (lista wyboru) i udziału (wpis od miesiąca), ADR-084.
     public string[] DetailEditableColumns
     {
         get
         {
             string[] next = !access.CanEditContractors() || !HasSavedContractor || !IsDetailTab ? [] : TableCatalog.ContractorDetails(DetailKind).Columns
-                .Select(c => c.Id).Where(id => id is not ("AddressType" or "Position" or "AccountNumber" or "Validation")).ToArray();
+                .Select(c => c.Id).Where(id => id is not ("AddressType" or "Position" or "AccountNumber" or "Validation" or "TaxOfficeCode" or "OwnerShare")).ToArray();
             if (!next.SequenceEqual(detailEditableColumns, StringComparer.Ordinal)) detailEditableColumns = next;
             return detailEditableColumns;
         }
@@ -69,6 +73,7 @@ public sealed partial class ContractorCardViewModel
         if (editor is not { IsNew: false }) return;
         var kind = DetailKind; var contractorId = editor.Id;
         await access.EnsureTableView(TableCatalog.ContractorDetails(kind).Id);
+        if (kind == "contacts" && memory.TaxOffices.Length == 0) memory.TaxOffices = await api.TaxOffices();
         var rows = new List<DetailResponse>();
         while (rows.Count < DetailRowsLimit)
         {
@@ -87,7 +92,8 @@ public sealed partial class ContractorCardViewModel
     }
 
     private DetailTableRow DetailRow(DetailResponse x) =>
-        new(x, x.AddressTypeName, ContactPositions.FirstOrDefault(p => p.Id == x.Data.PositionId)?.Name);
+        new(x, x.AddressTypeName, ContactPositions.FirstOrDefault(p => p.Id == x.Data.PositionId)?.Name,
+            OwnerOffice(x.Data.TaxOfficeCode)?.ToString(), OwnerShareText(x.Data.OwnerTerms));
 
     private void ArrangeDetailRows()
     {
@@ -95,6 +101,7 @@ public sealed partial class ContractorCardViewModel
         detailTableRows = LocalTable.Apply(DetailRows.Select(DetailRow), table, access.DetailTable.Sort(), access.DetailTable.Filters(),
             (row, column) => row.Cell(column));
         Changed(nameof(DetailTableRows)); Changed(nameof(SelectedDetailRow)); Changed(nameof(HasDetailRows)); Changed(nameof(DetailRowsStatus));
+        Changed(nameof(OwnerSharesWarning));
     }
 
     internal Task ArrangeDetails()

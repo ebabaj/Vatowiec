@@ -255,12 +255,15 @@ public sealed class CompanyTaxSettingsViewModel(Func<Func<Task>, Task> run, Acti
             report($"Otwarto okres {ClosedPeriodAreas.Month(row.Period)} ({ClosedPeriodAreas.Label(row.Area)}).");
         });
     }
-    private TaxOfficeResponse[] TaxOfficeChoices(string search, TaxOfficeResponse? selected)
+    private TaxOfficeResponse[] TaxOfficeChoices(string search, TaxOfficeResponse? selected) => TaxOfficeChoices(taxOffices, search, selected, TaxOfficeChoicesLimit);
+
+    // Wspólna lista wyboru urzędu (parametry firmy i kontakt „Właściciel”, ADR-084).
+    internal static TaxOfficeResponse[] TaxOfficeChoices(TaxOfficeResponse[] offices, string search, TaxOfficeResponse? selected, int limit)
     {
         var key = TaxOfficeSearchKey(search);
-        var found = taxOffices.Where(x => (x.IsActive || x.Code == selected?.Code)
+        var found = offices.Where(x => (x.IsActive || x.Code == selected?.Code)
                 && (key.Length == 0 || x.Code.StartsWith(search.Trim(), StringComparison.Ordinal) || TaxOfficeSearchKey(x.Name).Contains(key, StringComparison.Ordinal)))
-            .Take(TaxOfficeChoicesLimit);
+            .Take(limit);
         // Wybrana pozycja zawsze na liście, żeby ComboBox jej nie zgubił przy zawężaniu wyszukiwania.
         return [TaxOfficeResponse.None, .. selected is { Code.Length: > 0 } s ? [s] : Array.Empty<TaxOfficeResponse>(),
             .. found.Where(x => x.Code != selected?.Code)];

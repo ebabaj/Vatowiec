@@ -135,6 +135,14 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
         get => BirthDate?.ToDateTime(TimeOnly.MinValue);
         set => BirthDate = value is { } v ? DateOnly.FromDateTime(v.Date) : null;
     }
+    // ADR-084 §5.1: urząd skarbowy i udziały właściciela; OwnerTerms — wartość wierszy formularza (kopiowana jak inne pola).
+    public string? TaxOfficeCode { get; set; }
+    public System.Collections.ObjectModel.ObservableCollection<OwnerTermRow> OwnerTermRows { get; } = [];
+    public OwnerTaxTerms[]? OwnerTerms
+    {
+        get => OwnerTermRows.Count == 0 ? null : [.. OwnerTermRows.Select(x => x.Value())];
+        set { OwnerTermRows.Clear(); foreach (var term in value ?? []) OwnerTermRows.Add(new OwnerTermRow(term)); }
+    }
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Notes { get; set; }
@@ -183,5 +191,5 @@ public sealed class DetailEditor : System.ComponentModel.INotifyPropertyChanged
         };
         return new(Id, data, RowVersion, Id == 0 ? OperationId : null);
     }
-    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {FirstName} {Name} · stanowisko {PositionId} · {Email} · {Phone}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
+    public string Summary() => $"Nazwa: {Name}\nAdres: {Street} {BuildingNo}/{ApartmentNo}, {PostalCode} {City}, {Region} {CountryCode}\nRodzaj: {AddressTypeId}; preferowany: {IsDefault}; aktywny: {IsActive}\nKontakt: {FirstName} {Name} · stanowisko {PositionId} · {Email} · {Phone}\nWłaściciel: urząd {TaxOfficeCode} · udział {string.Join("; ", OwnerTermRows.Select(x => $"od {x.From} — {x.Share}, {x.Form.Label}, {x.Advance.Label}"))}\nRachunek: {AccountNumber} · {BankName} · {Bic} · {CurrencyCode ?? "bez waluty"} · {AccountHolderName}\nUwagi: {Notes}";
 }

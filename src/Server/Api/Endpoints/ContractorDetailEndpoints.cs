@@ -177,6 +177,10 @@ public static class ContractorDetailEndpoints
                 if (positionId == ContactPosition.JpkContactId && await db.ContractorContacts.AnyAsync(x => x.ContractorId == contractorId && x.PositionId == positionId && x.Id != value.Id, http.RequestAborted))
                     return JpkContactExists();
             }
+            // ADR-084: urząd skarbowy właściciela ze słownika MF; nieaktualny tylko, gdy był już zapisany przy tym kontakcie.
+            if (kind == "contacts" && data.TaxOfficeCode?.Trim() is { Length: > 0 } office && office != original?.TaxOfficeCode
+                && !await system.TaxOffices.AnyAsync(x => x.Code == office && x.IsActive, http.RequestAborted))
+                return Results.Json(new { code = "validation_failed", errors = new Dictionary<string, string[]> { ["TaxOfficeCode"] = ["Urząd skarbowy: wybierz aktualny urząd z listy."] } }, statusCode: 400);
             var before = detailId.HasValue ? Snapshot(entity) : null;
             Apply(entity, data);
             var changes = new List<(object Entity, string? Before)>();
@@ -198,6 +202,8 @@ public static class ContractorDetailEndpoints
             }
             if (!detailId.HasValue) db.Add(entity);
             if (before == Snapshot(entity) && changes.Count == 0 && !warning) return Results.Ok(Response(entity, kind, companyId, contractorId, validator));
+            // Wpisy właściciela są w osobnej tabeli — zmiana samych wpisów też musi podnieść wersję kontaktu.
+            if (detailId.HasValue && entity is ContractorContact changed) db.Entry(changed).Property(x => x.Notes).IsModified = true;
             await db.SaveChangesAsync(http.RequestAborted);
             changes.Add((entity, before));
             foreach (var change in changes)

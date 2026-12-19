@@ -19,13 +19,13 @@ po akceptacji.
 | Kartoteka kontrahentów | `DK`, `DKA`, `KNTBNK` | jest (ADR-018…062), z historią nazwy i adresu | import |
 | Dokumenty (faktury, dowody) | `KD`, `RV`, `RVP`, `RVV`, `ND` | dokumenty FA(3) (ADR-049), KSeF, FakturaXL, import JPK | dowody wewnętrzne bez VAT jako typowy przypadek, import |
 | Rejestry VAT, deklaracja, JPK_V7 | `RV`, `RVV`, `RVK`, `PVAT` | jest (ADR-069, 072–076) | import historii, przeniesienie nadwyżki |
-| **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | **brak** — jest tylko `AccountingCategoryId` na pozycji dokumentu bez znaczenia podatkowego | etap 2 |
-| **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | **brak** | etapy 1 i 3 |
+| **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | jest od 2026-12-14 (ADR-082: księga, spis z natury, wydruki) | import |
+| **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | forma opodatkowania i składki ZUS (ADR-081); obliczenia **brak** | etap 3 — ADR-084 (PROPOZYCJA) |
 | **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | **brak** | etap 4 |
 | **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | **brak** | etap 5 |
 | Ewidencja wyposażenia | `WYPOSAZ` | brak | etap 5 (zakres do decyzji) |
 | JPK_PKPIR / JPK_EWP / JPK_ST | — | brak (jest generator i wysyłka JPK_V7 — wzór) | etap 6 |
-| Blokada okresów | `PD.BLKOKR`, `PVAT.BLKOKR` | brak (decyzja 2026-12-11: tabela zamkniętych okresów prowadzona przez użytkownika) | etap 1 |
+| Blokada okresów | `PD.BLKOKR`, `PVAT.BLKOKR` | jest od 2026-12-14 (ADR-081: zamknięte okresy VAT i PIT prowadzone przez użytkownika) | — |
 | Ewidencja przebiegu pojazdów | `EP`, `EKP`, `EPP` | brak | poza planem (w badanych firmach nieużywana) |
 | Rozrachunki, magazyn, kadry i płace, FK, cło | wiele | brak | **na przyszłość** (decyzja właściciela) |
 
@@ -90,6 +90,9 @@ Kryteria: przykłady referencyjne księgi z danych właściciela (porównanie mi
 dokument z dwiema kategoriami i korektą w innym miesiącu; zapis do zamkniętego okresu odrzucony.
 
 ### Etap 3 — rozliczenie podatku dochodowego (zaliczki)
+
+**Projekt: [ADR-084](adr/ADR-084-zaliczki-na-podatek-dochodowy.md) — PROPOZYCJA z 2026-12-19, do akceptacji właściciela.**
+Wdrożone z niego: dane wspólników (urząd, udziały, forma) w kontakcie „Właściciel”.
 
 - Zaliczki miesięczne i kwartalne na skali i liniowo, narastająco od początku roku, z uwzględnieniem straty
   z lat ubiegłych, składek i odliczeń, udziału właściciela (PIT-003, PIT-004).
@@ -168,9 +171,9 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 |---|---|---|
 | 1 | Omówienie ADR-080, decyzje §9 | ADR-080 (PROPOZYCJA → PRZYJĘTY) |
 | 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 |
-| 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | nowy ADR (etap 1) |
-| 4 | KPiR | nowy ADR (etap 2) |
-| 5 | Zaliczki PIT | nowy ADR (etap 3) |
+| 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | ADR-081 — wdrożone 2026-12-14 |
+| 4 | KPiR | ADR-082 — wdrożone 2026-12-14 |
+| 5 | Zaliczki PIT | ADR-084 (PROPOZYCJA) |
 | 6 | Ryczałt | nowy ADR (etap 4) |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | nowy ADR (etap 5) |

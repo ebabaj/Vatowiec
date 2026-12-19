@@ -66,6 +66,17 @@ public sealed class ContractorBankAccount
     }
 }
 
+// ADR-084 §5.1: udział właściciela w zysku (ułamek) oraz jego forma opodatkowania i zaliczki od miesiąca RRRRMM
+// (puste — jak firma). Zapisywane razem z kontaktem: ta sama wersja i ten sam audyt.
+public sealed class ContactOwnerTerm
+{
+    public int FromPeriod { get; set; }
+    public int ShareNumerator { get; set; }
+    public int ShareDenominator { get; set; }
+    public string? IncomeTaxForm { get; set; }
+    public string? AdvancePayments { get; set; }
+}
+
 public sealed class ContractorContact
 {
     private ContractorContact() { }
@@ -83,6 +94,9 @@ public sealed class ContractorContact
     public int? PositionId { get; set; }
     public string? FirstName { get; set; }
     public DateOnly? BirthDate { get; set; }
+    // ADR-084 §5.1: właściciel jako podatnik PIT — urząd skarbowy i udział z opodatkowaniem od miesiąca.
+    public string? TaxOfficeCode { get; set; }
+    public List<ContactOwnerTerm> OwnerTerms { get; private set; } = [];
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public string? Street { get; set; }

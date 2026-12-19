@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using Vatowiec.Desktop;
 using Vatowiec.Desktop.Services;
 using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
 using static Vatowiec.Tests.InstallationSecurityUiTests;
 
 namespace Vatowiec.Tests;
@@ -206,6 +207,56 @@ public sealed partial class DesktopTests
             await Task.Delay(100);
             Assert.Equal(1, card.DetailEditor!.PositionId);
             Assert.Equal("Właściciel", position.SelectionBoxItem?.ToString());
+        });
+    }
+
+    // ADR-084 §5.1: stanowisko „Właściciel” odsłania urząd skarbowy i udziały; wybór z listy zostaje w szkicu i trafia do zapisu.
+    [RealSecurityUiFact]
+    public Task OwnerContact_ShowsTaxFields_AndKeepsChoices()
+    {
+        var api = new FakeApi
+        {
+            Permissions = ["ViewProfile", "ViewContractors", "EditContractors"],
+            ContractorRow = (company, id) => new(id, company, "KARTA", "Fikcyjny kontrahent karty", "PL", RowVersion: "AAAAAAAAAAE="),
+            DetailData = [new(5, A, 41, "contacts", new() { FirstName = "Jan", Name = "Fikcyjny", Email = "fikcyjny@example.invalid" }, "AAAAAAAAAAE=")],
+            ContactPositionData = [new(2, "JPK_CONTACT", "Dla JPK", true, "AAAAAAAAAAE="), new(1, "OWNER", "Właściciel", true, "AAAAAAAAAAE=")],
+            TaxOfficeData = [new("1209", "Urząd pierwszy", true), new("1210", "Urząd Kraków-Podgórze", true)]
+        };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
+            model.SelectedContractor = new(41, A, "KARTA", "Fikcyjny kontrahent karty", "PL");
+            await model.EditContractor();
+            var card = Assert.IsType<ContractorCardViewModel>(model.Card);
+            card.SelectedTab = 2;
+            await Until(() => card.DetailRows.Length == 1);
+            card.SelectedDetail = api.DetailData[0];
+            await card.EditDetail();
+            var position = await Shown<ComboBox>(window, "DetailPosition");
+            Assert.False(card.IsOwnerContact);
+            position.SelectedIndex = 2;
+            var office = await Shown<ComboBox>(window, "OwnerTaxOffice");
+            Assert.True(card.IsOwnerContact);
+
+            card.OwnerTaxOfficeSearch = "podgorze";
+            await Until(() => office.ItemCount == 2);
+            office.SelectedIndex = 1;
+            await Until(() => card.DetailEditor?.TaxOfficeCode == "1210");
+            card.OwnerTaxOfficeSearch = "";
+            await Task.Delay(100);
+            Assert.Equal("1210", card.DetailEditor!.TaxOfficeCode);
+
+            card.AddOwnerTerm();
+            var rows = await Shown<ItemsControl>(window, "OwnerTerms");
+            await Until(() => rows.GetVisualDescendants().OfType<ComboBox>().Count() == 2);
+            var form = rows.GetVisualDescendants().OfType<ComboBox>().First();
+            card.DetailEditor.OwnerTermRows[0].Share = "1/3";
+            form.SelectedIndex = 2;
+            await Until(() => card.DetailEditor!.OwnerTermRows[0].Form.Code == IncomeTaxForms.Linear);
+            await Task.Delay(100);
+            var value = Assert.Single(card.DetailEditor.Request().Data.OwnerTerms!);
+            Assert.Equal((1, 3, IncomeTaxForms.Linear), (value.ShareNumerator, value.ShareDenominator, value.IncomeTaxForm));
+            Assert.Empty(card.DetailEditor.Validate());
         });
     }
 

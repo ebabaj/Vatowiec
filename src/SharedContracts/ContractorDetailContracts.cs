@@ -20,6 +20,9 @@ public sealed record DetailValues
     public int? PositionId { get; init; }
     public string? FirstName { get; init; }
     public DateOnly? BirthDate { get; init; }
+    // ADR-084 §5.1: kontakt „Właściciel” — urząd skarbowy (PIT) i udział z opodatkowaniem od miesiąca.
+    public string? TaxOfficeCode { get; init; }
+    public OwnerTaxTerms[]? OwnerTerms { get; init; }
     public string? Email { get; init; }
     public string? Phone { get; init; }
     public string? Notes { get; init; }
@@ -87,6 +90,9 @@ public static class DetailValidation
             if (value.PositionId is <= 0) errors["PositionId"] = ["Wybierz stanowisko ze słownika albo zostaw puste."];
             if (value.BirthDate is { } born && (born.Year < 1900 || born > PolishTime.Today(TimeProvider.System)))
                 errors["BirthDate"] = ["Data urodzenia: od 1900 roku do dziś."];
+            if (value.TaxOfficeCode?.Trim() is { Length: > 0 } office && (office.Length != 4 || !office.All(char.IsAsciiDigit)))
+                errors["TaxOfficeCode"] = ["Urząd skarbowy: wybierz z listy."];
+            if (OwnerTaxRules.Validate(value.OwnerTerms) is { } terms) errors["OwnerTerms"] = [terms];
             Length("Email", value.Email, 256, "E-mail");
             Length("Phone", value.Phone, 100, "Telefon");
             if (original is null || !PhoneNumberService.IsUnchanged(value.Phone, original.Phone))

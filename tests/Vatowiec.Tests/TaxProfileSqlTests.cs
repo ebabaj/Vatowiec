@@ -175,6 +175,40 @@ public sealed class TaxProfileSqlTests
         var stored = await db.ContractorContacts.AsNoTracking().SingleAsync(x => x.ContractorId == buyer.Id && x.PositionId == ContactPosition.JpkContactId);
         Assert.Equal("Jan", stored.FirstName); Assert.Equal(new DateOnly(1980, 2, 3), stored.BirthDate);
 
+        // ADR-084 §5.1: kontakt „Właściciel” — urząd skarbowy i udziały od miesiąca zapisywane z kontaktem (wersja, audyt).
+        var partner = Contact("Wspólnik", ContactPosition.OwnerId);
+        partner = partner with { Data = partner.Data with { TaxOfficeCode = "1210", OwnerTerms = [new(202701, 1, 2), new(202601, 1, 3, IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly)] } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { TaxOfficeCode = "9999" } }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { OwnerTerms = [new(202601, 4, 3)] } }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(contacts, partner with { Data = partner.Data with { OwnerTerms = [new(202601, 1, 3), new(202601, 1, 2)] } }, Web)).StatusCode);
+        using var partnerAdded = await ownerClient.PostAsJsonAsync(contacts, partner, Web);
+        Assert.Equal(HttpStatusCode.Created, partnerAdded.StatusCode);
+        var saved1 = (await partnerAdded.Content.ReadFromJsonAsync<DetailResponse>(Web))!;
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsJsonAsync(contacts, partner, Web)).StatusCode); // ponowienie tej samej operacji
+        db.ChangeTracker.Clear();
+        var read = (await ownerClient.GetFromJsonAsync<DetailResponse>(contacts + $"/{saved1.Id}", Web))!;
+        Assert.Equal("1210", read.Data.TaxOfficeCode);
+        Assert.Equal([new(202601, 1, 3, IncomeTaxForms.Linear, AdvancePaymentModes.Quarterly), new(202701, 1, 2)], read.Data.OwnerTerms!);
+        // Zmiana samego udziału podnosi wersję kontaktu; zapis na starej wersji to konflikt.
+        var changedTerms = read.Data with { OwnerTerms = [new(202601, 1, 4), new(202801, 0, 1)] };
+        using (var update = await ownerClient.PutAsJsonAsync(contacts + $"/{read.Id}", new DetailWriteRequest(read.Id, changedTerms, read.RowVersion), Web))
+        {
+            Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+            var after = (await update.Content.ReadFromJsonAsync<DetailResponse>(Web))!;
+            Assert.NotEqual(read.RowVersion, after.RowVersion);
+            Assert.Equal(changedTerms.OwnerTerms!, after.Data.OwnerTerms!);
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.PutAsJsonAsync(contacts + $"/{read.Id}", new DetailWriteRequest(read.Id, read.Data, read.RowVersion), Web)).StatusCode);
+        db.ChangeTracker.Clear();
+        var partnerAudit = await db.ContractorChanges.AsNoTracking().Where(x => x.RecordType == "ContractorContact" && x.RecordId == read.Id).ToListAsync();
+        Assert.Equal(2, partnerAudit.Count);
+        var termsChange = partnerAudit.Single(x => x.BeforeJson is not null);
+        Assert.Contains("202701", termsChange.BeforeJson); Assert.Contains("202801", termsChange.AfterJson); Assert.DoesNotContain("202701", termsChange.AfterJson);
+        // Wyczyszczenie pól właściciela usuwa wpisy.
+        var last = (await ownerClient.GetFromJsonAsync<DetailResponse>(contacts + $"/{read.Id}", Web))!;
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PutAsJsonAsync(contacts + $"/{read.Id}", new DetailWriteRequest(read.Id, last.Data with { OwnerTerms = null, TaxOfficeCode = null }, last.RowVersion), Web)).StatusCode);
+        Assert.Null((await ownerClient.GetFromJsonAsync<DetailResponse>(contacts + $"/{read.Id}", Web))!.Data.OwnerTerms);
+
         // TP: sprzedaż do podmiotu powiązanego dostaje opis TP; jawne „0” zostaje; zakup bez zmian.
         var lookups = (await ownerClient.GetFromJsonAsync<DocumentLookups>(root + "/document-lookups", Web))!;
         var roles = lookups.PartyRoles.ToDictionary(x => x.Code, x => x.Id);

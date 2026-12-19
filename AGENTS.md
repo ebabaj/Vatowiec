@@ -767,6 +767,14 @@ braki treści spisu (§21 rozporządzenia) tylko przypominają, nie blokują zap
 w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają). W tym zakresie agent sam robi commity (tytuł
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
+**Etap 3 — zaliczki PIT (polecenie właściciela 2026-12-19 „Przygotuj projekt etapu 3”):**
+[ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) ma status **PROPOZYCJA** — obliczeń, rozliczeń i ekranu
+nie wdrażać do akceptacji, pytania z §10 zadawać pojedynczo. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
+i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela podatników) — wdrożone: `ContractorContacts.TaxOfficeCode`
+i `core.ContactOwnerTerms` (udział jako ułamek, forma i zaliczki **od miesiąca**; puste = jak firma). Zapis udziału, wpis dla
+miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19) — przed
+wdrożeniem sprawdzić ponownie w API Sejmu. Zgoda na commity i push z etapu 2 nie obejmuje etapu 3.
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —
