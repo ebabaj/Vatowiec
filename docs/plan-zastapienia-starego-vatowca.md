@@ -22,8 +22,8 @@ po akceptacji.
 | **Księga przychodów i rozchodów** | `KD`, `KP`, `KPK` | jest od 2026-12-14 (ADR-082: księga, spis z natury, wydruki) | import |
 | **Rozliczenie PIT (zaliczki)** | `PD`, `PDR`, `STROK` | forma opodatkowania i składki ZUS (ADR-081); zaliczki na skali i liniowo (ADR-084) | etap 3 — wdrożony 2026-12-19 |
 | **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | jest od 2026-12-19 (ADR-085: ewidencja, ryczałt, najem prywatny, wydruki) | import, plik PIT-28 |
-| **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | **brak** | etap 5 |
-| Ewidencja wyposażenia | `WYPOSAZ` | brak | etap 5 (zakres do decyzji) |
+| **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | jest od 2026-12-19 (ADR-087: kartoteka, plan, odpisy w księdze, zdarzenia, wydruki) | import |
+| Ewidencja wyposażenia | `WYPOSAZ` | jest od 2026-12-19 (ADR-087: ta sama kartoteka, inny status) | import, jeśli firma ją prowadziła |
 | JPK_PKPIR / JPK_EWP / JPK_ST | — | brak (jest generator i wysyłka JPK_V7 — wzór) | etap 6 |
 | Blokada okresów | `PD.BLKOKR`, `PVAT.BLKOKR` | jest od 2026-12-14 (ADR-081: zamknięte okresy VAT i PIT prowadzone przez użytkownika) | — |
 | Ewidencja przebiegu pojazdów | `EP`, `EKP`, `EPP` | brak | poza planem (w badanych firmach nieużywana) |
@@ -118,7 +118,7 @@ Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właścicie
 
 ### Etap 5 — środki trwałe i wartości niematerialne
 
-**[ADR-087](adr/ADR-087-srodki-trwale-i-amortyzacja.md) — przyjęty 2026-12-19, wdrażany krokami.**
+**[ADR-087](adr/ADR-087-srodki-trwale-i-amortyzacja.md) — przyjęty i wdrożony 2026-12-19** (stan w §15 ADR).
 
 - **Kartoteka** — numer inwentarzowy, nazwa, symbol KŚT (słownik publiczny w bazie systemowej, pełny — stary `ST_KL`
   ma tylko 67 pozycji), data nabycia i przyjęcia, dokument zakupu, wartość początkowa, miejsce, osoba.
@@ -182,7 +182,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 6 | Ryczałt | ADR-085 — wdrożone 2026-12-19 |
 | 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
-| 8 | Środki trwałe + import krok 5 | ADR-087 — przyjęty 2026-12-19, w toku |
+| 8 | Środki trwałe + import krok 5 | ADR-087 — wdrożone 2026-12-19; import osobno |
 | 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | nowy ADR (etap 6) |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 

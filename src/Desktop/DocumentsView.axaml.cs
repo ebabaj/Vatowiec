@@ -38,6 +38,7 @@ public partial class DocumentsView : UserControl
     private void RemoveLineClick(object? s, RoutedEventArgs e) { if (Row<LineRow>(s) is { } row) Editor?.RemoveLine(row); }
     private void SaveLineAsProductClick(object? s, RoutedEventArgs e) =>
         Run(() => Row<LineRow>(s) is { } row && Screen is { } screen ? screen.SaveLineAsProduct(row) : Task.CompletedTask);
+    private void CreateAssetClick(object? s, RoutedEventArgs e) => Run(() => Row<LineRow>(s) is { } row ? Model.CreateAssetFromLine(row) : Task.CompletedTask); // ADR-087
     private void AddPaymentClick(object? s, RoutedEventArgs e) => Editor?.AddPayment();
     private void RemovePaymentClick(object? s, RoutedEventArgs e) { if (Row<PaymentRow>(s) is { } row) Editor?.RemovePayment(row); }
     private void AddVatClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.VatSummaries.Add(new VatSummaryRow(x.Choices)); }

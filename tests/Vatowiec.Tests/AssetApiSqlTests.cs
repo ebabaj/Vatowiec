@@ -168,7 +168,7 @@ public sealed class AssetApiSqlTests
         Task<HttpResponseMessage> Event(AssetEventDraft value, string rowVersion) => Post($"/{card.Id}/events", new AssetEventRequest(value, rowVersion, Guid.NewGuid()));
         card = await Ok<AssetDetails>(Event(new(AssetEventKinds.ValueCorrection, new(2027, 3, 5), 202702, Amount: 12_000, Notes: "faktura korygująca"), card.RowVersion));
         Assert.Equal((98m, 98m, 588m), (card.Plan.Difference, card.Plan.CostDifference, card.Plan.Monthly!.Value));
-        var correct = new AssetCorrectionRequest(card.Id, 202703, "faktura korygująca", card.RowVersion, Guid.NewGuid(), document.Data.Header.DocumentKindId, (await Propose(202703)).CategoryId);
+        var correct = new AssetCorrectionRequest(card.Id, 202703, "faktura korygująca", card.RowVersion, Guid.NewGuid()); // rodzaj dokumentu i kategoria — jak w poprzednim zestawieniu
         await Refused(Post("/statements/corrections", correct), HttpStatusCode.Conflict, "assets_unbooked_months");
         var march = await Approve(202703);
         Assert.Contains(march.Rows, x => x.AssetId == card.Id && x.Amount == 588);
@@ -209,6 +209,23 @@ public sealed class AssetApiSqlTests
         await Ok<AssetDeleted>(edit.DeleteAsync(assets + $"/statements/{may.Id}" + V(may.RowVersion)));
         card = await Ok<AssetDetails>(Post($"/{card.Id}/events/{sale.Id}/reverse", new AssetReversalRequest("pomyłka", (await Card(card.Id)).RowVersion, Guid.NewGuid())));
         Assert.Equal((AssetStates.Used, true), (card.State, card.Events.Single(x => x.Id == sale.Id).ReversedBy is not null));
+
+        // Wydruki (ADR-083): ewidencja i tabela roku, zestawienie, plan, OT; LT dopiero po wykreśleniu.
+        async Task<string> Print(string query)
+        {
+            using var response = await read.GetAsync(assets + "/print/" + query);
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, html);
+            Assert.StartsWith("text/html", response.Content.Headers.ContentType!.ToString());
+            return html;
+        }
+        foreach (var query in new[] { "register?year=2027", "year?year=2027", $"statement?id={march.Id}", $"plan?id={card.Id}", $"acceptance?id={card.Id}" }) Assert.Contains(number, await Print(query));
+        Assert.Contains("OT — przyjęcie środka", await Print($"acceptance?id={card.Id}"));
+        Assert.DoesNotContain(number, await Print("register?year=2026"));
+        Assert.DoesNotContain(number, await Print("equipment"));
+        await Refused(read.GetAsync(assets + $"/print/disposal?id={card.Id}"), HttpStatusCode.Conflict, "asset_not_ended");
+        await Refused(read.GetAsync(assets + "/print/register"), HttpStatusCode.BadRequest, "rok wydruku");
+        await Refused(read.GetAsync(assets + "/print/inny"), HttpStatusCode.NotFound, "print_not_found");
 
         // Wyposażenie: ta sama karta, inny status — bez planu, odpisów i udziału w zestawieniu. Zmiana statusu podaje zasady amortyzacji.
         var chair = await Ok<AssetDetails>(Post("/", new AssetWriteRequest(new("W-" + number, "Fotel", AssetStatuses.Equipment, AcquiredOn: new(2027, 2, 1), EnteredOn: new(2027, 2, 1), Items: [new("Cena", 900)]), OperationId: Guid.NewGuid())));

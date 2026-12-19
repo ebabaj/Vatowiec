@@ -496,6 +496,82 @@ public static class TableCatalog
         TaxAmount("Difference", "Różnica", 5, true), TaxAmount("DueNow", "Za okres teraz", 6, true), TaxAmount("DueNew", "Za okres z zestawem", 7, true),
         new("Problem", "Uwaga", "Text", 8, true, Width: 360));
 
+    // ADR-087 §3: DOKUMENTY → Środki trwałe — środki trwałe, wartości niematerialne i wyposażenie na jednej liście (różni je status),
+    // karta z częściami i odpisy miesiąca. Wszystkie listy w pamięci, sortowanie i autofiltr lokalnie.
+    private static TableDefinition Assets(string id, params TableColumn[] columns) => new(id, "ViewDocuments", columns);
+    private static TableColumn AssetDate(string id, string label, int order, bool visible, string? hint = null) =>
+        new(id, label, "Date", order, visible, Format: "dd.MM.yyyy", Width: 105, Hint: hint);
+    private static TableColumn AssetMonth(string id, string label, int order, bool visible, string? hint = null) =>
+        new(id, label, "Date", order, visible, Format: "MM.yyyy", Width: 90, Hint: hint);
+    private static TableColumn AssetText(string id, string label, int order, bool visible, double width, string? hint = null) =>
+        new(id, label, "Text", order, visible, Width: width, Hint: hint);
+
+    public static readonly TableDefinition AssetList = Assets("Assets",
+        AssetText("InventoryNumber", "Nr inwentarzowy", 0, true, 100), AssetText("Name", "Nazwa", 1, true, 260),
+        AssetText("Status", "Status", 2, true, 130, "Środek trwały, wartość niematerialna albo wyposażenie. Wyposażenie nie ma odpisów."),
+        AssetText("Symbol", "KŚT", 3, true, 60, "Symbol Klasyfikacji Środków Trwałych (3 cyfry)."),
+        AssetDate("AcquiredOn", "Data nabycia", 4, false), AssetDate("AcceptedOn", "Przyjęcie do używania", 5, true),
+        AssetDate("EnteredOn", "Wpis do ewidencji", 6, false, "Odpisy liczą się od następnego miesiąca."),
+        AssetText("Method", "Metoda", 7, true, 120), new("Rate", "Stawka %", "Decimal", 8, true, Format: "0.####", Width: 80, Hint: "Stawka roczna po uwzględnieniu współczynnika."),
+        TaxAmount("InitialValue", "Wartość przy wpisie", 9, false), TaxAmount("Value", "Wartość początkowa", 10, true, "Razem z ulepszeniami i innymi zmianami wartości."),
+        TaxAmount("Written", "Umorzenie", 11, true, "Suma zatwierdzonych odpisów."), TaxAmount("WrittenCost", "W tym koszt", 12, false, "Część odpisów zaliczona do kosztów podatkowych."),
+        TaxAmount("Net", "Wartość netto", 13, true, "Wartość początkowa bez umorzenia."), TaxAmount("Monthly", "Najbliższy odpis", 14, true),
+        AssetMonth("NextPeriod", "Odpis za", 15, true, "Najbliższy miesiąc bez zatwierdzonego odpisu."), AssetMonth("LastPeriod", "Ostatni odpis", 16, false, "Koniec amortyzacji według planu."),
+        AssetText("State", "Stan", 17, true, 110), AssetText("Place", "Miejsce używania", 18, false, 160), AssetText("Person", "Osoba odpowiedzialna", 19, false, 160),
+        AssetText("DocumentNumber", "Dokument nabycia", 20, false, 160), AssetText("EndKind", "Przyczyna wykreślenia", 21, false, 150), AssetDate("EndedOn", "Data wykreślenia", 22, false),
+        AssetText("Problem", "Do zrobienia", 23, true, 320), AssetText("Notes", "Uwagi", 24, false, 200));
+
+    public static readonly TableDefinition AssetItems = Assets("AssetItems",
+        AssetText("Name", "Składnik wartości", 0, true, 320, "Cena, VAT nieodliczony, transport, montaż i inne wydatki do dnia przyjęcia do używania."),
+        TaxAmount("Amount", "Kwota", 1, true), AssetText("DocumentNumber", "Dokument", 2, true, 200));
+
+    public static readonly TableDefinition AssetTerms = Assets("AssetTerms",
+        AssetText("FromPeriod", "Od miesiąca", 0, true, 95), AssetText("Method", "Metoda", 1, true, 190),
+        new("Rate", "Stawka %", "Decimal", 2, true, Format: "0.####", Width: 80, Hint: "Stawka roczna z Wykazu, bez współczynnika."),
+        new("Factor", "Współczynnik", "Decimal", 3, true, Format: "0.####", Width: 100, Hint: "Podwyższa albo obniża stawkę; 1 — bez zmiany."),
+        new("Months", "Liczba miesięcy", "Integer", 4, true, Width: 100, Hint: "Okres amortyzacji przy stawce indywidualnej."),
+        AssetText("Frequency", "Odpisy", 5, true, 150), AssetText("OneOffLimit", "Podstawa odpisu jednorazowego", 6, false, 300),
+        TaxAmount("OneOffAmount", "Odpis jednorazowy", 7, false), AssetText("OneOffPeriod", "Miesiąc odpisu jednorazowego", 8, false, 110),
+        AssetText("RestMethod", "Reszta wartości", 9, false, 150, "Metoda od następnego roku, gdy odpis jednorazowy nie objął całej wartości."),
+        new("BusinessShare", "Używany w działalności %", "Decimal", 10, true, Format: "0.####", Width: 110, Hint: "Kosztem jest tylko ta część odpisu."),
+        new("SeasonFrom", "Sezon od miesiąca", "Integer", 11, false, Width: 100), new("SeasonTo", "Sezon do miesiąca", "Integer", 12, false, Width: 100),
+        new("SeasonFullRate", "Roczny odpis w sezonie", "Boolean", 13, false, Width: 120, Hint: "Zaznaczone: cały odpis roczny dzieli się na miesiące sezonu. Niezaznaczone: 1/12 za każdy miesiąc sezonu."),
+        AssetText("Notes", "Uwagi", 14, true, 220));
+
+    public static readonly TableDefinition AssetOpenings = Assets("AssetOpenings",
+        AssetText("Period", "Do miesiąca", 0, true, 100, "Ostatni miesiąc, który obejmuje kwota — np. 12.2025 dla całego roku."),
+        TaxAmount("Amount", "Suma odpisów", 1, true), TaxAmount("Cost", "W tym koszt", 2, true, "Bez części ponad limit samochodu, pokrytej dotacją albo prywatnej."));
+
+    public static readonly TableDefinition AssetPlanRows = Assets("AssetPlan",
+        AssetMonth("Period", "Miesiąc", 0, true), AssetText("Kind", "Rodzaj", 1, true, 160), TaxAmount("Amount", "Odpis", 2, true), TaxAmount("Cost", "W tym koszt", 3, true),
+        TaxAmount("NotCost", "Nie koszt", 4, false), TaxAmount("Total", "Umorzenie", 5, true, "Suma odpisów po tym miesiącu."), TaxAmount("Value", "Wartość początkowa", 6, false),
+        TaxAmount("Net", "Wartość netto", 7, true), new("Booked", "Zatwierdzony", "Boolean", 8, true, Width: 110), AssetText("Notes", "Uwagi", 9, true, 260));
+
+    public static readonly TableDefinition AssetEvents = Assets("AssetEvents",
+        AssetDate("Date", "Data", 0, true), AssetText("Kind", "Zdarzenie", 1, true, 220), AssetMonth("FromPeriod", "Działa od", 2, true, "Miesiąc, od którego zdarzenie zmienia odpisy."),
+        AssetMonth("ToPeriod", "Do miesiąca", 3, false, "Ostatni miesiąc wstrzymania odpisów."), TaxAmount("Amount", "Kwota", 4, true),
+        new("ResidualExcluded", "Reszta nie jest kosztem", "Boolean", 5, false, Width: 130), AssetText("DocumentNumber", "Dokument", 6, true, 160), AssetText("Notes", "Uwagi", 7, true, 240),
+        AssetText("State", "Stan", 8, true, 110), AssetText("ActorName", "Kto zapisał", 9, false, 140), new("CreatedAt", "Kiedy zapisano", "DateTime", 10, false, Format: "dd.MM.yyyy HH:mm", Width: 130));
+
+    public static readonly TableDefinition AssetWriteOffs = Assets("AssetWriteOffs",
+        AssetMonth("Period", "Miesiąc", 0, true), AssetText("Kind", "Rodzaj", 1, true, 170), TaxAmount("Amount", "Odpis", 2, true), TaxAmount("Cost", "W tym koszt", 3, true),
+        AssetText("StatementNumber", "Zestawienie", 4, true, 150));
+
+    public static readonly TableDefinition AssetProposal = Assets("AssetProposal",
+        AssetText("InventoryNumber", "Nr inwentarzowy", 0, true, 100), AssetText("Name", "Nazwa", 1, true, 280), AssetText("Kind", "Rodzaj", 2, true, 160),
+        TaxAmount("Amount", "Odpis", 3, true), TaxAmount("Cost", "W tym koszt", 4, true), AssetText("Notes", "Uwagi", 5, true, 240),
+        AssetText("Problem", "Dlaczego pominięty", 6, true, 380, "Środek, którego odpisu nie będzie w zestawieniu, dopóki go nie uzupełnisz."));
+
+    public static readonly TableDefinition AssetStatements = Assets("AssetStatements",
+        AssetMonth("Period", "Miesiąc", 0, true), AssetText("Kind", "Rodzaj", 1, true, 130), AssetText("Number", "Numer", 2, true, 140), TaxAmount("Amount", "Odpisy", 3, true),
+        TaxAmount("Cost", "W tym koszt", 4, true), new("Count", "Liczba środków", "Integer", 5, true, Width: 100),
+        new("InLedger", "Wpis w księdze", "Boolean", 6, true, Width: 110, Hint: "Zestawienie jest dokumentem i kosztem w księdze. Na ryczałcie odpisy tylko się zapisuje."),
+        AssetText("Notes", "Uwagi", 7, true, 260), AssetText("ActorName", "Kto zatwierdził", 8, false, 140), new("CreatedAt", "Kiedy zatwierdzono", "DateTime", 9, false, Format: "dd.MM.yyyy HH:mm", Width: 130));
+
+    public static readonly TableDefinition AssetStatementRows = Assets("AssetStatementRows",
+        AssetText("InventoryNumber", "Nr inwentarzowy", 0, true, 100), AssetText("Name", "Nazwa", 1, true, 280), AssetMonth("Period", "Miesiąc", 2, true), AssetText("Kind", "Rodzaj", 3, true, 170),
+        TaxAmount("Amount", "Odpis", 4, true), TaxAmount("Cost", "W tym koszt", 5, true));
+
     // ADR-069 §8: DOKUMENTY → Rejestry VAT — osobna tabela sprzedaży i zakupu (różne pola K), miesiąc ewidencji,
     // sortowanie i autofiltr na serwerze. Lp. JPK liczy serwer poza SQL — bez autofiltru (Searchable = false).
     public static readonly TableDefinition VatSaleEntries = VatEntryTable.Definition(VatEntryTable.SaleTableId, true);
@@ -670,6 +746,16 @@ public static class TableCatalog
         "TaxRuleOwnData" => TaxRuleOwnData,
         "TaxRuleExamples" => TaxRuleExamples,
         "TaxRuleTrial" => TaxRuleTrial,
+        "Assets" => AssetList,
+        "AssetItems" => AssetItems,
+        "AssetTerms" => AssetTerms,
+        "AssetOpenings" => AssetOpenings,
+        "AssetPlan" => AssetPlanRows,
+        "AssetEvents" => AssetEvents,
+        "AssetWriteOffs" => AssetWriteOffs,
+        "AssetProposal" => AssetProposal,
+        "AssetStatements" => AssetStatements,
+        "AssetStatementRows" => AssetStatementRows,
         VatEntryTable.SaleTableId => VatSaleEntries,
         VatEntryTable.PurchaseTableId => VatPurchaseEntries,
         "VatPendingDocuments" => VatPendingDocuments,

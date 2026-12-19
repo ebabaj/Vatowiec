@@ -128,9 +128,10 @@ public sealed partial class AssetService
             throw Error(409, "assets_unbooked_months", $"Najpierw zatwierdź odpisy za {ClosedPeriodAreas.Month(missing.Period)}, potem zapisz korektę w {ClosedPeriodAreas.Month(request.Period)}.");
         if (!inLedger && plan.CostDifference != 0) throw Error(409, "assets_correction_not_in_ledger", "Różnica dotyczy także kosztów, a w tym miesiącu firma nie prowadzi księgi. Wybierz miesiąc, w którym ją prowadziła.");
         var number = await Number(request.Period, "AM-K", ct);
+        var (suggestedKind, suggestedCategory) = inLedger ? await Suggested(ct) : (null, null);
         var name = $"{asset.Card.InventoryNumber} {asset.Card.Name}";
         var id = await Book(request.Period, AssetStatementKinds.Correction, number, inLedger, $"Korekta odpisów amortyzacyjnych: {name}", $"Korekta odpisów amortyzacyjnych — {name}: {reason}", reason,
-            [(asset, AssetWriteOffKinds.Correction, plan.Difference, plan.CostDifference)], request.DocumentKindId, request.CategoryId, actor, ct);
+            [(asset, AssetWriteOffKinds.Correction, plan.Difference, plan.CostDifference)], request.DocumentKindId ?? suggestedKind, request.CategoryId ?? suggestedCategory, actor, ct);
         Remember(StatementKind, operation, hash, new Saved(id), actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

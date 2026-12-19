@@ -1,0 +1,63 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „LT — likwidacja środka” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>LT — {{ srodek.nazwa }}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>LT — {{ wykreslenie.przyczyna | downcase }} środka</h1>
+<table class="dane">
+  <tr><td>Firma:</td><td><b>{{ firma.nazwa }}</b>{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</td></tr>
+  <tr><td>Numer inwentarzowy:</td><td><b>{{ srodek.nr_inwentarzowy }}</b></td></tr>
+  <tr><td>Nazwa:</td><td><b>{{ srodek.nazwa }}</b></td></tr>
+  <tr><td>Rodzaj:</td><td>{{ srodek.status }}</td></tr>
+  {%- if srodek.kst %}
+  <tr><td>Symbol KŚT:</td><td>{{ srodek.kst }} {{ srodek.kst_nazwa }}</td></tr>
+  {%- endif %}
+  <tr><td>Przyjęty do używania:</td><td>{{ srodek.data_przyjecia | default: srodek.data_ewidencji }}</td></tr>
+  <tr><td>Data zdarzenia:</td><td><b>{{ wykreslenie.data }}</b></td></tr>
+  <tr><td>Przyczyna wykreślenia:</td><td><b>{{ wykreslenie.przyczyna }}</b></td></tr>
+  <tr><td>Dokument:</td><td>{{ wykreslenie.dokument }}</td></tr>
+  {%- if wykreslenie.uwagi %}
+  <tr><td>Uwagi:</td><td>{{ wykreslenie.uwagi }}</td></tr>
+  {%- endif %}
+</table>
+<h2>Wartość</h2>
+<table>
+  <tbody>
+    <tr><td>Wartość początkowa{% if srodek.zmiana_wartosci != 0 %} ze zmianami{% endif %}</td><td class="n">{{ srodek.wartosc | kwota }}</td></tr>
+  {%- if wykreslenie.niezamortyzowane != nil %}
+    <tr><td>Odpisy amortyzacyjne do dnia zdarzenia</td><td class="n">{{ srodek.wartosc | minus: wykreslenie.niezamortyzowane | kwota }}</td></tr>
+    <tr class="suma"><td>Część niezamortyzowana</td><td class="n">{{ wykreslenie.niezamortyzowane | kwota }}</td></tr>
+    <tr><td>w tym koszt podatkowy</td><td class="n">{{ wykreslenie.niezamortyzowane_koszt | kwota }}</td></tr>
+  {%- endif %}
+  </tbody>
+</table>
+<table class="podpisy"><tr><td><span>osoba odpowiedzialna</span></td><td><span>sporządził(a)</span></td><td><span>właściciel albo osoba upoważniona</span></td></tr></table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

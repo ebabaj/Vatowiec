@@ -1,0 +1,58 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Ewidencja wyposażenia” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ewidencja wyposażenia</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Ewidencja wyposażenia</h1>
+<p>{{ firma.nazwa }}{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</p>
+<table>
+  <thead><tr><th>Lp.</th><th>Data nabycia</th><th>Dokument nabycia</th><th>Nr inw.</th><th>Nazwa</th><th>Wartość (zł)</th><th>Miejsce używania</th><th>Osoba odpowiedzialna</th><th>Wykreślenie</th><th>Uwagi</th></tr></thead>
+  <tbody>
+  {%- for s in ewidencja.srodki %}
+    <tr>
+      <td class="n">{{ s.lp }}</td>
+      <td class="o">{{ s.data_nabycia }}</td>
+      <td>{{ s.dokument }}</td>
+      <td>{{ s.nr_inwentarzowy }}</td>
+      <td>{{ s.nazwa }}</td>
+      <td class="n">{{ s.wartosc | kwota }}</td>
+      <td>{{ s.miejsce }}</td>
+      <td>{{ s.osoba }}</td>
+      <td>{% if s.data_wykreslenia %}{{ s.data_wykreslenia }}, {{ s.przyczyna_wykreslenia | downcase }}{% endif %}</td>
+      <td>{{ s.uwagi }}</td>
+    </tr>
+  {%- else %}
+    <tr><td colspan="10">Brak wyposażenia.</td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot><tr class="suma"><td colspan="5">Razem</td><td class="n">{{ ewidencja.wartosc_poczatkowa | kwota }}</td><td colspan="4"></td></tr></tfoot>
+</table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

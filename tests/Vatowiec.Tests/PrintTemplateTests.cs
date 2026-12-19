@@ -96,6 +96,53 @@ public sealed class PrintTemplateTests
         Assert.DoesNotContain("PIT-28", await PrintEngine.Render(kind.DefaultTemplate, empty, CancellationToken.None));
     }
 
+    // ADR-087 §8: siedem wydruków środków trwałych na danych przykładowych (maszyna, samochód ponad limit sprzedany w czerwcu, wyposażenie).
+    [Fact]
+    public async Task Assets_RegisterYearPlanAndDocuments()
+    {
+        static async Task<(JsonObject Data, string Html)> Render(string code)
+        {
+            var kind = PrintKinds.Find(code)!;
+            var model = kind.Sample(Now);
+            return (model.Data, await PrintEngine.Render(kind.DefaultTemplate, model, CancellationToken.None));
+        }
+        static decimal Money(JsonNode? x) => (decimal)x!;
+
+        var (data, html) = await Render(PrintKindCodes.AssetRegister);
+        var register = data["ewidencja"]!;
+        var rows = register["srodki"]!.AsArray();
+        Assert.Equal(["001", "002"], rows.Select(x => (string)x!["nr_inwentarzowy"]!)); // wyposażenie jest osobno
+        Assert.Equal((420m * 9, 36_000m - 420 * 9, "11.2026"), (Money(rows[0]!["odpisy_roku"]), Money(rows[0]!["netto"]), (string)rows[0]!["niezatwierdzone_od"]!));
+        Assert.Equal((200_000m, "20.06.2026", "Sprzedaż"), (Money(rows[1]!["umorzenie"]), (string)rows[1]!["data_wykreslenia"]!, (string)rows[1]!["przyczyna_wykreslenia"]!));
+        Assert.Equal(200_000m + 420 * 9, Money(register["umorzenie"]));
+        Assert.Contains("odpisy niezatwierdzone od 11.2026", html);
+
+        (data, html) = await Render(PrintKindCodes.AssetYear);
+        var table = data["tabela"]!;
+        Assert.Equal(12, table["miesiace"]!.AsArray().Count);
+        Assert.Equal((420m * 11, true), (Money(table["srodki"]![0]!["razem"]), (bool)table["sa_niezatwierdzone"]!));
+        Assert.Equal((420m + 3_333.33m, 420m + 1_666.67m), (Money(table["miesiace"]![2]!["kwota"]), Money(table["miesiace"]![2]!["koszt"])));
+        Assert.Equal(table["miesiace"]!.AsArray().Sum(x => Money(x!["kwota"])), Money(table["razem"]));
+        Assert.Contains("<i>420,00*</i>", html);
+
+        (data, html) = await Render(PrintKindCodes.AssetPlan);
+        Assert.Equal(36_000m, Money(data["plan"]!["razem"]));
+        Assert.Contains("Razem 2026 r.", html);
+        (data, html) = await Render(PrintKindCodes.AssetEquipment);
+        Assert.Equal(("003", 899.99m), ((string)Assert.Single(data["ewidencja"]!["srodki"]!.AsArray())!["nr_inwentarzowy"]!, Money(data["ewidencja"]!["wartosc_poczatkowa"])));
+        Assert.Contains("Wiertarka przykładowa", html);
+        (_, html) = await Render(PrintKindCodes.AssetStatement);
+        Assert.Contains("Do księgi przychodów i rozchodów: 2 086,67 zł.", html);
+        (_, html) = await Render(PrintKindCodes.AssetAcceptance);
+        Assert.Contains("OT — przyjęcie środka do używania nr OT 1/2026", html);
+        Assert.Contains("Transport", html);
+        (data, html) = await Render(PrintKindCodes.AssetDisposal);
+        // Odpisy od marca do czerwca po 3 333,33 zł; reszta niezamortyzowana, z niej koszt tylko do limitu samochodu (razem dokładnie 100 000 zł).
+        Assert.Equal((200_000m - 4 * 3_333.33m, 100_000m - 6_666.66m), (Money(data["wykreslenie"]!["niezamortyzowane"]), Money(data["wykreslenie"]!["niezamortyzowane_koszt"])));
+        Assert.Contains("LT — sprzedaż środka", html);
+        Assert.All(PrintKinds.All.Where(x => x.Code.StartsWith("asset-", StringComparison.Ordinal)), x => Assert.Contains("firma.nazwa", x.Variables));
+    }
+
     [Fact]
     public async Task FiltersEncodingErrorsAndLimits()
     {

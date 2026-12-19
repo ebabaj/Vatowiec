@@ -1,0 +1,68 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Plan odpisów środka” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Plan odpisów — {{ srodek.nr_inwentarzowy }} {{ srodek.nazwa }}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Plan odpisów amortyzacyjnych</h1>
+<p>{{ firma.nazwa }}{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</p>
+<table class="dane">
+  <tr><td>Środek:</td><td><b>{{ srodek.nr_inwentarzowy }} {{ srodek.nazwa }}</b></td></tr>
+  {%- if srodek.kst %}
+  <tr><td>Symbol KŚT:</td><td>{{ srodek.kst }} {{ srodek.kst_nazwa }}</td></tr>
+  {%- endif %}
+  <tr><td>Wprowadzenie do ewidencji:</td><td>{{ srodek.data_ewidencji }}</td></tr>
+  <tr><td>Wartość początkowa:</td><td>{{ srodek.wartosc_poczatkowa | kwota }} zł{% if srodek.zmiana_wartosci != 0 %}, po zmianach {{ srodek.wartosc | kwota }} zł{% endif %}</td></tr>
+  <tr><td>Metoda:</td><td>{{ srodek.metoda }}{% if srodek.stawka %}, stawka {{ srodek.stawka | liczba: 2 }}% rocznie{% endif %}</td></tr>
+  {%- if srodek.data_wykreslenia %}
+  <tr><td>Wykreślenie:</td><td>{{ srodek.data_wykreslenia }}, {{ srodek.przyczyna_wykreslenia | downcase }}</td></tr>
+  {%- endif %}
+</table>
+{%- for u in plan.uwagi %}
+<p><b>{{ u }}</b></p>
+{%- endfor %}
+<p></p>
+<table>
+  <thead><tr><th>Miesiąc</th><th>Rodzaj</th><th>Odpis</th><th>w tym koszt</th><th>Nie jest kosztem</th><th>Umorzenie</th><th>Wartość netto</th><th>Stan</th></tr></thead>
+  <tbody>
+  {%- for r in plan.lata %}
+    {%- for w in r.wiersze %}
+    <tr>
+      <td class="o">{{ w.okres }}</td><td>{{ w.rodzaj }}</td><td class="n">{{ w.odpis | kwota }}</td><td class="n">{{ w.koszt | kwota }}</td>
+      <td class="n">{% if w.nie_koszt != 0 %}{{ w.nie_koszt | kwota }}{% endif %}</td><td class="n">{{ w.umorzenie | kwota }}</td><td class="n">{{ w.netto | kwota }}</td>
+      <td>{% if w.zatwierdzony %}zatwierdzony{% else %}plan{% endif %}</td>
+    </tr>
+    {%- endfor %}
+    <tr class="suma"><td colspan="2">Razem {{ r.rok }} r.</td><td class="n">{{ r.odpis | kwota }}</td><td class="n">{{ r.koszt | kwota }}</td><td colspan="4"></td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot><tr class="suma"><td colspan="2">Razem</td><td class="n">{{ plan.razem | kwota }}</td><td class="n">{{ plan.razem_koszt | kwota }}</td><td colspan="4"></td></tr></tfoot>
+</table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

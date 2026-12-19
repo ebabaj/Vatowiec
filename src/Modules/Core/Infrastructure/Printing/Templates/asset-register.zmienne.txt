@@ -1,0 +1,8 @@
+ZMIENNE WYDRUKU „EWIDENCJA ŚRODKÓW TRWAŁYCH”
+Wstawienie wartości: {{ ewidencja.rok }}. Kwoty: {{ s.wartosc | kwota }} → 1 234,56. Lista: {% for s in ewidencja.srodki %}…{% endfor %}.
+
+ewidencja.rok — rok wydruku.
+ewidencja.srodki — lista środków (s) w kolejności wprowadzenia do ewidencji: wpisane do końca roku i niewykreślone przed jego
+początkiem. Zmienne środka opisano niżej; wartości są na 31 grudnia roku wydruku, odpisy_roku — zatwierdzone odpisy tego roku.
+ewidencja.wartosc_poczatkowa (suma wartości po zmianach), ewidencja.odpisy_roku, ewidencja.odpisy_roku_koszt,
+ewidencja.umorzenie, ewidencja.netto — sumy wszystkich środków z listy.

@@ -75,7 +75,8 @@ public sealed class PrintTemplateApiSqlTests
         Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PutAsJsonAsync(Route + "/kpir", new PrintTemplateWriteRequest("<p>x</p>", null), Web)).StatusCode);
 
         var list = (await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!;
-        Assert.Equal([PrintKindCodes.IncomeTax, PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.LumpSum, PrintKindCodes.RevenueRecords, PrintKindCodes.VatRecords, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
+        Assert.Equal([PrintKindCodes.AssetAcceptance, PrintKindCodes.AssetDisposal, PrintKindCodes.AssetEquipment, PrintKindCodes.AssetPlan, PrintKindCodes.AssetRegister, PrintKindCodes.AssetStatement,
+            PrintKindCodes.AssetYear, PrintKindCodes.IncomeTax, PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.LumpSum, PrintKindCodes.RevenueRecords, PrintKindCodes.VatRecords, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
         Assert.All(list, x => Assert.False(x.IsCustomized));
         Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync(Route + "/nie-ma")).StatusCode);
         var kpir = (await adminClient.GetFromJsonAsync<PrintTemplateResponse>(Route + "/kpir", Web))!;

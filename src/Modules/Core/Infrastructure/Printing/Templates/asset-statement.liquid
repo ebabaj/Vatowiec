@@ -1,0 +1,60 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Zestawienie odpisów miesiąca” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>{{ zestawienie.numer }}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>{% if zestawienie.korekta %}Korekta odpisów amortyzacyjnych{% else %}Zestawienie odpisów amortyzacyjnych{% endif %} za {{ zestawienie.okres }}</h1>
+<table class="dane">
+  <tr><td>Firma:</td><td><b>{{ firma.nazwa }}</b>{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</td></tr>
+  <tr><td>Numer dowodu:</td><td><b>{{ zestawienie.numer }}</b></td></tr>
+  <tr><td>Data:</td><td>{{ zestawienie.data }}</td></tr>
+  {%- if zestawienie.uwagi %}
+  <tr><td>Przyczyna:</td><td>{{ zestawienie.uwagi }}</td></tr>
+  {%- endif %}
+</table>
+<p></p>
+<table>
+  <thead><tr><th>Lp.</th><th>Nr inw.</th><th>Środek</th><th>Rodzaj</th><th>Odpis (zł)</th><th>Koszt podatkowy (zł)</th><th>Nie jest kosztem (zł)</th></tr></thead>
+  <tbody>
+  {%- for p in zestawienie.pozycje %}
+    <tr><td class="n">{{ p.lp }}</td><td>{{ p.nr_inwentarzowy }}</td><td>{{ p.nazwa }}</td><td>{{ p.rodzaj }}</td><td class="n">{{ p.odpis | kwota }}</td><td class="n">{{ p.koszt | kwota }}</td><td class="n">{{ p.nie_koszt | kwota }}</td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot><tr class="suma"><td colspan="4">Razem</td><td class="n">{{ zestawienie.odpis | kwota }}</td><td class="n">{{ zestawienie.koszt | kwota }}</td><td class="n">{{ zestawienie.nie_koszt | kwota }}</td></tr></tfoot>
+</table>
+{%- if zestawienie.w_ksiedze %}
+<p>Do księgi przychodów i rozchodów: {{ zestawienie.koszt | kwota }} zł.</p>
+{%- else %}
+<p>Bez wpisu w księdze — w tym miesiącu odpisy nie są kosztem uzyskania przychodów.</p>
+{%- endif %}
+<p>Zatwierdził(a): {{ zestawienie.zatwierdzil }}</p>
+<table class="podpisy"><tr><td></td><td></td><td><span>podpis</span></td></tr></table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

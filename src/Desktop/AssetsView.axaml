@@ -1,0 +1,229 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:contracts="using:Vatowiec.SharedContracts"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.AssetsView" x:DataType="vm:MainViewModel">
+  <!-- ADR-087, ADR-079 §10: DOKUMENTY → Środki trwałe — lista (środki trwałe, wartości niematerialne, wyposażenie), odpisy miesiąca,
+       zestawienia i karta. Jedna tabela, jej układ zależy od widoku; zakładka „Dane” karty to formularz. Operacje w kolumnie po prawej. -->
+  <UserControl.Styles>
+    <Style Selector="StackPanel.assetField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
+    <Style Selector="StackPanel.assetField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.assetField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
+  </UserControl.Styles>
+  <desktop:WorkScreen DataContext="{Binding Assets}" x:DataType="vm:AssetsViewModel" Title="Środki trwałe i wyposażenie" AutomationProperties.AutomationId="AssetsScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="4">
+        <WrapPanel IsVisible="{Binding IsList}">
+          <TextBlock Text="Pokaż" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <ComboBox ItemsSource="{x:Static vm:AssetsViewModel.KindChoices}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="290" Margin="0,0,8,4" AutomationProperties.AutomationId="AssetsKind"/>
+          <ComboBox ItemsSource="{x:Static vm:AssetsViewModel.StateChoices}" SelectedItem="{Binding State, Mode=TwoWay}" Width="140" Margin="0,0,16,4" AutomationProperties.AutomationId="AssetsState"/>
+          <TextBlock Text="Rok wydruków" VerticalAlignment="Center" Margin="0,0,6,4"/>
+          <TextBox Text="{Binding PrintYearText, Mode=TwoWay}" Width="70" MaxLength="4" Margin="0,0,12,4" AutomationProperties.AutomationId="AssetsPrintYearInput"/>
+        </WrapPanel>
+        <WrapPanel IsVisible="{Binding !IsList}">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,4" AutomationProperties.AutomationId="AssetsTitle"/>
+          <TextBlock Text="{Binding Card.StateText, FallbackValue=''}" Opacity="0.8" VerticalAlignment="Center" Margin="0,0,16,4" IsVisible="{Binding IsCard}" AutomationProperties.AutomationId="AssetState"/>
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,16,4" IsVisible="{Binding IsProposal}">
+            <Button Content="‹" Click="PreviousMonthClick" ToolTip.Tip="Poprzedni miesiąc" AutomationProperties.AutomationId="AssetsPreviousMonth"/>
+            <TextBox Text="{Binding Month, Mode=TwoWay}" Width="90" KeyDown="MonthKeyDown" ToolTip.Tip="Miesiąc, np. 01.2026 — Enter pokazuje odpisy" AutomationProperties.AutomationId="AssetsMonth"/>
+            <Button Content="›" Click="NextMonthClick" ToolTip.Tip="Następny miesiąc" AutomationProperties.AutomationId="AssetsNextMonth"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4" IsVisible="{Binding InLedger}">
+            <TextBlock Text="Dokument" VerticalAlignment="Center"/>
+            <ComboBox ItemsSource="{Binding DocumentKinds}" SelectedItem="{Binding DocumentKind, Mode=TwoWay}" Width="200" AutomationProperties.AutomationId="AssetsDocumentKind"/>
+            <TextBlock Text="Kategoria księgowa" VerticalAlignment="Center"/>
+            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category, Mode=TwoWay}" Width="240" AutomationProperties.AutomationId="AssetsCategory"/>
+          </StackPanel>
+          <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" Width="150" Margin="0,0,0,4" IsVisible="{Binding IsStatements}" AutomationProperties.AutomationId="AssetsYear"/>
+        </WrapPanel>
+        <TabStrip ItemsSource="{Binding Card.VisibleTabs, FallbackValue={x:Null}}" SelectedItem="{Binding Card.SelectedTab, Mode=TwoWay, FallbackValue={x:Null}}" IsVisible="{Binding IsCard}"
+                  AutomationProperties.AutomationId="AssetTabs">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+          </TabStrip.Styles>
+        </TabStrip>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <Panel>
+        <StackPanel Spacing="2" IsVisible="{Binding !IsCard}">
+          <SelectableTextBlock Classes="screenFooter" Text="{Binding ProblemText}" TextWrapping="Wrap" IsVisible="{Binding ProblemText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="AssetsProblem"/>
+          <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               AutomationProperties.AutomationId="AssetsFooter"/>
+        </StackPanel>
+        <ScrollViewer MaxHeight="150" IsVisible="{Binding IsCard}">
+          <StackPanel Spacing="2" DataContext="{Binding Card}" x:DataType="vm:AssetEditor">
+            <SelectableTextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="AssetSummary"/>
+            <SelectableTextBlock Text="{Binding ProblemText}" TextWrapping="Wrap" IsVisible="{Binding ProblemText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="{x:Static vm:MessageTones.WarningBrush}" AutomationProperties.AutomationId="AssetProblem"/>
+            <SelectableTextBlock Text="{Binding InfoText}" TextWrapping="Wrap" IsVisible="{Binding InfoText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="{x:Static vm:MessageTones.InfoBrush}" AutomationProperties.AutomationId="AssetInfo"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </desktop:WorkScreen.Footer>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="AssetTable" TableId="{Binding TableId}" IsVisible="{Binding ShowsTable}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="AssetColumns" SettingsLabel="Konfiguracja kolumn środków trwałych">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+                 AutomationProperties.AutomationId="AssetRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AssetRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).AssetColumns}"
+                                  CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Assets.CellStates}"
+                                  EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Assets.EditableColumns, FallbackValue={x:Null}}"
+                                  CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Assets.CellEditor, FallbackValue={x:Null}}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+
+      <Panel Grid.RowSpan="2" IsVisible="{Binding IsCard}">
+        <ScrollViewer DataContext="{Binding Card}" x:DataType="vm:AssetEditor" IsVisible="{Binding IsMain}" AutomationProperties.AutomationId="AssetForm">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding LockedText}" Classes="cardHint" IsVisible="{Binding IsLocked}" AutomationProperties.AutomationId="AssetLocked"/>
+            <WrapPanel IsEnabled="{Binding CanEdit}">
+              <StackPanel Classes="assetField"><TextBlock Text="Nr inwentarzowy"/><TextBox Text="{Binding InventoryNumber, Mode=TwoWay}" Width="130" MaxLength="40" AutomationProperties.AutomationId="AssetNumber"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Nazwa"/><TextBox Text="{Binding Name, Mode=TwoWay}" Width="380" MaxLength="256" AutomationProperties.AutomationId="AssetName"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Status"/>
+                <ComboBox ItemsSource="{x:Static vm:AssetEditor.Statuses}" SelectedItem="{Binding Status, Mode=TwoWay}" Width="240" IsEnabled="{Binding CanEditValue}"
+                          ToolTip.Tip="Wyposażenie ma tę samą kartę co środek trwały, ale nie ma odpisów — zakup jest kosztem od razu." AutomationProperties.AutomationId="AssetStatus"/></StackPanel>
+              <StackPanel Classes="assetField" IsVisible="{Binding !IsIntangible}"><TextBlock Text="Symbol KŚT"/>
+                <AutoCompleteBox ItemsSource="{x:Static vm:AssetEditor.Classes}" Text="{Binding Symbol, Mode=TwoWay}" FilterMode="Contains" MinimumPrefixLength="1" Width="130"
+                                 ToolTip.Tip="{Binding SymbolName}" AutomationProperties.AutomationId="AssetSymbol"/></StackPanel>
+              <TextBlock Text="{Binding SymbolName}" Classes="cardHint" MaxWidth="300" VerticalAlignment="Center" IsVisible="{Binding !IsIntangible}" AutomationProperties.AutomationId="AssetSymbolName"/>
+              <StackPanel Classes="assetField" IsVisible="{Binding IsIntangible}"><TextBlock Text="Rodzaj wartości niematerialnej"/>
+                <ComboBox ItemsSource="{x:Static vm:AssetEditor.Intangibles}" SelectedItem="{Binding IntangibleKind, Mode=TwoWay}" Width="250" AutomationProperties.AutomationId="AssetIntangibleKind"/></StackPanel>
+            </WrapPanel>
+
+            <TextBlock Text="Nabycie" Classes="cardSection"/>
+            <WrapPanel IsEnabled="{Binding CanEdit}">
+              <StackPanel Classes="assetField"><TextBlock Text="Data nabycia"/><CalendarDatePicker SelectedDate="{Binding AcquiredOn, Mode=TwoWay}" AutomationProperties.AutomationId="AssetAcquired"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Przyjęcie do używania"/><CalendarDatePicker SelectedDate="{Binding AcceptedOn, Mode=TwoWay}" AutomationProperties.AutomationId="AssetAccepted"/></StackPanel>
+              <StackPanel Classes="assetField" ToolTip.Tip="Odpisy liczą się od następnego miesiąca po wpisie do ewidencji."><TextBlock Text="Wpis do ewidencji"/>
+                <CalendarDatePicker SelectedDate="{Binding EnteredOn, Mode=TwoWay}" IsEnabled="{Binding CanEditValue}" AutomationProperties.AutomationId="AssetEntered"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Rodzaj dokumentu"/>
+                <ComboBox ItemsSource="{x:Static vm:AssetEditor.Acquisitions}" SelectedItem="{Binding AcquisitionKind, Mode=TwoWay}" Width="170" AutomationProperties.AutomationId="AssetAcquisition"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Numer dokumentu"/><TextBox Text="{Binding DocumentNumber, Mode=TwoWay}" Width="190" MaxLength="256" AutomationProperties.AutomationId="AssetDocumentNumber"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Numer KSeF"/><TextBox Text="{Binding KsefNumber, Mode=TwoWay}" Width="290" MaxLength="64"/></StackPanel>
+              <StackPanel Classes="assetField" ToolTip.Tip="Numer własnego dokumentu przyjęcia (OT), jeśli go prowadzisz."><TextBlock Text="Numer OT"/><TextBox Text="{Binding AcceptanceNumber, Mode=TwoWay}" Width="130" MaxLength="256"/></StackPanel>
+            </WrapPanel>
+            <WrapPanel IsEnabled="{Binding CanEdit}">
+              <StackPanel Classes="assetField"><TextBlock Text="Wartość początkowa (zł)"/>
+                <TextBox Text="{Binding ValueText, Mode=TwoWay}" Width="150" IsEnabled="{Binding CanEditSingleValue}" ToolTip.Tip="{Binding ValueHint}" AutomationProperties.AutomationId="AssetValue"/></StackPanel>
+              <TextBlock Text="{Binding ValueHint}" Classes="cardHint" MaxWidth="300" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <StackPanel Classes="assetField" ToolTip.Tip="Współwłasność: wartość początkową ustala się w części odpowiadającej udziałowi."><TextBlock Text="Udział we własności %"/>
+                <TextBox Text="{Binding OwnershipShare, Mode=TwoWay}" Width="110" IsEnabled="{Binding CanEditValue}"/></StackPanel>
+              <StackPanel Classes="assetField" ToolTip.Tip="Kwota VAT odliczona przy zakupie — pole ewidencji JPK_ST."><TextBlock Text="VAT odliczony"/><TextBox Text="{Binding DeductedVat, Mode=TwoWay}" Width="110"/></StackPanel>
+              <StackPanel Classes="assetField" IsVisible="{Binding IsDepreciated}" ToolTip.Tip="Część wydatku zwrócona, np. dotacją. Odpis od tej części nie jest kosztem."><TextBlock Text="Dotacja (zł)"/>
+                <TextBox Text="{Binding Subsidy, Mode=TwoWay}" Width="110"/></StackPanel>
+              <StackPanel Classes="assetField" IsVisible="{Binding ShowsCar}"><TextBlock Text="Samochód osobowy"/>
+                <ComboBox ItemsSource="{x:Static vm:AssetEditor.Cars}" SelectedItem="{Binding CarKind, Mode=TwoWay}" Width="290" AutomationProperties.AutomationId="AssetCar"/></StackPanel>
+              <StackPanel Classes="assetField" IsVisible="{Binding ShowsOwnCarLimit}" ToolTip.Tip="Puste — limit z reguł miesiąca wpisu do ewidencji. Wpisz własny tylko wtedy, gdy obowiązuje inny, np. przy samochodzie sprzed 2019 r.">
+                <TextBlock Text="Własny limit kosztu (zł)"/><TextBox Text="{Binding CarLimit, Mode=TwoWay}" Width="130"/></StackPanel>
+            </WrapPanel>
+
+            <StackPanel IsVisible="{Binding IsDepreciated}" Spacing="4">
+              <TextBlock Text="{Binding CurrentTerms.Title}" Classes="cardSection" AutomationProperties.AutomationId="AssetTermsTitle"/>
+              <Panel IsEnabled="{Binding CanEditTerms}">
+              <WrapPanel DataContext="{Binding CurrentTerms}" x:DataType="vm:AssetTermsRow">
+                <StackPanel Classes="assetField"><TextBlock Text="Metoda"/>
+                  <ComboBox ItemsSource="{x:Static vm:AssetTermsRow.Methods}" SelectedItem="{Binding Method, Mode=TwoWay}" Width="280" AutomationProperties.AutomationId="AssetMethod"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding UsesRate}"><TextBlock Text="Stawka roczna %"/><TextBox Text="{Binding Rate, Mode=TwoWay}" Width="100" AutomationProperties.AutomationId="AssetRate"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding UsesRate}" ToolTip.Tip="Podwyższa albo obniża stawkę; 1 — bez zmiany."><TextBlock Text="Współczynnik"/><TextBox Text="{Binding Factor, Mode=TwoWay}" Width="90" AutomationProperties.AutomationId="AssetFactor"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding UsesMonths}"><TextBlock Text="Liczba miesięcy"/><TextBox Text="{Binding Months, Mode=TwoWay}" Width="100" AutomationProperties.AutomationId="AssetMonths"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsDepreciated}"><TextBlock Text="Odpisy"/>
+                  <ComboBox ItemsSource="{x:Static vm:AssetTermsRow.Frequencies}" SelectedItem="{Binding Frequency, Mode=TwoWay}" Width="180" AutomationProperties.AutomationId="AssetFrequency"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsDepreciated}" ToolTip.Tip="Kosztem jest tylko część odpisu odpowiadająca używaniu w działalności."><TextBlock Text="W działalności %"/>
+                  <TextBox Text="{Binding BusinessShare, Mode=TwoWay}" Width="110"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsOneOff}"><TextBlock Text="Podstawa odpisu jednorazowego"/>
+                  <ComboBox ItemsSource="{x:Static vm:AssetTermsRow.Limits}" SelectedItem="{Binding OneOffLimit, Mode=TwoWay}" Width="420" AutomationProperties.AutomationId="AssetOneOffLimit"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsOneOff}" ToolTip.Tip="Puste — cała wartość początkowa."><TextBlock Text="Kwota jednorazowa (zł)"/><TextBox Text="{Binding OneOffAmount, Mode=TwoWay}" Width="130"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsOneOff}" ToolTip.Tip="Puste — miesiąc wpisu do ewidencji."><TextBlock Text="Miesiąc odpisu"/><TextBox Text="{Binding OneOffPeriod, Mode=TwoWay}" Width="100" PlaceholderText="np. 03.2026"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding IsOneOff}" ToolTip.Tip="Metoda od następnego roku, gdy odpis jednorazowy nie obejmuje całej wartości."><TextBlock Text="Reszta wartości"/>
+                  <ComboBox ItemsSource="{x:Static vm:AssetTermsRow.RestMethods}" SelectedItem="{Binding RestMethod, Mode=TwoWay}" Width="170"/></StackPanel>
+              </WrapPanel>
+              </Panel>
+              <WrapPanel IsVisible="{Binding HasRates}" AutomationProperties.AutomationId="AssetRates">
+                <TextBlock Text="Wykaz stawek:" Classes="cardHint" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ItemsControl ItemsSource="{Binding Rates}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="contracts:TaxRuleRate">
+                      <Button Click="RateClick" Margin="0,0,8,4" Padding="8,2" ToolTip.Tip="Wstaw tę stawkę">
+                        <TextBlock MaxWidth="420" TextTrimming="CharacterEllipsis"><Run Text="{Binding Rate, Mode=OneWay, StringFormat={}{0:0.##}%}" FontWeight="SemiBold"/><Run Text=" "/><Run Text="{Binding Description, Mode=OneWay}"/></TextBlock>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </WrapPanel>
+              <WrapPanel IsEnabled="{Binding CanEdit}">
+                <CheckBox Content="Fabrycznie nowy" IsChecked="{Binding IsNew, Mode=TwoWay}" Margin="0,0,16,0"/>
+                <CheckBox Content="Używany albo ulepszony" IsChecked="{Binding IsUsed, Mode=TwoWay}" Margin="0,0,16,0" ToolTip.Tip="Przed nabyciem był używany albo ulepszony — warunek stawki indywidualnej (liczby miesięcy)."/>
+                <CheckBox Content="Przekwalifikowany z wydatków" IsChecked="{Binding Reclassified, Mode=TwoWay}" Margin="0,0,16,0" ToolTip.Tip="Składnik zaliczony wcześniej do kosztów, używany dłużej niż rok (art. 22e) — oznaczenie JPK_ST."/>
+                <CheckBox Content="Wpis faktury w księdze dotyczy innych pozycji" IsChecked="{Binding CostInLedgerAccepted, Mode=TwoWay}" IsVisible="{Binding ShowsCostAccepted}" AutomationProperties.AutomationId="AssetCostAccepted"/>
+              </WrapPanel>
+            </StackPanel>
+
+            <TextBlock Text="Używanie" Classes="cardSection"/>
+            <WrapPanel IsEnabled="{Binding CanEdit}">
+              <StackPanel Classes="assetField"><TextBlock Text="Miejsce używania"/><TextBox Text="{Binding Place, Mode=TwoWay}" Width="260" MaxLength="200"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Osoba odpowiedzialna"/><TextBox Text="{Binding Person, Mode=TwoWay}" Width="260" MaxLength="200"/></StackPanel>
+              <StackPanel Classes="assetField"><TextBlock Text="Uwagi"/><TextBox Text="{Binding Notes, Mode=TwoWay}" Width="420" MaxLength="2000" AcceptsReturn="True" TextWrapping="Wrap"/></StackPanel>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+
+      <Panel Grid.Row="1" IsVisible="{Binding IsCard}">
+        <StackPanel DataContext="{Binding Card}" x:DataType="vm:AssetEditor" Spacing="4">
+          <TextBlock Text="{Binding EmptyText}" Classes="cardHint" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="AssetEmpty"/>
+          <Border Classes="detailForm" IsVisible="{Binding IsAddingEvent}" AutomationProperties.AutomationId="AssetEventPanel">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Nowe zdarzenie" Classes="cardSection"/>
+              <WrapPanel>
+                <StackPanel Classes="assetField"><TextBlock Text="Co się stało"/><ComboBox ItemsSource="{Binding EventChoices}" SelectedItem="{Binding NewEventKind, Mode=TwoWay}" Width="250" AutomationProperties.AutomationId="AssetEventKind"/></StackPanel>
+                <StackPanel Classes="assetField"><TextBlock Text="Data"/><CalendarDatePicker SelectedDate="{Binding NewEventDate, Mode=TwoWay}" AutomationProperties.AutomationId="AssetEventDate"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding EventHasAmount}"><TextBlock Text="Kwota (zł)"/><TextBox Text="{Binding NewEventAmount, Mode=TwoWay}" Width="130" AutomationProperties.AutomationId="AssetEventAmount"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding EventHasPeriod}" ToolTip.Tip="Puste — od następnego miesiąca po zdarzeniu."><TextBlock Text="Działa od miesiąca"/><TextBox Text="{Binding NewEventFrom, Mode=TwoWay}" Width="110" PlaceholderText="np. 02.2026"/></StackPanel>
+                <StackPanel Classes="assetField" IsVisible="{Binding EventIsPause}"><TextBlock Text="Do miesiąca"/><TextBox Text="{Binding NewEventTo, Mode=TwoWay}" Width="110" PlaceholderText="np. 05.2026"/></StackPanel>
+                <StackPanel Classes="assetField"><TextBlock Text="Numer dokumentu"/><TextBox Text="{Binding NewEventDocument, Mode=TwoWay}" Width="180" MaxLength="256"/></StackPanel>
+                <StackPanel Classes="assetField"><TextBlock Text="Uwagi"/><TextBox Text="{Binding NewEventNotes, Mode=TwoWay}" Width="280" MaxLength="2000"/></StackPanel>
+                <CheckBox Content="Niezamortyzowana część nie jest kosztem" IsChecked="{Binding NewEventExcluded, Mode=TwoWay}" IsVisible="{Binding EventHasResidual}" VerticalAlignment="Bottom"
+                          ToolTip.Tip="Np. likwidacja po zmianie rodzaju działalności (art. 23 ust. 1 pkt 6) albo utrata nieubezpieczonego samochodu (pkt 48)."/>
+              </WrapPanel>
+              <TextBlock Text="{Binding EventHint}" Classes="cardHint"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Zapisz zdarzenie" Click="SaveEventClick" AutomationProperties.AutomationId="AssetEventSave"/>
+                <Button Content="Anuluj" Click="CancelEventClick"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="detailForm" IsVisible="{Binding IsCorrecting}" AutomationProperties.AutomationId="AssetCorrectionPanel">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Korekta zatwierdzonych odpisów" Classes="cardSection"/>
+              <SelectableTextBlock Text="{Binding CorrectionText}" TextWrapping="Wrap"/>
+              <WrapPanel>
+                <StackPanel Classes="assetField" ToolTip.Tip="Pomyłkę rachunkową poprawia się w miesiącu, którego dotyczyła; zmianę z późniejszej przyczyny — w miesiącu tej przyczyny."><TextBlock Text="Miesiąc korekty"/>
+                  <TextBox Text="{Binding CorrectionPeriod, Mode=TwoWay}" Width="110" AutomationProperties.AutomationId="AssetCorrectionPeriod"/></StackPanel>
+                <StackPanel Classes="assetField"><TextBlock Text="Przyczyna"/><TextBox Text="{Binding CorrectionReason, Mode=TwoWay}" Width="380" MaxLength="500" AutomationProperties.AutomationId="AssetCorrectionReason"/></StackPanel>
+              </WrapPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Zapisz korektę" Click="SaveCorrectionClick" AutomationProperties.AutomationId="AssetCorrectionSave"/>
+                <Button Content="Anuluj" Click="CancelCorrectionClick"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Panel>
+    </Grid>
+  </desktop:WorkScreen>
+</UserControl>

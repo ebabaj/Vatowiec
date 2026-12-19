@@ -46,6 +46,11 @@ działalność, tylko najem). Może mieć limit i warunek. Reszta niewykorzystan
 **Własne dane** wpisuje potem księgowy na ekranie Ryczałt albo Zaliczki, w widoku „Własne dane”: raz na rok albo co miesiąc. Bez
 wpisanej wartości program nie poda podatku. Jeżeli wartości nie ma, trzeba wpisać 0.
 
+**Zestawy „Środki trwałe”** mają tylko parametry i stawki, bez kroków i przykładów kontrolnych. Parametry to progi, limity (np. koszt samochodu osobowego),
+najwyższe współczynniki i najkrótsze okresy amortyzacji. Stawki to ustawowy wykaz według symboli KŚT. O limicie samochodu decyduje miesiąc wpisu do ewidencji,
+więc zestaw na nowy rok nie zmienia limitu samochodów wpisanych wcześniej. Roczny limit odpisów jednorazowych zależy od kursu euro z października
+poprzedniego roku — bez niego program wstrzymuje taki odpis. Korzystanie z kartoteki opisuje [osobna instrukcja](srodki-trwale.md).
+
 ## 3. Formuły
 
 Zapis jest taki jak w polskim Excelu: średnik rozdziela argumenty, przecinek oddziela grosze. Stawkę można zapisać jako `8,5%` albo `0,085`.

@@ -10,6 +10,14 @@ public static class PrintKindCodes
     public const string IncomeTax = "income-tax";
     public const string RevenueRecords = "revenue-records";
     public const string LumpSum = "lump-sum";
+    // ADR-087: środki trwałe i wyposażenie.
+    public const string AssetRegister = "asset-register";
+    public const string AssetEquipment = "asset-equipment";
+    public const string AssetYear = "asset-year";
+    public const string AssetPlan = "asset-plan";
+    public const string AssetStatement = "asset-statement";
+    public const string AssetAcceptance = "asset-acceptance";
+    public const string AssetDisposal = "asset-disposal";
 }
 
 public sealed record PrintTemplateSummary(string Code, string Name, string Description, bool IsCustomized, DateTimeOffset? UpdatedAtUtc, string? UpdatedBy);

@@ -33,6 +33,7 @@
         <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
         <MenuItem Header="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir"/>
         <MenuItem Header="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue"/>
+        <MenuItem Header="Środki trwałe i wyposażenie" Click="AssetsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuAssets"/>
         <MenuItem Header="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax"/>
         <MenuItem Header="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum"/>
         <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
@@ -368,6 +369,7 @@
     <desktop:KpirView Name="KpirScreen" IsVisible="{Binding IsKpirScreen}"/>
     <desktop:RevenueView Name="RevenueScreen" IsVisible="{Binding IsRevenueScreen}"/>
     <desktop:LumpSumView Name="LumpSumScreen" IsVisible="{Binding IsLumpSumScreen}"/>
+    <desktop:AssetsView Name="AssetsScreen" IsVisible="{Binding IsAssetsScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">

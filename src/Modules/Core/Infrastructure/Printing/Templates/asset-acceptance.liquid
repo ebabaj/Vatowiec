@@ -1,0 +1,69 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „OT — przyjęcie środka” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>OT {{ srodek.numer_ot }} — {{ srodek.nazwa }}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>OT — przyjęcie środka do używania{% if srodek.numer_ot %} nr {{ srodek.numer_ot }}{% endif %}</h1>
+<table class="dane">
+  <tr><td>Firma:</td><td><b>{{ firma.nazwa }}</b>{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</td></tr>
+  <tr><td>Numer inwentarzowy:</td><td><b>{{ srodek.nr_inwentarzowy }}</b></td></tr>
+  <tr><td>Nazwa:</td><td><b>{{ srodek.nazwa }}</b></td></tr>
+  <tr><td>Rodzaj:</td><td>{{ srodek.status }}</td></tr>
+  {%- if srodek.kst %}
+  <tr><td>Symbol KŚT:</td><td>{{ srodek.kst }} {{ srodek.kst_nazwa }}</td></tr>
+  {%- endif %}
+  <tr><td>Data nabycia:</td><td>{{ srodek.data_nabycia }}</td></tr>
+  <tr><td>Data przyjęcia do używania:</td><td><b>{{ srodek.data_przyjecia }}</b></td></tr>
+  {%- if srodek.data_ewidencji %}
+  <tr><td>Data wpisu do ewidencji:</td><td>{{ srodek.data_ewidencji }}</td></tr>
+  {%- endif %}
+  <tr><td>Dokument nabycia:</td><td>{{ srodek.rodzaj_dokumentu }} {{ srodek.dokument }}</td></tr>
+  <tr><td>Miejsce używania:</td><td>{{ srodek.miejsce }}</td></tr>
+  <tr><td>Osoba odpowiedzialna:</td><td>{{ srodek.osoba }}</td></tr>
+  {%- if srodek.metoda %}
+  <tr><td>Amortyzacja:</td><td>{{ srodek.metoda }}{% if srodek.stawka %}, stawka {{ srodek.stawka | liczba: 2 }}% rocznie{% endif %}</td></tr>
+  {%- endif %}
+</table>
+<h2>Wartość początkowa</h2>
+<table>
+  <thead><tr><th>Składnik</th><th>Dokument</th><th>Kwota (zł)</th></tr></thead>
+  <tbody>
+  {%- for k in srodek.skladniki %}
+    <tr><td>{{ k.nazwa }}</td><td>{{ k.dokument }}</td><td class="n">{{ k.kwota | kwota }}</td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot><tr class="suma"><td colspan="2">Wartość początkowa{% if srodek.udzial != 100 %} (udział we własności {{ srodek.udzial | liczba }}%){% endif %}</td><td class="n">{{ srodek.wartosc_poczatkowa | kwota }}</td></tr></tfoot>
+</table>
+{%- if srodek.uwagi %}
+<p>Uwagi: {{ srodek.uwagi }}</p>
+{%- endif %}
+<table class="podpisy"><tr><td><span>przekazujący</span></td><td><span>przyjmujący</span></td><td><span>właściciel albo osoba upoważniona</span></td></tr></table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

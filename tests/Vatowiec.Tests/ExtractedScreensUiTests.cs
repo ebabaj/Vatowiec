@@ -402,6 +402,65 @@ public sealed partial class DesktopTests
         });
     }
 
+    // ADR-087: lista, nowa karta z wyborem KŚT i stawki, odpisy miesiąca, zestawienia i zdarzenie w prawdziwym oknie.
+    [RealSecurityUiFact]
+    public Task Assets_CardWriteOffsAndEvent_InRealWindow()
+    {
+        var api = new FakeApi { Permissions = ["ViewProfile", "ViewContractors", "ViewDocuments", "EditDocuments"] };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenAssets();
+            var screen = model.Assets!;
+            var rows = await Shown<ListBox>(window, "AssetRows");
+            await Until(() => rows.ItemCount == 2);
+            Snapshot(window, "srodki-lista");
+            Click(window, "AssetsNew");
+            (await Shown<TextBox>(window, "AssetName")).Text = "Regał magazynowy";
+            var card = screen.Card!;
+            Find<AutoCompleteBox>(window, "AssetSymbol").Text = "741";
+            card.EnteredOn = DateTime.Today.AddMonths(-2);
+            Find<TextBox>(window, "AssetValue").Text = "30000";
+            card.CurrentTerms.Method = AssetTermsRow.Methods[0];
+            await card.Previewing;
+            await Until(() => Find<WrapPanel>(window, "AssetRates").IsEffectivelyVisible && Find<ComboBox>(window, "AssetCar").IsEffectivelyVisible);
+            Assert.Equal("30000", card.ValueText);
+            card.TakeRate(card.Rates[0]);
+            card.CarKind = AssetEditor.Cars.Single(x => x.Code == AssetCarKinds.Other);
+            await card.Previewing;
+            Snapshot(window, "srodki-karta");
+            Click(window, "AssetSave");
+            await Until(() => !card.IsUnsaved);
+            Assert.Equal(("741", 20m), (api.Asset.Cards[^1].Data.Symbol, api.Asset.Cards[^1].Data.Terms![0].Rate));
+            card.Open(AssetEditor.Plan);
+            await Until(() => rows.IsEffectivelyVisible && rows.ItemCount == 60);
+            Snapshot(window, "srodki-plan");
+            Click(window, "AssetAddEvent");
+            await Shown<ComboBox>(window, "AssetEventKind");
+            card.NewEventKind = card.EventChoices.Single(x => x.Code == AssetEventKinds.Improvement);
+            (await Shown<TextBox>(window, "AssetEventAmount")).Text = "12000";
+            Snapshot(window, "srodki-zdarzenie");
+            Click(window, "AssetEventSave");
+            await Until(() => rows.ItemCount == 1 && !card.IsAddingEvent);
+            Click(window, "AssetBack");
+            await Until(() => screen.IsList && rows.ItemCount == 3);
+
+            Click(window, "AssetsProposal");
+            await Until(() => screen.IsProposal && rows.ItemCount > 0);
+            await Shown<ComboBox>(window, "AssetsCategory");
+            Snapshot(window, "srodki-odpisy");
+            Click(window, "AssetsApprove");
+            await Until(() => api.Asset.Statements.Count == 1);
+            await Until(() => Find<Button>(window, "AssetsStatements").IsEffectivelyEnabled);
+            Click(window, "AssetsStatements");
+            await Until(() => screen.IsStatements && rows.ItemCount == 1);
+            Click(window, "AssetsBack");
+            await Until(() => screen.IsList);
+            Click(window, "AssetsClose");
+            await Until(() => model.IsDashboard);
+        });
+    }
+
     [RealSecurityUiFact]
     public Task Revenue_EntriesManualEntryAndPending_InRealWindow()
     {
@@ -461,6 +520,17 @@ public sealed partial class DesktopTests
         public Task<RevenueBatchResponse> RevenueBatch(Guid companyId, RevenueBatchRequest value) => Revenue.RevenueBatch(companyId, value);
         public Task CreateRevenueEntry(Guid companyId, RevenueCreateRequest value) => Revenue.CreateRevenueEntry(companyId, value);
 
+        public readonly AssetFakeApi Asset = new();
+        Task<DocumentLookups> IVatowiecApiClient.DocumentLookups(Guid companyId) => Asset.DocumentLookups(companyId);
+        Task<AssetListItem[]> IVatowiecApiClient.Assets(Guid companyId) => Asset.Assets(companyId);
+        Task<AssetDetails> IVatowiecApiClient.Asset(Guid companyId, int id) => Asset.Asset(companyId, id);
+        public Task<AssetDraft> NewAsset(Guid companyId, int? documentId, int? lineId) => Asset.NewAsset(companyId, documentId, lineId);
+        public Task<AssetPreview> PreviewAsset(Guid companyId, AssetPreviewRequest value) => Asset.PreviewAsset(companyId, value);
+        public Task<AssetDetails> SaveAsset(Guid companyId, int? id, AssetWriteRequest value) => Asset.SaveAsset(companyId, id, value);
+        public Task<AssetDetails> AddAssetEvent(Guid companyId, int id, AssetEventRequest value) => Asset.AddAssetEvent(companyId, id, value);
+        public Task<AssetProposal> AssetProposal(Guid companyId, int period) => Asset.AssetProposal(companyId, period);
+        public Task<AssetStatementItem[]> AssetStatements(Guid companyId, int? year) => Asset.AssetStatements(companyId, year);
+        public Task<AssetStatementItem> ApproveAssetStatement(Guid companyId, AssetStatementRequest value) => Asset.ApproveAssetStatement(companyId, value);
         public readonly IncomeTaxFakeApi IncomeTax = new();
         public Task<IncomeTaxYearResponse> IncomeTaxYear(Guid companyId, int year, int? contactId, bool? yearEndInventory) => IncomeTax.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         public Task<IncomeTaxSaved[]> IncomeTaxHistory(Guid companyId, int contactId, int period) => IncomeTax.IncomeTaxHistory(companyId, contactId, period);

@@ -7,10 +7,11 @@ namespace Vatowiec.Core.Infrastructure.Printing;
 
 // ADR-083: rodzaj wydruku — szablon domyślny i opis zmiennych wbudowane w program (Printing/Templates), dane przykładowe
 // (fikcyjne) do podglądu i sprawdzenia szablonu przed zapisem. Nowy wydruk programu dopisujemy tutaj.
-public sealed record PrintKind(string Code, string Name, string Description, Func<DateTimeOffset, PrintModel> Sample)
+public sealed record PrintKind(string Code, string Name, string Description, Func<DateTimeOffset, PrintModel> Sample, string? SharedVariables = null)
 {
     public string DefaultTemplate => PrintKinds.Resource(Code + ".liquid");
-    public string Variables => PrintKinds.Resource(Code + ".zmienne.txt");
+    // Wydruki jednego obszaru mają wspólny opis powtarzających się zmiennych (SharedVariables).
+    public string Variables => PrintKinds.Resource(Code + ".zmienne.txt") + (SharedVariables is null ? "" : "\n" + PrintKinds.Resource(SharedVariables + ".zmienne.txt"));
 }
 
 public static class PrintKinds
@@ -40,6 +41,21 @@ public static class PrintKinds
         new(PrintKindCodes.LumpSum, "Ryczałt — rozliczenie roku",
             "Rozliczenie ryczałtu podatnika (właściciela) za rok: okresy z kwotami do wpłaty, zestawienie roczne według stawek do przepisania do PIT-28, najem prywatny, korekty i wpłaty.",
             LumpSumSample),
+        new(PrintKindCodes.AssetRegister, "Ewidencja środków trwałych",
+            "Ewidencja (na ryczałcie: wykaz) środków trwałych oraz wartości niematerialnych i prawnych za rok: dane nabycia, wartość, stawka, odpisy roku i od początku, data i przyczyna wykreślenia.",
+            now => AssetPrintModel.Register(SampleCompany, 2026, SampleAssets(), now), "asset"),
+        new(PrintKindCodes.AssetEquipment, "Ewidencja wyposażenia", "Lista wyposażenia z datami, dokumentami nabycia, wartością i miejscem używania.",
+            now => AssetPrintModel.Equipment(SampleCompany, SampleAssets(), 202612, now), "asset"),
+        new(PrintKindCodes.AssetYear, "Tabela odpisów amortyzacyjnych roku", "Odpisy każdego środka miesiąc po miesiącu; odpisy z planu, jeszcze niezatwierdzone, są oznaczone.",
+            now => AssetPrintModel.Year(SampleCompany, 2026, SampleAssets(), now), "asset"),
+        new(PrintKindCodes.AssetPlan, "Plan odpisów środka", "Odpisy jednego środka od przyjęcia do końca amortyzacji, z podsumowaniem lat.",
+            now => AssetPrintModel.Plan(SampleCompany, SampleAssets()[0], 202612, now), "asset"),
+        new(PrintKindCodes.AssetStatement, "Zestawienie odpisów miesiąca", "Dowód księgowy odpisów amortyzacyjnych miesiąca albo ich korekty — podstawa wpisu w księdze.",
+            AssetStatementSample),
+        new(PrintKindCodes.AssetAcceptance, "OT — przyjęcie środka", "Dokument przyjęcia środka trwałego albo wyposażenia do używania, do podpisu.",
+            now => AssetPrintModel.Acceptance(SampleCompany, SampleAssets()[0], now), "asset"),
+        new(PrintKindCodes.AssetDisposal, "LT — likwidacja środka", "Dokument likwidacji, sprzedaży albo innego zakończenia używania środka, do podpisu.",
+            now => AssetPrintModel.Disposal(SampleCompany, SampleAssets()[1], now), "asset"),
     ];
 
     public static PrintKind? Find(string? code) => All.FirstOrDefault(x => x.Code == code);
@@ -163,6 +179,35 @@ public static class PrintKinds
             [new(1, payment, "")], [.. rents.Select((x, i) => new PrivateRentItem(i + 1, x, ""))]);
         return LumpSumPrintModel.Build(new(SampleCompany, "Jan Przykładowy", null, null, year, now));
     }
+
+    // Maszyna z odpisami zatwierdzonymi do października, samochód ponad limit sprzedany w czerwcu i wyposażenie.
+    private static AssetDetails[] SampleAssets()
+    {
+        var context = new AssetContext(TaxRuleBook.BuiltIn, _ => IncomeTaxForms.Linear, (_, _) => 0);
+        AssetDetails Asset(int id, AssetData data, int lastBooked, params AssetEventDraft[] events)
+        {
+            AssetWriteOffItem[] booked = [.. AssetCard.Plan(data, events, [], context).Rows.Where(x => x.Period <= lastBooked)
+                .Select((x, i) => new AssetWriteOffItem(i + 1, x.Period, x.Kind, x.Amount, x.Cost, 1, $"AM/{x.Period % 100:00}/{x.Period / 100}", null))];
+            var plan = AssetCard.Plan(data, events, [.. booked.Select(x => new DepreciationBooked(x.Period, x.Kind, x.Amount, x.Cost))], context);
+            return new(id, data, plan, [], [], [.. events.Select((x, i) => new AssetEventItem(i + 1, x, null, null, "Anna Przykładowa", DateTimeOffset.UnixEpoch))], booked, booked.Length > 0,
+                AssetCard.State(events, plan), "");
+        }
+        return
+        [
+            Asset(1, new("001", "Tokarka przykładowa", Symbol: "411", AcquiredOn: new(2026, 1, 12), AcceptedOn: new(2026, 1, 15), EnteredOn: new(2026, 1, 15), AcquisitionKind: AssetAcquisitions.Invoice,
+                DocumentNumber: "FV 5/01/2026", AcceptanceNumber: "OT 1/2026", Place: "hala nr 1", Person: "Anna Przykładowa", DeductedVat: 8280m,
+                Items: [new("Cena zakupu", 35000m, null, "FV 5/01/2026"), new("Transport", 1000m, null, "FV 6/01/2026")], Terms: [new(202601, DepreciationMethods.Linear, 14m)]), 202610),
+            Asset(2, new("002", "Samochód osobowy przykładowy", Symbol: "741", AcquiredOn: new(2026, 2, 3), AcceptedOn: new(2026, 2, 4), EnteredOn: new(2026, 2, 4), AcquisitionKind: AssetAcquisitions.Invoice,
+                DocumentNumber: "FV 11/02/2026", CarKind: AssetCarKinds.Other, Items: [new("Cena zakupu", 200000m, null, "FV 11/02/2026")], Terms: [new(202602, DepreciationMethods.Linear, 20m)]), 202606,
+                new AssetEventDraft(AssetEventKinds.Sale, new(2026, 6, 20), DocumentNumber: "FS 40/06/2026", Notes: "sprzedaż przykładowa")),
+            Asset(3, new("003", "Wiertarka przykładowa", AssetStatuses.Equipment, AcquiredOn: new(2026, 3, 2), AcceptedOn: new(2026, 3, 2), AcquisitionKind: AssetAcquisitions.Invoice, DocumentNumber: "FV 21/03/2026",
+                Place: "hala nr 1", Items: [new("Cena zakupu", 899.99m)]), 0)
+        ];
+    }
+
+    private static PrintModel AssetStatementSample(DateTimeOffset now) => AssetPrintModel.Statement(SampleCompany, new(1, 202603, AssetStatementKinds.Monthly, "AM/03/2026", true, 3753.33m, 2086.67m, null, null,
+        "Anna Przykładowa", now, "", [new(1, "001", "Tokarka przykładowa", 202603, AssetWriteOffKinds.Regular, 420m, 420m),
+            new(2, "002", "Samochód osobowy przykładowy", 202603, AssetWriteOffKinds.Regular, 3333.33m, 1666.67m)]), now);
 
     private static PrintModel InventorySample(DateTimeOffset now) => KpirInventoryPrintModel.Build(new KpirInventoryDraft(
         new DateOnly(2026, 12, 31), KpirInventoryReasons.YearEnd, SampleCompany.Name, "Jan Przykładowy, Anna Przykładowa", Reduction22p: 12.5m,

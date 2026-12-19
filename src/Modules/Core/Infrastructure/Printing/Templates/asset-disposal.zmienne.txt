@@ -1,0 +1,7 @@
+ZMIENNE WYDRUKU „LT — LIKWIDACJA ŚRODKA”
+Wstawienie wartości: {{ wykreslenie.data }}. Kwoty: {{ wykreslenie.niezamortyzowane | kwota }} → 1 234,56.
+
+wykreslenie.data, wykreslenie.przyczyna (słownie), wykreslenie.kod_przyczyny (Sale, Liquidation, Theft, Shortage, PrivateUse, Donation,
+Contribution), wykreslenie.dokument, wykreslenie.uwagi, wykreslenie.niezamortyzowane (część wartości bez odpisów),
+wykreslenie.niezamortyzowane_koszt (z tego koszt podatkowy; oba puste dla wyposażenia).
+srodek — wykreślany środek (zmienne opisano niżej; stan na miesiąc zdarzenia).

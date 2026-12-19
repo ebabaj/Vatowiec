@@ -1,0 +1,13 @@
+ZMIENNE WYDRUKU „ZESTAWIENIE ODPISÓW MIESIĄCA”
+Wstawienie wartości: {{ zestawienie.numer }}. Kwoty: {{ zestawienie.odpis | kwota }} → 1 234,56.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy na ostatni dzień miesiąca.
+zestawienie.numer, zestawienie.data (ostatni dzień miesiąca), zestawienie.okres (MM.RRRR), zestawienie.rodzaj (słownie),
+zestawienie.korekta (prawda/fałsz), zestawienie.w_ksiedze (prawda, gdy powstał dokument i wpis w księdze), zestawienie.odpis,
+zestawienie.koszt, zestawienie.nie_koszt, zestawienie.uwagi (przyczyna korekty), zestawienie.zatwierdzil.
+zestawienie.pozycje — lista środków (p): p.lp, p.nr_inwentarzowy, p.nazwa, p.rodzaj, p.kod_rodzaju (Regular, Correction, Residual),
+p.odpis, p.koszt, p.nie_koszt.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

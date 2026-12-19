@@ -54,6 +54,7 @@ public sealed partial class MainViewModel
         DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         SocialContributionRow s => $"SocialContribution:{s.Item.Id}|{column}",
         IncomeTaxTableRow t => $"IncomeTax:{t.Key}|{column}",
+        AssetRow { Item: AssetListItem a } => $"Asset:{a.Id}|{column}",
         TaxRuleRow t => $"TaxRule:{t.Key}|{column}",
         KpirEntryRow k => $"Kpir:{k.Item.Id}|{column}",
         RevenueEntryRow r => $"Revenue:{r.Item.Id}|{column}",

@@ -117,6 +117,22 @@ public interface IVatowiecApiClient : IDisposable
     Task<PrintTemplateResponse> SavePrintTemplate(string code, PrintTemplateWriteRequest value) => throw new NotSupportedException();
     Task<PrintTemplateResponse> ResetPrintTemplate(string code, string rowVersion) => throw new NotSupportedException();
     Task<string> PreviewPrintTemplate(string code, string content) => throw new NotSupportedException();
+    // ADR-087: środki trwałe, wartości niematerialne i wyposażenie.
+    Task<AssetListItem[]> Assets(Guid companyId) => throw new NotSupportedException();
+    Task<AssetDetails> Asset(Guid companyId, int id) => throw new NotSupportedException();
+    Task<AssetDraft> NewAsset(Guid companyId, int? documentId = null, int? lineId = null) => throw new NotSupportedException();
+    Task<AssetPreview> PreviewAsset(Guid companyId, AssetPreviewRequest value) => throw new NotSupportedException();
+    Task<AssetDetails> SaveAsset(Guid companyId, int? id, AssetWriteRequest value) => throw new NotSupportedException();
+    Task<AssetListItem> SaveAssetField(Guid companyId, int id, AssetFieldRequest value) => throw new NotSupportedException();
+    Task DeleteAsset(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<AssetDetails> AddAssetEvent(Guid companyId, int id, AssetEventRequest value) => throw new NotSupportedException();
+    Task<AssetDetails> ReverseAssetEvent(Guid companyId, int id, int eventId, AssetReversalRequest value) => throw new NotSupportedException();
+    Task<AssetProposal> AssetProposal(Guid companyId, int period) => throw new NotSupportedException();
+    Task<AssetStatementItem[]> AssetStatements(Guid companyId, int? year = null) => throw new NotSupportedException();
+    Task<AssetStatementItem> ApproveAssetStatement(Guid companyId, AssetStatementRequest value) => throw new NotSupportedException();
+    Task<AssetStatementItem> CorrectAsset(Guid companyId, AssetCorrectionRequest value) => throw new NotSupportedException();
+    Task WithdrawAssetStatement(Guid companyId, int id, string rowVersion) => throw new NotSupportedException();
+    Task<string> AssetPrint(Guid companyId, string query) => throw new NotSupportedException();
     // ADR-086: Ustawienia instalacji → Reguły podatkowe.
     Task<TaxRuleSetSummary[]> TaxRuleSets() => throw new NotSupportedException();
     Task<TaxRuleSetDetails> TaxRuleSet(int id) => throw new NotSupportedException();
@@ -584,6 +600,30 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Remove<PrintTemplateResponse>($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}?rowVersion={Uri.EscapeDataString(rowVersion)}");
     public Task<string> PreviewPrintTemplate(string code, string content) =>
         PostText($"api/v1/installation/print-templates/{Uri.EscapeDataString(code)}/preview", new PrintTemplatePreviewRequest(content));
+    private static string AssetsPath(Guid companyId) => $"api/v1/companies/{companyId}/assets";
+    public Task<AssetListItem[]> Assets(Guid companyId) => Get<AssetListItem[]>(AssetsPath(companyId) + "/");
+    public Task<AssetDetails> Asset(Guid companyId, int id) => Get<AssetDetails>($"{AssetsPath(companyId)}/{id}");
+    public Task<AssetDraft> NewAsset(Guid companyId, int? documentId = null, int? lineId = null) =>
+        Get<AssetDraft>(AssetsPath(companyId) + "/new" + (documentId is { } document ? $"?documentId={document}" + (lineId is { } line ? $"&lineId={line}" : "") : ""));
+    public Task<AssetPreview> PreviewAsset(Guid companyId, AssetPreviewRequest value) => Post<AssetPreview>(AssetsPath(companyId) + "/preview", value);
+    public Task<AssetDetails> SaveAsset(Guid companyId, int? id, AssetWriteRequest value) => Write<AssetDetails>(AssetsPath(companyId) + "/" + id, value, id.HasValue);
+    public async Task<AssetListItem> SaveAssetField(Guid companyId, int id, AssetFieldRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{AssetsPath(companyId)}/{id}/fields") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<AssetListItem>(request);
+    }
+    public Task DeleteAsset(Guid companyId, int id, string rowVersion) => Remove<AssetDeleted>($"{AssetsPath(companyId)}/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<AssetDetails> AddAssetEvent(Guid companyId, int id, AssetEventRequest value) => Post<AssetDetails>($"{AssetsPath(companyId)}/{id}/events", value);
+    public Task<AssetDetails> ReverseAssetEvent(Guid companyId, int id, int eventId, AssetReversalRequest value) =>
+        Post<AssetDetails>($"{AssetsPath(companyId)}/{id}/events/{eventId}/reverse", value);
+    public Task<AssetProposal> AssetProposal(Guid companyId, int period) => Get<AssetProposal>($"{AssetsPath(companyId)}/proposal?period={period}");
+    public Task<AssetStatementItem[]> AssetStatements(Guid companyId, int? year = null) => Get<AssetStatementItem[]>(AssetsPath(companyId) + "/statements" + (year is { } x ? $"?year={x}" : ""));
+    public Task<AssetStatementItem> ApproveAssetStatement(Guid companyId, AssetStatementRequest value) => Post<AssetStatementItem>(AssetsPath(companyId) + "/statements", value);
+    public Task<AssetStatementItem> CorrectAsset(Guid companyId, AssetCorrectionRequest value) => Post<AssetStatementItem>(AssetsPath(companyId) + "/statements/corrections", value);
+    public Task WithdrawAssetStatement(Guid companyId, int id, string rowVersion) => Remove<AssetDeleted>($"{AssetsPath(companyId)}/statements/{id}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public async Task<string> AssetPrint(Guid companyId, string query) => Encoding.UTF8.GetString(await GetBytes($"{AssetsPath(companyId)}/print/{query}"));
     private const string TaxRulesPath = "api/v1/installation/tax-rules";
     public Task<TaxRuleSetSummary[]> TaxRuleSets() => Get<TaxRuleSetSummary[]>(TaxRulesPath);
     public Task<TaxRuleSetDetails> TaxRuleSet(int id) => Get<TaxRuleSetDetails>($"{TaxRulesPath}/{id}");

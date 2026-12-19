@@ -44,6 +44,7 @@ public partial class MainWindow : Window
             else if (e.Row is IncomeTaxTableRow lumpSum && model.LumpSum is { } lumpSumScreen) Run(() => lumpSumScreen.WriteCell(lumpSum, e.Column.Id, e.Text)); // ADR-085
             else if (e.Row is RevenueEntryRow revenue) Run(() => model.Revenue?.WriteCell(revenue, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-085
             else if (e.Row is IncomeTaxTableRow incomeTax) Run(() => model.IncomeTax?.WriteCell(incomeTax, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-084
+            else if (e.Row is AssetRow asset) Run(() => model.Assets?.WriteCell(asset, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-087
             else if (e.Row is TaxRuleRow taxRule) Run(() => model.TaxRules?.WriteCell(taxRule, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-086
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
@@ -66,6 +67,7 @@ public partial class MainWindow : Window
         WireTable(IncomeTaxScreen.IncomeTaxTable); // ADR-084
         WireTable(RevenueScreen.RevenueTable); WireTable(RevenueScreen.RevenuePendingTable); WireTable(LumpSumScreen.LumpSumTable); // ADR-085
         WireTable(TaxRulesScreen.TaxRuleTable); // ADR-086
+        WireTable(AssetsScreen.AssetTable); // ADR-087
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
@@ -342,6 +344,7 @@ public partial class MainWindow : Window
     private void IncomeTaxClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenIncomeTax()); // ADR-084
     private void RevenueClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenRevenue()); // ADR-085
     private void LumpSumClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLumpSum());
+    private void AssetsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenAssets()); // ADR-087
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
@@ -646,6 +649,13 @@ public partial class MainWindow : Window
         {
             if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await documents.Save(); }
             else if (e.Key == Key.Escape) { e.Handled = true; model.CloseDocumentEditor(); }
+            return;
+        }
+        // ADR-087: środki trwałe — Ctrl+S zapisuje kartę, Esc wraca o krok.
+        if (model.IsAssetsScreen && model.Assets is { } assets)
+        {
+            if (assets.Card is { } asset && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; await asset.Save(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; model.EscapeAssets(); }
             return;
         }
         if (model.Card is { IsMainTab: false } card)

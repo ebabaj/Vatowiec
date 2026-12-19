@@ -48,6 +48,17 @@ public sealed class AssetCardTests
         else Assert.Contains(found, x => x.Contains(warning));
     }
 
+    // Porównanie z zapisami starego programu: środek za 13 050 zł, 14%, przyjęty w maju 2019 r. — 86 odpisów do lipca 2026 r. (ADR-087 §11).
+    [Fact]
+    public void Linear_MatchesWriteOffsOfOldProgram()
+    {
+        var rows = AssetCard.Plan(Data("431", 13_050, new AssetTerms(201906, DepreciationMethods.Linear, 14)) with { AcquiredOn = new(2019, 6, 10), AcceptedOn = new(2019, 6, 10), EnteredOn = new(2019, 6, 10) },
+            [], [], Context()).Rows;
+        Assert.Equal((86, 201907, 202608), (rows.Length, rows[0].Period, rows[^1].Period));
+        Assert.All(rows[..^1], x => Assert.Equal(152.25m, x.Amount));
+        Assert.Equal((108.75m, 0m), (rows[^1].Amount, rows[^1].Net));
+    }
+
     [Fact]
     public void LumpSum_ForbidsLoweringAndProgress_AndCostsNothing()
     {

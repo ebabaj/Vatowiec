@@ -1,4 +1,5 @@
 using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -15,6 +16,7 @@ public static class AssetEndpoints
         root.MapGet("/new", (Guid companyId, int? documentId, int? lineId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, async (x, ct) => await x.New(documentId, lineId, ct)));
         root.MapGet("/{id:int}", (Guid companyId, int id, HttpContext http, [AsParameters] IncomeTaxRequestServices s) => Read(companyId, http, s, async (x, ct) => await x.Read(id, ct)));
+        root.MapGet("/print/{print}", Print);
         root.MapPost("/preview", (Guid companyId, AssetPreviewRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, async (x, ct) => await x.Preview(value, ct), true));
         root.MapPost("/", (Guid companyId, AssetWriteRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
@@ -40,6 +42,17 @@ public static class AssetEndpoints
     }
 
     private static async Task<AssetService> Service(CompanyDbContext db, HttpContext http, IncomeTaxRequestServices s) => new(db, s.Clock, await TaxRuleStore.Book(s.System, http.RequestAborted));
+
+    // ADR-087 §8: wydruki według szablonów instalacji (ADR-083); nic nie zapisuje.
+    private static async Task<IResult> Print(Guid companyId, string print, int? year, int? id, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        return await IncomeTaxEndpoints.Respond(async () =>
+        {
+            var (kind, model) = await new AssetPrintService(access.Context, await Service(access.Context, http, s), s.Clock).Build(print, year, id, http.RequestAborted);
+            return Results.Content(await PrintTemplateStore.Render(s.System, kind, model, http.RequestAborted), "text/html; charset=utf-8");
+        });
+    }
 
     private static async Task<IResult> Read(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<AssetService, CancellationToken, Task<object>> action, bool post = false)
     {

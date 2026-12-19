@@ -1,0 +1,70 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Ewidencja środków trwałych” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Ewidencja środków trwałych {{ ewidencja.rok }}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Ewidencja środków trwałych oraz wartości niematerialnych i prawnych — {{ ewidencja.rok }} r.</h1>
+<p>{{ firma.nazwa }}{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</p>
+<table>
+  <thead>
+    <tr>
+      <th>Lp.</th><th>Data nabycia</th><th>Przyjęcie do używania</th><th>Dokument nabycia</th><th>Nr inw.</th><th>Określenie środka</th><th>KŚT</th><th>Wartość początkowa</th>
+      <th>Metoda i stawka</th><th>Wartość po zmianach</th><th>Odpisy roku</th><th>w tym koszt</th><th>Odpisy od początku</th><th>Wartość netto</th><th>Wykreślenie</th>
+    </tr>
+  </thead>
+  <tbody>
+  {%- for s in ewidencja.srodki %}
+    <tr>
+      <td class="n">{{ s.lp }}</td>
+      <td class="o">{{ s.data_nabycia }}</td>
+      <td class="o">{{ s.data_przyjecia | default: s.data_ewidencji }}</td>
+      <td>{{ s.dokument }}</td>
+      <td>{{ s.nr_inwentarzowy }}</td>
+      <td>{{ s.nazwa }}{% if s.niezatwierdzone_od %}<br><span class="male">odpisy niezatwierdzone od {{ s.niezatwierdzone_od }}</span>{% endif %}</td>
+      <td>{% if s.kst %}{{ s.kst }}{% else %}{{ s.rodzaj_wartosci_niematerialnej }}{% endif %}</td>
+      <td class="n">{{ s.wartosc_poczatkowa | kwota }}</td>
+      <td>{{ s.metoda }}{% if s.stawka %}, {{ s.stawka | liczba: 2 }}%{% endif %}</td>
+      <td class="n">{{ s.wartosc | kwota }}{% if s.zmiana_wartosci != 0 %}<br><span class="male">zmiana {{ s.zmiana_wartosci | kwota }}</span>{% endif %}</td>
+      <td class="n">{{ s.odpisy_roku | kwota }}</td>
+      <td class="n">{{ s.odpisy_roku_koszt | kwota }}</td>
+      <td class="n">{{ s.umorzenie | kwota }}</td>
+      <td class="n">{{ s.netto | kwota }}</td>
+      <td>{% if s.data_wykreslenia %}{{ s.data_wykreslenia }}, {{ s.przyczyna_wykreslenia | downcase }}{% if s.dokument_wykreslenia %}, {{ s.dokument_wykreslenia }}{% endif %}{% endif %}</td>
+    </tr>
+  {%- else %}
+    <tr><td colspan="15">Brak środków trwałych i wartości niematerialnych w tym roku.</td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="suma"><td colspan="9">Razem</td><td class="n">{{ ewidencja.wartosc_poczatkowa | kwota }}</td><td class="n">{{ ewidencja.odpisy_roku | kwota }}</td><td class="n">{{ ewidencja.odpisy_roku_koszt | kwota }}</td><td class="n">{{ ewidencja.umorzenie | kwota }}</td><td class="n">{{ ewidencja.netto | kwota }}</td><td></td></tr>
+  </tfoot>
+</table>
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

@@ -78,16 +78,22 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
         var plan = AssetCard.Plan(data, x.Active, x.Booked, context);
         var end = AssetCard.End(x.Active);
         var next = plan.Rows.FirstOrDefault(r => !r.Booked);
-        var current = data.Terms?.LastOrDefault(t => t.FromPeriod <= Today) ?? data.Terms?.FirstOrDefault();
+        var current = AssetCard.TermsAt(data, Today);
         var problem = plan.Blocking.FirstOrDefault() ?? (next?.Period < Today ? $"Niezatwierdzone odpisy od {ClosedPeriodAreas.Month(next.Period)}."
             : plan.Difference != 0 || plan.CostDifference != 0 ? $"Zatwierdzone odpisy różnią się od planu o {AssetCard.Zl(plan.Difference != 0 ? plan.Difference : plan.CostDifference)}." : null);
         return new(card.Id, card.InventoryNumber, card.Name, card.Status, card.ClassSymbol, card.AcquiredOn, card.AcceptedOn, card.EnteredOn, current?.Method, current?.YearlyRate,
-            data.InitialValue, Value(data, x.Active, Today), x.WriteOffs.Sum(w => w.Amount), x.WriteOffs.Sum(w => w.Cost), plan.Monthly, next?.Period, plan.LastPeriod,
+            data.InitialValue, AssetCard.Value(data, x.Active, Today), x.WriteOffs.Sum(w => w.Amount), x.WriteOffs.Sum(w => w.Cost), plan.Monthly, next?.Period, plan.LastPeriod,
             AssetCard.State(x.Active, plan), card.Place, card.Person, card.DocumentNumber, card.DocumentId, end?.Kind, end?.Date, problem, card.Notes, Version(card.RowVersion));
     }
 
-    private static decimal Value(AssetData data, AssetEventDraft[] events, int period) => data.InitialValue + events
-        .Where(x => AssetEventKinds.Values.Contains(x.Kind) && x.Effective <= period).Sum(x => x.Kind == AssetEventKinds.Detachment ? -x.Amount!.Value : x.Amount!.Value);
+    // Wszystkie karty z planem — dla wydruków ewidencji (bez uwag do karty).
+    public async Task<AssetDetails[]> ReadAll(CancellationToken ct)
+    {
+        var all = await LoadAll(ct);
+        var form = await Forms(ct);
+        return [.. all.Select(x => AssetCard.Plan(x.Data, x.Active, x.Booked, Context(book, form, all, x.Card.Id)) is var plan
+            ? new AssetDetails(x.Card.Id, x.Data, plan, [], [], x.Events, x.WriteOffs, x.Locked, AssetCard.State(x.Active, plan), Version(x.Card.RowVersion)) : null!)];
+    }
 
     public async Task<AssetDetails> Read(int id, CancellationToken ct)
     {
@@ -403,7 +409,7 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
         if (draft.Kind is AssetEventKinds.Detachment or AssetEventKinds.ValueCorrection)
         {
             var change = draft.Kind == AssetEventKinds.Detachment ? -draft.Amount!.Value : draft.Amount!.Value;
-            if (Value(current.Data, current.Active, int.MaxValue) + change < 0) throw Error(400, "asset_value_negative", "Po tej zmianie wartość początkowa byłaby ujemna.");
+            if (AssetCard.Value(current.Data, current.Active, int.MaxValue) + change < 0) throw Error(400, "asset_value_negative", "Po tej zmianie wartość początkowa byłaby ujemna.");
         }
         await EnsureDocuments([draft.DocumentId], ct);
         var after = current.Active.Append(draft).OrderBy(x => x.Effective).ThenBy(x => x.Date).ToArray();

@@ -169,7 +169,23 @@ Wydruk z ekranu DOKUMENTY → Ryczałt → **Drukuj (HTML)**: cały rok wybraneg
 przepisania do PIT-28, najem prywatny, korekty i wpłaty. Okres niezapisany ma dopisek „niezapisane”. Plik:
 `Dokumenty\[Firma]\Raporty\Podatek dochodowy\Ryczalt_RRRR_<właściciel>.html`.
 
-## 10. Gdy coś pójdzie nie tak
+## 10. Środki trwałe i wyposażenie (`asset-*`)
+
+Siedem wydruków z ekranu DOKUMENTY → Środki trwałe i wyposażenie. Pliki: `Dokumenty\[Firma]\Raporty\Środki trwałe\….html`.
+
+| Kod | Wydruk | Skąd |
+| --- | --- | --- |
+| `asset-register` | ewidencja środków trwałych i wartości niematerialnych z odpisami roku | lista |
+| `asset-equipment` | ewidencja wyposażenia | lista |
+| `asset-year` | odpisy roku, miesiąc po miesiącu | lista |
+| `asset-plan` | plan odpisów jednego środka | karta |
+| `asset-statement` | zestawienie odpisów miesiąca albo korekta | zestawienia odpisów |
+| `asset-acceptance` | OT — przyjęcie środka | karta |
+| `asset-disposal` | LT — likwidacja albo inne zakończenie używania | karta |
+
+Dane środka mają we wszystkich siedmiu te same nazwy, więc fragment szablonu można przenieść między wydrukami.
+
+## 11. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.

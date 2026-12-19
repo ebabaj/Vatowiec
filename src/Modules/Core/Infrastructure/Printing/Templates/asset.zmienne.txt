@@ -1,0 +1,17 @@
+ŚRODEK — zmienne wspólne wydruków środków trwałych i wyposażenia (na listach: s, na wydruku jednej karty: srodek)
+lp — liczba porządkowa na wydrukach z listą,
+nr_inwentarzowy, nazwa, status (słownie), kod_statusu (FixedAsset, Intangible, Equipment), kst, kst_nazwa,
+rodzaj_wartosci_niematerialnej, data_nabycia, data_przyjecia, data_ewidencji (DD.MM.RRRR), rodzaj_dokumentu, dokument (numer),
+numer_ksef, numer_ot, miejsce, osoba, udzial (procent własności), samochod (rodzaj samochodu osobowego), vat_odliczony, uwagi,
+skladniki — lista składników wartości: nazwa, kwota, dokument;
+wartosc_poczatkowa, wartosc (ze zmianami: ulepszenia, odłączenia, korekty), zmiana_wartosci (różnica),
+metoda (słownie), kod_metody (Linear, Individual, Declining, OneOff, None), stawka (roczna w procentach, ze współczynnikiem),
+stawka_podstawowa, wspolczynnik, liczba_miesiecy;
+zatwierdzone odpisy: odpisy_roku, odpisy_roku_koszt, umorzenie, umorzenie_koszt, netto; niezatwierdzone_od (MM.RRRR — pierwszy
+miesiąc bez zatwierdzonego odpisu, puste, gdy wszystkie są zatwierdzone);
+data_wykreslenia, przyczyna_wykreslenia, dokument_wykreslenia (puste, gdy środek jest używany).
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na dzień, którego dotyczy wydruk.
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

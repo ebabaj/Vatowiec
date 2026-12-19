@@ -1,0 +1,6 @@
+ZMIENNE WYDRUKU „EWIDENCJA WYPOSAŻENIA”
+Wstawienie wartości: {{ firma.nazwa }}. Kwoty: {{ s.wartosc | kwota }} → 1 234,56. Lista: {% for s in ewidencja.srodki %}…{% endfor %}.
+
+ewidencja.srodki — całe wyposażenie (s) w kolejności przyjęcia, także wykreślone (s.data_wykreslenia). Zmienne opisano niżej;
+pola odpisów są puste, bo wyposażenie ich nie ma.
+ewidencja.wartosc_poczatkowa — suma wartości.

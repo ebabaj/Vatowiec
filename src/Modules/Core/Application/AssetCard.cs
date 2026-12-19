@@ -10,6 +10,13 @@ public sealed record AssetContext(TaxRuleBook Book, Func<int, string?> FormFor, 
     public bool NotCost(int period) => FormFor(period) is { } form && !IncomeTaxForms.KeepsKpir(form);
 }
 
+// ADR-087 §9: jedna kolejność środków na wydruku ewidencji i w pliku JPK_ST — data wprowadzenia do ewidencji, potem kolejność kart.
+public static class AssetOrder
+{
+    public static IOrderedEnumerable<AssetDetails> Sort(IEnumerable<AssetDetails> assets) =>
+        assets.OrderBy(x => x.Data.EnteredOn ?? x.Data.AcceptedOn ?? x.Data.AcquiredOn ?? DateOnly.MaxValue).ThenBy(x => x.Id);
+}
+
 // ADR-087 §3–§6: karta środka → dane wejściowe kalkulatora, stan i uwagi. Uwaga (warning) to przekroczenie granicy z ustawy — zapis po
 // świadomym potwierdzeniu; informacja niczego nie wstrzymuje. Granice wyłącznie z zestawu reguł „Środki trwałe”.
 public static class AssetCard
@@ -24,6 +31,13 @@ public static class AssetCard
         [.. events.Where(x => x.ReversedBy is null && x.Reverses is null).Select(x => x.Event).OrderBy(x => x.Effective).ThenBy(x => x.Date)];
 
     public static AssetEventDraft? End(IEnumerable<AssetEventDraft> events) => events.LastOrDefault(x => AssetEventKinds.IsEnd(x.Kind));
+
+    // Wartość początkowa ze zmianami działającymi do końca miesiąca.
+    public static decimal Value(AssetData data, IEnumerable<AssetEventDraft> events, int period) => data.InitialValue + events
+        .Where(x => AssetEventKinds.Values.Contains(x.Kind) && x.Effective <= period).Sum(x => x.Kind == AssetEventKinds.Detachment ? -x.Amount!.Value : x.Amount!.Value);
+
+    // Zasady odpisów obowiązujące w miesiącu; przed pierwszymi — pierwsze.
+    public static AssetTerms? TermsAt(AssetData data, int period) => data.Terms?.LastOrDefault(x => x.FromPeriod <= period) ?? data.Terms?.FirstOrDefault();
 
     public static bool IsCar(AssetData data) => data.CarKind is not null || (data.Status == AssetStatuses.FixedAsset && data.Symbol?.Trim() == Cars);
 

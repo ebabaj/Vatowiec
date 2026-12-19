@@ -188,6 +188,8 @@
                       <CheckBox Content="Stan przed korektą" IsChecked="{Binding IsBeforeCorrection, Mode=TwoWay}" Margin="0,0,24,0"/>
                       <Button Content="Zapisz w kartotece towarów" Click="SaveLineAsProductClick" IsEnabled="{Binding CanSaveAsProduct}" Margin="0,0,8,0"
                               AutomationProperties.AutomationId="SaveLineAsProduct"/>
+                      <Button Content="Załóż środek trwały" Click="CreateAssetClick" Margin="0,0,8,0" ToolTip.Tip="Karta środka trwałego albo wyposażenia z danymi tej pozycji. Dokument musi być zapisany."
+                              AutomationProperties.AutomationId="CreateAssetFromLine"/>
                       <Button Content="Usuń pozycję" Click="RemoveLineClick" AutomationProperties.AutomationId="RemoveDocumentLine"/>
                     </WrapPanel>
                   </StackPanel>

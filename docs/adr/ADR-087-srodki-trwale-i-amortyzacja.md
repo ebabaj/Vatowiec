@@ -1,7 +1,7 @@
 # ADR-087 — Środki trwałe, wartości niematerialne i amortyzacja
 
 Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję, ale robimy ewidencję wyposażenia. Nie różni się niczym od ewidencji śt po za
-statusem środka”). Wdrażany krokami z §12.  
+statusem środka”). **Wdrożony** 2026-12-19 — stan i odstępstwa w §15. Instrukcja: [środki trwałe](../srodki-trwale.md).  
 Wymagania: AST-001 i część AST-002 (zapisy w księdze). Plik JPK_ST — etap 6, ale dane do niego zbieramy od razu. Etap 5 planu
 [zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md).  
 Powiązane: [ADR-069](ADR-069-ewidencja-vat-z-dokumentow.md) (rejestr VAT, pola K_40/K_41), [ADR-080](ADR-080-import-danych-ze-starego-vatowca.md)
@@ -273,3 +273,38 @@ Obowiązuje, jeśli właściciel nie zdecyduje inaczej:
 
 1. **Ewidencję wyposażenia robimy** — w tej samej kartotece, różni ją tylko status (§3.3). Przepisy o księdze z 2019 i 2025 r. jej nie wymagają.
 2. Po tym etapie — pliki JPK_PKPIR, JPK_EWP i JPK_ST, import historii potem (pierwszy termin dla składających JPK_V7M: 30 kwietnia 2027 r.).
+
+## 15. Stan wdrożenia (2026-12-19)
+
+Kroki 1–6 z §12 są wdrożone, z jednym wyjątkiem: samego importu ze starego programu nie ma (osobny etap, ADR-080).
+
+| Krok | Gdzie |
+| --- | --- |
+| Słowniki i limity | `FixedAssetClasses`, `AssetRules` (SharedContracts); zestawy „Środki trwałe” 2019–2025, 2026, 2027 |
+| Obliczenia | `DepreciationCalculator` (kwoty), `AssetCard` (karta, plan, zdarzenia, propozycja), `AssetOrder` (kolejność) — Core.Application |
+| Zapis i API | `AssetService` pod blokadą „Kpir”; migracja firmy `AssetsAdr087`; `…/assets` |
+| Ekran | `AssetsViewModel`, `AssetEditor`, `AssetsView`; operacje w `MainViewModel.Assets.cs` |
+| Wydruki | `AssetPrintService` i siedem rodzajów `asset-*` (ewidencja, wyposażenie, odpisy roku, plan, zestawienie miesiąca, OT, LT) |
+
+**Porównanie ze starym programem.** Jedyny środek z baz właściciela (13 050 zł, 14%, przyjęty w czerwcu 2019 r.) ma w nowym programie te same 86 odpisów:
+od lipca 2019 do sierpnia 2026 r., 85 po 152,25 zł i ostatni 108,75 zł. Sprawdza to test `Linear_MatchesWriteOffsOfOldProgram`. To jedyne takie
+porównanie; metod innych niż liniowa nie było z czym porównać, sprawdzają je przykłady z §4.1 i testy graniczne.
+
+**Różnice wobec projektu:**
+
+1. KŚT jest w plikach programu, a wykaz stawek w zestawie reguł — nie w tabelach `ref.*` bazy systemowej. Stawki nadal zmienia administrator instalacji.
+2. Rodzaj dokumentu i kategorię wybiera się przy zatwierdzaniu odpisów, nie w ustawieniach firmy. Program podpowiada je z poprzedniego zestawienia,
+   a przy pierwszym — „Polecenie księgowania” i „Amortyzacja”.
+3. Limitu odpisów jednorazowych wykorzystanego w innej firmie program nie zna. Użytkownik wpisuje niższą kwotę jednorazową.
+4. Karta ma zakładki: Dane, Składniki wartości, Zasady odpisów, Dotychczasowe odpisy, Plan odpisów, Zdarzenia, Zapisane odpisy. Zakładki „Historia zmian” nie ma;
+   zmiany są zapisywane w `audit.DocumentChanges`.
+5. Daty przyjęcia program nie przenosi z faktury — podaje ją użytkownik.
+6. Numer zestawienia: `AM/MM/RRRR`, kolejne w tym samym miesiącu z dopiskiem `/n`; korekta: `AM-K/…`.
+7. Niezamortyzowana część jest osobnym wierszem zestawienia tego samego miesiąca, nie osobnym dokumentem.
+8. Koszt samochodu ponad limit liczy się narastająco, więc suma kosztów równa się limitowi co do grosza.
+9. Zestawienie wycofuje się tylko od ostatniego i w otwartym okresie. Korektę zapisuje się dopiero, gdy nie ma niezatwierdzonych miesięcy do jej okresu.
+
+**Nadal niepotwierdzone** (§12 „Do sprawdzenia”). Program stosuje przyjęte zasady, ale nie znaleźliśmy dla nich przepisu ani interpretacji KIS:
+
+- wyższy odpis po ulepszeniu od następnego miesiąca i ulepszenie w trakcie roku przy metodzie degresywnej;
+- brak kosztu niezamortyzowanej części przy przekazaniu na cele prywatne, darowiźnie i aporcie.

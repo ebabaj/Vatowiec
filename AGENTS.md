@@ -808,8 +808,13 @@ właściciela i roku, domyślnie od początku roku; przy liczeniu osobno reszta 
 commity (tytuł `ADR-086: …`) **i push**.
 
 **Etap 5 — środki trwałe (właściciel 2026-12-19: „Akceptuję, ale robimy ewidencję wyposażenia. Nie różni się niczym od ewidencji śt po za
-statusem środka”):** [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) **przyjęty**, wdrażany krokami (§12). Wyposażenie to ta sama
-karta i lista z innym statusem, bez odpisów i poza JPK_ST — nie twórz osobnej kartoteki. Po tym etapie pliki JPK_PKPIR/EWP/ST, dopiero
+statusem środka”):** [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) **przyjęty i wdrożony** 2026-12-19 (stan w §15),
+instrukcja [docs/srodki-trwale.md](docs/srodki-trwale.md). Wyposażenie to ta sama karta i lista z innym statusem, bez odpisów i poza JPK_ST —
+nie twórz osobnej kartoteki. Odpisy liczą wyłącznie `DepreciationCalculator` i `AssetCard` (Core.Application), kolejność ewidencji — `AssetOrder` (JPK_ST
+ma jej użyć), zapis wyłącznie `AssetService` (blokada „Kpir”, zamknięty okres PIT). Limity i wykaz stawek są w zestawach „Środki trwałe” (ADR-086), symbole
+KŚT w `FixedAssetClasses`. Dokument zestawienia odpisów zmienia się i usuwa tylko z ekranu środków trwałych. Zatwierdzonych odpisów nie poprawia się: wycofanie
+od ostatniego miesiąca albo korekta. Wydruki: rodzaje `asset-*`, wspólne zmienne w `asset.zmienne.txt`. Bez potwierdzenia w KIS: miesiąc wyższego odpisu po
+ulepszeniu i brak kosztu przy darowiźnie, aporcie i celach prywatnych (ADR §15). Po tym etapie pliki JPK_PKPIR/EWP/ST, dopiero
 potem import historii. W zakresie ADR-087 agent sam robi commity (tytuł `ADR-087: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej

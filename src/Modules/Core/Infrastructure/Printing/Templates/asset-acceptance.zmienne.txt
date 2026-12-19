@@ -1,0 +1,4 @@
+ZMIENNE WYDRUKU „OT — PRZYJĘCIE ŚRODKA”
+Wstawienie wartości: {{ srodek.nazwa }}. Kwoty: {{ srodek.wartosc_poczatkowa | kwota }} → 1 234,56.
+
+srodek — przyjmowany środek trwały, wartość niematerialna albo wyposażenie (zmienne opisano niżej).

@@ -1,0 +1,10 @@
+ZMIENNE WYDRUKU „TABELA ODPISÓW AMORTYZACYJNYCH ROKU”
+Wstawienie wartości: {{ tabela.rok }}. Kwoty: {{ s.razem | kwota }} → 1 234,56.
+
+tabela.rok — rok wydruku.
+tabela.srodki — środki z odpisem w tym roku (s); zmienne opisano niżej, a tylko na tym wydruku są też:
+  s.miesiace — 12 miesięcy (m): m.miesiac (1–12), m.kwota i m.koszt (puste, gdy w miesiącu nie ma odpisu), m.zatwierdzony
+  (prawda/fałsz — fałsz oznacza odpis z planu),
+  s.razem, s.razem_koszt — odpisy roku zatwierdzone i planowane, s.umorzenie_na_koniec, s.netto_na_koniec.
+tabela.miesiace — sumy miesięcy (m): m.miesiac, m.kwota, m.koszt. tabela.razem, tabela.razem_koszt — sumy roku.
+tabela.sa_niezatwierdzone — prawda, gdy tabela zawiera odpisy z planu.

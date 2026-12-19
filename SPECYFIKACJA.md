@@ -792,8 +792,8 @@ wyłącznie przez usługę Operations do bazy systemowej; program odpytuje API c
 | PAY-002 | Wprowadzanie płatności i łączenie z dokumentami, również częściowe | P1 |
 | PAY-003 | Kompensaty i raporty zaległości | P2 |
 | PAY-004 | Import wyciągów (CSV, docelowo ISO 20022) i półautomatyczne kojarzenie | P2 |
-| AST-001 | Kartoteka środków trwałych, zdarzenia i plan amortyzacji — także wyposażenie; [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) | P1 |
-| AST-002 | Generowanie zapisów KPiR i danych JPK_ST zgodnie z okresem | P1 |
+| AST-001 | Kartoteka środków trwałych, zdarzenia i plan amortyzacji — także wyposażenie; wdrożone 2026-12-19, [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) | P1 |
+| AST-002 | Generowanie zapisów KPiR i danych JPK_ST zgodnie z okresem — zapisy KPiR wdrożone (ADR-087), plik JPK_ST w etapie 6 | P1 |
 | REP-001 | Podstawowe zestawienia księgi, VAT, przychodów, sald i podatków | P1 |
 | REP-002 | Raporty definiowane: pola, filtry, sortowanie, grupowanie, sumy, obliczenia | P1 |
 | REP-003 | Eksport CSV/XLSX/XML/PDF z opisanymi formatami | P1 |

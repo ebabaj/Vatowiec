@@ -11,6 +11,7 @@ public static class PrintFiles
     public const string VatRegisterFolder = "Rejestry VAT";
     public const string IncomeTaxFolder = "Podatek dochodowy"; // zaliczki i ryczałt
     public const string RevenueFolder = "Ewidencja przychodów";
+    public const string AssetFolder = "Środki trwałe";
 
     // Fragment nazwy pliku z tekstu użytkownika (np. nazwy rejestru): znaki niedozwolone i spacje → „_”.
     public static string NamePart(string text)

@@ -1,0 +1,8 @@
+ZMIENNE WYDRUKU „PLAN ODPISÓW ŚRODKA”
+Wstawienie wartości: {{ srodek.nazwa }}. Kwoty: {{ plan.razem | kwota }} → 1 234,56.
+
+srodek — środek, którego dotyczy plan (zmienne opisano niżej; stan na miesiąc wydruku).
+plan.lata — lata planu (r): r.rok, r.odpis, r.koszt, r.wiersze — odpisy roku (w): w.okres (MM.RRRR), w.rodzaj, w.kod_rodzaju (Regular,
+Opening, Correction, Residual), w.odpis, w.koszt, w.nie_koszt, w.wartosc (wartość początkowa ze zmianami), w.umorzenie, w.netto,
+w.zatwierdzony (prawda/fałsz), w.uwagi.
+plan.razem, plan.razem_koszt — sumy całego planu; plan.uwagi — lista przyczyn, dla których planu nie da się policzyć.

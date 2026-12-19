@@ -1,0 +1,65 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Tabela odpisów amortyzacyjnych roku” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Odpisy amortyzacyjne {{ tabela.rok }}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 7pt; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 6pt; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 2pt 4pt; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  td.o { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 8pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .podpisy { margin-top: 36pt; }
+  .podpisy td { border: none; padding: 0 24pt 0 0; width: 33%; }
+  .podpisy span { display: block; border-top: 1px solid #444; padding-top: 2pt; text-align: center; font-size: 8pt; }
+  .male { font-size: 7.5pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Tabela odpisów amortyzacyjnych — {{ tabela.rok }} r.</h1>
+<p>{{ firma.nazwa }}{% if firma.adres %}, {{ firma.adres }}{% endif %}{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</p>
+<table>
+  <thead>
+    <tr><th>Lp.</th><th>Środek</th><th>Metoda i stawka</th><th>Wartość</th>{% for m in tabela.miesiace %}<th>{{ m.miesiac }}</th>{% endfor %}<th>Razem</th><th>w tym koszt</th><th>Umorzenie</th><th>Netto</th></tr>
+  </thead>
+  <tbody>
+  {%- for s in tabela.srodki %}
+    <tr>
+      <td class="n">{{ s.lp }}</td>
+      <td>{{ s.nr_inwentarzowy }} {{ s.nazwa }}</td>
+      <td>{{ s.metoda }}{% if s.stawka %}, {{ s.stawka | liczba: 2 }}%{% endif %}</td>
+      <td class="n">{{ s.wartosc | kwota }}</td>
+      {%- for m in s.miesiace %}<td class="n">{% if m.kwota != nil %}{% unless m.zatwierdzony %}<i>{% endunless %}{{ m.kwota | kwota }}{% unless m.zatwierdzony %}*</i>{% endunless %}{% endif %}</td>{% endfor %}
+      <td class="n"><b>{{ s.razem | kwota }}</b></td>
+      <td class="n">{{ s.razem_koszt | kwota }}</td>
+      <td class="n">{{ s.umorzenie_na_koniec | kwota }}</td>
+      <td class="n">{{ s.netto_na_koniec | kwota }}</td>
+    </tr>
+  {%- else %}
+    <tr><td colspan="20">Brak odpisów w tym roku.</td></tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="suma"><td colspan="4">Razem</td>{% for m in tabela.miesiace %}<td class="n">{{ m.kwota | kwota }}</td>{% endfor %}<td class="n">{{ tabela.razem | kwota }}</td><td class="n">{{ tabela.razem_koszt | kwota }}</td><td colspan="2"></td></tr>
+    <tr><td colspan="4">w tym koszt</td>{% for m in tabela.miesiace %}<td class="n">{{ m.koszt | kwota }}</td>{% endfor %}<td class="n">{{ tabela.razem_koszt | kwota }}</td><td colspan="3"></td></tr>
+  </tfoot>
+</table>
+{%- if tabela.sa_niezatwierdzone %}
+<p>* odpis z planu, jeszcze niezatwierdzony.</p>
+{%- endif %}
+<p class="male">Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>
