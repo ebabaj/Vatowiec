@@ -44,7 +44,7 @@ public sealed class CompanyModelTests
         Assert.NotNull(system.Model.FindEntityType(typeof(TaxIdentifierScheme)));
         Assert.Null(system.Model.FindEntityType(typeof(ExternalVerification)));
         Assert.Null(company.Model.FindEntityType(typeof(TaxIdentifierScheme)));
-        Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(AuthorizationIncome), typeof(ClosedPeriod), typeof(CompanyProfile), typeof(CompanyProfileChange), typeof(ContactOwnerTerm), typeof(ContactPosition), typeof(Contractor), typeof(ContractorAddress),
+        Assert.Equal(new[] { typeof(AccountingCategory), typeof(AddressType), typeof(Asset), typeof(AssetEvent), typeof(AssetMethod), typeof(AssetStatement), typeof(AssetValuePart), typeof(AssetWriteOff), typeof(AuthorizationIncome), typeof(ClosedPeriod), typeof(CompanyProfile), typeof(CompanyProfileChange), typeof(ContactOwnerTerm), typeof(ContactPosition), typeof(Contractor), typeof(ContractorAddress),
                 typeof(ContractorBankAccount), typeof(ContractorChange), typeof(ContractorContact), typeof(ContractorCreditLimit), typeof(ContractorName), typeof(ContractorTradeTerms), typeof(Currency), typeof(CurrencyOperation), typeof(DataPortConfiguration), typeof(Declaration), typeof(DeclarationEntry), typeof(DeclarationSubmission), typeof(DeclarationSubmissionPart),
                 typeof(Document), typeof(DocumentBankAccount), typeof(DocumentChange), typeof(DocumentDescription), typeof(DocumentDescriptionKind), typeof(DocumentExchangeRate), typeof(DocumentKind), typeof(DocumentLine), typeof(DocumentParty), typeof(DocumentPartyRole), typeof(DocumentPayment), typeof(DocumentRelation), typeof(DocumentRelationKind), typeof(DocumentSettlement), typeof(DocumentVatSummary),
                 typeof(ExchangeRateKind), typeof(ExternalVerification),
@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(31, system.Database.GetMigrations().Count());
         Assert.EndsWith("_TaxRulesAdr086", system.Database.GetMigrations().Last());
-        Assert.Equal(36, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_TaxRulesAdr086", company.Database.GetMigrations().Last());
+        Assert.Equal(37, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_AssetsAdr087", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -171,6 +171,10 @@ public sealed class CompanyModelTests
         var lumpSumSql = Script("_LumpSumAdr085");
         Assert.Contains("CREATE TABLE [doc].[RevenueEntryAmounts]", lumpSumSql); Assert.Contains("TR_LumpSumCalculations_Immutable", lumpSumSql);
         Assert.DoesNotContain("DROP TABLE", incomeTaxSql); Assert.DoesNotContain("DROP COLUMN", incomeTaxSql);
+        // ADR-087: środki trwałe — nowy schemat, wyzwalacze i dwie kategorie dopisywane tylko, gdy kodu jeszcze nie ma.
+        var assetsSql = Script("_AssetsAdr087");
+        Assert.Contains("CREATE TABLE [asset].[AssetWriteOffs]", assetsSql); Assert.Contains("TR_AssetWriteOffs_Immutable", assetsSql); Assert.Contains("WHERE NOT EXISTS", assetsSql);
+        Assert.DoesNotContain("DROP ", assetsSql); Assert.DoesNotContain("ALTER TABLE", assetsSql);
         // ADR-073: roczna baza plików ma własny kontekst, migracje i tylko swoje tabele.
         using (var files = new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFilesDbContextFactory().CreateDbContext([]))
         {

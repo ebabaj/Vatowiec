@@ -125,6 +125,378 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.Asset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AcceptanceNumber")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateOnly?>("AcceptedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("AcquiredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("AcquisitionKind")
+                        .HasMaxLength(1)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(1)");
+
+                    b.Property<string>("CarKind")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<decimal?>("CarLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ClassSymbol")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<bool>("CostInLedgerAccepted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("DeductedVat")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DocumentNumber")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateOnly?>("EnteredOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("IntangibleKind")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("InventoryNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("IsNew")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("KsefNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal>("OwnershipShare")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)");
+
+                    b.Property<string>("Person")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Place")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("Reclassified")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<decimal>("Subsidy")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("InventoryNumber")
+                        .IsUnique();
+
+                    b.ToTable("Assets", "asset", t =>
+                        {
+                            t.HasCheckConstraint("CK_Assets_AcquisitionKind", "[AcquisitionKind] IS NULL OR [AcquisitionKind] IN ('F', 'S', 'D', 'N', 'W', 'I')");
+
+                            t.HasCheckConstraint("CK_Assets_CarKind", "[CarKind] IS NULL OR [CarKind] IN ('Electric', 'LowEmission', 'Other', 'Rented')");
+
+                            t.HasCheckConstraint("CK_Assets_IntangibleKind", "[IntangibleKind] IS NULL OR [IntangibleKind] IN ('Licence', 'Development', 'Other')");
+
+                            t.HasCheckConstraint("CK_Assets_InventoryNumber", "LEN(LTRIM(RTRIM([InventoryNumber]))) > 0");
+
+                            t.HasCheckConstraint("CK_Assets_Name", "LEN(LTRIM(RTRIM([Name]))) > 0");
+
+                            t.HasCheckConstraint("CK_Assets_OwnershipShare", "[OwnershipShare] > 0 AND [OwnershipShare] <= 100");
+
+                            t.HasCheckConstraint("CK_Assets_Status", "[Status] IN ('FixedAsset', 'Intangible', 'Equipment')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DocumentNumber")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("FromPeriod")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("ResidualExcluded")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ReversesEventId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ToPeriod")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("ReversesEventId")
+                        .IsUnique()
+                        .HasFilter("[ReversesEventId] IS NOT NULL");
+
+                    b.ToTable("AssetEvents", "asset", t =>
+                        {
+                            t.HasTrigger("TR_AssetEvents_Immutable");
+
+                            t.HasCheckConstraint("CK_AssetEvents_Kind", "[Kind] IN ('Improvement', 'Detachment', 'Attachment', 'ValueCorrection', 'Suspension', 'Sale', 'Liquidation', 'Theft', 'Shortage', 'PrivateUse', 'Donation', 'Contribution', 'Reversal')");
+
+                            t.HasCheckConstraint("CK_AssetEvents_Period", "[FromPeriod] / 100 BETWEEN 1900 AND 9999 AND [FromPeriod] % 100 BETWEEN 1 AND 12 AND ([ToPeriod] IS NULL OR [ToPeriod] >= [FromPeriod])");
+
+                            t.HasCheckConstraint("CK_AssetEvents_Reversal", "([Kind] = 'Reversal' AND [ReversesEventId] IS NOT NULL) OR ([Kind] <> 'Reversal' AND [ReversesEventId] IS NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetStatement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorIssuerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("InLedger")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasFilter("[DocumentId] IS NOT NULL");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("Period");
+
+                    b.ToTable("AssetStatements", "asset", t =>
+                        {
+                            t.HasCheckConstraint("CK_AssetStatements_Document", "[InLedger] = 1 OR [DocumentId] IS NULL");
+
+                            t.HasCheckConstraint("CK_AssetStatements_Kind", "[Kind] IN ('Monthly', 'Correction')");
+
+                            t.HasCheckConstraint("CK_AssetStatements_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetWriteOff", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("InputJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StatementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StatementId");
+
+                    b.HasIndex("AssetId", "Period", "Kind")
+                        .IsUnique()
+                        .HasFilter("[Kind] <> 'Correction'");
+
+                    b.ToTable("AssetWriteOffs", "asset", t =>
+                        {
+                            t.HasTrigger("TR_AssetWriteOffs_Immutable");
+
+                            t.HasCheckConstraint("CK_AssetWriteOffs_Json", "[InputJson] IS NULL OR ISJSON([InputJson]) = 1");
+
+                            t.HasCheckConstraint("CK_AssetWriteOffs_Kind", "[Kind] IN ('Regular', 'Opening', 'Correction', 'Residual')");
+
+                            t.HasCheckConstraint("CK_AssetWriteOffs_Period", "[Period] / 100 BETWEEN 1900 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_AssetWriteOffs_Statement", "([Kind] = 'Opening' AND [StatementId] IS NULL) OR ([Kind] <> 'Opening' AND [StatementId] IS NOT NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.AuthorizationIncome", b =>
                 {
                     b.Property<int>("Id")
@@ -8073,6 +8445,182 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         {
                             t.HasCheckConstraint("CK_VatRegisterMarkers_Code", "LEN(LTRIM(RTRIM([Code]))) > 0");
                         });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.Asset", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.OwnsMany("Vatowiec.Core.Domain.AssetMethod", "Methods", b1 =>
+                        {
+                            b1.Property<int>("AssetId")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("FromPeriod")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("BusinessShare")
+                                .HasPrecision(7, 4)
+                                .HasColumnType("decimal(7,4)");
+
+                            b1.Property<decimal>("Factor")
+                                .HasPrecision(7, 4)
+                                .HasColumnType("decimal(7,4)");
+
+                            b1.Property<string>("Frequency")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<string>("Method")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<int?>("Months")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Notes")
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)");
+
+                            b1.Property<decimal?>("OneOffAmount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<string>("OneOffLimit")
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<int?>("OneOffPeriod")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal?>("Rate")
+                                .HasPrecision(7, 4)
+                                .HasColumnType("decimal(7,4)");
+
+                            b1.Property<string>("RestMethod")
+                                .HasMaxLength(16)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(16)");
+
+                            b1.Property<byte?>("SeasonFrom")
+                                .HasColumnType("tinyint");
+
+                            b1.Property<bool>("SeasonFullRate")
+                                .HasColumnType("bit");
+
+                            b1.Property<byte?>("SeasonTo")
+                                .HasColumnType("tinyint");
+
+                            b1.HasKey("AssetId", "FromPeriod");
+
+                            b1.ToTable("AssetMethods", "asset", t =>
+                                {
+                                    t.HasCheckConstraint("CK_AssetMethods_BusinessShare", "[BusinessShare] > 0 AND [BusinessShare] <= 100");
+
+                                    t.HasCheckConstraint("CK_AssetMethods_Frequency", "[Frequency] IN ('Monthly', 'Quarterly', 'Yearly')");
+
+                                    t.HasCheckConstraint("CK_AssetMethods_Method", "[Method] IN ('Linear', 'Individual', 'Declining', 'OneOff', 'None')");
+
+                                    t.HasCheckConstraint("CK_AssetMethods_OneOffLimit", "[OneOffLimit] IS NULL OR [OneOffLimit] IN ('LowValue', 'DeMinimis', 'New')");
+
+                                    t.HasCheckConstraint("CK_AssetMethods_Period", "[FromPeriod] / 100 BETWEEN 1900 AND 9999 AND [FromPeriod] % 100 BETWEEN 1 AND 12");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("AssetId");
+                        });
+
+                    b.OwnsMany("Vatowiec.Core.Domain.AssetValuePart", "ValueItems", b1 =>
+                        {
+                            b1.Property<int>("AssetId")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("Ordinal")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<int?>("DocumentId")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("DocumentNumber")
+                                .HasMaxLength(256)
+                                .HasColumnType("nvarchar(256)");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(256)
+                                .HasColumnType("nvarchar(256)");
+
+                            b1.HasKey("AssetId", "Ordinal");
+
+                            b1.HasIndex("DocumentId");
+
+                            b1.ToTable("AssetValueItems", "asset");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AssetId");
+
+                            b1.HasOne("Vatowiec.Core.Domain.Document", null)
+                                .WithMany()
+                                .HasForeignKey("DocumentId")
+                                .OnDelete(DeleteBehavior.NoAction);
+                        });
+
+                    b.Navigation("Methods");
+
+                    b.Navigation("ValueItems");
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetEvent", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.AssetEvent", null)
+                        .WithMany()
+                        .HasForeignKey("ReversesEventId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetStatement", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.AssetWriteOff", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vatowiec.Core.Domain.AssetStatement", null)
+                        .WithMany()
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Vatowiec.Core.Domain.Contractor", b =>

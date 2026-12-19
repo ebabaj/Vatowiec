@@ -172,6 +172,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         if (previous is not null)
             return previous.RequestHash == hash ? (JsonSerializer.Deserialize<KpirDocumentEntries>(previous.ResponseJson, Json)!, true)
                 : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
+        await EnsureNotStatement(documentId, ct);
         var result = await Insert(documentId, request.DocumentRowVersion, request.Entries, actor, ct);
         db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
@@ -180,7 +181,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     }
 
     // Wspólny zapis wpisu (pod blokadą i w transakcji wywołującego): wersja dokumentu, okres, forma, bez drugiego zwykłego wpisu.
-    private async Task<KpirDocumentEntries> Insert(int documentId, string? documentRowVersion, KpirEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
+    internal async Task<KpirDocumentEntries> Insert(int documentId, string? documentRowVersion, KpirEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
     {
         var version = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => x.RowVersion).SingleOrDefaultAsync(ct)
             ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
@@ -217,6 +218,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         var draft = request.Entry with { EntryKind = entry.EntryKind };
         var errors = draft.Validate("Entry.");
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", "Popraw wpis księgi.", errors);
+        await EnsureNotStatement(entry.DocumentId, ct);
         await EnsureWritable([entry.Period, draft.Period], ct);
         var before = Snapshot(entry);
         Apply(entry, draft);
@@ -233,11 +235,30 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
     }
 
+    // ADR-087 §5: zestawienie odpisów amortyzacyjnych zmienia się tylko z ekranu „Środki trwałe” — razem z odpisami.
+    private async Task EnsureNotStatement(int documentId, CancellationToken ct)
+    {
+        if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct))
+            throw Error(409, "document_in_assets", "To zestawienie odpisów amortyzacyjnych. Zmienia się je na ekranie „Środki trwałe”: wycofaj zestawienie i zatwierdź je ponownie.");
+    }
+
+    // Wpisy dokumentu wycofywanego razem z zestawieniem odpisów (pod blokadą i w transakcji wywołującego, okres już sprawdzony).
+    internal async Task WithdrawDocument(int documentId, VatEntryActor actor, CancellationToken ct)
+    {
+        foreach (var entry in await db.KpirEntries.AsTracking().Where(x => x.DocumentId == documentId).ToListAsync(ct))
+        {
+            db.DocumentChanges.Add(new DocumentChange(OperationKind, entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(entry), null));
+            db.KpirEntries.Remove(entry);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
     // „Wycofaj z księgi” — usuwa wpis, dokument zostaje; historia w audycie.
     public async Task<KpirDocumentEntries> Withdraw(int entryId, string? rowVersion, VatEntryActor actor, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var entry = await Locked(entryId, rowVersion, ct);
+        await EnsureNotStatement(entry.DocumentId, ct);
         if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Pit, [entry.Period], ct) is { } closed) throw Error(409, ClosedPeriodGuard.Code, closed);
         db.DocumentChanges.Add(new DocumentChange(OperationKind, entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(entry), null));
         db.KpirEntries.Remove(entry);

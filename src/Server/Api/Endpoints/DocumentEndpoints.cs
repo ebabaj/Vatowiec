@@ -47,6 +47,7 @@ public static class DocumentEndpoints
         resolver.Resolve(http.UserId(), companyId, CompanyPermission.ViewDocuments | (edit ? CompanyPermission.EditDocuments : CompanyPermission.None),
             env.IsDevelopment(), http.RequestAborted);
 
+    private const string InAssets = "To zestawienie odpisów amortyzacyjnych — zmienia się je i wycofuje na ekranie „Środki trwałe”.";
     private static IResult Missing() => Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
     private static IResult Invalid(Dictionary<string, string[]> errors) => Results.Json(new { code = "validation_failed", errors }, statusCode: 400);
 
@@ -211,6 +212,7 @@ public static class DocumentEndpoints
                 var found = await db.Documents.SingleOrDefaultAsync(x => x.Id == documentId, ct);
                 if (found is null) return Missing();
                 if (!found.RowVersion.SequenceEqual(version)) return Conflict(await Load(db, companyId, found.Id, ct));
+                if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) return Error(409, "document_in_assets", InAssets);
                 document = found;
                 before = JsonSerializer.Serialize((await Load(db, companyId, found.Id, ct))!.Data, Json);
                 db.Entry(document).Property(x => x.RowVersion).OriginalValue = version;
@@ -309,6 +311,8 @@ public static class DocumentEndpoints
             if (!document.RowVersion.SequenceEqual(version)) return Conflict(await Load(db, companyId, documentId, ct));
             if (await db.DocumentRelations.AnyAsync(x => x.RelatedDocumentId == documentId, ct))
                 return Error(409, "document_referenced", "Na ten dokument wskazuje inny dokument (np. korekta). Najpierw usuń albo zmień tamto powiązanie.");
+            // ADR-087 §5: zestawienie odpisów usuwa się z ekranu środków trwałych, razem z odpisami i wpisem księgi.
+            if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) return Error(409, "document_in_assets", InAssets);
             // ADR-069 §9 pkt 8: dokumentu ujętego w ewidencji VAT nie usuwamy razem z ewidencją (dawniej ADR-051 kasował
             // wiersze z dokumentem) — najpierw „Wycofaj z ewidencji”, żeby zmiana ewidencji miała własny ślad w historii.
             if (await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == documentId, ct))
@@ -319,6 +323,9 @@ public static class DocumentEndpoints
             // ADR-085 §3.2: to samo w ewidencji przychodów (ryczałt).
             if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_revenue_records", "Dokument jest w ewidencji przychodów. Najpierw wycofaj go z ewidencji, potem usuń dokument.");
+            // ADR-087 §5: dokument wskazany na karcie środka — najpierw zmiana wskazania.
+            if (await db.Assets.AnyAsync(x => x.DocumentId == documentId || x.ValueItems.Any(i => i.DocumentId == documentId), ct) || await db.AssetEvents.AnyAsync(x => x.DocumentId == documentId, ct))
+                return Error(409, "document_in_assets", "Dokument jest wskazany na karcie środka trwałego albo w jego zdarzeniu. Najpierw zmień to wskazanie na karcie.");
             if (await db.VatRegisterEntryMarginSources.AnyAsync(x => x.DocumentId == documentId, ct))
                 return Error(409, "document_in_vat_register", "Dokument jest wskazany jako źródło wartości nabycia marży w ewidencji VAT. Najpierw usuń to wskazanie.");
             var before = JsonSerializer.Serialize((await Load(db, companyId, documentId, ct))!.Data, Json);

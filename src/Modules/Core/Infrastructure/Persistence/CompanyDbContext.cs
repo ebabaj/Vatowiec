@@ -91,6 +91,11 @@ public sealed class CompanyDbContext(
     public DbSet<LumpSumAdjustment> LumpSumAdjustments => Set<LumpSumAdjustment>();
     public DbSet<LumpSumPayment> LumpSumPayments => Set<LumpSumPayment>();
     public DbSet<LumpSumCalculation> LumpSumCalculations => Set<LumpSumCalculation>();
+    // ADR-087: środki trwałe, wartości niematerialne i wyposażenie.
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
+    public DbSet<AssetStatement> AssetStatements => Set<AssetStatement>();
+    public DbSet<AssetWriteOff> AssetWriteOffs => Set<AssetWriteOff>();
     public DbSet<VatRegisterEntryLine> VatRegisterEntryLines => Set<VatRegisterEntryLine>();
     public DbSet<VatRegisterEntryBase> VatRegisterEntryBases => Set<VatRegisterEntryBase>();
     public DbSet<VatRegisterEntryMarginSource> VatRegisterEntryMarginSources => Set<VatRegisterEntryMarginSource>();
@@ -273,6 +278,11 @@ public sealed class CompanyDbContext(
         modelBuilder.ApplyConfiguration(new LumpSumCalculationConfiguration());
         Filter<RevenueEntry>(modelBuilder); Filter<LumpSumYear>(modelBuilder); Filter<TaxOwnValue>(modelBuilder); Filter<PrivateRentRevenue>(modelBuilder);
         Filter<LumpSumAdjustment>(modelBuilder); Filter<LumpSumPayment>(modelBuilder); Filter<LumpSumCalculation>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new AssetConfiguration());
+        modelBuilder.ApplyConfiguration(new AssetEventConfiguration());
+        modelBuilder.ApplyConfiguration(new AssetStatementConfiguration());
+        modelBuilder.ApplyConfiguration(new AssetWriteOffConfiguration());
+        Filter<Asset>(modelBuilder); Filter<AssetEvent>(modelBuilder); Filter<AssetStatement>(modelBuilder); Filter<AssetWriteOff>(modelBuilder);
     }
 
     private void Filter<T>(ModelBuilder modelBuilder) where T : class =>
@@ -334,6 +344,8 @@ public sealed class CompanyDbContext(
         if (ChangeTracker.Entries<IncomeTaxCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<LumpSumCalculation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Zapisane rozliczenie podatku jest niezmienne.");
+        if (ChangeTracker.Entries<AssetEvent>().Any(x => x.State == EntityState.Modified) || ChangeTracker.Entries<AssetWriteOff>().Any(x => x.State == EntityState.Modified))
+            throw new InvalidOperationException("Zdarzenia i odpisy środków trwałych są niezmienne.");
         if (ChangeTracker.Entries<IdempotentOperation>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Wynik operacji tworzenia jest niezmienny.");
         if (CurrentCompanyId is null || CurrentCompanyId == Guid.Empty)

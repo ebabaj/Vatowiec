@@ -11,9 +11,9 @@ public sealed record DepreciationBooked(int Period, string Kind, decimal Amount,
 
 public sealed record DepreciationEnd(int Period, string Kind, bool ResidualExcluded = false);
 
-// CarLimit — najwyższa wartość samochodu, od której odpis jest kosztem; Subsidy — część wartości sfinansowana dotacją (odpis od niej nie jest kosztem).
+// NotCost — miesiące, w których odpis nie jest kosztem (ryczałt). CarLimit — najwyższa wartość samochodu, od której odpis jest kosztem; Subsidy — część wartości sfinansowana dotacją (odpis od niej nie jest kosztem).
 public sealed record DepreciationInput(int EntryPeriod, decimal InitialValue, AssetTerms[] Terms, DepreciationChange[]? Changes = null, DepreciationPause[]? Pauses = null,
-    DepreciationBooked[]? Booked = null, DepreciationEnd? End = null, decimal? CarLimit = null, decimal Subsidy = 0);
+    DepreciationBooked[]? Booked = null, DepreciationEnd? End = null, decimal? CarLimit = null, decimal Subsidy = 0, Func<int, bool>? NotCost = null);
 
 // ADR-087 §4: plan odpisów amortyzacyjnych — jedno miejsce obliczeń dla karty, odpisów miesiąca, wydruków i JPK_ST. Zatwierdzone odpisy są
 // przyjmowane takie, jak zapisano; program liczy dalej od ich sumy, a różnicę do zasad z karty podaje osobno.
@@ -93,7 +93,7 @@ public static class DepreciationCalculator
             if (month == 1) yearStart = total;
             var value = Value(input, period);
             var current = terms.LastOrDefault(x => x.FromPeriod <= period) ?? first;
-            var share = CostShare(input, current, value);
+            var share = input.NotCost?.Invoke(period) == true ? 0 : CostShare(input, current, value);
 
             // Odpis jednorazowy — poza kolejnością rat; reszta wartości od stycznia następnego roku.
             if (period == oneOff && !booked.Any(x => x.Period >= period && x.Kind == AssetWriteOffKinds.Regular) && lastBooked < period)

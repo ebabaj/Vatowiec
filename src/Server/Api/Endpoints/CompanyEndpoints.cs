@@ -40,6 +40,7 @@ public static class CompanyEndpoints
         group.MapIncomeTax();
         group.MapRevenueRecords();
         group.MapLumpSum();
+        group.MapAssets();
         group.MapContractorNames();
         group.MapContractorFinance();
         group.MapVerifications();
