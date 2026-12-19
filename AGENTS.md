@@ -807,6 +807,11 @@ instalacji: dodawaj nowe, istniejących nie zmieniaj. Rozliczenie zapisuje kopi�
 właściciela i roku, domyślnie od początku roku; przy liczeniu osobno reszta odliczenia od podatku przechodzi dalej. W zakresie ADR-086 agent sam robi
 commity (tytuł `ADR-086: …`) **i push**.
 
+**Etap 5 — środki trwałe (właściciel 2026-12-19: „Akceptuję, ale robimy ewidencję wyposażenia. Nie różni się niczym od ewidencji śt po za
+statusem środka”):** [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) **przyjęty**, wdrażany krokami (§12). Wyposażenie to ta sama
+karta i lista z innym statusem, bez odpisów i poza JPK_ST — nie twórz osobnej kartoteki. Po tym etapie pliki JPK_PKPIR/EWP/ST, dopiero
+potem import historii. W zakresie ADR-087 agent sam robi commity (tytuł `ADR-087: …`, po buildzie, testach i `dotnet format`) **i push**.
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —

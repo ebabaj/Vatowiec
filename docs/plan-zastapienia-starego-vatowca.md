@@ -118,15 +118,17 @@ Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właścicie
 
 ### Etap 5 — środki trwałe i wartości niematerialne
 
+**[ADR-087](adr/ADR-087-srodki-trwale-i-amortyzacja.md) — przyjęty 2026-12-19, wdrażany krokami.**
+
 - **Kartoteka** — numer inwentarzowy, nazwa, symbol KŚT (słownik publiczny w bazie systemowej, pełny — stary `ST_KL`
   ma tylko 67 pozycji), data nabycia i przyjęcia, dokument zakupu, wartość początkowa, miejsce, osoba.
 - **Metody** — liniowa, degresywna, stawka indywidualna, jednorazowa; ograniczenia (np. samochody osobowe) z reguł
   etapu 1. Zakres metod do potwierdzenia w ADR etapu.
 - **Zdarzenia** — ulepszenie (zmiana wartości jak `STZ`), zmiana stawki, częściowa/całkowita likwidacja, sprzedaż,
   przekazanie na cele prywatne; historia nie jest nadpisywana.
-- **Plan i odpisy** — miesięczne/kwartalne/roczne; zapis odpisów jako dowód wewnętrzny w KPiR (kolumna kosztów
-  z kategorii środka) w jednej transakcji; ryczałtowiec prowadzi ewidencję bez kosztów.
-- **Ewidencja wyposażenia** — w zakresie wymaganym przepisami (do potwierdzenia w ADR; w badanych firmach pusta).
+- **Plan i odpisy** — miesięczne/kwartalne/roczne; zapis odpisów w KPiR (kolumna kosztów z kategorii środka) w jednej
+  transakcji, na podstawie zestawienia odpisów — nie dowodu wewnętrznego (ADR-087 §2); ryczałtowiec prowadzi ewidencję bez kosztów.
+- **Ewidencja wyposażenia** — ta sama kartoteka, różni ją tylko status (decyzja właściciela 2026-12-19, ADR-087 §3.3).
 - Tabela amortyzacyjna i ewidencja ŚT jako raport.
 
 ### Etap 6 — JPK_PKPIR, JPK_EWP, JPK_ST
@@ -180,8 +182,8 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 6 | Ryczałt | ADR-085 — wdrożone 2026-12-19 |
 | 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
-| 8 | Środki trwałe + import krok 5 | nowy ADR (etap 5) |
-| 9 | JPK_PKPIR/EWP/ST | nowy ADR (etap 6) |
+| 8 | Środki trwałe + import krok 5 | ADR-087 — przyjęty 2026-12-19, w toku |
+| 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | nowy ADR (etap 6) |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.
