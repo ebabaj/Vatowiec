@@ -70,17 +70,37 @@ public static class OwnerTaxRules
         var wrong = new List<string>();
         foreach (var period in owners.SelectMany(x => x ?? []).Select(x => x.FromPeriod).Distinct().Order())
         {
-            BigInteger numerator = 0, denominator = 1;
-            foreach (var terms in owners)
-            {
-                if (EffectiveFor(terms, period) is not { } share || !IsShare(share.ShareNumerator, share.ShareDenominator)) continue;
-                numerator = numerator * share.ShareDenominator + share.ShareNumerator * denominator;
-                denominator *= share.ShareDenominator;
-            }
+            var (numerator, denominator) = ShareSum(owners, period);
             if (numerator == denominator) continue;
             var percent = (decimal)(numerator * 1_000_000 / denominator) / 10_000;
             wrong.Add($"od {ClosedPeriodAreas.Month(period)} — {percent.ToString("0.####", CultureInfo.GetCultureInfo("pl-PL"))}%");
         }
         return wrong.Count == 0 ? null : "Udziały właścicieli nie dają razem 100%: " + string.Join(", ", wrong) + ".";
     }
+
+    // Suma udziałów w miesiącu jako ułamek dokładny; właściciel bez wpisu nie ma udziału.
+    private static (BigInteger Numerator, BigInteger Denominator) ShareSum(IEnumerable<OwnerTaxTerms[]?> owners, int period)
+    {
+        BigInteger numerator = 0, denominator = 1;
+        foreach (var terms in owners)
+        {
+            if (EffectiveFor(terms, period) is not { } share || !IsShare(share.ShareNumerator, share.ShareDenominator)) continue;
+            numerator = numerator * share.ShareDenominator + share.ShareNumerator * denominator;
+            denominator *= share.ShareDenominator;
+        }
+        return (numerator, denominator);
+    }
+
+    // Czy udziały w miesiącu dają całość: jeden właściciel bez wpisu — tak (ma całość), inaczej suma musi być równa 1.
+    public static bool IsWhole(IReadOnlyCollection<OwnerTaxTerms[]?> owners, int period)
+    {
+        if (owners.Count == 1 && owners.First() is not { Length: > 0 }) return true;
+        var (numerator, denominator) = ShareSum(owners, period);
+        return numerator == denominator;
+    }
+
+    // Udział właściciela w miesiącu: wpis obowiązujący; jedyny właściciel bez żadnego wpisu — całość; brak wpisu — zero.
+    public static (int Numerator, int Denominator) ShareFor(OwnerTaxTerms[]? terms, int ownerCount, int period) =>
+        EffectiveFor(terms, period) is { } x ? (x.ShareNumerator, x.ShareDenominator)
+            : ownerCount == 1 && terms is not { Length: > 0 } ? (1, 1) : (0, 1);
 }

@@ -1,8 +1,7 @@
 # ADR-084: Zaliczki na podatek dochodowy — skala i podatek liniowy (etap 3)
 
-- **Status:** PROPOZYCJA — do omówienia z właścicielem (pytania w §10, pojedynczo). Na polecenie właściciela
-  z 2026-12-19 wdrożono tylko dane wspólników w kontakcie „Właściciel” (§5.1, §11); obliczeń, rozliczeń i ekranu nie ma —
-  czekają na akceptację.
+- **Status:** PRZYJĘTY przez właściciela 2026-12-19 („Akceptuję, wdrażaj ADR-084, rób commity i pushe”). Wdrażany krokami
+  z §9; stan w §11.
 - **Data:** 2026-12-19. Polecenie właściciela: „Przygotuj projekt etapu 3 — zaliczki PIT”.
 - **Powiązane:** [plan zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md) — etap 3,
   [ADR-081](ADR-081-profil-podatkowy-okresy-i-skladki.md) (forma opodatkowania, zamknięte okresy, składki),
@@ -47,12 +46,14 @@ Ustawa o PIT — t.j. **Dz.U. 2026 poz. 592** i zmiany ogłoszone po nim (poz. 7
 
 **Rok 2027 — skala bez zmian.** Ustawa z 5.11.2026 (druk 3293: próg 130 000 zł, stawka 24 % do 150 000 zł) została
 zawetowana; przebieg procesu w API Sejmu ma etap „Wniosek Prezydenta (weto)” i skierowanie z 1.12.2026, bez ogłoszenia
-w Dzienniku Ustaw. Wcześniejsza wersja (druk 3147) też nie została ogłoszona. Przed wdrożeniem trzeba ponownie
-sprawdzić, czy Sejm weta nie odrzucił.
+w Dzienniku Ustaw. Wcześniejsza wersja (druk 3147) też nie została ogłoszona. Stan sprawdzony ponownie przed
+wdrożeniem 2026-12-19: bez zmian.
 
 **Remanent w zaliczce za grudzień.** Przepis nie rozstrzyga wprost, czy roczny spis na 31 grudnia wchodzi do zaliczki.
-Według opracowań MF (odpowiedź z 30.01.2017) i NSA (II FSK 2958/14) zostawiają wybór podatnikowi. Tych dwóch
-dokumentów nie czytaliśmy w oryginale; potwierdzić przed wdrożeniem.
+Według opracowań prasowych MF (odpowiedź z 30.01.2017) i NSA (II FSK 2958/14) zostawiają wybór podatnikowi. Oryginałów
+tych dokumentów nie udało się znaleźć (próby 2026-12-19), więc źródło pozostaje **niepotwierdzone**. Program nie opiera na nim
+wyniku: pokazuje oba warianty, a wybiera użytkownik. Jedno z opracowań ([Bankier](https://www.bankier.pl/wiadomosc/Kiedy-nie-trzeba-placic-ostatniej-zaliczki-3259373.html))
+podaje węższą regułę: kto liczył remanenty w ciągu roku, robi to także w grudniu, a kto nie liczył — nie robi.
 
 ## 3. Zasady
 
@@ -167,7 +168,8 @@ użytkownik; program pokazuje najwyższą dozwoloną i wstrzymuje zapis kwoty po
 do sumy narastającej. Rodzaje:
 
 - przychody i koszty z działalności poza tą firmą (druga działalność, udział w innej spółce);
-- dane otwarcia przy przejściu w trakcie roku: przychody, koszty, składki, zaliczki należne;
+- dane otwarcia przy przejściu w trakcie roku: przychody, koszty, składki społeczne, składka zdrowotna, zaliczki należne
+  (zaliczki wpłacone wpisuje się jako wpłaty);
 - zwiększenie o niezapłacone zobowiązanie i jego cofnięcie po zapłacie; zmniejszenie o nieotrzymaną należność
   i jego cofnięcie;
 - inne odliczenie od dochodu (opis wymagany).
@@ -190,7 +192,7 @@ jak `ksef.Invoices`); obowiązuje najwyższa wersja.
 ### 5.6. `core.SocialContributions` — dwie nowe kolumny
 
 `ContactId` (puste dozwolone) i `Treatment` (`Deduct` — do odliczenia, domyślne; `InCosts` — ujęta w kosztach księgi: nie
-odejmuje się drugi raz, a zdrowotna zużywa limit). Istniejące wpisy dostają `Deduct`. Przy jednym podatniku składka bez
+odejmuje się drugi raz, a zdrowotna zużywa limit; `Elsewhere` — odliczona gdzie indziej, np. od ryczałtu przed zmianą formy). Istniejące wpisy dostają `Deduct`. Przy jednym podatniku składka bez
 wskazania należy do niego; przy kilku wstrzymuje zapis. `PersonName` zostaje (np. osoba współpracująca).
 
 ## 6. Zapis, prawa, zamknięte okresy
@@ -282,12 +284,14 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
 2. ~~Zaliczki uproszczone~~ — **tak, w pierwszej wersji** (decyzja właściciela 2026-12-19, §4.1).
 3. ~~Remanent w zaliczce za grudzień~~ — **domyślnie bez remanentu**; program pokazuje obie kwoty, a użytkownik może przy
    rozliczeniu grudnia wybrać wariant z remanentem (decyzja właściciela 2026-12-19).
-4. **Kwota zmniejszająca podatek.** Stary program miał opcję „bez kwoty wolnej”. Przepis o zaliczkach przedsiębiorcy takiej
-   opcji nie ma. *Propozycja:* nie przenosimy; wyższą wpłatę użytkownik może wpisać sam.
-5. **Niezapłacone faktury.** *Propozycja:* najpierw kwoty wpisywane ręcznie (krok 3), potem lista podpowiedzi (krok 5), bo
-   program nie wie, co zapłacono.
+4. ~~Opcja „bez kwoty wolnej” ze starego programu~~ — **rezygnujemy** (decyzja właściciela 2026-12-19). Na skali zawsze
+   odejmuje się kwotę zmniejszającą 3 600 zł; wyższą wpłatę użytkownik może wpisać sam.
+5. ~~Niezapłacone faktury~~ — **najpierw kwoty wpisywane ręcznie (krok 3), potem lista podpowiedzi (krok 5)**, bo program nie
+   wie, co zapłacono (decyzja właściciela 2026-12-19, razem z akceptacją całego ADR).
 
-## 11. Wdrożone 2026-12-19 — dane wspólników
+## 11. Stan wdrożenia
+
+### 11.1. Dane wspólników (2026-12-19)
 
 - Migracja firmy `ContactOwnerTaxAdr084`: nowa kolumna i nowa tabela; istniejących danych nie zmienia.
 - `OwnerTaxRules` (SharedContracts) — jedyne miejsce zapisu udziału, wyboru wpisu dla miesiąca i sumy udziałów; kalkulator
@@ -297,3 +301,13 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
 - Tabela kontaktów ma dwie nowe kolumny (domyślnie ukryte): „Udział właściciela” (na dziś) i „Urząd skarbowy (PIT)”.
   Nie edytuje się ich w komórce: urząd to lista wyboru, a udział ma datę.
 - Pola widać przy stanowisku „Właściciel” u każdego kontrahenta; do rozliczeń posłużą tylko kontakty własnej firmy.
+
+### 11.2. Krok 1 — reguły i kalkulator (2026-12-19)
+
+- `IncomeTaxRules.TaxYears` (2026, 2027) ze źródłem i oznaczeniem wersji; inny rok nie daje wyniku.
+- `IncomeTaxCalculator` (Core.Application) liczy z samych danych wejściowych (`IncomeTaxInput`), bez bazy i bieżącej daty.
+  Uwaga wstrzymująca okres wstrzymuje też późniejsze, bo każda zaliczka zależy od sumy wcześniejszych.
+- „Do wpłaty” to podatek minus wpłaty za **wcześniejsze** okresy; wpłaty za ten okres pokazuje osobno i z nich liczy, ile brakuje.
+  Przy zaliczkach uproszczonych „do wpłaty” obejmuje także niezapłacone zaliczki za wcześniejsze miesiące.
+- Różnica remanentów przy udziale zmienionym w trakcie roku wstrzymuje okres: program nie wie, jak ją podzielić.
+- Limity odliczenia straty — `TaxLossRules`. Przykłady A–H są w `IncomeTaxCalculatorTests`.

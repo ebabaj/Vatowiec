@@ -81,4 +81,49 @@ public static class IncomeTaxRules
     ];
 
     public static bool IsLumpSumRate(decimal rate) => LumpSumRates.Any(x => x.Rate == rate);
+
+    // ADR-084 §3 pkt 4: zaliczki na podatek — skala (art. 27 ust. 1), stawka liniowa (art. 30c ust. 1) i roczny limit składki
+    // zdrowotnej (art. 30c ust. 2b) na rok. Brak wpisu = brak obliczenia; nie wolno brać kwot z innego roku. Version zapisuje się
+    // w rozliczeniu — poprawka reguł roku to nowa wersja, a nie podmiana.
+    public sealed record TaxYearRules(int Year, string Version, decimal Threshold, decimal LowRate, decimal TaxReduction, decimal HighRate,
+        decimal LinearRate, decimal HealthLimit, string Source)
+    {
+        // Dochód, od którego na skali powstaje zaliczka i który musi przekraczać zeznanie do zaliczek uproszczonych (art. 44 ust. 3 i 6b).
+        public decimal FreeIncome => TaxReduction / LowRate;
+
+        // Podatek od podstawy w pełnych złotych, zaokrąglony do pełnych złotych (Ordynacja podatkowa art. 63 § 1).
+        public decimal Tax(string form, decimal taxBase)
+        {
+            var tax = form switch
+            {
+                IncomeTaxForms.Linear => taxBase * LinearRate,
+                IncomeTaxForms.Scale => taxBase <= Threshold ? taxBase * LowRate - TaxReduction
+                    : Threshold * LowRate - TaxReduction + (taxBase - Threshold) * HighRate,
+                _ => throw new ArgumentOutOfRangeException(nameof(form), form, "Podatek liczymy dla skali i podatku liniowego.")
+            };
+            return Math.Max(0, RoundZloty(tax));
+        }
+    }
+
+    public static readonly TaxYearRules[] TaxYears =
+    [
+        new(2026, "PIT-2026-1", 120_000, 0.12m, 3_600, 0.32m, 0.19m, 14_100,
+            "ustawa o PIT (t.j. Dz.U. 2026 poz. 592) art. 27 ust. 1 i art. 30c; limit składki zdrowotnej — M.P. 2025 poz. 1274"),
+        // Skala bez zmian: ustawa z 5.11.2026 (druk sejmowy 3293) zawetowana, nieogłoszona — sprawdzone w API Sejmu 2026-12-19.
+        new(2027, "PIT-2027-1", 120_000, 0.12m, 3_600, 0.32m, 0.19m, 15_100,
+            "ustawa o PIT (t.j. Dz.U. 2026 poz. 592) art. 27 ust. 1 i art. 30c; limit składki zdrowotnej — M.P. 2026 poz. 1163"),
+    ];
+
+    public static TaxYearRules? TaxYearFor(int year) => TaxYears.SingleOrDefault(x => x.Year == year);
+
+    // Pełne złote: końcówki poniżej 50 groszy pomija się, od 50 groszy podwyższa (Ordynacja podatkowa art. 63 § 1).
+    public static decimal RoundZloty(decimal amount) => decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
+
+    // Termin zaliczki (art. 44 ust. 6): 20. dzień miesiąca po okresie; sobota i niedziela — najbliższy poniedziałek (Ordynacja
+    // art. 12 § 5). Świąt program nie zna, więc może podać termin wcześniejszy, nigdy późniejszy.
+    public static DateOnly AdvanceDueDate(int period)
+    {
+        var date = new DateOnly(period / 100, period % 100, 20).AddMonths(1);
+        return date.DayOfWeek switch { DayOfWeek.Saturday => date.AddDays(2), DayOfWeek.Sunday => date.AddDays(1), _ => date };
+    }
 }

@@ -30,8 +30,13 @@ public static class AdvancePaymentModes
 {
     public const string Monthly = "Monthly";
     public const string Quarterly = "Quarterly";
+    // ADR-084 §4.1: zaliczki uproszczone (art. 44 ust. 6b ustawy o PIT) — co miesiąc 1/12 podatku od dochodu z zeznania.
+    public const string Simplified = "Simplified";
     public static readonly string[] All = [Monthly, Quarterly];
-    public static string Label(string? mode) => mode switch { Monthly => "Miesięcznie", Quarterly => "Kwartalnie", _ => "(nie ustalono)" };
+    public static string Label(string? mode) => mode switch
+    {
+        Monthly => "Miesięcznie", Quarterly => "Kwartalnie", Simplified => "Uproszczone (co miesiąc)", _ => "(nie ustalono)"
+    };
 }
 
 public static class VatStatuses
@@ -104,6 +109,19 @@ public static class SocialContributionKinds
     public const string Health = "Health";
     public static readonly string[] All = [Social, Health];
     public static string Label(string? kind) => kind switch { Social => "Społeczne", Health => "Zdrowotna", _ => kind ?? "" };
+}
+
+// ADR-084 §5.6: co dzieje się ze składką w zaliczce na podatek dochodowy.
+public static class SocialContributionTreatments
+{
+    public const string Deduct = "Deduct";       // odejmuje się od dochodu właściciela
+    public const string InCosts = "InCosts";     // ujęta w kosztach księgi — nie odejmuje się drugi raz, zdrowotna zużywa limit
+    public const string Elsewhere = "Elsewhere"; // odliczona gdzie indziej (np. od ryczałtu przed zmianą formy)
+    public static readonly string[] All = [Deduct, InCosts, Elsewhere];
+    public static string Label(string? value) => value switch
+    {
+        Deduct => "Do odliczenia", InCosts => "W kosztach księgi", Elsewhere => "Odliczona gdzie indziej", _ => value ?? ""
+    };
 }
 
 public sealed record SocialContributionResponse(int Id, int Period, DateOnly PaidOn, string Kind, decimal Amount, string? PersonName,

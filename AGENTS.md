@@ -767,15 +767,16 @@ braki treści spisu (§21 rozporządzenia) tylko przypominają, nie blokują zap
 w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają). W tym zakresie agent sam robi commity (tytuł
 `ADR-081: …`/`ADR-082: …`, po buildzie, testach, `dotnet format`) **i push**.
 
-**Etap 3 — zaliczki PIT (polecenie właściciela 2026-12-19 „Przygotuj projekt etapu 3”):**
-[ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) ma status **PROPOZYCJA** — obliczeń, rozliczeń i ekranu
-nie wdrażać do akceptacji, pytania z §10 zadawać pojedynczo. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
+**Etap 3 — zaliczki PIT (właściciel 2026-12-19: „Akceptuję, wdrażaj ADR-084, rób commity i pushe”):**
+[ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) **przyjęty**, wdrażany krokami §9 (stan w §11). Zaliczki liczy
+wyłącznie `IncomeTaxCalculator` (Core.Application, bez EF), reguły roku — `IncomeTaxRules.TaxYears` (brak roku = brak wyniku,
+nigdy kwoty z innego roku), limit straty — `TaxLossRules`. Niezapłacone faktury: najpierw kwoty ręczne, potem lista podpowiedzi. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
 i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela podatników) — wdrożone: `ContractorContacts.TaxOfficeCode`
 i `core.ContactOwnerTerms` (udział jako ułamek, forma i zaliczki **od miesiąca**; puste = jak firma). Zapis udziału, wpis dla
 miesiąca i suma udziałów wyłącznie przez `OwnerTaxRules`; równych udziałów program nie zakłada. **Zaliczki uproszczone** (art. 44 ust. 6b) — w pierwszej wersji (ADR-084 §4.1), bo
 firmy właściciela z nich korzystają; spis z natury na 31 grudnia **domyślnie nie wchodzi** do zaliczki za grudzień (program pokazuje
-obie kwoty, wybiera użytkownik); **ryczałt ewidencjonowany** też jest potrzebny — osobny ADR (etap 4) zaraz po ADR-084, przed importem. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19) — przed
-wdrożeniem sprawdzić ponownie w API Sejmu. Zgoda na commity i push z etapu 2 nie obejmuje etapu 3.
+obie kwoty, wybiera użytkownik); opcji „bez kwoty wolnej” ze starego programu **nie przenosimy**; **ryczałt ewidencjonowany** też jest potrzebny — osobny ADR (etap 4) zaraz po ADR-084, przed importem. Skala na 2027 r. bez zmian (ustawa z druku 3293 zawetowana, stan na 2026-12-19). W zakresie ADR-084 agent sam robi
+commity (tytuł `ADR-084: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
