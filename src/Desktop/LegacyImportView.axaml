@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.LegacyImportView" x:DataType="vm:MainViewModel">
+  <!-- ADR-080, ADR-079: IMPORTY → „Import ze starego VATowca” — paczka i opis nad tabelą, zakładki kroków, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding LegacyImport}" x:DataType="vm:LegacyImportViewModel" Title="Import ze starego VATowca" AutomationProperties.AutomationId="LegacyImportScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasChoices}">
+          <TextBlock Text="Dane" VerticalAlignment="Center" Foreground="#475467"/>
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}" MinWidth="360" AutomationProperties.AutomationId="LegacyImportBatch"/>
+        </StackPanel>
+        <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="LegacyImportHeader"/>
+        <TabStrip ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasScan}" AutomationProperties.AutomationId="LegacyImportTabs">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+          </TabStrip.Styles>
+        </TabStrip>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           AutomationProperties.AutomationId="LegacyImportFooter"/>
+    </desktop:WorkScreen.Footer>
+    <desktop:ConfigurableTable Name="LegacyImportTable" TableId="{Binding TableId}"
+                               Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"
+                               View="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportTableView}"
+                               Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportSort}"
+                               Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportFilters}"
+                               Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                               SettingsId="LegacyImportColumns" SettingsLabel="Konfiguracja kolumn importu ze starego VATowca">
+      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}"
+               AutomationProperties.AutomationId="LegacyImportRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LegacyImportRow">
+            <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"/>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </desktop:ConfigurableTable>
+  </desktop:WorkScreen>
+</UserControl>

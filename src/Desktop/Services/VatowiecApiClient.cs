@@ -245,6 +245,11 @@ public interface IVatowiecApiClient : IDisposable
     Task<DeclarationSubmissionResponse> SignDeclarationSubmission(Guid companyId, int submissionId, DeclarationSignedRequest value) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) => throw new NotSupportedException();
+    // ADR-080: import ze starego VATowca.
+    Task<LegacyBatch[]> LegacyBatches(Guid companyId) => throw new NotSupportedException();
+    Task<LegacyScan> LegacyBatchScan(Guid companyId, int batchId) => throw new NotSupportedException();
+    Task<LegacyScan> ScanLegacyPackage(Guid companyId, LegacyPackageRequest value) => throw new NotSupportedException();
+    Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => throw new NotSupportedException();
     // ADR-088: pliki JPK księgi, ewidencji przychodów i środków trwałych.
     Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
     Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
@@ -537,6 +542,11 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/cancel", value);
     public Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) =>
         Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/abandon", value);
+    private static string LegacyPath(Guid companyId) => $"api/v1/companies/{companyId}/legacy-import";
+    public Task<LegacyBatch[]> LegacyBatches(Guid companyId) => Get<LegacyBatch[]>(LegacyPath(companyId));
+    public Task<LegacyScan> LegacyBatchScan(Guid companyId, int batchId) => Get<LegacyScan>($"{LegacyPath(companyId)}/{batchId}/scan");
+    public Task<LegacyScan> ScanLegacyPackage(Guid companyId, LegacyPackageRequest value) => Post<LegacyScan>(LegacyPath(companyId) + "/scan", value);
+    public Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => Post<LegacyBatch>(LegacyPath(companyId), value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
     private static string JpkLedgerPath(Guid companyId) => $"api/v1/companies/{companyId}/jpk-ledgers";
     public Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => Post<JpkLedgerPreview>(JpkLedgerPath(companyId) + "/preview", value);

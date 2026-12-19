@@ -48,6 +48,7 @@
       <MenuItem Header="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
         <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
         <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>
+        <MenuItem Header="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport"/>
       </MenuItem>
       <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
@@ -373,6 +374,7 @@
     <desktop:AssetsView Name="AssetsScreen" IsVisible="{Binding IsAssetsScreen}"/>
     <desktop:JpkVatFileView x:Name="JpkVatScreen" IsVisible="{Binding IsJpkVatScreen}"/>
     <desktop:JpkLedgerView x:Name="JpkLedgerScreen" IsVisible="{Binding IsJpkLedgerScreen}"/>
+    <desktop:LegacyImportView x:Name="LegacyImportScreen" IsVisible="{Binding IsLegacyImportScreen}"/>
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>

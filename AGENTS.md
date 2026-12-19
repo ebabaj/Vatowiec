@@ -745,7 +745,9 @@ funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe** (obok i
 [ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (**przyjęty** 2026-12-19: „Akceptuję, wdrażaj ADR-080, rób commity i pushe” — w tym zakresie agent sam robi commity, tytuł
 `ADR-080: …`, i push; decyzje w §9: domyślnie cała historia, wystarczą prawa edycji
 dokumentów i kontrahentów, nazwa skrócona staje się kodem kontrahenta — wyjątek od ADR-058, VAT sprzed 10.2020 do wglądu bez pól K, stare Lp. zostają,
-strefa przejściowa usuwana po zakończeniu, zamknięcie miesięcy program tylko proponuje). Bazy starego
+strefa przejściowa usuwana po zakończeniu, zamknięcie miesięcy program tylko proponuje). Stan w ADR §10, instrukcja
+[docs/import-ze-starego-vatowca.md](docs/import-ze-starego-vatowca.md). Listę plików ma wyłącznie `LegacyTables`, DBF czyta `DbfReader`; każdy krok czyta rekordy
+z oryginalnej paczki w bazie plików (`LegacyPackage`), bez ich kopii w bazie firmy. Testy budują pliki przez `LegacyFixture`. Bazy starego
 programu z danymi realnych firm (`D:\BR\BAZY`) czytaj tylko do odczytu, poza repozytorium; w dokumentacji i testach bez
 nazw firm i danych podatników (firmy jako A–D). Słownik struktur `C:\BR\PROGRAMY\STR_DBF` to materiał starego programu
 (§9) — nie kopiuj go do repozytorium ani programu. Dane firm: CP852, słownik: CP1250.

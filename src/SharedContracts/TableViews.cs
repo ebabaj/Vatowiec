@@ -163,6 +163,26 @@ public static class TableCatalog
         new("Change", "Zmiana", "Text", 0, true, Width: 110, Hint: "Wiersz dodany, usunięty albo zmieniony w stosunku do złożonego pliku."),
         new("Text", "Wiersz", "Text", 1, true, CanHide: false, Width: 900)]);
 
+    // ADR-080: IMPORTY → Import ze starego VATowca: uwagi, lata i pliki rozpoznanej paczki (listy w pamięci).
+    public static readonly TableDefinition LegacyFindings = new("LegacyFindings", "ViewDocuments", [
+        new("Kind", "Rodzaj", "Text", 0, true, Width: 120, Hint: "Uwaga „wstrzymuje” nie pozwala przyjąć danych, „do sprawdzenia” — nie wstrzymuje."),
+        new("Subject", "Czego dotyczy", "Text", 1, true, Width: 180),
+        new("Text", "Uwaga", "Text", 2, true, CanHide: false, Width: 780)]);
+
+    public static readonly TableDefinition LegacyYears = new("LegacyYears", "ViewDocuments", [
+        new("Year", "Rok", "Integer", 0, true, CanHide: false, Width: 70),
+        new("Form", "Forma opodatkowania", "Text", 1, true, Width: 340, Hint: "Według zaliczek zapisanych w starym programie."),
+        new("Ledger", "Dokumenty w księdze", "Integer", 2, true, Width: 150),
+        new("Vat", "Dokumenty w rejestrze VAT", "Integer", 3, true, Width: 180)]);
+
+    public static readonly TableDefinition LegacyFiles = new("LegacyFiles", "ViewDocuments", [
+        new("Label", "Zawartość", "Text", 0, true, CanHide: false, Width: 280),
+        new("Name", "Plik", "Text", 1, true, Width: 120),
+        new("Records", "Rekordy", "Integer", 2, true, Width: 90),
+        new("Skipped", "Pominięte", "Integer", 3, true, Width: 90, Hint: "Rekordy usunięte w starym programie i wiersze sum."),
+        new("Years", "Lata", "Text", 4, true, Width: 110),
+        new("Purpose", "Przeznaczenie", "Text", 5, true, Width: 150, Hint: "„Tylko archiwum” — plik zostaje w paczce, ale import z niego nie korzysta.")]);
+
     // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (cała lista w pamięci, sortowanie i autofiltr lokalnie).
     public static readonly TableDefinition SocialContributions = new("SocialContributions", "ViewDocuments", [
         new("Period", "Za miesiąc", "Text", 0, true, Width: 100, Hint: "Miesiąc, za który zapłacono składkę."),
@@ -734,6 +754,9 @@ public static class TableCatalog
         "Declarations" => Declarations,
         "JpkLedgerRemarks" => JpkLedgerRemarks,
         "JpkLedgerChanges" => JpkLedgerChanges,
+        "LegacyFindings" => LegacyFindings,
+        "LegacyYears" => LegacyYears,
+        "LegacyFiles" => LegacyFiles,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

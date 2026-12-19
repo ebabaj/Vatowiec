@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
         VatRegistersViewModel.BadDebtTableId => VatBadDebtColumns,
         DocumentLinesTableId => DocumentLineColumns,
         VatSuppliersTableId => VatSupplierColumns,
-        _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsAssetTable(tableId) || IsJpkLedgerTable(tableId) || IsTaxRuleTable(tableId) => Visible(View(tableId)),
+        _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsAssetTable(tableId) || IsJpkLedgerTable(tableId) || IsLegacyImportTable(tableId) || IsTaxRuleTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
         _ => []
@@ -81,6 +81,7 @@ public sealed partial class MainViewModel
         _ when IsLumpSumTable(tableId) => lumpSum?.Arrange() ?? Task.CompletedTask,
         _ when IsAssetTable(tableId) => assets?.Arrange() ?? Task.CompletedTask,
         _ when IsJpkLedgerTable(tableId) => jpkLedger?.Arrange() ?? Task.CompletedTask,
+        _ when IsLegacyImportTable(tableId) => legacyImport?.Arrange() ?? Task.CompletedTask,
         _ when IsTaxRuleTable(tableId) => taxRules?.Arrange() ?? Task.CompletedTask,
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
@@ -93,7 +94,8 @@ public sealed partial class MainViewModel
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
             nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
-            nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters) })
+            nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters),
+            nameof(LegacyImportSort), nameof(LegacyImportFilters) })
             Changed(name);
     }
 
@@ -154,6 +156,7 @@ public sealed partial class MainViewModel
             RevenueViewModel.TableId when revenue != null => revenue.ColumnValues(columnId, search, others),
             RevenueViewModel.PendingTableId when revenue != null => revenue.PendingColumnValues(columnId, search, others),
             _ when jpkLedger != null && tableId == jpkLedger.TableId => jpkLedger.ColumnValues(columnId, search, others),
+            _ when legacyImport != null && tableId == legacyImport.TableId => legacyImport.ColumnValues(columnId, search, others),
             _ when assets != null && tableId == assets.TableId => assets.ColumnValues(columnId, search, others),
             _ when lumpSum != null && tableId == lumpSum.TableId => lumpSum.ColumnValues(columnId, search, others),
             VatRegistersViewModel.PendingTableId when vatRegisters != null => vatRegisters.PendingColumnValues(columnId, search, others),

@@ -69,11 +69,13 @@ public partial class MainWindow : Window
         WireTable(TaxRulesScreen.TaxRuleTable); // ADR-086
         WireTable(AssetsScreen.AssetTable); // ADR-087
         WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
+        WireTable(LegacyImportScreen.LegacyImportTable); // ADR-080
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
         model.FileOpener = OpenInDefaultProgram;
         model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
+        model.FolderPicker = PickFolder; // ADR-080: katalog firmy starego programu
         model.AdministrationPrompts = new WindowAdministrationPrompts(this);
         // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel;
         // „Kolumny…” w kolumnie operacji otwiera to menu przy widocznej tabeli ekranu.
@@ -349,6 +351,7 @@ public partial class MainWindow : Window
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
     private void JpkLedgerClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkLedger()); // ADR-088
+    private void LegacyImportClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenLegacyImport()); // ADR-080
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void TableLayoutPreview(object? sender, ColumnLayoutEventArgs e)
     {
@@ -385,6 +388,12 @@ public partial class MainWindow : Window
         { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
         _ => Task.CompletedTask
     });
+    private async Task<string?> PickFolder(string title)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count == 1 ? folders[0].TryGetLocalPath() : null;
+    }
+
     private async Task<FilePickResult> PickFile(FilePickRequest request)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

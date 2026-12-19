@@ -225,3 +225,33 @@ bez osobnej analizy.
    Dziś Lp. liczą `KpirOrder` i `RevenueOrder`, więc wpis z importu musi mieć zapisaną dawną Lp., a ekran, wydruk i plik JPK muszą jej użyć.
 6. **Strefa przejściowa:** treść rekordów usuwamy po „Zakończ import”. Zostają oryginalne pliki w bazie plików, powiązania i problemy.
 7. **Zamknięcie okresów:** po uzgodnieniu program proponuje miesiące do zamknięcia, a użytkownik zatwierdza wszystkie albo wybrane. Sam niczego nie zamyka.
+
+## 10. Stan wdrożenia
+
+### 10.1. Odstępstwa od projektu
+
+Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc mechanizm jest prostszy niż w §3:
+
+- **Jedna paczka zamiast porcji.** Klient wysyła cały ZIP w jednym żądaniu (najwyżej 20 MB po spakowaniu, 200 MB po rozpakowaniu).
+- **Bez tabeli `legacy.SourceRecords`.** Każdy krok czyta rekordy z oryginalnej paczki w bazie plików. Nie ma kopii danych starego programu w bazie firmy,
+  więc nie ma też czego usuwać po zakończeniu (§9 pkt 6 jest spełniony bez czyszczenia).
+- **Bez tabeli `legacy.Issues`.** Uwagi są liczone na nowo przy każdym otwarciu paczki.
+- **Zmiana rekordu w źródle** — po skrócie treści zapisanym w `legacy.RecordLinks` (krok 2).
+- **`KTLG` czytamy, `X_STALE` tylko archiwizujemy** (w §5 jest odwrotnie). Nazwy towarów i usług są potrzebne do pozycji dokumentów, a z ustawień starego programu import nie korzysta.
+- Bez paczki z „katalogu wspólnego” starego programu: żadna z używanych tabel w nim nie leży.
+
+### 10.2. Krok 1 — wdrożony 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Lista plików i kontrakt | `LegacyImportContracts` (SharedContracts) — jedyna lista tabel dla klienta i serwera |
+| Czytnik dBase, paczka, rozpoznanie | `Core.Application/Legacy`: `DbfReader`, `LegacyPackage`, `LegacyScanner` |
+| Baza firmy | schemat `legacy`, tabela `ImportBatches`, migracja `LegacyImportAdr080` |
+| Zapis i API | `LegacyImportService`, `…/legacy-import` (`scan`, przyjęcie, lista, ponowne rozpoznanie) |
+| Ekran | IMPORTY → „Import ze starego VATowca” (`LegacyImportViewModel`, `LegacyFolder`) |
+
+- Rozpoznanie niczego nie zapisuje. Przyjęcie zapisuje samą paczkę; ta sama treść przyjęta drugi raz daje tę samą paczkę.
+- **Dane innej firmy są odrzucane:** NIP kontrahenta `0000` musi być taki sam jak NIP firmy w Vatowcu. Bez NIP w Vatowcu danych nie można przyjąć.
+- Wiersz z datą w innej postaci niż `RRRR.MM.DD` to suma cząstkowa i jest pomijany. Gdy ma numer dowodu, kontrahenta i kwotę, jest wykazany jako dokument z nieczytelną datą.
+- Forma opodatkowania w latach pochodzi z `PD.FD` (`RE` — ryczałt, `OF` i `SC` — skala albo liniowy według `PDLIN`). Innych kodów program nie tłumaczy.
+- Próba na pięciu katalogach właściciela (tylko odczyt): wszystkie dały się odczytać bez uwag wstrzymujących.
