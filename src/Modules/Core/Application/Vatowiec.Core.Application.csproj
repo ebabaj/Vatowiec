@@ -15,6 +15,8 @@
     <EmbeddedResource Include="Schemas/KUS/*.xsd" LogicalName="Vatowiec.Schemas.KUS.%(Filename)%(Extension)" />
     <!-- ADR-075: oficjalne schematy JPK_V7M(3)/JPK_V7K(3) MF z importami — walidacja wytwarzanych plików JPK_VAT. -->
     <EmbeddedResource Include="Schemas/JPKV7/*.xsd" LogicalName="Vatowiec.Schemas.JPKV7.%(Filename)%(Extension)" />
+    <!-- ADR-088: oficjalne schematy JPK_PKPIR, JPK_EWP i JPK_ST MF z importami (także wzory sprzed 2026 r.). -->
+    <EmbeddedResource Include="Schemas/JPKPD/*.xsd" LogicalName="Vatowiec.Schemas.JPKPD.%(Filename)%(Extension)" />
     <!-- ADR-076: schemat InitUpload, dane autoryzujące SIG-2008 i certyfikaty klucza publicznego bramki JPK MF. -->
     <EmbeddedResource Include="Schemas/JPKGW/*.xsd;Schemas/JPKGW/*.cer" LogicalName="Vatowiec.Schemas.JPKGW.%(Filename)%(Extension)" />
   </ItemGroup>

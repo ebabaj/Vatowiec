@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text;
-using System.Xml;
 using System.Xml.Linq;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
@@ -49,7 +47,6 @@ public static class JpkV7Writer
     private static readonly IReadOnlyList<string> SaleFlags = [.. JpkV7Fields.Gtu, .. JpkV7Fields.SaleProcedures];
 
     public const string SystemNamePrefix = "VATowiec";
-    // Dane osoby fizycznej (etd:TIdentyfikatorOsobyFizycznej2) są w przestrzeni nazw typów MF, Email i Telefon — wzoru.
     private static readonly XNamespace Etd = JpkV7Schema.TypesNamespace;
 
     public static JpkV7Build Build(JpkV7File file)
@@ -59,10 +56,7 @@ public static class JpkV7Writer
         var document = WriteValidated(file);
         var schema = JpkV7Schema.Validate(document, file.Form);
         if (schema.Count > 0) return new(null, schema);
-        using var stream = new MemoryStream();
-        using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
-            document.Save(writer);
-        return new(stream.ToArray(), []);
+        return new(JpkPackageBuilder.Serialize(document), []);
     }
 
     // Kontrole przed budową — braki opisane po polsku (XSD podałby tylko nazwę elementu).
@@ -78,19 +72,7 @@ public static class JpkV7Writer
         if (file.Declaration is null && !file.HasRecords) errors.Add("Plik musi zawierać ewidencję albo deklarację.");
         if (file.Form == JpkV7Forms.Quarterly && file.Declaration is not null && file.Month % 3 != 0)
             errors.Add("W JPK_V7K deklaracja za kwartał jest tylko w pliku za trzeci miesiąc kwartału.");
-        var s = file.Subject;
-        if (s.TaxId is not { Length: 10 } nip || !nip.All(char.IsAsciiDigit)) errors.Add("NIP firmy (kontrahent 0) musi mieć 10 cyfr.");
-        if (s.IsNaturalPerson)
-        {
-            if (string.IsNullOrWhiteSpace(s.FirstName)) errors.Add("Brak imienia w kontakcie „Właściciel” firmy.");
-            if (string.IsNullOrWhiteSpace(s.LastName)) errors.Add("Brak nazwiska w kontakcie „Właściciel” firmy.");
-            if (s.BirthDate is null) errors.Add("Brak daty urodzenia w kontakcie „Właściciel” firmy.");
-        }
-        else if (string.IsNullOrWhiteSpace(s.FullName)) errors.Add("Brak nazwy firmy (kontrahent 0).");
-        else if (s.FullName.Trim().Length > 240) errors.Add("Nazwa firmy ma więcej niż 240 znaków (limit Podmiot1/PelnaNazwa).");
-        if (s.Email is not { } email || email.Trim().Length is < 3 or > 255 || email.IndexOf('@', StringComparison.Ordinal) is <= 0 || email.Trim().EndsWith('@'))
-            errors.Add("Brak adresu e-mail do JPK (kontakt „Dla JPK” firmy).");
-        if (s.Phone is { Length: > 16 }) errors.Add("Telefon do JPK ma więcej niż 16 znaków.");
+        errors.AddRange(JpkSubject.Errors(file.Subject, emailRequired: true));
         foreach (var row in (file.Sales ?? []).Concat(file.Purchases ?? []))
         {
             var label = $"Wiersz {row.Lp} ({Side(row)})";
@@ -137,25 +119,14 @@ public static class JpkV7Writer
             new XElement(t + "KodUrzedu", file.TaxOfficeCode),
             new XElement(t + "Rok", file.Year),
             new XElement(t + "Miesiac", file.Month));
-        var s = file.Subject;
-        var person = s.IsNaturalPerson
-            ? new XElement(t + "OsobaFizyczna",
-                new XElement(Etd + "NIP", s.TaxId), new XElement(Etd + "ImiePierwsze", FirstWord(s.FirstName)), new XElement(Etd + "Nazwisko", s.LastName!.Trim()),
-                new XElement(Etd + "DataUrodzenia", Date(s.BirthDate!.Value)), new XElement(t + "Email", s.Email!.Trim()),
-                string.IsNullOrWhiteSpace(s.Phone) ? null : new XElement(t + "Telefon", s.Phone.Trim()))
-            : new XElement(t + "OsobaNiefizyczna",
-                new XElement(t + "NIP", s.TaxId), new XElement(t + "PelnaNazwa", s.FullName!.Trim()), new XElement(t + "Email", s.Email!.Trim()),
-                string.IsNullOrWhiteSpace(s.Phone) ? null : new XElement(t + "Telefon", s.Phone.Trim()));
         // Przestrzeń nazw wzoru (zależna od formy) jako domyślna — elementy bez prefiksu, jak w plikach przyjmowanych przez MF;
         // typy MF z prefiksem etd. Atrybuty (kodSystemowy, poz, rola) są bez przestrzeni nazw, więc domyślna ich nie dotyczy.
         var root = new XElement(t + "JPK", new XAttribute("xmlns", t.NamespaceName), new XAttribute(XNamespace.Xmlns + "etd", Etd.NamespaceName),
-            header, new XElement(t + "Podmiot1", new XAttribute("rola", "Podatnik"), person));
+            header, new XElement(t + "Podmiot1", new XAttribute("rola", "Podatnik"), JpkSubject.Element(t, Etd, file.Subject)));
         if (file.Declaration is { } declaration) root.Add(Declaration(t, file, declaration));
         if (file.HasRecords) root.Add(Records(t, file.Sales ?? [], file.Purchases ?? []));
         return new XDocument(new XDeclaration("1.0", "UTF-8", null), root);
     }
-
-    private static string FirstWord(string? text) => (text ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
     private static XElement Declaration(XNamespace t, JpkV7File file, JpkV7Declaration d)
     {
@@ -243,6 +214,6 @@ public static class JpkV7Writer
         return text.Length == 0 ? "BRAK" : text;
     }
 
-    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string Date(DateOnly date) => JpkSubject.Date(date);
+    private static string Money(decimal value) => JpkSubject.Money(value);
 }
