@@ -286,6 +286,8 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 - Numer kontrahenta z innego kraju UE jest numerem VAT UE tylko wtedy, gdy ma prefiks kraju. Bez prefiksu zostaje numerem krajowym.
 - Rachunki zapisują się jako niedomyślne. Rachunek o niepoprawnym numerze jest pomijany, z uwagą.
 - Telefon, e-mail, strona i opis tworzą jeden kontakt.
+- **Pole `PESEL` przy urzędzie skarbowym to kod urzędu** (ustalenie właściciela 2026-12-19: „Naczelnik US, PESEL to kod US”). Wartość ze słownika urzędów MF nie staje się numerem PESEL i nie łączy kart.
+  Kod z nazwą urzędu trafia do uwag kontaktu. Osoby porównujemy tylko po pełnym, 11-cyfrowym numerze PESEL.
 - Nie przechodzą: termin i forma zapłaty, rabat, waluta kontrahenta, gmina i powiat.
 - Kontrahent poprawiony w starym programie po przeniesieniu jest tylko wykazany. Użytkownik poprawia kartę sam i oznacza zmianę jako uwzględnioną (odstępstwo od §4.9).
 
@@ -293,11 +295,11 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 
 | Katalog | Kontrahenci | Gotowi od razu | Do decyzji | Czekają na kraj | Słowniki do decyzji |
 |---|---|---|---|---|---|
-| A | 24 | 22 | 1 | 1 | 4 |
-| B | 574 | 547 | 26 | 1 | 11 |
-| C | 387 | 374 | 12 | 1 | 11 |
+| A | 24 | 23 | 0 | 1 | 4 |
+| B | 574 | 548 | 25 | 1 | 11 |
+| C | 387 | 375 | 11 | 1 | 11 |
 | D | 58 | 58 | 0 | 0 | 0 |
-| E | 22 | 21 | 1 | 0 | 14 |
+| E | 22 | 22 | 0 | 0 | 14 |
 
 Każdy kontrahent „do decyzji” miał propozycję. Przeniesienie największej kartoteki trwało około 2 sekund.
 

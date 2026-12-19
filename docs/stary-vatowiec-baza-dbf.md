@@ -153,7 +153,7 @@ powiązać odpis z wpisem KPiR, a nie tworzyć kosztu drugi raz. Kody metod amor
 
 | Tabela | Znaczenie | Uwagi |
 |---|---|---|
-| `DK` | Kartoteka (120 pól) | nazwa w trzech liniach i nazwa skrócona; `NIP` (z kreskami) i `NIPBK` (bez); `PESEL`, `REGON`, `KRS`; adres rejestrowy i korespondencyjny w polach rekordu; `KK` — kod kraju (pusty zwykle oznacza Polskę, do potwierdzenia); `TDK` — typ (K klient, D dostawca, U urząd, B bank…); `FD` — forma działalności; `KONTO` — domyślny rachunek; `J` — aktywny |
+| `DK` | Kartoteka (120 pól) | nazwa w trzech liniach i nazwa skrócona; `NIP` (z kreskami) i `NIPBK` (bez); `PESEL` (przy urzędach skarbowych — czterocyfrowy kod urzędu), `REGON`, `KRS`; adres rejestrowy i korespondencyjny w polach rekordu; `KK` — kod kraju (pusty zwykle oznacza Polskę, do potwierdzenia); `TDK` — typ (K klient, D dostawca, U urząd, B bank…); `FD` — forma działalności; `KONTO` — domyślny rachunek; `J` — aktywny |
 | `DKA` | Adresy (i nazwy) od daty `DATAOD` | odpowiada historii nazwy i adresu z ADR-050 |
 | `KNTBNK` | Rachunki od daty, z walutą | |
 | `DKG`, `ODDZIAL`, `DKK`, `DK_NT` | grupy, oddziały, osoby kontaktowe, notatki | |

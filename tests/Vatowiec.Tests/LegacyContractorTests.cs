@@ -104,7 +104,8 @@ public sealed class LegacyContractorTests
         (LegacyContractors.Compact(value), field == "TaxId" && country == "PL" && LegacyContractors.Compact(value).Length != 10 ? "Numer podatkowy: nieprawidłowy." : null);
 
     private static LegacyContractor[] Read(LegacyFixture data, bool canPesel = true) =>
-        LegacyContractors.Read(LegacyPackage.Read(data.Zip()), new Dictionary<string, string> { ["|"] = "PL", ["|POLSKA"] = "PL" }, Check, x => x.Length == 26, canPesel);
+        LegacyContractors.Read(LegacyPackage.Read(data.Zip()), new Dictionary<string, string> { ["|"] = "PL", ["|POLSKA"] = "PL" }, Check, x => x.Length == 26, canPesel,
+            new Dictionary<string, string> { ["1234"] = "Fikcyjny Urząd Skarbowy" });
 
     private static LegacyContractor Single(params (string Field, string Value)[] values) =>
         Read(LegacyFixture.Company().Add("DK", [("DST_KLI", "0009"), ("NAZWA", "Firma fikcyjna"), .. values])).Single(x => x.Key == "0009");
@@ -167,6 +168,24 @@ public sealed class LegacyContractorTests
             Assert.Single(unknown.Remarks);
         }
         Assert.Empty(History(("", "Nowa nazwa", "Nowe Miasto")).Remarks);
+    }
+
+    // Przy urzędzie skarbowym pole PESEL starego programu ma kod urzędu: nie jest PESEL i nie łączy dwóch kart tego samego urzędu.
+    [Theory, InlineData(true), InlineData(false)]
+    public void TaxOfficeCode_InPeselField_IsNotPesel(bool canPesel)
+    {
+        var data = LegacyFixture.Company().Add("DK", ("DST_KLI", "0008"), ("NAZWA", "Naczelnik US dla VAT"), ("PESEL", "1234"), ("KK", "PL"))
+            .Add("DK", ("DST_KLI", "0009"), ("NAZWA", "Naczelnik US właściciela"), ("PESEL", "1234"), ("KK", "PL"), ("TEL", "nieznany"))
+            .Add("DK", ("DST_KLI", "0010"), ("NAZWA", "Inny"), ("PESEL", "4321"), ("KK", "PL"));
+        var sources = Read(data, canPesel);
+        var offices = sources.Where(x => x.Key is "0008" or "0009").ToArray();
+        Assert.All(offices, x => Assert.Equal((null, "Kontakt"), (x.Pesel, x.Contact!.Name)));
+        Assert.Equal("Kod urzędu skarbowego: 1234 (Fikcyjny Urząd Skarbowy)", offices[0].Contact!.Notes);
+        Assert.Contains("Telefon: nieznany", offices[1].Contact!.Notes, StringComparison.Ordinal);
+        Assert.All(offices, x => Assert.Empty(x.Warnings));
+        Assert.All(offices, x => Assert.Contains(x.Remarks, r => r.Contains("kod urzędu skarbowego 1234", StringComparison.Ordinal)));
+        Assert.Equal(canPesel ? "4321" : null, sources.Single(x => x.Key == "0010").Pesel); // kodu nie ma w słowniku — program nie zgaduje
+        Assert.All(LegacyContractorPlanner.Plan(offices, [], [], new Dictionary<string, LegacyContractorChoice>()), x => Assert.Equal((LegacyContractorStates.Ready, LegacyContractorActions.Create), (x.State, x.Choice!.Action)));
     }
 
     [Fact]

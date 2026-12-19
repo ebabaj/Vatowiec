@@ -38,16 +38,17 @@ public static class LegacyContractors
     public static string Number(DbfRecord x) => Compact(x.Has("NIPBK") ? x["NIPBK"] : x["NIP"]);
     public static string Compact(string? text) => new([.. (text ?? "").Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c) && c is not ('-' or '.')).Select(char.ToUpperInvariant)]);
 
-    public static LegacyContractor[] Read(LegacyPackage package, IReadOnlyDictionary<string, string> countries, LegacyNumberCheck check, Func<string, bool> isAccountValid, bool canPesel)
+    public static LegacyContractor[] Read(LegacyPackage package, IReadOnlyDictionary<string, string> countries, LegacyNumberCheck check, Func<string, bool> isAccountValid, bool canPesel,
+        IReadOnlyDictionary<string, string> taxOffices)
     {
         var history = package["DKA"].Active.ToLookup(x => x["DST_KLI"], StringComparer.Ordinal);
         var accounts = package["KNTBNK"].Active.ToLookup(x => x["NR"], StringComparer.Ordinal);
         return [.. package["DK"].Active.GroupBy(x => x["DST_KLI"], StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => One(g.Key, g.ToArray(), [.. history[g.Key]], [.. accounts[g.Key]], countries, check, isAccountValid, canPesel))];
+            .Select(g => One(g.Key, g.ToArray(), [.. history[g.Key]], [.. accounts[g.Key]], countries, check, isAccountValid, canPesel, taxOffices))];
     }
 
     private static LegacyContractor One(string key, DbfRecord[] rows, DbfRecord[] history, DbfRecord[] accounts, IReadOnlyDictionary<string, string> countries,
-        LegacyNumberCheck check, Func<string, bool> isAccountValid, bool canPesel)
+        LegacyNumberCheck check, Func<string, bool> isAccountValid, bool canPesel, IReadOnlyDictionary<string, string> taxOffices)
     {
         var x = rows[0];
         List<string> warnings = [], remarks = [];
@@ -69,8 +70,11 @@ public static class LegacyContractors
         var isVatEu = country is not (null or "PL") && TaxSchemeSeed.VatEuPrefixes.Contains(prefix!) && compact.StartsWith(prefix!, StringComparison.Ordinal);
         var taxId = isVatEu ? null : Checked("TaxId", number);
         var vatEuId = isVatEu ? Checked("VatEuId", compact) : null;
-        if (x.Has("PESEL") && !canPesel) remarks.Add("PESEL pominięty — brak prawa do numerów PESEL.");
-        var pesel = canPesel ? Checked("Pesel", x["PESEL"]) : null;
+        // Przy urzędzie skarbowym stary program trzyma w polu PESEL czterocyfrowy kod urzędu (ustalenie właściciela 2026-12-19) — to nie jest numer osoby.
+        var office = taxOffices.TryGetValue(x["PESEL"], out var officeName) ? $"Kod urzędu skarbowego: {x["PESEL"]} ({officeName})" : null;
+        if (office is not null) remarks.Add($"W polu PESEL jest kod urzędu skarbowego {x["PESEL"]} — zapisze się w uwagach kontaktu, a nie jako PESEL.");
+        else if (x.Has("PESEL") && !canPesel) remarks.Add("PESEL pominięty — brak prawa do numerów PESEL.");
+        var pesel = canPesel && office is null ? Checked("Pesel", x["PESEL"]) : null;
 
         var name = Name(x);
         if (name.Length == 0)
@@ -92,7 +96,7 @@ public static class LegacyContractors
             else remarks.Add("Rachunek bankowy o niepoprawnym numerze pominięto.");
         }
         return new(key, Hash(x, history, accounts), name, Text(x["NAZWA_SKR"])?.ToUpperInvariant() ?? "", country, country is null ? countryKey : null,
-            taxId, vatEuId, Checked("Regon", x["REGON"]), Checked("Krs", x["KRS"]), pesel, x["J"] != "N", names, [.. addresses], [.. bank], Contact(x), [.. warnings.Distinct()], [.. remarks.Distinct()]);
+            taxId, vatEuId, Checked("Regon", x["REGON"]), Checked("Krs", x["KRS"]), pesel, x["J"] != "N", names, [.. addresses], [.. bank], Contact(x, office), [.. warnings.Distinct()], [.. remarks.Distinct()]);
     }
 
     // Historia z DKA: wpisy z datą to kolejne wersje, a ostatni musi zgadzać się z bieżącą kartą. Inaczej nie wiadomo, od kiedy co obowiązywało — zostaje sama karta.
@@ -128,9 +132,9 @@ public static class LegacyContractors
     }
 
     // Telefon i e-mail zapisujemy w polach tylko wtedy, gdy są jednym poprawnym numerem albo adresem; pozostałe dane kontaktowe — w uwagach kontaktu.
-    private static LegacyContact? Contact(DbfRecord x)
+    private static LegacyContact? Contact(DbfRecord x, string? office)
     {
-        List<string> notes = [];
+        List<string> notes = office is null ? [] : [office];
         string? phone = null, email = null;
         foreach (var field in new[] { "TEL", "TELD" })
         {

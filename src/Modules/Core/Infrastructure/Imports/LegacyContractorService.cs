@@ -16,6 +16,9 @@ public sealed class LegacyNumberRules(SystemDbContext system, TaxIdentifierValid
 {
     public bool IsAccountValid(string number) => accounts.Validate(number).Status == BankAccountStatus.ValidIban;
 
+    // Także kody wycofane ze słownika MF — w starych danych mogą być dawne urzędy.
+    public async Task<Dictionary<string, string>> TaxOffices(CancellationToken ct) => await system.TaxOffices.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Name, StringComparer.Ordinal, ct);
+
     public async Task<LegacyNumberCheck> Load(CancellationToken ct)
     {
         var schemes = await system.TaxIdentifierSchemes.AsNoTracking().ToListAsync(ct);
@@ -45,7 +48,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
     private async Task<State> Plan(LegacyPackage package, CancellationToken ct)
     {
         var countries = await db.LegacyMappings.AsNoTracking().Where(x => x.Kind == LegacyMappingKinds.Country).ToDictionaryAsync(x => x.SourceKey, x => x.CountryCode!, StringComparer.Ordinal, ct);
-        var sources = LegacyContractors.Read(package, countries, await rules.Load(ct), rules.IsAccountValid, canPesel);
+        var sources = LegacyContractors.Read(package, countries, await rules.Load(ct), rules.IsAccountValid, canPesel, await rules.TaxOffices(ct));
         var known = await db.Contractors.AsNoTracking().OrderBy(x => x.Id).Select(x => new LegacyKnownContractor(x.Id, x.Code, x.Name, x.TaxId, x.VatEuId, canPesel ? x.Pesel : null)).ToArrayAsync(ct);
         var links = (await db.LegacyRecordLinks.AsNoTracking().Where(x => x.SourceTable == SourceTable).ToListAsync(ct)).Select(x => new LegacyKnownLink(x.SourceKey, x.TargetId, Convert.ToHexString(x.SourceHash))).ToArray();
         var decisions = await db.LegacyContractorDecisions.AsNoTracking().ToDictionaryAsync(x => x.SourceKey, x => new LegacyContractorChoice(x.Action, x.ContractorId, x.SameAsKey, x.Code), StringComparer.Ordinal, ct);

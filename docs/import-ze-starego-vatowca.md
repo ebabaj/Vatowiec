@@ -57,6 +57,8 @@ Kodem w kartotece zostaje nazwa skrócona ze starego programu. Kart, które był
 
 Nie są przenoszone: termin i forma zapłaty, rabat, waluta kontrahenta, gmina i powiat. Rachunek o błędnym numerze program pomija i pisze o tym w kolumnie **Uwaga**.
 
+Stary program trzyma kod urzędu skarbowego w polu PESEL kontrahenta, np. przy „Naczelniku US”. Vatowiec rozpoznaje taki kod i zapisuje go z nazwą urzędu w uwagach kontaktu, a pole PESEL zostawia puste.
+
 Gdy kontrahent jest „zmieniony w starym programie”, popraw jego kartę w Vatowcu i kliknij **Zmiana uwzględniona**.
 
 ## 6. Dokumenty

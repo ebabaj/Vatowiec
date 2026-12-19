@@ -93,14 +93,14 @@ public static class LegacyContractorPlanner
         return parts.Count == 0 ? null : string.Join(" ", parts);
     }
 
-    // Ten sam podmiot: numer VAT UE albo numer krajowy (w Vatowcu także z prefiksem kraju), a bez numeru — PESEL.
+    // Ten sam podmiot: numer VAT UE albo numer krajowy (w Vatowcu także z prefiksem kraju), a bez numeru — pełny PESEL.
     private static string[] NumbersOf(LegacyContractor x) => x.VatEuId is { } vat ? ["V" + LegacyContractors.Compact(vat)]
         : x.TaxId is { } tax ? ["T" + LegacyContractors.Compact(tax), $"V{(x.CountryCode == "GR" ? "EL" : x.CountryCode)}{LegacyContractors.Compact(tax)}"]
-        : x.Pesel is { } pesel ? ["P" + pesel] : [];
+        : x.Pesel is { Length: 11 } pesel ? ["P" + pesel] : [];
     private static string[] NumbersOf(LegacyKnownContractor x)
     {
         string?[] all = [x.TaxId is { Length: > 0 } tax ? "T" + LegacyContractors.Compact(tax) : null, x.VatEuId is { Length: > 0 } vat ? "V" + LegacyContractors.Compact(vat) : null,
-            x.Pesel is { Length: > 0 } pesel ? "P" + pesel : null];
+            x.Pesel is { Length: 11 } pesel ? "P" + pesel : null];
         return [.. all.OfType<string>()];
     }
 
