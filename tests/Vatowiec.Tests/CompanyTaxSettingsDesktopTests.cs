@@ -108,7 +108,7 @@ public sealed class CompanyTaxSettingsDesktopTests
         model.CloseFrom = "luty";
         await Assert.ThrowsAsync<ArgumentException>(model.ClosePeriods);
     }
-    private sealed class FakeApi : IVatowiecApiClient
+    internal sealed class FakeApi : IVatowiecApiClient
     {
         public readonly TaxOfficeResponse[] Offices = [new("1210", "URZĄD SKARBOWY KRAKÓW-PODGÓRZE", true), new("1271", "URZĄD SKARBOWY PRZYKŁADOWY", false)];
         public readonly List<CompanyTaxSettingsRequest> Saved = [];

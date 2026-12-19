@@ -100,6 +100,37 @@ public sealed partial class DesktopTests
         });
     }
 
+    // Uwaga właściciela 2026-12-19 („trochę jest ucięte”): wpis formy opodatkowania mieści się w ustawieniach razem z „Zapisz” i „Usuń”.
+    [RealSecurityUiFact]
+    public Task TaxYearRow_ButtonsFitAndSave_InRealWindow()
+    {
+        var tax = new CompanyTaxSettingsDesktopTests.FakeApi();
+        var api = new FakeApi { Permissions = ["ViewProfile", "ManageCompanyIntegrations", "ManageCompanyTaxSettings"], Tax = tax };
+        return InRealWindow(api, "operator", async (window, model) =>
+        {
+            model.SelectedCompany = model.Companies[0]; await model.OpenCompany();
+            await model.OpenDataPortSettings();
+            window.Width = window.MinWidth;
+            var save = await Shown<Button>(window, "SaveTaxYear");
+            var row = model.TaxSettings.TaxYears[0];
+            row.Form = TaxYearRow.Forms.Single(x => x.Code == IncomeTaxForms.LumpSum);
+            save.BringIntoView();
+            window.UpdateLayout();
+            var view = save.GetVisualAncestors().OfType<ScrollViewer>().First();
+            foreach (var id in new[] { "SaveTaxYear", "DeleteTaxYear", "TaxYearLumpSumRate" })
+            {
+                var control = Find<Control>(window, id);
+                var right = control.TranslatePoint(new Point(control.Bounds.Width, 0), view)!.Value.X;
+                var section = Find<ItemsControl>(window, "TaxYears");
+                Assert.True(right <= view.Viewport.Width && right <= section.TranslatePoint(new Point(section.Bounds.Width, 0), view)!.Value.X + 0.5, $"{id}: {right}");
+            }
+            Snapshot(window, "ustawienia-forma");
+            Click(window, "SaveTaxYear");
+            await Until(() => tax.TaxYear is not null);
+            Assert.Equal((2026, 1, IncomeTaxForms.LumpSum), (tax.TaxYear!.Value.Year, tax.TaxYear.Value.Month, tax.TaxYear.Value.Form));
+        });
+    }
+
     // §12 krok 9: karta kontrahenta → Finanse (warunki, limity z etykietą waluty przez $parent[Window], zapis).
     [RealSecurityUiFact]
     public Task ContractorFinance_BindsToFinanceModel_InRealWindow()
@@ -416,6 +447,9 @@ public sealed partial class DesktopTests
 
     private sealed partial class FakeApi
     {
+        public CompanyTaxSettingsDesktopTests.FakeApi? Tax { get; init; }
+        public Task<CompanyTaxSettingsResponse> TaxSettings(Guid companyId) => (Tax ?? throw new NotSupportedException()).TaxSettings(companyId);
+        public Task<CompanyTaxSettingsResponse> SaveTaxYear(Guid companyId, int year, int month, TaxYearSettingRequest value) => Tax!.SaveTaxYear(companyId, year, month, value);
         public readonly LumpSumFakeApi LumpSum = new();
         public readonly RevenueFakeApi Revenue = new();
         public Task<LumpSumYearResponse> LumpSumYear(Guid companyId, int year, int? contactId) => LumpSum.LumpSumYear(companyId, year, contactId);
