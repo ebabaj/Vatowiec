@@ -194,7 +194,7 @@ public static class PrintKinds
         }
         return
         [
-            Asset(1, new("001", "Tokarka przykładowa", Symbol: "411", AcquiredOn: new(2026, 1, 12), AcceptedOn: new(2026, 1, 15), EnteredOn: new(2026, 1, 15), AcquisitionKind: AssetAcquisitions.Invoice,
+            Asset(1, new("001", "Tokarka przykładowa", Symbol: "410", AcquiredOn: new(2026, 1, 12), AcceptedOn: new(2026, 1, 15), EnteredOn: new(2026, 1, 15), AcquisitionKind: AssetAcquisitions.Invoice,
                 DocumentNumber: "FV 5/01/2026", AcceptanceNumber: "OT 1/2026", Place: "hala nr 1", Person: "Anna Przykładowa", DeductedVat: 8280m,
                 Items: [new("Cena zakupu", 35000m, null, "FV 5/01/2026"), new("Transport", 1000m, null, "FV 6/01/2026")], Terms: [new(202601, DepreciationMethods.Linear, 14m)]), 202610),
             Asset(2, new("002", "Samochód osobowy przykładowy", Symbol: "741", AcquiredOn: new(2026, 2, 3), AcceptedOn: new(2026, 2, 4), EnteredOn: new(2026, 2, 4), AcquisitionKind: AssetAcquisitions.Invoice,
