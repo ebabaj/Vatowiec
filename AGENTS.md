@@ -742,7 +742,10 @@ funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe** (obok i
 **rozrachunki, gospodarka magazynowa, kadry i płace — na przyszłość**, nie dodawaj ich przy okazji. Plan etapów:
 [docs/plan-zastapienia-starego-vatowca.md](docs/plan-zastapienia-starego-vatowca.md); analiza bazy DBF starego programu:
 [docs/stary-vatowiec-baza-dbf.md](docs/stary-vatowiec-baza-dbf.md); import danych historycznych —
-[ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (PROPOZYCJA, pytania §9 pojedynczo). Bazy starego
+[ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md) (**przyjęty** 2026-12-19: „Akceptuję, wdrażaj ADR-080, rób commity i pushe” — w tym zakresie agent sam robi commity, tytuł
+`ADR-080: …`, i push; decyzje w §9: domyślnie cała historia, wystarczą prawa edycji
+dokumentów i kontrahentów, nazwa skrócona staje się kodem kontrahenta — wyjątek od ADR-058, VAT sprzed 10.2020 do wglądu bez pól K, stare Lp. zostają,
+strefa przejściowa usuwana po zakończeniu, zamknięcie miesięcy program tylko proponuje). Bazy starego
 programu z danymi realnych firm (`D:\BR\BAZY`) czytaj tylko do odczytu, poza repozytorium; w dokumentacji i testach bez
 nazw firm i danych podatników (firmy jako A–D). Słownik struktur `C:\BR\PROGRAMY\STR_DBF` to materiał starego programu
 (§9) — nie kopiuj go do repozytorium ani programu. Dane firm: CP852, słownik: CP1250.
@@ -827,6 +830,11 @@ tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 
 i ewidencji przychodów musi mieć kraj kontrahenta (`CounterpartyCountryCode`). Słowo „brak” przy wpisie bez kontrahenta wymaga zgody użytkownika i nie ma potwierdzenia MF — nie
 wpisuj go po cichu. Zapis wytworzonego pliku na dysku: `GeneratedJpk`. Wydruk: rodzaj `jpk-ledger`. W zakresie ADR-088 agent sam robi
 commity (tytuł `ADR-088: …`, po buildzie, testach i `dotnet format`) **i push**.
+
+**Pliki JPK definiowane przez administratora (właściciel 2026-12-19: „chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”; „Akceptuję ADR-089, wdrożenie
+po imporcie historii”):** [ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md) **przyjęty, niewdrożony** — najpierw import historii (ADR-080). Administrator wczyta schemat MF
+i ustawi pola (dana programu, stała, formuła, pole własne). Pól własnych przy wpisach, środkach i kontrahentach program dziś nie ma; `core.TaxOwnValues` to tylko dane
+do podatku. Do wdrożenia nowe wzory JPK dochodzą w kodzie jak w ADR-088.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),

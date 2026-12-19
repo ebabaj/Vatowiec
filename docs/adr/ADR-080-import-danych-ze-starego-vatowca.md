@@ -1,6 +1,7 @@
 # ADR-080: import danych historycznych ze starego VATowca (DBF)
 
-Data: 2026-12-14. **Status: PROPOZYCJA** — do omówienia z właścicielem (pytania w §9, pojedynczo).
+Data: 2026-12-14. **Status: PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję, wdrażaj ADR-080, rób commity i pushe”);
+decyzje w §9. W trakcie wdrażania.
 
 Powiązane: [analiza bazy starego programu](../stary-vatowiec-baza-dbf.md),
 [plan zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md); ADR-049 (dokumenty), ADR-050 (historia
@@ -80,7 +81,7 @@ fikcyjnych rekordach. Wartości z PESEL nie są pokazywane przez API ze strefy p
 kartoteki wymaga prawa `ManageContractorPesel` (ADR-030), bez niego pole jest pomijane z uwagą.
 
 Strefa przejściowa jest robocza: po zakończeniu importu firmy („Zakończ import”) treść rekordów jest usuwana, zostają
-powiązania, problemy i oryginał w bazie plików (do decyzji — §9 pyt. 6).
+powiązania, problemy i oryginał w bazie plików (decyzja — §9 pkt 6).
 
 ## 4. Przebieg
 
@@ -121,7 +122,7 @@ później, jeśli okaże się potrzebne.
   decyzja operatora.
 - Nowy kontrahent: nazwa z trzech linii, numery, adres rejestrowy i korespondencyjny, rachunki (`KNTBNK`, `DK.KONTO`),
   historia nazwy i adresów z `DKA` jako wersje z `ValidFrom` (ADR-050). Numery niepoprawne zapisują się
-  z ostrzeżeniem i audytem (ADR-021/062). Kod kartoteki — §9 pyt. 3.
+  z ostrzeżeniem i audytem (ADR-021/062). Kod kartoteki — nazwa skrócona (§9 pkt 3).
 
 ### 4.5. Dokumenty i ewidencja VAT
 
@@ -133,7 +134,7 @@ później, jeśli okaże się potrzebne.
   (bez niego z `RV.DATA`), kwoty jak w źródle, rodzaj wiersza `Imported` (ADR-069 §13.2 — „nie ustalono” kompletności;
   opis rodzaju „z importu JPK” trzeba wtedy uogólnić albo dodać źródło wiersza).
   Pola K wyliczane z mapy tylko dla okresów, w których mapa działa (od października 2020 — ADR-069 §14.6); wcześniejsze
-  okresy — wiersze archiwalne z kwotami według kategorii i stawek, bez pól K (§9 pyt. 4).
+  okresy — wiersze archiwalne z kwotami według kategorii i stawek, bez pól K (§9 pkt 4).
 - **Dokument już w nowym programie** (pobrany z KSeF, FakturaXL, z importu JPK): dopasowanie po NIP kontrahenta,
   numerze i dacie wystawienia. Jedno trafienie → propozycja „połącz” (dokument zostaje, dochodzą zapisy księgi
   i powiązanie), decyzja operatora; kilka trafień → decyzja; wiersze ewidencji VAT wpisane w nowym programie nie są
@@ -146,7 +147,7 @@ później, jeśli okaże się potrzebne.
 
 | Dane źródłowe | Cel | Uwagi |
 |---|---|---|
-| `KD` + `KP` (`RMD`) | zapisy KPiR | kolumna z mapowania na okres, Lp. jak w starym programie przy zamkniętych latach (§9 pyt. 5) |
+| `KD` + `KP` (`RMD`) | zapisy KPiR | kolumna z mapowania na okres, Lp. jak w starym programie w zaimportowanych latach (§9 pkt 5) |
 | `KD.RE` + `KP` (kategorie ryczałtu) | ewidencja przychodów | stawka z mapowania na okres |
 | `KP` kategorii remanentu | remanenty (spis z natury) | |
 | `PD`, `PDR` | historia rozliczeń okresów (zaliczki, zapłaty, strata) | **zapis archiwalny, tylko do odczytu**, źródło „stary VATowiec”; nowy program liczy dalej od pierwszego okresu po przejściu |
@@ -189,8 +190,8 @@ kadrowymi.
 
 ## 6. Uprawnienia i bezpieczeństwo
 
-- Import zapisuje dokumenty i kartotekę firmy — wymaga co najmniej `EditDocuments` i `EditContractors`; rodzaj
-  prawa do samego importu — §9 pyt. 2. Każdy zapis z CSRF, idempotencją (`core.IdempotentOperations`, `OperationKind`
+- Import zapisuje dokumenty i kartotekę firmy — wymaga `EditDocuments` i `EditContractors`, bez osobnego
+  prawa do importu (§9 pkt 2). Każdy zapis z CSRF, idempotencją (`core.IdempotentOperations`, `OperationKind`
   `Legacy:<krok>`) i audytem.
 - Treści rekordów, PESEL i ścieżek nie logujemy; logi — typ wyjątku i miejsce w kodzie (zasada etapu
   stabilizacyjnego 2).
@@ -213,21 +214,14 @@ Rozrachunków, płatności, magazynu, kadr i płac, pełnej księgowości, spraw
 (mechanizm strefy przejściowej i mapowań można później wykorzystać także dla nich); wersji DBF innych niż 4,20
 bez osobnej analizy.
 
-## 9. Pytania do właściciela (pojedynczo)
+## 9. Decyzje właściciela (2026-12-19)
 
-1. **Zakres lat.** Importujemy całą historię z bazy (u niektórych firm 15 lat), czy od wskazanego roku (np. 5 lat
-   wstecz na potrzeby korekt)? Propozycja: operator wybiera rok początkowy, domyślnie cała historia.
-2. **Prawo do importu.** Wystarczą prawa edycji dokumentów i kontrahentów, czy osobne prawo firmy „Import danych
-   historycznych” (albo tylko administrator instalacji)?
-3. **Kod w kartotece.** Kontrahenci ze starego programu mają kod `DST_KLI` i nazwę skróconą. ADR-058 mówi, że kod
-   nadaje wyłącznie użytkownik, a importy zakładają kontrahentów bez kodu. Czy dla tego importu wyjątek (nazwa skrócona
-   jako kod, z kontrolą unikalności), czy kontrahenci trafiają poza kartotekę jak przy innych importach?
-4. **VAT sprzed października 2020.** Wiersze ewidencji VAT z okresów przed JPK_V7 przenosimy jako archiwalne (kwoty
-   według kategorii i stawek, bez pól K), czy w ogóle pomijamy?
-5. **Lp. i numeracja w latach zamkniętych.** Zachowujemy liczbę porządkową KPiR i numery dowodów ze starego programu
-   (zgodność z wydrukami złożonymi w urzędzie), a nowy program numeruje od pierwszego okresu po przejściu?
-6. **Strefa przejściowa po imporcie.** Usuwamy treść rekordów po „Zakończ import” (zostaje oryginał w bazie plików
-   i powiązania), czy trzymamy ją do przeglądania „jak w starym programie”?
-7. **Zamknięcie zaimportowanych okresów.** Czy po uzgodnieniu program ma zaproponować zamknięcie zaimportowanych
-   miesięcy (tabela zamkniętych okresów prowadzona przez użytkownika — decyzja z 2026-12-11), czy zostawić to
-   w całości użytkownikowi?
+1. **Zakres lat:** domyślnie cała historia z bazy; osoba importująca może wskazać późniejszy rok początkowy.
+2. **Prawo do importu:** wystarczą prawa edycji dokumentów i kontrahentów (`EditDocuments` i `EditContractors`). Bez osobnego prawa.
+3. **Kod w kartotece:** nazwa skrócona ze starego programu staje się kodem kontrahenta. To wyjątek od ADR-058, tylko dla tego importu. Nazwa powtórzona
+   albo zajęta czeka na decyzję operatora; program nie dopisuje do niej numerów. Kodu nadanego już w nowym programie import nie zmienia.
+4. **VAT sprzed października 2020 r.:** przenosimy do wglądu, z kwotami według stawek i kategorii, bez pól K. JPK_V7 z nich nie powstanie.
+5. **Numeracja:** w zaimportowanych latach zostają Lp. i numery dowodów ze starego programu. Nowy program numeruje od pierwszego okresu po przejściu.
+   Dziś Lp. liczą `KpirOrder` i `RevenueOrder`, więc wpis z importu musi mieć zapisaną dawną Lp., a ekran, wydruk i plik JPK muszą jej użyć.
+6. **Strefa przejściowa:** treść rekordów usuwamy po „Zakończ import”. Zostają oryginalne pliki w bazie plików, powiązania i problemy.
+7. **Zamknięcie okresów:** po uzgodnieniu program proponuje miesiące do zamknięcia, a użytkownik zatwierdza wszystkie albo wybrane. Sam niczego nie zamyka.

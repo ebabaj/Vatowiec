@@ -5,7 +5,7 @@ w podstawowej funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trw
 magazynowa, kadry i płace — na przyszłość**; pomyśleć o imporcie danych historycznych. Na razie tylko dokumentacja.
 
 Powiązane: [analiza bazy starego programu](stary-vatowiec-baza-dbf.md),
-[ADR-080 — import danych ze starego VATowca](adr/ADR-080-import-danych-ze-starego-vatowca.md) (PROPOZYCJA),
+[ADR-080 — import danych ze starego VATowca](adr/ADR-080-import-danych-ze-starego-vatowca.md) (przyjęty 2026-12-19),
 SPECYFIKACJA §6.3 (PIT-001…008), §6.4 (RYC-001…006), §6.5 (VAT-007), §6.7 (AST-001…002), §13 (M2).
 
 Zasada pracy bez zmian: każdy etap zaczyna się od ADR ze statusem PROPOZYCJA, omówionego z właścicielem pytanie po
@@ -178,7 +178,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 
 | Kolejność | Praca | Dokument |
 |---|---|---|
-| 1 | Omówienie ADR-080, decyzje §9 | ADR-080 (PROPOZYCJA → PRZYJĘTY) |
+| 1 | Omówienie ADR-080, decyzje §9 | ADR-080 — przyjęty 2026-12-19 |
 | 2 | Import krok 1–3 (rozpoznanie, kontrahenci, dokumenty, VAT) | ADR-080 §7 |
 | 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | ADR-081 — wdrożone 2026-12-14 |
 | 4 | KPiR | ADR-082 — wdrożone 2026-12-14 |
@@ -188,6 +188,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 — wdrożone 2026-12-19; import osobno |
 | 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — wdrożone 2026-12-19; próba na bramce TEST po stronie właściciela |
+| 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — przyjęty, niewdrożony |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.
@@ -198,7 +199,7 @@ Etapy 2 i 4 mogą iść równolegle po etapie 1.
 - **Reguły podatkowe zmieniają się często** (składka zdrowotna, stawki ryczałtu, progi) — **w większości usunięte** 2026-12-19 (ADR-086):
   stawki, progi, odliczenia i terminy są w zestawach na wskazane miesiące, które administrator instalacji zmienia bez nowej wersji programu;
   miesiąc bez zestawu nie ma wyniku. Zostaje: ktoś musi w porę wpisać zmianę i ją sprawdzić (przykłady kontrolne, próbne przeliczenie),
-  a nowy wzór JPK lub urzędowej ewidencji i całkiem nowy podatek nadal wymagają nowej wersji programu.
+  a nowy wzór JPK (do wdrożenia ADR-089), nowy układ urzędowej ewidencji i całkiem nowy podatek nadal wymagają nowej wersji programu.
 - **Dane starego programu mają niespójności** (suma kategorii ≠ kwota dokumentu, wyniki `PD` nieuzgadniające się
   z kategoriami). Ograniczenie: raport uzgodnienia zamiast automatycznych poprawek.
 - **Słowniki firmowe różnią się między firmami** — mapowanie wymaga decyzji operatora dla każdej firmy; trzeba to

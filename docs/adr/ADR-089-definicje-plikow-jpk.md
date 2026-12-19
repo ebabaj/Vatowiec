@@ -1,0 +1,135 @@
+# ADR-089 — Definicje plików JPK zmieniane przez administratora
+
+Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję ADR-089, wdrożenie po imporcie historii”). Niewdrożony; kolejność — po imporcie
+historii ze starego programu (ADR-080).  
+Wymagania: VAT-007, SPECYFIKACJA §7.2–7.4 (rozszerzenia deklaratywne).  
+Powiązane: [ADR-075](ADR-075-generator-jpk-v7.md) i [ADR-088](ADR-088-pliki-jpk-pkpir-ewp-st.md) (dzisiejsze generatory),
+[ADR-083](ADR-083-szablony-wydrukow.md) (szablony wydruków), [ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md) (zestawy reguł i formuły),
+[ADR-076](ADR-076-wysylka-jpk-przez-bramke-mf.md) (wysyłka).
+
+## 1. Potrzeba
+
+Właściciel 2026-12-19: „chciałbym, żeby było elastyczne, żeby administrator mógł wczytać nowy schemat i go skonfigurować, np. dodać nowe pole i regułę
+obliczania. Fantazji urzędników nie przewidzimy, ale z grubsza chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”.
+
+Dziś schematy są wbudowane w program, a to, co trafia do każdego pola, zapisano w kodzie. Nowy wzór wymaga nowej wersji programu.
+
+## 2. W skrócie
+
+1. Plik JPK opisuje **definicja**: schemat MF, okres obowiązywania i tabela „pole pliku → skąd wartość”. Program buduje plik z definicji.
+2. Administrator wczytuje pliki XSD ze strony MF. Program sam odczytuje z nich listę pól z polskimi opisami, typami i wymagalnością.
+3. Przy nowej wersji znanego pliku program przenosi dotychczasowe ustawienia i pokazuje tylko **różnice**. Zwykle zostaje kilka nowych pól.
+4. Wartość pola to dana programu, stała, formuła albo **pole własne**, które wypełnia użytkownik.
+5. Definicji nie da się zatwierdzić, dopóki próbny plik na danych firmy nie przejdzie kontroli schematem.
+6. Pliki, które już mamy, dostają gotowe definicje. Administrator zaczyna od kopii, nie od pustej kartki.
+
+## 3. Co administrator zrobi sam, a co nie
+
+| Zmiana | Bez nowej wersji programu |
+| --- | --- |
+| Nowa wersja JPK_PKPIR, JPK_EWP, JPK_ST albo JPK_V7 z dodanym, usuniętym lub przemianowanym polem | tak |
+| Nowe pole, które da się policzyć z danych programu | tak — formuła |
+| Nowe pole z daną, której program nie ma | tak — pole własne |
+| Nowa stawka ryczałtu w pliku | tak — lista stawek wynika ze schematu |
+| Całkiem nowy JPK z danych, które program prowadzi | tak |
+| Nowy JPK z danych, których program nie prowadzi (np. magazyn, kasa) | nie — najpierw potrzebny jest moduł z tymi danymi |
+| Nowy sposób podpisu albo wysyłki, inna bramka (np. e-Deklaracje) | nie |
+| Całkiem nowy podatek | częściowo: plik — tak; obliczenie — tylko jeśli da się zapisać krokami z ADR-086 |
+
+## 4. Ekran: Ustawienia instalacji → Pliki JPK
+
+Tylko administrator instalacji. Zasady jak w regułach podatkowych: szkic, zatwierdzenie, historia, zatwierdzonej definicji się nie zmienia.
+
+1. **Wczytaj schemat…** — plik XSD i schematy, do których się odwołuje. Gdy któregoś brakuje, program podaje jego nazwę i adres; sam niczego z sieci
+   nie pobiera.
+2. **Z czego zacząć** — z poprzedniej wersji tego pliku albo od zera.
+3. **Dane ogólne** — nazwa, miesiące obowiązywania, tryby (roczny, miesięczny, na żądanie), korekty, czy bramka przyjmuje dane autoryzujące.
+   Kod formularza, wersję i przestrzeń nazw program odczytuje ze schematu.
+4. **Pola** — tabela edytowana w komórkach:
+
+| Kolumna | Przykład |
+| --- | --- |
+| Pole | `K_15` |
+| Opis z MF | Wydatki (koszty) — pole wolne w PLN |
+| Wymagane | nie |
+| Wartość | `wpis.wolna_kwota` |
+| Gdy pusto | pomiń pole / wpisz stałą / wstrzymaj plik / przypomnij |
+| Stan | bez zmian, nowe, zmienione, do uzupełnienia |
+
+5. **Próbny plik** — firma i okres; program pokazuje uwagi, plik i różnice od pliku z poprzedniej definicji. Niczego nie zapisuje.
+6. **Zatwierdź** — dopiero gdy nie ma pól do uzupełnienia, a próbny plik jest zgodny ze schematem.
+
+Definicję można zapisać do pliku i wczytać w innej instalacji, więc wystarczy, że przygotuje ją jedna osoba.
+
+## 5. Skąd wartości
+
+**Powtarzane wiersze** mają wskazane źródło: wpisy księgi, wpisy ewidencji przychodów, środki trwałe, spisy z natury, sprzedaż i zakup z ewidencji VAT.
+Można dodać warunek, np. tylko wpisy z kwotą.
+
+**Dane pojedyncze:** firma, właściciel, urząd, okres, cel złożenia, wyniki obliczeń programu (np. dochód roku).
+
+**Formuły** działają jak w regułach podatkowych (`TaxFormula`), rozszerzone o:
+
+- teksty i daty: `TEKST`, `ZŁĄCZ`, `ROK`, `CZY.PUSTE`;
+- sumy po wierszach: `SUMA(wpisy; kwota)`, `LICZBA(wpisy)`, z warunkiem;
+- słowniczek zamiany, np. metoda amortyzacji „liniowa” → `L`.
+
+Nie ma w nich SQL, C# ani dostępu do plików i sieci. Nazwy danych są stałe, tak jak zmienne wydruków: przybywają nowe, istniejące się nie zmieniają.
+
+**Pola własne** obsługują dane, których program nie zna. Administrator podaje nazwę, rodzaj (kwota, tekst, data, wybór z listy) i miejsce:
+
+- **plik** — jedna wartość wpisywana przy wytwarzaniu;
+- **wpis księgi, wpis ewidencji przychodów, środek trwały, kontrahent** — pole pojawia się w formularzu i jako kolumna tabeli.
+
+**Pól własnych program dziś nie ma** — powstaną w kroku 4. Istnieją tylko „Własne dane” z reguł podatkowych (`core.TaxOwnValues`, ADR-086): kwoty właściciela
+na rok albo miesiąc, używane przy liczeniu podatku. Nie da się ich przypisać do wpisu, środka trwałego ani kontrahenta.
+
+Brak wymaganej wartości wstrzymuje plik i wskazuje wiersz. Program nie wstawia zera ani domyślnego tekstu, jeśli definicja tego nie mówi.
+
+## 6. Co zostaje w programie
+
+- Wybór wpisów do okresu, kolejność Lp., dochód roku, odpisy, deklaracja VAT i oznaczenia. Definicja korzysta z gotowych wyników; nie liczy ich na nowo.
+- Zapis pliku, tabela deklaracji, baza plików, korekty z porównaniem, podpis, wysyłka, status i UPO — wspólne dla wszystkich definicji.
+- Sprawdzenie schematem jest obowiązkowe i nie da się go wyłączyć.
+
+Nowa rola pola, np. nowa pozycja deklaracji VAT wpływająca na kwotę do zapłaty, też da się policzyć formułą. Program nie ma jednak dla niej własnej
+kontroli, więc poprawność ocenia ten, kto zatwierdza definicję.
+
+## 7. Bezpieczeństwo danych podatkowych
+
+- Schemat wczytany przez administratora to obcy plik: bez DTD, bez pobierania z sieci, z limitem rozmiaru. Program zapisuje jego SHA-256 i źródło.
+- „Zgodny ze schematem” nie znaczy „poprawny podatkowo”. Ekran mówi to wprost przy zatwierdzaniu.
+- Wytworzony plik pamięta definicję, według której powstał. Późniejsza zmiana go nie rusza.
+- Definicja własna ma pierwszeństwo przed definicją programu dla swoich miesięcy. Gdy aktualizacja przyniesie oficjalną obsługę tego wzoru, program pokaże obie
+  i nie zamieni ich sam.
+
+## 8. Budowa
+
+- `JpkDefinition` (SharedContracts) — format definicji, walidator i katalog nazw danych; `JpkSchemaReader` — lista pól ze schematu i porównanie wersji;
+  `JpkDefinitionWriter` (Core.Application) — budowa pliku, jedyne miejsce.
+- System: `tax.JpkDefinitions`, `tax.JpkSchemas` i niezmienna historia. Firma: `core.OwnFields` i `core.OwnFieldValues`, w deklaracji kopia definicji.
+- Bieżące wzory (JPK_V7M(3), JPK_V7K(3), JPK_PKPIR(3), JPK_EWP(4), JPK_ST(1)) przepisujemy na definicje. Dzisiejsze generatory zostają do czasu, aż testy
+  potwierdzą **identyczne pliki** z obu dróg; potem je usuwamy. Wzory sprzed 2026 r. zostają w kodzie, bo się już nie zmienią.
+
+**Kroki:**
+
+1. Odczyt schematu, format definicji, budowa pliku; JPK_ST(1) i JPK_EWP(4) z definicji, porównanie z generatorami.
+2. JPK_PKPIR(3) i JPK_V7(3) z definicji.
+3. Ekran, wczytanie schematu, różnice, próbny plik, zatwierdzanie, zapis do pliku i odczyt.
+4. Pola własne w formularzach i tabelach.
+5. Instrukcja i próba: fikcyjny wzór „JPK_PKPIR(4)” z nowym polem i fikcyjny całkiem nowy plik, oba dodane wyłącznie z ekranu.
+
+Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
+
+## 9. Czego ten projekt nie obejmuje
+
+- Zeznań i deklaracji wysyłanych inną drogą niż bramka JPK (PIT-28, PIT-36, VAT-UE). Ten sam format definicji może je później opisać, ale potrzebna jest
+  osobna wysyłka.
+- Układu urzędowej księgi na ekranie. Wydruk księgi już dziś zmienia się szablonem, lecz nowa kolumna o skutkach podatkowych wymaga zmiany programu;
+  samą informację można dodać polem własnym.
+- Pobierania nowych schematów ze strony MF.
+
+## 10. Decyzje właściciela (2026-12-19)
+
+1. Projekt przyjęty.
+2. Wdrożenie **po imporcie historii ze starego programu**. Wzory na rozliczenie 2026 r. są już w programie, a import jest potrzebny do przejścia pierwszych firm.
