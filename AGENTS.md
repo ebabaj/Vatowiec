@@ -769,7 +769,7 @@ w `MainWindow` przez `WireTable` (inaczej sortowanie i autofiltr nie działają)
 
 **Etap 3 — zaliczki PIT (właściciel 2026-12-19: „Akceptuję, wdrażaj ADR-084, rób commity i pushe”):**
 [ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md) **przyjęty**, kroki 1–5 wdrożone 2026-12-19 (stan w §11). Zaliczki liczy
-wyłącznie `IncomeTaxCalculator` (Core.Application, bez EF), reguły roku — `IncomeTaxRules.TaxYears` (brak roku = brak wyniku,
+wyłącznie `IncomeTaxCalculator` (Core.Application, bez EF), reguły roku — zestawy z ADR-086 (brak zestawu = brak wyniku,
 nigdy kwoty z innego roku), limit straty — `TaxLossRules`. Niezapłacone faktury (90 dni): podpowiedzi wyłącznie z `IncomeTaxUnpaidRules`,
 niezapłacone zaznacza użytkownik (program nie wie o zapłacie), zapis jako zwykłe korekty. Wydruk — rodzaj `income-tax`. Decyzja właściciela 2026-12-19: „od razu spółka cywilna ze wspólnikami
 i udziałami”, dane w **kontakcie „Właściciel”** (nie osobna tabela podatników) — wdrożone: `ContractorContacts.TaxOfficeCode`
@@ -795,8 +795,17 @@ wiersza ignoruje `null`, dopóki wiersz jest na liście (inaczej lista czyści z
 
 **Konfigurowalne reguły podatkowe (polecenie właściciela 2026-12-19):** „chcę aby user mógł wszystko skonfigurować sam, bez konieczności
 zmian w programie”, „chcę mieć tabelę, według której każdy rok program poprawnie policzy”, „user może stosować formuły”. Zastępuje to
-zasadę reguł podatku dochodowego w kodzie (ADR-081 §2.4, ADR-084 §3 pkt 4). Projekt: [ADR-086](docs/adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md)
-(**PROPOZYCJA**, nic niewdrożone). Do wdrożenia nie dopisuj kolejnych lat do `IncomeTaxRules`.
+zasadę reguł podatku dochodowego w kodzie (ADR-081 §2.4, ADR-084 §3 pkt 4). [ADR-086](docs/adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md)
+**przyjęty** („Akceptuję, wdrażaj ADR-086, rób commity i pushe”) **i wdrożony** 2026-12-19 (stan w §10), instrukcja
+[docs/reguly-podatkowe.md](docs/reguly-podatkowe.md). Stawki, progi, odliczenia, terminy wpłat i limity ryczałtu, skali i podatku liniowego są
+**wyłącznie w zestawach reguł** — nie dopisuj ich do kalkulatorów ani `IncomeTaxRules`. Reguły programu (2018–2027) — `TaxRuleDefaults.All`, w tym samym
+formacie co własne; reguły historycznej nie zastępuj bieżącą, poprawka to nowa wersja. Własne zestawy — `tax.TaxRuleSets` (System), zapis wyłącznie
+`TaxRuleStore`, zatwierdzonego nie zmienia się (nowy szkic go zastępuje), historia `audit.TaxRuleSetChanges` niezmienna. Zestaw dla okresu podaje
+`TaxRuleBook.For`; okres bez zestawu nie ma wyniku. Formuły — `TaxFormula`, kroki — `TaxStepRunner`; błąd formuły albo brak własnej danej
+(`core.TaxOwnValues`) wstrzymuje wynik, nigdy nie daje zera. **Nazwy danych w formułach (`TaxRuleNames`) są kontraktem** z zestawami
+instalacji: dodawaj nowe, istniejących nie zmieniaj. Rozliczenie zapisuje kopię reguł. Sposób liczenia ryczałtu (`LumpSumMethods`) wybiera się dla
+właściciela i roku, domyślnie od początku roku; przy liczeniu osobno reszta odliczenia od podatku przechodzi dalej. W zakresie ADR-086 agent sam robi
+commity (tytuł `ADR-086: …`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),

@@ -69,7 +69,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     public override bool CanEditView => canEdit && view is Rents or Adjustments or Payments or OwnData && data?.ContactId is not null;
     public bool CanChoose => canEdit && IsPeriods && data?.ContactId is not null;
     public string TermsText => data?.Mode is { } mode ? $"Wpłaty: {AdvancePaymentModes.Label(mode).ToLowerInvariant()}" + (JointRent ? " · najem całego małżeństwa" : "")
-        + (IsSeparate ? " · każdy okres osobno" + (data.Method == LumpSumMethods.Separate ? ", bez przenoszenia odliczeń" : "") : "") : "";
+        + (IsSeparate ? " · każdy okres osobno" + (data.Method == LumpSumMethods.Separate ? ", bez przenoszenia odliczeń od przychodu" : "") : "") : "";
     private bool IsSeparate => data?.Method is not (null or LumpSumMethods.YearToDate);
     public string TermsHint => data?.RulesSource is { } source ? $"Reguły {data.RulesVersion}: {source}" : "";
     public string Problem => data?.Problem ?? "";

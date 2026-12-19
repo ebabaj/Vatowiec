@@ -53,7 +53,8 @@ Fundament dla wszystkich kolejnych etapów (SPECYFIKACJA §8: `TaxProfile`, `Tax
 - **Wersjonowane reguły podatkowe** — dane publiczne, wspólne dla firm, więc w bazie systemowej (reguła ADR-048):
   progi i stawki skali, stawka liniowa, kwota zmniejszająca, stawki ryczałtu, zasady składki zdrowotnej, limity
   (np. samochody, jednorazowa amortyzacja), z okresem, źródłem prawnym i testami wzorcowymi. Tabeli `STROK` starego
-  programu nie przenosimy — nie jest aktualna (dla 2026 r. pięć dawnych stawek ryczałtu).
+  programu nie przenosimy — nie jest aktualna (dla 2026 r. pięć dawnych stawek ryczałtu). Reguły podatku dochodowego — wdrożone
+  w [ADR-086](adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md).
 - **Zamknięte okresy** — tabela prowadzona przez użytkownika (miesiące/lata, osobno VAT i PIT, jak `PVAT.BLKOKR`
   i `PD.BLKOKR`); zapis do zamkniętego okresu odrzucany z jasnym komunikatem, otwarcie świadome i audytowane.
   Program sam okresu nie zamyka (decyzja właściciela 2026-12-11).
@@ -176,7 +177,8 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 3 | Profil podatkowy, reguły okresowe, zamknięte okresy, składki | ADR-081 — wdrożone 2026-12-14 |
 | 4 | KPiR | ADR-082 — wdrożone 2026-12-14 |
 | 5 | Zaliczki PIT | ADR-084 — wdrożone 2026-12-19 |
-| 6 | Ryczałt | nowy ADR (etap 4) |
+| 6 | Ryczałt | ADR-085 — wdrożone 2026-12-19 |
+| 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | nowy ADR (etap 5) |
 | 9 | JPK_PKPIR/EWP/ST | nowy ADR (etap 6) |

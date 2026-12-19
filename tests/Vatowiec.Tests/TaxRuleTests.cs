@@ -75,6 +75,34 @@ public sealed class TaxRuleTests
         Assert.Equal(1_244m, Tax(10_000)); // 1 800 − 556,02
     }
 
+    // Skala bez składek, liczona ręcznie z przepisów: dochód miesiąca i zaliczka.
+    [Theory]
+    [InlineData(201909, 100_000, 20_026)] // jak w 2018
+    [InlineData(201910, 100_000, 19_812)] // 85 528 · 17,75% + 14 472 · 32%
+    [InlineData(201910, 10_000, 1_227)] // 1 775 − 548,30
+    [InlineData(202001, 100_000, 19_171)] // 85 528 · 17% + 14 472 · 32%
+    [InlineData(202101, 10_000, 1_175)] // 1 700 − 525,12
+    [InlineData(202205, 130_000, 18_500)] // 20 400 + 3 200 − 5 100
+    [InlineData(202206, 130_000, 14_000)] // 14 400 + 3 200 − 3 600
+    [InlineData(202301, 130_000, 14_000)]
+    [InlineData(202401, 100_000, 8_400)] // 12 000 − 3 600
+    [InlineData(202501, 130_000, 14_000)]
+    public void Scale_ReferenceExamples2019To2025(int period, int income, int expected) => Assert.Equal(expected, Pit(IncomeTaxForms.Scale, period, income).Tax);
+
+    // Podatek liniowy: dochód 100 000 zł, składka zdrowotna 20 000 zł ponad roczny limit.
+    [Theory]
+    [InlineData(201801, 1_778)] // 19 000 − 20 000 · 7,75/9
+    [InlineData(202101, 1_778)]
+    [InlineData(202205, 19_000)] // bez odliczenia
+    [InlineData(202206, 17_347)] // (100 000 − 8 700) · 19%
+    [InlineData(202301, 17_062)] // limit 10 200
+    [InlineData(202401, 16_796)] // limit 11 600
+    [InlineData(202501, 16_549)] // limit 12 900
+    public void Linear_HealthContribution2018To2025(int period, int expected) => Assert.Equal(expected, Pit(IncomeTaxForms.Linear, period, 100_000, 20_000).Tax);
+
+    private static IncomeTaxPeriod Pit(string form, int period, decimal income, decimal health = 0) => IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn,
+        new(period / 100, form, AdvancePaymentModes.Monthly, period, period, [new(period, income, 0)], health == 0 ? [] : [Zus(SocialContributionKinds.Health, period / 100, period % 100, health)], [], [])).Single();
+
     // Trzy sposoby liczenia: styczeń nie mieści składek (1 000 < 1 500), reszta 500 przechodzi albo przepada.
     [Fact]
     public void Methods_YearToDateCarryAndSeparate()
@@ -88,6 +116,17 @@ public sealed class TaxRuleTests
         // Kwartał osobno: trzy miesiące razem.
         var quarter = LumpSum(TaxRuleBook.BuiltIn, 2026, 6, [.. months, M(202604, (12, 1_000))], zus, LumpSumMethods.SeparateCarry, mode: AdvancePaymentModes.Quarterly);
         Assert.Equal([680m, 120m], quarter.Select(x => x.Tax));
+    }
+
+    // Odliczenie od podatku (zdrowotna do 2021 r.: 360 · 7,75/9 = 310) przechodzi dalej w obu sposobach: 85 − 310 → 0, potem 850 − 310 − 225.
+    [Theory]
+    [InlineData(LumpSumMethods.Separate)]
+    [InlineData(LumpSumMethods.SeparateCarry)]
+    public void Separate_CarriesUnusedTaxDeductionWithinYear(string method)
+    {
+        var x = LumpSum(TaxRuleBook.BuiltIn, 2021, 2, [M(202101, (8.5m, 1_000)), M(202102, (8.5m, 10_000))],
+            [Zus(SocialContributionKinds.Health, 2021, 1, 360), Zus(SocialContributionKinds.Health, 2021, 2, 360)], method);
+        Assert.Equal([0m, 315m], x.Select(p => p.Due!.Value));
     }
 
     // Własny zestaw: zdrowotna od podatku z limitem zależnym od podatku i ulga, której program nie zna.

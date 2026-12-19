@@ -66,7 +66,8 @@ podaje węższą regułę: kto liczył remanenty w ciągu roku, robi to także w
 4. **Reguły w kodzie** (`IncomeTaxRules`): skala, stawka liniowa i limit składki zdrowotnej na każdy rok, ze źródłem —
    rozstrzygnięcie otwartej kwestii z ADR-081 §2.4. Kwoty zmieniają się najwyżej raz w roku, a nowa skala może wymagać
    nowej logiki (jak trzeci próg z zawetowanej ustawy). Brak reguł roku = brak obliczenia, nigdy kwoty z poprzedniego roku.
-5. Zakres lat: **od 2026 r.** Starsze lata przyjdą z importu jako zapis archiwalny (ADR-080 §4.6).
+   **Zmienione 2026-12-19:** reguły są w zestawach, które administrator instalacji może zmienić ([ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md)).
+5. Zakres lat: ~~od 2026 r.~~ od 2018 r. (ADR-086). Rozliczenia starego programu przyjdą z importu jako zapis archiwalny (ADR-080 §4.6).
 
 ## 4. Obliczenie
 
@@ -304,7 +305,7 @@ dostanie osobny ADR (etap 4) zaraz po tym, przed importem danych. Ma użyć tych
 
 ### 11.2. Krok 1 — reguły i kalkulator (2026-12-19)
 
-- `IncomeTaxRules.TaxYears` (2026, 2027) ze źródłem i oznaczeniem wersji; inny rok nie daje wyniku.
+- (Od ADR-086 zastąpione zestawami `TaxRuleDefaults`.) `IncomeTaxRules.TaxYears` (2026, 2027) ze źródłem i oznaczeniem wersji; inny rok nie daje wyniku.
 - `IncomeTaxCalculator` (Core.Application) liczy z samych danych wejściowych (`IncomeTaxInput`), bez bazy i bieżącej daty.
   Uwaga wstrzymująca okres wstrzymuje też późniejsze, bo każda zaliczka zależy od sumy wcześniejszych.
 - „Do wpłaty” to podatek minus wpłaty za **wcześniejsze** okresy; wpłaty za ten okres pokazuje osobno i z nich liczy, ile brakuje.

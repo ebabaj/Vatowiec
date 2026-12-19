@@ -68,7 +68,7 @@ Nic nie zapisuje się samo. Zapis — `RevenueEntryService`: blokada „Kpir” 
 w ewidencji. Dokumentu z wpisem nie można usunąć (`document_in_revenue_records`). Wpis zbiorczy — do 500 dokumentów; wynik
 podaje, ile zapisano ze stawką podstawową.
 
-Zakres: miesiące od stycznia 2026 r. — od wtedy program zna wzór ewidencji. Historia — ADR-080.
+Zakres: miesiące od stycznia 2018 r. (od ADR-086; wcześniej od 2026 r.), w układzie wzoru z danego roku. Import historii — ADR-080.
 
 ## 4. Rozliczenie ryczałtu
 

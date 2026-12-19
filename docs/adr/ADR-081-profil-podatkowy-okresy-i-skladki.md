@@ -74,6 +74,9 @@ nie w tej tabeli.
 
 ### 2.4. Reguły podatkowe — w kodzie, wersjonowane, ze źródłem
 
+> Zmienione 2026-12-19: stawki ryczałtu i zasady podatku dochodowego są w zestawach reguł, które administrator instalacji może zmienić
+> ([ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md)). W kodzie zostaje wzór KPiR.
+
 Plan zakładał reguły w bazie systemowej. Zmiana: reguły używane w etapach 1–2 (wzór KPiR, stawki ryczałtu) są
 **stałymi w kodzie** (`IncomeTaxRules` w SharedContracts) z okresem obowiązywania i źródłem, jak kody pól JPK
 (`JpkV7Fields`). Uzasadnienie: to układ wzoru i katalog stawek z przepisów, a nie dane zmieniane przez użytkownika;

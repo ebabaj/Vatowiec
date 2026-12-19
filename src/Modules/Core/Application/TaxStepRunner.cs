@@ -60,7 +60,9 @@ public sealed class TaxStepRunner(TaxRuleValues values, TaxStepState state, int 
         }
         else
         {
-            requested = yearly ? Math.Max(0, amount - previous.Used) : amount + (step.CarryOver && method == LumpSumMethods.SeparateCarry ? previous.Left : 0);
+            // Odliczenie od podatku przysługuje za cały rok, więc jego reszta przechodzi dalej w obu sposobach liczenia osobno.
+            var carry = step.CarryOver && (method == LumpSumMethods.SeparateCarry || step.Place == TaxRulePlaces.Tax);
+            requested = yearly ? Math.Max(0, amount - previous.Used) : amount + (carry ? previous.Left : 0);
             if (limit is { } top) requested = Math.Min(requested, Math.Max(0, top - previous.Used));
         }
         var used = step.Action == TaxRuleActions.Add ? requested : Math.Min(requested, Math.Max(0, left));

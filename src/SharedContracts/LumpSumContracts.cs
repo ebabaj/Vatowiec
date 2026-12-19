@@ -61,7 +61,7 @@ public static class LumpSumMethods
     {
         YearToDate or null => "Od początku roku",
         SeparateCarry => "Każdy okres osobno, niewykorzystane odliczenia przechodzą dalej",
-        Separate => "Każdy okres osobno, bez przenoszenia odliczeń",
+        Separate => "Każdy okres osobno, bez przenoszenia odliczeń od przychodu",
         _ => method
     };
 }

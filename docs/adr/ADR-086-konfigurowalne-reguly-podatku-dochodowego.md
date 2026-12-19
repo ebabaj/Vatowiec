@@ -172,3 +172,67 @@ Migracja tylko dodaje tabele. Zapisane rozliczenia pozostają bez zmian.
 1. Reguły są wspólne dla całej instalacji i zmienia je administrator instalacji, a nie osobno każda firma.
 2. Domyślnie ryczałt liczy się od początku roku.
 3. Reguły startowe zaczynają się od 2018 r., bo od wtedy są dane do porównania.
+
+## 10. Stan wdrożenia
+
+Wdrożone 2026-12-19 w całości (§8 pkt 1–5). Instrukcja dla administratora: [docs/reguly-podatkowe.md](../reguly-podatkowe.md).
+
+### 10.1. Gdzie co jest
+
+| Element | Miejsce |
+| --- | --- |
+| Formuły | `TaxFormula` (SharedContracts): własny moduł na `decimal`, do 1000 znaków, bez dostępu do bazy, plików i sieci |
+| Format zestawu, nazwy, sprawdzenie | `TaxRuleSet`, `TaxRuleNames`, `TaxRuleValidator`, `TaxRuleBook` (SharedContracts) |
+| Reguły programu 2018–2027 | `TaxRuleDefaults.All`: ryczałt, skala, liniowy; 2022 podzielone na 01–05 i 06–12, skala i liniowy 2019 na 01–09 i 10–12 |
+| Wykonanie kroków | `TaxStepRunner` (Core.Application), wspólny dla `LumpSumCalculator` i `IncomeTaxCalculator` |
+| Zestawy własne i historia | `tax.TaxRuleSets`, `audit.TaxRuleSetChanges` w bazie systemowej; zapis wyłącznie `TaxRuleStore` |
+| Próbne przeliczenie | `TaxRuleTrialService`: rola administratora instalacji i dostęp do wybranej firmy, niczego nie zapisuje |
+| Własne dane podatnika | `core.TaxOwnValues` w bazie firmy; widok „Własne dane” na ekranach Ryczałt i Zaliczki |
+| Kopia reguł i kroków w rozliczeniu | `RulesJson` i `StepsJson` w zapisanych rozliczeniach |
+| API i ekran | `/api/v1/installation/tax-rules`; Ustawienia instalacji → Reguły podatkowe |
+
+Migracje `TaxRulesAdr086` (System i firma) tylko dodają tabele i kolumny.
+
+### 10.2. Ustalenia przy wdrożeniu
+
+1. Reguły programu są w kodzie **w tym samym formacie** co własne. W bazie leżą tylko zestawy własne. Własny zatwierdzony zestaw ma
+   pierwszeństwo dla swoich miesięcy, więc aktualizacja programu go nie nadpisuje.
+2. Zatwierdzonego zestawu nie da się zmienić. „Popraw” tworzy szkic, a jego zatwierdzenie zastępuje poprzednika w jednej transakcji. Dwa własne
+   zestawy nie mogą obejmować tego samego miesiąca (409 `tax_rules_overlap`). Usunięcie własnego zestawu przywraca reguły programu (to jest
+   „Przywróć domyślne” z §5).
+3. Historia obejmuje utworzenie, zatwierdzenie, zastąpienie i usunięcie. Zapisów pojedynczych komórek szkicu w niej nie ma, bo szkic niczego
+   nie zmienia.
+4. Nowa zasada od środka roku obejmuje od razu kwoty od stycznia (tak działał czerwiec 2022 r.).
+5. Brak wartości własnej danej wstrzymuje wynik; zero trzeba wpisać.
+6. Sposób liczenia ryczałtu (§7) wybiera się dla właściciela i roku. Przy liczeniu „osobno” przepadają tylko odliczenia od **przychodu**.
+   Niewykorzystane odliczenie od **podatku** przechodzi na kolejne okresy roku, tak jak w starym programie. Zestawienie do PIT-28 liczy się zawsze
+   od początku roku.
+7. Stawka dodana w regułach, która nie ma kolumny we wzorze ewidencji, trafia do kolumny „Inne stawki”. Wzory ewidencji przychodów są od 2018 r.
+
+### 10.3. Porównanie ze starym programem — powtórzone kalkulatorem programu
+
+Te same dane co w §7 (firma B, 108 miesięcy, tylko do odczytu, poza repozytorium).
+
+- **Osobno za każdy miesiąc:** 106 miesięcy zgodnych co do złotówki, jeden z różnicą 1 zł (2020), jeden z różnicą 7 zł (marzec 2022, jak w §7).
+- Suma roku w każdym z trzech sposobów:
+
+| Rok | Stary program | Osobno | Osobno, z przeniesieniem | Od początku roku |
+| --- | --- | --- | --- | --- |
+| 2018 | 0 | 0 | 0 | 0 |
+| 2019 | 386 | 386 | 345 | 348 |
+| 2020 | 553 | 552 | 457 | 444 |
+| 2021 | 845 | 845 | 786 | 803 |
+| 2022 | 11 481 | 11 488 | 11 481 | 11 510 |
+| 2023 | 6 964 | 6 964 | 6 874 | 6 832 |
+| 2024 | 13 760 | 13 760 | 13 262 | 13 263 |
+| 2025 | 4 265 | 4 265 | 3 707 | 3 707 |
+| 2026 | 126 | 126 | 126 | 126 |
+
+Składki wzięto z rozliczeń starego programu łącznie, bez podziału na społeczne i zdrowotną od 2022 r. Skali i podatku liniowego sprzed 2026 r. nie
+porównano z danymi starego programu; sprawdzają je przykłady policzone ręcznie z przepisów dla każdego zestawu lat 2018–2025 (`TaxRuleTests`), bez zaliczek uproszczonych.
+
+### 10.4. Czego nie zrobiono
+
+1. Program nie pokazuje różnicy między własnym zestawem a regułami programu po aktualizacji (§5 pkt 5, druga część). Własny zestaw działa dalej.
+2. Skala za 2022 r. nie zawiera ulgi dla klasy średniej (styczeń–maj); od czerwca przestała istnieć z mocą od stycznia.
+3. Zaliczki uproszczone za 2022 r.: odliczenia składek ze stycznia–czerwca (Dz.U. 2022 poz. 1265 art. 25 ust. 4) program nie rozkłada na miesiące.
