@@ -30,7 +30,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         if (document is null) return null;
         var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
         var lines = await db.DocumentLines.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Id)
-            .Select(x => new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection)).ToListAsync(ct);
+            .Select(x => new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection, x.LineSaleDate)).ToListAsync(ct);
         KpirCounterparty? counterparty = null;
         if (kind.Direction != DocumentDirection.Internal)
         {
@@ -49,14 +49,22 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             .Where(x => purchaseEntries.Contains(x.EntryId) && JpkV7Fields.DeductedTax.Contains(x.Field)).SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
         var source = new KpirSource(document.Id, kind.Direction, kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true,
             document.Number, document.KsefNumber, document.IssueDate, document.SaleDate, document.ReceivedDate, document.CurrencyCode,
-            document.Description, lines, counterparty, deducted);
+            document.Description, lines, counterparty, deducted, kind.InvoiceKind,
+            await IsInvoiceToReceipt([documentId]).AnyAsync(ct));
         return (source, document.RowVersion);
     }
+
+    // Dokumenty z opisem „faktura do paragonu” (FP) — sprzedaż jest już w raporcie kasy.
+    internal IQueryable<int> IsInvoiceToReceipt(IReadOnlyCollection<int> documentIds) =>
+        from d in db.DocumentDescriptions.AsNoTracking()
+        join k in db.DocumentDescriptionKinds.AsNoTracking() on d.DescriptionKindId equals k.Id
+        where documentIds.Contains(d.DocumentId) && d.DocumentLineId == null && k.Code == JpkV7Fields.InvoiceToReceipt
+        select d.DocumentId;
 
     private async Task<KpirContext> Context(CancellationToken ct)
     {
         var categories = await db.AccountingCategories.AsNoTracking()
-            .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost)).ToDictionaryAsync(x => x.Id, ct);
+            .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate)).ToDictionaryAsync(x => x.Id, ct);
         // Rok jest smallint — okres RRRRMM liczymy po odczycie (w SQL Year * 100 przepełnia smallint).
         var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToListAsync(ct))
             .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToList();

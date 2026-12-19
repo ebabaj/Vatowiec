@@ -39,13 +39,15 @@ public static class IncomeTaxCalculator
     }
 
     // Okresy od pierwszego do ostatniego miesiąca; kwartał oznacza się jego ostatnim miesiącem.
-    public static IEnumerable<int> Periods(IncomeTaxInput input)
+    public static IEnumerable<int> Periods(IncomeTaxInput input) => Periods(input.Year, input.Mode, input.FirstPeriod, input.LastPeriod);
+
+    public static IEnumerable<int> Periods(int year, string mode, int first, int last)
     {
-        var quarterly = input.Mode == AdvancePaymentModes.Quarterly;
+        var quarterly = mode == AdvancePaymentModes.Quarterly;
         for (var month = quarterly ? 3 : 1; month <= 12; month += quarterly ? 3 : 1)
         {
-            var end = input.Year * 100 + month;
-            if (end >= input.FirstPeriod && end - (quarterly ? 2 : 0) <= input.LastPeriod) yield return end;
+            var end = year * 100 + month;
+            if (end >= first && end - (quarterly ? 2 : 0) <= last) yield return end;
         }
     }
 

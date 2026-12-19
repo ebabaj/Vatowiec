@@ -82,6 +82,21 @@ public static class IncomeTaxRules
 
     public static bool IsLumpSumRate(decimal rate) => LumpSumRates.Any(x => x.Rate == rate);
 
+    // ADR-085 §2 i §4: ryczałt na rok — próg najmu prywatnego (własny i całego małżeństwa), stawki do progu i od nadwyżki (od 2027 r.
+    // wyższa przy najmie podmiotowi powiązanemu) i odliczana część składki zdrowotnej. Brak wpisu = brak obliczenia.
+    public sealed record LumpSumYearRules(int Year, string Version, decimal RentThreshold, decimal JointRentThreshold, decimal RentRate, decimal RentHighRate,
+        decimal RentRelatedHighRate, decimal HealthShare, string Source);
+
+    public static readonly LumpSumYearRules[] LumpSumYears =
+    [
+        new(2026, "RYC-2026-1", 100_000, 200_000, 8.5m, 12.5m, 12.5m, 0.5m,
+            "ustawa o zryczałtowanym podatku dochodowym (t.j. Dz.U. 2025 poz. 843) art. 6, 11, 12 i 21"),
+        new(2027, "RYC-2027-1", 100_000, 200_000, 8.5m, 12.5m, 15m, 0.5m,
+            "ustawa o zryczałtowanym podatku dochodowym (t.j. Dz.U. 2025 poz. 843, zm. Dz.U. 2026 poz. 1585) art. 6, 11, 12 i 21"),
+    ];
+
+    public static LumpSumYearRules? LumpSumYearFor(int year) => LumpSumYears.SingleOrDefault(x => x.Year == year);
+
     // ADR-084 §3 pkt 4: zaliczki na podatek — skala (art. 27 ust. 1), stawka liniowa (art. 30c ust. 1) i roczny limit składki
     // zdrowotnej (art. 30c ust. 2b) na rok. Brak wpisu = brak obliczenia; nie wolno brać kwot z innego roku. Version zapisuje się
     // w rozliczeniu — poprawka reguł roku to nowa wersja, a nie podmiana.

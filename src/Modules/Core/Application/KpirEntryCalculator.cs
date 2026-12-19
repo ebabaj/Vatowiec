@@ -5,15 +5,16 @@ namespace Vatowiec.Core.Application;
 
 // ADR-082 §4: dokument w postaci dla silnika „Do księgi” — pozycje z kategorią księgową, daty, waluta, strona przeciwna
 // na dzień wystawienia i VAT odliczony w ewidencji VAT zakupu (null — dokument nie ma wierszy ewidencji VAT zakupu).
-public sealed record KpirSourceLine(string? Name, decimal? Net, decimal? Vat, decimal? Gross, int? CategoryId, bool IsBeforeCorrection);
+public sealed record KpirSourceLine(string? Name, decimal? Net, decimal? Vat, decimal? Gross, int? CategoryId, bool IsBeforeCorrection,
+    DateOnly? SaleDate = null);
 
 public sealed record KpirCounterparty(string? CountryCode, string? TaxId, string? VatEuId, string? Name, string? Address);
 
 public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrection, string? Number, string? KsefNumber, DateOnly? IssueDate,
     DateOnly? SaleDate, DateOnly? ReceivedDate, string? CurrencyCode, string? Description, IReadOnlyList<KpirSourceLine> Lines,
-    KpirCounterparty? Counterparty, decimal? DeductedVat);
+    KpirCounterparty? Counterparty, decimal? DeductedVat, string? InvoiceKind = null, bool IsInvoiceToReceipt = false);
 
-public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost);
+public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost, decimal? LumpSumRate = null);
 
 // Status VAT i forma opodatkowania w miesiącu (ADR-081) — null: nie ustalono.
 public sealed record KpirContext(IReadOnlyDictionary<int, KpirCategory> Categories, Func<int, string?> VatStatusFor, Func<int, string?> IncomeTaxFormFor);
@@ -134,13 +135,13 @@ public static class KpirEntryCalculator
     private static decimal? Amount(Dictionary<string, decimal> amounts, string field) =>
         amounts.TryGetValue(field, out var value) ? decimal.Round(value, 2, MidpointRounding.AwayFromZero) : null;
 
-    private static string Names(IEnumerable<KpirSourceLine> lines)
+    internal static string Names(IEnumerable<KpirSourceLine> lines)
     {
         var names = lines.Select((x, i) => string.IsNullOrWhiteSpace(x.Name) ? $"pozycja bez nazwy" : x.Name.Trim()).Distinct().ToList();
         return string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" i {names.Count - 5} innych" : "");
     }
 
-    private static string? Text(string? value, int max) =>
+    internal static string? Text(string? value, int max) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim() is var t && t.Length > max ? t[..max] : value.Trim();
 }
 
