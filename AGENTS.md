@@ -834,12 +834,15 @@ wpisuj go po cichu. Zapis wytworzonego pliku na dysku: `GeneratedJpk`. Wydruk: r
 commity (tytuł `ADR-088: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Pliki JPK definiowane przez administratora (właściciel 2026-12-19: „chciałbym, żeby admin mógł sam dodać i zdefiniować nowy JPK”; po imporcie historii:
-„Wdrażaj ADR-089, rób commity i pushe”):** [ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md) **przyjęty i wdrażany** od 2026-12-19 (stan w §11). Pliki od 2026 r., także
+„Wdrażaj ADR-089, rób commity i pushe”):** [ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md) **przyjęty i wdrożony** 2026-12-19 (stan w §11), instrukcja
+[docs/definicje-plikow-jpk.md](docs/definicje-plikow-jpk.md). Pliki od 2026 r., także
 JPK_V7, buduje wyłącznie `JpkDefinitionWriter` według definicji; definicje programu — `JpkDefinitionDefaults`, wybór definicji dla okresu — `JpkDefinitionBook` przez
 `JpkDefinitionStore.Book` (własna ma pierwszeństwo). Nie dopisuj generatorów plików w kodzie: nowy wzór to definicja. Zmianę w budowie pliku sprawdzają pliki wzorcowe
 `tests/Vatowiec.Tests/Golden` (identyczne co do bajta) — nie nadpisuj ich, żeby test przeszedł. Schemat czyta wyłącznie `JpkSchema` (bez DTD, sieci, z limitem). **Nazwy
 danych i źródeł w `JpkDataCatalog` są kontraktem** z definicjami instalacji: dodawaj nowe, istniejących nie zmieniaj. Zapis definicji i pól własnych — `JpkDefinitionStore`
 (System, niezmienna historia, zatwierdzonej się nie zmienia, zatwierdzenie wymaga próby tej samej treści), wartości pól własnych w firmie — wyłącznie `OwnFieldService`.
+Kolumny pól własnych (`Own:<nazwa>`) dokłada do definicji tabeli wyłącznie `OwnColumns.With` (serwer i klient), formularz i komórkę w kliencie obsługuje `OwnFieldTable`
+(panel `OwnFieldsPanel`); zapis pola własnego jest osobny i nie zmienia wersji rekordu.
 Formuły — `JpkFormula`; brak danej nigdy nie staje się zerem. W zakresie ADR-089 agent sam robi commity (tytuł `ADR-089: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej

@@ -1,7 +1,7 @@
 # ADR-089 — Definicje plików JPK zmieniane przez administratora
 
-Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję ADR-089, wdrożenie po imporcie historii”). Wdrażany od 2026-12-19 po zakończeniu importu
-(„Wdrażaj ADR-089, rób commity i pushe”); stan w §11.  
+Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję ADR-089, wdrożenie po imporcie historii”). Wdrożony 2026-12-19 po zakończeniu importu
+(„Wdrażaj ADR-089, rób commity i pushe”); stan w §11. Instrukcja: [definicje plików JPK](../definicje-plikow-jpk.md).  
 Wymagania: VAT-007, SPECYFIKACJA §7.2–7.4 (rozszerzenia deklaratywne).  
 Powiązane: [ADR-075](ADR-075-generator-jpk-v7.md) i [ADR-088](ADR-088-pliki-jpk-pkpir-ewp-st.md) (dzisiejsze generatory),
 [ADR-083](ADR-083-szablony-wydrukow.md) (szablony wydruków), [ADR-086](ADR-086-konfigurowalne-reguly-podatku-dochodowego.md) (zestawy reguł i formuły),
@@ -81,8 +81,8 @@ Nie ma w nich SQL, C# ani dostępu do plików i sieci. Nazwy danych są stałe, 
 - **plik** — jedna wartość wpisywana przy wytwarzaniu;
 - **wpis księgi, wpis ewidencji przychodów, środek trwały, kontrahent** — pole pojawia się w formularzu i jako kolumna tabeli.
 
-**Pól własnych program dziś nie ma** — powstaną w kroku 4. Istnieją tylko „Własne dane” z reguł podatkowych (`core.TaxOwnValues`, ADR-086): kwoty właściciela
-na rok albo miesiąc, używane przy liczeniu podatku. Nie da się ich przypisać do wpisu, środka trwałego ani kontrahenta.
+Pola własne to nie to samo co „Własne dane” z reguł podatkowych (`core.TaxOwnValues`, ADR-086). Tamte są kwotami właściciela na rok albo miesiąc, używanymi
+przy liczeniu podatku. Nie da się ich przypisać do wpisu, środka trwałego ani kontrahenta.
 
 Brak wymaganej wartości wstrzymuje plik i wskazuje wiersz. Program nie wstawia zera ani domyślnego tekstu, jeśli definicja tego nie mówi.
 
@@ -162,6 +162,9 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
   — tak samo na serwerze i w programie. W tabeli kontrahentów liczy to serwer.
 - Zapis pola własnego jest osobny i dotyczy tylko zmienionych pól. Wpis, środek ani kontrahent nie dostają przez to nowej wersji. Gdy ktoś zmienił w tym czasie
   to samo pole, zapis się wstrzymuje, a program pokazuje wartość z serwera.
+
+**Krok 5 (2026-12-19) — instrukcja i próba.** Instrukcja dla administratora: [docs/definicje-plikow-jpk.md](../definicje-plikow-jpk.md). Próbę z fikcyjnym
+JPK_PKPIR(4) i całkiem nowym plikiem powtarza przy każdym przebiegu `JpkDefinitionApiSqlTests`, bez zmian w kodzie programu.
 
 **Rozstrzygnięcia przy wdrożeniu:**
 

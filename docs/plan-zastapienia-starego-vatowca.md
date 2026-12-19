@@ -188,7 +188,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 — wdrożony 2026-12-19 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 i ADR-080 §10.6 — wdrożone 2026-12-19 |
 | 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — wdrożone 2026-12-19; próba na bramce TEST po stronie właściciela |
-| 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — wdrażany od 2026-12-19, pliki od 2026 r. powstają już z definicji |
+| 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — wdrożone 2026-12-19, [instrukcja](definicje-plikow-jpk.md) |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.
@@ -199,7 +199,8 @@ Etapy 2 i 4 mogą iść równolegle po etapie 1.
 - **Reguły podatkowe zmieniają się często** (składka zdrowotna, stawki ryczałtu, progi) — **w większości usunięte** 2026-12-19 (ADR-086):
   stawki, progi, odliczenia i terminy są w zestawach na wskazane miesiące, które administrator instalacji zmienia bez nowej wersji programu;
   miesiąc bez zestawu nie ma wyniku. Zostaje: ktoś musi w porę wpisać zmianę i ją sprawdzić (przykłady kontrolne, próbne przeliczenie),
-  a nowy wzór JPK (do wdrożenia ADR-089), nowy układ urzędowej ewidencji i całkiem nowy podatek nadal wymagają nowej wersji programu.
+  a nowy układ urzędowej ewidencji i całkiem nowy podatek nadal wymagają nowej wersji programu. Nowy wzór JPK od ADR-089 wczytuje administrator
+  ([instrukcja](definicje-plikow-jpk.md)); poprawność podatkową wypełnienia ocenia ten, kto zatwierdza definicję.
 - **Dane starego programu mają niespójności** (suma kategorii ≠ kwota dokumentu, wyniki `PD` nieuzgadniające się
   z kategoriami). Ograniczenie: raport uzgodnienia zamiast automatycznych poprawek.
 - **Słowniki firmowe różnią się między firmami** — mapowanie wymaga decyzji operatora dla każdej firmy; trzeba to
