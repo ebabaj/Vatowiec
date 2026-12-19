@@ -45,6 +45,7 @@ public sealed partial class MainViewModel
         {
             if (legacyImport != created || created.TableId == table) return;
             table = created.TableId;
+            ForgetRecord(); // pasek stanu pokazywałby ID wiersza z poprzedniej zakładki
             foreach (var name in new[] { nameof(LegacyImportTableId), nameof(LegacyImportTableView), nameof(LegacyImportColumns), nameof(LegacyImportSort), nameof(LegacyImportFilters) }) Changed(name);
         };
         WatchScreen(created, () => legacyImport == created, nameof(LegacyImportOperations));
@@ -89,7 +90,15 @@ public sealed partial class MainViewModel
             DocumentOperation("Przenieś dokumenty", "LegacyDocumentMove", () => Fire(t.MoveDocuments), () => t.CanMoveDocuments, gap: true, hint: "Zapisuje dokumenty „gotowe” razem z ewidencją VAT. Dokument obecny już w Vatowcu zostaje bez zmian."),
             DocumentOperation("Pokaż dokument", "LegacyDocumentOpen", () => { if (t.DocumentToOpen is { } id) Fire(() => OpenDocumentFromLegacyImport(id)); }, () => t.DocumentToOpen is not null),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
-        LegacyImportViewModel.VatCheckTab => [
+        LegacyImportViewModel.LedgerTab => [
+            DocumentOperation("Przyjmij formy podatku", "LegacyFormsAccept", () => Fire(t.AcceptForms), () => t.CanAcceptForms, gap: true,
+                hint: "Zapisuje formy opodatkowania ze starego programu dla miesięcy, dla których w Vatowcu ich nie ustalono. Wymaga prawa do parametrów podatkowych firmy."),
+            DocumentOperation("Przenieś księgę", "LegacyLedgerMove", () => Fire(t.MoveLedger), () => t.CanMoveLedger, hint: "Zapisuje wpisy „gotowe” w księdze, w ewidencji przychodów i w spisach z natury. Lp. zostają."),
+            DocumentOperation("Weź ze starego", "LegacyLedgerTakeOld", () => Fire(t.TakeOldEntry), () => t.CanTakeOldEntry, gap: true, hint: "Zaznaczony wpis, zmieniony albo wycofany w Vatowcu, dostaje treść ze starego programu."),
+            DocumentOperation("Zostaw z Vatowca", "LegacyLedgerKeep", () => Fire(t.KeepNewEntry), () => t.CanKeepNewEntry, hint: "Zaznaczony wpis zostaje taki jak w Vatowcu."),
+            DocumentOperation("Pokaż dokument", "LegacyLedgerOpen", () => { if (t.LedgerDocumentToOpen is { } id) Fire(() => OpenDocumentFromLegacyImport(id)); }, () => t.LedgerDocumentToOpen is not null, gap: true),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.VatCheckTab or LegacyImportViewModel.TaxCheckTab => [
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],
         _ => []
     };

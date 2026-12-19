@@ -14,6 +14,7 @@ public sealed class RevenueEntry : ITrackedEntity
     public string? CounterpartyCountryCode { get; set; }
     public string? CounterpartyTaxId { get; set; }
     public string? Notes { get; set; }
+    public int? LegacyNumber { get; set; } // Lp. ze starego VATowca, jak w KpirEntry
     public List<RevenueEntryAmount> Amounts { get; private set; } = [];
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }

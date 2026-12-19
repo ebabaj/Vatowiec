@@ -179,15 +179,30 @@ public sealed class JpkLedgerFileService(CompanyDbContext db, CompanyFileStorage
         return new(scope, purpose, input, part, corrects, changes, await unsent.Select(x => x.Id).ToArrayAsync(ct), [.. remarks], fingerprint);
     }
 
+    // Lp. pliku: jak w księdze, także dawne numery ze starego VATowca. Wzór wymaga Lp. w każdym wierszu, więc gdy stary program którejś nie nadał, wiersze pliku liczymy po kolei.
+    private static Dictionary<int, int> Numbers(IEnumerable<(int Id, KpirPosition Position)> entries, List<JpkLedgerRemark> remarks)
+    {
+        var rows = entries.ToArray();
+        if (rows.Any(x => x.Position.Number == 0))
+        {
+            remarks.Add(Remind("Część wpisów ze starego VATowca nie ma Lp., więc wiersze pliku są ponumerowane po kolei. Lp. na ekranie i wydruku się nie zmieniają."));
+            return rows.Select((x, i) => (x.Id, Number: i + 1)).ToDictionary(x => x.Id, x => x.Number);
+        }
+        if (rows.DistinctBy(x => x.Position.Number).Count() < rows.Length)
+            remarks.Add(Remind("Wpisy ze starego VATowca mają Lp. liczone od nowa w każdym miesiącu, więc w pliku numery się powtarzają."));
+        return rows.ToDictionary(x => x.Id, x => x.Position.Number);
+    }
+
     private async Task<Part> Kpir(Scope scope, JpkLedgerHead head, JpkLedgerInput input, List<JpkLedgerRemark> remarks, CancellationToken ct)
     {
         var all = await db.KpirEntries.AsNoTracking().Where(x => x.Period / 100 == scope.Year).ToListAsync(ct);
-        var lp = KpirOrder.Positions(all.Select(x => new KpirOrderRow(x.Id, x.Period, x.EventDate)));
-        JpkKpirRow Row(KpirEntry x) => new(x.Id, x.DocumentId, lp[x.Id], x.EventDate, x.ProofNumber, x.KsefNumber, x.CounterpartyCountryCode, x.CounterpartyTaxId, x.CounterpartyName,
+        var lp = KpirOrder.Positions(all.Select(x => new KpirOrderRow(x.Id, x.Period, x.EventDate, x.LegacyNumber)));
+        var entries = all.Where(x => scope.Covers(x.Period, x.EventDate)).OrderBy(x => lp[x.Id].Order).ToArray();
+        var numbers = Numbers(entries.Select(x => (x.Id, lp[x.Id])), remarks);
+        JpkKpirRow Row(KpirEntry x) => new(x.Id, x.DocumentId, numbers.GetValueOrDefault(x.Id), x.EventDate, x.ProofNumber, x.KsefNumber, x.CounterpartyCountryCode, x.CounterpartyTaxId, x.CounterpartyName,
             x.CounterpartyAddress, x.Description, x.SalesRevenue, x.OtherRevenue, x.PurchaseGoods, x.IncidentalCosts, x.Salaries, x.OtherExpenses, x.FreeAmount, x.ResearchDescription,
             x.ResearchAmount, x.Notes);
-        var entries = all.Where(x => scope.Covers(x.Period, x.EventDate)).OrderBy(x => lp[x.Id]).ToArray();
-        foreach (var x in entries) FormRemark(scope, remarks, x.Period, lp[x.Id], x.ProofNumber, x.Id, x.DocumentId);
+        foreach (var x in entries) FormRemark(scope, remarks, x.Period, numbers[x.Id], x.ProofNumber, x.Id, x.DocumentId);
         if (entries.Count(x => !string.IsNullOrWhiteSpace(x.FreeText)) is > 0 and var free)
             remarks.Add(Remind($"Wpisy z tekstem w kolumnie „Wolna”: {free}. Wzór MF przyjmuje w niej tylko kwotę, więc tekst do pliku nie trafi."));
 
@@ -234,10 +249,11 @@ public sealed class JpkLedgerFileService(CompanyDbContext db, CompanyFileStorage
     private async Task<Part> Revenue(Scope scope, JpkLedgerHead head, List<JpkLedgerRemark> remarks, CancellationToken ct)
     {
         var all = await db.RevenueEntries.AsNoTracking().Where(x => x.Period / 100 == scope.Year).ToListAsync(ct);
-        var lp = RevenueOrder.Positions(all.Select(x => new KpirOrderRow(x.Id, x.Period, x.RevenueDate)));
-        var entries = all.Where(x => scope.Covers(x.Period, x.RevenueDate)).OrderBy(x => lp[x.Id]).ToArray();
-        foreach (var x in entries) FormRemark(scope, remarks, x.Period, lp[x.Id], x.ProofNumber, x.Id, x.DocumentId);
-        var rows = entries.Select(x => new JpkRevenueRow(x.Id, x.DocumentId, lp[x.Id], x.EntryDate, x.RevenueDate, x.ProofNumber, x.KsefNumber, x.CounterpartyCountryCode,
+        var lp = RevenueOrder.Positions(all.Select(x => new KpirOrderRow(x.Id, x.Period, x.RevenueDate, x.LegacyNumber)));
+        var entries = all.Where(x => scope.Covers(x.Period, x.RevenueDate)).OrderBy(x => lp[x.Id].Order).ToArray();
+        var numbers = Numbers(entries.Select(x => (x.Id, lp[x.Id])), remarks);
+        foreach (var x in entries) FormRemark(scope, remarks, x.Period, numbers[x.Id], x.ProofNumber, x.Id, x.DocumentId);
+        var rows = entries.Select(x => new JpkRevenueRow(x.Id, x.DocumentId, numbers[x.Id], x.EntryDate, x.RevenueDate, x.ProofNumber, x.KsefNumber, x.CounterpartyCountryCode,
             x.CounterpartyTaxId, [.. x.Amounts.Select(a => new LumpSumAmount(a.Rate, a.Amount))], x.Notes)).ToArray();
         var assets = scope.Form.HasAssetList ? await AssetRows(scope, remarks, ct) : [];
         if (await db.PrivateRentRevenues.AnyAsync(x => x.ReceivedOn >= scope.From && x.ReceivedOn <= scope.To, ct))

@@ -57,15 +57,32 @@ public static class LegacyImportEndpoints
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.Move(batchId, value, actor, ct))));
         root.MapGet("/{batchId:int}/vat-check", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Read(companyId, http, s, (x, ct) => x.Documents.VatCheck(batchId, ct)));
+
+        // Krok 4: księga, ewidencja przychodów, remanenty i uzgodnienie podatku dochodowego.
+        root.MapGet("/{batchId:int}/ledger", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, async (x, ct) => await (await x.Ledger(ct)).View(batchId, ct)));
+        root.MapPost("/{batchId:int}/ledger", (Guid companyId, int batchId, LegacyLedgerMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Ledger(ct)).Move(batchId, value, actor, ct))));
+        root.MapPost("/{batchId:int}/ledger/resolve", (Guid companyId, int batchId, LegacyLedgerResolve? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Ledger(ct)).Resolve(batchId, value, actor, ct))));
+        // Formy opodatkowania zmienia ta sama osoba co w Ustawieniach firmy → Podatki.
+        root.MapPost("/{batchId:int}/ledger/forms", (Guid companyId, int batchId, LegacyLedgerMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => await TaxSettingsEndpoints.CanEdit(x.Access, s.System, http)
+                ? Results.Ok(await (await x.Ledger(ct)).AcceptForms(batchId, value, actor, ct))
+                : Error(403, "tax_settings_permission_denied", "Formę opodatkowania zmienia osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.")));
+        root.MapGet("/{batchId:int}/tax-check", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, async (x, ct) => await (await x.Ledger(ct)).TaxCheck(batchId, ct)));
     }
 
     // Usługi importu dla bazy jednej firmy.
     private sealed class Scope(AuthorizedCompanyDatabase access, LegacyImportServices s)
     {
+        public AuthorizedCompanyDatabase Access => access;
         public LegacyImportService Imports { get; } = new(access.Context, new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock), s.Clock);
         public LegacyMappingService Mappings => new(access.Context, Imports, s.Clock);
         public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
         public LegacyDocumentService Documents => new(access.Context, Imports, s.Clock);
+        public async Task<LegacyLedgerService> Ledger(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, LegacyImportServices s) =>

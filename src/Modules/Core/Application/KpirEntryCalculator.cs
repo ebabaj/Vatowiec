@@ -144,22 +144,28 @@ public static class KpirEntryCalculator
         return string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" i {names.Count - 5} innych" : "");
     }
 
-    internal static string? Text(string? value, int max) =>
+    public static string? Text(string? value, int max) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim() is var t && t.Length > max ? t[..max] : value.Trim();
 }
 
 // ADR-082 §3: Lp. księgi — numeracja od 1 w każdym roku, kolejność: miesiąc księgi, data zdarzenia, Id. Jedyne miejsce liczenia Lp.
-public sealed record KpirOrderRow(int Id, int Period, DateOnly? EventDate);
+// ADR-080 §9 pkt 5: wpis ze starego VATowca zostaje przy swojej Lp. (w tamtym programie od nowa w każdym miesiącu) i stoi w miesiącu według niej.
+public sealed record KpirOrderRow(int Id, int Period, DateOnly? EventDate, int? LegacyNumber = null);
+
+// Order — miejsce w roku, Number — Lp. do pokazania (0 — stary program nie nadał Lp.).
+public readonly record struct KpirPosition(int Order, int Number);
 
 public static class KpirOrder
 {
-    public static Dictionary<int, int> Positions(IEnumerable<KpirOrderRow> rows)
+    public static Dictionary<int, KpirPosition> Positions(IEnumerable<KpirOrderRow> rows)
     {
-        var result = new Dictionary<int, int>();
+        var result = new Dictionary<int, KpirPosition>();
         foreach (var year in rows.GroupBy(x => x.Period / 100))
         {
             var lp = 0;
-            foreach (var row in year.OrderBy(x => x.Period).ThenBy(x => x.EventDate ?? DateOnly.MinValue).ThenBy(x => x.Id)) result[row.Id] = ++lp;
+            foreach (var row in year.OrderBy(x => x.Period).ThenBy(x => x.LegacyNumber switch { > 0 => 0, 0 => 1, _ => 2 }).ThenBy(x => x.LegacyNumber)
+                         .ThenBy(x => x.EventDate ?? DateOnly.MinValue).ThenBy(x => x.Id))
+                result[row.Id] = new(++lp, row.LegacyNumber ?? lp);
         }
         return result;
     }

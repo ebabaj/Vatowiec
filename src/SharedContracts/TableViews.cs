@@ -218,6 +218,44 @@ public static class TableCatalog
         new("Key", "Nr wewnętrzny", "Text", 10, false, Width: 120, Hint: "Numer wewnętrzny dokumentu w starym programie."),
         new("Remark", "Uwaga", "Text", 11, true, Width: 460)]);
 
+    public static readonly TableDefinition LegacyLedger = new("LegacyLedger", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 120, Hint: "„Gotowy” zostanie przeniesiony, „czeka” — jeszcze nie. „Poza księgą” to np. koszt na ryczałcie."),
+        new("Period", "Miesiąc", "Integer", 1, true, Format: "0000-00", Width: 85, Hint: "Miesiąc podatku dochodowego w starym programie."),
+        new("Number", "Lp.", "Integer", 2, true, Width: 60, Hint: "Lp. ze starego programu, liczona od nowa w każdym miesiącu. Zostaje w Vatowcu."),
+        new("Date", "Data", "Date", 3, true, Format: "dd.MM.yyyy", Width: 100),
+        new("Kind", "Rodzaj", "Text", 4, true, Width: 75),
+        new("ProofNumber", "Numer dowodu", "Text", 5, true, CanHide: false, Width: 170),
+        new("Contractor", "Kontrahent", "Text", 6, true, Width: 230),
+        new("Target", "Dokąd", "Text", 7, true, Width: 160, Hint: "Księga albo ewidencja przychodów — decyduje forma opodatkowania w danym miesiącu."),
+        new("Revenue", "Przychód", "Decimal", 8, true, Format: "N2", Width: 110),
+        new("Cost", "Koszt", "Decimal", 9, true, Format: "N2", Width: 110),
+        new("Key", "Nr wewnętrzny", "Text", 10, false, Width: 120, Hint: "Numer wewnętrzny dokumentu w starym programie."),
+        new("Remark", "Uwaga", "Text", 11, true, Width: 460)]);
+
+    public static readonly TableDefinition LegacyTaxCheck = new("LegacyTaxCheck", "ViewDocuments", [
+        new("Period", "Miesiąc", "Integer", 0, true, CanHide: false, Format: "0000-00", Width: 85),
+        new("Form", "Forma opodatkowania", "Text", 1, true, Width: 160),
+        new("State", "Wynik", "Text", 2, true, Width: 90),
+        new("OldRevenue", "Przychód — stary program", "Decimal", 3, true, Format: "N2", Width: 180),
+        new("NewRevenue", "Przychód — Vatowiec", "Decimal", 4, true, Format: "N2", Width: 160),
+        new("RevenueDifference", "Różnica przychodu", "Decimal", 5, true, Format: "N2", Width: 140),
+        new("OldCost", "Koszt — stary program", "Decimal", 6, true, Format: "N2", Width: 160),
+        new("NewCost", "Koszt — Vatowiec", "Decimal", 7, true, Format: "N2", Width: 140),
+        new("CostDifference", "Różnica kosztu", "Decimal", 8, true, Format: "N2", Width: 120),
+        new("RevenueYear", "Przychód od początku roku", "Decimal", 9, true, Format: "N2", Width: 185, Hint: "Suma wpisów w Vatowcu od stycznia do tego miesiąca."),
+        new("CostYear", "Koszt od początku roku", "Decimal", 10, true, Format: "N2", Width: 165, Hint: "Suma wpisów w Vatowcu od stycznia do tego miesiąca."),
+        new("OldRevenueYear", "Przychód w dawnym rozliczeniu", "Decimal", 11, true, Format: "N2", Width: 205, Hint: "Z rozliczenia podatku w starym programie, od początku roku."),
+        new("OldCostYear", "Koszt w dawnym rozliczeniu", "Decimal", 12, true, Format: "N2", Width: 190, Hint: "Z rozliczenia podatku w starym programie, od początku roku."),
+        new("Income", "Dochód", "Decimal", 13, false, Format: "N2", Width: 110, Hint: "Dochód albo strata (minus) z rozliczenia w starym programie."),
+        new("EarlierLoss", "Straty z lat ubiegłych", "Decimal", 14, false, Format: "N2", Width: 150, Hint: "Z rozliczenia w starym programie."),
+        new("Contributions", "Składki ZUS", "Decimal", 15, false, Format: "N2", Width: 110, Hint: "Z rozliczenia w starym programie."),
+        new("TaxBase", "Podstawa podatku", "Decimal", 16, false, Format: "N2", Width: 130, Hint: "Z rozliczenia w starym programie."),
+        new("Tax", "Podatek", "Decimal", 17, true, Format: "N2", Width: 100, Hint: "Podatek z rozliczenia w starym programie."),
+        new("Advance", "Zaliczka", "Decimal", 18, true, Format: "N2", Width: 100, Hint: "Zaliczka z rozliczenia w starym programie."),
+        new("Paid", "Zapłacono", "Decimal", 19, true, Format: "N2", Width: 100, Hint: "Wpłata zapisana w starym programie."),
+        new("PaidOn", "Data wpłaty", "Date", 20, false, Format: "dd.MM.yyyy", Width: 100),
+        new("Remark", "Uwaga", "Text", 21, true, Width: 460)]);
+
     public static readonly TableDefinition LegacyVatCheck = new("LegacyVatCheck", "ViewDocuments", [
         new("Period", "Miesiąc", "Integer", 0, true, CanHide: false, Format: "0000-00", Width: 85),
         new("Register", "Strona", "Text", 1, true, Width: 90),
@@ -811,6 +849,8 @@ public static class TableCatalog
         "LegacyContractors" => LegacyContractors,
         "LegacyDocuments" => LegacyDocuments,
         "LegacyVatCheck" => LegacyVatCheck,
+        "LegacyLedger" => LegacyLedger,
+        "LegacyTaxCheck" => LegacyTaxCheck,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

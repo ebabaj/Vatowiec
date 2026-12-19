@@ -22,7 +22,7 @@ public static class KpirPrintModel
         var layout = IncomeTaxRules.KpirLayoutFor(year)
             ?? throw new PrintTemplateException($"Program nie zna wzoru księgi na rok {year}.");
         var months = Enumerable.Range(data.From % 100, data.To % 100 - data.From % 100 + 1).Select(m => year * 100 + m).ToArray();
-        var byMonth = months.ToDictionary(m => m, m => data.Entries.Where(x => x.Entry.Period == m).OrderBy(x => x.Lp).ToArray());
+        var byMonth = months.ToDictionary(m => m, m => data.Entries.Where(x => x.Entry.Period == m).ToArray());
         var running = data.Before;
         var monthRows = new List<(int Period, KpirEntryItem[] Entries, KpirTotals Sum, KpirTotals PreviousToDate, KpirTotals ToDate)>();
         foreach (var month in months)
@@ -156,7 +156,7 @@ public static class KpirPrintModel
         var e = item.Entry;
         return new JsonObject
         {
-            ["lp"] = item.Lp,
+            ["lp"] = item.Lp == 0 ? null : item.Lp,
             ["miesiac"] = ClosedPeriodAreas.Month(e.Period),
             ["data"] = Date(e.EventDate),
             ["ksef"] = e.KsefNumber,

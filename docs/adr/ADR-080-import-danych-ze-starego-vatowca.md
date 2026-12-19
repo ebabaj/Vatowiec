@@ -239,6 +239,8 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 - **Zmiana rekordu w źródle** — po skrócie treści zapisanym w `legacy.RecordLinks` (krok 2).
 - **`KTLG` czytamy, `X_STALE` tylko archiwizujemy** (w §5 jest odwrotnie). Nazwy towarów i usług są potrzebne do pozycji dokumentów, a z ustawień starego programu import nie korzysta.
 - Bez paczki z „katalogu wspólnego” starego programu: żadna z używanych tabel w nim nie leży.
+- **Dawnych rozliczeń podatku (`PD`) nie kopiujemy do osobnej tabeli.** Zakładka „Uzgodnienie podatku” czyta je z oryginalnej paczki. Nie powstają z nich rozliczenia Vatowca,
+  bo zapisanego rozliczenia nie da się zmienić, a tu nie byłoby go z czego odtworzyć. Wpłaty i stratę roku przejścia wpisuje użytkownik.
 
 ### 10.2. Krok 1 — wdrożony 2026-12-19
 
@@ -347,3 +349,60 @@ Każdy kontrahent „do decyzji” miał propozycję. Przeniesienie największej
 
 „Miesiąc” to miesiąc i strona rejestru. Jedynym powodem różnic były dokumenty czekające na decyzję o słownikach; żaden przeniesiony dokument nie miał innej kwoty.
 Największy katalog przeniósł się w około 7 sekund.
+
+### 10.5. Krok 4 — wdrożony 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Plan, formy opodatkowania, uzgodnienie | `LegacyLedger` (Core.Application/Legacy, bez EF) |
+| Zapis | `LegacyLedgerService`, blokada „Kpir” |
+| Dawna Lp. | `doc.KpirEntries.LegacyNumber`, `doc.RevenueEntries.LegacyNumber`; migracja `LegacyLedgerAdr080`; kolejność i Lp. nadal tylko w `KpirOrder` i `RevenueOrder` |
+| API | `…/ledger`, `…/ledger/forms`, `…/ledger/resolve`, `…/tax-check` |
+| Ekran | zakładki „Księga” i „Uzgodnienie podatku” |
+
+**Dokąd trafia dokument**
+
+- Decyduje forma opodatkowania miesiąca ustalona w Vatowcu: skala i podatek liniowy — księga, ryczałt — ewidencja przychodów. Przy innych formach wpisu nie ma.
+- Formy ze starego programu (`PD.FD`, `PDLIN`, `PELNARACH`) zapisuje przycisk „Przyjmij formy podatku”, tylko dla miesięcy bez ustalonej formy. Wymaga prawa do parametrów podatkowych firmy.
+- Wpis formy obowiązuje aż do następnego. Gdy stary program zmienił formę, a w Vatowcu nikt jej od tego miesiąca nie ustalił, wpisy czekają. To samo dotyczy kodu, którego program nie tłumaczy.
+- Kolumnę albo stawkę daje zatwierdzona kategoria. Kategoria ze stawką ryczałtu w miesiącu księgi i przychód bez stawki na ryczałcie czekają na użytkownika.
+- Kosztów z miesięcy ryczałtu nie przenosimy — w ewidencji przychodów ich nie ma.
+
+**Wpis**
+
+- Jeden dokument to jeden wpis z kwotami wszystkich jego kategorii. Koszt ma w starym programie znak minus, w Vatowcu plus. Koszt działalności badawczo-rozwojowej trafia też do jej kolumny.
+- Dane kontrahenta pochodzą z kartoteki na dzień wystawienia dokumentu.
+- Dokument musi być wcześniej przeniesiony (krok 3). Dokument, który ma już wpis w Vatowcu, zostaje bez zmian.
+- Remanent ma w starym programie tylko wartość, więc powstaje spis z jedną pozycją o tej wartości. Daty inne niż 1 stycznia i 31 grudnia czekają.
+- Zamknięty miesiąc podatku dochodowego wstrzymuje zapis.
+
+**Lp.**
+
+- Stary program liczył Lp. od nowa w każdym miesiącu i czasem jej nie nadawał. `LegacyNumber`: numer, `0` — wpis przeniesiony bez Lp., puste — wpis Vatowca.
+- W miesiącu najpierw stoją wpisy z dawną Lp., potem przeniesione bez Lp., na końcu wpisy Vatowca. Wpis Vatowca dostaje kolejny numer w roku.
+- Ekran i wydruk pokazują dawną Lp. albo puste pole. Plik JPK wymaga numeru w każdym wierszu, więc gdy którejś brakuje, wiersze pliku są numerowane po kolei i program o tym pisze.
+- Przeniesienie wpisu do innego miesiąca usuwa dawną Lp.
+
+**Ponowny import**
+
+- Skrót obejmuje gotowy wpis, dlatego odświeża go także zmiana kategorii na zakładce „Słowniki”.
+- Wpis zmieniony w obu programach i wpis wycofany w Vatowcu nie zmieniają się same. Użytkownik wybiera „Weź ze starego” albo „Zostaw z Vatowca”.
+
+**Uzgodnienie podatku**
+
+- Miesiąc po miesiącu: przychód i koszt starego programu oraz wpisy Vatowca. Obok dawne rozliczenie `PD`, od początku roku.
+- Dawne rozliczenie porównujemy z dawną księgą, a nie z tym, co już przeniesiono. Uwaga o różnicy mówi więc o starym programie, a nie o brakach importu.
+
+**Próba na pięciu katalogach właściciela** (tylko odczyt, firma tymczasowa, zatwierdzone wszystkie propozycje i formy podatku):
+
+| Katalog | Wpisy księgi | Wpisy ewidencji przychodów | Spisy | Czekają | Miesiące zgodne | Miesiące z różnicą |
+|---|---|---|---|---|---|---|
+| A | 34 | 0 | 0 | 5 | 1 | 3 |
+| B | 392 | 173 | 1 | 26 | 77 | 23 |
+| C | 587 | 88 | 1 | 31 | 53 | 24 |
+| D | 0 | 0 | 0 | 39 | 20 | 0 |
+| E | 102 | 0 | 0 | 23 | 10 | 14 |
+
+- Wszystkie różnice wynikają z dokumentów, które czekają na decyzję w słownikach. Żaden przeniesiony wpis nie miał innej kwoty.
+- Katalog D: od 2019 r. stary program ma kod formy, którego nie tłumaczymy, dlatego 39 dokumentów czeka na formę opodatkowania. Miesiące „zgodne” nie mają tam jeszcze żadnych kwot.
+- Największy katalog przeniósł się w około 2 sekundy.

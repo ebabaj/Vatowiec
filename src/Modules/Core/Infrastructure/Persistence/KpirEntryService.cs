@@ -89,15 +89,15 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     {
         var entries = await db.KpirEntries.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Period).ThenBy(x => x.Id).ToListAsync(ct);
         var positions = await Positions(entries.Select(x => x.Period / 100).Distinct(), ct);
-        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id)))]);
+        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id).Number))]);
     }
 
-    private async Task<Dictionary<int, int>> Positions(IEnumerable<int> years, CancellationToken ct)
+    private async Task<Dictionary<int, KpirPosition>> Positions(IEnumerable<int> years, CancellationToken ct)
     {
         var list = years.ToList();
         if (list.Count == 0) return [];
         var rows = await db.KpirEntries.AsNoTracking().Where(x => list.Contains(x.Period / 100))
-            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.EventDate)).ToListAsync(ct);
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.EventDate, x.LegacyNumber)).ToListAsync(ct);
         return KpirOrder.Positions(rows);
     }
 
@@ -110,6 +110,14 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     internal static string Snapshot(KpirEntry x) => JsonSerializer.Serialize(Draft(x), Json);
 
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
+
+    // Wpis przeniesiony ze starego VATowca (zapisuje LegacyLedgerService pod blokadą księgi).
+    internal static KpirEntry Imported(int documentId, KpirEntryDraft draft, int number)
+    {
+        var entry = new KpirEntry { DocumentId = documentId, LegacyNumber = number };
+        Apply(entry, draft);
+        return entry;
+    }
 
     private static void Apply(KpirEntry entry, KpirEntryDraft draft)
     {
@@ -222,18 +230,20 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         await EnsureNotStatement(entry.DocumentId, ct);
         await EnsureWritable([entry.Period, draft.Period], ct);
         var before = Snapshot(entry);
+        // Lp. ze starego programu należy do miesiąca — w innym nie ma znaczenia.
+        if (entry.Period != draft.Period) entry.LegacyNumber = null;
         Apply(entry, draft);
         var after = Snapshot(entry);
         if (before == after)
         {
             await transaction.RollbackAsync(ct);
-            return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+            return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id).Number);
         }
         db.Entry(entry).Property(x => x.UpdatedAtUtc).IsModified = true;
         db.DocumentChanges.Add(new DocumentChange(OperationKind, entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, after));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id).Number);
     }
 
     // ADR-087 §5: zestawienie odpisów amortyzacyjnych zmienia się tylko z ekranu „Środki trwałe” — razem z odpisami.
@@ -288,8 +298,8 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         var notices = new List<string>();
         if (missing.Count > 0) notices.Add($"Nie ustalono formy opodatkowania na: {Months(missing)} (Ustawienia firmy → Podatki).");
         if (other.Count > 0) notices.Add($"Firma nie prowadzi księgi (inna forma opodatkowania) w: {Months(other)}.");
-        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id))
-                .Select(x => Item(x, positions.GetValueOrDefault(x.Id), kinds.GetValueOrDefault(x.DocumentId)))],
+        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id).Order)
+                .Select(x => Item(x, positions.GetValueOrDefault(x.Id).Number, kinds.GetValueOrDefault(x.DocumentId)))],
             KpirTotals.Of(range.Select(Draft)), KpirTotals.Of(yearToDate.Select(Draft)), context.IncomeTaxFormFor(last),
             notices.Count == 0 ? null : string.Join(" ", notices), last);
     }

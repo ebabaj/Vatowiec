@@ -5366,6 +5366,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int?>("LegacyNumber")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -5425,6 +5428,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_KpirEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
 
                             t.HasCheckConstraint("CK_KpirEntries_EntryKind", "[EntryKind] IN ('Regular', 'Correction', 'Manual')");
+
+                            t.HasCheckConstraint("CK_KpirEntries_LegacyNumber", "[LegacyNumber] >= 0");
 
                             t.HasCheckConstraint("CK_KpirEntries_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
                         });
@@ -7099,6 +7104,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int?>("LegacyNumber")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -7133,6 +7141,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_RevenueEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
 
                             t.HasCheckConstraint("CK_RevenueEntries_EntryKind", "[EntryKind] IN ('Regular', 'Correction', 'Manual')");
+
+                            t.HasCheckConstraint("CK_RevenueEntries_LegacyNumber", "[LegacyNumber] >= 0");
 
                             t.HasCheckConstraint("CK_RevenueEntries_Period", "[Period] / 100 BETWEEN 2000 AND 9999 AND [Period] % 100 BETWEEN 1 AND 12");
                         });

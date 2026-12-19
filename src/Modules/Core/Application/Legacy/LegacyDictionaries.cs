@@ -43,6 +43,8 @@ public static class LegacyDictionaries
         package["KPK"].Active.Where(x => x["KAT_KP"] == category).Select(x => (From: x.Period("RM") ?? 0, Row: (DbfRecord?)x))
             .Where(x => x.From <= period).OrderByDescending(x => x.From).FirstOrDefault();
 
+    public static DbfRecord? CategoryRow(LegacyPackage package, string category, int period) => Category(package, category, period).Row;
+
     // Kraj wpisany kodem ISO albo prefiksem numeru VAT UE jest jednoznaczny; w pozostałych rekordach decyduje zatwierdzony odpowiednik nazwy kraju.
     public static (string? Code, string? Key) Country(DbfRecord x)
     {

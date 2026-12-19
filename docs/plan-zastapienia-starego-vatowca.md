@@ -185,7 +185,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 5 | Zaliczki PIT | ADR-084 — wdrożone 2026-12-19 |
 | 6 | Ryczałt | ADR-085 — wdrożone 2026-12-19 |
 | 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
-| 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
+| 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 — wdrożony 2026-12-19 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 — wdrożone 2026-12-19; import osobno |
 | 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — wdrożone 2026-12-19; próba na bramce TEST po stronie właściciela |
 | 9a | Pliki JPK definiowane przez administratora, pola własne — po imporcie historii (decyzja właściciela 2026-12-19) | ADR-089 — przyjęty, niewdrożony |

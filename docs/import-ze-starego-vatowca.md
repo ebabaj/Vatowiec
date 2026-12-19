@@ -62,7 +62,7 @@ Gdy kontrahent jest „zmieniony w starym programie”, popraw jego kartę w Vat
 ## 6. Dokumenty
 
 Zakładka **Dokumenty** pokazuje każdy dokument starego programu z kwotami z jego rejestru VAT. Przenoszony jest dokument razem z ewidencją VAT.
-Wpisów do księgi i ewidencji przychodów ten krok jeszcze nie przenosi.
+Wpisy do księgi i ewidencji przychodów przenosi zakładka **Księga** (pkt 8).
 
 1. U góry wybierz, od którego roku przenieść dokumenty. Domyślnie jest to cała historia.
 2. Sprawdź stany:
@@ -94,6 +94,40 @@ Co warto wiedzieć:
 ## 7. Uzgodnienie VAT
 
 Zakładka **Uzgodnienie VAT** porównuje miesiąc po miesiącu rejestr starego programu z ewidencją Vatowca. „Zgodne” oznacza te same kwoty netto i VAT.
-Przy różnicy kolumna **Wyjaśnienie** podaje powód: dokumenty jeszcze nieprzeniesione, dokumenty tylko w Vatowcu albo inna kwota. Program sam niczego nie wyrównuje.
+Przy różnicy kolumna **Uwaga** podaje powód: dokumenty jeszcze nieprzeniesione, dokumenty tylko w Vatowcu albo inna kwota. Program sam niczego nie wyrównuje.
 
 Jeśli ostatnie rozliczenie VAT starego programu miało nadwyżkę do przeniesienia, program podpowie ją w **RAPORTY → Plik JPK_VAT** za następny okres.
+
+## 8. Księga i ewidencja przychodów
+
+Zakładka **Księga** przenosi wpisy księgi, ewidencji przychodów i remanenty. Najpierw przenieś dokumenty (pkt 6).
+
+1. Sprawdź formy opodatkowania wypisane pod tabelą. **Przyjmij formy podatku** zapisuje je dla miesięcy, dla których w Vatowcu nic nie ustalono.
+   Do tego potrzebne jest prawo „Parametry podatkowe firmy”. Pozostałe formy ustaw w **Ustawieniach firmy → Podatki**.
+2. Sprawdź stany:
+
+| Stan | Znaczenie |
+|---|---|
+| gotowy | zostanie przeniesiony |
+| czeka | brakuje formy opodatkowania, kategorii albo dokumentu — powód jest w kolumnie **Uwaga** |
+| poza księgą | wpisu nie będzie, np. koszt na ryczałcie albo kategoria bez ujęcia w księdze |
+| wpisany w Vatowcu | dokument ma już tutaj swój wpis — zostaje bez zmian |
+| przeniesiony | jest już w Vatowcu |
+| zmieniony w obu programach | wybierz **Weź ze starego** albo **Zostaw z Vatowca** |
+| wycofany w Vatowcu | ktoś usunął tu wpis po przeniesieniu; **Weź ze starego** go przywraca |
+
+3. Kliknij **Przenieś księgę**. Po przerwaniu kliknij jeszcze raz — nic nie powstanie drugi raz.
+
+Co warto wiedzieć:
+
+- O tym, czy wpis trafi do księgi, czy do ewidencji przychodów, decyduje forma opodatkowania w danym miesiącu.
+- Lp. zostają takie jak w starym programie, czyli od 1 w każdym miesiącu. Wpis bez Lp. zostaje bez numeru. Nowe wpisy Vatowca mają kolejny numer w roku.
+- Plik JPK wymaga numeru w każdym wierszu. Gdy któryś wpis nie ma Lp., program ponumeruje wiersze pliku po kolei i o tym napisze.
+- Z remanentu stary program zna tylko wartość. W Vatowcu powstaje spis z jedną pozycją o tej wartości.
+
+## 9. Uzgodnienie podatku
+
+Zakładka **Uzgodnienie podatku** porównuje miesiąc po miesiącu przychody i koszty obu programów. Obok są kwoty dawnego rozliczenia: przychód i koszt od początku roku, podatek, zaliczka i wpłata.
+Dochód, składki i podstawę podatku włączysz prawym przyciskiem na nagłówku tabeli → Kolumny.
+
+Dawne rozliczenia są tylko do wglądu. Wpłaty i stratę roku, w którym zmieniasz program, wpisz w **DOKUMENTY → Zaliczki na podatek dochodowy** albo w ryczałcie.

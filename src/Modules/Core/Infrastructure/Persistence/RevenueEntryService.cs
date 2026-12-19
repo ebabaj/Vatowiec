@@ -57,15 +57,15 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
             ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         var date = document.IssueDate ?? document.SaleDate;
         var keeps = date is { } d && RevenueRecordRules.KeepsRecords((await Context(ct)).IncomeTaxFormFor(d.Year * 100 + d.Month));
-        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id)))], keeps);
+        return new(documentId, [.. entries.Select(x => Item(x, positions.GetValueOrDefault(x.Id).Number))], keeps);
     }
 
-    private async Task<Dictionary<int, int>> Positions(IEnumerable<int> years, CancellationToken ct)
+    private async Task<Dictionary<int, KpirPosition>> Positions(IEnumerable<int> years, CancellationToken ct)
     {
         var list = years.ToList();
         if (list.Count == 0) return [];
         return RevenueOrder.Positions(await db.RevenueEntries.AsNoTracking().Where(x => list.Contains(x.Period / 100))
-            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.RevenueDate)).ToListAsync(ct));
+            .Select(x => new KpirOrderRow(x.Id, x.Period, (DateOnly?)x.RevenueDate, x.LegacyNumber)).ToListAsync(ct));
     }
 
     public static RevenueEntryDraft Draft(RevenueEntry x) => new(x.Period, x.RevenueDate,
@@ -150,7 +150,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         if (await _store.Replay<RevenueEntryItem>(OperationKind, request.OperationId, hash, actor, ct) is { } previous) return (previous, true);
         await EnsureWritable([request.Entry.Period], [request.Entry], ct);
         var entry = (await Add(null, [request.Entry], actor, ct)).Single();
-        var result = Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+        var result = Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id).Number);
         _store.Remember(OperationKind, request.OperationId, hash, actor, result);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -200,6 +200,8 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
         await EnsureWritable([entry.Period, draft.Period], [draft], ct);
         var before = Snapshot(entry);
+        // Lp. ze starego programu należy do miesiąca — w innym nie ma znaczenia.
+        if (entry.Period != draft.Period) entry.LegacyNumber = null;
         Apply(entry, draft);
         var after = Snapshot(entry);
         if (before != after)
@@ -210,7 +212,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id));
+        return Item(entry, (await Positions([entry.Period / 100], ct)).GetValueOrDefault(entry.Id).Number);
     }
 
     // „Wycofaj z ewidencji” — usuwa wpis, dokument zostaje; historia w audycie.
@@ -248,8 +250,8 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         if (other.Count > 0) notices.Add($"Firma nie prowadzi ewidencji przychodów (inna forma opodatkowania) w: {KpirEntryService.Months(other)}.");
         if (from < RevenueRecordRules.FirstPeriod) notices.Add($"Program prowadzi ewidencję przychodów od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)}.");
         static LumpSumAmount[] Sum(IEnumerable<RevenueEntry> entries) => LumpSumAmount.Sum(entries.SelectMany(x => x.Amounts).Select(x => new LumpSumAmount(x.Rate, x.Amount)));
-        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id))
-                .Select(x => Item(x, positions.GetValueOrDefault(x.Id), x.DocumentId is { } d ? kinds.GetValueOrDefault(d) : null))],
+        return new(from, [.. range.OrderBy(x => x.Period / 100).ThenBy(x => positions.GetValueOrDefault(x.Id).Order)
+                .Select(x => Item(x, positions.GetValueOrDefault(x.Id).Number, x.DocumentId is { } d ? kinds.GetValueOrDefault(d) : null))],
             Sum(range), Sum(rows.Where(x => x.Period >= january)), context.IncomeTaxFormFor(last), notices.Count == 0 ? null : string.Join(" ", notices), last, context.DefaultRateFor(last));
     }
 

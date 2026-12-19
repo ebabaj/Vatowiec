@@ -41,6 +41,9 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
                 .Select(x => new VatMapRow(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.NetSubsetField, x.BuyerNetField, x.BuyerVatField, x.AnnotationField, x.OutsideJpk)).ToListAsync(ct));
     }
 
+    // Znacznik zapisów importu w historii zmian.
+    internal static VatEntryActor Marked(VatEntryActor actor) => (AuditPrefix + actor.CorrelationId) is var x ? actor with { CorrelationId = x.Length > 128 ? x[..128] : x } : actor;
+
     private async Task<State> Plan(LegacyPackage package, int? startYear, CancellationToken ct)
     {
         var sources = LegacyDocuments.Read(package, await Setup(ct));
@@ -172,8 +175,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var portion = LegacyDocumentPlanner.Portion(state.Plans, PortionSize);
         if (portion.Length == 0) throw Error(409, "legacy_nothing_ready", "Nie ma dokumentów gotowych do przeniesienia.");
 
-        var correlation = AuditPrefix + actor.CorrelationId;
-        var marked = actor with { CorrelationId = correlation.Length > 128 ? correlation[..128] : correlation };
+        var marked = Marked(actor);
         var audit = new TaxItemStore(db, clock);
         var targets = state.Plans.Where(x => x.DocumentId is not null).ToDictionary(x => x.Key, x => x.DocumentId!.Value, StringComparer.Ordinal);
         LegacyDocumentPlan[] With(string action) => [.. portion.Where(x => x.Choice!.Action == action)];

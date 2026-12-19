@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(31, system.Database.GetMigrations().Count());
         Assert.EndsWith("_TaxRulesAdr086", system.Database.GetMigrations().Last());
-        Assert.Equal(41, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_LegacyDocumentsAdr080", company.Database.GetMigrations().Last());
+        Assert.Equal(42, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_LegacyLedgerAdr080", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).

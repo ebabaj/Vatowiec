@@ -13,6 +13,7 @@ internal sealed class RevenueEntryConfiguration : IEntityTypeConfiguration<Reven
         b.ToTable("RevenueEntries", "doc", t =>
         {
             t.HasCheckConstraint("CK_RevenueEntries_Period", TaxPeriodModel.Period);
+            t.HasCheckConstraint("CK_RevenueEntries_LegacyNumber", "[LegacyNumber] >= 0");
             t.HasCheckConstraint("CK_RevenueEntries_EntryKind", TaxPeriodModel.In("EntryKind", KpirEntryKinds.All));
             t.HasCheckConstraint("CK_RevenueEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
         });

@@ -75,6 +75,8 @@ public sealed class KpirEntry : ITrackedEntity
     public decimal? ResearchAmount { get; set; }
     public string? ResearchDescription { get; set; }
     public string? Notes { get; set; }
+    // ADR-080 §9 pkt 5: Lp. ze starego VATowca, liczona w nim od nowa w każdym miesiącu; 0 — przeniesiony wpis bez Lp., null — wpis Vatowca.
+    public int? LegacyNumber { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

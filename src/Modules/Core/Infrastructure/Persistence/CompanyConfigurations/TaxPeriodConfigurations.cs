@@ -90,6 +90,7 @@ internal sealed class KpirEntryConfiguration : IEntityTypeConfiguration<KpirEntr
             t.HasCheckConstraint("CK_KpirEntries_Period", TaxPeriodModel.Period);
             t.HasCheckConstraint("CK_KpirEntries_EntryKind", TaxPeriodModel.In("EntryKind", KpirEntryKinds.All));
             t.HasCheckConstraint("CK_KpirEntries_CounterpartyCountryCode", "[CounterpartyCountryCode] COLLATE Latin1_General_100_BIN2 LIKE '[A-Z][A-Z]'");
+            t.HasCheckConstraint("CK_KpirEntries_LegacyNumber", "[LegacyNumber] >= 0");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.EventDate).HasColumnType("date");

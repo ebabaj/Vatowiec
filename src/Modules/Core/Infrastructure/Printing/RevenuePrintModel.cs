@@ -33,7 +33,7 @@ public static class RevenuePrintModel
         var running = data.Before;
         for (var period = data.From; period <= data.To; period++)
         {
-            var entries = data.Entries.Where(x => x.Entry.Period == period).OrderBy(x => x.Lp).ToArray();
+            var entries = data.Entries.Where(x => x.Entry.Period == period).ToArray();
             running = LumpSumAmount.Sum(running.Concat(entries.SelectMany(Amounts)));
             months.Add((period, entries, running));
         }
@@ -127,7 +127,7 @@ public static class RevenuePrintModel
         foreach (var x in columns) amounts[x.Key] = item.Entry.Amount(x.Rate);
         return new JsonObject
         {
-            ["lp"] = item.Lp,
+            ["lp"] = item.Lp == 0 ? null : item.Lp,
             ["miesiac"] = ClosedPeriodAreas.Month(item.Entry.Period),
             ["data_wpisu"] = KpirPrintModel.Date(item.Entry.EntryDate),
             ["data_przychodu"] = KpirPrintModel.Date(item.Entry.RevenueDate),

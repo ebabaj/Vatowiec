@@ -136,7 +136,7 @@ public static class LegacyScanner
         var result = booked.Keys.Union(taxed.Keys).Order().Select(year =>
         {
             var forms = package["PD"].Active.Where(x => LegacyText.Year(x["ROK"]) == year && x["MSC"] is not ("" or "00")).OrderBy(x => x["MSC"], StringComparer.Ordinal)
-                .Select(Form).Distinct().ToArray();
+                .Select(LegacyLedger.Form).Distinct().ToArray();
             var known = forms.Where(x => x.Code is not null).ToArray();
             return new LegacyYearScan(year, booked.GetValueOrDefault(year), taxed.GetValueOrDefault(year), forms.Length == 1 ? forms[0].Code : null,
                 known.Length == 0 ? forms.Where(x => x.Text.Length > 0).Select(x => $"nieznana: {x.Text}").FirstOrDefault() ?? "nie podano" : string.Join(", ", forms.Where(x => x.Text.Length > 0).Select(x => x.Code is null ? $"nieznana: {x.Text}" : x.Text)) + (forms.Any(x => x.Text.Length == 0) ? ", w części miesięcy nie podano" : ""));
@@ -146,17 +146,5 @@ public static class LegacyScanner
         if (result.Where(x => x.FormCode is null && x.LedgerDocuments > 0).Select(x => x.Year).ToArray() is { Length: > 0 } unknown)
             add(LegacyFindingKinds.Reminder, "Forma opodatkowania", $"Forma nieustalona albo zmieniona w ciągu roku: {string.Join(", ", unknown)}. Przed przeniesieniem księgi podasz ją w Ustawieniach firmy → Podatki.");
         return result;
-    }
-
-    // PD.FD: RE — ryczałt; OF, SC — osoby fizyczne (skala albo liniowy według PDLIN); pełna księgowość — PELNARACH. Innych kodów nie tłumaczymy.
-    private static (string? Code, string Text) Form(DbfRecord x)
-    {
-        var code = x.IsTrue("PELNARACH") ? IncomeTaxForms.Accounts : x["FD"] switch
-        {
-            "RE" => IncomeTaxForms.LumpSum,
-            "OF" or "SC" => x.IsTrue("PDLIN") ? IncomeTaxForms.Linear : IncomeTaxForms.Scale,
-            _ => null
-        };
-        return (code, code is null ? x["FD"] : IncomeTaxForms.Label(code));
     }
 }

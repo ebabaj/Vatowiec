@@ -111,5 +111,5 @@ public static class RevenueEntryCalculator
 // ADR-085 §3.1: Lp. ewidencji przychodów — od 1 w każdym roku, kolejność: miesiąc, data uzyskania przychodu, Id. Jedyne miejsce liczenia Lp.
 public static class RevenueOrder
 {
-    public static Dictionary<int, int> Positions(IEnumerable<KpirOrderRow> rows) => KpirOrder.Positions(rows);
+    public static Dictionary<int, KpirPosition> Positions(IEnumerable<KpirOrderRow> rows) => KpirOrder.Positions(rows);
 }

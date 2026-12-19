@@ -104,7 +104,7 @@ public sealed class LegacyImportDesktopTests : IDisposable
             await first.Choose(root);
             Assert.Equal(3, first.Tabs.Length); // słowniki i kontrahenci dopiero po przyjęciu danych
             await first.AcceptPackage();
-            Assert.Equal(7, first.Tabs.Length);
+            Assert.Equal(9, first.Tabs.Length);
         }
         var screen = Screen(canImport);
         await screen.Load();
@@ -243,6 +243,31 @@ public sealed class LegacyImportDesktopTests : IDisposable
         var reader = await Accepted(LegacyImportViewModel.DocumentsTab, false);
         Assert.Equal((false, false), (reader.CanMoveDocuments, reader.CanDecideDocuments));
     }
+
+    [Fact]
+    public async Task Ledger_FormsMoveAndDecision_ThenTaxCheck()
+    {
+        var screen = await Accepted(LegacyImportViewModel.LedgerTab);
+        Assert.Equal((LegacyImportViewModel.LedgerTable, true, false), (screen.TableId, screen.CanAcceptForms, screen.CanMoveLedger));
+        Assert.Contains($"od 01.2023 {IncomeTaxForms.Label(IncomeTaxForms.Scale)} (w Vatowcu nie ustalono)", screen.FooterText, StringComparison.Ordinal);
+        await screen.AcceptForms();
+        Assert.Equal((false, true), (screen.CanAcceptForms, screen.CanMoveLedger));
+        await screen.MoveLedger(); // porcje jednym kliknięciem
+        Assert.Contains("Przenoszenie księgi… przeniesiono 1, zostało 1.", messages);
+        Assert.Equal("Przeniesiono księgę. Nowe wpisy: 2, odświeżone: 0. Czekają: 1. Sprawdź zakładkę „Uzgodnienie podatku”.", messages[^1]);
+
+        screen.Current = screen.Rows[0];
+        Assert.Equal((false, false, 1), (screen.CanTakeOldEntry, screen.CanKeepNewEntry, screen.LedgerDocumentToOpen!.Value));
+        screen.Current = screen.Rows[2];
+        Assert.Equal((true, true), (screen.CanTakeOldEntry, screen.CanKeepNewEntry));
+        await screen.KeepNewEntry();
+        Assert.Equal((new LegacyLedgerResolve("ledger-2", "L3", false), "przeniesiony"), (api.Resolved, (string?)screen.Current!.Cell("State")));
+
+        screen.Tab = LegacyImportViewModel.TaxCheckTab;
+        Assert.Equal((LegacyImportViewModel.TaxCheckTable, "zgodne", 800m), (screen.TableId, (string?)screen.Rows[0].Cell("State"), (decimal?)screen.Rows[0].Cell("Income")));
+        Assert.Equal((null, "nie ustalono"), (screen.Rows[1].Cell("Tax"), (string?)screen.Rows[1].Cell("Form")));
+        Assert.StartsWith("Zgodne miesiące: 1 z 2.", screen.FooterText, StringComparison.Ordinal);
+    }
 }
 
 // Atrapa API: rozpoznaje paczkę tym samym kodem co serwer, a przyjęte paczki trzyma w pamięci.
@@ -358,6 +383,38 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
         new(202303, VatRegisterSides.Sale, 2, 300m, 69m, 69m, 2, 300m, 69m, null),
         new(202303, VatRegisterSides.Purchase, 1, 40m, 10m, null, 0, 0m, 0m, "Nieprzeniesione dokumenty: 1.")], 202306, 12.34m));
 
+    public LegacyLedgerResolve? Resolved;
+    private int ledgerStep;
+    private LegacyTaxForm[] forms = [new(202301, IncomeTaxForms.Scale, IncomeTaxForms.Label(IncomeTaxForms.Scale), null)];
+    private LegacyLedgerRow[] ledger = [
+        new("L1", LegacyLedgerStates.Waiting, null, 202303, 1, new(2023, 3, 11), "FS", "2/2023", "Odbiorca", 1000m, 0m, "Nie ustalono formy opodatkowania na 2023-03.", 1),
+        new("L2", LegacyLedgerStates.Waiting, null, 202303, 2, new(2023, 3, 12), "FZ", "A/4", "Dostawca", 0m, 200m, "Nie ustalono formy opodatkowania na 2023-03.", 2),
+        new("L3", LegacyLedgerStates.Changed, LegacyLedgerTargets.Kpir, 202304, null, new(2023, 4, 2), "FZ", "A/5", "Dostawca", 0m, 60m, "Wpis zmieniono w starym programie i w Vatowcu. Wybierz, która wersja zostaje.", 3) { CanUseOld = true }];
+    private LegacyLedgerView LedgerView => new(ledger, forms, $"ledger-{ledgerStep}");
+    private void Ledger(string key, string state) => ledger = [.. ledger.Select(x => x.Key == key ? x with { State = state, Target = LegacyLedgerTargets.Kpir, Remark = null } : x)];
+    Task<LegacyLedgerView> IVatowiecApiClient.LegacyLedger(Guid companyId, int batchId) => Task.FromResult(LedgerView);
+    Task<LegacyLedgerView> IVatowiecApiClient.AcceptLegacyTaxForms(Guid companyId, int batchId, LegacyLedgerMove value)
+    {
+        forms = [forms[0] with { Current = forms[0].Form }];
+        Ledger("L1", LegacyLedgerStates.Ready); Ledger("L2", LegacyLedgerStates.Ready);
+        return Task.FromResult(LedgerView);
+    }
+    Task<LegacyLedgerMoved> IVatowiecApiClient.MoveLegacyLedger(Guid companyId, int batchId, LegacyLedgerMove value)
+    {
+        ledgerStep++;
+        Ledger(ledger.First(x => x.State == LegacyLedgerStates.Ready).Key, LegacyLedgerStates.Moved);
+        return Task.FromResult(new LegacyLedgerMoved(1, 0, ledger.Count(x => x.State == LegacyLedgerStates.Ready), LedgerView));
+    }
+    Task<LegacyLedgerView> IVatowiecApiClient.ResolveLegacyLedger(Guid companyId, int batchId, LegacyLedgerResolve value)
+    {
+        Resolved = value;
+        Ledger(value.Key, LegacyLedgerStates.Moved);
+        return Task.FromResult(LedgerView);
+    }
+    Task<LegacyTaxCheck> IVatowiecApiClient.LegacyTaxCheck(Guid companyId, int batchId) => Task.FromResult(new LegacyTaxCheck([
+        new(202303, IncomeTaxForms.Scale, 1000m, 1000m, 200m, 200m, 1000m, 200m, new(202303, "", 1000m, 200m, 800m, 0m, 0m, 800m, 96m, 96m, 96m, new(2023, 4, 20)), null),
+        new(202304, null, 0m, 0m, 60m, 0m, 1000m, 200m, null, "Nieprzeniesione dokumenty: 1.")]));
+
     public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
     public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
     public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
@@ -438,6 +495,22 @@ public sealed partial class DesktopTests
             await Until(() => rows.ItemCount == 2);
             Assert.False(years.IsEffectivelyVisible);
             Snapshot(window, "import-starego-uzgodnienie");
+
+            // Krok 4: formy opodatkowania, przeniesienie księgi, decyzja i uzgodnienie podatku.
+            model.LegacyImport!.Tab = LegacyImportViewModel.LedgerTab;
+            await Until(() => rows.ItemCount == 3 && Find<Button>(window, "LegacyFormsAccept").IsEffectivelyEnabled);
+            Click(window, "LegacyFormsAccept");
+            await Until(() => Find<Button>(window, "LegacyLedgerMove").IsEffectivelyEnabled);
+            Click(window, "LegacyLedgerMove");
+            await Until(() => model.LegacyImport!.Rows.Count(x => (string?)x.Cell("State") == "przeniesiony") == 2);
+            rows.SelectedIndex = 2;
+            await Until(() => Find<Button>(window, "LegacyLedgerKeep").IsEffectivelyEnabled);
+            Snapshot(window, "import-starego-ksiega");
+            Click(window, "LegacyLedgerTakeOld");
+            await Until(() => model.LegacyImport!.Rows.All(x => (string?)x.Cell("State") == "przeniesiony"));
+            model.LegacyImport!.Tab = LegacyImportViewModel.TaxCheckTab;
+            await Until(() => rows.ItemCount == 2);
+            Snapshot(window, "import-starego-uzgodnienie-podatku");
             await Until(() => Find<Button>(window, "LegacyImportClose").IsEffectivelyEnabled);
             Click(window, "LegacyImportClose");
             await Until(() => model.IsDashboard);
@@ -462,5 +535,10 @@ public sealed partial class DesktopTests
         public Task<LegacyDocumentView> DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value) => legacy.DecideLegacyDocuments(companyId, batchId, value);
         public Task<LegacyDocumentMoved> MoveLegacyDocuments(Guid companyId, int batchId, LegacyDocumentMove value) => legacy.MoveLegacyDocuments(companyId, batchId, value);
         public Task<LegacyVatCheck> LegacyVatCheck(Guid companyId, int batchId) => legacy.LegacyVatCheck(companyId, batchId);
+        public Task<LegacyLedgerView> LegacyLedger(Guid companyId, int batchId) => legacy.LegacyLedger(companyId, batchId);
+        public Task<LegacyLedgerMoved> MoveLegacyLedger(Guid companyId, int batchId, LegacyLedgerMove value) => legacy.MoveLegacyLedger(companyId, batchId, value);
+        public Task<LegacyLedgerView> ResolveLegacyLedger(Guid companyId, int batchId, LegacyLedgerResolve value) => legacy.ResolveLegacyLedger(companyId, batchId, value);
+        public Task<LegacyLedgerView> AcceptLegacyTaxForms(Guid companyId, int batchId, LegacyLedgerMove value) => legacy.AcceptLegacyTaxForms(companyId, batchId, value);
+        public Task<LegacyTaxCheck> LegacyTaxCheck(Guid companyId, int batchId) => legacy.LegacyTaxCheck(companyId, batchId);
     }
 }

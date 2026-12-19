@@ -113,7 +113,18 @@ public sealed class KpirEntryCalculatorTests
         var positions = KpirOrder.Positions([
             new(5, 202602, new(2026, 2, 1)), new(3, 202601, new(2026, 1, 20)), new(4, 202601, new(2026, 1, 20)),
             new(1, 202601, new(2026, 1, 31)), new(2, 202512, new(2025, 12, 1))]);
-        Assert.Equal(new Dictionary<int, int> { [3] = 1, [4] = 2, [1] = 3, [5] = 4, [2] = 1 }, positions);
+        Assert.Equal(new Dictionary<int, int> { [3] = 1, [4] = 2, [1] = 3, [5] = 4, [2] = 1 }, positions.ToDictionary(x => x.Key, x => x.Value.Number));
+    }
+
+    // ADR-080 §9 pkt 5: przeniesione wpisy zostają przy dawnych Lp. (od nowa w każdym miesiącu), za nimi wpisy bez Lp. i wpisy Vatowca.
+    [Fact]
+    public void LegacyNumbersStayInOldMonthsAndNewOnesContinueTheYear()
+    {
+        var positions = KpirOrder.Positions([
+            new(1, 202601, new(2026, 1, 5), 2), new(2, 202601, new(2026, 1, 9), 1), new(3, 202601, new(2026, 1, 1), 0), new(4, 202601, new(2026, 1, 1)),
+            new(5, 202602, new(2026, 2, 1), 1), new(6, 202603, new(2026, 3, 1))]);
+        Assert.Equal([2, 1, 3, 4, 5, 6], positions.OrderBy(x => x.Value.Order).Select(x => x.Key));
+        Assert.Equal([1, 2, 0, 4, 1, 6], positions.OrderBy(x => x.Value.Order).Select(x => x.Value.Number));
     }
 
     [Fact]

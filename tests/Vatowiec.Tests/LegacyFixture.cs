@@ -9,7 +9,7 @@ namespace Vatowiec.Tests;
 // Rekord to pary „pole, wartość”; pola spoza rekordu są puste. Nazwy, numery i kwoty są zmyślone.
 internal sealed class LegacyFixture
 {
-    private static readonly HashSet<string> Numeric = ["KWOTA", "NETTO", "VAT", "KURS", "IL", "CENA", "ZALICZKA", "ZAPLATA", "STRATAPOP", "ZALKWRT", "PRZENIES", "STAWKA", "WAR_POCZ", "ODPIS", "WARTOSC", "BRUTTO", "VPRC", "DO_ZAPLATY", "NALEZNY", "ZAKUP_VAT"];
+    private static readonly HashSet<string> Numeric = ["KWOTA", "NETTO", "VAT", "KURS", "IL", "CENA", "ZALICZKA", "ZAPLATA", "STRATAPOP", "ZALKWRT", "PRZENIES", "STAWKA", "WAR_POCZ", "ODPIS", "WARTOSC", "BRUTTO", "VPRC", "DO_ZAPLATY", "NALEZNY", "ZAKUP_VAT", "RE", "PRZYCHOD", "KOSZT", "DOCHOD", "STRATA", "ZUS", "PDST_POD", "PODATEK"];
     private readonly Dictionary<string, List<(bool Deleted, Dictionary<string, string> Values)>> _rows = [];
     private readonly Dictionary<string, HashSet<string>> _dropped = [];
 
@@ -29,8 +29,8 @@ internal sealed class LegacyFixture
         x.Add("DK", ("DST_KLI", "0002"), ("NAZWA", "Dostawca fikcyjny"), ("NAZWA_SKR", "DOSTAWCA"), ("NIP", "222-222-22-22"), ("KK", "PL"));
         x.Add("RD", ("RD", "FS"), ("ZN", "S"), ("OPIS", "Faktura sprzedaży"));
         x.Add("RD", ("RD", "FZ"), ("ZN", "Z"), ("OPIS", "Faktura zakupu"));
-        x.Add("KPK", ("KAT_KP", "S1"), ("RM", "2023.01"), ("OPIS", "Sprzedaż"), ("KPIR", "7"));
-        x.Add("KPK", ("KAT_KP", "K1"), ("RM", "2023.01"), ("OPIS", "Pozostałe koszty"), ("KPIR", "13"));
+        x.Add("KPK", ("KAT_KP", "S1"), ("RM", "2023.01"), ("OPIS", "Sprzedaż"), ("KPIR", "7"), ("KP", "P"));
+        x.Add("KPK", ("KAT_KP", "K1"), ("RM", "2023.01"), ("OPIS", "Pozostałe koszty"), ("KPIR", "13"), ("KP", "K"));
         x.Add("RVK", ("ZRV", "S"), ("KAT_RV", "N"), ("RM", "2023.01"), ("OPIS", "Sprzedaż krajowa"));
         x.Add("RVK", ("ZRV", "Z"), ("KAT_RV", "A"), ("RM", "2023.01"), ("OPIS", "Zakupy pozostałe"));
         x.Document("S00001", "2023.05.10", "FS", "FS/1/2023", "0001", "S", "S1", "N", 1000.00m, 230.00m);
@@ -43,8 +43,8 @@ internal sealed class LegacyFixture
     {
         string Number(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
         var month = date[..7];
-        Add("KD", ("NR_DOK", id), ("DATA", date), ("RD", kind), ("NDK", number), ("DST_KLI", contractor), ("OPIS_ZG", "Opis"), ("KWOTA", Number(net)), ("D_WYST", date), ("ZK", side), ("WALUTA", "PLN"));
-        Add("KP", ("NR_DOK", id), ("KAT_KP", category), ("KWOTA", Number(net)), ("RMD", month));
+        Add("KD", ("NR_DOK", id), ("DATA", date), ("RD", kind), ("NDK", number), ("DST_KLI", contractor), ("OPIS_ZG", "Opis"), ("KWOTA", Number(side == "Z" ? -net : net)), ("D_WYST", date), ("ZK", side), ("WALUTA", "PLN"));
+        Add("KP", ("NR_DOK", id), ("KAT_KP", category), ("KWOTA", Number(side == "Z" ? -net : net)), ("RMD", month));
         Add("RV", ("NR_DOK", id), ("ZRV", side), ("DATA", date), ("RD", kind), ("NDK", number), ("DST_KLI", contractor), ("NETTO", Number(net)), ("VAT", Number(vat)));
         Add("RVV", ("NR_DOK", id), ("ZRV", side), ("KAT_RV", vatCategory), ("SV", "23"), ("NETTO", Number(net)), ("VAT", Number(vat)), ("RMV", month));
         return this;
