@@ -133,9 +133,13 @@ Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właścicie
 
 ### Etap 6 — JPK_PKPIR, JPK_EWP, JPK_ST
 
+**[ADR-088](adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) — przyjęty 2026-12-19, w trakcie wdrażania.** Pierwszy termin: 30 kwietnia 2027 r. za 2026 r. dla firm z JPK_V7M.
+Wszystkie trzy pliki także na żądanie urzędu i za lata wcześniejsze. JPK_ST za lata 2026–2028 nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697),
+ale urząd może go zażądać — robimy go teraz (decyzja właściciela 2026-12-19).
+
 Generatory według oficjalnych XSD MF wbudowanych w program (wzór ADR-075: walidacja XSD, plik do tabeli deklaracji
-ADR-072, bazy plików ADR-073, wysyłka bramką ADR-076). Obowiązek, terminy i wersje schematów dla PIT **do
-sprawdzenia w źródłach MF przed rozpoczęciem etapu** (SPECYFIKACJA §9.3) — nie zakładamy ich z pamięci.
+ADR-072, bazy plików ADR-073, wysyłka bramką ADR-076). Obowiązek, terminy i wersje schematów dla PIT sprawdzono
+w źródłach 2026-12-19 (ADR-088 §2).
 
 ### Etap 7 — przejście firm ze starego programu
 
@@ -183,7 +187,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 — wdrożone 2026-12-19; import osobno |
-| 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | nowy ADR (etap 6) |
+| 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — w trakcie wdrażania |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.

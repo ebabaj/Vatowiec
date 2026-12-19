@@ -817,6 +817,13 @@ od ostatniego miesiąca albo korekta. Wydruki: rodzaje `asset-*`, wspólne zmien
 ulepszeniu i brak kosztu przy darowiźnie, aporcie i celach prywatnych (ADR §15). Po tym etapie pliki JPK_PKPIR/EWP/ST, dopiero
 potem import historii. W zakresie ADR-087 agent sam robi commity (tytuł `ADR-087: …`, po buildzie, testach i `dotnet format`) **i push**.
 
+**Etap 6 — pliki roczne JPK (właściciel 2026-12-19: „Akceptuję, wdrażaj ADR-088, rób commity i pushe”):**
+[ADR-088](docs/adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) **przyjęty**. JPK_PKPIR(3) i JPK_EWP(4) za 2026 r. do
+30 kwietnia 2027 r. dla składających JPK_V7M. JPK_ST za lata 2026–2028 nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697), ale urząd może go zażądać
+(Ordynacja art. 193a). Decyzje właściciela 2026-12-19: **wszystkie trzy pliki, także na żądanie za dowolny okres; JPK_ST robimy teraz** („Nie odkładamy na później
+tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 (wzory sprzed 2026 r.: 1), typ bramki `JPKAH`, bez korekt. W zakresie ADR-088 agent sam robi
+commity (tytuł `ADR-088: …`, po buildzie, testach i `dotnet format`) **i push**.
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —

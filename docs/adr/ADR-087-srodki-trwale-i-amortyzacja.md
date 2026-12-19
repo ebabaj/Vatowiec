@@ -65,6 +65,8 @@ Dwa ustalenia zmieniają dotychczasowy plan:
   kwota, podpis.
 - **JPK_ST jest pilny.** Firma składająca JPK_V7M przesyła ewidencję środków trwałych po raz pierwszy **za 2026 r., do 30 kwietnia 2027 r.**
   Pozostałe firmy (także JPK_V7K) — za 2027 r. Dlatego karta od początku ma wszystkie pola tego pliku (§9).
+  **Nieaktualne od 16 grudnia 2026 r.:** za lata 2026–2028 JPK_ST nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697),
+  ale urząd może go zażądać ([ADR-088](ADR-088-pliki-jpk-pkpir-ewp-st.md) §2.1).
 
 ## 3. Dane
 
