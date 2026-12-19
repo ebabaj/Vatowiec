@@ -30,12 +30,10 @@ internal sealed class JpkLedgerCheck(JpkLedgerForm form)
     public void Remind(string text, string? subject = null, int? entryId = null, int? documentId = null, int? assetId = null) =>
         Remarks.Add(new(JpkLedgerRemarkKinds.Reminder, text, subject, entryId, documentId, assetId));
 
-    public static string Subject(int lp, string? proof) => string.IsNullOrWhiteSpace(proof) ? $"Lp. {lp}" : $"Lp. {lp}, {Collapse(proof)}";
-
     // Numer dowodu, numer KSeF, kraj i numer podatkowy, znaki niedozwolone w XML.
     public void Entry(int lp, int entryId, int? documentId, string? proof, string? ksef, string? country, string? taxId, params (string Label, string? Text)[] texts)
     {
-        var subject = Subject(lp, proof);
+        var subject = JpkLedgerXml.Subject(lp, proof);
         if (string.IsNullOrWhiteSpace(proof)) Block("Brak numeru dowodu.", subject, entryId, documentId);
         if (!form.OnDemandOnly)
         {
@@ -61,7 +59,7 @@ public static class JpkKpirWriter
         if (file.Rows.Count == 0) check.Block("W tym okresie księga nie ma żadnego wpisu. Wzór MF wymaga co najmniej jednego wiersza, więc takiego pliku nie da się złożyć — co zrobić, ustal z urzędem skarbowym.");
         foreach (var x in file.Rows)
         {
-            var subject = JpkLedgerCheck.Subject(x.Lp, x.ProofNumber);
+            var subject = JpkLedgerXml.Subject(x.Lp, x.ProofNumber);
             check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, x.KsefNumber, x.CountryCode, x.TaxId, ("nazwa kontrahenta", x.Name), ("adres kontrahenta", x.Address),
                 ("opis zdarzenia", x.Description), ("opis kosztu badań i rozwoju", x.ResearchDescription), ("uwagi", x.Notes));
             if (x.Date is null) check.Block("Brak daty zdarzenia.", subject, x.EntryId, x.DocumentId);
@@ -125,7 +123,7 @@ public static class JpkRevenueWriter
         if (file.Rows.All(x => x.Amounts.Count == 0)) check.Block("W tym okresie ewidencja przychodów nie ma żadnego wpisu. Wzór MF wymaga co najmniej jednego wiersza, więc takiego pliku nie da się złożyć — co zrobić, ustal z urzędem skarbowym.");
         foreach (var x in file.Rows)
         {
-            var subject = JpkLedgerCheck.Subject(x.Lp, x.ProofNumber);
+            var subject = JpkLedgerXml.Subject(x.Lp, x.ProofNumber);
             check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, x.KsefNumber, x.CountryCode, x.TaxId, ("uwagi", x.Notes));
             if (x.EntryDate is null) check.Block("Brak daty wpisu.", subject, x.EntryId, x.DocumentId);
             if (x.RevenueDate is null) check.Block("Brak daty uzyskania przychodu.", subject, x.EntryId, x.DocumentId);

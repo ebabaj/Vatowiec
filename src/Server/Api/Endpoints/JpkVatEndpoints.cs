@@ -24,7 +24,8 @@ public static class JpkVatEndpoints
     private static JpkVatFileService Service(AuthorizedCompanyDatabase access, SystemDbContext system, TimeProvider clock) =>
         new(access.Context, new CompanyFileStorage(access.Context, system, access.Context.CurrentCompanyId!.Value, clock), clock);
 
-    private static async Task<IResult> Run(Func<Task<IResult>> action)
+    // Wspólne z plikami JPK podatku dochodowego (JpkLedgerEndpoints).
+    internal static async Task<IResult> Run(Func<Task<IResult>> action)
     {
         try { return await action(); }
         catch (DeclarationException error) { return Error(error.Status, error.Code, error.Message); }

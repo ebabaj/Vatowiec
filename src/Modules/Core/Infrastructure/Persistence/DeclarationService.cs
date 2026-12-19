@@ -54,7 +54,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.Status, x.StatusChangedAtUtc, x.ReferenceNumber, x.SentAtUtc, x.GatewayStatusCode, x.GatewayStatusText, x.UpoReceivedAtUtc,
         x.UpoReceiptDate, x.UpoReferenceNumber, x.UpoDocumentHash, x.UpoTaxOfficeCode, x.UpoFileName, x.UpoPdfFileName, x.TaxDue,
         x.Surplus, x.CarryForward, x.PreviousSurplus, x.Notes,
-        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc, x.GatewayEnvironment);
+        x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc, x.GatewayEnvironment,
+        x.PeriodFrom, x.PeriodTo, x.IsOnDemand, x.CaseNumber);
 
     private static byte[] Content(string? base64, string what)
     {
@@ -69,7 +70,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
 
     private static string? Clean(string? text, int max) => text?.Trim() is { Length: > 0 } value ? value.Length <= max ? value : value[..max] : null;
 
-    // ADR-072 §2.4: dopisanie deklaracji z pliku XML JPK_V7M/V7K (także wytworzonej i wysłanej poza Vatowcem).
+    // ADR-072 §2.4: dopisanie deklaracji z pliku XML JPK_V7M/V7K, a od ADR-088 też JPK_PKPIR/EWP/ST (także wytworzonej i wysłanej poza Vatowcem).
     public async Task<(DeclarationResponse Result, bool Replay)> Add(DeclarationAddRequest? request, DeclarationActor actor, CancellationToken ct)
     {
         if (request is null || request.OperationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
@@ -126,14 +127,19 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
 
     private async Task<Declaration> NewRow(JpkDeclarationInfo info, byte[] sha, long size, short year, DeclarationActor actor, DateTimeOffset now, CancellationToken ct)
     {
-        var sameForm = await db.Declarations.CountAsync(x => x.FormCode == info.FormCode && x.Period == info.Period, ct);
+        // Plik księgi, ewidencji przychodów i środków trwałych obejmuje okres „od–do” — numeruje się go w roku, pozostałe w miesiącu.
+        var yearly = info.To is not null;
+        var sameForm = await db.Declarations.CountAsync(x => x.FormCode == info.FormCode && (yearly ? x.Period / 100 == year : x.Period == info.Period), ct);
         return new Declaration
         {
             FormCode = info.FormCode,
             FormVariant = Clean(info.FormVariant, 30),
             Period = info.Period,
+            PeriodFrom = info.From,
+            PeriodTo = info.To,
+            IsOnDemand = info.IsOnDemand,
             Purpose = info.Purpose,
-            DocumentNumber = $"{info.FormCode}/{info.Period / 100}/{info.Period % 100:00}/{sameForm + 1}",
+            DocumentNumber = yearly ? $"{info.FormCode}/{year}/{sameForm + 1}" : $"{info.FormCode}/{year}/{info.Period % 100:00}/{sameForm + 1}",
             TaxId = Clean(info.TaxId, 30),
             TaxOfficeCode = Clean(info.TaxOfficeCode, 4),
             SystemName = Clean(info.SystemName, 256),
@@ -157,7 +163,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     // pliku (tax.DeclarationEntries), odsyłacz do korygowanej deklaracji. ReplaceIds — niewysłane pliki tego okresu
     // usuwane w tej samej transakcji (ADR-075 §7). Ponowienie tej samej operacji zwraca zapisany wynik.
     public async Task<(DeclarationResponse Result, bool Replay)> AddGenerated(Guid operationId, string hash, byte[] content, string fileName, string? computerName,
-        int? correctsId, IReadOnlyCollection<DeclarationEntry> entries, IReadOnlyCollection<int> replaceIds, DeclarationActor actor, CancellationToken ct)
+        int? correctsId, IReadOnlyCollection<DeclarationEntry> entries, IReadOnlyCollection<int> replaceIds, DeclarationActor actor, CancellationToken ct,
+        string? caseNumber = null)
     {
         if (operationId == Guid.Empty) throw Error(400, "operation_key_missing", "Brak klucza operacji.");
         if (await Previous(operationId, actor, ct) is { } done) return Replay(done, hash);
@@ -185,7 +192,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         }
         await db.SaveChangesAsync(ct);
         var row = await NewRow(info, sha, content.LongLength, year, actor, now, ct);
-        (row.FileName, row.ComputerName, row.CorrectsDeclarationId) = (Clean(fileName, 260), Clean(computerName, 100), correctsId);
+        (row.FileName, row.ComputerName, row.CorrectsDeclarationId, row.CaseNumber) = (Clean(fileName, 260), Clean(computerName, 100), correctsId, Clean(caseNumber, 100));
         db.Declarations.Add(row);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
@@ -263,6 +270,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         DeclarationFields.UpoDocumentHash => row.UpoDocumentHash,
         DeclarationFields.UpoTaxOfficeCode => row.UpoTaxOfficeCode,
         DeclarationFields.DocumentNumber => row.DocumentNumber,
+        DeclarationFields.CaseNumber => row.CaseNumber,
         DeclarationFields.Notes => row.Notes,
         DeclarationFields.FilePath => row.FilePath,
         DeclarationFields.ComputerName => row.ComputerName,
@@ -295,6 +303,10 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
                     : throw Error(400, "validation_failed", "Kod urzędu skarbowego to 4 cyfry.");
                 break;
             case DeclarationFields.DocumentNumber: row.DocumentNumber = Limit(text, 60); break;
+            case DeclarationFields.CaseNumber:
+                if (text is not null && !row.IsOnDemand) throw Error(400, "validation_failed", "Znak sprawy ma tylko plik na żądanie urzędu.");
+                row.CaseNumber = Limit(text, 100);
+                break;
             case DeclarationFields.Notes: row.Notes = Limit(text, 2000); break;
             case DeclarationFields.FilePath: row.FilePath = Limit(text, 1000); break;
             case DeclarationFields.ComputerName: row.ComputerName = Limit(text, 100); break;
@@ -490,6 +502,10 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.FormCode,
         x.FormVariant,
         x.Period,
+        x.PeriodFrom,
+        x.PeriodTo,
+        x.IsOnDemand,
+        x.CaseNumber,
         x.Purpose,
         x.DocumentNumber,
         x.TaxId,

@@ -43,8 +43,11 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         return new(company?.LegalFormId == LegalForm.NaturalPersonId, taxId, owner?.FirstName?.Trim(), owner?.Name?.Trim(), owner?.BirthDate);
     }
 
-    private static string[] AuthDataProblems(Person person)
+    // ADR-088: wzory, dla których specyfikacja bramki MF nie przewiduje danych autoryzujących (JPK_ST, JPK_EWP sprzed 2022 r.).
+    private static string[] AuthDataProblems(Person person, Declaration row)
     {
+        if (JpkLedgerForms.BySystemCode($"{row.FormCode} ({row.FormVariant})") is { AuthData: false } form)
+            return [$"Plik {form.SystemCode} bramka MF przyjmuje tylko z podpisem (zaufanym albo kwalifikowanym) — bez danych autoryzujących."];
         if (!person.IsNaturalPerson)
             return ["Dane autoryzujące są tylko dla osoby fizycznej (forma działalności firmy — kontrahent 0). Firma podpisuje plik metadanych."];
         var problems = new List<string>();
@@ -53,6 +56,8 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
             problems.Add("Brak imienia, nazwiska albo daty urodzenia w kontakcie „Właściciel” firmy (kontrahent 0).");
         return [.. problems];
     }
+
+    private static string DocumentType(Declaration row) => row.IsOnDemand ? JpkDocumentTypes.OnDemand : JpkDocumentTypes.Standard;
 
     // Dlaczego nie można teraz zlecić wysyłki (null — można).
     private async Task<string?> Blocking(Declaration row, string environment, CancellationToken ct)
@@ -76,7 +81,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         var blocking = await Blocking(row, environment, ct)
             ?? (canSubmit ? null : "Wysyłkę zleca osoba z prawem firmy „Wysyłka deklaracji”.");
         return new(declarationId, environment, blocking is null, blocking, person.IsNaturalPerson, person.TaxId, person.FirstName, person.LastName,
-            person.BirthDate, year, canSeeAmount, amount, AuthDataProblems(person), await List(declarationId, ct));
+            person.BirthDate, year, canSeeAmount, amount, AuthDataProblems(person, row), await List(declarationId, ct));
     }
 
     // Zlecenie wysyłki: paczka (części AES i InitUpload) w bazie firmy. Dane autoryzujące — od razu do wysłania;
@@ -100,7 +105,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         if (request.Method == DeclarationSubmissionMethod.AuthData)
         {
             var person = await Owner(ct);
-            if (AuthDataProblems(person) is { Length: > 0 } problems) throw Error(400, "authorization_data_missing", string.Join(" ", problems));
+            if (AuthDataProblems(person, row) is { Length: > 0 } problems) throw Error(400, "authorization_data_missing", string.Join(" ", problems));
             if (request.Amount is not { } amount) throw Error(400, "validation_failed", $"Podaj kwotę przychodu z zeznania za {year} r.");
             authorization = new(person.TaxId, null, person.FirstName!, person.LastName!, person.BirthDate!.Value, amount);
             if (JpkPackageBuilder.AuthorizationErrors(authorization) is { Count: > 0 } errors) throw Error(400, "validation_failed", string.Join(" ", errors));
@@ -111,7 +116,8 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         try
         {
             using var certificate = JpkGatewayFiles.Certificate(environment, now);
-            package = JpkPackageBuilder.Build(stored.Content, row.FileName ?? row.DocumentNumber?.Replace('/', '_') ?? "JPK", certificate, authorization, now);
+            package = JpkPackageBuilder.Build(stored.Content, row.FileName ?? row.DocumentNumber?.Replace('/', '_') ?? "JPK", certificate, authorization, now,
+                documentType: DocumentType(row));
         }
         catch (JpkPackageException error) { throw Error(400, "jpk_package_invalid", error.Message); }
 
@@ -126,6 +132,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         {
             DeclarationId = declarationId,
             Environment = environment,
+            DocumentType = DocumentType(row),
             Method = request.Method,
             Status = authorization is null ? DeclarationSubmissionStatus.ToSign : DeclarationSubmissionStatus.Ready,
             InitUpload = package.InitUpload,
@@ -273,6 +280,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         x.Id,
         x.DeclarationId,
         x.Environment,
+        x.DocumentType,
         x.Method,
         x.Status,
         x.SignerName,

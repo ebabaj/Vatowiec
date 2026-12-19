@@ -41,7 +41,11 @@ public sealed record DeclarationResponse(
     bool FileAvailable,
     string RowVersion,
     DateTimeOffset? GatewayCheckedAtUtc = null,
-    string? GatewayEnvironment = null);
+    string? GatewayEnvironment = null,
+    DateOnly? PeriodFrom = null,
+    DateOnly? PeriodTo = null,
+    bool IsOnDemand = false,
+    string? CaseNumber = null);
 
 // Dopisanie deklaracji z pliku XML (także wytworzonej i wysłanej poza Vatowcem, ADR-072 §2.4).
 public sealed record DeclarationAddRequest(
@@ -101,9 +105,9 @@ public static class DeclarationFields
 {
     public const string Status = "Status", ReferenceNumber = "ReferenceNumber", SentAt = "SentAtUtc", UpoReceiptDate = "UpoReceiptDate",
         UpoReferenceNumber = "UpoReferenceNumber", UpoDocumentHash = "UpoDocumentHash", UpoTaxOfficeCode = "UpoTaxOfficeCode",
-        DocumentNumber = "DocumentNumber", Notes = "Notes", FilePath = "FilePath", ComputerName = "ComputerName";
+        DocumentNumber = "DocumentNumber", Notes = "Notes", FilePath = "FilePath", ComputerName = "ComputerName", CaseNumber = "CaseNumber";
     public static readonly string[] All = [Status, ReferenceNumber, SentAt, UpoReceiptDate, UpoReferenceNumber, UpoDocumentHash,
-        UpoTaxOfficeCode, DocumentNumber, Notes, FilePath, ComputerName];
+        UpoTaxOfficeCode, DocumentNumber, Notes, FilePath, ComputerName, CaseNumber];
 }
 
 // ADR-076: wysyłka deklaracji przez bramkę JPK MF.

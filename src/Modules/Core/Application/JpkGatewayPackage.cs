@@ -103,7 +103,7 @@ public static class JpkPackageBuilder
     private static readonly UTF8Encoding Utf8 = new(false);
 
     public static JpkPackage Build(byte[] document, string fileName, X509Certificate2 certificate, JpkAuthorization? authorization, DateTimeOffset now,
-        int zipPartLength = JpkGatewayFiles.MaxZipPartLength)
+        int zipPartLength = JpkGatewayFiles.MaxZipPartLength, string documentType = "JPK")
     {
         ArgumentNullException.ThrowIfNull(document);
         if (zipPartLength is <= 0 or > JpkGatewayFiles.MaxZipPartLength) throw new ArgumentOutOfRangeException(nameof(zipPartLength));
@@ -132,7 +132,7 @@ public static class JpkPackageBuilder
 
             var initUpload = new XDocument(new XDeclaration("1.0", "utf-8", null),
                 new XElement(M + "InitUpload", new XAttribute("xmlns", JpkGatewayFiles.Namespace),
-                    new XElement(M + "DocumentType", "JPK"),
+                    new XElement(M + "DocumentType", documentType),
                     new XElement(M + "Version", JpkGatewayFiles.Version),
                     new XElement(M + "EncryptionKey", new XAttribute("algorithm", "RSA"), new XAttribute("mode", "ECB"), new XAttribute("padding", "PKCS#1"),
                         new XAttribute("encoding", "Base64"), encryptedKey),

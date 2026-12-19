@@ -168,6 +168,9 @@ public static partial class JpkLedgerXml
             head.Form.SystemCode == "JPK_EWP (1)" ? Optional("Poczta", a.PostOffice) : null);
     }
 
+    // Wskazanie wpisu w uwagach: „Lp. 12, FV 5/2026”.
+    public static string Subject(int lp, string? proof) => string.IsNullOrWhiteSpace(proof) ? $"Lp. {lp}" : $"Lp. {lp}, {Collapse(proof)}";
+
     public static JpkLedgerRemark Blocking(string text) => new(JpkLedgerRemarkKinds.Blocking, text);
 
     public static JpkLedgerBuild Finish(JpkLedgerForm form, XElement root, IReadOnlyList<JpkLedgerRemark> remarks)

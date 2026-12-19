@@ -74,7 +74,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
 
     private static RevenueEntryItem Item(RevenueEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
 
-    private static string Snapshot(RevenueEntry x) => JsonSerializer.Serialize(Draft(x), Json);
+    internal static string Snapshot(RevenueEntry x) => JsonSerializer.Serialize(Draft(x), Json);
 
     private void Apply(RevenueEntry entry, RevenueEntryDraft draft)
     {

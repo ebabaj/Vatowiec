@@ -107,7 +107,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
 
     private static KpirEntryItem Item(KpirEntry x, int lp, string? kind = null) => new(x.Id, x.DocumentId, Draft(x), Convert.ToBase64String(x.RowVersion), lp, kind);
 
-    private static string Snapshot(KpirEntry x) => JsonSerializer.Serialize(Draft(x), Json);
+    internal static string Snapshot(KpirEntry x) => JsonSerializer.Serialize(Draft(x), Json);
 
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
 

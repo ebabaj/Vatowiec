@@ -41,30 +41,13 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var allowed = form is not null && (!quarterly || month % 3 == 0);
         var loadMonths = Enumerable.Range(first, period - first + 1).ToArray();
 
-        var subject = await Subject(period, ct);
+        var subject = await JpkSubjectReader.Read(db, TablePeriods.Next(period).AddDays(-1), ct);
         var entries = await Entries(loadMonths, ct);
         var sameForm = form is null ? [] : await db.Declarations.AsNoTracking().Where(x => x.FormCode == form && x.Period == period).ToListAsync(ct);
         var corrects = sameForm.Where(x => Submitted.Contains(x.Status)).OrderByDescending(x => x.Id).FirstOrDefault();
         var unsent = sameForm.Count(x => x.Status == DeclarationStatus.Created);
         return new(form, period, [period], declarationMonths, allowed, profile.VatTaxOfficeCode, profile.JpkMergeEntryParts, subject, entries,
             corrects is null ? (byte)1 : (byte)2, corrects, unsent, errors);
-    }
-
-    // Podmiot1 (ADR-067 §3.4, ADR-075 §4): kontrahent 0 — NIP, nazwa na ostatni dzień okresu, forma działalności;
-    // osoba fizyczna — imię, nazwisko, data urodzenia z kontaktu „Właściciel”; e-mail i telefon z kontaktu „Dla JPK”.
-    private async Task<JpkV7Subject> Subject(int period, CancellationToken ct)
-    {
-        var lastDay = TablePeriods.Next(period).AddDays(-1);
-        var company = await db.Contractors.AsNoTracking().Where(x => x.Id == 0)
-            .Select(x => new { x.TaxId, x.LegalFormId, Name = CompanyDbContext.ContractorNameOn(x.Id, lastDay) }).SingleOrDefaultAsync(ct);
-        var contacts = await db.ContractorContacts.AsNoTracking()
-            .Where(x => x.ContractorId == 0 && (x.PositionId == ContactPosition.OwnerId || x.PositionId == ContactPosition.JpkContactId))
-            .OrderBy(x => x.Id).ToListAsync(ct);
-        var owner = contacts.FirstOrDefault(x => x.PositionId == ContactPosition.OwnerId);
-        var jpk = contacts.FirstOrDefault(x => x.PositionId == ContactPosition.JpkContactId);
-        var taxId = company?.TaxId is { } tax ? new string([.. tax.Where(char.IsAsciiDigit)]) : null;
-        return new JpkV7Subject(taxId, company?.LegalFormId == LegalForm.NaturalPersonId, company?.Name, owner?.FirstName, owner?.Name,
-            owner?.BirthDate, jpk?.Email, jpk?.Phone);
     }
 
     // Wiersze ewidencji miesięcy (ExportToJpk = 1) z numerem dokumentu i kontrahentem na dzień wystawienia (ADR-075 §5).
