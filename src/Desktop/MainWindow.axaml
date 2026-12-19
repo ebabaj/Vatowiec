@@ -809,6 +809,10 @@
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding Card.CanManagePesel}"><TextBlock Classes="cardLabel" Text="PESEL" ToolTip.Tip="Dane chronione — widoczne tylko z prawem do PESEL."/>
                 <StackPanel Grid.Column="1"><TextBox Classes="cardNumber" Text="{Binding Card.Editor.Pesel, Mode=TwoWay}" MaxLength="100" IsReadOnly="{Binding !Card.CanModifyContractor}" AutomationProperties.AutomationId="ContractorPesel"/>
                   <TextBlock Classes="cardHint" Text="{Binding Card.PeselAssessment}" IsVisible="{Binding Card.PeselAssessment, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></Grid>
+              <StackPanel IsVisible="{Binding Card.HasOwnFields}" Spacing="4" AutomationProperties.AutomationId="ContractorOwnFields">
+                <TextBlock Classes="cardSection" Text="Pola własne" ToolTip.Tip="Pola dodane przez administratora w Ustawieniach instalacji → Pliki JPK."/>
+                <desktop:OwnFieldsPanel Inputs="{Binding Card.OwnInputs}" IsEnabled="{Binding Card.CanModifyContractor}"/>
+              </StackPanel>
               <TextBlock Classes="cardError" Text="{Binding Card.Editor.StandardIdentifierErrors}" IsVisible="{Binding Card.Editor.StandardIdentifierErrors, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
               <StackPanel Spacing="6" IsVisible="{Binding Card.CanVerify}">

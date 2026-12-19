@@ -24,7 +24,8 @@ public sealed partial class MainViewModel
     {
         get
         {
-            var next = CanEditContractors ? ContractorFields.Editable.Where(c => c != "Pesel" || CanManagePesel).ToArray() : [];
+            var next = CanEditContractors ? ContractorFields.Editable.Where(c => c != "Pesel" || CanManagePesel)
+                .Concat(ContractorTable.Columns.Select(c => c.Id).Where(OwnColumns.Is)).ToArray() : [];
             if (!next.SequenceEqual(contractorEditableColumns, StringComparer.Ordinal)) contractorEditableColumns = next;
             return contractorEditableColumns;
         }
@@ -74,6 +75,7 @@ public sealed partial class MainViewModel
     {
         if (api == null || profile == null || !ContractorEditableColumns.Contains(column, StringComparer.Ordinal)) return Task.CompletedTask;
         var client = api; var companyId = profile.CompanyId;
+        if (OwnColumns.Is(column)) return WriteContractorOwnCell(client, companyId, row, column, text);
         var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         var seen = ContractorFields.Value(row, column);
         var key = CellKey(row, column);
@@ -127,6 +129,41 @@ public sealed partial class MainViewModel
         });
     }
 
+    // ADR-089: pole własne w komórce — osobny zapis, bez zmiany wersji kontrahenta; kolejka ta sama, żeby zapisy szły po kolei.
+    private Task WriteContractorOwnCell(IVatowiecApiClient client, Guid companyId, ContractorResponse row, string column, string? text)
+    {
+        if (ContractorTable.Columns.FirstOrDefault(c => c.Id == column) is not { } definition) return Task.CompletedTask;
+        var key = CellKey(row, column);
+        var saving = new TableCellState("Saving", text, "Zapisywanie…");
+        SetCellState(key, saving);
+        return contractorWrites.Enqueue($"{companyId}|{row.Id}", async () =>
+        {
+            if (profile?.CompanyId != companyId) return;
+            var latest = contractors.FirstOrDefault(c => c.Id == row.Id) ?? row;
+            try
+            {
+                if (OwnFieldTable.Change(OwnColumns.Field(OwnFieldPlaces.Contractor, definition), latest.OwnValues, text) is not { } change)
+                {
+                    if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) SetCellState(key, null);
+                    return;
+                }
+                var saved = await client.SaveOwnFields(companyId, OwnFieldPlaces.Contractor, row.Id, new([change]));
+                if (profile?.CompanyId != companyId) return;
+                ReplaceContractor((contractors.FirstOrDefault(c => c.Id == row.Id) ?? latest) with { OwnValues = [.. saved.Values.Select(x => x.Value)] });
+                if (ReferenceEquals(contractorCellStates.GetValueOrDefault(key), saving)) ShowSaved(key);
+            }
+            catch (Exception failure) when (failure is ArgumentException || IsExpected(failure) && profile?.CompanyId == companyId)
+            {
+                if (failure is ApiException { StatusCode: 401 }) { ResetSession(); return; }
+                var known = failure is ApiException or ArgumentException;
+                var unknown = !known && CellWriteQueue.IsUnknownOutcome(failure);
+                SetCellState(key, new(unknown ? "Unknown" : "Error", text, unknown ? CellWriteQueue.UnknownMessage
+                    : known ? failure.Message : "Nie połączono z API. Wartość nie została zapisana."));
+                ChangedAll();
+            }
+        });
+    }
+
     // „Zapisano” — krótko, potem komórka wraca do zwykłego wyglądu (o ile w międzyczasie nic się nie zmieniło).
     private void ShowSaved(string key)
     {
@@ -171,6 +208,7 @@ public sealed partial class MainViewModel
         {
             RegisteredAddress = fresh.RegisteredAddress ?? old.RegisteredAddress,
             ParentName = old.ParentName,
+            OwnValues = fresh.OwnValues ?? old.OwnValues,
             CreatedAtUtc = fresh.CreatedAtUtc ?? old.CreatedAtUtc,
             UpdatedAtUtc = fresh.UpdatedAtUtc ?? old.UpdatedAtUtc
         };

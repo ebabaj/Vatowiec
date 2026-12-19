@@ -58,7 +58,7 @@ public abstract class DocumentLedgerViewModel(LedgerTexts texts, bool canEdit) :
 
 // Operacje wykonuje przekazany run (zajętość, błędy, komunikat) — jak DocumentVatRegisterViewModel.
 public abstract class DocumentLedgerViewModel<TDraft>(LedgerDefinition<TDraft> definition, LedgerTexts texts, bool canEdit,
-    Func<Func<Task>, Task> run, Action<string> report, DateOnly? issueDate, string conflictCode) : DocumentLedgerViewModel(texts, canEdit) where TDraft : class
+    Func<Func<Task>, Task> run, Action<string> report, DateOnly? issueDate, string conflictCode, OwnFieldTable own) : DocumentLedgerViewModel(texts, canEdit) where TDraft : class
 {
     private LedgerProposal<TDraft>? proposal;
     private Guid operationId;
@@ -73,12 +73,14 @@ public abstract class DocumentLedgerViewModel<TDraft>(LedgerDefinition<TDraft> d
     public override bool HasProposal => proposal is not null;
     public override bool CanWriteManually => CanEdit && proposal is { Entries.Length: 0 } && !HasEntries && ProposalEntries.Count == 0;
 
-    public override Task Load() => run(async () => Accept(await ReadEntries()));
+    public override Task Load() => run(async () => await Accept(await ReadEntries()));
 
-    protected void Accept(LedgerItem<TDraft>[] items)
+    protected async Task Accept(LedgerItem<TDraft>[] items)
     {
+        // ADR-089: pola własne są przy zapisanym wpisie — czytamy je osobno dla każdego (zwykle jednego) wpisu dokumentu.
+        foreach (var item in items) await own.Read(item.Id);
         Entries.Clear();
-        foreach (var item in items) Entries.Add(new LedgerDraftRow<TDraft>(definition, item.Draft, item, CanEdit));
+        foreach (var item in items) Entries.Add(new LedgerDraftRow<TDraft>(definition, item.Draft, item, CanEdit, own));
         ChangedEntries();
     }
 
@@ -117,7 +119,7 @@ public abstract class DocumentLedgerViewModel<TDraft>(LedgerDefinition<TDraft> d
             return;
         }
         if (Drafts(ProposalEntries) is not { } drafts) return;
-        Accept(await WriteEntries(operationId, current.DocumentRowVersion, drafts));
+        await Accept(await WriteEntries(operationId, current.DocumentRowVersion, drafts));
         report(drafts.Length == 1 ? Texts.SavedOne : $"{Texts.SavedMany}: {drafts.Length} wpisy.");
         CancelProposal();
     });
@@ -136,20 +138,24 @@ public abstract class DocumentLedgerViewModel<TDraft>(LedgerDefinition<TDraft> d
     {
         if (!row.IsChanged) { report(Texts.NoChanges); return; }
         if (Drafts([row]) is not [var draft]) return;
-        try { await UpdateEntry(item, draft); }
-        catch (ApiException error) when (error.Code == conflictCode)
+        try
         {
-            Accept(await ReadEntries());
+            await own.Save(item.Id, OwnValueInput.Changes(row.OwnInputs));
+            if (row.Fields.Any(x => x.IsChanged)) await UpdateEntry(item, draft);
+        }
+        catch (ApiException error) when (error.Code == conflictCode || error.Code == OwnFieldTable.ConflictCode)
+        {
+            await Accept(await ReadEntries());
             throw;
         }
-        Accept(await ReadEntries());
+        await Accept(await ReadEntries());
         var period = definition.Period(draft);
         report(period != definition.Period(item.Draft) ? $"Wpis przeniesiony do miesiąca {ClosedPeriodAreas.Month(period)}." : Texts.Changed);
     });
 
     public override Task Withdraw(LedgerDraftRow row) => !CanEdit || row is not LedgerDraftRow<TDraft> { Item: { } item } ? Task.CompletedTask : run(async () =>
     {
-        Accept(await RemoveEntry(item));
+        await Accept(await RemoveEntry(item));
         report(Texts.Withdrawn);
     });
 
@@ -168,11 +174,14 @@ public abstract class LedgerDraftRow : EditorRow
     public abstract string Totals { get; }
     public bool IsEditable { get; protected init; }
     public LedgerFieldEdit[] Fields { get; protected init; } = [];
-    public bool IsChanged => Fields.Any(x => x.IsChanged);
+    // ADR-089: pola własne zapisanego wpisu (propozycja i nowy wpis jeszcze ich nie mają).
+    public OwnValueInput[] OwnInputs { get; protected init; } = [];
+    public bool IsChanged => Fields.Any(x => x.IsChanged) || OwnInputs.Any(x => x.IsChanged);
 
     public void Reset()
     {
         foreach (var field in Fields) field.Text = field.Original;
+        foreach (var own in OwnInputs) own.Reset();
     }
 }
 
@@ -181,7 +190,7 @@ public sealed class LedgerDraftRow<TDraft> : LedgerDraftRow where TDraft : class
     private readonly LedgerDefinition<TDraft> definition;
     private readonly TDraft source;
 
-    public LedgerDraftRow(LedgerDefinition<TDraft> definition, TDraft entry, LedgerItem<TDraft>? item, bool editable)
+    public LedgerDraftRow(LedgerDefinition<TDraft> definition, TDraft entry, LedgerItem<TDraft>? item, bool editable, OwnFieldTable? own = null)
     {
         this.definition = definition;
         source = entry;
@@ -189,6 +198,7 @@ public sealed class LedgerDraftRow<TDraft> : LedgerDraftRow where TDraft : class
         IsEditable = editable;
         Fields = [.. definition.Columns.Select(column => new LedgerFieldEdit(definition.Table.Columns.Single(x => x.Id == column), definition.Text(entry, column), editable))];
         foreach (var field in Fields) field.PropertyChanged += (_, _) => { Notify(nameof(IsChanged)); Notify(nameof(Totals)); };
+        if (item is not null && own is not null) OwnInputs = own.Inputs(item.Id, () => Notify(nameof(IsChanged)));
     }
 
     public LedgerItem<TDraft>? Item { get; }

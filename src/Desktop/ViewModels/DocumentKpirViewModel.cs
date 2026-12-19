@@ -5,7 +5,7 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-082 §4: zakładka „Księga” dokumentu — wspólny przebieg w DocumentLedgerViewModel, tu wywołania API i pola księgi.
 public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId, int documentId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report, DateOnly? issueDate = null)
-    : DocumentLedgerViewModel<KpirEntryDraft>(Definition, KpirTexts, canEdit, run, report, issueDate, "kpir_entry_conflict")
+    : DocumentLedgerViewModel<KpirEntryDraft>(Definition, KpirTexts, canEdit, run, report, issueDate, "kpir_entry_conflict", new(api, companyId, OwnFieldPlaces.Kpir))
 {
     private static readonly LedgerTexts KpirTexts = new("Kpir",
         "Dokument nie jest w księdze przychodów i rozchodów. Nic nie trafia do księgi samo — użyj „Do księgi”.",
@@ -24,7 +24,7 @@ public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId
         x => $"Razem przychód: {DocumentText.Amount(x.TotalRevenue)}   Razem wydatki: {DocumentText.Amount(x.TotalExpenses)}",
         x => x.Validate(), x => x.Period, date => new KpirEntryDraft(date.Year * 100 + date.Month, date, KpirEntryKinds.Manual));
 
-    public void Apply(KpirDocumentEntries state) => Accept(Items(state));
+    public Task Apply(KpirDocumentEntries state) => Accept(Items(state));
 
     private static LedgerItem<KpirEntryDraft>[] Items(KpirDocumentEntries state) => [.. state.Entries.Select(x => new LedgerItem<KpirEntryDraft>(x.Id, x.RowVersion, x.Lp, x.Entry))];
 

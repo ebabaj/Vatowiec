@@ -6,7 +6,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // ADR-085 §3.2: zakładka „Ewidencja przychodów” dokumentu (firma na ryczałcie) — wspólny przebieg w DocumentLedgerViewModel,
 // tu wywołania API i pola ewidencji. Definition służy też wpisowi bez dokumentu na ekranie ewidencji.
 public sealed class DocumentRevenueViewModel(IVatowiecApiClient api, Guid companyId, int documentId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report, DateOnly? issueDate = null)
-    : DocumentLedgerViewModel<RevenueEntryDraft>(Definition, RevenueTexts, canEdit, run, report, issueDate, "revenue_entry_conflict")
+    : DocumentLedgerViewModel<RevenueEntryDraft>(Definition, RevenueTexts, canEdit, run, report, issueDate, "revenue_entry_conflict", new(api, companyId, OwnFieldPlaces.Revenue))
 {
     private static readonly LedgerTexts RevenueTexts = new("Revenue",
         "Dokumentu nie ma w ewidencji przychodów. Nic nie trafia do ewidencji samo — użyj „Do ewidencji”.",
@@ -26,10 +26,10 @@ public sealed class DocumentRevenueViewModel(IVatowiecApiClient api, Guid compan
     // Firma w miesiącu dokumentu prowadzi ewidencję przychodów — wtedy zakładka jest widoczna także bez wpisu.
     public bool KeepsRecords { get; private set; }
 
-    public void Apply(RevenueDocumentEntries state)
+    public Task Apply(RevenueDocumentEntries state)
     {
         KeepsRecords = state.KeepsRecords;
-        Accept(Items(state));
+        return Accept(Items(state));
     }
 
     private static LedgerItem<RevenueEntryDraft>[] Items(RevenueDocumentEntries state) =>

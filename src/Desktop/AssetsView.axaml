@@ -179,6 +179,11 @@
               <StackPanel Classes="assetField"><TextBlock Text="Osoba odpowiedzialna"/><TextBox Text="{Binding Person, Mode=TwoWay}" Width="260" MaxLength="200"/></StackPanel>
               <StackPanel Classes="assetField"><TextBlock Text="Uwagi"/><TextBox Text="{Binding Notes, Mode=TwoWay}" Width="420" MaxLength="2000" AcceptsReturn="True" TextWrapping="Wrap"/></StackPanel>
             </WrapPanel>
+
+            <StackPanel IsVisible="{Binding HasOwnFields}" Spacing="4">
+              <TextBlock Text="Pola własne" Classes="cardSection" ToolTip.Tip="Pola dodane przez administratora w Ustawieniach instalacji → Pliki JPK."/>
+              <desktop:OwnFieldsPanel Inputs="{Binding OwnInputs}" IsEnabled="{Binding CanEdit}"/>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Panel>

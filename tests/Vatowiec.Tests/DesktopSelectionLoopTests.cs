@@ -18,7 +18,7 @@ public sealed partial class DesktopTests
         var host = new ScreenHost(run => run(), _ => { }, () => refreshed++, () => false, () => false, _ => { });
         var card = new ContractorCardViewModel(new FakeApi(), A, host, new ContractorCardMemory(), new ContractorCardAccess(
             () => true, _ => false, new TableAccess(() => [], () => []), _ => Task.CompletedTask, _ => Task.CompletedTask,
-            _ => { }, () => { }, () => { }, () => { }));
+            _ => { }, () => { }, () => { }, () => { }, () => { }));
         var raised = 0;
         card.PropertyChanged += (_, _) => raised++;
 

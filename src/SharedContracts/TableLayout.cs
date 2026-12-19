@@ -22,7 +22,10 @@ public static class TableLayouts
         var order = (selected?.ColumnOrder ?? []).Where(allowed.Contains).Concat(available.Select(c => c.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var widths = available.ToDictionary(c => c.Id, c => selected?.ColumnWidths?.TryGetValue(c.Id, out var width) == true && ValidWidth(width)
             ? width : DefaultWidth(c), StringComparer.Ordinal);
-        return new(TableCatalog.EffectiveColumns(table, permissions, own?.VisibleColumns, installation?.VisibleColumns), order, widths);
+        // ADR-089: pole własne dodane po zapisaniu układu jest widoczne od razu — zapisany układ go nie zna, więc nikt go nie ukrył.
+        var added = selected?.ColumnOrder is not { } known ? [] : available.Where(c => OwnColumns.Is(c.Id) && !known.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.Id);
+        string[] visible = [.. TableCatalog.EffectiveColumns(table, permissions, own?.VisibleColumns, installation?.VisibleColumns).Union(added, StringComparer.Ordinal)];
+        return new(visible, order, widths);
     }
 
     public static TableLayout From(TableViewResponse view) => new(view.VisibleColumns, view.ColumnOrder, view.ColumnWidths);

@@ -66,6 +66,7 @@ public sealed partial class MainViewModel
             id => tableViews.ContainsKey(id) ? Task.CompletedTask : ReadTableView(id),
             StartContractorEdit,
             row => { selectedContractor = row; contractorsLoaded = false; },
+            () => contractorsLoaded = false,
             () => { Changed(nameof(WorkspaceOperations)); Changed(nameof(WindowOperations)); },
             ResetSession,
             () => discardAction = null), fromDocument, codeRequired);

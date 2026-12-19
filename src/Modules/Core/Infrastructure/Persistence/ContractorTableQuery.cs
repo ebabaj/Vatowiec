@@ -29,7 +29,7 @@ public static class ContractorTableQuery
             LegalForm = db.LegalForms.Where(f => f.Id == c.LegalFormId).Select(f => f.Name).FirstOrDefault()
         };
 
-    public static IQueryable<ContractorTableRow> Search(IQueryable<ContractorTableRow> rows, string[] columns, string? query)
+    public static IQueryable<ContractorTableRow> Search(IQueryable<ContractorTableRow> rows, string[] columns, string? query, CompanyDbContext? db = null)
     {
         var search = query?.Trim();
         if (string.IsNullOrEmpty(search)) return rows;
@@ -42,6 +42,8 @@ public static class ContractorTableQuery
         {
             Expression<Func<ContractorTableRow, string?>> field = id switch
             {
+                // ADR-089: wyszukiwanie obejmuje tekstowe pola własne (kwoty i daty nie mają tekstu).
+                _ when db is not null && OwnColumns.Is(id) => (Expression<Func<ContractorTableRow, string?>>)OwnKey(db, OwnColumns.Name(id), "Text"),
                 "Code" => r => r.Contractor.Code,
                 "Name" => r => r.Contractor.Name,
                 "TaxId" => r => r.Contractor.TaxId,
@@ -114,6 +116,15 @@ public static class ContractorTableQuery
         "CreatedAtUtc" => Key(r => r.Contractor.CreatedAtUtc),
         "UpdatedAtUtc" => Key(r => r.Contractor.UpdatedAtUtc),
         _ => throw new ArgumentException("Nieznana kolumna sortowania.")
+    };
+    // ADR-089: klucze kolumn razem z polami własnymi — ich typ zna kolumna, a wartość jest w osobnej tabeli.
+    public static Func<string, LambdaExpression> Keys(CompanyDbContext db, TableColumn[] columns) =>
+        id => OwnColumns.Is(id) ? OwnKey(db, OwnColumns.Name(id), columns.First(x => x.Id == id).DataType) : SortKey(id);
+    private static LambdaExpression OwnKey(CompanyDbContext db, string name, string type) => type switch
+    {
+        "Decimal" => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Amount).FirstOrDefault()),
+        "Date" => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Date).FirstOrDefault()),
+        _ => Key(r => db.OwnFieldValues.Where(v => v.ContractorId == r.Contractor.Id && v.Name == name).Select(v => v.Text).FirstOrDefault())
     };
     public static readonly LambdaExpression UniqueKey = Key(r => r.Contractor.Id);
     private static LambdaExpression Key<TKey>(Expression<Func<ContractorTableRow, TKey>> key) => key;

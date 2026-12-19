@@ -7,7 +7,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-082 §5: wiersz tabeli księgi (TableCatalog.KpirEntries). Sumy „razem” liczy program (KpirEntryDraft).
-public sealed record KpirEntryRow(KpirEntryItem Item) : ITableRowValues
+public sealed record KpirEntryRow(KpirEntryItem Item, OwnValue[]? Own = null) : ITableRowValues
 {
     public object? Cell(string column) => column switch
     {
@@ -29,6 +29,7 @@ public sealed record KpirEntryRow(KpirEntryItem Item) : ITableRowValues
         "EntryKind" => KpirEntryKinds.Label(Item.Entry.EntryKind),
         "DocumentKind" => Item.DocumentKind,
         _ when KpirViewModel.AmountColumns.TryGetValue(column, out var field) => Item.Entry.Amount(field),
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(Own, column),
         _ => null
     };
 
@@ -92,6 +93,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Func<string, TableSort[]>? sort;
     private readonly Func<string, TableFilter[]>? filters;
     private readonly CellEdits edits;
+    private readonly OwnFieldTable own; // ADR-089: pola własne wpisów księgi
     private KpirEntryRow[] all = [];
     private KpirEntryRow[] rows = [];
     private KpirPendingRow[] pendingAll = [];
@@ -114,6 +116,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     {
         this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.sort = sort; this.filters = filters;
         edits = new(run, report);
+        own = new(api, companyId, OwnFieldPlaces.Kpir);
         Period = new TablePeriodState([TablePeriods.KpirPeriod], TablePeriods.KpirPeriod, Reload, _ => { },
             (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
     }
@@ -150,7 +153,8 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanOpenDocument => DocumentToOpen is not null;
     public string[] EditableColumns => !canEdit ? [] :
         ["Period", "EventDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress", "Description", "FreeText",
-         "ResearchDescription", "Notes", .. AmountColumns.Keys];
+         "ResearchDescription", "Notes", .. AmountColumns.Keys, .. own.Columns];
+    private TableDefinition Table => own.With(TableCatalog.KpirEntries);
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w księdze ({Period.Label})." : "";
     public string InventoryStatus => inventoryAll.Length == 0
@@ -219,6 +223,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
             // Spis z natury roku do podsumowania; starsze API bez spisów — podsumowanie bez tej linii.
             try { yearInventories = await api.KpirInventories(companyId, Period.To / 100, Period.To / 100); }
             catch (NotSupportedException) { yearInventories = []; }
+            await own.Read();
             Accept(response);
         }
         else if (ShowPending) AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), new Dictionary<int, string>());
@@ -311,13 +316,13 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     {
         var id = current?.Item.Id;
         month = response;
-        all = [.. response.Entries.Select(x => new KpirEntryRow(x))];
+        all = [.. response.Entries.Select(x => new KpirEntryRow(x, own.Of(x.Id)))];
         Arrange(id);
     }
 
     private void Arrange(int? id)
     {
-        rows = LocalTable.Apply(all, TableCatalog.KpirEntries, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
+        rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         current = all.FirstOrDefault(x => x.Item.Id == id);
         ChangedAll();
     }
@@ -329,7 +334,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     }
 
     public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(all, TableCatalog.KpirEntries, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(all, Table, column, others, search, (row, id) => row.Cell(id));
 
     private void AcceptPending(IEnumerable<KpirPendingDocument> items, IReadOnlyDictionary<int, string> results)
     {
@@ -402,6 +407,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public Task WriteCell(KpirEntryRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask :
         edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
     {
+        if (OwnColumns.Is(column)) { await WriteOwn(row, column, text); return; }
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
         if ((text ?? "").Trim() == before) return;
         var entry = Changed(row.Item.Entry, column, text);
@@ -416,6 +422,16 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         report(column == "Period" && !all.Any(x => x.Item.Id == row.Item.Id)
             ? $"Wpis przeniesiony do miesiąca {ClosedPeriodAreas.Month(entry.Period)}." : "Zapisano zmianę wpisu księgi.");
     });
+
+    // ADR-089: pole własne zapisuje się osobno — wpis księgi i jego wersja się nie zmieniają.
+    private async Task WriteOwn(KpirEntryRow row, string column, string? text)
+    {
+        try { if (!await own.Write(row.Item.Id, column, text)) return; }
+        catch (ApiException error) when (error.Code == OwnFieldTable.ConflictCode) { await Read(); throw; }
+        all = [.. all.Select(x => x with { Own = own.Of(x.Item.Id) })];
+        Arrange(current?.Item.Id);
+        report("Zapisano pole własne wpisu księgi.");
+    }
 
     public static KpirEntryDraft Changed(KpirEntryDraft entry, string column, string? text)
     {

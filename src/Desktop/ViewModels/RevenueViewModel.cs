@@ -6,7 +6,7 @@ using Vatowiec.SharedContracts;
 namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-085 §5: wiersz ewidencji przychodów (TableCatalog.RevenueEntries). „Ogółem” liczy program.
-public sealed record RevenueEntryRow(RevenueEntryItem Item) : ITableRowValues
+public sealed record RevenueEntryRow(RevenueEntryItem Item, OwnValue[]? Own = null) : ITableRowValues
 {
     public object? Cell(string column) => column switch
     {
@@ -24,6 +24,7 @@ public sealed record RevenueEntryRow(RevenueEntryItem Item) : ITableRowValues
         "EntryKind" => KpirEntryKinds.Label(Item.Entry.EntryKind),
         "DocumentKind" => Item.DocumentKind,
         _ when RevenueRecordRules.RateColumns.TryGetValue(column, out var rate) => Item.Entry.Amount(rate),
+        _ when OwnColumns.Is(column) => OwnColumns.Cell(Own, column),
         _ => null
     };
 
@@ -72,6 +73,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Func<string, TableSort[]>? sort;
     private readonly Func<string, TableFilter[]>? filters;
     private readonly CellEdits edits;
+    private readonly OwnFieldTable own; // ADR-089: pola własne wpisów ewidencji
     private RevenueEntryRow[] all = [], rows = [];
     private RevenuePendingRow[] pendingAll = [], pendingRows = [];
     private RevenueEntryRow? current;
@@ -87,6 +89,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     {
         this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.sort = sort; this.filters = filters;
         edits = new(run, report);
+        own = new(api, companyId, OwnFieldPlaces.Revenue);
         Period = new TablePeriodState([TablePeriods.RevenuePeriod], TablePeriods.RevenuePeriod, Reload, _ => { },
             (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
     }
@@ -113,7 +116,8 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
-    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates];
+    public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates, .. own.Columns];
+    private TableDefinition Table => own.With(TableCatalog.RevenueEntries);
 
     public string ListStatus => all.Length == 0 ? $"Brak wpisów w ewidencji przychodów ({Period.Label})." : "";
     public string PendingStatus => pendingAll.Length == 0 ? $"Wszystkie dokumenty sprzedaży ({Period.Label}) są w ewidencji przychodów."
@@ -138,27 +142,32 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     private async Task Read()
     {
         if (ShowPending) AcceptPending(await api.RevenuePending(companyId, Period.From, Period.To), new Dictionary<int, string>());
-        else Accept(await api.RevenueMonth(companyId, Period.From, Period.To));
+        else
+        {
+            var response = await api.RevenueMonth(companyId, Period.From, Period.To);
+            await own.Read();
+            Accept(response);
+        }
     }
 
     private void Accept(RevenueMonthResponse response)
     {
         month = response;
-        all = [.. response.Entries.Select(x => new RevenueEntryRow(x))];
+        all = [.. response.Entries.Select(x => new RevenueEntryRow(x, own.Of(x.Id)))];
         _ = Arrange();
     }
 
     public Task Arrange()
     {
         var id = current?.Item.Id;
-        rows = LocalTable.Apply(all, TableCatalog.RevenueEntries, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
+        rows = LocalTable.Apply(all, Table, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
         current = all.FirstOrDefault(x => x.Item.Id == id);
         ChangedAll();
         return Task.CompletedTask;
     }
 
     public TableColumnValuesResponse ColumnValues(string column, string? search, TableFilter[] others) =>
-        LocalTable.Values(all, TableCatalog.RevenueEntries, column, others, search, (row, id) => row.Cell(id));
+        LocalTable.Values(all, Table, column, others, search, (row, id) => row.Cell(id));
 
     private void AcceptPending(IEnumerable<RevenuePendingDocument> items, IReadOnlyDictionary<int, string> results)
     {
@@ -251,6 +260,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public Task WriteCell(RevenueEntryRow row, string column, string? text) => !EditableColumns.Contains(column) ? Task.CompletedTask :
         edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
     {
+        if (OwnColumns.Is(column)) { await WriteOwn(row, column, text); return; }
         if ((text ?? "").Trim() == (TableFilters.Canonical(row.Cell(column)) ?? "")) return;
         var entry = Changed(row.Item.Entry, column, text);
         try { await api.UpdateRevenueEntry(companyId, row.Item.Id, new RevenueUpdateRequest(row.Item.RowVersion, entry)); }
@@ -263,6 +273,16 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
         report(column == "Period" && !all.Any(x => x.Item.Id == row.Item.Id)
             ? $"Wpis przeniesiony do miesiąca {ClosedPeriodAreas.Month(entry.Period)}." : "Zapisano zmianę wpisu ewidencji.");
     });
+
+    // ADR-089: pole własne zapisuje się osobno — wpis ewidencji i jego wersja się nie zmieniają.
+    private async Task WriteOwn(RevenueEntryRow row, string column, string? text)
+    {
+        try { if (!await own.Write(row.Item.Id, column, text)) return; }
+        catch (ApiException error) when (error.Code == OwnFieldTable.ConflictCode) { await Read(); throw; }
+        all = [.. all.Select(x => x with { Own = own.Of(x.Item.Id) })];
+        await Arrange();
+        report("Zapisano pole własne wpisu ewidencji.");
+    }
 
     public static RevenueEntryDraft Changed(RevenueEntryDraft entry, string column, string? text)
     {

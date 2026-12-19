@@ -92,8 +92,27 @@ public sealed class KpirDesktopTests
         Assert.Empty(api.Batches);
     }
 
+    // ADR-089 §5: pole własne w komórce nie zmienia wpisu księgi (bez nowej wersji).
+    [Fact]
+    public async Task OwnFieldCell_IsSavedSeparately()
+    {
+        var api = new FakeApi();
+        api.Own.Fields = [JpkSchemaFixture.Bonus];
+        var messages = new List<string>();
+        var model = new KpirViewModel(api, Company, true, action => action(), messages.Add, today: new DateOnly(2026, 12, 14));
+        await model.Load();
+        Assert.Contains("Own:premia", model.EditableColumns);
+        await model.WriteCell(model.Rows[0], "Own:premia", "12,5");
+        Assert.Equal((12.5m, 0, "Zapisano pole własne wpisu księgi."), (model.Rows[0].Cell("Own:premia"), api.Updated.Count, messages[^1]));
+        await Assert.ThrowsAsync<ArgumentException>(() => model.WriteCell(model.Rows[0], "Own:premia", "dużo"));
+        Assert.Single(api.Own.Saves);
+    }
+
     private sealed class FakeApi : IVatowiecApiClient
     {
+        public readonly OwnFieldFake Own = new();
+        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+        public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
         public readonly List<(int From, int To)> Months = [];
         public readonly List<(int Id, KpirUpdateRequest Value)> Updated = [];
         public readonly List<int[]> Batches = [];

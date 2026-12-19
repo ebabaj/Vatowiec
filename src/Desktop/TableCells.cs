@@ -558,6 +558,7 @@ public sealed class TableCells : StackPanel
     public static object? Cell(object value, string id)
     {
         if (value is ITableRowValues row) return row.Cell(id);
+        if (value is ContractorResponse own && OwnColumns.Is(id)) return OwnColumns.Cell(own.OwnValues, id);
         if (value is ContractorResponse c && id.StartsWith("Address", StringComparison.Ordinal))
             return c.RegisteredAddress?.GetType().GetProperty(id[7..])?.GetValue(c.RegisteredAddress);
         if (value is RateResponse && id == "Table") id = "TableType";

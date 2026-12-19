@@ -190,6 +190,9 @@ public sealed class AssetDesktopTests
 // Atrapa API środków: jeden środek trwały (24 000 zł, 20%, od trzech miesięcy) i jedno wyposażenie; plan liczy AssetCard.
 internal sealed class AssetFakeApi : IVatowiecApiClient
 {
+    public readonly OwnFieldFake Own = new();
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+    public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
     public sealed record Card(int Id, AssetData Data, AssetEventItem[] Events, AssetWriteOffItem[] WriteOffs, int Version = 1);
 
     private static readonly AssetContext Context = new(TaxRuleBook.BuiltIn, _ => IncomeTaxForms.Linear, (_, _) => 0);

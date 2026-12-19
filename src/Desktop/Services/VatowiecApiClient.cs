@@ -102,6 +102,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<KpirDocumentEntries> KpirState(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirProposal> KpirPropose(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) => throw new NotSupportedException();
+    // ADR-089 §5: pola własne przy rekordach firmy (bez recordId — wartości wszystkich rekordów miejsca).
+    Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => throw new NotSupportedException();
+    Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => throw new NotSupportedException();
     Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) => throw new NotSupportedException();
     Task<KpirInventoryResponse> KpirInventory(Guid companyId, int id) => throw new NotSupportedException();
     Task<KpirInventoryResponse> SaveKpirInventory(Guid companyId, int? id, KpirInventoryWriteRequest value) => throw new NotSupportedException();
@@ -965,6 +968,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<KpirProposal>($"api/v1/companies/{companyId}/documents/{documentId}/kpir/proposal", new { });
     public Task<KpirDocumentEntries> KpirSave(Guid companyId, int documentId, KpirSaveRequest value) =>
         Post<KpirDocumentEntries>($"api/v1/companies/{companyId}/documents/{documentId}/kpir", value);
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) =>
+        Get<OwnFieldsResponse>($"api/v1/companies/{companyId}/own-fields/{place}" + (recordId is { } id ? $"?recordId={id}" : ""));
+    public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) =>
+        Write<OwnFieldsResponse>($"api/v1/companies/{companyId}/own-fields/{place}/{recordId}", value, true);
     public Task<KpirInventorySummary[]> KpirInventories(Guid companyId, int fromYear, int toYear) =>
         Get<KpirInventorySummary[]>($"api/v1/companies/{companyId}/kpir/inventories?from={fromYear}&to={toYear}");
     public Task<KpirInventoryResponse> KpirInventory(Guid companyId, int id) =>

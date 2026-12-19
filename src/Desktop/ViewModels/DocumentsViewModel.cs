@@ -276,7 +276,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         {
             var state = await api.KpirState(companyId, id);
             var panel = new DocumentKpirViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
-            panel.Apply(state);
+            await panel.Apply(state);
             target.KpirPanel = panel;
         }
         catch (ApiException ex) { report("Nie wczytano zakładki „Księga”: " + ex.Message); }
@@ -289,7 +289,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         try
         {
             var panel = new DocumentRevenueViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
-            panel.Apply(await api.RevenueState(companyId, id));
+            await panel.Apply(await api.RevenueState(companyId, id));
             target.RevenuePanel = panel;
         }
         catch (ApiException ex) { report("Nie wczytano zakładki „Ewidencja przychodów”: " + ex.Message); }

@@ -112,7 +112,7 @@ public sealed class RevenueDesktopTests
         var api = new RevenueFakeApi();
         var messages = new List<string>();
         var model = new DocumentRevenueViewModel(api, Company, 10, true, action => action(), messages.Add, new DateOnly(2026, 11, 20));
-        model.Apply(new RevenueDocumentEntries(10, [], true));
+        await model.Apply(new RevenueDocumentEntries(10, [], true));
         Assert.True(model.KeepsRecords);
         await model.Propose();
         var draft = Assert.Single(model.ProposalEntries);
@@ -145,6 +145,10 @@ public sealed class RevenueDesktopTests
 // Atrapa API ewidencji: jeden wpis w listopadzie 2026 i trzy dokumenty do ujęcia, w pamięci.
 internal sealed class RevenueFakeApi : IVatowiecApiClient
 {
+    public readonly OwnFieldFake Own = new();
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+    public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
+    public RevenueEntryItem[] DocumentEntries = [];
     public readonly List<(int From, int To)> Months = [];
     public readonly List<(int Id, RevenueUpdateRequest Value)> Updated = [];
     public readonly List<RevenueCreateRequest> Created = [];
@@ -189,7 +193,7 @@ internal sealed class RevenueFakeApi : IVatowiecApiClient
 
     public Task WithdrawRevenueEntry(Guid companyId, int id, string rowVersion) { Withdrawn = id; entries.RemoveAll(x => x.Id == id); return Task.CompletedTask; }
 
-    public Task<RevenueDocumentEntries> RevenueState(Guid companyId, int documentId) => Task.FromResult(new RevenueDocumentEntries(documentId, [], true));
+    public Task<RevenueDocumentEntries> RevenueState(Guid companyId, int documentId) => Task.FromResult(new RevenueDocumentEntries(documentId, DocumentEntries, true));
 
     public Task<RevenueProposal> RevenuePropose(Guid companyId, int documentId) => Task.FromResult(new RevenueProposal(documentId, "DV",
         [new(202611, new DateOnly(2026, 11, 20), [new(8.5m, 1_000)], new DateOnly(2026, 12, 14), ProofNumber: "FS 2/2026")], [], ["Użyto stawki podstawowej."], 8.5m));

@@ -14,6 +14,7 @@ public sealed record ContractorCardAccess(
     Func<string, Task> EnsureTableView,
     Func<bool, Task> StartEdit,
     Action<ContractorResponse> Saved,
+    Action OwnSaved,
     Action OperationsChanged,
     Action ResetSession,
     Action ClearDiscardPrompt);
@@ -54,6 +55,7 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
     {
         this.api = api; this.companyId = companyId; this.host = host; this.memory = memory; this.access = access;
         FromDocument = fromDocument; this.codeRequired = codeRequired;
+        own = new(api, companyId, OwnFieldPlaces.Contractor);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -120,6 +122,15 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
     {
         if (!CanSaveContractor || editor is null) return;
         if (MissingRequiredCode()) return;
+        var ownChanges = OwnValueInput.Changes(OwnInputs);
+        // Same pola własne nie wymagają ponownej kontroli numerów ani nowej wersji kontrahenta.
+        if (ownChanges.Length > 0 && editor is { IsNew: false, IsDirty: false } && !registryAddressDraft)
+        {
+            await SaveOwn(editor.Id, ownChanges);
+            access.OwnSaved();
+            host.Report("Zapisano pola własne kontrahenta.");
+            return;
+        }
         var value = editor.Request();
         var errors = ContractorValidation.Validate(value);
         editor.SetErrors(errors);
@@ -144,6 +155,7 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
             ObserveIdentifierEdits();
             conflictCurrent = null;
             access.Saved(saved);
+            await SaveOwn(saved.Id, ownChanges);
             if (wasNew) await LoadFormContext();
             var done = string.IsNullOrEmpty(saved.Code) ? "Zapisano kontrahenta bez kodu — jest w bazie, ale nie w kartotece. Nadaj kod, aby był w kartotece." : "Zapisano kontrahenta i historię zmiany.";
             if (FromDocument && !string.IsNullOrEmpty(saved.Code)) { codeRequired = false; done = $"Zapisano kontrahenta w kartotece z kodem {saved.Code}. Esc wraca do dokumentu."; }
@@ -207,7 +219,7 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
     }
 
     // Niezapisane zmiany karty (bez układów tabel i innych ekranów okna).
-    public bool HasCardChanges => editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true ||
+    public bool HasCardChanges => editor?.IsDirty == true || detailEditor?.IsDirty == true || nameHistory?.IsDirty == true || OwnInputs.Any(x => x.IsChanged) ||
         finance?.HasFinanceChanges == true || !string.IsNullOrEmpty(NewAddressTypeName);
 
     private void CheckContractorCompany(ContractorResponse row)

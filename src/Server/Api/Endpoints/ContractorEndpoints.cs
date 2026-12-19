@@ -42,7 +42,7 @@ public static class ContractorEndpoints
 
     private static async Task<IResult> List(Guid companyId, HttpContext context, CompanyDatabaseResolver resolver,
         IWebHostEnvironment environment, string? q, string? country, bool? active, int? parentId, int? excludeId, int offset = 0, int limit = 50,
-        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null, TableFilter[]? filters = null, bool includeOutside = false)
+        bool searchPesel = false, string[]? visibleColumns = null, TableSort[]? sort = null, TableFilter[]? filters = null, bool includeOutside = false, OwnField[]? own = null)
     {
         await using var db = await Resolve(companyId, context, resolver, environment);
         if (offset < 0 || offset > 1000000 || limit is < 1 or > 201 || q?.Length > 128 ||
@@ -50,20 +50,23 @@ public static class ContractorEndpoints
             return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
         if (visibleColumns != null)
         {
-            var (table, invalid, _) = TableRows(db, q, active, parentId, excludeId, visibleColumns, sort, filters, includeOutside);
+            var (table, invalid, columns) = TableRows(db, q, active, parentId, excludeId, visibleColumns, sort, filters, includeOutside, own);
             if (invalid != null) return invalid;
             var ordered = sort is { Length: > 0 }
-                ? TableSorting.Apply(table, sort, ContractorTableQuery.SortKey, ContractorTableQuery.UniqueKey)
+                ? TableSorting.Apply(table, sort, ContractorTableQuery.Keys(db.Context, columns), ContractorTableQuery.UniqueKey)
                 : table.OrderBy(x => x.Contractor.Code == null).ThenBy(x => x.Contractor.Code).ThenBy(x => x.Contractor.Id);
             var result = await ordered.Skip(offset).Take(limit).ToArrayAsync(context.RequestAborted);
-            return Results.Ok(await Enrich(db, context, result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
+            var shown = await Enrich(db, context, result.Select(x => Response(x.Contractor, companyId, CanPesel(db)) with
             {
                 ParentName = x.ParentName,
                 LegalFormName = x.LegalForm,
                 CreatedAtUtc = x.Contractor.CreatedAtUtc,
                 UpdatedAtUtc = x.Contractor.UpdatedAtUtc,
                 RegisteredAddress = x.Address == null ? null : Registered(x.Address)
-            })));
+            }));
+            if (!visibleColumns.Any(OwnColumns.Is)) return Results.Ok(shown);
+            var values = (await OwnFieldService.Read(db.Context, OwnFieldPlaces.Contractor, [.. shown.Select(x => x.Id)], context.RequestAborted)).ToLookup(x => x.RecordId, x => x.Value);
+            return Results.Ok(shown.Select(x => x with { OwnValues = [.. values[x.Id]] }));
         }
         var rows = db.Context.Contractors.AsNoTracking();
         if (parentId.HasValue) rows = rows.Where(x => x.ParentId == parentId);
@@ -87,9 +90,9 @@ public static class ContractorEndpoints
     // Wspólne wiersze tabeli kartoteki: kolumny, wyszukiwanie, status, sortowanie i autofiltr (ADR-057)
     // sprawdzone względem kolumn dostępnych dla praw użytkownika w tej firmie.
     private static (IQueryable<ContractorTableRow> Rows, IResult? Error, TableColumn[] Available) TableRows(AuthorizedCompanyDatabase db, string? q,
-        bool? active, int? parentId, int? excludeId, string[] visibleColumns, TableSort[]? sort, TableFilter[]? filters, bool includeOutside)
+        bool? active, int? parentId, int? excludeId, string[] visibleColumns, TableSort[]? sort, TableFilter[]? filters, bool includeOutside, OwnField[]? own)
     {
-        var columns = TableCatalog.Contractors.Available(Enum.GetValues<CompanyPermission>()
+        var columns = OwnColumns.With(TableCatalog.Contractors, own).Available(Enum.GetValues<CompanyPermission>()
             .Where(p => p != CompanyPermission.None && (db.Permissions & p) == p).Select(p => p.ToString()));
         var available = columns.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         var rows = ContractorTableQuery.Rows(db.Context);
@@ -101,18 +104,23 @@ public static class ContractorEndpoints
             return (rows, Error(400, "table_sort_invalid", "Nieprawidłowe sortowanie tabeli."), columns);
         if (!TableFilters.Valid(filters, columns))
             return (rows, Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny."), columns);
-        rows = ContractorTableQuery.Search(rows, visibleColumns, q);
+        rows = ContractorTableQuery.Search(rows, visibleColumns, q, db.Context);
         // ADR-058: kartoteka to kontrahenci z kodem; pozostali (np. z importu) — tylko na żądanie.
         if (!includeOutside) rows = rows.Where(x => x.Contractor.Code != null);
         if (active.HasValue) rows = rows.Where(x => x.Contractor.IsActive == active.Value);
         if (parentId.HasValue) rows = rows.Where(x => x.Contractor.ParentId == parentId);
         if (excludeId.HasValue) rows = rows.Where(x => x.Contractor.Id != excludeId);
-        return (TableFiltering.Apply(rows, filters, ContractorTableQuery.SortKey), null, columns);
+        return (TableFiltering.Apply(rows, filters, ContractorTableQuery.Keys(db.Context, columns)), null, columns);
     }
+
+    // ADR-089: pola własne kontrahenta — czytane z bazy systemowej tylko, gdy żądanie dotyczy ich kolumn.
+    private static async Task<OwnField[]> Own(SystemDbContext system, string[]? visible, TableSort[]? sort, TableFilter[]? filters, string? column, CancellationToken ct) =>
+        (visible ?? []).Concat((sort ?? []).Select(x => x?.Column)).Concat((filters ?? []).Select(x => x?.Column)).Append(column).Any(OwnColumns.Is)
+            ? await JpkDefinitionStore.ActiveFields(system, ct) : [];
 
     // Lista wartości kolumny do autofiltru: z liczbą wierszy przy pozostałych filtrach (jak w arkuszu).
     private static async Task<IResult> ColumnValues(Guid companyId, ContractorColumnValuesRequest value, HttpContext http,
-        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system)
     {
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         await using var db = await Resolve(companyId, http, resolver, environment);
@@ -120,31 +128,34 @@ public static class ContractorEndpoints
         if (table?.VisibleColumns == null || value.Search?.Length > 128 || table.Query?.Length > 128)
             return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
         var (rows, invalid, columns) = TableRows(db, table.Query, table.Active, table.ParentId, table.ExcludeId, table.VisibleColumns, null,
-            table.Filters?.Where(f => f?.Column != value.Column).ToArray(), table.IncludeOutside);
+            table.Filters?.Where(f => f?.Column != value.Column).ToArray(), table.IncludeOutside,
+            await Own(system, table.VisibleColumns, null, table.Filters, value.Column, http.RequestAborted));
         if (invalid != null) return invalid;
         var column = columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column)) return Error(400, "table_filter_invalid", "Nieprawidłowy filtr kolumny.");
-        return Results.Ok(await TableFiltering.Values(rows, column.Id, ContractorTableQuery.SortKey(column.Id), value.Search, http.RequestAborted));
+        return Results.Ok(await TableFiltering.Values(rows, column.Id, ContractorTableQuery.Keys(db.Context, columns)(column.Id), value.Search, http.RequestAborted));
     }
 
     private static async Task<IResult> Search(Guid companyId, ContractorSearchRequest value, HttpContext http,
-        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system)
     {
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         return await List(companyId, http, resolver, environment, value.Query, value.Country, value.Active,
-            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside);
+            value.ParentId, value.ExcludeId, value.Offset, value.Limit, searchPesel: true, visibleColumns: value.VisibleColumns, sort: value.Sort, filters: value.Filters, includeOutside: value.IncludeOutside,
+            own: await Own(system, value.VisibleColumns, value.Sort, value.Filters, null, http.RequestAborted));
     }
     // ADR-079 §10: liczba wierszy kartoteki na pasku stanu — pasujących do wyszukiwania, statusu i autofiltru oraz wszystkich
     // w kartotece (z kontrahentami spoza kartoteki, gdy lista je pokazuje).
     private static async Task<IResult> Count(Guid companyId, ContractorSearchRequest value, HttpContext http,
-        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf)
+        CompanyDatabaseResolver resolver, IWebHostEnvironment environment, IAntiforgery csrf, SystemDbContext system)
     {
         await using var db = await Resolve(companyId, http, resolver, environment);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie udało się potwierdzić żądania.");
         if (value.VisibleColumns is not { } columns || value.Query?.Length > 128) return Error(400, "invalid_filter", "Nieprawidłowe filtry lub strona wyników.");
-        var (matching, invalid, _) = TableRows(db, value.Query, value.Active, value.ParentId, value.ExcludeId, columns, value.Sort, value.Filters, value.IncludeOutside);
+        var own = await Own(system, columns, value.Sort, value.Filters, null, http.RequestAborted);
+        var (matching, invalid, _) = TableRows(db, value.Query, value.Active, value.ParentId, value.ExcludeId, columns, value.Sort, value.Filters, value.IncludeOutside, own);
         if (invalid != null) return invalid;
-        var (all, _, _) = TableRows(db, null, null, value.ParentId, value.ExcludeId, columns, null, null, value.IncludeOutside);
+        var (all, _, _) = TableRows(db, null, null, value.ParentId, value.ExcludeId, columns, null, null, value.IncludeOutside, own);
         return Results.Ok(new TableCountResponse(await matching.CountAsync(http.RequestAborted), await all.CountAsync(http.RequestAborted)));
     }
     private static bool CanPesel(AuthorizedCompanyDatabase db) => (db.Permissions & CompanyPermission.ManageContractorPesel) != 0;

@@ -28,7 +28,7 @@ public sealed record CellChoice(string? Value, string Label)
 public sealed record CellEditorSpec(string Kind, IReadOnlyList<CellChoice>? Choices = null,
     Func<string, CancellationToken, Task<IReadOnlyList<CellChoice>>>? Search = null)
 {
-    public static CellEditorSpec For(TableColumn column) => new(column.DataType switch
+    public static CellEditorSpec For(TableColumn column) => column.Choices is { } list ? new(CellEditorKinds.Choice, [new(null, "(brak)"), .. list.Select(x => new CellChoice(x, x))]) : new(column.DataType switch
     {
         "Boolean" => CellEditorKinds.Boolean,
         "Date" => CellEditorKinds.Date,

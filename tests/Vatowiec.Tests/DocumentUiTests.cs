@@ -66,7 +66,7 @@ public sealed class DocumentUiTests
                         TabItem Tab(string header) => tabs.Items.OfType<TabItem>().Single(x => x.Header as string == header);
                         Assert.False(Tab("Ewidencja przychodów").IsVisible);
                         var records = new DocumentRevenueViewModel(new RevenueFakeApi(), Guid.NewGuid(), 10, true, action => action(), _ => { });
-                        records.Apply(new Vatowiec.SharedContracts.RevenueDocumentEntries(10, [], true));
+                        await records.Apply(new Vatowiec.SharedContracts.RevenueDocumentEntries(10, [], true));
                         editor.RevenuePanel = records;
                         Assert.True(Tab("Ewidencja przychodów").IsVisible);
                         tabs.SelectedItem = Tab("Ewidencja przychodów");

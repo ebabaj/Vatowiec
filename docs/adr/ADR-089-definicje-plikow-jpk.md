@@ -155,6 +155,14 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
 - Kryterium przyjęcia sprawdza `JpkDefinitionApiSqlTests`: wymyślona księga w wersji 4 z nowym polem i całkiem nowy plik ze środków trwałych powstają tylko z tego,
   co administrator wpisuje na ekranie.
 
+**Krok 4 (2026-12-19) — pola własne w formularzach i tabelach.**
+
+- Pole własne jest polem formularza i kolumną tabeli: we wpisie księgi i ewidencji przychodów, na karcie środka trwałego i na karcie kontrahenta.
+- Kolumnę można edytować w komórce, sortować, filtrować i ukryć jak każdą inną. Definicje tabel są w kodzie, a kolumny własne dokłada do nich `OwnColumns`
+  — tak samo na serwerze i w programie. W tabeli kontrahentów liczy to serwer.
+- Zapis pola własnego jest osobny i dotyczy tylko zmienionych pól. Wpis, środek ani kontrahent nie dostają przez to nowej wersji. Gdy ktoś zmienił w tym czasie
+  to samo pole, zapis się wstrzymuje, a program pokazuje wartość z serwera.
+
 **Rozstrzygnięcia przy wdrożeniu:**
 
 1. **Lista pól własnych jest wspólna dla instalacji** (`tax.OwnFields` w bazie systemowej), a wartości są w bazie firmy (`core.OwnFieldValues`). §8 mówił o liście
@@ -168,3 +176,5 @@ Krok 5 jest kryterium odbioru: **żadnej zmiany w kodzie**.
    nowy wzór obowiązuje, program nie podpowiada.
 7. Uwagi do odpisów amortyzacyjnych wstrzymują tylko plik, który podaje kwoty odpisów. W innym pliku ze środkami trwałymi zostają przypomnieniem.
 8. Kopia definicji jest zapisana przy każdej wytworzonej deklaracji (`tax.DeclarationDefinitions`).
+9. Nowy wpis ewidencji i nowy kontrahent dostają pola własne po pierwszym zapisie, bo wartości są przypisane do numeru rekordu. Nowa karta środka ma je od razu.
+10. Pole dodane przez administratora jest widoczne w tabeli także wtedy, gdy użytkownik ma już zapisany układ kolumn. Po ukryciu nie wraca.

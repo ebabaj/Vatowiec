@@ -50,7 +50,8 @@ public sealed class JpkDefinitionApiSqlTests
             await using (var db = tx.Context())
             {
                 Assert.True(await Executor(db, clock, "worker").RunNext(default));
-                db.CompanyAccesses.Add(new(accountant.Id, provision.CompanyId, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments));
+                db.CompanyAccesses.Add(new(accountant.Id, provision.CompanyId, CompanyPermission.ViewProfile | CompanyPermission.ViewDocuments | CompanyPermission.EditDocuments
+                    | CompanyPermission.ViewContractors | CompanyPermission.EditContractors));
                 await db.SaveChangesAsync();
             }
             await Execute(provision.DatabaseName, "UPDATE core.CompanyProfile SET IncomeTaxOfficeCode = '1271';" +
@@ -175,6 +176,8 @@ public sealed class JpkDefinitionApiSqlTests
             var made = await Generate(clerk, ledgers, all with { Input = preview.Input, Fingerprint = preview.Fingerprint, OperationId = Guid.NewGuid() }, tx, clock);
             Assert.Equal(("JPK_FLOTA", 202606), (made.Declaration.FormCode, made.Declaration.Period));
 
+            await ContractorColumns(clerk, company, Add, Company);
+
             // Przeniesienie do innej instalacji: definicja, schematy i pola własne w jednym pliku.
             var file = await Ok<JpkDefinitionFile>(admin.GetAsync($"{Route}/{second.Summary.Id}/export"));
             await Refused(admin.PostAsJsonAsync(Route + "/import", new JpkDefinitionImportRequest(Convert.ToBase64String("{}"u8)), Web), HttpStatusCode.BadRequest, "jpk_definition_file");
@@ -204,6 +207,59 @@ public sealed class JpkDefinitionApiSqlTests
             await DeclarationSqlTests.DropFileStore(CompanyDatabaseNames.FileStore(provision.DatabaseName, 2026), provision.CompanyId);
             await DropOwned(provision);
         }
+    }
+
+    // ADR-089 §5: pole własne kontrahenta jako kolumna tabeli — układ użytkownika, a sortowanie, filtr, wyszukiwanie i liczby po stronie serwera.
+    private static async Task ContractorColumns(HttpClient clerk, string company, Func<OwnField, Task<OwnFieldItem>> add, Func<CompanyDbContext> open)
+    {
+        var view = company + "/table-views/Contractors";
+        var before = await Ok<TableViewResponse>(clerk.GetAsync(view));
+        // Układ zapisany, zanim administrator dodał pola — nowe kolumny są w nim widoczne od razu.
+        await Ok<TableViewResponse>(clerk.PutAsJsonAsync(view + "/mine", new TableViewRequest(["Code", "Name"], ColumnOrder: [.. before.Columns.Select(x => x.Id)]), Web));
+        await add(new(OwnFieldPlaces.Contractor, "segment", "Segment", OwnFieldKinds.Choice, ["detal", "hurt"]));
+        await add(new(OwnFieldPlaces.Contractor, "prog", "Próg", OwnFieldKinds.Amount));
+        await add(new(OwnFieldPlaces.Contractor, "od_kiedy", "Współpraca od", OwnFieldKinds.Date));
+        var shown = await Ok<TableViewResponse>(clerk.GetAsync(view));
+        Assert.Equal(["Own:od_kiedy", "Own:prog", "Own:segment"], shown.VisibleColumns.Where(OwnColumns.Is).Order(StringComparer.Ordinal));
+        Assert.Equal(["detal", "hurt"], shown.Columns.Single(x => x.Id == "Own:segment").Choices!);
+        var hidden = await Ok<TableViewResponse>(clerk.PutAsJsonAsync(view + "/mine",
+            new TableViewRequest(["Code", "Own:segment"], RowVersion: shown.UserVersion, ColumnOrder: shown.ColumnOrder), Web));
+        Assert.Equal(["Code", "Own:segment"], hidden.VisibleColumns);
+
+        int[] ids;
+        await using (var db = open())
+        {
+            Contractor[] rows = [new("AA", "Fikcyjny A", "PL"), new("BB", "Fikcyjny B", "PL"), new("CC", "Fikcyjny C", "PL")];
+            db.Contractors.AddRange(rows);
+            await db.SaveChangesAsync();
+            ids = [.. rows.Select(x => x.Id)];
+        }
+        var own = company + "/own-fields/" + OwnFieldPlaces.Contractor;
+        await Ok<OwnFieldsResponse>(clerk.PutAsJsonAsync($"{own}/{ids[0]}", new OwnValuesRequest([new("segment", null, new("segment", Text: "hurt")), new("prog", null, new("prog", 10.5m)), new("od_kiedy", null, new("od_kiedy", Date: new(2026, 1, 2)))]), Web));
+        await Ok<OwnFieldsResponse>(clerk.PutAsJsonAsync($"{own}/{ids[1]}", new OwnValuesRequest([new("segment", null, new("segment", Text: "detal")), new("prog", null, new("prog", 2m))]), Web));
+        await Refused(clerk.PutAsJsonAsync($"{own}/{ids[1]}", new OwnValuesRequest([new("segment", null, new("segment", Text: "hurt"))]), Web), HttpStatusCode.Conflict, "own_field_conflict");
+
+        string[] columns = ["Code", "Own:segment", "Own:prog", "Own:od_kiedy"];
+        async Task<ContractorResponse[]> Search(ContractorSearchRequest x) => await Ok<ContractorResponse[]>(clerk.PostAsJsonAsync(company + "/contractors/search", x with { VisibleColumns = columns }, Web));
+        async Task<string> Codes(ContractorSearchRequest x) => string.Join(" ", (await Search(x)).Select(c => c.Code));
+        // Puste wartości na końcu (także własna firma), kwoty jak liczby.
+        Assert.Equal("BB AA FIRMA CC", await Codes(new(Sort: [new("Own:prog")])));
+        Assert.Equal("AA BB FIRMA CC", await Codes(new(Sort: [new("Own:segment", true)])));
+        Assert.Equal("AA", await Codes(new(Query: "hur")));
+        Assert.Equal("AA", await Codes(new(Filters: [new("Own:prog", From: "5")])));
+        Assert.Equal("AA", await Codes(new(Filters: [new("Own:od_kiedy", From: "2026-01-01", To: "2026-01-31")])));
+        Assert.Equal("BB CC FIRMA", await Codes(new(Sort: [new("Code")], Filters: [new("Own:segment", ["detal"], Empty: true)])));
+        var row = (await Search(new(Sort: [new("Code")])))[0];
+        Assert.Equal(("hurt", 10.5m, new DateOnly(2026, 1, 2)), (OwnColumns.Cell(row.OwnValues, "Own:segment"), OwnColumns.Cell(row.OwnValues, "Own:prog"), OwnColumns.Cell(row.OwnValues, "Own:od_kiedy")));
+        var filtered = new ContractorSearchRequest(VisibleColumns: columns, Filters: [new("Own:segment", ["detal"])]);
+        Assert.Equal(new TableCountResponse(1, 4), await Ok<TableCountResponse>(clerk.PostAsJsonAsync(company + "/contractors/count", filtered, Web)));
+        foreach (var (column, expected) in new[] { ("Own:segment", 3), ("Own:prog", 3), ("Own:od_kiedy", 2) })
+        {
+            var values = await Ok<TableColumnValuesResponse>(clerk.PostAsJsonAsync(company + "/contractors/column-values", new ContractorColumnValuesRequest(new(VisibleColumns: columns), column), Web));
+            Assert.Equal((expected, 4), (values.Values.Length, values.Values.Sum(x => x.Count)));
+        }
+        // Pole nieznane instalacji nie jest kolumną.
+        Assert.Equal(HttpStatusCode.BadRequest, (await clerk.PostAsJsonAsync(company + "/contractors/search", new ContractorSearchRequest(VisibleColumns: ["Code", "Own:brak"]), Web)).StatusCode);
     }
 
     // Pierwszy plik roku czeka na bazę plików, którą zakłada usługa Operations.

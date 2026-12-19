@@ -201,6 +201,7 @@ public sealed partial class ContractorCardViewModel
         }
         await LoadChildPage(0);
         await LoadPreviewExtras();
+        await LoadOwn();
         // ADR-062: podgląd zaczyna od zakładki Adresy (dane główne są w podsumowaniu nad zakładkami), MF — na dziś.
         previewTabChosen = false;
         if (contractorReadOnly && editor is { IsNew: false }) { VerificationDate = DateTimeOffset.Now.Date; tab = PreviewFirstTab; await LoadDetailRows(); }

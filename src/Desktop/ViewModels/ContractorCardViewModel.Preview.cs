@@ -46,7 +46,8 @@ public sealed partial class ContractorCardViewModel
             if (CanManagePesel) Add(numbers, "PESEL", editor.Pesel);
             var address = new List<CardFact>();
             Add(address, "Rejestrowy", previewAddress, true);
-            return [new("Dane", [.. main]), new("Numery", [.. numbers]), new("Adres", [.. address])];
+            CardFactGroup[] own = OwnFacts is { Length: > 0 } facts ? [new("Pola własne", facts)] : [];
+            return [new("Dane", [.. main]), new("Numery", [.. numbers]), new("Adres", [.. address]), .. own];
         }
     }
 

@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels" xmlns:local="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DocumentLedgerView" x:DataType="vm:DocumentLedgerViewModel">
   <!-- ADR-082 §4, ADR-085 §3.2: zakładka „Księga” albo „Ewidencja przychodów” formularza dokumentu — wpisy dokumentu i wpis
        pojedynczy z poprawianą propozycją. Style pól (Classes „field”, „row”) są z formularza dokumentu. -->
@@ -22,6 +22,7 @@
             <ItemsControl ItemsSource="{Binding Fields}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
+            <local:OwnFieldsPanel Inputs="{Binding OwnInputs}" IsEnabled="{Binding IsEditable}"/>
             <WrapPanel>
               <TextBlock Text="{Binding Totals}" Opacity="0.75" VerticalAlignment="Center" Margin="0,0,16,0"/>
               <WrapPanel IsVisible="{Binding IsEditable}">

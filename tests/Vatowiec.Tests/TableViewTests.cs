@@ -262,6 +262,9 @@ public sealed class TableViewTests
 
 internal sealed class WorkspaceTestApi : IVatowiecApiClient
 {
+    public readonly OwnFieldFake Own = new();
+    public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
+    public Task<OwnFieldsResponse> SaveOwnFields(Guid companyId, string place, int recordId, OwnValuesRequest value) => Own.Save(place, recordId, value);
     public static readonly Guid A = Guid.Parse("cccccccc-0000-4000-8000-000000000001");
     public static readonly Guid B = Guid.Parse("cccccccc-0000-4000-8000-000000000002");
     public bool Editable = true;
@@ -354,7 +357,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(value.ContractorIds.Select(id => id == 0 && OwnCompanyView is { } own ? own : new DocumentPartyView(id, "Dane fikcyjne", "ul. Fikcyjna 1, 00-001 Testowo, PL", null)
         { Code = id == 0 ? null : ContractorCode, CountryCode = "PL", TaxId = "1234563218" }).ToArray());
     }
-    public Task<TableViewResponse> TableView(Guid id, string table) => Task.FromResult(views.GetValueOrDefault(table) ?? TableCatalog.Factory(table, []));
+    public Task<TableViewResponse> TableView(Guid id, string table) => Task.FromResult(views.GetValueOrDefault(table) ?? (Own.Fields.Length == 0 ? TableCatalog.Factory(table, []) : Own.View(table)));
     public async Task<TableViewResponse> SaveTableView(Guid id, string table, TableViewRequest value, bool global)
     {
         SavedView = value; LastSavedTable = table;

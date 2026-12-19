@@ -29,6 +29,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
     private readonly Action<string> report;
     private readonly Func<string, TableSort[]>? sort;
     private readonly Func<string, TableFilter[]>? filters;
+    private readonly OwnFieldTable own; // ADR-089: pola własne środków
     private readonly CellEdits edits;
     private AssetListItem[] items = [];
     private AssetStatementItem[] statements = [];
@@ -51,7 +52,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
         Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null)
     {
         this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.sort = sort; this.filters = filters;
-        edits = new(run, report);
+        edits = new(run, report); own = new(api, companyId, OwnFieldPlaces.Asset);
         SetMonth(Today);
     }
 
@@ -105,9 +106,15 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
 
     public Task Load() => run(ReadList);
 
-    private async Task ReadList()
+    private async Task ReadItems()
     {
         items = await api.Assets(companyId);
+        await own.Read();
+    }
+
+    private async Task ReadList()
+    {
+        await ReadItems();
         if (!IsCard) { view = List; Arrange(current?.Item); }
     }
 
@@ -124,12 +131,18 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
     private int? AssetId => current?.Item switch { AssetListItem x => x.Id, AssetProposalRow x => x.AssetId, AssetStatementRow x => x.AssetId, _ => null };
     public bool CanOpenCard => !IsCard && AssetId is not null;
     public Task OpenCard() => CanOpenCard && AssetId is { } id ? OpenCard(id) : Task.CompletedTask;
-    public Task OpenCard(int id) => run(async () => Show(new(api, companyId, canEdit, run, report, () => Confirm, await api.Asset(companyId, id), null, sort, filters)));
+    public Task OpenCard(int id) => run(async () =>
+    {
+        var details = await api.Asset(companyId, id);
+        await own.Read(id);
+        Show(new(api, companyId, canEdit, run, report, () => Confirm, details, null, sort, filters, own));
+    });
     public Task NewCard(int? documentId = null, int? lineId = null) => !canEdit ? Task.CompletedTask : run(async () =>
     {
         var draft = await api.NewAsset(companyId, documentId, lineId);
+        await own.Read();
         SourceDocument = documentId;
-        Show(new(api, companyId, canEdit, run, report, () => Confirm, null, draft, sort, filters));
+        Show(new(api, companyId, canEdit, run, report, () => Confirm, null, draft, sort, filters, own));
     });
 
     private void Show(AssetEditor opened)
@@ -147,7 +160,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
         ChangedAll();
         return run(async () =>
         {
-            items = await api.Assets(companyId);
+            await ReadItems();
             if (view == Proposal) await ReadProposal();
             else Arrange(view == List && closed.Id is { } id ? items.FirstOrDefault(x => x.Id == id) : current?.Item);
         });
@@ -202,7 +215,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
     {
         static int? Id(TaxCodeChoice? x) => x?.Code is { } code ? int.Parse(code, CultureInfo.InvariantCulture) : null;
         var saved = await api.ApproveAssetStatement(companyId, new(p.Period, p.Token, approvalId, p.InLedger ? Id(documentKind) : null, p.InLedger ? Id(category) : null));
-        items = await api.Assets(companyId);
+        await ReadItems();
         // Zaległe miesiące zatwierdza się po kolei — program od razu pokazuje następny.
         if (FirstMissing() is var next && next < Today && next != p.Period) { SetMonth(next); await ReadProposal(); }
         else await ReadStatements(saved);
@@ -258,7 +271,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
         await run(async () =>
         {
             await api.WithdrawAssetStatement(companyId, x.Id, x.RowVersion);
-            items = await api.Assets(companyId);
+            await ReadItems();
             await ReadStatements((AssetStatementItem?)null);
             report($"Wycofano zestawienie {x.Number}.");
         });
@@ -276,7 +289,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
     // --- Tabela ---
 
     public string TableId => card?.TableId ?? TableOf(view);
-    private TableDefinition Table => TableCatalog.Find(TableOf(view))!;
+    private TableDefinition Table => own.With(TableCatalog.Find(TableOf(view))!);
     public AssetRow[] Rows => card?.Rows ?? rows;
     public AssetRow? Current
     {
@@ -354,7 +367,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
             _ => null
         })),
         _ => items.Where(x => (state.Code is null || (state.Code == AssetStates.Ended) == (x.State == AssetStates.Ended))
-            && (kind.Code is null || (kind.Code == Depreciated ? x.Status != AssetStatuses.Equipment : x.Status == kind.Code))).Select(x => new AssetRow(x, column => ListCell(x, column)))
+            && (kind.Code is null || (kind.Code == Depreciated ? x.Status != AssetStatuses.Equipment : x.Status == kind.Code))).Select(x => new AssetRow(x, column => OwnColumns.Is(column) ? OwnColumns.Cell(own.Of(x.Id), column) : ListCell(x, column)))
     };
 
     private static object? ListCell(AssetListItem x, string column) => column switch
@@ -390,7 +403,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
     // --- Edycja w komórkach: lista zapisuje pole od razu, karta zmienia szkic ---
 
     private static readonly string[] ListColumns = ["InventoryNumber", "Name", "Place", "Person", "DocumentNumber", "Notes"];
-    public string[] EditableColumns => card?.EditableColumns ?? (canEdit && view == List ? ListColumns : []);
+    public string[] EditableColumns => card?.EditableColumns ?? (canEdit && view == List ? [.. ListColumns, .. own.Columns] : []);
     public Func<object, TableColumn, CellEditorSpec?>? CellEditor => card?.CellEditor;
     public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
 
@@ -400,6 +413,14 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
         if (!all.Contains(row) || !EditableColumns.Contains(column) || row.Item is not AssetListItem item) return Task.CompletedTask;
         return edits.Write(row, column, text, () => Changed(nameof(CellStates)), async () =>
         {
+            if (OwnColumns.Is(column))
+            {
+                try { if (!await own.Write(item.Id, column, text)) return; }
+                catch (ApiException error) when (error.Code == OwnFieldTable.ConflictCode) { await ReadList(); throw; }
+                Arrange(current?.Item);
+                report("Zapisano pole własne środka.");
+                return;
+            }
             var seen = DocumentText.Text(row.Cell(column) as string);
             if (DocumentText.Text(text) == seen) return;
             var saved = await api.SaveAssetField(companyId, item.Id, new(column, DocumentText.Text(text), seen));

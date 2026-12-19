@@ -50,6 +50,13 @@ public sealed class AssetEditor : INotifyPropertyChanged
     private readonly Func<Func<string, Task<bool>>?> confirm;
     private readonly Func<string, TableSort[]>? sort;
     private readonly Func<string, TableFilter[]>? filters;
+    // ADR-089: pola własne środka — zapis razem z kartą, osobnym żądaniem i tylko zmienionych pól.
+    private readonly OwnFieldTable? own;
+    public OwnValueInput[] OwnInputs { get; private set; } = [];
+    public bool HasOwnFields => OwnInputs.Length > 0;
+    private bool OwnChanged => OwnInputs.Any(x => x.IsChanged);
+    private void ReadOwn() => OwnInputs = own?.Inputs(Id, ChangedAll) ?? [];
+
     private readonly List<AssetItemRow> items = [];
     private readonly List<AssetTermsRow> terms = [];
     private readonly List<AssetOpeningRow> openings = [];
@@ -72,12 +79,14 @@ public sealed class AssetEditor : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public AssetEditor(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report, Func<Func<string, Task<bool>>?> confirm,
-        AssetDetails? details, AssetDraft? draft = null, Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null)
+        AssetDetails? details, AssetDraft? draft = null, Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, OwnFieldTable? own = null)
     {
+        this.own = own;
         this.api = api; this.companyId = companyId; this.canEdit = canEdit; this.run = run; this.report = report; this.confirm = confirm; this.sort = sort; this.filters = filters;
         if (details is not null) Accept(details);
         else
         {
+            ReadOwn();
             Fill(draft?.Data ?? new(null, null));
             draftInfo = draft?.Info ?? [];
             SchedulePreview();
@@ -88,11 +97,11 @@ public sealed class AssetEditor : INotifyPropertyChanged
 
     public int? Id => details?.Id;
     public bool IsUnsaved => details is null;
-    public bool IsDirty => dirty;
+    public bool IsDirty => dirty || OwnChanged;
     public bool IsLocked => details?.Locked == true;
     public bool CanEdit => canEdit;
     public bool CanEditValue => canEdit && !IsLocked;
-    public bool CanSave => canEdit && (dirty || IsUnsaved);
+    public bool CanSave => canEdit && (IsDirty || IsUnsaved);
     public bool CanDelete => canEdit && details is { Locked: false };
     public bool IsEnded => details?.State == AssetStates.Ended;
     public int? DocumentToOpen => documentId;
@@ -221,6 +230,7 @@ public sealed class AssetEditor : INotifyPropertyChanged
         addingEvent = correcting = false;
         Fill(value.Data);
         dirty = false;
+        ReadOwn();
         Arrange(null);
         if (canEdit && IsDepreciated && !IsLocked) SchedulePreview(); // stawki Wykazu dla symbolu
     }
@@ -489,12 +499,29 @@ public sealed class AssetEditor : INotifyPropertyChanged
 
     public Task Save() => !CanSave ? Task.CompletedTask : Accepting("Zapisać kartę", async accept =>
     {
-        var data = Data();
-        Accept(await api.SaveAsset(companyId, Id, new(data, details?.RowVersion, IsUnsaved ? operationId : null, accept)));
+        var changes = OwnValueInput.Changes(OwnInputs);
+        if (dirty || IsUnsaved)
+        {
+            var (data, typed) = (Data(), OwnInputs);
+            Accept(await api.SaveAsset(companyId, Id, new(data, details?.RowVersion, IsUnsaved ? operationId : null, accept)));
+            OwnInputs = typed; // karta zapisana; wpisane pola własne zostają w formularzu do zapisu poniżej
+            ChangedAll();
+        }
+        if (changes.Length > 0)
+        {
+            await own!.Save(details!.Id, changes);
+            ReadOwn();
+            ChangedAll();
+        }
         report($"Zapisano kartę {details!.Data.InventoryNumber}.");
     });
 
-    public Task Reload() => Id is not { } id ? Task.CompletedTask : run(async () => Accept(await api.Asset(companyId, id)));
+    public Task Reload() => Id is not { } id ? Task.CompletedTask : run(async () =>
+    {
+        var read = await api.Asset(companyId, id);
+        if (own is not null) await own.Read(id);
+        Accept(read);
+    });
 
     public async Task<bool> Delete()
     {
@@ -514,8 +541,8 @@ public sealed class AssetEditor : INotifyPropertyChanged
     private Guid eventOperationId = Guid.NewGuid();
 
     public TaxCodeChoice[] EventChoices => IsDepreciated ? AssetEventChoices : EquipmentEventChoices;
-    public bool CanAddEvent => canEdit && details is { State: not AssetStates.Ended } && !dirty;
-    public string AddEventHint => IsUnsaved || dirty ? "Najpierw zapisz kartę." : details!.State == AssetStates.Ended ? "Środek jest wykreślony. Pomyłkę cofa „Cofnij zdarzenie”." : "Ulepszenie, zmiana wartości, wstrzymanie odpisów, sprzedaż, likwidacja…";
+    public bool CanAddEvent => canEdit && details is { State: not AssetStates.Ended } && !IsDirty;
+    public string AddEventHint => IsUnsaved || IsDirty ? "Najpierw zapisz kartę." : details!.State == AssetStates.Ended ? "Środek jest wykreślony. Pomyłkę cofa „Cofnij zdarzenie”." : "Ulepszenie, zmiana wartości, wstrzymanie odpisów, sprzedaż, likwidacja…";
     public bool IsAddingEvent => addingEvent && ShowsEvents;
     public TaxCodeChoice? NewEventKind { get => newEventKind; set { if (value is null) return; newEventKind = value; ChangedAll(); } }
     public DateTime? NewEventDate { get => newEventDate; set { newEventDate = value; Changed(); } }
@@ -564,7 +591,7 @@ public sealed class AssetEditor : INotifyPropertyChanged
         report($"Zapisano zdarzenie: {AssetEventKinds.Label(kind).ToLowerInvariant()}.");
     });
 
-    public bool CanReverse => canEdit && !dirty && current?.Item is AssetEventItem { ReversedBy: null, Reverses: null };
+    public bool CanReverse => canEdit && !IsDirty && current?.Item is AssetEventItem { ReversedBy: null, Reverses: null };
     public async Task Reverse()
     {
         if (!CanReverse || details is not { } x || current?.Item is not AssetEventItem item || confirm() is not { } ask) return;
@@ -581,7 +608,7 @@ public sealed class AssetEditor : INotifyPropertyChanged
     private bool correcting;
     private string correctionPeriod = "", correctionReason = "";
     private Guid correctionOperationId = Guid.NewGuid();
-    public bool CanCorrect => canEdit && !dirty && details is { Plan: { } plan } && (plan.Difference != 0 || plan.CostDifference != 0);
+    public bool CanCorrect => canEdit && !IsDirty && details is { Plan: { } plan } && (plan.Difference != 0 || plan.CostDifference != 0);
     public bool IsCorrecting => correcting && IsTable;
     public string CorrectionText => details is not { Plan: { } plan } ? "" : $"Różnica między planem a zatwierdzonymi odpisami: odpis {DocumentText.Amount(plan.Difference)} zł, w tym koszt {DocumentText.Amount(plan.CostDifference)} zł.";
     public string CorrectionPeriod { get => correctionPeriod; set { correctionPeriod = value ?? ""; Changed(); } }

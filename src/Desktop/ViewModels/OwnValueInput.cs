@@ -64,6 +64,33 @@ public sealed class OwnValueInput(OwnField definition, OwnValue? value) : INotif
         return read;
     }
 
+    private OwnValue? Changed(out string? problem)
+    {
+        var read = Read(out problem);
+        return problem is null && (read.IsEmpty ? Seen is null : read.Same(Seen)) ? null : read;
+    }
+    public bool IsChanged => Changed(out _) is not null;
+
+    public void Reset()
+    {
+        (text, date) = (Show(Seen), Seen?.Date?.ToDateTime(TimeOnly.MinValue));
+        Changed();
+    }
+
+    // Zmienione pola formularza do zapisu przy rekordzie; błąd wpisu wstrzymuje zapis.
+    public static OwnValueChange[] Changes(IEnumerable<OwnValueInput> inputs)
+    {
+        var changes = new List<OwnValueChange>();
+        var errors = new List<string>();
+        foreach (var x in inputs)
+        {
+            var read = x.Changed(out var problem);
+            if (problem is not null) errors.Add(problem);
+            else if (read is not null) changes.Add(new(x.Field.Name, x.Seen, read.IsEmpty ? null : read));
+        }
+        return errors.Count == 0 ? [.. changes] : throw new ArgumentException(string.Join(" ", errors));
+    }
+
     public static OwnValueInput[] Create(IEnumerable<OwnField>? fields, IReadOnlyCollection<OwnValue>? values, Action changed)
     {
         OwnValueInput[] made = [.. (fields ?? []).Select(x => new OwnValueInput(x, values?.FirstOrDefault(v => v.Name == x.Name)))];

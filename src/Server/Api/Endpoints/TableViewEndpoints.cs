@@ -42,6 +42,12 @@ public static class TableViewEndpoints
         if (permissions == null) return Error(403, "table_access_denied", "Brak dostępu do tabeli w tej firmie.");
         return Results.Ok(await Response(tableId, http.UserId(), permissions, db, http.RequestAborted));
     }
+    // ADR-089: definicja tabeli razem z kolumnami pól własnych instalacji.
+    private static async Task<TableDefinition> Table(string tableId, SystemDbContext db, CancellationToken ct)
+    {
+        var table = TableCatalog.Find(tableId)!;
+        return OwnColumns.PlaceOf(tableId) is null ? table : OwnColumns.With(table, await JpkDefinitionStore.ActiveFields(db, ct));
+    }
     private static string? Version(TableView? row) => row == null ? null : Convert.ToBase64String(row.RowVersion);
     private static async Task<TableViewResponse> Response(string tableId, Guid userId, string[] permissions, SystemDbContext db, CancellationToken ct)
     {
@@ -49,7 +55,7 @@ public static class TableViewEndpoints
         var rows = await db.TableViews.AsNoTracking().Where(x => x.InstallationId == installation && x.TableId == tableId &&
             (x.OwnerId == userId || x.OwnerId == Guid.Empty)).ToArrayAsync(ct);
         var own = rows.SingleOrDefault(x => x.OwnerId == userId); var global = rows.SingleOrDefault(x => x.OwnerId == Guid.Empty);
-        var table = TableCatalog.Find(tableId)!;
+        var table = await Table(tableId, db, ct);
         var ownLayout = TableViewLayoutJson.Read(own?.ColumnsJson); var globalLayout = TableViewLayoutJson.Read(global?.ColumnsJson);
         var layout = TableLayouts.Effective(table, permissions, ownLayout, globalLayout);
         return new(tableId, table.Available(permissions), layout.VisibleColumns,
@@ -74,7 +80,8 @@ public static class TableViewEndpoints
         if (!await db.UserSessions.AsNoTracking().AnyAsync(x => x.Id == sessionId && x.UserId == userId &&
             x.RevokedAtUtc == null && x.ExpiresAtUtc > clock.GetUtcNow(), http.RequestAborted))
             return Error(401, "session_revoked", "Sesja została unieważniona.");
-        var available = TableCatalog.Find(tableId)!.Available(permissions).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var table = await Table(tableId, db, http.RequestAborted);
+        var available = table.Available(permissions).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         if (value.Columns is { } selected && (selected.Length == 0 || selected.Length > available.Count ||
             selected.Distinct(StringComparer.Ordinal).Count() != selected.Length || selected.Any(c => !available.Contains(c))))
             return Error(400, "table_columns_invalid", "Wybierz co najmniej jedną dostępną kolumnę. Odśwież konfigurację.");
@@ -96,7 +103,7 @@ public static class TableViewEndpoints
             {
                 var current = await Response(tableId, userId, permissions, db, http.RequestAborted);
                 // A global edit is based on the global layout, never on the administrator's personal override.
-                var basis = global ? TableLayouts.Effective(TableCatalog.Find(tableId)!, permissions, null, TableViewLayoutJson.Read(before)) : TableLayouts.From(current);
+                var basis = global ? TableLayouts.Effective(table, permissions, null, TableViewLayoutJson.Read(before)) : TableLayouts.From(current);
                 var mergedWidths = new Dictionary<string, double>(basis.ColumnWidths ?? [], StringComparer.Ordinal);
                 foreach (var pair in value.ColumnWidths ?? []) mergedWidths[pair.Key] = pair.Value;
                 var layout = new TableLayout(value.Columns ?? basis.VisibleColumns, value.ColumnOrder ?? basis.ColumnOrder, mergedWidths);

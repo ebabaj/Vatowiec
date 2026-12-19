@@ -30,6 +30,9 @@ public sealed record ContractorResponse(int Id, Guid CompanyId, string? Code, st
     public bool IsRelatedParty { get; init; }
     public int? LegalFormId { get; init; }
     public string? LegalFormName { get; init; }
+    // ADR-089: wartości pól własnych — na liście, gdy ich kolumny są widoczne; null — odpowiedź ich nie zawiera.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OwnValue[]? OwnValues { get; init; }
     [JsonIgnore]
     public string RelatedPartyLabel => IsRelatedParty ? "TP" : "";
     [JsonIgnore]
