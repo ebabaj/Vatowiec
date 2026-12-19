@@ -196,7 +196,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
             ? (await api.Declarations(companyId)).Where(x => x.Status == DeclarationStatuses.Created && x.Period == period && x.FormCode == preview?.Form).ToArray()
             : [];
         JpkVatGenerateResponse result;
-        try { result = await Pending(() => api.GenerateJpkVat(companyId, request)); }
+        try { result = await GeneratedJpk.Pending(() => api.GenerateJpkVat(companyId, request), report); }
         catch (ApiException error) when (error.Code == "jpk_vat_unsent_exists")
         {
             confirmReplace = true;
@@ -207,21 +207,10 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         catch (ApiException) { operation = null; throw; }
         operation = null;
         confirmReplace = false;
-        var removedFiles = "";
-        if (replaced.Length > 0)
-        {
-            // Pliki usuwamy tylko dla deklaracji, których po zapisie już nie ma w tabeli.
-            var remaining = (await api.Declarations(companyId)).Select(x => x.Id).ToHashSet();
-            removedFiles = string.Concat(replaced.Where(x => !remaining.Contains(x.Id))
-                .Select(x => DeclarationsViewModel.FilesText(DeclarationsViewModel.RemoveLocalFiles(x, companyName))));
-        }
-        var folder = ReportFolders.EnsureJpk(companyName);
-        var path = Path.Combine(folder, result.FileName);
-        var content = Convert.FromBase64String(result.ContentBase64);
-        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(content)) await File.WriteAllBytesAsync(path, content);
+        var removedFiles = await GeneratedJpk.RemoveReplaced(api, companyId, companyName, replaced);
+        var path = await GeneratedJpk.Save(companyName, result.FileName, result.ContentBase64);
         htmlPath = await JpkViewerRunner.Render(path);
-        try { await api.WriteDeclarationField(companyId, result.Declaration.Id, new DeclarationFieldRequest(DeclarationFields.FilePath, path, result.Declaration.FilePath)); }
-        catch (ApiException error) { report($"Plik zapisano, ale nie wpisano ścieżki do tabeli deklaracji: {error.Message}"); }
+        await GeneratedJpk.WritePath(api, companyId, result.Declaration, path, report);
         resultText = $"Wytworzono {result.Declaration.DocumentNumber}: {path}" + (htmlPath is null
             ? JpkViewerRunner.Executable() is null ? " (podglądu HTML nie utworzono: brak programu JpkViewer)." : " (podglądu HTML nie udało się utworzyć)."
             : $" i podgląd {Path.GetFileName(htmlPath)}.") + " Plik jest w tabeli RAPORTY → Deklaracje ze statusem „Wytworzony”.";
@@ -230,19 +219,6 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted));
         ChangedAll();
     });
-
-    private async Task<T> Pending<T>(Func<Task<T>> call)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try { return await call(); }
-            catch (ApiException error) when (error.Code == "file_store_pending" && attempt < DeclarationsViewModel.PendingAttempts)
-            {
-                report(error.Message);
-                await Task.Delay(DeclarationsViewModel.PendingDelay);
-            }
-        }
-    }
 
     public void OpenHtml() { if (htmlPath is not null) Shell(htmlPath); }
     public void OpenFolder() => Shell(ReportFolders.EnsureJpk(companyName));

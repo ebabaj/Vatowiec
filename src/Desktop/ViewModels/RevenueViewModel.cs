@@ -102,6 +102,12 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public RevenuePendingRow[] PendingRows => pendingRows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
     public RevenueEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    // Wpis wskazany na innym ekranie (uwaga do pliku JPK, ADR-088).
+    public void ShowEntry(int id)
+    {
+        if (rows.FirstOrDefault(x => x.Item.Id == id) is { } row) Current = row;
+        else report("Nie widać tego wpisu — sprawdź miesiące i autofiltr tabeli.");
+    }
     public RevenuePendingRow? CurrentPending { get => currentPending; set { currentPending = value; ChangedAll(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);

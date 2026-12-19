@@ -10,6 +10,7 @@ public static class PrintKindCodes
     public const string IncomeTax = "income-tax";
     public const string RevenueRecords = "revenue-records";
     public const string LumpSum = "lump-sum";
+    public const string JpkLedger = "jpk-ledger"; // ADR-088
     // ADR-087: środki trwałe i wyposażenie.
     public const string AssetRegister = "asset-register";
     public const string AssetEquipment = "asset-equipment";

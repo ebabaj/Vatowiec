@@ -56,6 +56,9 @@ public sealed class JpkLedgerTests
         Assert.Equal(old ? "" : Ksef, Values(build, "K_3B"));
         Assert.Equal(old ? "0.00|40.50|0.00" : "40.50", Values(build, "K_14"));
         Assert.Equal(old ? "" : "1980-05-01", Values(build, "DataUrodzenia"));
+        // Tabela deklaracji odczytuje nagłówek własnego pliku.
+        var info = JpkDeclarationReader.Read(build.Content!).Info!;
+        Assert.Equal((JpkLedgerKinds.Kpir, $"{variant}", new DateOnly(year, 1, 1), new DateOnly(year, 12, 31)), (info.FormCode, info.FormVariant, info.From!.Value, info.To!.Value));
     }
 
     [Fact]

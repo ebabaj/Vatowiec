@@ -90,6 +90,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when lumpSum != null => ("LumpSum", OpenLumpSum),
         ActiveScreen.DocumentArea when revenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
+        ActiveScreen.DocumentArea when jpkLedger != null => ("JpkLedger", ReopenJpkLedger),
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
         ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
         ActiveScreen.DocumentArea when documentDictionaries != null =>
@@ -136,7 +137,7 @@ public sealed partial class MainViewModel
     // ADR-079 §9–§10: liczba wierszy tabeli aktywnego ekranu — na pasku stanu okna (jedno miejsce dla wszystkich ekranów).
     private ICountedTable? CountedScreen => screen switch
     {
-        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, incomeTax, kpir, lumpSum, revenue, assets, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
+        ActiveScreen.DocumentArea => new object?[] { documents, ksef, vatRegisters, declarations, socialContributions, incomeTax, kpir, lumpSum, revenue, assets, jpkLedger, vatImport, documentDictionaries }.OfType<ICountedTable>().FirstOrDefault(),
         ActiveScreen.Contractors when IsBrowsingWorkspace => ContractorCount,
         ActiveScreen.Currencies => (object?)currencies as ICountedTable,
         ActiveScreen.Users => (object?)users as ICountedTable,

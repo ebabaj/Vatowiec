@@ -192,7 +192,7 @@ nienadawane automatycznie — wysłanie deklaracji do urzędu to czynność praw
 
 ## 11. Poza zakresem
 
-Inne struktury niż JPK_V7(3) (JPK_FA, JPK_PKPIR — później tym samym mechanizmem), PKCS#11, znacznik czasu XAdES-T,
+Inne struktury niż JPK_V7(3), np. JPK_FA (JPK_PKPIR, JPK_EWP i JPK_ST idą tym samym mechanizmem od 2026-12-19, [ADR-088](ADR-088-pliki-jpk-pkpir-ewp-st.md)), PKCS#11, znacznik czasu XAdES-T,
 integracja z Węzłem Podpisu, wysyłka KSeF.
 
 ## 12. Wdrożenie (2026-12-11)

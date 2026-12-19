@@ -245,6 +245,11 @@ public interface IVatowiecApiClient : IDisposable
     Task<DeclarationSubmissionResponse> SignDeclarationSubmission(Guid companyId, int submissionId, DeclarationSignedRequest value) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> CancelDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionCancelRequest value) => throw new NotSupportedException();
     Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) => throw new NotSupportedException();
+    // ADR-088: pliki JPK księgi, ewidencji przychodów i środków trwałych.
+    Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
+    Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
+    Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) => throw new NotSupportedException();
+    Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
     Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => throw new NotSupportedException();
     Task<VatImportProblem[]> VatImportProblems(Guid companyId, int importId) => throw new NotSupportedException();
@@ -533,6 +538,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DeclarationSubmissionResponse> AbandonDeclarationSubmission(Guid companyId, int submissionId, DeclarationSubmissionAbandonRequest value) =>
         Post<DeclarationSubmissionResponse>($"api/v1/companies/{companyId}/declaration-submissions/{submissionId}/abandon", value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
+    private static string JpkLedgerPath(Guid companyId) => $"api/v1/companies/{companyId}/jpk-ledgers";
+    public Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => Post<JpkLedgerPreview>(JpkLedgerPath(companyId) + "/preview", value);
+    public Task<JpkLedgerGenerated> GenerateJpkLedger(Guid companyId, JpkLedgerRequest value) => Post<JpkLedgerGenerated>(JpkLedgerPath(companyId), value);
+    public Task<JpkCounterpartyFillResult> FillJpkCounterparties(Guid companyId, JpkCounterpartyFillRequest value) =>
+        Post<JpkCounterpartyFillResult>(JpkLedgerPath(companyId) + "/counterparties", value);
+    public Task<string> JpkLedgerPrint(Guid companyId, JpkLedgerRequest value) => PostText(JpkLedgerPath(companyId) + "/print", value);
     public Task<JpkVatPreviewResponse> JpkVatPreview(Guid companyId, JpkVatFileRequest value) => Post<JpkVatPreviewResponse>($"api/v1/companies/{companyId}/jpk-vat/preview", value);
     public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value) => Post<JpkVatGenerateResponse>($"api/v1/companies/{companyId}/jpk-vat", value);
     public Task<VatBadDebtCandidate[]> VatBadDebtCandidates(Guid companyId, VatPendingRequest value) =>

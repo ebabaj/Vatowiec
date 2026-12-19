@@ -147,7 +147,21 @@ public static class TableCatalog
         new("CreatedByName", "Dodał", "Text", 25, Width: 120), new("Notes", "Uwagi", "Text", 26, true, Width: 220),
         // ADR-074: odpowiedź bramki JPK (kod i opis metody Status), sprawdzana przez usługę Operations.
         new("Gateway", "Bramka MF", "Text", 27, true, Width: 280),
-        new("GatewayCheckedAtUtc", "Sprawdzono w bramce", "DateTime", 28, Format: "dd.MM.yyyy HH:mm", Width: 140)]);
+        new("GatewayCheckedAtUtc", "Sprawdzono w bramce", "DateTime", 28, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("PeriodFrom", "Okres od", "Date", 29, Format: "dd.MM.yyyy", Width: 100, Hint: "Początek okresu pliku księgi, ewidencji przychodów albo środków trwałych."),
+        new("PeriodTo", "Okres do", "Date", 30, Format: "dd.MM.yyyy", Width: 100, Hint: "Koniec okresu pliku księgi, ewidencji przychodów albo środków trwałych."),
+        new("IsOnDemand", "Na żądanie", "Boolean", 31, Format: "YesNo", Width: 90, Hint: "Plik wytworzony na żądanie urzędu skarbowego."),
+        new("CaseNumber", "Znak sprawy", "Text", 32, Width: 160, Hint: "Znak z wezwania urzędu — tylko przy pliku na żądanie.")]);
+
+    // ADR-088 §8: RAPORTY → Pliki JPK: uwagi do pliku i różnice korekty (listy w pamięci).
+    public static readonly TableDefinition JpkLedgerRemarks = new("JpkLedgerRemarks", "ViewDocuments", [
+        new("Kind", "Rodzaj", "Text", 0, true, Width: 120, Hint: "Uwaga „do poprawy” wstrzymuje wytworzenie pliku, „do sprawdzenia” — nie."),
+        new("Subject", "Pozycja", "Text", 1, true, Width: 220, Hint: "Liczba porządkowa i numer dowodu albo numer inwentarzowy środka."),
+        new("Text", "Uwaga", "Text", 2, true, CanHide: false, Width: 760)]);
+
+    public static readonly TableDefinition JpkLedgerChanges = new("JpkLedgerChanges", "ViewDocuments", [
+        new("Change", "Zmiana", "Text", 0, true, Width: 110, Hint: "Wiersz dodany, usunięty albo zmieniony w stosunku do złożonego pliku."),
+        new("Text", "Wiersz", "Text", 1, true, CanHide: false, Width: 900)]);
 
     // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (cała lista w pamięci, sortowanie i autofiltr lokalnie).
     public static readonly TableDefinition SocialContributions = new("SocialContributions", "ViewDocuments", [
@@ -718,6 +732,8 @@ public static class TableCatalog
         "Users" => Users,
         "VatImports" => VatImports,
         "Declarations" => Declarations,
+        "JpkLedgerRemarks" => JpkLedgerRemarks,
+        "JpkLedgerChanges" => JpkLedgerChanges,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

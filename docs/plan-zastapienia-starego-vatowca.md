@@ -24,7 +24,7 @@ po akceptacji.
 | **Ewidencja przychodów (ryczałt)** | `KD` (`RE`), `KP`, `KPK` (`RE`) | jest od 2026-12-19 (ADR-085: ewidencja, ryczałt, najem prywatny, wydruki) | import, plik PIT-28 |
 | **Środki trwałe i WNiP** | `ST`, `STP`, `STZ`, `STG`, `ST_KL` | jest od 2026-12-19 (ADR-087: kartoteka, plan, odpisy w księdze, zdarzenia, wydruki) | import |
 | Ewidencja wyposażenia | `WYPOSAZ` | jest od 2026-12-19 (ADR-087: ta sama kartoteka, inny status) | import, jeśli firma ją prowadziła |
-| JPK_PKPIR / JPK_EWP / JPK_ST | — | brak (jest generator i wysyłka JPK_V7 — wzór) | etap 6 |
+| JPK_PKPIR / JPK_EWP / JPK_ST | — | jest od 2026-12-19 (ADR-088: plik roczny i na żądanie urzędu, także za lata przed 2026 r.) | próba na bramce TEST |
 | Blokada okresów | `PD.BLKOKR`, `PVAT.BLKOKR` | jest od 2026-12-14 (ADR-081: zamknięte okresy VAT i PIT prowadzone przez użytkownika) | — |
 | Ewidencja przebiegu pojazdów | `EP`, `EKP`, `EPP` | brak | poza planem (w badanych firmach nieużywana) |
 | Rozrachunki, magazyn, kadry i płace, FK, cło | wiele | brak | **na przyszłość** (decyzja właściciela) |
@@ -133,7 +133,7 @@ Zamiast pliku PIT-28 jest zestawienie roczne do przepisania (decyzja właścicie
 
 ### Etap 6 — JPK_PKPIR, JPK_EWP, JPK_ST
 
-**[ADR-088](adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) — przyjęty 2026-12-19, w trakcie wdrażania.** Pierwszy termin: 30 kwietnia 2027 r. za 2026 r. dla firm z JPK_V7M.
+**[ADR-088](adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) — wdrożony 2026-12-19, została próba na bramce TEST.** Pierwszy termin: 30 kwietnia 2027 r. za 2026 r. dla firm z JPK_V7M.
 Wszystkie trzy pliki także na żądanie urzędu i za lata wcześniejsze. JPK_ST za lata 2026–2028 nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697),
 ale urząd może go zażądać — robimy go teraz (decyzja właściciela 2026-12-19).
 
@@ -187,7 +187,7 @@ Pełny opis: [ADR-080](adr/ADR-080-import-danych-ze-starego-vatowca.md). Najważ
 | 6a | Konfigurowalne reguły podatku dochodowego, lata od 2018 r. | ADR-086 — wdrożone 2026-12-19 |
 | 7 | Import krok 4 (księga, ewidencja przychodów, `PD`) | ADR-080 §7 |
 | 8 | Środki trwałe + import krok 5 | ADR-087 — wdrożone 2026-12-19; import osobno |
-| 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — w trakcie wdrażania |
+| 9 | JPK_PKPIR/EWP/ST — przed importem historii (decyzja właściciela 2026-12-19) | ADR-088 — wdrożone 2026-12-19; próba na bramce TEST po stronie właściciela |
 | 10 | Przejście pierwszej firmy (KPiR) i pierwszej firmy na ryczałcie | instrukcja, raport z uzgodnienia |
 
 Import kroków 1–3 może iść przed etapem 1, bo nie wymaga nowych modułów i od razu daje historię VAT do korekt JPK.
@@ -195,8 +195,10 @@ Etapy 2 i 4 mogą iść równolegle po etapie 1.
 
 ## 5. Ryzyka
 
-- **Reguły podatkowe zmieniają się często** (składka zdrowotna, stawki ryczałtu, progi) — bez wersjonowania i źródeł
-  program będzie liczył źle historię albo przyszłość. Ograniczenie: etap 1 przed obliczeniami, testy wzorcowe.
+- **Reguły podatkowe zmieniają się często** (składka zdrowotna, stawki ryczałtu, progi) — **w większości usunięte** 2026-12-19 (ADR-086):
+  stawki, progi, odliczenia i terminy są w zestawach na wskazane miesiące, które administrator instalacji zmienia bez nowej wersji programu;
+  miesiąc bez zestawu nie ma wyniku. Zostaje: ktoś musi w porę wpisać zmianę i ją sprawdzić (przykłady kontrolne, próbne przeliczenie),
+  a nowy wzór JPK lub urzędowej ewidencji i całkiem nowy podatek nadal wymagają nowej wersji programu.
 - **Dane starego programu mają niespójności** (suma kategorii ≠ kwota dokumentu, wyniki `PD` nieuzgadniające się
   z kategoriami). Ograniczenie: raport uzgodnienia zamiast automatycznych poprawek.
 - **Słowniki firmowe różnią się między firmami** — mapowanie wymaga decyzji operatora dla każdej firmy; trzeba to

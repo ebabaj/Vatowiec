@@ -21,6 +21,12 @@ public static class JpkLedgerKinds
     public const int FirstAnnualYear = 2026;
 }
 
+public static class JpkLedgerText
+{
+    // Cel złożenia: 0 — na żądanie (wzory od 2026 r.), 1 — pierwszy raz, 2 — korekta.
+    public static string Purpose(byte? purpose) => purpose == 0 ? "na żądanie urzędu" : VatRegisterText.Purpose(purpose);
+}
+
 // Wersja wzoru MF. OnDemandOnly — wzór sprzed 2026 r.: tylko na żądanie, cel złożenia zawsze 1, potrzebny adres firmy.
 // RatesByColumn — JPK_EWP z osobną kolumną na każdą stawkę. AuthData — czy bramka przyjmuje dane autoryzujące zamiast podpisu.
 public sealed record JpkLedgerForm(string Kind, int Variant, string SchemaVersion, bool OnDemandOnly, bool AuthData, decimal[] Rates)

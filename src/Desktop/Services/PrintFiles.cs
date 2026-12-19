@@ -12,6 +12,7 @@ public static class PrintFiles
     public const string IncomeTaxFolder = "Podatek dochodowy"; // zaliczki i ryczałt
     public const string RevenueFolder = "Ewidencja przychodów";
     public const string AssetFolder = "Środki trwałe";
+    public const string JpkFolder = ReportFolders.JpkFolderName; // podsumowanie obok pliku JPK
 
     // Fragment nazwy pliku z tekstu użytkownika (np. nazwy rejestru): znaki niedozwolone i spacje → „_”.
     public static string NamePart(string text)

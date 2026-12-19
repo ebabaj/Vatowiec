@@ -43,7 +43,7 @@ public sealed partial class MainViewModel
     // zostaje z własnymi przyciskami (działania jednej wysyłki), otwiera go „Wyślij do MF…”.
     public WorkspaceOperation[] DeclarationOperations => declarations is not { } d ? [] : [
         DocumentOperation("Dodaj z pliku…", "DeclarationAdd", () => Fire(() => AddDeclarationFromFile(d)), () => d.CanEdit && FilePicker != null,
-            hint: d.CanEdit ? "Deklaracja wytworzona albo wysłana innym programem (plik XML JPK_V7M / JPK_V7K)" : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
+            hint: d.CanEdit ? "Deklaracja wytworzona albo wysłana innym programem (plik XML JPK_V7, JPK_PKPIR, JPK_EWP albo JPK_ST)" : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
         DocumentOperation("Dołącz UPO…", "DeclarationAttachUpo", () => Fire(() => AttachDeclarationUpo(d)), () => d.CanAttachUpo && FilePicker != null,
             hint: "UPO zaznaczonej deklaracji (XML albo PDF)"),
         DocumentOperation("Pokaż deklarację", "DeclarationOpen", () => Fire(() => d.Open(DeclarationFileKinds.Xml)), () => d.CanOpenFile, gap: true),
@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
 
     private async Task AddDeclarationFromFile(DeclarationsViewModel screen)
     {
-        if (await PickFile(new("Wybierz plik deklaracji (JPK_V7M / JPK_V7K)", "Plik deklaracji (XML)", ["*.xml"], DeclarationMaxFileBytes, DeclarationTooLarge))
+        if (await PickFile(new("Wybierz plik deklaracji (JPK_V7, JPK_PKPIR, JPK_EWP, JPK_ST)", "Plik deklaracji (XML)", ["*.xml"], DeclarationMaxFileBytes, DeclarationTooLarge))
             is { } file) await screen.AddFromFile(file.Name, file.Content, file.Path, isExternal: true);
     }
 

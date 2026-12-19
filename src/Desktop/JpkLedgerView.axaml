@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.JpkLedgerView" x:DataType="vm:MainViewModel">
+  <!-- ADR-088 §8, ADR-079: RAPORTY → „Pliki JPK: księga, ryczałt, środki trwałe” — okres i dane nad tabelą, uwagi do pliku w tabeli,
+       operacje w kolumnie po prawej. -->
+  <UserControl.Styles>
+    <Style Selector="StackPanel.jpkField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
+    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.jpkField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
+    <Style Selector="CheckBox.jpkCheck"><Setter Property="Margin" Value="0,0,16,6"/><Setter Property="VerticalAlignment" Value="Bottom"/></Style>
+  </UserControl.Styles>
+  <desktop:WorkScreen DataContext="{Binding JpkLedger}" x:DataType="vm:JpkLedgerViewModel" Title="Pliki JPK: księga, ryczałt, środki trwałe" AutomationProperties.AutomationId="JpkLedgerScreen"
+                      Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerOperations}">
+    <desktop:WorkScreen.Toolbar>
+      <StackPanel Spacing="2">
+        <WrapPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Plik"/>
+            <ComboBox ItemsSource="{x:Static vm:JpkLedgerViewModel.KindChoices}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="360" AutomationProperties.AutomationId="JpkLedgerKind"/></StackPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Rodzaj okresu"/>
+            <ComboBox ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding Mode, Mode=TwoWay}" Width="190" AutomationProperties.AutomationId="JpkLedgerMode"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsAnnual}"><TextBlock Text="Rok"/>
+            <TextBox Text="{Binding YearText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="70" MaxLength="4" AutomationProperties.AutomationId="JpkLedgerYear"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsAnnual}" ToolTip.Tip="Puste — program bierze cały rok albo miesiące tej formy opodatkowania.">
+            <TextBlock Text="Początek działalności w ciągu roku"/>
+            <CalendarDatePicker SelectedDate="{Binding Start, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkLedgerStart"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsOnDemand}"><TextBlock Text="Okres od"/>
+            <CalendarDatePicker SelectedDate="{Binding From, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkLedgerFrom"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsOnDemand}"><TextBlock Text="do"/>
+            <CalendarDatePicker SelectedDate="{Binding To, Mode=TwoWay}" Width="140" AutomationProperties.AutomationId="JpkLedgerTo"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsOnDemand}" ToolTip.Tip="Znak z wezwania urzędu. Zostaje w tabeli deklaracji; do pliku nie trafia, bo wzór nie ma na niego miejsca.">
+            <TextBlock Text="Znak sprawy"/>
+            <TextBox Text="{Binding CaseNumber, Mode=TwoWay}" Width="220" MaxLength="100" AutomationProperties.AutomationId="JpkLedgerCase"/></StackPanel>
+        </WrapPanel>
+        <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkLedgerHeader"/>
+        <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkLedgerSummary"/>
+        <SelectableTextBlock Text="{Binding IncomeText}" TextWrapping="Wrap" IsVisible="{Binding IncomeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerIncome"/>
+        <WrapPanel Margin="0,6,0,0" IsVisible="{Binding HasPreview}">
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsKpir}" ToolTip.Tip="Potrzebna tylko wtedy, gdy spisu nie ma w księdze. Wpisz 0,00, gdy towarów i materiałów nie było.">
+            <TextBlock Text="Spis na początek (gdy brak w księdze)"/>
+            <TextBox Text="{Binding Opening, Mode=TwoWay}" Width="130" TextAlignment="Right" AutomationProperties.AutomationId="JpkLedgerOpening"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsKpir}" ToolTip.Tip="Potrzebna tylko wtedy, gdy spisu nie ma w księdze. Wpisz 0,00, gdy towarów i materiałów nie było.">
+            <TextBlock Text="Spis na koniec (gdy brak w księdze)"/>
+            <TextBox Text="{Binding Closing, Mode=TwoWay}" Width="130" TextAlignment="Right" AutomationProperties.AutomationId="JpkLedgerClosing"/></StackPanel>
+          <StackPanel Classes="jpkField" IsVisible="{Binding IsKpir}" ToolTip.Tip="Wynagrodzenia w naturze, które w księdze są ujęte także w innych kolumnach kosztów. Puste — 0,00.">
+            <TextBlock Text="Wynagrodzenia w naturze ujęte podwójnie"/>
+            <TextBox Text="{Binding InKindWages, Mode=TwoWay}" Width="130" TextAlignment="Right" AutomationProperties.AutomationId="JpkLedgerInKind"/></StackPanel>
+          <CheckBox Classes="jpkCheck" Content="Metoda kasowa w podatku dochodowym" IsChecked="{Binding CashMethod, Mode=TwoWay}" IsVisible="{Binding HasCashMethod}"
+                    ToolTip.Tip="Zaznacz tylko, gdy firma wybrała kasowy PIT." AutomationProperties.AutomationId="JpkLedgerCash"/>
+          <CheckBox Classes="jpkCheck" Content="{Binding PlaceholderText}" IsChecked="{Binding AcceptPlaceholders, Mode=TwoWay}" IsVisible="{Binding HasPlaceholders}"
+                    ToolTip.Tip="Wzór wymaga kontrahenta w każdym wierszu, a np. odpisy amortyzacyjne go nie mają." AutomationProperties.AutomationId="JpkLedgerPlaceholders"/>
+        </WrapPanel>
+        <WrapPanel IsVisible="{Binding NeedsAddress}">
+          <StackPanel Classes="jpkField"><TextBlock Text="Województwo"/><TextBox Text="{Binding Region, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerRegion"/></StackPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Powiat"/><TextBox Text="{Binding District, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerDistrict"/></StackPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Gmina"/><TextBox Text="{Binding Commune, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerCommune"/></StackPanel>
+          <StackPanel Classes="jpkField"><TextBlock Text="Poczta"/><TextBox Text="{Binding PostOffice, Mode=TwoWay}" Width="160" MaxLength="60" AutomationProperties.AutomationId="JpkLedgerPost"/></StackPanel>
+        </WrapPanel>
+        <TabStrip ItemsSource="{Binding Tabs}" SelectedItem="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasTabs}" AutomationProperties.AutomationId="JpkLedgerTabs">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="10,4"/></Style>
+          </TabStrip.Styles>
+        </TabStrip>
+      </StackPanel>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="2">
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="JpkLedgerFooter"/>
+        <SelectableTextBlock Classes="screenFooter" Text="{Binding ResultText}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             AutomationProperties.AutomationId="JpkLedgerResult"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <desktop:ConfigurableTable Name="JpkLedgerTable" TableId="{Binding TableId}"
+                               Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerColumns}"
+                               View="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerTableView}"
+                               Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerSort}"
+                               Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerFilters}"
+                               Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                               SettingsId="JpkLedgerColumns" SettingsLabel="Konfiguracja kolumn uwag do pliku JPK">
+      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown"
+               AutomationProperties.AutomationId="JpkLedgerRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:JpkLedgerRow">
+            <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).JpkLedgerColumns}"/>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </desktop:ConfigurableTable>
+  </desktop:WorkScreen>
+</UserControl>

@@ -76,7 +76,7 @@ public sealed class PrintTemplateApiSqlTests
 
         var list = (await adminClient.GetFromJsonAsync<PrintTemplateSummary[]>(Route, Web))!;
         Assert.Equal([PrintKindCodes.AssetAcceptance, PrintKindCodes.AssetDisposal, PrintKindCodes.AssetEquipment, PrintKindCodes.AssetPlan, PrintKindCodes.AssetRegister, PrintKindCodes.AssetStatement,
-            PrintKindCodes.AssetYear, PrintKindCodes.IncomeTax, PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.LumpSum, PrintKindCodes.RevenueRecords, PrintKindCodes.VatRecords, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
+            PrintKindCodes.AssetYear, PrintKindCodes.IncomeTax, PrintKindCodes.JpkLedger, PrintKindCodes.Kpir, PrintKindCodes.KpirInventory, PrintKindCodes.LumpSum, PrintKindCodes.RevenueRecords, PrintKindCodes.VatRecords, PrintKindCodes.VatRegister], list.Select(x => x.Code).Order().ToArray());
         Assert.All(list, x => Assert.False(x.IsCustomized));
         Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync(Route + "/nie-ma")).StatusCode);
         var kpir = (await adminClient.GetFromJsonAsync<PrintTemplateResponse>(Route + "/kpir", Web))!;

@@ -1,6 +1,7 @@
 # ADR-088 — Pliki JPK_PKPIR, JPK_EWP i JPK_ST
 
-Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję, wdrażaj ADR-088, rób commity i pushe”).  
+Status: **PRZYJĘTY** 2026-12-19 przez właściciela („Akceptuję, wdrażaj ADR-088, rób commity i pushe”).
+**Wdrożony** 2026-12-19, oprócz próby na bramce TEST — stan i odstępstwa w §13. Instrukcja: [pliki JPK](../pliki-jpk-ksiega-ryczalt-srodki.md).  
 Wymagania: VAT-007, część AST-002. Etap 6 planu [zastąpienia starego VATowca](../plan-zastapienia-starego-vatowca.md).  
 Powiązane: [ADR-072](ADR-072-rejestr-wytworzonych-deklaracji.md) (tabela deklaracji), [ADR-073](ADR-073-magazyn-plikow-firmy.md) (baza plików),
 [ADR-074](ADR-074-status-i-upo-z-bramki-jpk.md) (status i UPO), [ADR-075](ADR-075-generator-jpk-v7.md) (wzór generatora),
@@ -268,7 +269,6 @@ Punkty 1 i 3 najlepiej wyjaśnić w KIS przed kwietniem 2027 r.
 
 1. **Pliki także na żądanie użytkownika**, bo urząd może ich zażądać do kontroli.
 2. **JPK_ST robimy teraz.** „Nie odkładamy na później tylko dlatego, że nie są obowiązkowo wysyłane. Mogą być na żądanie US i chcę je mieć.”
-
 3. Cały ADR przyjęty: „Akceptuję, wdrażaj ADR-088, rób commity i pushe”.
 
 ## 12. Źródła
@@ -281,3 +281,37 @@ Punkty 1 i 3 najlepiej wyjaśnić w KIS przed kwietniem 2027 r.
 - [MF — JPK na żądanie](https://www.podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk-na-zadanie/) i [KAS — struktury JPK](https://www.gov.pl/web/kas/struktury-jpk) — wzory sprzed 2026 r.
 - [MF — JPK_PD](https://www.podatki.gov.pl/podatki-firmowe/jednolity-plik-kontrolny/jpk_pd/) — broszury, pytania i odpowiedzi, specyfikacja bramki
 - [KAS — struktury JPK w podatkach dochodowych](https://www.gov.pl/web/kas/struktury-jpk-w-podatkach-dochodowych) — schematy
+
+## 13. Stan wdrożenia (2026-12-19)
+
+Kroki 1–5 wdrożone. Krok 6 — próbę wysyłki na bramce TEST — wykonuje właściciel; do tego czasu wysyłka tych plików jest sprawdzona tylko na atrapie bramki.
+
+| Element | Gdzie |
+| --- | --- |
+| Schematy, wybór wzoru według okresu, generatory | `JpkLedgers`, `JpkLedgerWriters` (Core.Application) |
+| Podgląd, uwagi, wytworzenie, korekta | `JpkLedgerFileService`, API `…/jpk-ledgers` |
+| Uzupełnianie kontrahentów we wpisach | `JpkCounterpartyFill` |
+| Ekran | `JpkLedgerView`, `JpkLedgerViewModel`; zapis pliku na dysku wspólny z JPK_V7 (`GeneratedJpk`) |
+| Wydruk podsumowania | rodzaj `jpk-ledger`, [wydruki](../wydruki.md) §11 |
+| Baza firmy | migracja `JpkLedgerFilesAdr088` |
+
+Ustalenia przyjęte przy kodowaniu:
+
+1. **Okres niepełny.** W pełnych miesiącach decyduje miesiąc księgi, a data wpisu tylko w niepełnym miesiącu na początku lub końcu okresu. Odpisy są miesięczne, więc JPK_ST
+   bierze całe miesiące.
+2. **Wynagrodzenia w naturze:** puste pole to 0,00. Gdy w księdze są wynagrodzenia, program o tym przypomina.
+3. **Kolumna „Wolna”** w pliku przyjmuje tylko kwotę. Tekst z niej do pliku nie trafia; program podaje liczbę takich wpisów.
+4. **Dochód z zaliczek** pokazujemy tylko wtedy, gdy obliczenie zapisano dla wszystkich właścicieli.
+5. **Środki trwałe:**
+   - niezamortyzowana reszta wartości przy sprzedaży lub likwidacji nie jest odpisem, więc nie ma jej w `G_14` i `G_15`;
+   - `G_16` występuje tylko po korekcie odpisów i podaje sumę odpisów po korekcie; `G_17` to łączna zmiana wartości;
+   - cała wartość odpisana jednorazowo — metoda `J`, stawka 0; część odpisana jednorazowo — metoda `I`; stawka indywidualna — `L` ze stawką po korekcie;
+   - gdy wykaz ma dla symbolu kilka stawek, podstawową jest stawka indywidualna, z uwagą do sprawdzenia;
+   - dotychczasowe odpisy wpisane jedną sumą za kilka lat wstrzymują plik, jeśli nie da się z nich ustalić odpisów roku;
+   - zmiana między księgą a ryczałtem w okresie wstrzymuje JPK_ST; trzeba zrobić plik dla miesięcy każdej formy.
+6. **Starsze wzory ryczałtu** wymagają województwa, powiatu i gminy (JPK_EWP(1) także poczty). Wpisuje je użytkownik na ekranie. W JPK_EWP(1) stawka 10%
+   nie wchodzi do sumy kontrolnej, bo tak zbudowany jest wzór.
+7. **Zastępowanie niewysłanego pliku:** roczny rozpoznajemy po roku, na żądanie po okresie i znaku sprawy.
+8. **Domyślny tryb:** do końca 2026 r. ekran otwiera się na pliku na żądanie, od 2027 r. na rocznym za rok ubiegły.
+
+Punkty niepewne z §10 pozostają otwarte. Dochodzi do nich znaczenie `G_16`: broszura nie mówi wprost, czy chodzi o sumę odpisów po korekcie.

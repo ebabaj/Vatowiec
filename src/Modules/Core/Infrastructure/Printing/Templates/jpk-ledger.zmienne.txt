@@ -1,0 +1,21 @@
+ZMIENNE WYDRUKU „PODSUMOWANIE PLIKU JPK”
+Wstawienie wartości: {{ plik.rodzaj }}. Kwoty: {{ plik.suma | kwota }} → 1 234,56. Warunek: {% if plik.na_zadanie %}…{% endif %}.
+
+firma.nazwa, firma.adres, firma.nip — dane firmy (z kartoteki: kontrahent firmy) na koniec okresu pliku.
+
+plik.rodzaj (JPK_PKPIR, JPK_EWP, JPK_ST), plik.nazwa (słownie), plik.wzor (np. JPK_PKPIR (3)), plik.na_zadanie (prawda — na żądanie
+urzędu, fałsz — plik roczny), plik.okres_od, plik.okres_do (DD.MM.RRRR), plik.cel (złożenie, korekta, na żądanie urzędu),
+plik.koryguje (numer poprawianego pliku, tylko przy korekcie), plik.znak_sprawy, plik.forma (forma opodatkowania słownie),
+plik.wiersze, plik.suma (przychód; dla JPK_ST — wartość środków), plik.odpisy_roku (tylko JPK_ST), plik.bez_kontrahenta (liczba
+wpisów ze słowem „brak”), plik.gotowy (prawda, gdy plik może powstać), plik.liczba_zmian.
+
+dochod — tylko JPK_PKPIR, gdy znane są oba spisy z natury: przychod, spis_poczatkowy, zrodlo_spisu_poczatkowego, zakup_towarow,
+koszty_uboczne, spis_koncowy, zrodlo_spisu_koncowego, pozostale_wydatki, wynagrodzenia_w_naturze, koszty, dochod (ujemny — strata),
+dochod_z_zaliczek i miesiac_zaliczek (zapisane obliczenie zaliczek do porównania, puste, gdy go nie ma).
+
+uwagi — lista uwag (u): rodzaj (do poprawy, do sprawdzenia), wstrzymuje (prawda/fałsz), pozycja, tekst.
+zmiany — różnice korekty od złożonego pliku (z): zmiana (dodany, usunięty, zmieniony), tekst.
+
+wydruk.data, wydruk.godzina — chwila wydruku (czas polski); wydruk.program — „VATowiec”.
+
+FILTRY PROGRAMU: kwota, ilosc, liczba. Pozostałe filtry i znaczniki języka Liquid — instrukcja docs/wydruki.md.

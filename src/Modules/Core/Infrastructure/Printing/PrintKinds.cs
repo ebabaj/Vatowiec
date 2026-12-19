@@ -41,6 +41,9 @@ public static class PrintKinds
         new(PrintKindCodes.LumpSum, "Ryczałt — rozliczenie roku",
             "Rozliczenie ryczałtu podatnika (właściciela) za rok: okresy z kwotami do wpłaty, zestawienie roczne według stawek do przepisania do PIT-28, najem prywatny, korekty i wpłaty.",
             LumpSumSample),
+        new(PrintKindCodes.JpkLedger, "Podsumowanie pliku JPK",
+            "Jednostronicowe podsumowanie pliku JPK_PKPIR, JPK_EWP albo JPK_ST: okres, cel, liczby z pliku, obliczenie dochodu, uwagi i różnice korekty.",
+            JpkLedgerSample),
         new(PrintKindCodes.AssetRegister, "Ewidencja środków trwałych",
             "Ewidencja (na ryczałcie: wykaz) środków trwałych oraz wartości niematerialnych i prawnych za rok: dane nabycia, wartość, stawka, odpisy roku i od początku, data i przyczyna wykreślenia.",
             now => AssetPrintModel.Register(SampleCompany, 2026, SampleAssets(), now), "asset"),
@@ -179,6 +182,12 @@ public static class PrintKinds
             [new(1, payment, "")], [.. rents.Select((x, i) => new PrivateRentItem(i + 1, x, ""))]);
         return LumpSumPrintModel.Build(new(SampleCompany, "Jan Przykładowy", null, null, year, now));
     }
+
+    // Plik roczny księgi ze spisami z natury i jednym przypomnieniem.
+    private static PrintModel JpkLedgerSample(DateTimeOffset now) => JpkLedgerPrintModel.Build(new(SampleCompany,
+        new(JpkLedgerKinds.Kpir, "JPK_PKPIR (3)", false, new(2026, 1, 1), new(2026, 12, 31), 1, IncomeTaxForms.Linear, 240, 180_000m, null,
+            new(180_000m, 10_000m, 60_000m, 1_500m, 8_000m, 40_000m, 0, 103_500m, 76_500m, "spis z 01.01.2026", "spis z 31.12.2026", 76_500m, 202612),
+            0, false, new(), null, null, [], 0, 0, [new(JpkLedgerRemarkKinds.Reminder, "Termin złożenia: 30 kwietnia 2027 r.")], "przykład"), null, now));
 
     // Maszyna z odpisami zatwierdzonymi do października, samochód ponad limit sprzedany w czerwcu i wyposażenie.
     private static AssetDetails[] SampleAssets()

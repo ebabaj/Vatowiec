@@ -143,6 +143,24 @@ public sealed class PrintTemplateTests
         Assert.All(PrintKinds.All.Where(x => x.Code.StartsWith("asset-", StringComparison.Ordinal)), x => Assert.Contains("firma.nazwa", x.Variables));
     }
 
+    // ADR-088 §8: liczby podsumowania pochodzą wprost z podglądu pliku; korekta i uwagi wstrzymujące są widoczne.
+    [Fact]
+    public async Task JpkLedgerSummary_ShowsIncomeRemarksAndCorrection()
+    {
+        var kind = PrintKinds.Find(PrintKindCodes.JpkLedger)!;
+        var html = await PrintEngine.Render(kind.DefaultTemplate, kind.Sample(Now), CancellationToken.None);
+        Assert.Contains("Podsumowanie pliku JPK_PKPIR", html);
+        Assert.Contains("76 500,00", html);
+        Assert.Contains("zaliczek za 12.2026", html);
+        Assert.DoesNotContain("Plik jeszcze nie może powstać", html);
+        Assert.DoesNotContain("Zmiany w stosunku", html);
+        var assets = new JpkLedgerPreview(JpkLedgerKinds.Assets, "JPK_ST (1)", true, new(2026, 3, 1), new(2026, 5, 31), 0, IncomeTaxForms.Linear, 2, 5_000m, 120m, null, 0, false, new(),
+            null, null, [new("dodany", "nr <1>")], 1, 0, [new(JpkLedgerRemarkKinds.Blocking, "Brak symbolu.", "001")], null);
+        html = await PrintEngine.Render(kind.DefaultTemplate, JpkLedgerPrintModel.Build(new(new("Firma Fikcyjna", null, null), assets, "ABC.1", Now)), CancellationToken.None);
+        foreach (var text in new[] { "na żądanie urzędu", "ABC.1", "01.03.2026 – 31.05.2026", "120,00", "nr &lt;1&gt;", "do poprawy", "Plik jeszcze nie może powstać" }) Assert.Contains(text, html);
+        Assert.DoesNotContain("Obliczenie dochodu", html);
+    }
+
     [Fact]
     public async Task FiltersEncodingErrorsAndLimits()
     {

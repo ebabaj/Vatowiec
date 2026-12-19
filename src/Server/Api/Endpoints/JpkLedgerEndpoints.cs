@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
+using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
 
 using static Vatowiec.Api.Endpoints.EndpointResults;
@@ -18,6 +19,7 @@ public static class JpkLedgerEndpoints
         root.MapPost("/preview", Preview);
         root.MapPost("/", Generate);
         root.MapPost("/counterparties", Fill);
+        root.MapPost("/print", Print);
     }
 
     private static async Task<JpkLedgerFileService> Service(AuthorizedCompanyDatabase access, IncomeTaxRequestServices s, CancellationToken ct)
@@ -32,6 +34,20 @@ public static class JpkLedgerEndpoints
         await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
         if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         return await JpkVatEndpoints.Run(async () => Results.Ok(await (await Service(access, s, http.RequestAborted)).Preview(value, http.RequestAborted)));
+    }
+
+    // ADR-088 §8: podsumowanie pliku na szablonie (ADR-083) — z tego samego podglądu, nic nie zapisuje.
+    private static async Task<IResult> Print(Guid companyId, JpkLedgerRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    {
+        await using var access = await DocumentEndpoints.Resolve(companyId, http, s.Resolver, s.Env, false);
+        if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        return await JpkVatEndpoints.Run(() => IncomeTaxEndpoints.Respond(async () =>
+        {
+            var preview = await (await Service(access, s, http.RequestAborted)).Preview(value, http.RequestAborted);
+            var model = JpkLedgerPrintModel.Build(new(await KpirPrintService.Company(access.Context, preview.To, http.RequestAborted), preview,
+                preview.OnDemand ? value?.CaseNumber?.Trim() : null, s.Clock.GetUtcNow()));
+            return Results.Content(await PrintTemplateStore.Render(s.System, PrintKindCodes.JpkLedger, model, http.RequestAborted), "text/html; charset=utf-8");
+        }));
     }
 
     private static async Task<IResult> Generate(Guid companyId, JpkLedgerRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s)

@@ -123,8 +123,8 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
 
     private int? AssetId => current?.Item switch { AssetListItem x => x.Id, AssetProposalRow x => x.AssetId, AssetStatementRow x => x.AssetId, _ => null };
     public bool CanOpenCard => !IsCard && AssetId is not null;
-    public Task OpenCard() => !CanOpenCard || AssetId is not { } id ? Task.CompletedTask
-        : run(async () => Show(new(api, companyId, canEdit, run, report, () => Confirm, await api.Asset(companyId, id), null, sort, filters)));
+    public Task OpenCard() => CanOpenCard && AssetId is { } id ? OpenCard(id) : Task.CompletedTask;
+    public Task OpenCard(int id) => run(async () => Show(new(api, companyId, canEdit, run, report, () => Confirm, await api.Asset(companyId, id), null, sort, filters)));
     public Task NewCard(int? documentId = null, int? lineId = null) => !canEdit ? Task.CompletedTask : run(async () =>
     {
         var draft = await api.NewAsset(companyId, documentId, lineId);

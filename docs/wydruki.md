@@ -185,7 +185,14 @@ Siedem wydruków z ekranu DOKUMENTY → Środki trwałe i wyposażenie. Pliki: `
 
 Dane środka mają we wszystkich siedmiu te same nazwy, więc fragment szablonu można przenieść między wydrukami.
 
-## 11. Gdy coś pójdzie nie tak
+## 11. Podsumowanie pliku JPK (`jpk-ledger`)
+
+Wydruk z ekranu RAPORTY → Pliki JPK: księga, ryczałt, środki trwałe → **Drukuj podsumowanie**: okres, sumy, obliczenie dochodu (księga),
+uwagi i różnice korekty od złożonego pliku. Plik: `Dokumenty\[Firma]\Raporty\JPK\Podsumowanie_<rodzaj>_<od>-<do>.html`.
+
+To wydruk dla firmy, nie wizualizacja całego pliku. Wiersze księgi, ewidencji i środków trwałych drukują wydruki z §6–§10.
+
+## 12. Gdy coś pójdzie nie tak
 
 - **Szablon nie daje się zapisać** — komunikat podaje błąd składni (np. brak `{% endif %}` albo `{% endfor %}`).
   Popraw go albo użyj „Przywróć domyślny…”.

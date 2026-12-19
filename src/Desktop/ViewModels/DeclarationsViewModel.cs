@@ -13,8 +13,12 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
     {
         "DocumentNumber" => Item.DocumentNumber,
         "FormCode" => Item.FormCode,
-        "Period" => Item.Period is { } p ? VatRegisterText.Period(p) : null,
-        "Purpose" => Item.Purpose is null ? null : VatRegisterText.Purpose(Item.Purpose),
+        "Period" => PeriodText,
+        "Purpose" => Item.Purpose is null ? null : JpkLedgerText.Purpose(Item.Purpose),
+        "PeriodFrom" => Item.PeriodFrom,
+        "PeriodTo" => Item.PeriodTo,
+        "IsOnDemand" => Item.IsOnDemand,
+        "CaseNumber" => Item.CaseNumber,
         "Status" => DeclarationStatuses.Label(Item.Status),
         "ReferenceNumber" => Item.ReferenceNumber,
         "SentAtUtc" => Item.SentAtUtc,
@@ -43,6 +47,12 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
         _ => null
     };
 
+    // ADR-088: księga, ewidencja przychodów i środki trwałe mają okres „od–do”, JPK_V7 — miesiąc.
+    public bool IsLedger => JpkLedgerKinds.All.Contains(Item.FormCode);
+    public string? PeriodText => Item is { PeriodFrom: { } from, PeriodTo: { } to } && IsLedger
+        ? from is { Month: 1, Day: 1 } && to is { Month: 12, Day: 31 } ? $"{to.Year}" : $"{from:dd.MM}–{to:dd.MM.yyyy}"
+        : Item.Period is { } p ? VatRegisterText.Period(p) : null;
+
     // ADR-074: kod i opis z bramki JPK; bez kodu — informacja, że program sprawdzi sam.
     public string? Gateway => Item.GatewayStatusCode is { } code ? $"{code} — {Item.GatewayStatusText}"
         : Item.ReferenceNumber is not null && Item.UpoFileName is null ? "czeka na sprawdzenie" : null;
@@ -68,6 +78,7 @@ public sealed record DeclarationRow(DeclarationResponse Item) : ITableRowValues
         DeclarationFields.DocumentNumber => Item.DocumentNumber,
         DeclarationFields.Notes => Item.Notes,
         DeclarationFields.FilePath => Item.FilePath,
+        DeclarationFields.CaseNumber => Item.CaseNumber,
         DeclarationFields.ComputerName => Item.ComputerName,
         _ => null
     };
@@ -114,10 +125,10 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     public string CountHint => TableCounts.Hint("Deklaracje", "firmy", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
     public string[] EditableColumns => !canEdit ? [] :
         ["DocumentNumber", "Status", "ReferenceNumber", "SentAtUtc", "UpoReceiptDate", "UpoReferenceNumber", "UpoDocumentHash",
-         "UpoTaxOfficeCode", "FilePath", "ComputerName", "Notes"];
+         "UpoTaxOfficeCode", "FilePath", "ComputerName", "Notes", "CaseNumber"];
     public string SelectedSummary => selected?.Item is not { } x ? "" : string.Join(" · ", new[]
     {
-        x.DocumentNumber, x.FormCode + (x.FormVariant is { } v ? $" ({v})" : ""), x.Period is { } p ? VatRegisterText.Period(p) : null,
+        x.DocumentNumber, x.FormCode + (x.FormVariant is { } v ? $" ({v})" : ""), selected.PeriodText, x.IsOnDemand ? "na żądanie" + (x.CaseNumber is { } sign ? $" ({sign})" : "") : null,
         DeclarationStatuses.Label(x.Status), x.FilePath ?? x.FileName, x.FileSha256 is { } sha ? "SHA-256 " + sha : null
     }.Where(s => !string.IsNullOrEmpty(s)));
 
@@ -159,12 +170,14 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         var path = Place(fileName, content, sourcePath);
         var request = new DeclarationAddRequest(Guid.NewGuid(), Path.GetFileName(path), Convert.ToBase64String(content), path,
             Environment.MachineName, isExternal, null, null, null);
-        var added = await Pending(() => api.AddDeclaration(companyId, request));
-        var html = await JpkViewerRunner.Render(path);
+        var added = await GeneratedJpk.Pending(() => api.AddDeclaration(companyId, request), report);
+        // JpkViewer zna tylko JPK_V7 — pozostałych plików nie próbujemy nim otwierać.
+        var readable = !new DeclarationRow(added).IsLedger;
+        var html = readable ? await JpkViewerRunner.Render(path) : null;
         await Read();
         selected = all.FirstOrDefault(x => x.Item.Id == added.Id);
         ChangedAll();
-        report($"Dodano deklarację {added.DocumentNumber} ({path})." + (html is null
+        report($"Dodano deklarację {added.DocumentNumber} ({path})." + (!readable ? "" : html is null
             ? JpkViewerRunner.Executable() is null ? " Podglądu HTML nie utworzono: brak programu JpkViewer." : " Podglądu HTML nie udało się utworzyć."
             : " Zapisano też podgląd HTML."));
     });
@@ -177,8 +190,8 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         target = Unique(target, content);
         if (!File.Exists(target)) await File.WriteAllBytesAsync(target, content);
-        var updated = await Pending(() => api.AttachDeclarationUpo(companyId, row.Item.Id,
-            new DeclarationUpoRequest(pdf ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml, Path.GetFileName(target), Convert.ToBase64String(content), row.Item.RowVersion)));
+        var updated = await GeneratedJpk.Pending(() => api.AttachDeclarationUpo(companyId, row.Item.Id,
+            new DeclarationUpoRequest(pdf ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml, Path.GetFileName(target), Convert.ToBase64String(content), row.Item.RowVersion)), report);
         Replace(updated);
         report($"Dołączono UPO ({(pdf ? "PDF" : "XML")}) do deklaracji {updated.DocumentNumber}: {target}.");
     });
@@ -189,7 +202,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private async Task OpenFile(DeclarationRow row, string kind)
     {
         var local = await Ensure(row, kind);
-        if (kind == DeclarationFileKinds.Xml && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
+        if (kind == DeclarationFileKinds.Xml && !row.IsLedger && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
             Shell(html);
         else Shell(local);
     }
@@ -320,19 +333,6 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         Replace(updated);
         report("Zapisano zmianę deklaracji.");
     });
-
-    private async Task<T> Pending<T>(Func<Task<T>> call)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try { return await call(); }
-            catch (ApiException error) when (error.Code == "file_store_pending" && attempt < PendingAttempts)
-            {
-                report(error.Message);
-                await Task.Delay(PendingDelay);
-            }
-        }
-    }
 
     // Plik spoza katalogu raportów trafia do Raporty\JPK (bez nadpisywania innego pliku o tej samej nazwie).
     private string Place(string fileName, byte[] content, string? sourcePath)

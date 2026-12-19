@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         WireTable(RevenueScreen.RevenueTable); WireTable(RevenueScreen.RevenuePendingTable); WireTable(LumpSumScreen.LumpSumTable); // ADR-085
         WireTable(TaxRulesScreen.TaxRuleTable); // ADR-086
         WireTable(AssetsScreen.AssetTable); // ADR-087
+        WireTable(JpkLedgerScreen.JpkLedgerTable); // ADR-088
         WireTable(KpirScreen.KpirTable); WireTable(KpirScreen.KpirPendingTable); // ADR-082
         WireTable(KpirScreen.KpirInventoryTable); WireTable(KpirScreen.KpirInventoryItemTable); // ADR-082 §8: spisy z natury
         // ADR-079: wizualizacja PDF z kolumny operacji — plik otwiera domyślny program systemu.
@@ -347,6 +348,7 @@ public partial class MainWindow : Window
     private void AssetsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenAssets()); // ADR-087
     private void KpirClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenKpir()); // ADR-082
     private void JpkVatClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkVat()); // ADR-075
+    private void JpkLedgerClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenJpkLedger()); // ADR-088
     private void ProductsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDocumentDictionaries("Products"));
     private void TableLayoutPreview(object? sender, ColumnLayoutEventArgs e)
     {

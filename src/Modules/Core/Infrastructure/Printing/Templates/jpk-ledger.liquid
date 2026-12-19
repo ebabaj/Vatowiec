@@ -1,0 +1,92 @@
+{%- comment -%}
+  VATowiec — szablon wydruku „Podsumowanie pliku JPK” (szablon domyślny programu).
+  Język szablonu: Liquid. Zmienne: Ustawienia instalacji → Wydruki → „Zmienne” oraz instrukcja docs/wydruki.md.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>{{ plik.rodzaj }} {{ plik.okres_od }}–{{ plik.okres_do }} — {{ firma.nazwa }}</title>
+<style>
+  @page { size: A4 portrait; margin: 15mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5pt; margin: 0; }
+  h1 { font-size: 15pt; margin: 0 0 8pt; }
+  h2 { font-size: 11pt; margin: 14pt 0 4pt; page-break-after: avoid; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 3pt 5pt; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; width: 110pt; }
+  tr { page-break-inside: avoid; }
+  .dane { width: auto; }
+  .dane td { border: none; padding: 1pt 10pt 1pt 0; }
+  .suma td { font-weight: bold; }
+  .male { font-size: 8pt; color: #555; }
+  @media screen { body { margin: 12mm; } }
+</style>
+</head>
+<body>
+<h1>Podsumowanie pliku {{ plik.rodzaj }}</h1>
+<table class="dane">
+  <tr><td>Firma:</td><td><b>{{ firma.nazwa }}</b>{% if firma.nip %}, NIP {{ firma.nip }}{% endif %}</td></tr>
+  <tr><td>Zawartość:</td><td>{{ plik.nazwa }}</td></tr>
+  <tr><td>Okres:</td><td>{{ plik.okres_od }} – {{ plik.okres_do }}</td></tr>
+  <tr><td>Cel:</td><td>{{ plik.cel }}{% if plik.koryguje %} pliku {{ plik.koryguje }}{% endif %}</td></tr>
+  {%- if plik.znak_sprawy %}
+  <tr><td>Znak sprawy:</td><td>{{ plik.znak_sprawy }}</td></tr>
+  {%- endif %}
+  <tr><td>Wzór Ministerstwa Finansów:</td><td>{{ plik.wzor }}</td></tr>
+  <tr><td>Forma opodatkowania:</td><td>{{ plik.forma }}</td></tr>
+</table>
+<h2>Liczby z pliku</h2>
+<table>
+  <tr><td>Wiersze</td><td class="n">{{ plik.wiersze }}</td></tr>
+  <tr><td>{% if plik.rodzaj == "JPK_ST" %}Wartość środków{% else %}Przychód{% endif %}</td><td class="n">{{ plik.suma | kwota }}</td></tr>
+  {%- if plik.odpisy_roku != nil %}
+  <tr><td>Odpisy amortyzacyjne roku</td><td class="n">{{ plik.odpisy_roku | kwota }}</td></tr>
+  {%- endif %}
+  {%- if plik.bez_kontrahenta > 0 %}
+  <tr><td>Wpisy bez kontrahenta (w pliku: „brak”)</td><td class="n">{{ plik.bez_kontrahenta }}</td></tr>
+  {%- endif %}
+</table>
+{%- if dochod %}
+<h2>Obliczenie dochodu</h2>
+<table>
+  <tr><td>Spis z natury na początek{% if dochod.zrodlo_spisu_poczatkowego %} ({{ dochod.zrodlo_spisu_poczatkowego }}){% endif %}</td><td class="n">{{ dochod.spis_poczatkowy | kwota }}</td></tr>
+  <tr><td>+ zakup towarów handlowych i materiałów</td><td class="n">{{ dochod.zakup_towarow | kwota }}</td></tr>
+  <tr><td>+ koszty uboczne zakupu</td><td class="n">{{ dochod.koszty_uboczne | kwota }}</td></tr>
+  <tr><td>− spis z natury na koniec{% if dochod.zrodlo_spisu_koncowego %} ({{ dochod.zrodlo_spisu_koncowego }}){% endif %}</td><td class="n">{{ dochod.spis_koncowy | kwota }}</td></tr>
+  <tr><td>+ pozostałe wydatki</td><td class="n">{{ dochod.pozostale_wydatki | kwota }}</td></tr>
+  <tr><td>− wynagrodzenia w naturze ujęte w innych kolumnach</td><td class="n">{{ dochod.wynagrodzenia_w_naturze | kwota }}</td></tr>
+  <tr class="suma"><td>Koszty uzyskania przychodów</td><td class="n">{{ dochod.koszty | kwota }}</td></tr>
+  <tr><td>Przychód</td><td class="n">{{ dochod.przychod | kwota }}</td></tr>
+  <tr class="suma"><td>{% if dochod.dochod < 0 %}Strata{% else %}Dochód{% endif %}</td><td class="n">{{ dochod.dochod | kwota }}</td></tr>
+  {%- if dochod.miesiac_zaliczek %}
+  <tr><td>Do porównania: dochód z zapisanego obliczenia zaliczek za {{ dochod.miesiac_zaliczek }}</td><td class="n">{{ dochod.dochod_z_zaliczek | kwota }}</td></tr>
+  {%- endif %}
+</table>
+{%- endif %}
+{%- if zmiany.size > 0 %}
+<h2>Zmiany w stosunku do złożonego pliku ({{ plik.liczba_zmian }})</h2>
+<table>
+  <thead><tr><th>Zmiana</th><th>Wiersz</th></tr></thead>
+  <tbody>
+  {%- for z in zmiany %}
+    <tr><td>{{ z.zmiana }}</td><td>{{ z.tekst }}</td></tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
+{%- if uwagi.size > 0 %}
+<h2>Uwagi</h2>
+<table>
+  <thead><tr><th>Rodzaj</th><th>Pozycja</th><th>Uwaga</th></tr></thead>
+  <tbody>
+  {%- for u in uwagi %}
+    <tr><td>{{ u.rodzaj }}</td><td>{{ u.pozycja }}</td><td>{{ u.tekst }}</td></tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endif %}
+<p class="male">{% unless plik.gotowy %}Plik jeszcze nie może powstać — są uwagi do poprawy. {% endunless %}Wydruk z programu {{ wydruk.program }}, {{ wydruk.data }} {{ wydruk.godzina }}.</p>
+</body>
+</html>

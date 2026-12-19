@@ -724,7 +724,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-004 | Weryfikacja i zestawienie naliczonego/należnego VAT, kwot do zapłaty/przeniesienia/zwrotu | P1 |
 | VAT-005 | `JPK_V7M(3)` / `JPK_V7K(3)` według wersji i daty, walidacja XSD i reguł merytorycznych | P1 |
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
-| VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu | P1 |
+| VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088) | P1 |
 | VAT-008 | Rejestr wysyłek, identyfikatory, statusy, UPO, pobieranie i archiwizacja | P1 |
 | VAT-009 | VAT-UE i korekty VAT-UEK | P1* |
 | VAT-010 | Inne formularze, np. VAT-8, VAT-9M i dokumenty na żądanie | P2 |
@@ -793,7 +793,7 @@ wyłącznie przez usługę Operations do bazy systemowej; program odpytuje API c
 | PAY-003 | Kompensaty i raporty zaległości | P2 |
 | PAY-004 | Import wyciągów (CSV, docelowo ISO 20022) i półautomatyczne kojarzenie | P2 |
 | AST-001 | Kartoteka środków trwałych, zdarzenia i plan amortyzacji — także wyposażenie; wdrożone 2026-12-19, [ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md) | P1 |
-| AST-002 | Generowanie zapisów KPiR i danych JPK_ST zgodnie z okresem — zapisy KPiR wdrożone (ADR-087), plik JPK_ST w etapie 6 | P1 |
+| AST-002 | Generowanie zapisów KPiR i danych JPK_ST zgodnie z okresem — zapisy KPiR wdrożone (ADR-087), plik JPK_ST wdrożony (ADR-088) | P1 |
 | REP-001 | Podstawowe zestawienia księgi, VAT, przychodów, sald i podatków | P1 |
 | REP-002 | Raporty definiowane: pola, filtry, sortowanie, grupowanie, sumy, obliczenia | P1 |
 | REP-003 | Eksport CSV/XLSX/XML/PDF z opisanymi formatami | P1 |

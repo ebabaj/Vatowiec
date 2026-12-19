@@ -85,6 +85,15 @@ public sealed class JpkLedgerFileSqlTests
             Assert.Equal(2, blocking.Count(x => x.Text.StartsWith("Brak spisu z natury", StringComparison.Ordinal)));
             Assert.Contains(preview.Remarks, x => x.Text.Contains("pocztą elektroniczną", StringComparison.Ordinal));
 
+            // Podsumowanie do akt na szablonie — z tego samego podglądu, także bez prawa do edycji.
+            using (var print = await asReader.PostAsJsonAsync(route + "/print", request))
+            {
+                var html = await print.Content.ReadAsStringAsync();
+                Assert.Equal((HttpStatusCode.OK, "text/html"), (print.StatusCode, print.Content.Headers.ContentType!.MediaType));
+                Assert.Contains("ABC-1/2026", html);
+                Assert.Contains("Plik jeszcze nie może powstać", html);
+            }
+
             // Uzupełnienie z kartoteki: zamknięty miesiąc zostaje, po otwarciu — kraj, nazwa i adres z audytem; ponowienie oddaje ten sam wynik.
             var fill = new JpkCounterpartyFillRequest(JpkLedgerKinds.Kpir, January, June, Guid.NewGuid());
             await Fails(asReader.PostAsJsonAsync(route + "/counterparties", fill), HttpStatusCode.Forbidden);

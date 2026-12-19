@@ -818,10 +818,14 @@ ulepszeniu i brak kosztu przy darowiźnie, aporcie i celach prywatnych (ADR §15
 potem import historii. W zakresie ADR-087 agent sam robi commity (tytuł `ADR-087: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Etap 6 — pliki roczne JPK (właściciel 2026-12-19: „Akceptuję, wdrażaj ADR-088, rób commity i pushe”):**
-[ADR-088](docs/adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) **przyjęty**. JPK_PKPIR(3) i JPK_EWP(4) za 2026 r. do
+[ADR-088](docs/adr/ADR-088-pliki-jpk-pkpir-ewp-st.md) **przyjęty i wdrożony** 2026-12-19 (stan w §13; próba na bramce TEST — właściciel), instrukcja
+[docs/pliki-jpk-ksiega-ryczalt-srodki.md](docs/pliki-jpk-ksiega-ryczalt-srodki.md). JPK_PKPIR(3) i JPK_EWP(4) za 2026 r. do
 30 kwietnia 2027 r. dla składających JPK_V7M. JPK_ST za lata 2026–2028 nie składa się co roku (Dz.U. 2026 poz. 1695 i 1697), ale urząd może go zażądać
 (Ordynacja art. 193a). Decyzje właściciela 2026-12-19: **wszystkie trzy pliki, także na żądanie za dowolny okres; JPK_ST robimy teraz** („Nie odkładamy na później
-tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 (wzory sprzed 2026 r.: 1), typ bramki `JPKAH`, bez korekt. W zakresie ADR-088 agent sam robi
+tylko dlatego, że nie są obowiązkowo wysyłane”). Plik na żądanie: cel 0 (wzory sprzed 2026 r.: 1), typ bramki `JPKAH`, bez korekt. Wzór według okresu wybiera i plik buduje wyłącznie
+`JpkLedgers`/`JpkLedgerWriters` (Core.Application, walidacja XSD), dane składa i plik zapisuje `JpkLedgerFileService` (blokada „Kpir”, odcisk podglądu). Nowy wpis księgi
+i ewidencji przychodów musi mieć kraj kontrahenta (`CounterpartyCountryCode`). Słowo „brak” przy wpisie bez kontrahenta wymaga zgody użytkownika i nie ma potwierdzenia MF — nie
+wpisuj go po cichu. Zapis wytworzonego pliku na dysku: `GeneratedJpk`. Wydruk: rodzaj `jpk-ledger`. W zakresie ADR-088 agent sam robi
 commity (tytuł `ADR-088: …`, po buildzie, testach i `dotnet format`) **i push**.
 
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
