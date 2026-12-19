@@ -5776,6 +5776,62 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         });
                 });
 
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyContractorDecision", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("ContractorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SameAsKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractorId");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.ToTable("ContractorDecisions", "legacy", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractorDecisions_Action", "([Action] = 'Create' AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL) OR ([Action] = 'SameAs' AND [ContractorId] IS NULL AND [SameAsKey] IS NOT NULL AND [SameAsKey] <> [SourceKey])");
+                        });
+                });
+
             modelBuilder.Entity("Vatowiec.Core.Domain.LegacyImportBatch", b =>
                 {
                     b.Property<int>("Id")
@@ -5843,6 +5899,145 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                             t.HasCheckConstraint("CK_ImportBatches_SourceName", "LEN(LTRIM(RTRIM([SourceName]))) > 0");
 
                             t.HasCheckConstraint("CK_ImportBatches_State", "[State] IN ('Open', 'Completed')");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyMapping", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AccountingCategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CountryCode")
+                        .HasColumnType("char(2)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("DocumentKindId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("VatCategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VatRateId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VatRegisterId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountingCategoryId");
+
+                    b.HasIndex("DocumentKindId");
+
+                    b.HasIndex("VatCategoryId");
+
+                    b.HasIndex("VatRateId");
+
+                    b.HasIndex("VatRegisterId");
+
+                    b.HasIndex("Kind", "SourceKey")
+                        .IsUnique();
+
+                    b.ToTable("Mappings", "legacy", t =>
+                        {
+                            t.HasCheckConstraint("CK_Mappings_CountryCode", "[CountryCode] IS NULL OR [CountryCode] LIKE '[A-Z][A-Z]'");
+
+                            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country')");
+
+                            t.HasCheckConstraint("CK_Mappings_Target", "([Kind] = 'DocumentKind' AND [DocumentKindId] IS NOT NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL) OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyRecordLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("ImportBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCreated")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte[]>("SourceHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceTable")
+                        .IsRequired()
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("TargetId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImportBatchId");
+
+                    b.HasIndex("SourceTable", "SourceKey")
+                        .IsUnique();
+
+                    b.HasIndex("TargetType", "TargetId");
+
+                    b.ToTable("RecordLinks", "legacy", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordLinks_SourceKey", "LEN(LTRIM(RTRIM([SourceKey]))) > 0");
                         });
                 });
 
@@ -9236,6 +9431,51 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.HasOne("Vatowiec.Core.Domain.KsefDownload", null)
                         .WithMany()
                         .HasForeignKey("DownloadId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyContractorDecision", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.Contractor", null)
+                        .WithMany()
+                        .HasForeignKey("ContractorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyMapping", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.AccountingCategory", null)
+                        .WithMany()
+                        .HasForeignKey("AccountingCategoryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.DocumentKind", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentKindId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.VatCategory", null)
+                        .WithMany()
+                        .HasForeignKey("VatCategoryId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRate", null)
+                        .WithMany()
+                        .HasForeignKey("VatRateId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Vatowiec.Core.Domain.VatRegister", null)
+                        .WithMany()
+                        .HasForeignKey("VatRegisterId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Vatowiec.Core.Domain.LegacyRecordLink", b =>
+                {
+                    b.HasOne("Vatowiec.Core.Domain.LegacyImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("ImportBatchId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

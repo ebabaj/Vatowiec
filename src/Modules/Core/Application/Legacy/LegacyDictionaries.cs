@@ -1,0 +1,240 @@
+using System.Globalization;
+using System.Text;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Application.Legacy;
+
+// Pozycja słownika starego programu użyta w danych firmy.
+public sealed record LegacyDictionaryItem(string Kind, string Key, string Source, string Description, int Uses, int? FirstYear, int? LastYear)
+{
+    // Cechy potrzebne do propozycji: strona dokumentu albo rejestru, kolumna księgi, stawka ryczałtu, znacznik przychodu i kosztu.
+    public string Side { get; init; } = "";
+    public string Code { get; init; } = "";
+    public string Rate { get; init; } = "";
+    public int FromPeriod { get; init; }
+    public int Column { get; init; }
+    public decimal LumpSumRate { get; init; }
+    public string Nature { get; init; } = "";
+}
+
+public sealed record LegacyKindOption(int Id, string Symbol, string Direction, bool IsActive);
+public sealed record LegacyCategoryOption(int Id, string Code, string? KpirField, bool ResearchCost, decimal? LumpSumRate, bool IsActive);
+public sealed record LegacyVatOption(int Id, string Code, bool IsActive);
+public sealed record LegacyRegisterOption(int Id, string Kind, decimal? DeductionPercent, bool FixedAssets, bool IsPlain, bool IsActive);
+public sealed record LegacyTargets(LegacyKindOption[] Kinds, LegacyCategoryOption[] Categories, LegacyVatOption[] VatCategories, LegacyVatOption[] VatRates, LegacyRegisterOption[] Registers);
+
+// ADR-080 §4.3: pozycje słowników starego programu, których używają dane, i propozycje odpowiedników. Propozycję zatwierdza użytkownik; tam, gdzie opis
+// nie rozstrzyga (odwrotne obciążenie, WNT, import usług, reklama i reprezentacja), propozycji nie ma.
+public static class LegacyDictionaries
+{
+    private const char Separator = '|';
+
+    // --- Klucze — te same dla propozycji i dla kolejnych kroków importu ---
+
+    public static string KindKey(string kind, string side) => $"{kind}{Separator}{side}";
+    public static string VatKey(string register, string category, string rate) => $"{register}{Separator}{category}{Separator}{rate}";
+    public static string VatKey(DbfRecord x) => VatKey(x["ZRV"], x["KAT_RV"], x["SV"]);
+
+    // Znaczenie kategorii księgi zależy od miesiąca: obowiązuje wpis słownika o najpóźniejszym „od”, nie późniejszym od miesiąca dokumentu.
+    public static string CategoryKey(LegacyPackage package, string category, int period) =>
+        $"{category}{Separator}{Category(package, category, period).From.ToString(CultureInfo.InvariantCulture)}";
+
+    private static (int From, DbfRecord? Row) Category(LegacyPackage package, string category, int period) =>
+        package["KPK"].Active.Where(x => x["KAT_KP"] == category).Select(x => (From: x.Period("RM") ?? 0, Row: (DbfRecord?)x))
+            .Where(x => x.From <= period).OrderByDescending(x => x.From).FirstOrDefault();
+
+    // Kraj wpisany kodem ISO albo prefiksem numeru VAT UE jest jednoznaczny; w pozostałych rekordach decyduje zatwierdzony odpowiednik nazwy kraju.
+    public static (string? Code, string? Key) Country(DbfRecord x)
+    {
+        var code = x["KK"].ToUpperInvariant();
+        if (IsCountry(code)) return (code == "EL" ? "GR" : code, null);
+        var number = LegacyContractors.Number(x);
+        if (number.Length > 4 && TaxSchemeSeed.VatEuPrefixes.Contains(number[..2])) return (number[..2] == "EL" ? "GR" : number[..2], null);
+        return (null, $"{code}{Separator}{Fold(x["KRAJ"])}");
+    }
+
+    public static bool IsCountry(string? code) => code is { Length: 2 } && code.All(char.IsAsciiLetterUpper);
+
+    // --- Pozycje użyte w danych ---
+
+    public static LegacyDictionaryItem[] Used(LegacyPackage package)
+    {
+        var ledger = LegacyRows.Dated(package["KD"]).ToLookup(x => x["NR_DOK"], StringComparer.Ordinal);
+        var vat = LegacyRows.Dated(package["RV"]).ToArray();
+        return [.. Kinds(package, ledger, vat), .. Categories(package, ledger), .. Vat(package, vat), .. Countries(package)];
+    }
+
+    private static (int? First, int? Last) Years(IEnumerable<int> years)
+    {
+        int? first = null, last = null;
+        foreach (var year in years) (first, last) = (Math.Min(first ?? year, year), Math.Max(last ?? year, year));
+        return (first, last);
+    }
+
+    private static IEnumerable<LegacyDictionaryItem> Kinds(LegacyPackage package, ILookup<string, DbfRecord> ledger, DbfRecord[] vat)
+    {
+        var documents = ledger.SelectMany(g => g.Select(x => (Kind: x["RD"], Side: x["ZK"], x.Date("DATA")!.Value.Year)))
+            .Concat(vat.Where(x => !ledger.Contains(x["NR_DOK"])).Select(x => (Kind: x["RD"], Side: x["ZRV"], x.Date("DATA")!.Value.Year)));
+        return documents.GroupBy(x => (x.Kind, x.Side)).OrderBy(g => g.Key.Kind, StringComparer.Ordinal).ThenBy(g => g.Key.Side, StringComparer.Ordinal).Select(g =>
+        {
+            var (kind, side) = g.Key;
+            var text = package["RD"].Active.Where(x => x["RD"] == kind && x["ZN"] == side && x.Has("OPIS")).Select(x => x["OPIS"]).FirstOrDefault() ?? "";
+            var (first, last) = Years(g.Select(x => x.Year));
+            var sideText = side switch { "S" => "sprzedaż", "Z" => "zakup", "P" => "przychód", "R" => "rozchód", "" => "bez strony", _ => side };
+            return new LegacyDictionaryItem(LegacyMappingKinds.DocumentKind, KindKey(kind, side), $"{(kind.Length == 0 ? "(brak)" : kind)} — {sideText}", text, g.Count(), first, last)
+            { Code = kind, Side = side };
+        });
+    }
+
+    private static IEnumerable<LegacyDictionaryItem> Categories(LegacyPackage package, ILookup<string, DbfRecord> ledger)
+    {
+        var rows = package["KP"].Active.Where(x => ledger.Contains(x["NR_DOK"]))
+            .Select(x => (Category: x["KAT_KP"], Period: x.Period("RMD") ?? Period(ledger[x["NR_DOK"]].First())));
+        return rows.GroupBy(x => (x.Category, Category(package, x.Category, x.Period).From)).OrderBy(g => g.Key.Category, StringComparer.Ordinal).ThenBy(g => g.Key.From).Select(g =>
+        {
+            var (category, from) = g.Key;
+            var row = Category(package, category, g.First().Period).Row;
+            var (first, last) = Years(g.Select(x => x.Period / 100));
+            var source = category.Length == 0 ? "(brak)" : category;
+            return new LegacyDictionaryItem(LegacyMappingKinds.Category, $"{category}{Separator}{from.ToString(CultureInfo.InvariantCulture)}",
+                from == 0 ? source : $"{source} — od {from % 100:00}.{from / 100}", row?["OPIS"] ?? "Brak w słowniku starego programu", g.Count(), first, last)
+            {
+                Code = category,
+                FromPeriod = from,
+                Column = row is null ? 0 : (int)LegacyRows.Value(row, "KPIR"),
+                LumpSumRate = row is null ? 0 : LegacyRows.Value(row, "RE"),
+                Nature = row?["KP"] ?? ""
+            };
+        });
+    }
+
+    private static int Period(DbfRecord x) => x.Date("DATA")!.Value is var date ? date.Year * 100 + date.Month : 0;
+
+    private static IEnumerable<LegacyDictionaryItem> Vat(LegacyPackage package, DbfRecord[] vat)
+    {
+        var documents = vat.GroupBy(x => x["NR_DOK"] + Separator + x["ZRV"]).ToDictionary(g => g.Key, g => g.First().Date("DATA")!.Value.Year, StringComparer.Ordinal);
+        return package["RVV"].Active.Where(x => documents.ContainsKey(x["NR_DOK"] + Separator + x["ZRV"])).GroupBy(VatKey).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g =>
+        {
+            var x = g.First();
+            var text = package["RVK"].Active.Where(r => r["ZRV"] == x["ZRV"] && r["KAT_RV"] == x["KAT_RV"]).Select(r => r["OPIS"]).FirstOrDefault(t => t.Length > 0) ?? "Brak w słowniku starego programu";
+            var (first, last) = Years(g.Select(r => documents[r["NR_DOK"] + Separator + r["ZRV"]]));
+            var side = x["ZRV"] switch { "S" => "Sprzedaż", "Z" => "Zakup", var other => other };
+            return new LegacyDictionaryItem(LegacyMappingKinds.Vat, g.Key, $"{side} {x["KAT_RV"]}, stawka {(x.Has("SV") ? x["SV"] : "(brak)")}", text, g.Count(), first, last)
+            { Side = x["ZRV"], Code = x["KAT_RV"], Rate = x["SV"] };
+        });
+    }
+
+    private static IEnumerable<LegacyDictionaryItem> Countries(LegacyPackage package) =>
+        package["DK"].Active.Where(x => x["DST_KLI"] != LegacyRows.OwnCompany).Select(x => (Row: x, Country(x).Key)).Where(x => x.Key is not null)
+            .GroupBy(x => x.Key!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g =>
+            {
+                var x = g.First().Row;
+                return new LegacyDictionaryItem(LegacyMappingKinds.Country, g.Key, x.Has("KRAJ") ? x["KRAJ"] : x.Has("KK") ? x["KK"] : "(brak)", "Kraj z kartoteki kontrahentów", g.Count(), null, null)
+                { Code = x["KK"], Side = Fold(x["KRAJ"]) };
+            });
+
+    // --- Propozycje ---
+
+    // Propozycje całej listy dają się zatwierdzić razem: symbol rodzaju jest jeden, więc skrót używany po dwóch stronach rozstrzyga użytkownik.
+    public static (LegacyDictionaryItem Item, LegacyTarget? Target, string? Remark)[] ProposeAll(IEnumerable<LegacyDictionaryItem> items, LegacyTargets targets)
+    {
+        var all = items.Select(x => (Item: x, Proposal: Propose(x, targets))).ToArray();
+        var clashing = all.Where(x => x.Proposal.Target?.NewSymbol is not null).GroupBy(x => x.Proposal.Target!.NewSymbol!, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Select(x => Direction(x.Item.Side)).Distinct().Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. all.Select(x => x.Proposal.Target?.NewSymbol is { } symbol && clashing.Contains(symbol)
+            ? (x.Item, null, $"Skrót {symbol} jest w starym programie po różnych stronach, a symbol rodzaju musi być jeden — wybierz istniejący rodzaj albo podaj symbol nowego.")
+            : (x.Item, x.Proposal.Target, x.Proposal.Remark))];
+    }
+
+    public static (LegacyTarget? Target, string? Remark) Propose(LegacyDictionaryItem x, LegacyTargets targets) => x.Kind switch
+    {
+        LegacyMappingKinds.DocumentKind => Kind(x, targets.Kinds),
+        LegacyMappingKinds.Category => Category(x, targets.Categories),
+        LegacyMappingKinds.Vat => Vat(x, targets),
+        _ => Country(x)
+    };
+
+    public static string Direction(string side) => side switch { "S" => "Sale", "Z" => "Purchase", _ => "Internal" };
+
+    // Najpierw ten sam symbol i ta sama strona, potem zwykłe skróty faktur i rachunków; inny skrót — nowy rodzaj o dotychczasowym symbolu.
+    private static (LegacyTarget?, string?) Kind(LegacyDictionaryItem x, LegacyKindOption[] kinds)
+    {
+        LegacyKindOption? Find(string symbol) => kinds.FirstOrDefault(k => k.IsActive && k.Direction == Direction(x.Side) && k.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase));
+        var usual = (x.Code.ToUpperInvariant(), x.Side) switch { ("FA" or "FV", "S") => "FS", ("FA" or "FV", "Z") => "FZ", ("RA", "S") => "RS", ("RA", "Z") => "RZ", _ => null };
+        if ((Find(x.Code) ?? (usual is null ? null : Find(usual))) is { } found) return (new(DocumentKindId: found.Id), null);
+        if (x.Code.Length is 0 or > 16) return (null, "Dokumenty bez rodzaju — wybierz go.");
+        var symbol = x.Code.ToUpperInvariant();
+        return kinds.Any(k => k.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)) ? (null, $"Symbol {symbol} oznacza w Vatowcu inny rodzaj — wybierz rodzaj z listy.")
+            : (new(NewSymbol: symbol), "Nowy rodzaj dokumentu.");
+    }
+
+    // Numery kolumn księgi zmieniły się od 2007 r.: wynagrodzenia z 13 na 12, pozostałe wydatki z 14 na 13 (tak też opisuje je słownik starego programu).
+    private static (LegacyTarget?, string?) Category(LegacyDictionaryItem x, LegacyCategoryOption[] categories)
+    {
+        (LegacyTarget?, string?) One(Func<LegacyCategoryOption, bool> match, string missing)
+        {
+            var found = categories.Where(c => c.IsActive && match(c)).ToArray();
+            return found.Length == 1 ? (new(AccountingCategoryId: found[0].Id), null) : (null, found.Length == 0 ? missing : "Pasuje kilka kategorii — wybierz właściwą.");
+        }
+        if (x.LumpSumRate > 0) return One(c => c.LumpSumRate == x.LumpSumRate, "Brak kategorii z tą stawką ryczałtu — dodaj ją w słowniku kategorii księgowych.");
+        var since2007 = x.FromPeriod >= 200701 || x.FirstYear >= 2007;
+        var field = (x.Nature, x.Column) switch
+        {
+            ("P", 7) => IncomeTaxRules.SalesRevenue,
+            ("P", 8) => IncomeTaxRules.OtherRevenue,
+            ("K", 10) => IncomeTaxRules.PurchaseGoods,
+            ("K", 11) => IncomeTaxRules.IncidentalCosts,
+            ("K", 12) when since2007 => IncomeTaxRules.Salaries,
+            ("K", 13) when since2007 => IncomeTaxRules.OtherExpenses,
+            ("K", 13) => IncomeTaxRules.Salaries,
+            ("K", 14) when !since2007 => IncomeTaxRules.OtherExpenses,
+            _ => null
+        };
+        if (x.Nature is "P" or "K")
+            return field is null ? (null, "Kolumna księgi nie wynika ze słownika starego programu — wybierz kategorię.")
+                : One(c => c.KpirField == field && !c.ResearchCost && c.Code.StartsWith("KPIR-", StringComparison.Ordinal), "Brak kategorii dla tej kolumny księgi — dodaj ją albo wybierz inną.");
+        return x.Description.Length == 0 && x.Code.Length == 0 ? (null, "Kwoty bez kategorii — wybierz ją.")
+            : (new(), "W starym programie poza przychodami i kosztami. Propozycja: bez ujęcia w księdze.");
+    }
+
+    private static (LegacyTarget?, string?) Vat(LegacyDictionaryItem x, LegacyTargets targets)
+    {
+        const string decide = "Opis nie rozstrzyga (np. odwrotne obciążenie, WNT, import usług) — wybierz kategorię VAT i rejestr.";
+        var text = Fold(x.Description);
+        var category = x.Side switch
+        {
+            "S" when text.StartsWith("SPRZEDAZ OPODATKOWANA", StringComparison.Ordinal) || text.StartsWith("SPRZEDAZ ZE STAWKA ZERO", StringComparison.Ordinal)
+                || text.StartsWith("SPRZEDAZ ZWOLNIONA", StringComparison.Ordinal) => "KR",
+            "S" when text.StartsWith("SPRZEDAZ TRAKTOWANA JAKO EKSPORT", StringComparison.Ordinal) => "EX",
+            "S" when text.StartsWith("WEWNATRZWSPOLNOTOWA DOSTAWA", StringComparison.Ordinal) => "WDT",
+            "Z" when text.StartsWith("ZAKUPY", StringComparison.Ordinal) && !text.Contains("SAMOCHOD", StringComparison.Ordinal) => "KR",
+            _ => null
+        };
+        if (category is null || targets.VatCategories.FirstOrDefault(c => c.IsActive && c.Code == category) is not { } found) return (null, decide);
+        var numeric = x.Rate.Length > 0 && x.Rate.All(char.IsAsciiDigit);
+        if (targets.VatRates.FirstOrDefault(r => r.IsActive && r.Code == x.Rate) is not { } rate || (!numeric && x.Rate != "ZW")
+            || (category is "EX" or "WDT" && x.Rate != "0")) return (null, $"Stawka „{x.Rate}” nie rozstrzyga — wybierz kategorię VAT, stawkę i rejestr.");
+        var excluded = text.Contains("NIE PRZYSLUGUJE", StringComparison.Ordinal) || text.Contains("NIE PODLEGAJA ODLICZENIU", StringComparison.Ordinal);
+        var assets = text.Contains("TRWALYCH", StringComparison.Ordinal);
+        var registers = targets.Registers.Where(r => r.IsActive && (x.Side == "S" ? r.Kind == "Sale" && r.IsPlain
+            : r.Kind == "Purchase" && (excluded ? r.DeductionPercent == 0 && !r.FixedAssets : r.FixedAssets == assets && r.DeductionPercent is null or 100 && (assets || r.IsPlain)))).ToArray();
+        return registers.Length == 1 ? (new(VatCategoryId: found.Id, VatRateId: rate.Id, VatRegisterId: registers[0].Id), null)
+            : (null, assets && registers.Length == 0 ? "Załóż rejestr VAT dla środków trwałych (Słowniki dokumentów → Rejestry VAT) i wybierz go tutaj." : "Wybierz rejestr VAT.");
+    }
+
+    private static (LegacyTarget?, string?) Country(LegacyDictionaryItem x) => (x.Code, x.Side) switch
+    {
+        ("", "POLSKA" or "PL" or "RP") => (new(CountryCode: "PL"), null),
+        ("", "") => (new(CountryCode: "PL"), "W starym programie nie podano kraju. Zwykle oznacza to Polskę — sprawdź na liście kontrahentów."),
+        _ => (null, "Podaj dwuliterowy kod kraju.")
+    };
+
+    // Porównywanie opisów: wielkie litery bez polskich znaków i powtórzonych spacji.
+    public static string Fold(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        foreach (var c in text.Normalize(NormalizationForm.FormD).ToUpperInvariant())
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) result.Append(c == 'Ł' ? 'L' : char.IsWhiteSpace(c) || char.IsControl(c) ? ' ' : c);
+        return string.Join(' ', result.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+}

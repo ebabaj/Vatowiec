@@ -109,14 +109,11 @@ public static class LegacyScanner
         if (!known.Contains(LegacyRows.OwnCompany)) add(LegacyFindingKinds.Blocking, "Kontrahenci", "Brak własnej firmy (kontrahent 0000) — nie wiadomo, czyje to dane.");
         var repeated = rows.Where(x => x.Has("NAZWA_SKR")).GroupBy(x => x["NAZWA_SKR"].ToUpper(Pl)).Where(g => g.Count() > 1).Sum(g => g.Count());
         if (repeated > 0) add(LegacyFindingKinds.Reminder, "Kontrahenci", $"Kontrahenci z powtórzoną nazwą skróconą: {Count(repeated)}. Przy przenoszeniu wybierzesz, który dostanie ją jako kod.");
-        var numbers = rows.Where(x => x["DST_KLI"] != LegacyRows.OwnCompany).Select(TaxId).Where(x => x.Length > 0).GroupBy(x => x).Where(g => g.Count() > 1).Sum(g => g.Count());
+        var numbers = rows.Where(x => x["DST_KLI"] != LegacyRows.OwnCompany).Select(LegacyContractors.Number).Where(x => x.Length > 0).GroupBy(x => x).Where(g => g.Count() > 1).Sum(g => g.Count());
         if (numbers > 0) add(LegacyFindingKinds.Reminder, "Kontrahenci", $"Kontrahenci z tym samym numerem podatkowym: {Count(numbers)}.");
         var lost = ledger.Concat(vat).Where(x => x.Has("DST_KLI") && !known.Contains(x["DST_KLI"])).Select(x => x["NR_DOK"]).Distinct().Count();
         if (lost > 0) add(LegacyFindingKinds.Reminder, "Kontrahenci", $"Dokumenty z kontrahentem, którego nie ma w kartotece: {Count(lost)}.");
     }
-
-    // Numer podatkowy bez kresek i spacji (NIPBK, a gdy pusty — NIP).
-    public static string TaxId(DbfRecord x) => new([.. (x.Has("NIPBK") ? x["NIPBK"] : x["NIP"]).Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant)]);
 
     private static void Features(LegacyPackage package, DbfRecord[] ledger, DbfRecord[] vat, Action<string, string, string> add)
     {

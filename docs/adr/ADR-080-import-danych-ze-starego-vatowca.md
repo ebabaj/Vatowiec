@@ -255,3 +255,46 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 - Wiersz z datą w innej postaci niż `RRRR.MM.DD` to suma cząstkowa i jest pomijany. Gdy ma numer dowodu, kontrahenta i kwotę, jest wykazany jako dokument z nieczytelną datą.
 - Forma opodatkowania w latach pochodzi z `PD.FD` (`RE` — ryczałt, `OF` i `SC` — skala albo liniowy według `PDLIN`). Innych kodów program nie tłumaczy.
 - Próba na pięciu katalogach właściciela (tylko odczyt): wszystkie dały się odczytać bez uwag wstrzymujących.
+
+### 10.3. Krok 2 — wdrożony 2026-12-19
+
+| Element | Miejsce |
+|---|---|
+| Odpowiedniki słowników | `LegacyDictionaries` (użyte pozycje i propozycje), `LegacyMappingService`, tabela `legacy.Mappings` |
+| Kontrahenci | `LegacyContractors` (odczyt), `LegacyContractorPlanner` (plan), `LegacyContractorService` (decyzje i zapis), tabela `legacy.ContractorDecisions` |
+| Powiązania rekordów | `legacy.RecordLinks` — numer i skrót rekordu źródłowego, rekord Vatowca, czy założył go import |
+| Baza firmy | migracja `LegacyMappingsAdr080` |
+| API | `…/legacy-import/{paczka}/mappings`, `…/contractors`, `…/contractors/decisions` |
+| Ekran | zakładki „Słowniki” i „Kontrahenci”, decyzja w panelu pod tabelą (`LegacyStepEditors`) |
+
+**Słowniki**
+
+- Na liście są tylko pozycje, których dane używają. Zapisuje się wyłącznie to, co zatwierdził użytkownik. Brak kategorii księgowej i brak rejestru VAT to też decyzja.
+- Kategoria księgi ma odpowiednik na okres (`KPK.RM`). Kwoty VAT nie mają okresu, bo `RVK.RM` jest w sprawdzonych danych zawsze puste.
+- Skrót rodzaju używany po dwóch stronach (np. sprzedaż i zakup) nie ma propozycji, bo symbol rodzaju w Vatowcu jest jeden.
+- Bez propozycji zostają m.in. odwrotne obciążenie, środki trwałe w rejestrze VAT (Vatowiec nie ma takiego rejestru na start) i kraj wpisany samą nazwą.
+
+**Kontrahenci**
+
+- Do decyzji trafiają: ten sam numer albo nazwa u kilku kontrahentów oraz kod powtórzony lub zajęty. Pozostali są gotowi od razu. „Czeka” oznacza kraj bez zatwierdzonego odpowiednika.
+- Użytkownik wybiera z listy: nowy, istniejący w Vatowcu albo ten sam co inny kontrahent starego programu.
+- Istniejącej karty import nie zmienia. Jedyny wyjątek to kod, gdy karta go nie ma.
+- Zapis sprawdza skrót planu pokazanego użytkownikowi (`PlanToken`), więc powtórzone żądanie niczego nie zakłada drugi raz. Osobny klucz operacji nie jest potrzebny.
+- Historia nazwy i adresu przechodzi tylko wtedy, gdy daty w `DKA` są jednoznaczne, a ostatnia wersja zgadza się z bieżącą kartą. W przeciwnym razie przechodzą bieżące dane, z uwagą.
+- Numer kontrahenta z innego kraju UE jest numerem VAT UE tylko wtedy, gdy ma prefiks kraju. Bez prefiksu zostaje numerem krajowym.
+- Rachunki zapisują się jako niedomyślne. Rachunek o niepoprawnym numerze jest pomijany, z uwagą.
+- Telefon, e-mail, strona i opis tworzą jeden kontakt.
+- Nie przechodzą: termin i forma zapłaty, rabat, waluta kontrahenta, gmina i powiat.
+- Kontrahent poprawiony w starym programie po przeniesieniu jest tylko wykazany. Użytkownik poprawia kartę sam i oznacza zmianę jako uwzględnioną (odstępstwo od §4.9).
+
+**Próba na pięciu katalogach właściciela** (tylko odczyt, firma tymczasowa, zatwierdzone wszystkie propozycje):
+
+| Katalog | Kontrahenci | Gotowi od razu | Do decyzji | Czekają na kraj | Słowniki do decyzji |
+|---|---|---|---|---|---|
+| A | 24 | 22 | 1 | 1 | 4 |
+| B | 574 | 547 | 26 | 1 | 11 |
+| C | 387 | 374 | 12 | 1 | 11 |
+| D | 58 | 58 | 0 | 0 | 0 |
+| E | 22 | 21 | 1 | 0 | 14 |
+
+Każdy kontrahent „do decyzji” miał propozycję. Przeniesienie największej kartoteki trwało około 2 sekund.

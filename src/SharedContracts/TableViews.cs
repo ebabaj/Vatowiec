@@ -183,6 +183,27 @@ public static class TableCatalog
         new("Years", "Lata", "Text", 4, true, Width: 110),
         new("Purpose", "Przeznaczenie", "Text", 5, true, Width: 150, Hint: "„Tylko archiwum” — plik zostaje w paczce, ale import z niego nie korzysta.")]);
 
+    public static readonly TableDefinition LegacyMappings = new("LegacyMappings", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 110, Hint: "Propozycja działa dopiero po zatwierdzeniu."),
+        new("Kind", "Słownik", "Text", 1, true, Width: 140),
+        new("Source", "W starym programie", "Text", 2, true, CanHide: false, Width: 190),
+        new("Description", "Opis", "Text", 3, true, Width: 290),
+        new("Target", "W Vatowcu", "Text", 4, true, Width: 330),
+        new("Uses", "Użycia", "Integer", 5, true, Width: 80, Hint: "Ile razy dane starego programu używają tej pozycji."),
+        new("Years", "Lata", "Text", 6, true, Width: 100),
+        new("Remark", "Uwaga", "Text", 7, true, Width: 360)]);
+
+    public static readonly TableDefinition LegacyContractors = new("LegacyContractors", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 110, Hint: "„Gotowy” zostanie przeniesiony, „do decyzji” i „czeka” — jeszcze nie."),
+        new("Key", "Nr", "Text", 1, true, Width: 60, Hint: "Numer kontrahenta w starym programie."),
+        new("Name", "Nazwa", "Text", 2, true, CanHide: false, Width: 280),
+        new("ShortName", "Nazwa skrócona", "Text", 3, false, Width: 140),
+        new("Number", "Numer podatkowy", "Text", 4, true, Width: 130),
+        new("Country", "Kraj", "Text", 5, true, Width: 55),
+        new("Target", "W Vatowcu", "Text", 6, true, Width: 280),
+        new("Code", "Kod", "Text", 7, true, Width: 130, Hint: "Kod, który kontrahent dostanie w kartotece — nazwa skrócona ze starego programu."),
+        new("Remark", "Uwaga", "Text", 8, true, Width: 460)]);
+
     // ADR-081 §2.3: DOKUMENTY → Składki ZUS — zapłacone składki właściciela (cała lista w pamięci, sortowanie i autofiltr lokalnie).
     public static readonly TableDefinition SocialContributions = new("SocialContributions", "ViewDocuments", [
         new("Period", "Za miesiąc", "Text", 0, true, Width: 100, Hint: "Miesiąc, za który zapłacono składkę."),
@@ -757,6 +778,8 @@ public static class TableCatalog
         "LegacyFindings" => LegacyFindings,
         "LegacyYears" => LegacyYears,
         "LegacyFiles" => LegacyFiles,
+        "LegacyMappings" => LegacyMappings,
+        "LegacyContractors" => LegacyContractors,
         "SocialContributions" => SocialContributions,
         "IncomeTaxPeriods" => IncomeTaxPeriods,
         "IncomeTaxAdjustments" => IncomeTaxAdjustments,

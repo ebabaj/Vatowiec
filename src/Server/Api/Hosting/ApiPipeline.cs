@@ -21,6 +21,7 @@ internal static class ApiPipeline
         services.AddScoped<TaxIdentifierValidator>();
         services.AddScoped<IdentifierChecks>();
         services.AddScoped<ContractorFieldWriter>();
+        services.AddScoped<Core.Infrastructure.Imports.LegacyNumberRules>(); // ADR-080
         services.AddScoped<CompanyOperationRequests>();
         services.AddScoped<CompanyBackupService>();
         services.AddScoped<Core.Infrastructure.ServerTls.ServerTlsService>();

@@ -25,3 +25,68 @@ internal sealed class LegacyImportBatchConfiguration : IEntityTypeConfiguration<
         b.HasIndex(x => x.ContentSha256).IsUnique();
     }
 }
+
+internal sealed class LegacyMappingConfiguration : IEntityTypeConfiguration<LegacyMapping>
+{
+    public void Configure(EntityTypeBuilder<LegacyMapping> b)
+    {
+        b.ToTable("Mappings", "legacy", t =>
+        {
+            t.HasCheckConstraint("CK_Mappings_Kind", "[Kind] IN ('DocumentKind', 'AccountingCategory', 'Vat', 'Country')");
+            // Każdy rodzaj ma tylko własne pola; pusta kategoria księgi i pusty rejestr VAT to świadome decyzje „poza księgą” i „poza ewidencją”.
+            t.HasCheckConstraint("CK_Mappings_Target",
+                "([Kind] = 'DocumentKind' AND [DocumentKindId] IS NOT NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)" +
+                " OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)" +
+                " OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL)" +
+                " OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)");
+            t.HasCheckConstraint("CK_Mappings_CountryCode", "[CountryCode] IS NULL OR [CountryCode] LIKE '[A-Z][A-Z]'");
+        });
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.Kind).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SourceKey).HasMaxLength(100).UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.CountryCode).HasColumnType("char(2)").UseCollation(DocumentModel.Bin2);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => new { x.Kind, x.SourceKey }).IsUnique();
+        b.HasOne<DocumentKind>().WithMany().HasForeignKey(x => x.DocumentKindId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.AccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<VatCategory>().WithMany().HasForeignKey(x => x.VatCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<VatRate>().WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<VatRegister>().WithMany().HasForeignKey(x => x.VatRegisterId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class LegacyContractorDecisionConfiguration : IEntityTypeConfiguration<LegacyContractorDecision>
+{
+    public void Configure(EntityTypeBuilder<LegacyContractorDecision> b)
+    {
+        b.ToTable("ContractorDecisions", "legacy", t =>
+            t.HasCheckConstraint("CK_ContractorDecisions_Action",
+                "([Action] = 'Create' AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL)" +
+                " OR ([Action] = 'SameAs' AND [ContractorId] IS NULL AND [SameAsKey] IS NOT NULL AND [SameAsKey] <> [SourceKey])"));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.SourceKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Action).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SameAsKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.Code).HasMaxLength(64);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => x.SourceKey).IsUnique();
+        b.HasOne<Contractor>().WithMany().HasForeignKey(x => x.ContractorId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class LegacyRecordLinkConfiguration : IEntityTypeConfiguration<LegacyRecordLink>
+{
+    public void Configure(EntityTypeBuilder<LegacyRecordLink> b)
+    {
+        b.ToTable("RecordLinks", "legacy", t => t.HasCheckConstraint("CK_RecordLinks_SourceKey", DocumentModel.NotBlank("SourceKey")));
+        b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
+        b.Property(x => x.SourceTable).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SourceKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
+        b.Property(x => x.SourceHash).HasColumnType("binary(32)");
+        b.Property(x => x.TargetType).HasColumnType("varchar(32)").UseCollation(DocumentModel.Bin2);
+        DocumentModel.Tracked(b);
+        b.HasIndex(x => new { x.SourceTable, x.SourceKey }).IsUnique();
+        b.HasIndex(x => new { x.TargetType, x.TargetId });
+        b.HasOne<LegacyImportBatch>().WithMany().HasForeignKey(x => x.ImportBatchId).OnDelete(DeleteBehavior.NoAction);
+    }
+}

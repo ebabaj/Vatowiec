@@ -747,7 +747,7 @@ funkcjonalności — **KPiR, ryczałt ewidencjonowany, środki trwałe** (obok i
 dokumentów i kontrahentów, nazwa skrócona staje się kodem kontrahenta — wyjątek od ADR-058, VAT sprzed 10.2020 do wglądu bez pól K, stare Lp. zostają,
 strefa przejściowa usuwana po zakończeniu, zamknięcie miesięcy program tylko proponuje). Stan w ADR §10, instrukcja
 [docs/import-ze-starego-vatowca.md](docs/import-ze-starego-vatowca.md). Listę plików ma wyłącznie `LegacyTables`, DBF czyta `DbfReader`; każdy krok czyta rekordy
-z oryginalnej paczki w bazie plików (`LegacyPackage`), bez ich kopii w bazie firmy. Testy budują pliki przez `LegacyFixture`. Bazy starego
+z oryginalnej paczki w bazie plików (`LegacyPackage`), bez ich kopii w bazie firmy. Kroki 1–2 wdrożone (ADR §10): odpowiedniki słowników — propozycje wyłącznie w `LegacyDictionaries`, zatwierdza użytkownik (`legacy.Mappings`); kontrahentów planuje `LegacyContractorPlanner`, powiązania rekordów — `legacy.RecordLinks`; kolejne kroki mają ich używać, a zapis sprawdza `PlanToken`. Istniejących kart import nie zmienia (wyjątek: brakujący kod). Testy budują pliki przez `LegacyFixture`; próba na plikach właściciela — `OptionalLocalSample_OwnerCatalogues`, raport z samymi liczbami. Bazy starego
 programu z danymi realnych firm (`D:\BR\BAZY`) czytaj tylko do odczytu, poza repozytorium; w dokumentacji i testach bez
 nazw firm i danych podatników (firmy jako A–D). Słownik struktur `C:\BR\PROGRAMY\STR_DBF` to materiał starego programu
 (§9) — nie kopiuj go do repozytorium ani programu. Dane firm: CP852, słownik: CP1250.

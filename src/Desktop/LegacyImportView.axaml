@@ -24,21 +24,63 @@
       <SelectableTextBlock Classes="screenFooter" Text="{Binding FooterText}" TextWrapping="Wrap" IsVisible="{Binding FooterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            AutomationProperties.AutomationId="LegacyImportFooter"/>
     </desktop:WorkScreen.Footer>
-    <desktop:ConfigurableTable Name="LegacyImportTable" TableId="{Binding TableId}"
-                               Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"
-                               View="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportTableView}"
-                               Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportSort}"
-                               Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportFilters}"
-                               Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
-                               SettingsId="LegacyImportColumns" SettingsLabel="Konfiguracja kolumn importu ze starego VATowca">
-      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}"
-               AutomationProperties.AutomationId="LegacyImportRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:LegacyImportRow">
-            <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"/>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </desktop:ConfigurableTable>
+    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+      <desktop:ConfigurableTable Name="LegacyImportTable" TableId="{Binding TableId}"
+                                 Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"
+                                 View="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportTableView}"
+                                 Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportSort}"
+                                 Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportFilters}"
+                                 Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                 SettingsId="LegacyImportColumns" SettingsLabel="Konfiguracja kolumn importu ze starego VATowca">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}"
+                 AutomationProperties.AutomationId="LegacyImportRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LegacyImportRow">
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportColumns}"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </desktop:ConfigurableTable>
+      <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasMapping}" AutomationProperties.AutomationId="LegacyMappingPanel">
+        <StackPanel Spacing="4" DataContext="{Binding Mapping}" x:DataType="vm:LegacyMappingEditor">
+          <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding Remark}" TextWrapping="Wrap" Foreground="#B54708" IsVisible="{Binding Remark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <WrapPanel>
+            <WrapPanel IsVisible="{Binding IsKind}">
+              <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Rodzaj dokumentu w Vatowcu" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="340" AutomationProperties.AutomationId="LegacyMappingKind"/></StackPanel>
+              <StackPanel Spacing="2" IsVisible="{Binding IsNewKind}"><TextBlock Text="Symbol nowego rodzaju" Classes="cardHint"/>
+                <TextBox Text="{Binding NewSymbol, Mode=TwoWay}" Width="140" MaxLength="16" AutomationProperties.AutomationId="LegacyMappingSymbol"/></StackPanel>
+            </WrapPanel>
+            <WrapPanel IsVisible="{Binding IsCategory}">
+              <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Kategoria księgowa w Vatowcu" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category, Mode=TwoWay}" Width="460" AutomationProperties.AutomationId="LegacyMappingCategory"/></StackPanel>
+            </WrapPanel>
+            <WrapPanel IsVisible="{Binding IsVat}">
+              <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Kategoria VAT" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}" Width="330" AutomationProperties.AutomationId="LegacyMappingVatCategory"/></StackPanel>
+              <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Stawka" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}" Width="170" AutomationProperties.AutomationId="LegacyMappingVatRate"/></StackPanel>
+              <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Rejestr VAT" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding VatRegisters}" SelectedItem="{Binding VatRegister, Mode=TwoWay}" Width="260" AutomationProperties.AutomationId="LegacyMappingVatRegister"/></StackPanel>
+            </WrapPanel>
+            <StackPanel Spacing="2" IsVisible="{Binding IsCountry}"><TextBlock Text="Kod kraju" Classes="cardHint"/>
+              <TextBox Text="{Binding Country, Mode=TwoWay}" Width="80" MaxLength="2" AutomationProperties.AutomationId="LegacyMappingCountry"/></StackPanel>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasContractor}" AutomationProperties.AutomationId="LegacyContractorPanel">
+        <StackPanel Spacing="4" DataContext="{Binding Contractor}" x:DataType="vm:LegacyContractorEditor">
+          <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding Remark}" TextWrapping="Wrap" Foreground="#B54708" IsVisible="{Binding Remark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <WrapPanel IsVisible="{Binding CanEdit}">
+            <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Co zrobić" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, Mode=TwoWay}" Width="460" AutomationProperties.AutomationId="LegacyContractorChoice"/></StackPanel>
+            <StackPanel Spacing="2" IsVisible="{Binding HasCode}"><TextBlock Text="Kod w kartotece (puste — bez kodu)" Classes="cardHint"/>
+              <TextBox Text="{Binding Code, Mode=TwoWay}" Width="230" MaxLength="64" AutomationProperties.AutomationId="LegacyContractorCode"/></StackPanel>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
   </desktop:WorkScreen>
 </UserControl>

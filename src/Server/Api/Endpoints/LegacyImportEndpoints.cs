@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Imports;
@@ -9,6 +10,8 @@ using static Vatowiec.Api.Endpoints.EndpointResults;
 
 namespace Vatowiec.Api.Endpoints;
 
+public sealed record LegacyImportServices(CompanyDatabaseResolver Resolver, IWebHostEnvironment Env, IAntiforgery Csrf, SystemDbContext System, LegacyNumberRules Numbers, TimeProvider Clock);
+
 // ADR-080: IMPORTY → „Import ze starego VATowca”. Endpointy odpowiadają tylko za HTTP; reguły — LegacyImportService i Core.Application/Legacy.
 // Decyzja właściciela 2026-12-19: wystarczają prawa edycji dokumentów i kontrahentów, bez osobnego prawa do importu.
 public static class LegacyImportEndpoints
@@ -18,36 +21,54 @@ public static class LegacyImportEndpoints
     public static void MapLegacyImport(this RouteGroupBuilder companies)
     {
         var root = companies.MapGroup("/{companyId:guid}/legacy-import").AddEndpointFilter(CompanyEndpoints.ValidateCompanySource);
-        root.MapGet("/", (Guid companyId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
-            Read(companyId, http, s, async (x, ct) => await x.Batches(ct)));
-        root.MapGet("/{batchId:int}/scan", (Guid companyId, int batchId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
-            Read(companyId, http, s, async (x, ct) => await x.Scan(batchId, ct)));
-        root.MapPost("/scan", async (Guid companyId, LegacyPackageRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
-            await s.Csrf.IsValidRequest(http) ? await Read(companyId, http, s, async (x, ct) => await x.Scan(value, ct)) : Error(400, "csrf_invalid", "Nie potwierdzono żądania."));
-        root.MapPost("/", Accept);
+        root.MapGet("/", (Guid companyId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Imports.Batches(ct)));
+        root.MapGet("/{batchId:int}/scan", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Imports.Scan(batchId, ct)));
+        root.MapPost("/scan", async (Guid companyId, LegacyPackageRequest? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            await s.Csrf.IsValidRequest(http) ? await Read(companyId, http, s, (x, ct) => x.Imports.Scan(value, ct)) : Error(400, "csrf_invalid", "Nie potwierdzono żądania."));
+        root.MapPost("/", (Guid companyId, LegacyPackageRequest? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) =>
+            {
+                var (batch, created) = await x.Imports.Accept(value, actor, ct);
+                return created ? Results.Created($"/api/v1/companies/{companyId:D}/legacy-import/{batch.Id}", batch) : Results.Ok(batch);
+            }));
+
+        // Krok 2: odpowiedniki słowników i kontrahenci.
+        root.MapGet("/{batchId:int}/mappings", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Mappings.View(batchId, ct)));
+        root.MapPut("/{batchId:int}/mappings", (Guid companyId, int batchId, LegacyMappingWrite[]? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Mappings.Save(batchId, value, actor, ct))));
+        root.MapGet("/{batchId:int}/contractors", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Contractors.View(batchId, ct)));
+        root.MapPut("/{batchId:int}/contractors/decisions", (Guid companyId, int batchId, LegacyContractorDecisions? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Decide(batchId, value, actor, ct))));
+        root.MapPost("/{batchId:int}/contractors", (Guid companyId, int batchId, LegacyContractorMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Move(batchId, value, actor, ct))));
     }
 
-    private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, IncomeTaxRequestServices s) =>
+    // Usługi importu dla bazy jednej firmy.
+    private sealed class Scope(AuthorizedCompanyDatabase access, LegacyImportServices s)
+    {
+        public LegacyImportService Imports { get; } = new(access.Context, new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock), s.Clock);
+        public LegacyMappingService Mappings => new(access.Context, Imports, s.Clock);
+        public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
+    }
+
+    private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, LegacyImportServices s) =>
         s.Resolver.Resolve(http.UserId(), companyId, Required, s.Env.IsDevelopment(), http.RequestAborted);
 
-    private static LegacyImportService Service(AuthorizedCompanyDatabase access, IncomeTaxRequestServices s) =>
-        new(access.Context, new CompanyFileStorage(access.Context, s.System, access.Context.CurrentCompanyId!.Value, s.Clock), s.Clock);
-
-    private static async Task<IResult> Read<T>(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<LegacyImportService, CancellationToken, Task<T>> read)
+    private static async Task<IResult> Read<T>(Guid companyId, HttpContext http, LegacyImportServices s, Func<Scope, CancellationToken, Task<T>> read)
     {
         await using var access = await Resolve(companyId, http, s);
-        return await JpkVatEndpoints.Run(async () => Results.Ok(await read(Service(access, s), http.RequestAborted)));
+        return await JpkVatEndpoints.Run(async () => Results.Ok(await read(new(access, s), http.RequestAborted)));
     }
 
-    private static async Task<IResult> Accept(Guid companyId, LegacyPackageRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s)
+    private static async Task<IResult> Write(Guid companyId, HttpContext http, LegacyImportServices s, Func<Scope, VatEntryActor, CancellationToken, Task<IResult>> write)
     {
         await using var access = await Resolve(companyId, http, s);
         if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await http.AuditActor(s.System) is not { } actor) return NoAuditActor();
-        return await JpkVatEndpoints.Run(async () =>
-        {
-            var (batch, created) = await Service(access, s).Accept(value, new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted);
-            return created ? Results.Created($"/api/v1/companies/{companyId:D}/legacy-import/{batch.Id}", batch) : Results.Ok(batch);
-        });
+        return await JpkVatEndpoints.Run(() => write(new(access, s), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), http.RequestAborted));
     }
 }

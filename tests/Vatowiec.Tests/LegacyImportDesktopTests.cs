@@ -94,6 +94,114 @@ public sealed class LegacyImportDesktopTests : IDisposable
         await reader.Choose(root);
         Assert.Contains("prawa do edycji", reader.AcceptHint, StringComparison.Ordinal);
     }
+
+    private async Task<LegacyImportViewModel> Accepted(string tab, bool canImport = true)
+    {
+        if (api.Batches.Count == 0)
+        {
+            LegacyFixture.Company().WriteTo(root);
+            var first = Screen();
+            await first.Choose(root);
+            Assert.Equal(3, first.Tabs.Length); // słowniki i kontrahenci dopiero po przyjęciu danych
+            await first.AcceptPackage();
+            Assert.Equal(5, first.Tabs.Length);
+        }
+        var screen = Screen(canImport);
+        await screen.Load();
+        screen.Tab = tab;
+        return screen;
+    }
+
+    [Fact]
+    public async Task Mappings_ProposalIsApprovedOnlyByUser_AndOwnChoiceReplacesIt()
+    {
+        var screen = await Accepted(LegacyImportViewModel.MappingsTab);
+        Assert.Equal((LegacyImportViewModel.MappingsTable, 4), (screen.TableId, screen.Rows.Length));
+        Assert.Equal(["propozycja", "do decyzji", "do decyzji", "propozycja"], screen.Rows.Select(x => (string?)x.Cell("State")));
+        Assert.Contains("Zatwierdzone: 0 z 4. Propozycje do zatwierdzenia: 2. Do decyzji: 2.", screen.FooterText, StringComparison.Ordinal);
+        await screen.ApproveMappings(); // pozycje „do decyzji” zostają
+        Assert.Equal(2, screen.Rows.Count(x => (string?)x.Cell("State") == "zatwierdzone"));
+        Assert.False(screen.CanApproveMappings);
+
+        screen.Current = screen.Rows[1];
+        Assert.Equal((true, false), (screen.Mapping!.IsVat, screen.CanApproveMapping));
+        screen.Mapping.VatCategory = screen.Mapping.VatCategories[0];
+        screen.Mapping.VatRate = screen.Mapping.VatRates[0];
+        Assert.False(screen.CanApproveMapping); // brak decyzji o rejestrze nie znaczy „poza ewidencją”
+        screen.Mapping.VatRegister = screen.Mapping.VatRegisters.Single(x => x.Text == LegacyMappingEditor.NoRegisterText);
+        Assert.True(screen.CanApproveMapping);
+        await screen.ApproveMapping();
+        Assert.Equal(("Zatwierdzono odpowiednik.", "Vat"), (messages[^1], ((LegacyMappingRow)screen.Current!.Item).Kind));
+        Assert.Equal("TAXABLE, bez stawki, poza ewidencją VAT", screen.Current.Cell("Target"));
+        Assert.False(screen.CanApproveMapping);
+
+        screen.Current = screen.Rows[0];
+        screen.Mapping!.Kind = screen.Mapping.Kinds[0];
+        Assert.Equal((true, false), (screen.Mapping.IsNewKind, screen.CanApproveMapping));
+        screen.Mapping.NewSymbol = " FSX ";
+        await screen.ApproveMapping();
+        Assert.Equal(new LegacyTarget(NewSymbol: "FSX"), api.SavedMappings[^1].Target);
+
+        var reader = await Accepted(LegacyImportViewModel.MappingsTab, false);
+        reader.Current = reader.Rows[2];
+        reader.Mapping!.Category = reader.Mapping.Categories[0];
+        Assert.Equal((false, false), (reader.CanApproveMapping, reader.CanApproveMappings));
+    }
+
+    [Fact]
+    public async Task StepTab_ChosenWhileBusy_OrWithAnotherBatch_IsRead()
+    {
+        var screen = await Accepted(LegacyImportViewModel.MappingsTab);
+        // Jak w oknie: w trakcie czynności program nie zaczyna drugiej.
+        var (busy, gate) = (false, Task.CompletedTask);
+        var window = new LegacyImportViewModel(api, Guid.NewGuid(), true, async action =>
+        {
+            if (busy) return;
+            busy = true;
+            try { await gate; await action(); } finally { busy = false; }
+        }, messages.Add);
+        await window.Load();
+        var release = new TaskCompletionSource();
+        gate = release.Task;
+        var loading = window.Load();
+        window.Tab = LegacyImportViewModel.ContractorsTab;
+        Assert.Empty(window.Rows);
+        release.SetResult();
+        await loading;
+        Assert.Equal((LegacyImportViewModel.ContractorsTab, 3), (window.Tab, window.Rows.Length));
+        await screen.Load(); // ponowny odczyt paczki na zakładce słowników
+        Assert.Equal((LegacyImportViewModel.MappingsTab, 4), (screen.Tab, screen.Rows.Length));
+    }
+
+    [Fact]
+    public async Task Contractors_DecisionThenMove_AndStalePlanIsExplained()
+    {
+        var screen = await Accepted(LegacyImportViewModel.ContractorsTab);
+        Assert.Equal((LegacyImportViewModel.ContractorsTable, "gotowy: 1 · do decyzji: 2"), (screen.TableId, screen.FooterText));
+        Assert.Equal("Propozycja: Nowy kontrahent", screen.Rows[1].Cell("Target"));
+        screen.Current = screen.Rows[2];
+        Assert.Equal((true, false, false), (screen.Contractor!.CanEdit, screen.Contractor.HasCode, screen.CanDecide));
+        screen.Contractor.Choice = screen.Contractor.Options[1];
+        Assert.False(screen.Contractor.HasCode); // ten sam co inny kontrahent — kod należy do tamtego
+        screen.Contractor.Choice = screen.Contractor.Options[0];
+        screen.Contractor.Code = " dostawca 2 ";
+        await screen.Decide();
+        Assert.Equal(new LegacyContractorChoice("Create", Code: "DOSTAWCA 2"), api.Decisions[^1].Choice);
+        Assert.Equal(("0002", "gotowy", true), (screen.Contractor!.Row.Key, (string?)screen.Current!.Cell("State"), screen.CanUndoDecision));
+        await screen.UndoDecision();
+        Assert.Equal(("do decyzji", null), ((string?)screen.Current!.Cell("State"), api.Decisions[^1].Choice));
+        await screen.DecideAll(); // tylko wiersz z propozycją
+        Assert.Equal("gotowy: 2 · do decyzji: 1", screen.FooterText);
+
+        api.Stale = true;
+        await screen.Move();
+        Assert.Contains("Odśwież", messages[^1], StringComparison.Ordinal);
+        api.Stale = false;
+        await screen.Refresh();
+        await screen.Move();
+        Assert.Equal("Przeniesiono kontrahentów. Nowi: 1, połączeni z istniejącymi: 1. Czekają na decyzję: 1.", messages[^1]);
+        Assert.Equal(("przeniesiony: 2 · do decyzji: 1", false), (screen.FooterText, screen.CanMove));
+    }
 }
 
 // Atrapa API: rozpoznaje paczkę tym samym kodem co serwer, a przyjęte paczki trzyma w pamięci.
@@ -127,6 +235,49 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
     {
         var (batch, content) = Batches.Single(x => x.Batch.Id == batchId);
         return Task.FromResult(Describe(content, batch.SourceName));
+    }
+
+    // Krok 2: niezależne od paczki pozycje pokazujące każdy rodzaj panelu; zapis działa jak na serwerze — zmienia stan wiersza.
+    public bool Stale;
+    public readonly List<LegacyMappingWrite> SavedMappings = [];
+    public readonly List<LegacyContractorDecisionWrite> Decisions = [];
+    private LegacyMappingRow[] mappings = [
+        new(LegacyMappingKinds.DocumentKind, "FS|S", "FS", "Faktura sprzedaży", 120, 2021, 2023, null, new(1), null, null),
+        new(LegacyMappingKinds.Vat, "S|K|23", "S / K / 23", "Sprzedaż, rodzaj K, stawka 23", 4, 2022, 2022, null, null, "Wybierz kategorię VAT, stawkę i rejestr.", null),
+        new(LegacyMappingKinds.Category, "S9|0", "S9", "Kategoria spoza słownika", 2, 2021, 2021, null, null, "Wybierz kategorię albo „bez ujęcia w księdze”.", null),
+        new(LegacyMappingKinds.Country, "PL", "PL", "Polska", 3, null, null, null, new(CountryCode: "PL"), null, null)];
+    private static readonly LegacyContractorOption[] ContractorOptions = [new(new("Create"), "Nowy kontrahent"), new(new("SameAs", SameAsKey: "0001"), "Ten sam co 0001 Odbiorca")];
+    private LegacyContractorRow[] contractors = [
+        new("0000", "Własna firma", "FIRMA", null, "PL", LegacyContractorStates.Ready, new("Own"), null, [], "własna firma", null, false),
+        new("0001", "Odbiorca", "ODBIORCA", "1111111111", "PL", LegacyContractorStates.Decision, null, new("Create", Code: "ODBIORCA"), ContractorOptions[..1], "", "Nie ma numeru w rejestrze.", false),
+        new("0002", "Dostawca", "DOSTAWCA", "1111111111", "PL", LegacyContractorStates.Decision, null, null, ContractorOptions, "", "Ten sam NIP ma kontrahent 0001.", false)];
+
+    private LegacyMappingView MappingView => new(mappings, [new(1, "FS — Faktura sprzedaży")], [new(1, "SPRZEDAZ")], [new(1, "TAXABLE")], [new(1, "23%")], [new(1, "Sprzedaż")]);
+    private LegacyContractorView ContractorView => new(contractors, $"plan-{Decisions.Count}");
+    private void Check(string? token) { if (Stale || token != ContractorView.PlanToken) throw new ApiException(409, "Dane zmieniły się od pokazania listy. Odśwież ją.") { Code = "legacy_plan_stale" }; }
+
+    Task<LegacyMappingView> IVatowiecApiClient.LegacyMappings(Guid companyId, int batchId) => Task.FromResult(MappingView);
+    Task<LegacyMappingView> IVatowiecApiClient.SaveLegacyMappings(Guid companyId, int batchId, LegacyMappingWrite[] values)
+    {
+        SavedMappings.AddRange(values);
+        mappings = [.. mappings.Select(x => values.FirstOrDefault(v => (v.Kind, v.Key) == (x.Kind, x.Key)) is { } v ? x with { Target = v.Target, Proposal = null, Remark = null, RowVersion = $"v{SavedMappings.Count}" } : x)];
+        return Task.FromResult(MappingView);
+    }
+    Task<LegacyContractorView> IVatowiecApiClient.LegacyContractors(Guid companyId, int batchId) => Task.FromResult(ContractorView);
+    Task<LegacyContractorView> IVatowiecApiClient.DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value)
+    {
+        Check(value.PlanToken);
+        Decisions.AddRange(value.Items);
+        contractors = [.. contractors.Select(x => value.Items.FirstOrDefault(v => v.Key == x.Key) is { } v
+            ? x with { Choice = v.Choice, IsDecided = v.Choice is not null, State = v.Choice is null ? LegacyContractorStates.Decision : LegacyContractorStates.Ready } : x)];
+        return Task.FromResult(ContractorView);
+    }
+    Task<LegacyContractorMoved> IVatowiecApiClient.MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value)
+    {
+        Check(value.PlanToken);
+        var ready = contractors.Where(x => x.State == LegacyContractorStates.Ready).ToArray();
+        contractors = [.. contractors.Select(x => x.State == LegacyContractorStates.Ready ? x with { State = LegacyContractorStates.Moved, IsDecided = false } : x)];
+        return Task.FromResult(new LegacyContractorMoved(ready.Count(x => x.Choice!.Action == "Create"), ready.Count(x => x.Choice!.Action != "Create"), ContractorView));
     }
 
     public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
@@ -165,6 +316,29 @@ public sealed partial class DesktopTests
             await Until(() => rows.ItemCount > 5);
             Assert.Equal(model.LegacyImport!.Selected, Find<ComboBox>(window, "LegacyImportBatch").SelectedItem);
             Snapshot(window, "import-starego-pliki");
+
+            // Krok 2: panel pod tabelą zatwierdza odpowiednik, potem decyzja i przeniesienie kontrahentów.
+            model.LegacyImport!.Tab = LegacyImportViewModel.MappingsTab;
+            await Until(() => rows.ItemCount == 4 && Find<Button>(window, "LegacyMappingApproveAll").IsEffectivelyEnabled);
+            rows.SelectedIndex = 1;
+            await Until(() => Find<Border>(window, "LegacyMappingPanel").IsEffectivelyVisible);
+            Find<ComboBox>(window, "LegacyMappingVatCategory").SelectedIndex = 0;
+            Find<ComboBox>(window, "LegacyMappingVatRate").SelectedIndex = 1;
+            Find<ComboBox>(window, "LegacyMappingVatRegister").SelectedIndex = 1;
+            await Until(() => Find<Button>(window, "LegacyMappingApprove").IsEffectivelyEnabled);
+            Snapshot(window, "import-starego-slowniki");
+            Click(window, "LegacyMappingApprove");
+            await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "zatwierdzone");
+            model.LegacyImport!.Tab = LegacyImportViewModel.ContractorsTab;
+            await Until(() => rows.ItemCount == 3 && Find<Button>(window, "LegacyContractorMove").IsEffectivelyEnabled);
+            rows.SelectedIndex = 1;
+            await Until(() => Find<TextBox>(window, "LegacyContractorCode").IsEffectivelyVisible && Find<Button>(window, "LegacyContractorDecide").IsEffectivelyEnabled);
+            Assert.Equal("ODBIORCA", Find<TextBox>(window, "LegacyContractorCode").Text);
+            Snapshot(window, "import-starego-kontrahenci");
+            Click(window, "LegacyContractorDecide");
+            await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "gotowy" && Find<Button>(window, "LegacyContractorMove").IsEffectivelyEnabled);
+            Click(window, "LegacyContractorMove");
+            await Until(() => (string?)model.LegacyImport!.Rows[1].Cell("State") == "przeniesiony");
             await Until(() => Find<Button>(window, "LegacyImportClose").IsEffectivelyEnabled);
             Click(window, "LegacyImportClose");
             await Until(() => model.IsDashboard);
@@ -179,5 +353,10 @@ public sealed partial class DesktopTests
         public Task<LegacyScan> LegacyBatchScan(Guid companyId, int batchId) => legacy.LegacyBatchScan(companyId, batchId);
         public Task<LegacyScan> ScanLegacyPackage(Guid companyId, LegacyPackageRequest value) => legacy.ScanLegacyPackage(companyId, value);
         public Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => legacy.AcceptLegacyPackage(companyId, value);
+        public Task<LegacyMappingView> LegacyMappings(Guid companyId, int batchId) => legacy.LegacyMappings(companyId, batchId);
+        public Task<LegacyMappingView> SaveLegacyMappings(Guid companyId, int batchId, LegacyMappingWrite[] values) => legacy.SaveLegacyMappings(companyId, batchId, values);
+        public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId) => legacy.LegacyContractors(companyId, batchId);
+        public Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => legacy.DecideLegacyContractors(companyId, batchId, value);
+        public Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => legacy.MoveLegacyContractors(companyId, batchId, value);
     }
 }

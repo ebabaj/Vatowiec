@@ -107,6 +107,9 @@ public sealed class CompanyDbContext(
     public DbSet<AuthorizationIncome> AuthorizationIncomes => Set<AuthorizationIncome>();
     public DbSet<FileStore> FileStores => Set<FileStore>();
     public DbSet<LegacyImportBatch> LegacyImportBatches => Set<LegacyImportBatch>(); // ADR-080
+    public DbSet<LegacyMapping> LegacyMappings => Set<LegacyMapping>();
+    public DbSet<LegacyContractorDecision> LegacyContractorDecisions => Set<LegacyContractorDecision>();
+    public DbSet<LegacyRecordLink> LegacyRecordLinks => Set<LegacyRecordLink>();
 
     // ADR-053: integracja z FakturaXL.
     public DbSet<FakturaXlConfiguration> FakturaXlConfigurations => Set<FakturaXlConfiguration>();
@@ -261,6 +264,12 @@ public sealed class CompanyDbContext(
         // ADR-080: import historii ze starego VATowca.
         modelBuilder.ApplyConfiguration(new LegacyImportBatchConfiguration());
         Filter<LegacyImportBatch>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new LegacyMappingConfiguration());
+        Filter<LegacyMapping>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new LegacyContractorDecisionConfiguration());
+        Filter<LegacyContractorDecision>(modelBuilder);
+        modelBuilder.ApplyConfiguration(new LegacyRecordLinkConfiguration());
+        Filter<LegacyRecordLink>(modelBuilder);
         // ADR-082 §8: spis z natury.
         modelBuilder.ApplyConfiguration(new KpirInventoryConfiguration());
         modelBuilder.ApplyConfiguration(new KpirInventoryItemConfiguration());

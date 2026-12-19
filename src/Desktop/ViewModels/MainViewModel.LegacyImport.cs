@@ -62,9 +62,27 @@ public sealed partial class MainViewModel
             hint: "Katalog jednej firmy starego VATowca. Program czyta tylko dane księgowe — plików kadrowo-płacowych nie wysyła."),
         DocumentOperation("Przyjmij dane", "LegacyImportAccept", () => Fire(t.AcceptPackage), () => t.CanAccept,
             hint: t.AcceptHint ?? "Zapisuje kopię danych w bazie plików firmy. Dokumentów ani kontrahentów jeszcze nie przenosi."),
+        .. LegacyStepOperations(t),
         ColumnsOperation(t.TableId, "LegacyImportColumnsOperation", () => true),
         CloseOperation("LegacyImportClose", CloseDocumentArea)
     ];
+
+    // Operacje kroku 2 zależą od zakładki.
+    private WorkspaceOperation[] LegacyStepOperations(LegacyImportViewModel t) => t.Tab switch
+    {
+        LegacyImportViewModel.MappingsTab => [
+            DocumentOperation("Zatwierdź", "LegacyMappingApprove", () => Fire(t.ApproveMapping), () => t.CanApproveMapping, gap: true, hint: "Zatwierdza odpowiednik wybrany pod tabelą dla zaznaczonej pozycji."),
+            DocumentOperation("Zatwierdź propozycje", "LegacyMappingApproveAll", () => Fire(t.ApproveMappings), () => t.CanApproveMappings, hint: "Zatwierdza wszystkie propozycje widoczne w tabeli. Pozycje „do decyzji” zostają."),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.ContractorsTab => [
+            DocumentOperation("Zapisz decyzję", "LegacyContractorDecide", () => Fire(t.Decide), () => t.CanDecide, gap: true, hint: "Zapisuje wybór spod tabeli dla zaznaczonego kontrahenta."),
+            DocumentOperation("Zatwierdź propozycje", "LegacyContractorDecideAll", () => Fire(t.DecideAll), () => t.CanDecideAll, hint: "Zatwierdza propozycje kontrahentów „do decyzji” widocznych w tabeli."),
+            DocumentOperation("Cofnij decyzję", "LegacyContractorUndo", () => Fire(t.UndoDecision), () => t.CanUndoDecision),
+            DocumentOperation("Zmiana uwzględniona", "LegacyContractorConfirm", () => Fire(t.ConfirmChange), () => t.CanConfirmChange, hint: "Gdy poprawisz kartę kontrahenta zmienionego w starym programie."),
+            DocumentOperation("Przenieś kontrahentów", "LegacyContractorMove", () => Fire(t.Move), () => t.CanMove, gap: true, hint: "Zakłada albo łączy kontrahentów „gotowych”. Istniejących kart nie zmienia, najwyżej nadaje brakujący kod."),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        _ => []
+    };
 
     private async Task ChooseLegacyFolder(LegacyImportViewModel screen)
     {

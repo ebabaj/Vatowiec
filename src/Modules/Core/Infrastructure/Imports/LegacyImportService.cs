@@ -42,10 +42,14 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
 
     public async Task<LegacyScan> Scan(int batchId, CancellationToken ct)
     {
-        var batch = await db.LegacyImportBatches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == batchId, ct)
-            ?? throw Error(404, "legacy_batch_not_found", "Nie ma tej paczki danych starego programu.");
+        var batch = await Batch(batchId, ct);
         return await Describe(await Package(batch, ct), batch.SourceName, ct);
     }
+
+    internal async Task<LegacyImportBatch> Batch(int batchId, CancellationToken ct) =>
+        await db.LegacyImportBatches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == batchId, ct) ?? throw Error(404, "legacy_batch_not_found", "Nie ma tej paczki danych starego programu.");
+
+    internal async Task<LegacyPackage> Package(int batchId, CancellationToken ct) => await Package(await Batch(batchId, ct), ct);
 
     internal async Task<LegacyPackage> Package(LegacyImportBatch batch, CancellationToken ct) =>
         Read((await files.Get(batch.FileStoreYear, batch.FileSha256, ct))?.Content ?? throw Error(410, "legacy_package_missing", "W bazie plików nie ma już tej paczki."));
@@ -62,7 +66,7 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
     {
         if (package["DK"].Active.FirstOrDefault(x => x["DST_KLI"] == LegacyRows.OwnCompany) is not { } own) return [];
         static string Digits(string? text) => new([.. (text ?? "").Where(char.IsAsciiDigit)]);
-        var (theirs, ours) = (Digits(LegacyScanner.TaxId(own)), Digits(await db.Contractors.AsNoTracking().Where(x => x.Id == 0).Select(x => x.TaxId).SingleOrDefaultAsync(ct)));
+        var (theirs, ours) = (Digits(LegacyContractors.Number(own)), Digits(await db.Contractors.AsNoTracking().Where(x => x.Id == 0).Select(x => x.TaxId).SingleOrDefaultAsync(ct)));
         if (theirs.Length == 0) return [new(LegacyFindingKinds.Reminder, "Firma", "Stary program nie ma NIP własnej firmy. Sprawdź, czy wskazano katalog właściwej firmy.")];
         if (ours.Length == 0) return [new(LegacyFindingKinds.Blocking, "Firma", "Ta firma nie ma NIP w Vatowcu. Wpisz go na karcie własnej firmy — bez niego nie wiadomo, czy to dane tej firmy.")];
         return theirs == ours ? [] : [new(LegacyFindingKinds.Blocking, "Firma", "To dane innej firmy: NIP w starym programie jest inny niż w Vatowcu.")];
