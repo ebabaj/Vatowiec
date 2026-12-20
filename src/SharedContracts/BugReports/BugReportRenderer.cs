@@ -31,10 +31,13 @@ public static class BugReportRenderer
         else
         {
             var error = diagnostics["error"];
-            lines.Add("| Program | Serwer | Schemat | Kod błędu | Ekran |");
-            lines.Add("| --- | --- | --- | --- | --- |");
+            // Wzór miejsca nie dopuszcza znaków Markdown poza podkreśleniem wewnątrz nazwy (JPK_VAT).
+            if (Text(diagnostics["place"]) is { } place) lines.AddRange(["**Miejsce w programie:** " + place, ""]);
+            if (OpenedFrom(Text(diagnostics["openedFrom"])) is { } opened) lines.AddRange(["**Formularz otwarto przez:** " + opened, ""]);
+            lines.Add("| Program | Serwer | Schemat | Kod błędu |");
+            lines.Add("| --- | --- | --- | --- |");
             lines.Add($"| {Program(diagnostics["client"])} | {Program(diagnostics["server"])} | {Text(diagnostics["database"]?["schema"]) ?? Missing} | " +
-                $"{Text(error?["code"]) ?? Text(error?["httpStatus"]) ?? Missing} | {Text(diagnostics["screen"]) ?? Missing} |");
+                $"{Text(error?["code"]) ?? Text(error?["httpStatus"]) ?? Missing} |");
         }
         Section(lines, "Opis problemu", Text(report["description"]));
         Section(lines, "Kroki prowadzące do błędu", Text(report["steps"]));
@@ -51,6 +54,15 @@ public static class BugReportRenderer
     {
         JsonValueKind.String => node.GetValue<string>(),
         JsonValueKind.Number => node.ToJsonString(),
+        _ => null
+    };
+
+    /// <summary>Sposób otwarcia formularza tak, jak widzi go czytelnik zgłoszenia.</summary>
+    public static string? OpenedFrom(string? value) => value switch
+    {
+        BugReportOrigins.Menu => "menu POMOC",
+        BugReportOrigins.Login => "ekran logowania",
+        BugReportOrigins.Message => "przycisk przy komunikacie o błędzie",
         _ => null
     };
 
@@ -110,13 +122,13 @@ public static class BugReportRenderer
         return result.ToJsonString(Plain);
     }
 
-    // Kolejność pól ze schematu, niezależna od kolejności w żądaniu; stosy są w osobnych częściach.
+    // Kolejność pól ze schematu, niezależna od kolejności w żądaniu; miejsce i stosy są w osobnych częściach.
     private static JsonObject Ordered(JsonObject node, JsonObject schema)
     {
         var result = new JsonObject();
         foreach (var (name, definition) in BugReportSchema.Resolve(schema)["properties"]!.AsObject())
         {
-            if (node[name] is not { } value || name is "clientFrames" or "serverFrames") continue;
+            if (node[name] is not { } value || name is "place" or "clientFrames" or "serverFrames") continue;
             var copy = value is JsonObject child ? Ordered(child, definition!.AsObject()) : value.DeepClone();
             if (copy is not (JsonObject { Count: 0 } or JsonArray { Count: 0 })) result[name] = copy;
         }

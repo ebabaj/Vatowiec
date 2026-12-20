@@ -109,8 +109,9 @@ public sealed partial class DesktopTests
         Assert.Equal(-2, error["sqlNumber"]!.GetValue<int>());
         Assert.Equal(ReportCorrelation, error["correlationId"]!.GetValue<string>());
         Assert.Contains("CompanyDatabaseResolver.cs:12", form.Preview.Body);
-        Assert.Contains("| 0.1.3 (aaaaaaa) | 3 | database_timeout | CompanySelection |", form.Preview.Body);
+        Assert.Contains("| 0.1.3 (aaaaaaa) | 3 | database_timeout |", form.Preview.Body);
         Assert.Empty(BugReportSchema.Validate(form.Report));
+        Assert.StartsWith("**Miejsce w programie:** Wybór firmy\n\n**Formularz otwarto przez:** przycisk przy komunikacie o błędzie\n\n", form.Preview.Body);
         // Treść komunikatu tylko na wyraźne życzenie.
         Assert.True(form.HasErrorMessage); Assert.False(form.IncludeErrorMessage);
         Assert.DoesNotContain("nie odpowiedziała", form.CopyText);
@@ -126,6 +127,7 @@ public sealed partial class DesktopTests
         var offline = model.CreateBugReport(fromMessage: false);
         await offline.Load();
         Assert.Equal("Login", offline.Report["diagnostics"]!["screen"]!.GetValue<string>());
+        Assert.StartsWith("**Miejsce w programie:** Ekran logowania\n\n**Formularz otwarto przez:** ekran logowania\n\n", offline.Preview.Body);
         Assert.Null(offline.Report["diagnostics"]!["server"]);
         Assert.Equal(0, api.AboutReads);
 

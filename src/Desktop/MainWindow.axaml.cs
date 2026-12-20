@@ -439,6 +439,11 @@ public partial class MainWindow : Window
     private void ReloadTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.ReloadSavedTableLayouts());
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
+    // ADR-090: zakładka do opisu miejsca w zgłoszeniu. Zdarzenie dochodzi też z list wewnątrz zakładki — liczą się tylko same zakładki.
+    private void ContractorTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem tab }) model?.RememberReportTab(ReportPlaces.ContractorCard, tab.Header as string);
+    }
     private void ReportBugClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: false)).ShowDialog(this));
     private void ReportShownErrorClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: true)).ShowDialog(this));
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));

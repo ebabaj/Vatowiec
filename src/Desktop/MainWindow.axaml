@@ -755,7 +755,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TabControl x:Name="ContractorTabs" Classes="cardTabs" SelectedIndex="{Binding Card.SelectedTab, Mode=TwoWay}" Margin="0,6,0,0" AutomationProperties.AutomationId="ContractorTabs">
+          <TabControl x:Name="ContractorTabs" SelectionChanged="ContractorTabSelectionChanged" Classes="cardTabs" SelectedIndex="{Binding Card.SelectedTab, Mode=TwoWay}" Margin="0,6,0,0" AutomationProperties.AutomationId="ContractorTabs">
             <TabItem Header="Dane główne" IsVisible="{Binding Card.IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki bankowe"/><TabItem Header="Weryfikacje"/><TabItem Header="Finansowe"/><TabItem Header="Historia nazwy" IsEnabled="{Binding Card.HasSavedContractor}"/>
           </TabControl>
         </StackPanel>

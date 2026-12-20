@@ -44,7 +44,7 @@ Kwoty i numery dokumentów pokazuje jako podejrzane. Zamienisz je przyciskiem **
 
 ## Co zawierają informacje diagnostyczne
 
-Wersję programu, serwera i bazy, wersję Windows, nazwę ekranu, kod i czas błędu oraz miejsce w kodzie programu, w którym powstał. Formularz pokazuje pełną listę. Możesz ją wyłączyć,
+Wersję programu, serwera i bazy, wersję Windows, miejsce w programie (ekran i zakładkę), sposób otwarcia formularza, kod i czas błędu oraz miejsce w kodzie programu, w którym powstał. Formularz pokazuje pełną listę. Możesz ją wyłączyć,
 ale bez niej błąd dużo trudniej znaleźć.
 
 Nie ma w nich nazwy firmy, loginu, nazwy komputera, adresu serwera ani danych z dokumentów.

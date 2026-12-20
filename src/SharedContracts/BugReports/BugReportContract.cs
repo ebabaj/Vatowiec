@@ -30,7 +30,15 @@ public static class BugReportContract
 }
 
 public sealed record BugReportDiagnostics(BugReportProgram? Client = null, BugReportProgram? Server = null, BugReportDatabase? Database = null,
-    BugReportSystem? System = null, string? Screen = null, BugReportError? Error = null);
+    BugReportSystem? System = null, string? Screen = null, string? Place = null, string? OpenedFrom = null, BugReportError? Error = null);
+
+/// <summary>Skąd użytkownik otworzył formularz.</summary>
+public static class BugReportOrigins
+{
+    public const string Menu = "menu";
+    public const string Login = "login";
+    public const string Message = "message";
+}
 
 public sealed record BugReportProgram(string? Version, string? Commit, string? Build, string? Source = null)
 {

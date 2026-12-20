@@ -11,6 +11,12 @@ public partial class PrintTemplatesView : UserControl
     public PrintTemplatesView() => InitializeComponent();
     private MainViewModel? Model => DataContext as MainViewModel;
 
+    // ADR-090: zakładka do opisu miejsca w zgłoszeniu. Zdarzenie dochodzi też z list wewnątrz zakładki — liczą się tylko same zakładki.
+    private void TabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem tab }) Model?.RememberReportTab(nameof(ActiveScreen.PrintTemplates), tab.Header as string);
+    }
+
     private void KindSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (e.AddedItems.Count == 1 && e.AddedItems[0] is PrintTemplateSummary kind) Model?.SelectPrintTemplate(kind.Code);

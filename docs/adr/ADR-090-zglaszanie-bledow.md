@@ -150,7 +150,9 @@ Zbieramy tylko te pola. Każde ma własny typ, dopuszczalny wzór i limit długo
 | Wersja serwera i commit | `/about`, a bez połączenia ostatnia znana z tej sesji, z takim opisem | Dane wydania |
 | Numer schematu, ostatnia migracja bazy systemowej i firmy | `/about` | Nazwy migracji są stałe w kodzie |
 | System, architektura, wersja .NET | `RuntimeInformation` | Bez nazwy komputera i użytkownika |
-| Ekran | `ActiveScreen` i nazwa typu modelu widoku | Zamknięta lista z kodu |
+| Miejsce w programie | Droga w menu, ekran i zakładka po polsku (`ReportPlaces`) | Stałe nazwy z programu, bez tytułu otwartego rekordu. Wzór nie dopuszcza cyfr |
+| Otwarcie formularza | Menu POMOC, ekran logowania albo przycisk przy komunikacie | Lista trzech wartości |
+| Nazwa techniczna ekranu | Klucz ekranu | Tylko w danych dla narzędzi |
 | Operacja | Wzorzec trasy API, np. `POST …/companies/{companyId}/kpir` | Wzorzec z kodu serwera, bez wartości |
 | Kod błędu | `ApiException.Code`, status HTTP, typ wyjątku, numer błędu SQL | Stałe z kodu, wzór `[a-z0-9_]` |
 | Stos wywołań | Nazwy typów i metod, plik i wiersz | Nazwy z kodu. **Bez treści wyjątku** i bez ścieżek komputera |
@@ -421,6 +423,7 @@ Przed uruchomieniem wykonano próbę na prywatnym repozytorium, opublikowano inf
 | 16 | Zgłoszenia zostają na GitHubie jako historia rozwoju projektu. Dzienniki techniczne usługi usuwamy po 90 dniach. Danych kontaktowych zgłaszających nie zbieramy |
 | 17 | Informacja o prywatności krótka i proporcjonalna. Wymagania prawne oddzielone od dobrych praktyk, bez obowiązkowej konsultacji z prawnikiem |
 | 18 | Repozytorium `Vatowiec.Services` zostaje wyłącznie lokalne: bez repozytorium zdalnego i publikacji kodu, z zachowaną historią Git. Wdrożenie na IQhost wprost z lokalnych commitów |
+| 19 | Zgłoszenie mówi po polsku, gdzie był użytkownik: ekran, zakładka i sposób otwarcia formularza. Sama nazwa techniczna ekranu nie wystarcza |
 
 ## 16. Czego projekt nie obejmuje
 
@@ -473,6 +476,8 @@ Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. O
   Bot Fight Mode był w tym czasie wyłączony.
 - **Produkcja (2026-12-20, polecenie właściciela):** sprawdzenie na serwerze zaliczone, błędne żądanie odrzucone (400), pliki prywatne niedostępne. Pierwsze prawdziwe zgłoszenie wysłał właściciel z okna
   programu: [Issue #2](https://github.com/ebabaj/Vatowiec/issues/2), jedno, z właściwym autorem, etykietami i pełną treścią. Dziennik usługi starszy niż 90 dni usuwa codzienne zadanie cron.
+- **Miejsce w programie (2026-12-20, uwaga właściciela do pierwszego zgłoszenia):** pola `place` i `openedFrom` w kontrakcie, na początku treści Issue. Nowy ekran dopisuje się
+  w `ReportPlaces`, a kompletność sprawdza `BugReportPlaceTests`. Usługa na serwerze musi mieć ten sam kontrakt, inaczej odrzuca zgłoszenia.
 - **Niesprawdzone:** zachowanie przy włączonym Bot Fight Mode, druga sieć, Security Events, dzienniki hostingu i pełne wydanie skryptem.
 
 Instrukcja dla użytkownika: [docs/zglaszanie-bledow.md](../zglaszanie-bledow.md).

@@ -57,6 +57,8 @@
           }
         },
         "screen": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z]{1,40}$" },
+        "place": { "type": "string", "maxLength": 160, "pattern": "^\\p{L}[\\p{L} →„”:,_—-]{2,159}$" },
+        "openedFrom": { "type": "string", "enum": ["menu", "login", "message"] },
         "error": {
           "type": "object",
           "additionalProperties": false,

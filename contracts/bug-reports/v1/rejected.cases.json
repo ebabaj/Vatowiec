@@ -345,6 +345,63 @@
           "kind": "pattern"
         }
       ]
+    },
+    {
+      "name": "miejsce w programie z cyframi",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "place": "Pulpit 1234567890"
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.place",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "miejsce w programie z odsyłaczem",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "place": "Pulpit [tutaj](adres)"
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.place",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "nieznany sposób otwarcia formularza",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "openedFrom": "timer"
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.openedFrom",
+          "kind": "enum"
+        }
+      ]
     }
   ]
 }

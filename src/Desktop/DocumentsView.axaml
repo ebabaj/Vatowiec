@@ -132,7 +132,7 @@
             <ContentControl Grid.Column="1" Content="{Binding Buyer}" ContentTemplate="{StaticResource PartyBoxTemplate}" AutomationProperties.AutomationId="DocumentBuyerBox"/>
           </Grid>
 
-          <TabControl Classes="docTabs">
+          <TabControl Classes="docTabs" SelectionChanged="TabSelectionChanged">
             <TabItem Header="Pozycje">
               <StackPanel Spacing="4">
                 <!-- ADR-079 §13: pozycje na wspólnej tabeli — kolumny (prawy przycisk nagłówka), autofiltr, sortowanie, powiększenie

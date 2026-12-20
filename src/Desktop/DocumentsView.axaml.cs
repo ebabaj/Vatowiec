@@ -14,6 +14,11 @@ public partial class DocumentsView : UserControl
     private DocumentsViewModel? Screen => Model.Documents;
     private DocumentEditor? Editor => Screen?.Editor;
     private void Run(Func<Task> action) => UiActions.Run(action, error => Model.ReportUnexpectedError(error));
+    // ADR-090: zakładka do opisu miejsca w zgłoszeniu. Zdarzenie dochodzi też z list wewnątrz zakładki — liczą się tylko same zakładki.
+    private void TabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem tab }) (DataContext as MainViewModel)?.RememberReportTab(ReportPlaces.Document, tab.Header as string);
+    }
     private static T? Row<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
     // ADR-079: Enter w polu wyszukiwania szuka (działania ekranu są w kolumnie operacji — MainViewModel.DocumentOperations).

@@ -343,6 +343,7 @@ public sealed class AssetEditor : INotifyPropertyChanged
     private TableDefinition Table => TableCatalog.Find(TableId)!;
     public AssetRow[] Rows => rows;
     public AssetRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public string PartLabel => CountName;
     private string CountName => AllTabs.First(x => x.Code == tab).Label;
     public string CountText => IsMain ? "" : TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
     public string CountHint => IsMain ? "" : TableCounts.Hint(CountName, "", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);

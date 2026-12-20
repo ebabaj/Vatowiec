@@ -188,7 +188,7 @@ public sealed class BugReportContractTests
     public void Diagnostics_OutsideAllowedPatterns_AreDropped_AndRestStays()
     {
         var json = BugReportContract.ToJson(new(new("0.1.3", "niepoprawny", "inny"), new(null, null, null), new(3, "nazwa firmy", null),
-            new("Komputer JANA", "X64", ".NET 10.0.1"), "Firma Przykład", new(null, "Nie znaleziono faktury 12", 503, null, "GET /api/v1/companies/7/kpir", null,
+            new("Komputer JANA", "X64", ".NET 10.0.1"), "Firma Przykład", "Firma Przykład 12", "timer", new(null, "Nie znaleziono faktury 12", 503, null, "GET /api/v1/companies/7/kpir", null,
                 ["System.Exception", "tekst z 0000000019"], null, [new("Vatowiec.A.B", "C:/Users/jan/Plik.cs", 5), new("zła nazwa metody")])));
         Assert.Equal("""{"client":{"version":"0.1.3"},"database":{"schema":3},"system":{"architecture":"X64","runtime":".NET 10.0.1"},"error":{"httpStatus":503,"exceptionTypes":["System.Exception"],"serverFrames":[{"method":"Vatowiec.A.B","line":5}]}}""",
             json.ToJsonString());

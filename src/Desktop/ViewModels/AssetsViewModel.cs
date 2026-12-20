@@ -301,6 +301,7 @@ public sealed class AssetsViewModel : INotifyPropertyChanged, ICountedTable
             current = value; ChangedAll();
         }
     }
+    public string PartLabel => card?.PartLabel ?? CountName;
     private string CountName => view switch { Proposal => "Odpisy", Statements => "Zestawienia", StatementRows => "Pozycje", _ => "Środki" };
     public string CountText => card?.CountText ?? TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
     public string CountHint => card?.CountHint ?? TableCounts.Hint(CountName, "", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);

@@ -14,6 +14,8 @@
       "build": "release-modified",
       "source": "last-known"
     },
+    "openedFrom": "login",
+    "place": "Ekran logowania",
     "screen": "Login",
     "system": {
       "os": "Microsoft Windows 10.0.26300",
@@ -21,5 +23,5 @@
       "runtime": ".NET 10.0.1"
     }
   },
-  "previewSha256": "2bfe7e009df0fdd6b0348dc151d64d648bf7ec11c94af3bf7c6ee7713ba7861f"
+  "previewSha256": "cf5334e361530c6f168f5245f671a61ff39037d8bf1deb6d2819004b2d7c7c1c"
 }

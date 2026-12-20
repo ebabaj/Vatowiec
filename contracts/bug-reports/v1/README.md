@@ -1,6 +1,6 @@
 # Kontrakt zgłoszeń błędów `vatowiec-report/1`
 
-Wspólny dla programu VATowiec (C#) i usługi zgłoszeń (`ebabaj/Vatowiec.Services`, PHP 8.3). Projekt: [ADR-090](../../../docs/adr/ADR-090-zglaszanie-bledow.md).
+Wspólny dla programu VATowiec (C#) i usługi zgłoszeń (lokalne repozytorium `Vatowiec.Services`, PHP 8.3). Projekt: [ADR-090](../../../docs/adr/ADR-090-zglaszanie-bledow.md).
 
 **Źródłem jest ten katalog w repozytorium `ebabaj/Vatowiec`.** Usługa trzyma jego niezmienioną kopię i zapisuje commit, z którego pochodzi.
 Obie strony uruchamiają testy na tych samych plikach.
@@ -60,16 +60,23 @@ W `report.schema.json` znak `$` na końcu wzoru oznacza koniec tekstu. PCRE i .N
 
 Tytuł Issue to pole `title`. Treść to poniższe części złączone znakiem `\n`, z jednym `\n` na końcu.
 
-1. **Tabela** albo, gdy nie ma `diagnostics`, wiersz `Zgłaszający nie dołączył informacji diagnostycznych.`
+1. **Miejsce i tabela** albo, gdy nie ma `diagnostics`, wiersz `Zgłaszający nie dołączył informacji diagnostycznych.`
 
    ```text
-   | Program | Serwer | Schemat | Kod błędu | Ekran |
-   | --- | --- | --- | --- | --- |
-   | … | … | … | … | … |
+   **Miejsce w programie:** …
+   (pusty wiersz)
+   **Formularz otwarto przez:** …
+   (pusty wiersz)
+   | Program | Serwer | Schemat | Kod błędu |
+   | --- | --- | --- | --- |
+   | … | … | … | … |
    ```
 
+   - Miejsce: `place`, czyli nazwy menu, ekranu i zakładki ze stałej listy w programie. Wzór nie dopuszcza cyfr. Otwarto przez: `openedFrom` — `menu` „menu POMOC”, `login` „ekran logowania”,
+     `message` „przycisk przy komunikacie o błędzie”. Wiersz bez wartości pomijamy razem z pustym wierszem po nim.
+
    - Program i serwer: `version`, a w nawiasie, po przecinku: 7 znaków `commit`, `build` inny niż `release`, `source` równe `last-known`. Bez żadnej z tych informacji — bez nawiasu.
-   - Schemat: `database.schema`. Kod błędu: `error.code`, a bez niego `error.httpStatus`. Ekran: `screen`.
+   - Schemat: `database.schema`. Kod błędu: `error.code`, a bez niego `error.httpStatus`.
    - Brak wartości (w programie i serwerze: brak `version`): `—`.
 
 2. **Części z tekstem**, w kolejności: `Opis problemu` (`description`), `Kroki prowadzące do błędu` (`steps`), `Oczekiwane działanie` (`expected`), `Treść komunikatu` (`errorMessage`),
@@ -89,8 +96,8 @@ Tytuł Issue to pole `title`. Treść to poniższe części złączone znakiem `
    - Ramka stosu to jeden wiersz bez dzielenia: `method`, a gdy jest plik — spacja i `(file:line)` albo `(file)`.
 
 3. **Dane dla narzędzi**, tylko gdy jest `diagnostics`: pusty wiersz, `### Dane dla narzędzi`, pusty wiersz, blok ` ```json ` z jednym wierszem JSON.
-   Pola: `schema` (= `contract`), `fingerprint` (jeśli jest), a dalej `diagnostics` **w kolejności pól ze schematu**, niezależnie od kolejności w żądaniu, bez `clientFrames`,
-   `serverFrames` i pustych obiektów. Bez odstępów, ukośniki i znaki Unicode bez zamiany (`JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`).
+   Pola: `schema` (= `contract`), `fingerprint` (jeśli jest), a dalej `diagnostics` **w kolejności pól ze schematu**, niezależnie od kolejności w żądaniu, bez `place`, `clientFrames`,
+   `serverFrames` i pustych obiektów. Nazwa techniczna ekranu (`screen`) jest tylko tutaj. Bez odstępów, ukośniki i znaki Unicode bez zamiany (`JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`).
 
 4. **Znacznik**: pusty wiersz i `<!-- vatowiec-report/1 id=<reportId> -->`. Znacznikiem jest wyłącznie **ostatni** wiersz treści. Taki sam tekst wyżej to tekst użytkownika.
 

@@ -14,7 +14,7 @@ public sealed record BugReportServerInfo(ServerAboutResponse? About = null, stri
 
 /// <summary>Wszystko, co formularz dostaje od programu. Bez firmy, dokumentu ani treści wyjątku.</summary>
 public sealed record BugReportSource(ProductVersionInfo Client, string? Screen, CapturedError? Error, string[] KnownValues,
-    ProductVersionInfo? LastKnownServer, Func<Task<BugReportServerInfo>> ReadServer, IBugReportSender? Sender = null);
+    ProductVersionInfo? LastKnownServer, Func<Task<BugReportServerInfo>> ReadServer, IBugReportSender? Sender = null, string? Place = null, string? OpenedFrom = null);
 
 public sealed record BugReportLine(string Label, string Value);
 
@@ -318,7 +318,7 @@ public sealed class BugReportViewModel(BugReportSource source) : INotifyProperty
             };
         return new(new(client.Version, client.SourceCommit, client.Build), serverProgram,
             new(about?.SchemaVersion ?? source.LastKnownServer?.SchemaVersion, about?.SystemMigration, server.CompanyMigration),
-            new(RuntimeInformation.OSDescription, RuntimeInformation.OSArchitecture.ToString(), RuntimeInformation.FrameworkDescription), source.Screen, error);
+            new(RuntimeInformation.OSDescription, RuntimeInformation.OSArchitecture.ToString(), RuntimeInformation.FrameworkDescription), source.Screen, source.Place, source.OpenedFrom, error);
     }
 
     private static BugReportLine[] Describe(JsonObject diagnostics)
@@ -335,10 +335,11 @@ public sealed class BugReportViewModel(BugReportSource source) : INotifyProperty
         string? Frames(string name) => diagnostics["error"]?[name] is JsonArray frames ? $"{frames.Count} — nazwy metod, pliki i wiersze kodu" : null;
         (string Label, string? Value)[] lines =
         [
+            ("Miejsce w programie", Text("place")), ("Formularz otwarto przez", BugReportRenderer.OpenedFrom(Text("openedFrom"))),
             ("Wersja programu", Program("client")), ("Wersja serwera", Program("server")), ("Wersja bazy", Text("database", "schema")),
             ("Ostatnia migracja bazy systemowej", Text("database", "systemMigration")), ("Ostatnia migracja bazy firmy", Text("database", "companyMigration")),
             ("System", string.Join(", ", new[] { Text("system", "os"), Text("system", "architecture"), Text("system", "runtime") }.OfType<string>())),
-            ("Ekran", Text("screen")), ("Czas błędu (UTC)", Text("error", "occurredAtUtc")), ("Kod błędu", Text("error", "code")), ("Kod HTTP", Text("error", "httpStatus")),
+            ("Nazwa techniczna ekranu", Text("screen")), ("Czas błędu (UTC)", Text("error", "occurredAtUtc")), ("Kod błędu", Text("error", "code")), ("Kod HTTP", Text("error", "httpStatus")),
             ("Numer błędu SQL", Text("error", "sqlNumber")), ("Operacja", Text("error", "operation")), ("Identyfikator żądania", Text("error", "correlationId")),
             ("Rodzaj błędu", Text("error", "exceptionTypes")), ("Stos wywołań programu", Frames("clientFrames")), ("Stos wywołań serwera", Frames("serverFrames"))
         ];

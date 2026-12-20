@@ -41,6 +41,8 @@
       "code": "database_timeout",
       "occurredAtUtc": "2026-12-20T14:05:09Z"
     },
+    "openedFrom": "message",
+    "place": "DOKUMENTY → Księga przychodów i rozchodów, widok „Księga”",
     "screen": "Kpir",
     "system": {
       "os": "Microsoft Windows 10.0.26300",
@@ -64,5 +66,5 @@
       "build": "development"
     }
   },
-  "previewSha256": "cafb8b226cdf9546b4a5fa292037aed768d6e349531cfe7aab8b46aacf2c121b"
+  "previewSha256": "665835399e1a0f8387617793899bf0dd23aa4e034287b138c3f97844d1ac0b33"
 }

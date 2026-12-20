@@ -25,7 +25,7 @@
       </ListBox>
       <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding IsLoaded}">
         <SelectableTextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85" AutomationProperties.AutomationId="PrintTemplateDescription"/>
-        <TabControl Grid.Row="1" AutomationProperties.AutomationId="PrintTemplateTabs">
+        <TabControl Grid.Row="1" SelectionChanged="TabSelectionChanged" AutomationProperties.AutomationId="PrintTemplateTabs">
           <TabItem Header="Szablon">
             <TextBox Text="{Binding Content, Mode=TwoWay}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
                      FontFamily="Cascadia Mono,Consolas,Courier New,monospace" FontSize="13"

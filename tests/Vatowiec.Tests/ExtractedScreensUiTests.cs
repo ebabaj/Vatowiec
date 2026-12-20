@@ -186,6 +186,10 @@ public sealed partial class DesktopTests
             await Shown<TextBlock>(window, "ContractorReadOnly");
             var status = await Shown<TextBlock>(window, "DetailRowsStatus");
             await Until(() => status.Text == "Brak pozycji.");
+            // ADR-090: miejsce w zgłoszeniu — karta i zakładka, bez nazwy kontrahenta.
+            var report = model.CreateBugReport(fromMessage: false); await report.Load();
+            Assert.Contains("KARTOTEKI → Kontrahenci → karta kontrahenta, zakładka „Adresy”", report.Preview.Body);
+            Assert.DoesNotContain("Fikcyjny", report.Preview.Body);
             await model.StartContractorEdit();
             Assert.Same(card, model.Card);
             var code = await Shown<TextBox>(window, "ContractorCode");

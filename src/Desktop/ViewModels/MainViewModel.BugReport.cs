@@ -28,15 +28,13 @@ public sealed partial class MainViewModel
             SafeStackTrace.Types(error), SafeStackTrace.Frames(error), null));
     }
 
-    // Klucz ekranu z kodu programu — bez nazwy firmy, kontrahenta ani dokumentu.
-    private string ReportScreen => IsLogin ? "Login" : IsCompanySelection ? "CompanySelection" : IsEditing ? "ContractorCard" : Current()?.Key ?? screen.ToString();
-
     /// <param name="fromMessage">Otwarte przyciskiem przy komunikacie — zgłoszenie dostaje opis tego błędu.</param>
     public BugReportViewModel CreateBugReport(bool fromMessage)
     {
         var captured = fromMessage && CanReportError ? capturedError : null;
         return new(new(ProductVersionInfo.Of(typeof(MainViewModel).Assembly), ReportScreen, captured, KnownReportValues(),
-            api?.ServerVersion ?? lastServerVersion, () => ReadReportServer(captured?.Details.CorrelationId), ReportSender.Value));
+            api?.ServerVersion ?? lastServerVersion, () => ReadReportServer(captured?.Details.CorrelationId), ReportSender.Value,
+            ReportPlace, captured is not null ? BugReportOrigins.Message : IsLogin ? BugReportOrigins.Login : BugReportOrigins.Menu));
     }
 
     // Wartości, które program zna i usuwa z tekstu użytkownika. Porównanie odbywa się tylko na tym komputerze.

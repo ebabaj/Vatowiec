@@ -148,6 +148,7 @@ public sealed class TaxRulesViewModel : INotifyPropertyChanged, ICountedTable
 
     public TaxRuleRow[] Rows => rows;
     public TaxRuleRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public string PartLabel => CountName;
     private string CountName => section switch { Sets => "Zestawy reguł", Trial => "Okresy", TaxRuleSections.Set => "Pola zestawu", _ => TaxRuleSections.Label(section) };
     public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
     public string CountHint => TableCounts.Hint(CountName, "", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);

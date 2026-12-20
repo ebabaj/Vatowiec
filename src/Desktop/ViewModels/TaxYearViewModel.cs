@@ -131,6 +131,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public IncomeTaxTableRow[] Rows => rows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany (inaczej znikało obliczenie okresu).
     public IncomeTaxTableRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public string PartLabel => CountName;
     protected abstract string CountName { get; }
     public string CountText => TableCounts.Text(CountName, TableCounts.Local(rows.Length, all.Length), rows.Length, false)
         + (all.Count(x => x.Selected) is > 0 and var marked ? $" · zaznaczone: {marked}" : "");

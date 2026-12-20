@@ -88,7 +88,10 @@ public sealed class DocumentUiTests
                         Assert.Contains(ledger.GetVisualDescendants().OfType<TextBox>(), x => x.IsEffectivelyVisible && x.Text == "FS 2/2026");
                         Assert.Contains(ledger.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && x.Content as string == "Zapisz w ewidencji");
                         Save(window, Path.Combine(output, "document-revenue-tab.png"));
-                        tabs.SelectedIndex = 0;
+                        // ADR-090: zgłoszenie wskazuje formularz i zakładkę, bez numeru dokumentu.
+                        Assert.Contains("DOKUMENTY → Dokumenty → formularz dokumentu, zakładka „Ewidencja przychodów”", await ReportPlace(model));
+                        tabs.SelectedIndex = 0; await Task.Delay(50);
+                        Assert.Contains("formularz dokumentu, zakładka „Pozycje”", await ReportPlace(model));
                         model.CloseDocumentEditor(); Assert.NotNull(model.Documents!.Editor); // niezapisane pozycje: program pyta o porzucenie
                         model.Documents.Close(); await Task.Delay(100);
                         await model.OpenKsef(); await Task.Delay(200);
@@ -140,5 +143,12 @@ public sealed class DocumentUiTests
     {
         using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
         bitmap.Render(window); bitmap.Save(path, PngBitmapEncoderOptions.Default);
+    }
+
+    private static async Task<string> ReportPlace(MainViewModel model)
+    {
+        var report = model.CreateBugReport(fromMessage: false);
+        await report.Load();
+        return report.Preview.Body;
     }
 }

@@ -860,7 +860,8 @@ jest wyłącznie we właściwości kompilacji `VatowiecBugReportUrl` (`build-rel
 pobieraj z serwera ani nie kopiuj do repozytorium. Odpowiedź usługi spoza kontraktu to wynik nieznany, nigdy niepowodzenie. Po zmianie kontraktu: commit tutaj, potem `php tools/sync-contract.php ../Vatowiec` w repozytorium usługi
 i testy obu stron. **Testy nigdy nie tworzą zgłoszeń w `ebabaj/Vatowiec`.** Reguły anonimizacji, schemat i dane wzorcowe są wyłącznie
 w [contracts/bug-reports/v1](contracts/bug-reports/v1/README.md) (wspólne dla C# i PHP) — nie powtarzaj ich w kodzie i nie dopasowuj przypadków do wyniku jednej strony; kontrakt wydany z wysyłaniem jest
-niezmienny, inna treść to `v2`. Diagnostyka ma zamkniętą listę pól: nowe pole wymaga wzoru i limitu w schemacie; stos tylko przez `SafeStackTrace`, błąd serwera przez `ServerErrorLog` (tylko własny błąd
+niezmienny, inna treść to `v2`. Zgłoszenie podaje **miejsce w programie** (uwaga właściciela 2026-12-20: „nie widzę w tym zgłoszeniu w ogóle, gdzie user był”): menu, ekran i zakładka po polsku, wyłącznie ze stałych tekstów `ReportPlaces` —
+nowy ekran albo zakładka musi tam trafić; nigdy nazwa firmy, kontrahenta ani numer dokumentu. Diagnostyka ma zamkniętą listę pól: nowe pole wymaga wzoru i limitu w schemacie; stos tylko przez `SafeStackTrace`, błąd serwera przez `ServerErrorLog` (tylko własny błąd
 użytkownika), nigdy treść wyjątku. Treść komunikatu domyślnie niezaznaczona. Nie obiecuj pełnej anonimizacji: użytkownik zatwierdza podgląd, każda zmiana kasuje zatwierdzenie, usługa odrzuca treść
 inną niż zatwierdzona. Nieustalony wynik GitHuba (`unknown`) **nigdy nie powoduje automatycznego utworzenia kolejnego Issue**, także gdy znacznika nie ma na liście. Limity, stany i skróty w SQLite, nie
 w pamięci procesu; klucze, baza i pliki prywatne poza `public_html`. Publikacja od razu, z wyłącznikiem autora. Nie deklaruj braku zapisu adresów IP — robią to hosting i Cloudflare (ADR §7.4).
