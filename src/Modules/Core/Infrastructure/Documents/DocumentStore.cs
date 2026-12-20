@@ -20,7 +20,7 @@ public static class DocumentStore
         var paymentIndex = payments.Select((x, i) => (x.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var data = new DocumentData(
             new DocumentHeaderData(d.DocumentKindId, d.KsefNumber, d.CurrencyCode, d.AuthorContractorId, d.IssueDate, d.IssuePlace, d.Number,
-                d.SaleDate, d.PeriodFrom, d.PeriodTo, d.TotalAmount, d.KsefAssignedAt, d.ReceivedDate, d.Notes, d.Description, d.InternalNumber),
+                d.SaleDate, d.PeriodFrom, d.PeriodTo, d.TotalAmount, d.KsefAssignedAt, d.ReceivedDate, d.Notes, d.Description, d.InternalNumber, d.Attention),
             lines.Select(x => new DocumentLineData(x.LineNumber, x.ProductId, x.Name, x.Unit, x.Quantity, x.UnitPriceNet, x.UnitPriceGross,
                 x.VatCategoryId, x.VatRateId, x.AccountingCategoryId, x.NetAmount, x.VatAmount, x.GrossAmount, x.LineUid, x.LineSaleDate,
                 x.ProductIndex, x.Gtin, x.Pkwiu, x.Cn, x.Pkob, x.Discount, x.OssVatRate, x.Annex15, x.ExciseAmount, x.GtuCodeId,

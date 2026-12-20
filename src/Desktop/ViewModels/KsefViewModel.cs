@@ -82,7 +82,8 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         $"Nowe dokumenty: {p.Count("New")} · zastąpi treść dokumentu: {p.Count("Replace")} · poprawione ręcznie w Vatowcu (zostają): {p.Count("Edited")}" +
             (p.Count("Skip") > 0 ? $" · pominięte: {p.Count("Skip")}" : ""),
         $"Nowi kontrahenci: {p.NewContractors}; adresy do dopisania (z datą „obowiązuje od”): {p.Addresses}"
-    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)).Concat(p.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}")));
+    }.Concat(p.Warnings.Select(w => "Uwaga: " + w)).Concat(p.Rows.Where(x => x.Attention != null).Select(x => $"{x.Number} — zapisze się z oznaczeniem „Wymaga uwagi”: {x.Attention}"))
+        .Concat(p.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}")));
     public string Xml => xml;
     public bool HasXml => xml.Length > 0;
 
@@ -173,10 +174,12 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public Task Add() => !CanAdd ? Task.CompletedTask : run(async () =>
     {
         var result = await api.AddKsefDocuments(companyId, Selected());
+        var attention = result.Rows.Where(x => x.Attention != null).Select(x => x.Number ?? x.KsefNumber).ToList();
         var problems = result.Rows.Where(x => x.Problem != null).Select(x => $"{x.Number}: {x.Problem}").ToList();
         report($"Dodano do dokumentów: nowe {result.Created}, zastąpione {result.Replaced}" +
             (result.Rows.Count(x => x.Action == "Edited") is > 0 and var edited ? $", poprawione ręcznie (bez zmian) {edited}" : "") +
-            (problems.Count > 0 ? ". Pominięte: " + string.Join("; ", problems) : "."));
+            (problems.Count > 0 ? ". Pominięte: " + string.Join("; ", problems) : ".") +
+            (attention.Count > 0 ? $" Wymagają uwagi ({attention.Count}): {string.Join(", ", attention.Take(5))}{(attention.Count > 5 ? "…" : "")} — otwórz je w Dokumentach (znak ⚠) i popraw." : ""));
         await ReadInvoices(0);
         ChangedAll();
     });

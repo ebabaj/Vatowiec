@@ -13,6 +13,8 @@ namespace Vatowiec.Core.Infrastructure.Imports;
 
 // ADR-055 decyzja 7: faktura ze skrzynki KSeF → dokument Vatowca. Dokument już jest (np. z FakturaXL albo JPK) —
 // treść z KSeF go zastępuje, chyba że był poprawiany ręcznie w Vatowcu po ostatnim zapisie z importu.
+// §10 (decyzja właściciela 2026-12-20): jedna faktura nie zatrzymuje reszty, a błędna nie ginie — zapisuje się to, co da się
+// odczytać, z opisem w polu „Wymaga uwagi”. Pominięta (Problem) jest tylko faktura, która już ma swój dokument w Vatowcu.
 public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValidator accounts)
 {
     public const string FormCode = "KSEF";
@@ -23,12 +25,15 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
     {
         public KsefInvoice Row { get; } = row;
         public KsefFaInvoice? Fa { get; } = fa;
-        public PlannedContractor? Contractor { get; } = contractor;
+        public PlannedContractor? Contractor { get; set; } = contractor;
         public FxlParty? Party { get; } = party;
         public bool Cost => Row.Role == KsefRoles.Buyer;
         public string Action { get; set; } = "New";
         public int? DocumentId { get; set; }
         public string? Problem { get; set; }
+        // Co użytkownik ma sprawdzić albo poprawić w zapisanym dokumencie (pole „Wymaga uwagi”).
+        public List<string> Issues { get; } = [];
+        public string? Attention => Issues.Count == 0 ? null : Clip(string.Join(" ", Issues), DocumentValidation.AttentionLength);
         public bool Writes => Problem is null && Action is "New" or "Replace";
         // Rachunek sprzedawcy z faktury (numer poprawny według wspólnego walidatora) — ADR-066 §8.
         public string? Account { get; set; }
@@ -53,25 +58,33 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         {
             KsefFaInvoice? fa = null; string? problem = null;
             try { fa = row.Content is { } content ? KsefFa.Parse(content) : null; }
-            catch (XmlException) { problem = "Nieczytelny plik faktury."; }
-            if (fa is null && problem is null) problem = "Brak pliku faktury.";
-            if (problem is null && row.FormCode is { } form && !form.StartsWith("FA", StringComparison.Ordinal))
-                problem = $"Wzór {form} — dodawanie do dokumentów obsługuje faktury FA.";
-            var party = fa is null ? null : row.Role == KsefRoles.Buyer ? fa.Seller : fa.Buyer;
-            var contractor = party is null ? null : index.For(FakturaXlMapping.Contractor(party), party.Name, row.IssueDate);
-            plan.Items.Add(new Item(row, fa, contractor, party) { Problem = problem, Action = problem is null ? "New" : "Skip" });
+            catch (XmlException) { problem = "Nie można odczytać pliku faktury."; }
+            if (fa is null && problem is null) problem = "Brak pliku faktury w skrzynce.";
+            if (fa is not null && row.FormCode is { } form && !form.StartsWith("FA", StringComparison.Ordinal))
+                (fa, problem) = (null, $"Faktura ma wzór {form}, którego program nie odczytuje.");
+            var readable = fa is not null;
+            fa ??= FromMetadata(row);
+            var party = row.Role == KsefRoles.Buyer ? fa.Seller : fa.Buyer;
+            var contractor = index.For(FakturaXlMapping.Contractor(party), party.Name, row.IssueDate);
+            var item = new Item(row, fa, contractor, party);
+            if (!readable)
+                item.Issues.Add($"{problem} Zapisano tylko dane podstawowe z KSeF (netto {Amount(row.NetAmount)}, VAT {Amount(row.VatAmount)}) — uzupełnij pozycje i stopkę VAT.");
+            if (contractor is { Ambiguous: true })
+            {
+                item.Contractor = null;
+                item.Issues.Add($"W kartotece jest kilku kontrahentów z numerem {contractor.Key.VatEuId ?? contractor.Key.TaxId} — wskaż właściwego i sprawdź, czy tej faktury nie ma już w dokumentach.");
+            }
+            plan.Items.Add(item);
         }
-        if (index.Planned.Any(x => x.Ambiguous)) return (null, "Konflikt importu — kilku kontrahentów ma ten sam identyfikator.");
-        foreach (var item in plan.Items.Where(x => x.Problem is null && x.Fa!.BankAccount is not null && (!x.Cost || x.Contractor is not null)))
+        foreach (var item in plan.Items.Where(x => x.Fa!.BankAccount is not null && (!x.Cost || x.Contractor is not null)))
         {
             var check = accounts.Validate(item.Fa!.BankAccount!);
             if (check.RequiresWarning)
                 plan.Warnings.Add($"Faktura {item.Fa.Number}: rachunek „{item.Fa.BankAccount}” ma niepoprawny numer ({check.Message}) — nie zapisano go w kartotece ani w dokumencie.");
             else item.Account = check.NormalizedNumber;
         }
-        plan.Contractors.AddRange(index.Planned);
 
-        // Istniejący dokument: powiązany ze skrzynką, ten sam numer KSeF albo ten sam autor i numer.
+        // Istniejący dokument: powiązany ze skrzynką albo z tym samym numerem KSeF, a bez takiego — ten sam autor i numer.
         var numbers = plan.Items.Select(x => FakturaXlMapping.Normalize(x.Fa?.Number)).Where(x => x.Length > 0).Distinct().ToList();
         var ksefs = plan.Items.Select(x => x.Row.KsefNumber).Distinct().ToList();
         var linked = plan.Items.Select(x => x.Row.DocumentId).OfType<int>().ToList();
@@ -79,19 +92,32 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             .Where(x => linked.Contains(x.Id) || (x.KsefNumber != null && ksefs.Contains(x.KsefNumber)) || (x.NumberNormalized != null && numbers.Contains(x.NumberNormalized)))
             .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber }).ToListAsync(ct);
         var taken = await db.KsefInvoices.AsNoTracking().Where(x => x.DocumentId != null && !ids.Contains(x.Id)).Select(x => x.DocumentId!.Value).ToListAsync(ct);
-        foreach (var item in plan.Items.Where(x => x.Problem is null))
+        foreach (var item in plan.Items)
         {
             int? author = item.Cost ? item.Contractor?.ExistingId : Contractor.OwnCompanyId;
             var number = FakturaXlMapping.Normalize(item.Fa!.Number);
-            var matches = candidates.Where(x => x.Id == item.Row.DocumentId || x.KsefNumber == item.Row.KsefNumber ||
-                author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
-            if (matches.Count == 0) continue;
-            var found = matches[0];
-            if (matches.Count > 1 || taken.Contains(found.Id) || found.KsefNumber is { } known && known != item.Row.KsefNumber ||
-                found.AuthorContractorId is { } existing && existing != author)
-                return (null, $"Konflikt importu — sprawdź numer dokumentu, numer KSeF i wystawcę faktury {item.Row.KsefNumber}.");
-            item.DocumentId = found.Id; item.Action = "Replace";
-            taken.Add(found.Id);
+            var own = candidates.Where(x => x.Id == item.Row.DocumentId || x.KsefNumber == item.Row.KsefNumber).ToList();
+            var same = author is null || number.Length == 0 ? []
+                : candidates.Where(x => x.AuthorContractorId == author && x.NumberNormalized == number && !own.Contains(x)).ToList();
+            if (own.Count > 0)
+            {
+                var found = own[0];
+                if (own.Count > 1 || taken.Contains(found.Id) || found.KsefNumber is { } known && known != item.Row.KsefNumber ||
+                    found.AuthorContractorId is { } existing && existing != author)
+                {
+                    item.Problem = "Ta faktura jest już w dokumentach, ale z innym numerem KSeF, wystawcą albo powiązaniem — dokumentu nie zmieniono, sprawdź go.";
+                    continue;
+                }
+                item.DocumentId = found.Id;
+            }
+            else if (same.Count == 1 && same[0].KsefNumber is null && !taken.Contains(same[0].Id))
+            {
+                item.DocumentId = same[0].Id;
+                same = [];
+            }
+            // Druga faktura o tym samym numerze: nie zastępujemy cudzej treści i nie gubimy faktury — osobny dokument do sprawdzenia.
+            if (same.Count > 0) item.Issues.Add("W dokumentach jest już inny dokument tego wystawcy o tym samym numerze — sprawdź, czy to nie duplikat.");
+            if (item.DocumentId is { } target) { item.Action = "Replace"; taken.Add(target); }
         }
         var documentIds = plan.Items.Select(x => x.DocumentId).OfType<int>().ToList();
         var changes = await db.DocumentChanges.AsNoTracking()
@@ -105,15 +131,15 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             if (manual is not null && (imported is null || manual >= imported)) item.Action = "Edited";
         }
 
-        var replacements = plan.Items.Where(x => x.Writes).Select(x => x.DocumentId).OfType<int>();
-        if (await ReplacementConflict(db, replacements, true, ct) is { } conflict) return (null, conflict);
+        foreach (var item in plan.Items.Where(x => x.Action == "Replace" && x.Problem is null))
+            if (await ReplacementConflict(db, [item.DocumentId!.Value], true, ct) is { } conflict)
+                item.Problem = "Faktura jest już w dokumentach — nie zmieniono jej. " +
+                    conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal); // numer faktury jest w wierszu
 
         var lookups = await Lookups.Load(db, ct);
-        foreach (var item in plan.Items.Where(x => x.Writes))
-            foreach (var (field, mapping) in Summaries(item.Fa!, lookups))
-                if (mapping is null)
-                    return (null, $"Faktura {item.Fa!.Number ?? item.Row.KsefNumber}: kwoty {item.Fa.Amounts[field]:N2} ze stopki VAT nie można przypisać do jednej stawki, " +
-                        "bo nie wskazują jej pozycje faktury. Nie dodano żadnej z zaznaczonych faktur — odznacz tę fakturę i wpisz ją ręcznie.");
+        foreach (var item in plan.Items.Where(x => x.Writes)) item.Issues.AddRange(Unclear(item, lookups));
+        // Kontrahentów zakładamy tylko dla faktur, które się zapiszą.
+        plan.Contractors.AddRange(index.Planned.Where(c => !c.Ambiguous && plan.Items.Any(x => x.Writes && x.Contractor == c)));
 
         // Adresy kontrahentów jak w ADR-052/053: tylko bez adresu rejestrowego, z datą „obowiązuje od”.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
@@ -142,7 +168,65 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         [.. plan.Items.Select(Row)], plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
 
     public static KsefDocumentPreviewRow Row(Item x) => new(x.Row.Id, x.Row.KsefNumber, x.Fa?.Number ?? x.Row.InvoiceNumber, x.Row.Role,
-        x.Party?.Name ?? (x.Cost ? x.Row.SellerName : x.Row.BuyerName), x.Problem is null ? x.Action : "Skip", x.DocumentId, x.Problem);
+        x.Party?.Name ?? (x.Cost ? x.Row.SellerName : x.Row.BuyerName), x.Problem is null ? x.Action : "Skip", x.DocumentId, x.Problem)
+    {
+        Attention = x.Writes ? x.Attention : null
+    };
+
+    private static readonly System.Globalization.CultureInfo Polish = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+    private static string Amount(decimal? value) => value?.ToString("N2", Polish) ?? "—";
+
+    // Faktura, której pliku nie da się odczytać: dokument z danych listy KSeF — bez pozycji i stopki, których nie zgadujemy.
+    private static KsefFaInvoice FromMetadata(KsefInvoice row)
+    {
+        static FxlParty Party(string? name, string? taxId, int kind) => new(Clip(name, 512), taxId, kind, null, null, null, null, null);
+        // Numer nabywcy z innego kraju (nie NIP i nie VAT UE) nie ma w danych listy kraju — kontrahenta wskaże użytkownik.
+        var buyer = row.BuyerIdType?.ToUpperInvariant() switch
+        {
+            "NIP" => Party(row.BuyerName, row.BuyerId, 0),
+            "VATUE" when row.BuyerId is { Length: > 2 } id && char.IsAsciiLetter(id[0]) && char.IsAsciiLetter(id[1]) => Party(row.BuyerName, id, 1),
+            _ => Party(row.BuyerName, null, 0)
+        };
+        var kind = row.InvoiceType?.ToUpperInvariant() switch
+        {
+            "KOR" or "KORPEF" or "KORVATRR" => "KOR",
+            "ZAL" => "ZAL",
+            "ROZ" => "ROZ",
+            "UPR" => "UPR",
+            "KORZAL" => "KOR_ZAL",
+            "KORROZ" => "KOR_ROZ",
+            _ => "VAT"
+        };
+        return new KsefFaInvoice(kind, row.InvoiceNumber, row.IssueDate, null, null, null, null, row.Currency, row.GrossAmount,
+            Party(row.SellerName, row.SellerNip, 0), buyer, [], new Dictionary<string, decimal>(), new HashSet<string>(),
+            null, null, false, null, null, null, null, null, null, [], null);
+    }
+
+    // To, czego program nie umie jednoznacznie przenieść z faktury: nie zgaduje i nie pomija po cichu, tylko opisuje.
+    private static IEnumerable<string> Unclear(Item item, Lookups l)
+    {
+        var fa = item.Fa!;
+        foreach (var (field, _, candidates) in Summaries(fa, l).Where(x => x.Mapping is null))
+        {
+            var rates = candidates.Select(x => x.LineRate).OfType<string>().Distinct().ToList();
+            var vat = candidates.Select(x => x.VatField).OfType<string>().Distinct().Where(fa.Amounts.ContainsKey).Select(x => (decimal?)fa.Amounts[x]).FirstOrDefault();
+            yield return $"Stopka VAT: kwoty netto {Amount(fa.Amounts[field])}{(vat is null ? "" : $" i VAT {Amount(vat)}")} nie można przypisać do jednej stawki" +
+                (rates.Count > 0 ? $" ({string.Join(" lub ", rates.Select(x => x.All(char.IsAsciiDigit) ? x + "%" : x))})" : " lub procedury") +
+                ", bo nie wskazują jej pozycje faktury — " + (Common(candidates) is null ? "dopisz ją w stopce VAT." : "wybierz stawkę w stopce VAT.");
+        }
+        foreach (var (field, amount) in fa.Amounts.Where(x => x.Value != 0 && x.Key.StartsWith("P_13_", StringComparison.Ordinal) && l.Mappings.All(m => m.NetField != x.Key)))
+            yield return $"Stopka VAT: kwota netto {Amount(amount)} (pole faktury {field}) nie ma odpowiednika w słowniku „Mapa pól FA i JPK” — dopisz ją w stopce VAT.";
+        foreach (var rate in fa.Lines.Select(x => x.Rate).OfType<string>().Distinct().Where(r => l.Mappings.All(m => m.LineRate != r)))
+            yield return $"Stawka „{rate}” z pozycji faktury nie ma odpowiednika w słowniku — uzupełnij stawkę w pozycjach.";
+        if (fa.Currency is { } currency && !l.Currencies.Contains(currency))
+            yield return $"Waluty {currency} nie ma w słowniku walut — dokument zapisano bez waluty, a kwoty nie są w złotych.";
+        var symbol = KsefFa.KindSymbol(fa.Kind, item.Cost);
+        if (!l.Kinds.ContainsKey(symbol)) yield return $"W słowniku nie ma rodzaju dokumentu {symbol} — wybierz właściwy rodzaj.";
+    }
+
+    // Kategoria VAT wspólna dla wszystkich możliwych stawek pola (np. „8% lub 7%” — sprzedaż krajowa); różne kategorie — null.
+    private static int? Common(IReadOnlyList<Mapping> candidates) =>
+        candidates.Select(x => x.CategoryId).Distinct().ToList() is [var one] ? one : null;
 
     public async Task<(int Created, int Replaced)> Execute(Plan plan, int importId, Guid actor, Guid issuer, string actorName,
         string correlation, DateTimeOffset now, CancellationToken ct)
@@ -182,8 +266,14 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             }
             if (DocumentValidation.Validate(data) is { Count: > 0 } errors)
             {
-                item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));
-                continue;
+                // Część faktury poza zakresem tabel dokumentu: zapisujemy resztę, a brak opisujemy.
+                data = Valid(data, errors);
+                item.Issues.Add($"Nie zapisano części danych faktury ({string.Join("; ", errors.SelectMany(x => x.Value).Distinct().Take(3)).TrimEnd('.')}) — uzupełnij je według oryginału z KSeF.");
+                if (DocumentValidation.Validate(data) is { Count: > 0 } left)
+                {
+                    item.Problem = string.Join("; ", left.SelectMany(x => x.Value).Take(3));
+                    continue;
+                }
             }
             Document document;
             string? before = null;
@@ -203,6 +293,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             document.AuthorContractorId = h.AuthorContractorId; document.IssueDate = h.IssueDate; document.IssuePlace = h.IssuePlace;
             document.Number = h.Number; document.SaleDate = h.SaleDate; document.PeriodFrom = h.PeriodFrom; document.PeriodTo = h.PeriodTo;
             document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt; document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
+            document.Attention = item.Attention;
             await db.SaveChangesAsync(ct);
             if (item.Action != "New") await DocumentStore.DeleteChildren(db, document.Id, ct);
             await DocumentStore.AddChildren(db, document.Id, data, ct);
@@ -236,7 +327,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
                 .Select(x => new Mapping(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.VatPlnField, x.LineRateCode, x.AnnotationField)).ToList());
     }
 
-    private static IEnumerable<(string Field, Mapping? Mapping)> Summaries(KsefFaInvoice fa, Lookups lookups)
+    private static IEnumerable<(string Field, Mapping? Mapping, IReadOnlyList<Mapping> Candidates)> Summaries(KsefFaInvoice fa, Lookups lookups)
     {
         var rates = fa.Lines.Select(x => x.Rate).OfType<string>().ToHashSet(StringComparer.Ordinal);
         bool Zero(string? field) => field is null || fa.Amounts.GetValueOrDefault(field) == 0m;
@@ -249,8 +340,23 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             // Wystawca wpisał same zera w polu kilku stawek (np. „8% lub 7%”), a żadna pozycja go nie dotyczy: nie ma kwoty
             // do przypisania i nie wybieramy stawki za wystawcę — wiersz stopki nie powstaje, zera zostają w oryginale XML.
             if (matches.Count > 1 && byRate.Count == 0 && byAnnotation.Count == 0 && group.All(x => Zero(x.NetField) && Zero(x.VatField) && Zero(x.VatPlnField))) continue;
-            yield return (group.Key, matches.Count == 1 ? matches[0] : null);
+            yield return (group.Key, matches.Count == 1 ? matches[0] : null, matches);
         }
+    }
+
+    // Dokument bez części, których nie przyjmują tabele (klucze błędów: „Lines[0].…”, „Header.TotalAmount”…).
+    private static DocumentData Valid(DocumentData data, Dictionary<string, string[]> errors)
+    {
+        bool Wrong(string part) => errors.Keys.Any(x => x.StartsWith(part, StringComparison.Ordinal));
+        return data with
+        {
+            Header = Wrong("Header.TotalAmount") ? data.Header with { TotalAmount = null } : data.Header,
+            Lines = Wrong("Lines") ? [] : data.Lines,
+            VatSummaries = Wrong("VatSummaries") ? [] : data.VatSummaries,
+            Relations = Wrong("Relations") ? [] : data.Relations,
+            Descriptions = Wrong("Descriptions") ? [] : data.Descriptions,
+            Payments = Wrong("Payments") ? [] : data.Payments
+        };
     }
 
     // Dokument Vatowca z faktury FA(3) (ADR-055 pkt 4): stawki i stopka według słownika przypisań pól FA(3).
@@ -273,7 +379,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             Cn: Clip(x.Cn, 50), Pkob: Clip(x.Pkob, 50), Discount: x.Discount, OssVatRate: x.OssRate, Annex15: x.Annex15, ExciseAmount: x.Excise,
             GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue(gtu, out var gtuId) ? gtuId : null, IsBeforeCorrection: x.BeforeCorrection)).ToArray();
         // Stopka: pole P_13_x jest w fakturze — przypisanie z tym polem; kilka przypisań (np. 23% i 22%) — według stawek pozycji albo adnotacji.
-        var summaries = Summaries(fa, l).Select(x => x.Mapping ?? throw new InvalidOperationException("Niejednoznaczna stopka VAT."))
+        // Bez rozstrzygnięcia: kwoty zostają w stopce ze wspólną kategorią i pustą stawką; różne kategorie — tylko opis w „Wymaga uwagi”.
+        var summaries = Summaries(fa, l).Select(x => x.Mapping ?? (Common(x.Candidates) is not null ? x.Candidates[0] with { RateId = null } : null)).OfType<Mapping>()
             .Select(m => new DocumentVatSummaryData(m.CategoryId, m.RateId, fa.Amounts[m.NetField!],
                 m.VatField is { } vf && fa.Amounts.TryGetValue(vf, out var vat) ? vat : null,
                 m.VatPlnField is { } pf && fa.Amounts.TryGetValue(pf, out var pln) ? pln : null)).ToArray();

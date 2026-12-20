@@ -492,7 +492,7 @@ public sealed class DocumentEditor : EditorRow
         IssueDate = DocumentText.Date(h.IssueDate); IssuePlace = h.IssuePlace ?? ""; Number = h.Number ?? ""; SaleDate = DocumentText.Date(h.SaleDate);
         PeriodFrom = DocumentText.Date(h.PeriodFrom); PeriodTo = DocumentText.Date(h.PeriodTo); TotalAmount = DocumentText.Format(h.TotalAmount);
         KsefAssignedAt = h.KsefAssignedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "";
-        ReceivedDate = DocumentText.Date(h.ReceivedDate); Notes = h.Notes ?? ""; Description = h.Description ?? ""; InternalNumber = h.InternalNumber ?? "";
+        ReceivedDate = DocumentText.Date(h.ReceivedDate); Notes = h.Notes ?? ""; Description = h.Description ?? ""; InternalNumber = h.InternalNumber ?? ""; attention = h.Attention;
         foreach (var x in data.VatSummaries ?? []) VatSummaries.Add(VatSummaryRow.From(choices, x));
         foreach (var x in data.Parties ?? []) Parties.Add(PartyRow.From(choices, x));
         foreach (var x in data.Relations ?? []) Relations.Add(RelationRow.From(choices, x));
@@ -527,6 +527,13 @@ public sealed class DocumentEditor : EditorRow
     private string companyDataNotice = "";
     public string CompanyDataNotice { get => companyDataNotice; set { companyDataNotice = value; Notify(nameof(CompanyDataNotice)); Notify(nameof(HasCompanyDataNotice)); } }
     public bool HasCompanyDataNotice => companyDataNotice.Length > 0;
+
+    // ADR-055 §10: opis problemu z importu; usunięcie oznaczenia zapisuje się razem z dokumentem.
+    private string? attention;
+    public string? Attention { get => attention; private set { Set(ref attention, value); Notify(nameof(AttentionNotice)); Notify(nameof(HasAttention)); } }
+    public bool HasAttention => attention is { Length: > 0 };
+    public string AttentionNotice => HasAttention ? "⚠ Wymaga uwagi: " + attention : "";
+    public void ClearAttention() => Attention = null;
 
     public Choice? Kind { get => kind; set { Set(ref kind, value); Notify(nameof(IsPurchase)); Notify(nameof(KindHint)); Notify(nameof(ShowReceivedDate)); Notify(nameof(DetailReceivedDate)); } }
     public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
@@ -805,7 +812,7 @@ public sealed class DocumentEditor : EditorRow
             new DocumentHeaderData(Kind?.Id ?? throw new ArgumentException("Wybierz rodzaj dokumentu."), DocumentText.Text(KsefNumber), Currency.Code,
                 Author.Id, DocumentText.Date(IssueDate), DocumentText.Text(IssuePlace), DocumentText.Text(Number), DocumentText.Date(SaleDate),
                 DocumentText.Date(PeriodFrom), DocumentText.Date(PeriodTo), DocumentText.Decimal(TotalAmount, "Kwota należności ogółem"), assigned,
-                DocumentText.Date(ReceivedDate), DocumentText.Text(Notes), DocumentText.Text(Description), DocumentText.Text(InternalNumber)),
+                DocumentText.Date(ReceivedDate), DocumentText.Text(Notes), DocumentText.Text(Description), DocumentText.Text(InternalNumber), attention),
             Lines.Select((x, i) => x.Data(i)).ToArray(), VatSummaries.Select((x, i) => x.Data(i)).ToArray(), Parties.Select((x, i) => x.Data(i)).ToArray(),
             Relations.Select((x, i) => x.Data(i)).ToArray(), Descriptions.Select((x, i) => x.Data(i)).ToArray(),
             BankAccounts.Select((x, i) => x.Data(i)).ToArray(), Payments.Select((x, i) => x.Data(i)).ToArray(),

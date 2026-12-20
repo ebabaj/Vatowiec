@@ -119,7 +119,8 @@ public static class DocumentEndpoints
             FirstLineNetAmount = x.FirstLineNetAmount,
             FirstLineVatRate = x.FirstLineVatRate,
             CreatedAtUtc = x.Document.CreatedAtUtc,
-            UpdatedAtUtc = x.Document.UpdatedAtUtc
+            UpdatedAtUtc = x.Document.UpdatedAtUtc,
+            Attention = x.Document.Attention
         }).ToArray());
     }
 
@@ -223,6 +224,7 @@ public static class DocumentEndpoints
             document.Number = Blank(h.Number); document.SaleDate = h.SaleDate; document.PeriodFrom = h.PeriodFrom; document.PeriodTo = h.PeriodTo;
             document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt; document.ReceivedDate = h.ReceivedDate;
             document.Notes = Blank(h.Notes); document.Description = Blank(h.Description); document.InternalNumber = Blank(h.InternalNumber);
+            document.Attention = Blank(h.Attention);
             if (document.InternalNumber is null && await NextInternalNumber(db, document, clock, ct) is { } number) document.InternalNumber = number;
             // Każda zmiana tabel zależnych zmienia wersję nagłówka (ADR-049 pkt 4).
             if (!create) db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;

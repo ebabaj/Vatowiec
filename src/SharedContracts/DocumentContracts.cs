@@ -21,7 +21,9 @@ public sealed record DocumentHeaderData(
     DateOnly? ReceivedDate = null,
     string? Notes = null,
     string? Description = null,
-    string? InternalNumber = null);
+    string? InternalNumber = null,
+    // ADR-055 §10: opis tego, co w dokumencie wymaga uwagi; użytkownik usuwa go po poprawieniu dokumentu.
+    string? Attention = null);
 
 public sealed record DocumentLineData(
     int? LineNumber = null, int? ProductId = null, string? Name = null, string? Unit = null, decimal? Quantity = null,
@@ -168,6 +170,7 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public string? FirstLineVatRate { get; init; }
     public DateTimeOffset? CreatedAtUtc { get; init; }
     public DateTimeOffset? UpdatedAtUtc { get; init; }
+    public string? Attention { get; init; }
 }
 
 public sealed record DocumentKindItem(int Id, string Symbol, string? Name, string Direction, string? InvoiceKind,
@@ -202,6 +205,8 @@ public static class DocumentValidation
 
     // Kontrola zgodna z typami kolumn SQL (ADR-049). Bez kontroli zgodności kwot ani
     // wykluczania się pól — dokument zapisujemy tak, jak go wystawiono.
+    public const int AttentionLength = 2000;
+
     public static Dictionary<string, string[]> Validate(DocumentData? data)
     {
         var errors = new Dictionary<string, string[]>();
@@ -220,6 +225,7 @@ public static class DocumentValidation
         if (h.AuthorContractorId is < 0) Add("Header.AuthorContractorId", "Nieprawidłowy kontrahent.");
         Text("Header.IssuePlace", h.IssuePlace, 256); Text("Header.Number", h.Number, 256); Text("Header.Notes", h.Notes, 2000);
         Text("Header.Description", h.Description, 256); Text("Header.InternalNumber", h.InternalNumber, 100);
+        Text("Header.Attention", h.Attention, AttentionLength);
         Amount("Header.TotalAmount", h.TotalAmount, 18, 2);
         Rows("Lines", data.Lines, 10000, (k, x) =>
         {

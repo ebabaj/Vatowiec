@@ -50,6 +50,29 @@ public sealed class DocumentDesktopTests
         Assert.Null(api.SavedDocuments[^1].OperationId);
     }
 
+    // ADR-055 §10: opis „Wymaga uwagi” zostaje przy zapisie, a znika tylko na polecenie użytkownika (po zapisie dokumentu).
+    [Fact]
+    public async Task Documents_AttentionStaysUntilUserClearsIt()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+        var model = await TableViewTests.Open(api);
+        await model.OpenDocuments();
+        var screen = model.Documents!;
+        await screen.OpenId(7);
+        var response = screen.Editor!.Response!;
+        Assert.False(screen.Editor.HasAttention);
+        Assert.DoesNotContain(model.DocumentOperations, x => x.AutomationId == "ClearDocumentAttention");
+
+        var marked = response with { Data = response.Data with { Header = response.Data.Header with { Attention = "Wybierz stawkę w stopce VAT." } } };
+        var editor = new DocumentEditor(screen.Choices!, marked);
+        Assert.Equal("⚠ Wymaga uwagi: Wybierz stawkę w stopce VAT.", editor.AttentionNotice);
+        Assert.False(editor.IsDirty);
+        Assert.Equal("Wybierz stawkę w stopce VAT.", editor.Data().Header.Attention);
+        editor.ClearAttention();
+        Assert.True(editor.IsDirty); Assert.False(editor.HasAttention);
+        Assert.Null(editor.Data().Header.Attention);
+    }
+
     // ADR-065: przycisk wizualizacji według sprawdzenia na serwerze; dymek z brakami; komunikat o oryginale z KSeF.
     [Fact]
     public async Task Documents_PdfFollowsServerCheckAndTellsWhenKsefOriginalIsShown()

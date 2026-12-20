@@ -519,12 +519,13 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return invoiceId == 11 ? throw new ApiException(422, "generator fikcyjny") : Task.FromResult("%PDF-fikcyjny"u8.ToArray());
     }
     public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => Task.FromResult(new KsefDocumentsPreview(
-        [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", null, null))], 0, 0, []));
+        [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", null, null) { Attention = KsefAttention })], 0, 0, []));
+    public string? KsefAttention;
     public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value)
     {
         KsefAdded.Add(value.InvoiceIds);
         return Task.FromResult(new KsefDocumentsResult(value.InvoiceIds.Length, 0,
-            [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", 99, null))]));
+            [.. value.InvoiceIds.Select(id => new KsefDocumentPreviewRow(id, "K", "FZ 9/2099", "Buyer", "Dostawca fikcyjny", "New", 99, null) { Attention = KsefAttention })]));
     }
     // ADR-053: FakturaXL (FakturaXlDesktopTests).
     public List<FakturaXlFetchItem> FxlFetches = [];

@@ -8,7 +8,7 @@ namespace Vatowiec.Core.Application;
 public sealed record VatEntrySource(int DocumentId, string Direction, DateOnly? IssueDate, DateOnly? SaleDate, DateOnly? ReceivedDate,
     DateTimeOffset? KsefAssignedAt, string? CurrencyCode, decimal? DocumentRate, string? JpkProofCode, int? DefaultSaleRegisterId,
     int? DefaultPurchaseRegisterId, IReadOnlyList<VatSourceLine> Lines, IReadOnlyList<VatSourceSummary> Summaries, IReadOnlySet<string> Descriptions,
-    string? InvoiceKind = null, VatCorrectionSource? Correction = null)
+    string? InvoiceKind = null, VatCorrectionSource? Correction = null, string? Attention = null)
 {
     // Faktura korygująca (FA(3) RodzajFaktury KOR, KOR_ZAL, KOR_ROZ — rodzaj dokumentu, ADR-049).
     public bool IsCorrection => InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true;
@@ -119,6 +119,7 @@ public static class VatEntryCalculator
         }
         // Bez uwagi „okres już rozliczony” liczonej z terminu JPK: o zamknięciu okresu decyduje użytkownik (właściciel
         // 2026-12-11); ostrzeżenie wróci razem z tabelą zamkniętych okresów firmy (osobny temat, poza ADR-069).
+        if (doc.Attention is { } attention) Warn(DocumentAttention.Blocking(attention));
         return new([.. entries], lines, [.. warnings], [.. blocking], rates.Buyer, rates.Margin);
     }
 

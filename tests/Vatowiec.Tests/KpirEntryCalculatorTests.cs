@@ -32,6 +32,16 @@ public sealed class KpirEntryCalculatorTests
         new(2026, 11, 28), null, new(2026, 12, 2), null, "Zakup materiałów", lines, Party, deducted);
 
     [Fact]
+    public void DocumentNeedingAttention_BlocksBatchButKeepsProposal()
+    {
+        var source = Sale(L("Usługa", 1000m, 230m, 1230m, 1, false));
+        Assert.Empty(KpirEntryCalculator.Propose(source, Context()).Blocking);
+        var result = KpirEntryCalculator.Propose(source with { Attention = "Sprawdź stawkę." }, Context());
+        Assert.Contains("Sprawdź stawkę", Assert.Single(result.Blocking));
+        Assert.Single(result.Entries);
+    }
+
+    [Fact]
     public void SaleRevenueIsNetWithEarlierDateAndCounterpartySnapshot()
     {
         var result = KpirEntryCalculator.Propose(Sale(L("Usługa", 1000m, 230m, 1230m, 1, false), L("Opłata", 50m, 0m, 50m, 5, false)), Context());

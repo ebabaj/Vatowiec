@@ -43,6 +43,7 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .HasComputedColumnSql("CAST(UPPER(REPLACE([Number], N' ', N'')) AS nvarchar(256))", stored: true);
         b.Property(x => x.Description).HasMaxLength(256);
         b.Property(x => x.InternalNumber).HasMaxLength(100);
+        b.Property(x => x.Attention).HasMaxLength(2000);
         DocumentModel.Tracked(b);
         b.HasOne<DocumentKind>().WithMany().HasForeignKey(x => x.DocumentKindId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<Currency>().WithMany().HasForeignKey(x => x.CurrencyCode).OnDelete(DeleteBehavior.NoAction);

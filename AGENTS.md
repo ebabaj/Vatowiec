@@ -359,6 +359,11 @@ zmienione w FakturaXL, ale nie te poprawione ręcznie w Vatowcu. Jedyny zapis do
 „Dodaj do kosztów” faktury z KSeF (kolumna KPiR wybierana przy fakturze). Kontrahenta
 wyznacza NIP firmy (FakturaXL trzyma go w `<nabywca>` także w kosztach). Testy automatyczne
 wyłącznie na atrapach; prawdziwe API wywołuje właściciel.
+**Błędna faktura z KSeF (decyzja właściciela 2026-12-20, ADR-055 §10):** jedna faktura nie zatrzymuje dodawania pozostałych,
+a błędna **zawsze trafia do dokumentów** — program zapisuje to, co da się odczytać, niczego nie zgaduje, a problem opisuje w polu
+dokumentu „Wymaga uwagi” (`Documents.Attention`); poprawia i usuwa oznaczenie użytkownik. Pominięta może być tylko faktura, która
+już ma swój dokument. Dokument z oznaczeniem musi być na listach „Dokumenty do ujęcia” (także bez stopki VAT), a wpis zbiorczy go
+pomija z powodem — nowa ewidencja i nowy import faktur mają robić tak samo (`DocumentAttention`).
 **Pobieranie z FakturaXL (decyzje właściciela 2026-12-13):** data nadania numeru KSeF z FakturaXL bez strefy (np.
 `2026-11-04 15:03:44`) to **czas polski** (data zgodna z datą w numerze KSeF we wszystkich 40 sprawdzonych dokumentach); godzina
 podwójna/nieistniejąca przy zmianie czasu albo tekst nieczytelny — dokument zapisuje się bez tej daty, z uwagą. **Problem

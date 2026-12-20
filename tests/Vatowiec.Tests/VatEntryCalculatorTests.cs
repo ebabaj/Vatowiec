@@ -248,6 +248,26 @@ public sealed class VatEntryCalculatorTests
         Assert.Equal(new int?[] { null }, VatEntryRules.Match([stored[0]], [Current(1, 10, "A", 101)]));
     }
 
+    // ADR-055 §10: dokument, który wymaga uwagi, nie znika z listy do ujęcia i nie trafia do ewidencji zbiorczo.
+    [Fact]
+    public void Attention_KeepsDocumentOnPendingListAndBlocksOnlyBatch()
+    {
+        var empty = Sale([], [], new(2026, 12, 1));
+        Assert.Equal(VatCoverageStates.NotApplicable, VatEntryRules.Coverage("Sale", empty, Map, [], null, null).State);
+        Assert.Equal(VatCoverageStates.None, VatEntryRules.Coverage("Sale", empty with { Attention = "Brak pliku." }, Map, [], null, null).State);
+        Assert.Equal(VatCoverageStates.NotApplicable, VatEntryRules.Coverage("Purchase", empty with { Attention = "Brak pliku." }, Map, [], null, null).State);
+
+        var doc = Sale([], [new(Kr, Rate23, 100, 23, null)], new(2026, 12, 1)) with { Attention = "Sprawdź stawkę." };
+        var full = new VatCoverageEntry("Sale", "Regular", false, [new(Kr, Rate23, 100, 23)]);
+        Assert.Equal(VatCoverageStates.Check, VatEntryRules.Coverage("Sale", doc, Map, [full], null, null).State);
+        Assert.Equal(VatCoverageStates.Full, VatEntryRules.Coverage("Sale", doc with { Attention = null }, Map, [full], null, null).State);
+
+        var proposal = VatEntryCalculator.Propose(doc, Context(), null);
+        Assert.Single(proposal.Entries); // pojedynczy wpis nadal możliwy
+        Assert.Contains("Sprawdź stawkę", Assert.Single(proposal.Blocking));
+        Assert.Empty(VatEntryCalculator.Propose(doc with { Attention = null }, Context(), null).Blocking);
+    }
+
     [Fact]
     public void Coverage_ByGroupsOfTheSummary()
     {

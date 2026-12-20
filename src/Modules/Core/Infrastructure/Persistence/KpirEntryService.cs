@@ -26,7 +26,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     public async Task<(KpirSource Source, byte[] RowVersion)?> Source(int documentId, CancellationToken ct)
     {
         var document = await db.Documents.AsNoTracking().Where(x => x.Id == documentId)
-            .Select(x => new { x.Id, x.DocumentKindId, x.Number, x.KsefNumber, x.IssueDate, x.SaleDate, x.ReceivedDate, x.CurrencyCode, x.Description, x.RowVersion })
+            .Select(x => new { x.Id, x.DocumentKindId, x.Number, x.KsefNumber, x.IssueDate, x.SaleDate, x.ReceivedDate, x.CurrencyCode, x.Description, x.Attention, x.RowVersion })
             .SingleOrDefaultAsync(ct);
         if (document is null) return null;
         var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
@@ -51,7 +51,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         var source = new KpirSource(document.Id, kind.Direction, kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true,
             document.Number, document.KsefNumber, document.IssueDate, document.SaleDate, document.ReceivedDate, document.CurrencyCode,
             document.Description, lines, counterparty, deducted, kind.InvoiceKind,
-            await IsInvoiceToReceipt([documentId]).AnyAsync(ct));
+            await IsInvoiceToReceipt([documentId]).AnyAsync(ct), document.Attention);
         return (source, document.RowVersion);
     }
 

@@ -43,7 +43,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
     public async Task<(VatEntrySource Source, byte[] RowVersion)?> Source(int documentId, CancellationToken ct)
     {
         var document = await db.Documents.AsNoTracking().Where(x => x.Id == documentId)
-            .Select(x => new { x.Id, x.DocumentKindId, x.IssueDate, x.SaleDate, x.ReceivedDate, x.KsefAssignedAt, x.CurrencyCode, x.RowVersion })
+            .Select(x => new { x.Id, x.DocumentKindId, x.IssueDate, x.SaleDate, x.ReceivedDate, x.KsefAssignedAt, x.CurrencyCode, x.Attention, x.RowVersion })
             .SingleOrDefaultAsync(ct);
         if (document is null) return null;
         var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
@@ -77,7 +77,8 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
                 x.LineSaleDate, x.IsBeforeCorrection, rates.FirstOrDefault(r => r.DocumentLineId == x.Id && r.Rate is not null)?.Rate,
                 x.GtuCodeId is { } g && gtu.TryGetValue(g, out var gc) ? gc : null,
                 x.ProcedureCodeId is { } p && procedures.TryGetValue(p, out var pc) ? pc : null))],
-            summaries, descriptions.Where(x => IsSet(x.Value)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal), kind.InvoiceKind, correction);
+            summaries, descriptions.Where(x => IsSet(x.Value)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal), kind.InvoiceKind, correction,
+            document.Attention);
         return (source, document.RowVersion);
     }
 
@@ -518,6 +519,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
             x.Document.ReceivedDate,
             x.Document.CurrencyCode,
             x.Document.TotalAmount,
+            x.Document.Attention,
             x.CounterpartyName
         }).Take(5001).ToListAsync(ct);
         if (docs.Count > 5000) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów w wybranych miesiącach — wybierz krótszy okres.");
@@ -546,7 +548,8 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
             if (reviewed.Contains(d.Id)) continue;
             var kind = kinds.GetValueOrDefault(d.DocumentKindId);
             var source = new VatEntrySource(d.Id, d.Direction, d.IssueDate, d.SaleDate, d.ReceivedDate, null, d.CurrencyCode, null, null,
-                kind?.DefaultSaleVatRegisterId, kind?.DefaultPurchaseVatRegisterId, [.. lines[d.Id]], [.. summaries[d.Id]], new HashSet<string>());
+                kind?.DefaultSaleVatRegisterId, kind?.DefaultPurchaseVatRegisterId, [.. lines[d.Id]], [.. summaries[d.Id]], new HashSet<string>(),
+                Attention: d.Attention);
             var coverage = VatEntryRules.Coverage(side, source, map, [.. byDocument[d.Id]], null, null);
             if (coverage.State is not (VatCoverageStates.None or VatCoverageStates.Partial or VatCoverageStates.Unknown or VatCoverageStates.Check)) continue;
             pending.Add(new VatPendingDocument(d.Id, d.Symbol, d.Number, d.IssueDate,

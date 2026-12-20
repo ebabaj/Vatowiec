@@ -12,7 +12,8 @@ public sealed record KpirCounterparty(string? CountryCode, string? TaxId, string
 
 public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrection, string? Number, string? KsefNumber, DateOnly? IssueDate,
     DateOnly? SaleDate, DateOnly? ReceivedDate, string? CurrencyCode, string? Description, IReadOnlyList<KpirSourceLine> Lines,
-    KpirCounterparty? Counterparty, decimal? DeductedVat, string? InvoiceKind = null, bool IsInvoiceToReceipt = false);
+    KpirCounterparty? Counterparty, decimal? DeductedVat, string? InvoiceKind = null, bool IsInvoiceToReceipt = false,
+    string? Attention = null);
 
 public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost, decimal? LumpSumRate = null);
 
@@ -27,6 +28,7 @@ public static class KpirEntryCalculator
     {
         var blocking = new List<string>();
         var info = new List<string>();
+        if (source.Attention is { } attention) blocking.Add(DocumentAttention.Blocking(attention));
         if (source.Lines.Count == 0)
             blocking.Add("Dokument nie ma pozycji — dodaj pozycje z kategorią księgową (kolumną księgi).");
         if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")

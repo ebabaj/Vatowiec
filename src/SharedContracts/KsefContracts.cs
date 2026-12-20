@@ -36,7 +36,11 @@ public sealed record KsefColumnValuesRequest(KsefInvoiceSearchRequest Table, str
 public sealed record KsefDocumentsRequest(int[] InvoiceIds);
 
 public sealed record KsefDocumentPreviewRow(int InvoiceId, string KsefNumber, string? Number, string Role, string? Counterparty, string Action,
-    int? DocumentId, string? Problem);
+    int? DocumentId, string? Problem)
+{
+    // §10: faktura zapisze się (zapisała się) w dokumentach, ale z oznaczeniem „Wymaga uwagi” — opis, co sprawdzić i poprawić.
+    public string? Attention { get; init; }
+}
 
 public sealed record KsefDocumentsPreview(KsefDocumentPreviewRow[] Rows, int NewContractors, int Addresses, string[] Warnings)
 {

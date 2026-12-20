@@ -160,8 +160,8 @@ public sealed class ScreenToolbarTests
         foreach (var id in new[] { "IssuePlace", "Notes", "PeriodFrom", "NetTotal", "VatTotal", "CounterpartyTaxId", "CounterpartyApartmentNo",
             "CounterpartyCity", "FirstLineName", "FirstLineQuantity", "FirstLineUnitPriceNet", "LineCount", "InVatRegister" })
             Assert.Contains(id, ids);
-        // Nowe kolumny są ukryte do czasu wyboru, a każda ma pole w wierszu listy (komórka czyta je po nazwie).
-        Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 10), c => Assert.False(c.DefaultVisible));
+        // „Wymaga uwagi” (ADR-055 §10) widać od razu. Nowe kolumny są ukryte do czasu wyboru, a każda ma pole w wierszu listy (komórka czyta je po nazwie).
+        Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 10 && c.Id != "Attention"), c => Assert.False(c.DefaultVisible));
         Assert.All(TableCatalog.Documents.Columns, c => Assert.NotNull(typeof(DocumentListItem).GetProperty(c.Id)));
     }
 

@@ -214,7 +214,7 @@ public sealed class KsefApiSqlTests
                 preview.Rows.Single(x => x.InvoiceId == cost.Id).Action, preview.Rows.Single(x => x.InvoiceId == manual.Id).Action));
             Assert.Equal((1, 2), (preview.NewContractors, preview.Addresses)); // nabywca nowy; adres nabywcy i dostawcy
 
-            // Po podglądzie inny operator ujął dokument w ewidencji. Cały import ma pozostać bez skutku.
+            // Po podglądzie inny operator ujął dokument w ewidencji: ta faktura zostaje bez zmian, z wyjaśnieniem (§10).
             var registered = new VatRegisterEntry
             {
                 DocumentId = fromFxl.Id,
@@ -224,10 +224,11 @@ public sealed class KsefApiSqlTests
             };
             db.VatRegisterEntries.Add(registered);
             await db.SaveChangesAsync();
-            using (var blocked = await client.PostAsJsonAsync(root + "/ksef/documents", request))
+            using (var blocked = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([cost.Id])))
             {
-                Assert.False(blocked.IsSuccessStatusCode);
-                Assert.Contains("ewidencji VAT", await blocked.Content.ReadAsStringAsync());
+                var skipped = (await blocked.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
+                Assert.Equal((0, 0, "Skip"), (skipped.Created, skipped.Replaced, skipped.Rows.Single().Action));
+                Assert.Contains("ewidencji VAT", skipped.Rows.Single().Problem);
                 Assert.False(await db.DocumentLines.AnyAsync(x => x.DocumentId == fromFxl.Id));
                 Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.Id == registered.Id));
             }
@@ -370,15 +371,67 @@ public sealed class KsefApiSqlTests
             Assert.False((await removed.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!.TokenConfigured);
             Assert.Null((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
 
-            // Kwota w polu „8% lub 7%” bez pozycji w takiej stawce: program nie zgaduje stawki, tylko wskazuje fakturę.
-            var unclear = Inbox("4444444444-20990108-0123456789AB-04", KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny",
-                "FV 4/2099", "2099-01-08", footer: "<P_13_2>0.00</P_13_2><P_14_2>0.01</P_14_2>"), "FV 4/2099", new(2099, 1, 8), new(2099, 1, 8, 9, 0, 0, TimeSpan.Zero));
-            db.KsefInvoices.Add(unclear); await db.SaveChangesAsync();
-            using (var refused = await client.PostAsJsonAsync(root + "/ksef/documents/preview", new KsefDocumentsRequest([unclear.Id])))
+            // §10 (decyzja właściciela 2026-12-20): błędna faktura nie zatrzymuje reszty i nie ginie — trafia do dokumentów z opisem.
+            KsefInvoice Faulty(int n, byte[]? content, string invoice) => Inbox($"4444444444-20990108-0123456789AB-1{n}", KsefRoles.Seller, content!, invoice,
+                new(2099, 1, 8), new(2099, 1, 8, 9, 0, 0, TimeSpan.Zero));
+            byte[] Sale(string invoice, string footer = "") => Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny", invoice, "2099-01-08", footer: footer);
+            var unclear = Faulty(1, Sale("FV 11/2099", "<P_13_2>10.00</P_13_2><P_14_2>0.80</P_14_2>"), "FV 11/2099"); // 8% czy 7%
+            var margin = Faulty(2, Sale("FV 12/2099", "<P_13_11>50.00</P_13_11>"), "FV 12/2099");                      // marża bez procedury
+            var broken = Faulty(3, "<Faktura"u8.ToArray(), "FV 13/2099");                                              // nieczytelny plik
+            (broken.BuyerIdType, broken.BuyerId, broken.BuyerName, broken.NetAmount, broken.VatAmount) = ("Nip", BuyerNip, "Nabywca fikcyjny", 100m, 23m);
+            var duplicate = Faulty(4, Sale("FV 3/2099"), "FV 3/2099");                                                 // numer już w dokumentach
+            var good = Faulty(5, Sale("FV 15/2099"), "FV 15/2099");
+            db.KsefInvoices.AddRange(unclear, margin, broken, duplicate, good); await db.SaveChangesAsync();
+            var mixed = new KsefDocumentsRequest([unclear.Id, margin.Id, broken.Id, duplicate.Id, good.Id]);
+            using (var response = await client.PostAsJsonAsync(root + "/ksef/documents/preview", mixed))
             {
-                Assert.False(refused.IsSuccessStatusCode);
-                Assert.Contains("FV 4/2099", await refused.Content.ReadAsStringAsync());
+                var rows = (await response.Content.ReadFromJsonAsync<KsefDocumentsPreview>(Web))!.Rows;
+                Assert.All(rows, x => Assert.Equal(("New", (string?)null), (x.Action, x.Problem)));
+                Assert.Equal([good.Id], rows.Where(x => x.Attention is null).Select(x => x.InvoiceId));
             }
+            using (var response = await client.PostAsJsonAsync(root + "/ksef/documents", mixed))
+            {
+                var mixedResult = (await response.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
+                Assert.Equal((5, 0, 4), (mixedResult.Created, mixedResult.Replaced, mixedResult.Rows.Count(x => x.Attention != null)));
+            }
+            db.ChangeTracker.Clear();
+            async Task<(Document Document, DocumentVatSummary[] Summaries)> Added(KsefInvoice invoice)
+            {
+                var document = await db.Documents.AsNoTracking().SingleAsync(x => x.KsefNumber == invoice.KsefNumber);
+                Assert.Equal(document.Id, await db.KsefInvoices.Where(x => x.Id == invoice.Id).Select(x => x.DocumentId).SingleAsync());
+                return (document, await db.DocumentVatSummaries.AsNoTracking().Where(x => x.DocumentId == document.Id).OrderBy(x => x.Id).ToArrayAsync());
+            }
+            // Kwoty jak na fakturze, stawka pusta — program jej nie zgaduje.
+            var added = await Added(unclear);
+            Assert.Contains("10,00 i VAT 0,80 nie można przypisać do jednej stawki (8% lub 7%)", added.Document.Attention!.Replace('\u00a0', ' '));
+            var open = Assert.Single(added.Summaries, x => x.VatRateId == null);
+            Assert.Equal((10m, 0.80m), (open.NetAmount!.Value, open.VatAmount!.Value));
+            Assert.Equal(2, added.Summaries.Length);
+            added = await Added(margin);
+            Assert.Contains("50,00", added.Document.Attention); Assert.Single(added.Summaries);
+            // Nieczytelny plik: dane z listy KSeF, kontrahent z NIP, bez pozycji i stopki.
+            added = await Added(broken);
+            Assert.Contains("Nie można odczytać pliku faktury", added.Document.Attention);
+            Assert.Equal(("FV 13/2099", 123m, 0), (added.Document.Number, added.Document.TotalAmount!.Value, added.Summaries.Length));
+            Assert.True(await db.DocumentParties.AnyAsync(x => x.DocumentId == added.Document.Id && x.ContractorId == buyer.Id));
+            Assert.Contains("duplikat", (await Added(duplicate)).Document.Attention);
+            Assert.Null((await Added(good)).Document.Attention);
+
+            // Dokument bez stopki jest na liście do ujęcia w ewidencji VAT; lista dokumentów filtruje po oznaczeniu.
+            using (var response = await client.PostAsJsonAsync(root + "/vat-register/pending", new VatPendingRequest(VatRegisterKind.Sale, 209901, 209901)))
+                Assert.Contains((await response.Content.ReadFromJsonAsync<VatPendingDocument[]>(Web))!, x => x.DocumentId == added.Document.Id);
+            using (var response = await client.PostAsJsonAsync(root + "/documents/search", new DocumentSearchRequest(Period: new(TablePeriods.Issue, 209901, 209901),
+                Filters: [new("Attention", [added.Document.Attention!])])))
+                Assert.Equal(added.Document.Id, Assert.Single((await response.Content.ReadFromJsonAsync<DocumentListItem[]>(Web))!).Id);
+
+            // Użytkownik poprawia dokument i usuwa oznaczenie — zapis z historią; ponowne dodanie faktury nie cofa poprawki.
+            current = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{added.Document.Id}", Web))!;
+            using (var put = await client.PutAsJsonAsync($"{root}/documents/{current.Id}",
+                new DocumentWriteRequest(current.Data with { Header = current.Data.Header with { Attention = null } }, current.RowVersion)))
+                Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+            using (var response = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([broken.Id])))
+                Assert.Equal("Edited", (await response.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Action);
+            Assert.Null(await db.Documents.Where(x => x.Id == current.Id).Select(x => x.Attention).SingleAsync());
         }
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
     }

@@ -95,7 +95,9 @@ public static class TableCatalog
         new("FirstLineNetAmount", "Pozycja 1 — wartość netto", "Decimal", 36, Format: "N2", Width: 130),
         new("FirstLineVatRate", "Pozycja 1 — stawka VAT", "Text", 37, Width: 110),
         new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 38, Format: "dd.MM.yyyy HH:mm", Width: 140),
-        new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 39, Format: "dd.MM.yyyy HH:mm", Width: 140)]);
+        new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 39, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        // ADR-055 §10: widoczna od razu — dokumenty z błędem wystawcy albo niepełnym importem (znak ⚠ jest też przy numerze).
+        new("Attention", "Wymaga uwagi", "Text", 40, true, Width: 260)]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

@@ -41,6 +41,8 @@ public sealed class Document : ITrackedEntity
     public string? NumberNormalized { get; private set; }
     public string? Description { get; set; }
     public string? InternalNumber { get; set; }
+    // ADR-055 §10: co w dokumencie wymaga uwagi użytkownika (np. błędna faktura z KSeF); puste — nic.
+    public string? Attention { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];

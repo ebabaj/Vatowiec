@@ -167,10 +167,15 @@ public static class VatEntryRules
         var baseless = own.Any(x => x.Bases.Count == 0 && x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction or VatEntryEventKind.Imported);
         string state;
         if (reviewVersion is not null) state = VatCoverageStates.Reviewed;
+        // ADR-055 §10: dokument wymagający uwagi (np. bez stopki VAT, której nie dało się odczytać) nie może zniknąć z listy do ujęcia
+        // ani wyglądać na ujęty w całości, dopóki użytkownik go nie wyjaśni.
+        else if (doc.Attention is not null && relevant.Count == 0 && own.Count == 0 &&
+            doc.Direction == (side == VatRegisterKind.Sale ? DocumentDirection.Sale : DocumentDirection.Purchase)) state = VatCoverageStates.None;
         else if (relevant.Count == 0 && own.Count == 0) state = VatCoverageStates.NotApplicable;
         else if (own.Count == 0) state = VatCoverageStates.None;
         else if (regular.Any(x => x.Manual)) state = VatCoverageStates.Check;
-        else if ((groups.Length > 0 || !baseless) && groups.All(x => x.CoveredNet == x.NetAmount && x.CoveredVat == x.VatAmount)) state = VatCoverageStates.Full;
+        else if ((groups.Length > 0 || !baseless) && groups.All(x => x.CoveredNet == x.NetAmount && x.CoveredVat == x.VatAmount))
+            state = doc.Attention is null ? VatCoverageStates.Full : VatCoverageStates.Check;
         else if (baseless) state = VatCoverageStates.Unknown;
         else state = VatCoverageStates.Partial;
         return new(side, state, groups, reviewNote, reviewVersion);

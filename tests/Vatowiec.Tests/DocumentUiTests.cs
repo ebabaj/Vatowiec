@@ -28,6 +28,8 @@ public sealed class DocumentUiTests
                 {
                     var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
                     var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"] };
+                    const string attention = "Stopka VAT: kwoty netto 100,00 nie można przypisać do jednej stawki — wybierz stawkę w stopce VAT.";
+                    api.DocumentList = [api.DocumentList[0] with { Attention = attention }];
                     using var model = new MainViewModel(_ => api) { UserName = "fixture" };
                     var window = new MainWindow(model) { Width = 1400, Height = 900 }; lifetime.MainWindow = window;
                     var output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Verification", "ADR-049");
@@ -43,7 +45,18 @@ public sealed class DocumentUiTests
                         Assert.Equal(model.DocumentColumns.Select(c => c.Label), table.HeaderCells.Children.OfType<Border>().Select(b => b.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tableColumnTitle")).Text));
                         Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FV 1/2026" && x.IsEffectivelyVisible);
                         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == model.Documents!.Period.ShortLabel && x.IsEffectivelyVisible);
+                        // ADR-055 §10: faktura wymagająca uwagi — znak przy numerze, opis w dokumencie i operacja usuwająca oznaczenie.
+                        Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains('⚠') == true);
                         Save(window, Path.Combine(output, "documents-list.png"));
+                        var plain = await api.Document(Guid.Empty, 7);
+                        api.OpenedDocument = plain with { Data = plain.Data with { Header = plain.Data.Header with { Attention = attention } } };
+                        await model.Documents!.OpenId(7); await Task.Delay(200);
+                        Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(), x => x.IsEffectivelyVisible && x.Text == "⚠ Wymaga uwagi: " + attention);
+                        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "ClearDocumentAttention");
+                        Save(window, Path.Combine(output, "document-attention.png"));
+                        api.OpenedDocument = null;
+                        model.CloseDocumentEditor(); await Task.Delay(100);
+                        Assert.Null(model.Documents!.Editor);
                         model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);
                         // ADR-079 §13 (uwagi właściciela 2026-12-13): pozycje na wspólnej tabeli — kolumny, autofiltr, powiększenie jak w innych tabelach.

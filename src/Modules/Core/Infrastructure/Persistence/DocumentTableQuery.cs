@@ -168,6 +168,7 @@ public static class DocumentTableQuery
         "FirstLineVatRate" => Key(x => x.FirstLineVatRate),
         "CreatedAtUtc" => Key(x => x.Document.CreatedAtUtc),
         "UpdatedAtUtc" => Key(x => x.Document.UpdatedAtUtc),
+        "Attention" => Key(x => x.Document.Attention),
         _ => throw new ArgumentException("Nieznana kolumna tabeli dokumentów.")
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Document.Id);

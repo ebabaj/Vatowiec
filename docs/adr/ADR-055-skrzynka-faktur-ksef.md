@@ -2,7 +2,8 @@
 
 Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela 2026-11-30** (wraz ze zgodą
 na próbę na publicznym środowisku TEST MF); wdrożony 2026-11-30 — tabele, usługa Operations, API
-i ekrany (pkt 8). Zadania właściciela — pkt 9.
+i ekrany (pkt 8). Zadania właściciela — pkt 9. Faktury błędne — pkt 10
+(decyzja właściciela 2026-12-20, wdrożona tego samego dnia).
 
 Powiązane:
 
@@ -261,8 +262,7 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
     (`ref.VatFaMappings`: P_12 → kategoria i stawka; P_13_x/P_14_x/P_14_xW);
     pole wspólne dla kilku stawek (np. „8% lub 7%”) rozstrzygają pozycje
     faktury; same zera w takim polu bez pozycji w tej stawce nie tworzą
-    wiersza stopki, a kwota bez wskazanej stawki wstrzymuje dodanie
-    (poprawka 2026-12-20);
+    wiersza stopki, a kwota bez wskazanej stawki — pkt 10;
   - strony, kontrahent (zakładany jak przy JPK/FakturaXL, adres z datą
     „obowiązuje od”), korekta (relacja COR z numerem KSeF korygowanej),
     termin i forma płatności (`FaPaymentForm`), dodatkowy opis, stopka,
@@ -302,3 +302,48 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
 3. Zdecydować o próbie na środowisku TEST MF programem próbnym (pkt 8.2) —
    wymaga zgody w ustawieniach uprawnień agenta albo uruchomienia przez
    właściciela.
+
+## 10. Błędna faktura: zapis z oznaczeniem „Wymaga uwagi” (2026-12-20)
+
+Decyzja właściciela: „jedna faktura nie może zatrzymywać reszty”, a „taką
+błędną fakturę też muszę umieścić w dokumentach […] Tak nie może być, że jakaś
+błędna faktura nie zostanie ujęta w ewidencji”.
+
+1. **Każda zaznaczona faktura, której nie ma jeszcze w dokumentach, zapisuje
+   się jako dokument.** Program zapisuje to, co da się odczytać, niczego nie
+   zgaduje, a problem opisuje w nowym polu dokumentu **„Wymaga uwagi”**
+   (`doc.Documents.Attention`, `nvarchar(2000)`, migracja
+   `DocumentAttentionAdr055`).
+
+   | Problem | Co zapisuje program |
+   |---|---|
+   | kwota stopki bez wskazanej stawki (np. „8% lub 7%”) | kwoty jak na fakturze, kategoria wspólna, stawka pusta |
+   | kwota stopki bez wskazanej kategorii (marża bez procedury) albo bez odpowiednika w słowniku | dokument bez tego wiersza stopki; kwota w opisie |
+   | stawka pozycji, waluta albo rodzaj dokumentu spoza słownika | pole puste (rodzaj: FS albo FZ) |
+   | nieczytelny plik, brak pliku albo wzór inny niż FA | dane z listy KSeF: numer, data, kontrahent, kwota brutto; netto i VAT w opisie |
+   | kilku kontrahentów z tym samym numerem podatkowym | dokument bez kontrahenta (nazwa w uwagach) |
+   | ten sam wystawca i numer faktury jest już w dokumentach z innym numerem KSeF | osobny dokument — „sprawdź, czy to nie duplikat” |
+   | dane spoza zakresu tabel dokumentu | dokument bez tej części |
+
+2. **Pominięta jest tylko faktura, która już ma swój dokument**, a jego treści
+   nie wolno zastąpić (jest w ewidencji VAT, był poprawiany ręcznie, ma inny
+   numer KSeF albo wystawcę). Wynik podaje powód przy tej fakturze; pozostałe
+   zapisują się normalnie. Całość wstrzymuje tylko brak konfiguracji firmy
+   (rodzajów dokumentów FS i FZ).
+3. **Użytkownik decyduje**: „Sprawdź (podgląd)” pokazuje opis problemu przed
+   dodaniem; po dodaniu dokument poprawia się w formularzu jak każdy inny,
+   a oznaczenie usuwa operacja „Usuń oznaczenie uwagi” (zapis razem
+   z dokumentem) albo wyczyszczenie komórki na liście. Program sam oznaczenia
+   nie usuwa. Zmiana jest w historii dokumentu, więc ponowne dodanie faktury
+   nie cofa poprawki.
+4. **Lista dokumentów**: znak ⚠ przy numerze i kolumna „Wymaga uwagi”
+   (sortowanie, autofiltr, edycja w komórce).
+5. **Ewidencje**: dokument z oznaczeniem jest na liście „Dokumenty do ujęcia”
+   rejestru VAT także wtedy, gdy nie ma stopki VAT (bez oznaczenia dokument
+   bez stopki nie dotyczy ewidencji), a ujęty w całości ma stan „do
+   sprawdzenia”. Wpis zbiorczy do ewidencji VAT, księgi i ewidencji przychodów
+   pomija go z powodem; pojedynczy wpis użytkownik może zatwierdzić.
+6. Testy: `KsefApiSqlTests` (pięć faktur naraz, w tym cztery błędne),
+   `VatEntryCalculatorTests.Attention_*`, `KpirEntryCalculatorTests`,
+   `DocumentDesktopTests.Documents_AttentionStaysUntilUserClearsIt`,
+   `KsefScreenTests`.

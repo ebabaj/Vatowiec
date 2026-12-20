@@ -100,6 +100,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public string[] EditableColumns => Cells.EditableColumns;
     public IReadOnlyDictionary<string, TableCellState> CellStates => Cells.States;
     public Func<object, string, string?> CellLock => Cells.CellLock;
+    public Func<object, string, string?> CellWarning => Cells.CellWarning;
     public Func<object, TableColumn, CellEditorSpec?> CellEditor => Cells.CellEditor;
     // Zapis w toku albo wartość odrzucona w komórce — wyjście z ekranu pyta o porzucenie.
     public bool HasPendingCells => cells?.States.Values.Any(s => s.Kind != "Saved") == true;

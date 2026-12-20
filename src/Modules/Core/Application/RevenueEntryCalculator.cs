@@ -24,6 +24,7 @@ public static class RevenueEntryCalculator
         var info = new List<string>();
         if (source.Direction == DocumentDirection.Purchase)
             return new([], ["Dokument zakupu nie trafia do ewidencji przychodów."], []);
+        if (source.Attention is { } attention) blocking.Add(DocumentAttention.Blocking(attention));
         if (source.InvoiceKind is "ZAL" or "KOR_ZAL")
             blocking.Add("Faktura zaliczkowa: wpłata na poczet przyszłej dostawy nie jest przychodem (art. 14 ust. 3 pkt 1 ustawy o PIT) — ujmij fakturę końcową. Wyjątek, np. zaliczkę zarejestrowaną w kasie, wpisz ręcznie.");
         if (source.IsInvoiceToReceipt)

@@ -80,6 +80,7 @@
                                   EditableColumns="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.EditableColumns}"
                                   CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
                                   CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
+                                  CellWarning="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellWarning}"
                                   CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -105,6 +106,9 @@
           <!-- Polecenie właściciela 2026-12-14: nowy dokument — informacja o niepełnych danych własnej firmy (brak NIP). -->
           <SelectableTextBlock Text="{Binding CompanyDataNotice}" IsVisible="{Binding HasCompanyDataNotice}" Foreground="#B35C00" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentCompanyDataNotice"/>
+          <!-- ADR-055 §10: co wymaga uwagi (np. błędna faktura z KSeF); oznaczenie usuwa „Usuń oznaczenie uwagi” w kolumnie operacji. -->
+          <SelectableTextBlock Text="{Binding AttentionNotice}" IsVisible="{Binding HasAttention}" Foreground="#B35C00" FontWeight="SemiBold"
+                               TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentAttentionNotice"/>
           <!-- ADR-079 §13 (uwagi właściciela 2026-12-13): nagłówek — równe, zwarte pola; rodzaj samym symbolem (nazwa w dymku);
                pola ukryte w Ustawieniach firmy → Dokumenty są na zakładce „Szczegóły”. -->
           <WrapPanel Classes="docHeader">

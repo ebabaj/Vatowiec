@@ -135,6 +135,11 @@ public sealed class CellEditingStandardTests
         Assert.Equal(DocumentCellWriter.KsefLockMessage, writer.CellLock(Row("1234563218-20261201-0102030405-0A"), "IssueDate"));
         Assert.Null(writer.CellLock(Row("1234563218-20261201-0102030405-0A"), "Description"));
 
+        // ADR-055 §10: znak ⚠ przy numerze dokumentu, który wymaga uwagi.
+        Assert.Null(writer.CellWarning(Row(), "Number"));
+        Assert.Equal("Wymaga uwagi: Sprawdź stawkę.", writer.CellWarning(Row() with { Attention = "Sprawdź stawkę." }, "Number"));
+        Assert.Null(writer.CellWarning(Row() with { Attention = "Sprawdź stawkę." }, "Description"));
+
         // Dokument w ewidencji VAT: zmiana daty wstrzymana z wyjaśnieniem.
         api.InRegister = true;
         await writer.Write(Row(), "SaleDate", "02.12.2026", null, () => null);
@@ -167,7 +172,7 @@ public sealed class CellEditingStandardTests
         Assert.Empty(new DocumentCellWriter(new DocumentCellApi(), Company, false, true, _ => { }).EditableColumns);
         Assert.DoesNotContain(DocumentCellWriter.Counterparty, new DocumentCellWriter(new DocumentCellApi(), Company, true, false, _ => { }).EditableColumns);
         var columns = new DocumentCellWriter(new DocumentCellApi(), Company, true, true, _ => { }).EditableColumns;
-        Assert.Equal(["Number", "IssueDate", "SaleDate", "ReceivedDate", DocumentCellWriter.Counterparty, "Description", "IssuePlace", "Notes"], columns);
+        Assert.Equal(["Number", "IssueDate", "SaleDate", "ReceivedDate", DocumentCellWriter.Counterparty, "Description", "IssuePlace", "Notes", "Attention"], columns);
         // Pola o skutkach do decyzji właściciela — tylko w formularzu.
         Assert.DoesNotContain("TotalAmount", columns); Assert.DoesNotContain("CurrencyCode", columns);
         Assert.DoesNotContain("KindSymbol", columns); Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);

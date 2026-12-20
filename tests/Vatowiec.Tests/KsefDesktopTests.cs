@@ -106,6 +106,15 @@ public sealed class KsefScreenTests
         await screen.Add();
         Assert.Equal([12], Assert.Single(api.KsefAdded));
         Assert.Contains("Dodano do dokumentów: nowe 1, zastąpione 0", model.Message);
+        Assert.DoesNotContain("uwagi", model.Message);
+        // §10: faktura zapisana z błędem — podgląd opisuje problem przed dodaniem, wynik wskazuje, co poprawić.
+        api.KsefAttention = "Wybierz stawkę w stopce VAT.";
+        screen.SelectMissing();
+        await screen.Preview();
+        Assert.Contains("FZ 9/2099 — zapisze się z oznaczeniem „Wymaga uwagi”: Wybierz stawkę w stopce VAT.", screen.PreviewText);
+        await screen.Add();
+        Assert.Contains("Wymagają uwagi (1): FZ 9/2099", model.Message);
+        api.KsefAttention = null; api.KsefAdded.RemoveAt(1);
 
         Assert.False(screen.CanShowXml);
         screen.Current = screen.Rows[1];

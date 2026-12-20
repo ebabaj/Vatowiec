@@ -283,6 +283,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                               d.IssueDate,
                               d.SaleDate,
                               d.CurrencyCode,
+                              d.Attention,
                               Date = date,
                               Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
                               Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
@@ -304,7 +305,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         return [.. rows.Select(x =>
         {
             var proposal = RevenueEntryCalculator.Propose(new(x.Id, x.Direction, x.Correction, x.Number, null, x.IssueDate, x.SaleDate, null, x.CurrencyCode, null,
-                [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id)), context);
+                [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id), x.Attention), context);
             return new RevenuePendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, names.GetValueOrDefault(x.Id), x.Net,
                 x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0),
                 [.. proposal.Entries.SelectMany(e => e.Amounts!).Select(a => a.Rate).Distinct().OrderDescending()], proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault());
