@@ -84,7 +84,7 @@ API VATowca: wersja, commit, opis błędu serwera
 | Implementacja C#: anonimizacja, sprawdzenie schematu, budowa treści | `src/SharedContracts/BugReports` (reguły i schemat wbudowane w zestaw) |
 | Bezpieczny stos i opis błędu serwera | `src/SharedContracts/Diagnostics`, `src/Server/Api/Hosting/ApiDiagnostics.cs` |
 | Formularz | `src/Desktop/BugReportWindow.axaml`, `BugReportViewModel` |
-| Usługa | Osobne repozytorium `ebabaj/Vatowiec.Services`, całkowicie niezależne od instalacji VATowca i jego baz |
+| Usługa | Osobne, wyłącznie lokalne repozytorium `Vatowiec.Services`, całkowicie niezależne od instalacji VATowca i jego baz |
 
 **Dlaczego reguły są danymi.** Wzorce i limity są w plikach JSON, a nie w kodzie. Obie strony czytają te same pliki i przechodzą te same przypadki, więc podgląd i Issue mają
 identyczną treść. `Vatowiec.Services` trzyma niezmienioną kopię katalogu kontraktu i zapisuje commit, z którego pochodzi. Wydana wersja się nie zmienia. Zmiana wyniku to `v2`.
@@ -394,7 +394,7 @@ Próbę z prawdziwym GitHubem wykonuje właściciel na osobnym, prywatnym repozy
 | 1 | Commit, symbole, korelacja, `/about`, diagnostyka błędów API (§10) | Wdrożony 2026-12-20 |
 | 2 | Kontrakt JSON, anonimizacja, treść Issue, wspólne dane testowe i zgłoszenia wzorcowe | Wdrożony 2026-12-20, po obu stronach |
 | 3 | Formularz i wejścia do niego, „Kopiuj zgłoszenie”, bez wysyłki | Wdrożony 2026-12-20, ocena wyglądu po stronie właściciela |
-| 4 | Usługa PHP w `ebabaj/Vatowiec.Services`, „Wyślij”, limity, ponowienia, instrukcja uruchomienia | Kod gotowy, próba zaliczona 2026-12-20 (§18.2). Uruchomienie produkcyjne — decyzja właściciela |
+| 4 | Usługa PHP w `Vatowiec.Services`, „Wyślij”, limity, ponowienia, instrukcja uruchomienia | Kod gotowy, próba zaliczona 2026-12-20 (§18.2). Uruchomienie produkcyjne — decyzja właściciela |
 | 5 | Zrzuty ekranu (§8, wariant B) | Osobna zgoda |
 
 GitHub App, klucz na serwerze i etykiety są gotowe (właściciel, 2026-12-20). Przed uruchomieniem zostają: prywatne repozytorium testowe i próba na nim, informacja o prywatności (§7.4)
@@ -404,7 +404,7 @@ i ustawienia Cloudflare (§9.3).
 
 | Nr | Decyzja |
 | --- | --- |
-| 1 | Usługa w PHP 8.3 na hostingu współdzielonym, bez VPS-a. Kod w osobnym repozytorium `ebabaj/Vatowiec.Services`, niezależny od instalacji VATowca i baz |
+| 1 | Usługa w PHP 8.3 na hostingu współdzielonym, bez VPS-a. Kod w osobnym repozytorium `Vatowiec.Services` (decyzja 18), niezależny od instalacji VATowca i baz |
 | 2 | Adres: `https://services.tenjin.eu/api/v1/reports` |
 | 3 | SQLite przechowuje identyfikatory, stany, skróty i limity. Limity nie mogą być tylko w pamięci procesu PHP |
 | 4 | Wersjonowany kontrakt JSON, wspólne dane testowe i zgłoszenia wzorcowe dla obu języków |
@@ -421,6 +421,7 @@ i ustawienia Cloudflare (§9.3).
 | 15 | Bot Fight Mode zostaje wyłączony. Tak było też przed konfiguracją usługi. Przed ewentualnym włączeniem trzeba powtórzyć próbę z programu |
 | 16 | Zgłoszenia zostają na GitHubie jako historia rozwoju projektu. Dzienniki techniczne usługi usuwamy po 90 dniach. Danych kontaktowych zgłaszających nie zbieramy |
 | 17 | Informacja o prywatności krótka i proporcjonalna. Wymagania prawne oddzielone od dobrych praktyk, bez obowiązkowej konsultacji z prawnikiem |
+| 18 | Repozytorium `Vatowiec.Services` zostaje wyłącznie lokalne: bez repozytorium zdalnego i publikacji kodu, z zachowaną historią Git. Wdrożenie na IQhost wprost z lokalnych commitów |
 
 ## 16. Czego projekt nie obejmuje
 
@@ -461,7 +462,7 @@ Dokumentacja nie mówi wprost o opóźnieniu listy Issues po utworzeniu ani o na
 
 ### 18.2. Krok 4
 
-Usługa jest w osobnym repozytorium `Vatowiec.Services`. Opisuje je jego `README.md`, a wdrożenie, Cloudflare i próbę z prawdziwym GitHubem pliki w katalogu `docs`.
+Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. Opisuje je jego `README.md`, a wdrożenie, Cloudflare i próbę z prawdziwym GitHubem pliki w katalogu `docs`.
 
 - **Program:** „Wyślij zgłoszenie”, „Sprawdź ponownie”, „Wyślij jako nowe…” (`BugReportSender`, `BugReportViewModel`). Zwykła kompilacja i skrypt wydania bez `-BugReportUrl` nie mają adresu usługi, więc
   formularz tylko kopiuje. **Wydanie z adresem — dopiero po uruchomieniu usługi.** Od tego wydania kontrakt w wersji 1 jest niezmienny.
