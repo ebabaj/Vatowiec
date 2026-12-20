@@ -295,7 +295,9 @@ Program jest publiczny, więc żaden ukryty w nim sekret nie potwierdzi, że ż�
 
 - Adres klienta bierzemy z `CF-Connecting-IP` tylko wtedy, gdy wiadomo, że żądanie przeszło przez naszą strefę. Samo połączenie z adresu Cloudflare tego nie dowodzi, bo z tych adresów korzystają też inne strefy.
   Potrzebny jest tajny nagłówek dodawany regułą Cloudflare i sprawdzany przez PHP albo uwierzytelnienie źródła. Żądanie bez niego jest odrzucane, żeby nie dało się ominąć limitów.
-- Bot Fight Mode może zablokować program i na planie Free nie da się go pominąć regułą, więc musi być wyłączony. Browser Integrity Check można pominąć regułą dla `/api/`.
+- Bot Fight Mode i Browser Integrity Check mogą zablokować program, ale nie zakładamy tego z góry (decyzja właściciela 2026-12-20). Najpierw sprawdzamy obecną konfigurację strefy
+  i zachowanie prawdziwego programu. Browser Integrity Check da się wyłączyć regułą dla samej usługi. Bot Fight Mode na planie Free działa na całą strefę, więc jego zmiana to osobna decyzja
+  na podstawie Security Events. Procedura i warianty: `docs/cloudflare.md` w repozytorium usługi.
 - Jedna darmowa reguła limitu (okres 10 s) służy jako wstępna zapora, nie zamiast limitów w SQLite.
 
 Tekst użytkownika trafia do Issue w bloku kodu. Nie zadziałają w nim wzmianki `@nazwa`, odsyłacze, obrazki ani HTML, więc zgłoszenie nie powiadomi obcych osób
@@ -413,6 +415,8 @@ i ustawienia Cloudflare (§9.3).
 | 10 | Treść komunikatu błędu domyślnie niezaznaczona |
 | 11 | Zrzuty ekranu w osobnym etapie |
 | 12 | Diagnostyka wyłącznie z zamkniętej listy bezpiecznych pól |
+| 13 | Przed produkcją próba na prywatnym repozytorium i rzeczywistym hostingu |
+| 14 | Bez zakładania, że Bot Fight Mode trzeba wyłączyć dla całej domeny `tenjin.eu`. Najpierw sprawdzenie konfiguracji Cloudflare i zachowania klienta |
 
 ## 16. Czego projekt nie obejmuje
 
