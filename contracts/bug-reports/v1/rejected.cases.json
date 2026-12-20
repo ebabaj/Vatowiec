@@ -1,0 +1,350 @@
+{
+  "cases": [
+    {
+      "name": "brak opisu",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "description",
+          "kind": "required"
+        }
+      ]
+    },
+    {
+      "name": "za krótki tytuł",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Błąd",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "title",
+          "kind": "minLength"
+        }
+      ]
+    },
+    {
+      "name": "za długi tytuł, liczony w znakach Unicode",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżż",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "title",
+          "kind": "maxLength"
+        }
+      ]
+    },
+    {
+      "name": "opis nie jest tekstem",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": 12345678901,
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "description",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "name": "nieznane pole: własne repozytorium",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "repository": "obcy/projekt"
+      },
+      "violations": [
+        {
+          "path": "",
+          "kind": "additionalProperties"
+        }
+      ]
+    },
+    {
+      "name": "nieznane pole: etykiety",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "labels": [
+          "inne"
+        ]
+      },
+      "violations": [
+        {
+          "path": "",
+          "kind": "additionalProperties"
+        }
+      ]
+    },
+    {
+      "name": "inna wersja kontraktu",
+      "report": {
+        "contract": "vatowiec-report/2",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "contract",
+          "kind": "const"
+        }
+      ]
+    },
+    {
+      "name": "identyfikator z wielkimi literami",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "0000000A-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "reportId",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "identyfikator ze znakiem nowego wiersza",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-00000000000\n",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "reportId",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "nieznane pole diagnostyki",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "companyName": "Przykład"
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics",
+          "kind": "additionalProperties"
+        }
+      ]
+    },
+    {
+      "name": "adres z wartością zamiast wzorca trasy",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "operation": "GET /api/v1/companies/00000000-0000-4000-8000-000000000001/kpir"
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.operation",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "kod błędu z tekstem",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "code": "Nie znaleziono faktury"
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.code",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "pełna ścieżka pliku w stosie",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "serverFrames": [
+              {
+                "method": "Vatowiec.Test.Run",
+                "file": "C:/Users/jan/src/Plik.cs"
+              }
+            ]
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.serverFrames[0].file",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "tekst w nazwie metody",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "serverFrames": [
+              {
+                "method": "Vatowiec.Test.Run 0000000019"
+              }
+            ]
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.serverFrames[0].method",
+          "kind": "pattern"
+        }
+      ]
+    },
+    {
+      "name": "za dużo typów wyjątków",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "exceptionTypes": [
+              "System.Exception",
+              "System.Exception",
+              "System.Exception",
+              "System.Exception",
+              "System.Exception",
+              "System.Exception"
+            ]
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.exceptionTypes",
+          "kind": "maxItems"
+        }
+      ]
+    },
+    {
+      "name": "liczba poza zakresem",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "error": {
+            "httpStatus": 7
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.error.httpStatus",
+          "kind": "minimum"
+        }
+      ]
+    },
+    {
+      "name": "ułamek zamiast liczby całkowitej",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnostics": {
+          "database": {
+            "schema": 1.5
+          }
+        }
+      },
+      "violations": [
+        {
+          "path": "diagnostics.database.schema",
+          "kind": "type"
+        }
+      ]
+    },
+    {
+      "name": "poprzedni identyfikator o złej budowie",
+      "report": {
+        "contract": "vatowiec-report/1",
+        "reportId": "00000000-0000-4000-8000-000000000001",
+        "previousReportId": "poprzednie zgłoszenie",
+        "title": "Przykładowy tytuł",
+        "description": "Przykładowy opis problemu.",
+        "previewSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "violations": [
+        {
+          "path": "previousReportId",
+          "kind": "pattern"
+        }
+      ]
+    }
+  ]
+}

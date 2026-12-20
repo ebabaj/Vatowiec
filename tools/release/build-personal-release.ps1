@@ -73,9 +73,11 @@ try {
             if (@(Get-ChildItem -LiteralPath $payload -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Payload contains a link.' }
             Remove-Item -LiteralPath $payload -Recurse -Force
         }
+        # ADR-090: commit, rodzaj kompilacji i numery wierszy w zgłoszeniu błędu (symbole w DLL, bez ścieżek komputera).
+        $buildKind = if (@(git status --porcelain).Count) { 'release-modified' } else { 'release' }
         foreach ($item in @(@('src/Desktop/Vatowiec.Desktop.csproj',$payload,'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $payload 'Server'),'src\Server\Api','Vatowiec.Api'))) {
             dotnet publish $item[0] -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
-                -p:DebugType=None -p:DebugSymbols=false "-p:Version=$Version" -p:IncludeSourceRevisionInInformationalVersion=false -o $item[1]
+                -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:Version=$Version" -o $item[1]
             if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($item[0])" }
             Get-ChildItem -LiteralPath $item[1] -Recurse -File | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -like 'appsettings*' -or $_.Name -eq 'web.config' } | Remove-Item -Force
             foreach ($required in @(($item[3]+'.exe'),'coreclr.dll','hostfxr.dll','hostpolicy.dll','System.Private.CoreLib.dll')) {

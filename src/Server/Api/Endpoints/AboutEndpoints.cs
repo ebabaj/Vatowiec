@@ -15,7 +15,8 @@ public static class AboutEndpoints
         {
             var version = ProductVersionInfo.Of(typeof(AboutEndpoints).Assembly);
             var migrations = await system.Database.GetAppliedMigrationsAsync(request.RequestAborted);
-            return Results.Ok(new ServerAboutResponse(version.Version, version.SchemaVersion, version.BuiltAtUtc, migrations.LastOrDefault()));
+            return Results.Ok(new ServerAboutResponse(version.Version, version.SchemaVersion, version.BuiltAtUtc, migrations.LastOrDefault(),
+                version.SourceCommit, version.Build));
         }).RequireAuthorization();
 
         app.MapGet("/api/v1/companies/{companyId:guid}/about", async (Guid companyId, HttpContext request,

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Vatowiec.SharedContracts;
+using Vatowiec.SharedContracts.Diagnostics;
 
 namespace Vatowiec.Desktop.Services;
 
@@ -37,6 +38,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<CompanyResponse[]> Companies();
     Task<CompanyProfileResponse> Profile(Guid companyId);
     Task<ServerAboutResponse> About() => throw new NotSupportedException();
+    // ADR-090: opis własnego nieudanego żądania (bez treści wyjątku) i wersja serwera z ostatniej odpowiedzi.
+    Task<ServerErrorResponse> ServerError(string correlationId) => throw new NotSupportedException();
+    ProductVersionInfo? ServerVersion => null;
     Task<CompanyDatabaseVersionResponse> CompanyAbout(Guid companyId) => throw new NotSupportedException();
     Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50);
     Task<ContractorResponse> Contractor(Guid companyId, int id);
@@ -341,6 +345,9 @@ public sealed class ApiException(int statusCode, string message) : Exception(mes
     public FinanceConflictResponse? FinanceCurrent { get; init; }
     public ContractorFieldConflictResponse? FieldConflict { get; init; }
     public Dictionary<string, string[]>? Errors { get; init; }
+    // ADR-090: identyfikator żądania i wzorzec trasy z nagłówków odpowiedzi — do zgłoszenia błędu.
+    public string? CorrelationId { get; init; }
+    public string? Operation { get; init; }
 }
 
 public sealed class VatowiecApiClient : IVatowiecApiClient
@@ -843,6 +850,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<PaymentMethodResponse> SavePaymentMethod(Guid companyId, PaymentMethodRequest value, bool create) => Write<PaymentMethodResponse>($"api/v1/companies/{companyId}/payment-methods" + (create ? "" : "/" + Uri.EscapeDataString(value.Code)), value, !create);
     public Task<CompanyProfileResponse> Profile(Guid companyId) => Get<CompanyProfileResponse>($"api/v1/companies/{companyId:D}/profile");
     public Task<ServerAboutResponse> About() => Get<ServerAboutResponse>("api/v1/about");
+    public Task<ServerErrorResponse> ServerError(string correlationId) =>
+        Get<ServerErrorResponse>("api/v1/diagnostics/errors/" + Uri.EscapeDataString(correlationId));
     public Task<CompanyDatabaseVersionResponse> CompanyAbout(Guid companyId) => Get<CompanyDatabaseVersionResponse>($"api/v1/companies/{companyId:D}/about");
     public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50)
         => Post<ContractorResponse[]>($"api/v1/companies/{companyId:D}/contractors/search",
@@ -1033,11 +1042,15 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         }
         catch (JsonException)
         {
-            throw new ApiException(502, "API zwróciło nieprawidłową odpowiedź. Spróbuj ponownie.");
+            throw new ApiException(502, "API zwróciło nieprawidłową odpowiedź. Spróbuj ponownie.")
+            { CorrelationId = Header(response, ApiDiagnosticHeaders.CorrelationId), Operation = Header(response, ApiDiagnosticHeaders.Operation) };
         }
     }
 
     public DateTimeOffset? SessionExpiresAtUtc { get; private set; }
+    public ProductVersionInfo? ServerVersion { get; private set; }
+    private static string? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
 
     private async Task EnsureSuccess(HttpResponseMessage response, bool login, Uri? uri)
     {
@@ -1045,6 +1058,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             DateTimeOffset.TryParse(values.FirstOrDefault(), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out var expires))
             SessionExpiresAtUtc = expires;
+        ServerVersion = ProductVersionInfo.FromHeader(Header(response, ApiDiagnosticHeaders.ServerVersion)) ?? ServerVersion;
         if (response.IsSuccessStatusCode) return;
         ApiError? error = null;
         try { error = await response.Content.ReadFromJsonAsync<ApiError>(); }
@@ -1132,7 +1146,18 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
                 ? string.Join(Environment.NewLine, error.Errors.SelectMany(x => x.Value.Select(v => DocumentFieldLabel(x.Key) + ": " + v)))
                 : string.Join(Environment.NewLine, error.Errors.Values.SelectMany(x => x));
         throw new ApiException((int)response.StatusCode, message)
-        { Code = error?.Code, Current = error?.Current, DetailCurrent = error?.DetailCurrent, WarningHash = error?.WarningHash, BankValidation = error?.BankValidation, Errors = error?.Errors, FinanceCurrent = error?.FinanceCurrent, FieldConflict = error?.FieldConflict };
+        {
+            Code = error?.Code,
+            Current = error?.Current,
+            DetailCurrent = error?.DetailCurrent,
+            WarningHash = error?.WarningHash,
+            BankValidation = error?.BankValidation,
+            Errors = error?.Errors,
+            FinanceCurrent = error?.FinanceCurrent,
+            FieldConflict = error?.FieldConflict,
+            CorrelationId = Header(response, ApiDiagnosticHeaders.CorrelationId),
+            Operation = Header(response, ApiDiagnosticHeaders.Operation)
+        };
     }
 
     // „Lines[2].Quantity” → „Pozycje, wiersz 3: Quantity” — wskazanie wiersza bez zmiany kontraktu API.

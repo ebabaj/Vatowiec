@@ -852,6 +852,19 @@ Kolumny pól własnych (`Own:<nazwa>`) dokłada do definicji tabeli wyłącznie 
 (panel `OwnFieldsPanel`); zapis pola własnego jest osobny i nie zmienia wersji rekordu.
 Formuły — `JpkFormula`; brak danej nigdy nie staje się zerem. W zakresie ADR-089 agent sam robi commity (tytuł `ADR-089: …`, po buildzie, testach i `dotnet format`) **i push**.
 
+**Zgłaszanie błędów (właściciel 2026-12-20: „Akceptuję ADR-090 oraz realizację kroków 1–3”):** [ADR-090](docs/adr/ADR-090-zglaszanie-bledow.md) **przyjęty**,
+kroki 1–3 wdrożone 2026-12-20 (stan w §18), instrukcja [docs/zglaszanie-bledow.md](docs/zglaszanie-bledow.md). Krok 4 (właściciel 2026-12-20: „przystąp do implementacji kroku 4”): kod gotowy — usługa PHP 8.3 w osobnym
+repozytorium `Vatowiec.Services` (katalog obok tego repozytorium, adres `https://services.tenjin.eu/api/v1/reports`, hosting współdzielony bez VPS-a i usług systemowych, niezależna od instalacji i baz VATowca),
+w programie `BugReportSender` — jedyne połączenie klienta z internetem, tylko po „Wyślij zgłoszenie”. Uruchomienie na serwerze i próbę na prywatnym repozytorium robi właściciel; zrzuty ekranu osobno. Adres usługi
+jest wyłącznie we właściwości kompilacji `VatowiecBugReportUrl` (`build-release.ps1 -BugReportUrl`), bez niej formularz tylko kopiuje — nie ustawiaj go domyślnie przed uruchomieniem usługi. Klucza GitHub App nie
+pobieraj z serwera ani nie kopiuj do repozytorium. Odpowiedź usługi spoza kontraktu to wynik nieznany, nigdy niepowodzenie. Po zmianie kontraktu: commit tutaj, potem `php tools/sync-contract.php ../Vatowiec` w repozytorium usługi
+i testy obu stron. **Testy nigdy nie tworzą zgłoszeń w `ebabaj/Vatowiec`.** Reguły anonimizacji, schemat i dane wzorcowe są wyłącznie
+w [contracts/bug-reports/v1](contracts/bug-reports/v1/README.md) (wspólne dla C# i PHP) — nie powtarzaj ich w kodzie i nie dopasowuj przypadków do wyniku jednej strony; kontrakt wydany z wysyłaniem jest
+niezmienny, inna treść to `v2`. Diagnostyka ma zamkniętą listę pól: nowe pole wymaga wzoru i limitu w schemacie; stos tylko przez `SafeStackTrace`, błąd serwera przez `ServerErrorLog` (tylko własny błąd
+użytkownika), nigdy treść wyjątku. Treść komunikatu domyślnie niezaznaczona. Nie obiecuj pełnej anonimizacji: użytkownik zatwierdza podgląd, każda zmiana kasuje zatwierdzenie, usługa odrzuca treść
+inną niż zatwierdzona. Nieustalony wynik GitHuba (`unknown`) **nigdy nie powoduje automatycznego utworzenia kolejnego Issue**, także gdy znacznika nie ma na liście. Limity, stany i skróty w SQLite, nie
+w pamięci procesu; klucze, baza i pliki prywatne poza `public_html`. Publikacja od razu, z wyłącznikiem autora. Nie deklaruj braku zapisu adresów IP — robią to hosting i Cloudflare (ADR §7.4).
+
 **Wydruki (polecenie właściciela 2026-12-14: „chcę mieć możliwość edycji wszelkich wydruków bez konieczności ponownej
 kompilacji programu. Każdy admin instalacji powinien móc/umieć dostosować sobie wydruk”, [ADR-083](docs/adr/ADR-083-szablony-wydrukow.md),
 instrukcja [docs/wydruki.md](docs/wydruki.md)):** każdy wydruk to szablon HTML + Liquid (silnik Fluid, MIT; Parlot BSD-3) —

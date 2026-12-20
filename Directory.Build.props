@@ -14,4 +14,16 @@
     <Version>$(VatowiecRelease).$(VatowiecFix).$(VatowiecSchema)</Version>
     <Product>VATowiec</Product>
   </PropertyGroup>
+  <!-- ADR-090: rodzaj kompilacji w zgłoszeniu błędu. Skrypty wydania podają release albo release-modified (zmiany poza
+       repozytorium); wtedy symbole są w pliku DLL, a ścieżki źródeł zaczynają się od /_/ zamiast katalogu komputera. -->
+  <PropertyGroup>
+    <VatowiecBuildKind Condition="'$(VatowiecBuildKind)' == ''">development</VatowiecBuildKind>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VatowiecBuildKind)' != 'development'">
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="VatowiecBuildKind" Value="$(VatowiecBuildKind)" />
+  </ItemGroup>
 </Project>

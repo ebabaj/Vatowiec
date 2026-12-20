@@ -1,0 +1,7 @@
+{
+  "contract": "vatowiec-report/1",
+  "reportId": "00000000-0000-4000-8000-000000000001",
+  "title": "Pulpit nie odświeża się",
+  "description": "Po zamknięciu ekranu pulpit pokazuje stare dane.",
+  "previewSha256": "fa47bcb918e088ef126b58afa83304be0acb7c66834dc94d0a36bacfc65c0fb7"
+}

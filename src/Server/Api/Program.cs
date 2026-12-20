@@ -41,8 +41,10 @@ builder.Services.AddApplicationServices();
 
 var app = builder.Build();
 
+app.UseApiDiagnosticHeaders(); // ADR-090: przed obsługą wyjątków, która czyści nagłówki
 app.UseExceptionHandler();
 app.UseApiErrorHandling(context => personalWorker?.IsTrustedPipe(context) == true);
+app.UseServerErrorLog(); // ADR-090: wewnątrz zamiany wyjątków na kody błędów
 if (personalWorker == null) app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UsePasswordChangeGate();
@@ -69,6 +71,7 @@ app.MapCompanies();
 app.MapTaxOffices();
 app.MapKsefLighthouse(); // ADR-068
 app.MapAbout();
+app.MapServerErrors(); // ADR-090
 app.MapCompanyOperations();
 app.MapBackupPolicy();
 app.MapTableViews();

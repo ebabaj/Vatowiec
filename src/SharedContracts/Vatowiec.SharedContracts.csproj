@@ -4,5 +4,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Data\*.txt" />
+    <!-- ADR-090: kontrakt zgłoszeń błędów wspólny z usługą w PHP (repozytorium Vatowiec.Services). -->
+    <EmbeddedResource Include="../../contracts/bug-reports/v1/rules.json" LogicalName="Vatowiec.BugReports.rules.json" />
+    <EmbeddedResource Include="../../contracts/bug-reports/v1/report.schema.json" LogicalName="Vatowiec.BugReports.report.schema.json" />
   </ItemGroup>
 </Project>

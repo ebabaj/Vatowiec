@@ -4,6 +4,9 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
     [string]$Version = '0.1.0-preview',
     [string]$IsccPath,
+    # ADR-090: https://services.tenjin.eu/api/v1/reports once the report service is live. Empty: the form only copies reports.
+    [ValidatePattern('^(https://\S+)?$')]
+    [string]$BugReportUrl = '',
     [switch]$PublishOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -58,13 +61,14 @@ try {
         Remove-Item -LiteralPath $publishDir -Recurse -Force
     }
     New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
+    # ADR-090: bug reports need the commit, build kind and line numbers (symbols embedded in DLLs, without machine paths).
+    $buildKind = if ($gitStatus.Count) { 'release-modified' } else { 'release' }
     dotnet publish src/Desktop/Vatowiec.Desktop.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
-        -p:DebugType=None -p:DebugSymbols=false "-p:Version=$Version" `
-        "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" `
-        -p:IncludeSourceRevisionInInformationalVersion=false -o $publishDir
+        -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:VatowiecBugReportUrl=$BugReportUrl" "-p:Version=$Version" `
+        "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -o $publishDir
     if ($LASTEXITCODE -ne 0) { throw 'Client publish failed.' }
-    # Native NuGet packages may ship large symbols despite DebugSymbols=false.
+    # Native NuGet packages may ship large symbols as separate files.
     Get-ChildItem -LiteralPath $publishDir -Recurse -File -Filter *.pdb | Remove-Item -Force
 
     $required = @('Vatowiec.Desktop.exe','Vatowiec.Desktop.dll','Vatowiec.SharedContracts.dll',

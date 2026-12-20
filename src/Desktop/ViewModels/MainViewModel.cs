@@ -216,6 +216,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             else if (ex is ApiException { StatusCode: 403 }) ClearCompanyData();
             message = ex is ApiException error ? error.Message : "Nie można połączyć się z API i wczytać kartoteki. Sprawdź połączenie i wybierz Odśwież.";
+            CaptureForReport(ex);
             MarkMessage(MessageTone.Error);
             ChangedAll();
         }
@@ -307,6 +308,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 ResetGusSettings();
             }
             message = ex.Message;
+            CaptureForReport(ex);
         }
         catch (LocalLoginStorageException ex) { failed = true; message = ex.Message; }
         catch (ArgumentException ex) { failed = true; message = ex.Message; }
@@ -327,6 +329,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                     "Serwer nie zwrócił prawidłowej odpowiedzi API VATowca. Sprawdź adres serwera i zgodność wersji klienta oraz API.",
                 _ => "Nie można połączyć się z API. Sprawdź adres HTTPS serwera, połączenie LAN lub VPN i dostępność API. localhost oznacza ten komputer. Spróbuj ponownie."
             };
+            CaptureForReport(ex);
         }
         finally
         {
@@ -346,6 +349,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         message = "Wystąpił nieoczekiwany błąd programu (" + error.GetType().Name + "). Operacja mogła nie zostać wykonana. " +
             "Odśwież dane przed ponowieniem; jeśli błąd się powtarza, zgłoś go administratorowi.";
         MarkMessage(MessageTone.Error);
+        CaptureForReport(error, unexpected: true);
         ChangedAll();
     }
 
@@ -369,6 +373,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
     private void ResetSession()
     {
+        lastServerVersion = api?.ServerVersion ?? lastServerVersion; // ADR-090: zgłoszenie po utracie połączenia
         api?.Dispose();
         api = null;
         session = null;
@@ -384,7 +389,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private void Changed([CallerMemberName] string? name = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        if (name == nameof(Message)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MessageBrush)));
+        if (name != nameof(Message)) return;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MessageBrush)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanReportError)));
     }
     private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); card?.Refresh(); }
     public void Dispose()

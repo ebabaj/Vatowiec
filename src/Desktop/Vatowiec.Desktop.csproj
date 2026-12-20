@@ -11,6 +11,10 @@
     <!-- Ikona okien (App.axaml), ikona i ilustracja okna O programie. -->
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
+  <!-- ADR-090: adres usługi zgłoszeń podaje tylko skrypt wydania. Zwykła kompilacja nie ma adresu i niczego nie wysyła. -->
+  <ItemGroup Condition="'$(VatowiecBugReportUrl)' != ''">
+    <AssemblyMetadata Include="VatowiecBugReportUrl" Value="$(VatowiecBugReportUrl)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../SharedContracts/Vatowiec.SharedContracts.csproj" />
     <PackageReference Include="Avalonia.Desktop" />

@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+        xmlns:desktop="using:Vatowiec.Desktop"
+        x:Class="Vatowiec.Desktop.BugReportWindow" x:DataType="vm:BugReportViewModel"
+        Title="Zgłoś błąd" Width="1180" Height="800" MinWidth="900" MinHeight="560" WindowStartupLocation="CenterOwner">
+  <!-- ADR-090: formularz po lewej, dokładna treść zgłoszenia w środku, operacje po prawej (ADR-079). -->
+  <Window.Styles><StyleInclude Source="/CardStyles.axaml"/><StyleInclude Source="/WorkScreenStyles.axaml"/></Window.Styles>
+  <desktop:WorkScreen Title="Zgłoś błąd" Operations="{Binding Operations}" Margin="16">
+    <desktop:WorkScreen.Toolbar>
+      <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#9A5B00" AutomationProperties.AutomationId="BugReportPublic"
+                 Text="Zgłoszenie będzie publiczne: każdy zobaczy je w internecie i nie da się go w pełni wycofać. Nie wpisuj danych firm, osób ani dokumentów. Program usuwa numery, adresy i hasła, ale nazwisk i nazw może nie rozpoznać."/>
+    </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Footer>
+      <StackPanel Spacing="4">
+        <TextBlock Text="{Binding Problems}" IsVisible="{Binding HasProblems}" Foreground="#B42318" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportProblems"/>
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasIssue}">
+          <TextBlock Text="Adres zgłoszenia:" VerticalAlignment="Center"/>
+          <HyperlinkButton Content="{Binding IssueUrl}" NavigateUri="{Binding IssueUrl}" AutomationProperties.AutomationId="BugReportIssue"/>
+        </StackPanel>
+        <SelectableTextBlock Foreground="{Binding StatusBrush}" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportStatus"/>
+        <CheckBox IsChecked="{Binding Approved, Mode=TwoWay}" IsEnabled="{Binding CanApprove}" Content="Sprawdziłem(-am) podgląd i zgadzam się na publikację tej treści"
+                  AutomationProperties.AutomationId="BugReportApproved"/>
+      </StackPanel>
+    </desktop:WorkScreen.Footer>
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="6" Margin="0,0,12,0">
+          <StackPanel Spacing="6" IsEnabled="{Binding CanEdit}">
+            <TextBlock Text="Tytuł (wymagany)"/>
+            <TextBox x:Name="TitleInput" Text="{Binding ReportTitle, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.TitleLimit}" AutomationProperties.AutomationId="BugReportTitle"/>
+            <TextBlock Text="Opis problemu (wymagany)"/>
+            <TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.DescriptionLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="200" AutomationProperties.AutomationId="BugReportDescription"/>
+            <TextBlock Text="Kroki prowadzące do błędu"/>
+            <TextBox Text="{Binding Steps, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.StepsLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200" AutomationProperties.AutomationId="BugReportSteps"/>
+            <TextBlock Text="Oczekiwane działanie"/>
+            <TextBox Text="{Binding Expected, Mode=TwoWay}" MaxLength="{x:Static vm:BugReportViewModel.ExpectedLimit}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="160" AutomationProperties.AutomationId="BugReportExpected"/>
+            <StackPanel IsVisible="{Binding HasErrorMessage}" Spacing="6">
+              <CheckBox IsChecked="{Binding IncludeErrorMessage, Mode=TwoWay}" Content="Dołącz treść komunikatu błędu" AutomationProperties.AutomationId="BugReportIncludeMessage"/>
+              <TextBox Text="{Binding ErrorMessage, Mode=TwoWay}" IsEnabled="{Binding IncludeErrorMessage}" MaxLength="{x:Static vm:BugReportViewModel.ErrorMessageLimit}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="140"
+                       AutomationProperties.AutomationId="BugReportMessage"/>
+              <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="Komunikat może zawierać nazwę kontrahenta albo numer faktury. Usuń je przed dołączeniem."/>
+            </StackPanel>
+            <CheckBox IsChecked="{Binding IncludeDiagnostics, Mode=TwoWay}" Content="Dołącz informacje diagnostyczne" AutomationProperties.AutomationId="BugReportIncludeDiagnostics"/>
+            <TextBlock Classes="cardHint" Text="Odczytywanie informacji o serwerze…" IsVisible="{Binding IsLoading}"/>
+            <ItemsControl ItemsSource="{Binding DiagnosticLines}" IsVisible="{Binding IncludeDiagnostics}" AutomationProperties.AutomationId="BugReportDiagnostics">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:BugReportLine">
+                  <Grid ColumnDefinitions="210,*" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Label}" Opacity="0.7" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <TextBlock Text="Lukę bezpieczeństwa zgłoś prywatnie, nie tutaj:" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <HyperlinkButton Content="{x:Static vm:BugReportViewModel.SecurityUrl}" NavigateUri="{x:Static vm:BugReportViewModel.SecurityUrl}" AutomationProperties.AutomationId="BugReportSecurity"/>
+          <StackPanel IsVisible="{Binding HasSender}">
+            <TextBlock Text="Informacja o prywatności:" TextWrapping="Wrap"/>
+            <HyperlinkButton Content="{x:Static vm:BugReportViewModel.PrivacyUrl}" NavigateUri="{x:Static vm:BugReportViewModel.PrivacyUrl}" AutomationProperties.AutomationId="BugReportPrivacy"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
+        <TextBlock Text="Podgląd — dokładnie ta treść będzie publiczna" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="1" Text="{Binding ReplacedText}" IsVisible="{Binding HasReplaced}" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportReplaced"/>
+        <TextBlock Grid.Row="2" Text="{Binding SuspiciousHint}" IsVisible="{Binding HasSuspicious}" Foreground="#9A5B00" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportSuspicious"/>
+        <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="6">
+          <TextBox Text="{Binding Preview.Title, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="BugReportPreviewTitle"/>
+          <TextBox Grid.Row="1" Text="{Binding Preview.Body, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
+                   AutomationProperties.AutomationId="BugReportPreviewBody"/>
+        </Grid>
+        <TextBlock Grid.Row="4" Classes="cardHint" TextWrapping="Wrap" Text="{Binding Hint}"/>
+      </Grid>
+    </Grid>
+  </desktop:WorkScreen>
+</Window>

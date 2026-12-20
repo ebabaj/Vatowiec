@@ -1,0 +1,36 @@
+{
+  "cases": [
+    { "name": "NIP z myślnikami", "input": "Faktura dla NIP 000-000-00-19 nie zapisuje się", "output": "Faktura dla NIP [numer] nie zapisuje się", "replaced": 1 },
+    { "name": "NIP bez separatorów i błędny NIP", "input": "0000000019 albo 0000000010", "output": "[numer] albo [numer]", "replaced": 2 },
+    { "name": "REGON i PESEL", "input": "REGON 000000000, PESEL 00000000000", "output": "REGON [numer], PESEL [numer]", "replaced": 2 },
+    { "name": "telefon", "input": "tel. +48 600 000 000", "output": "tel. +[numer]", "replaced": 1 },
+    { "name": "cyfry z długą pauzą i twardą spacją", "input": "000–000–00–19 oraz 600\u00a0000\u00a0000", "output": "[numer] oraz [numer]", "replaced": 2 },
+    { "name": "cyfry spoza ASCII", "input": "numer ٠٠٠٠٠٠٠٠١٩", "output": "numer [numer]", "replaced": 1 },
+    { "name": "cyfry rozdzielone niewidocznym znakiem", "input": "00000\u200b00019", "output": "[numer]", "replaced": 1 },
+    { "name": "rachunek NRB i IBAN", "input": "00 0000 0000 0000 0000 0000 0000 i PL00 0000 0000 0000 0000 0000 0000", "output": "[numer] i [numer]", "replaced": 2 },
+    { "name": "numer VAT UE z literami", "input": "ATU00000000 i NL000000000B00", "output": "[numer] i [numer]", "replaced": 2 },
+    { "name": "numer KSeF", "input": "KSeF 0000000019-20261220-0A0B0C0D0E0F-AB odrzucony", "output": "KSeF [numer KSeF] odrzucony", "replaced": 1 },
+    { "name": "adres e-mail", "input": "Pisz na jan.testowy+vat@przyklad.example.pl.", "output": "Pisz na [e-mail].", "replaced": 1 },
+    { "name": "adres strony z parametrami", "input": "Otwieram https://serwer.example:7243/api?token=abc i nic", "output": "Otwieram [adres] i nic", "replaced": 2 },
+    { "name": "adres IPv4", "input": "serwer 192.0.2.15:7243", "output": "serwer [adres]:7243", "replaced": 1 },
+    { "name": "adres IPv6", "input": "serwer 2001:db8:0:0:0:0:0:1 nie odpowiada", "output": "serwer [adres] nie odpowiada", "replaced": 1 },
+    { "name": "ścieżka z użytkownikiem", "input": "Plik C:\\Users\\jan.testowy\\Dokumenty\\raport.xml jest pusty", "output": "Plik [ścieżka] jest pusty", "replaced": 1 },
+    { "name": "udział sieciowy", "input": "Plik \\\\SERWER\\udzial\\raport.xml", "output": "Plik [ścieżka]", "replaced": 1 },
+    { "name": "identyfikator GUID", "input": "firma 00000000-0000-4000-8000-000000000001", "output": "firma [identyfikator]", "replaced": 1 },
+    { "name": "connection string", "input": "Server=SQL01;Database=Vatowiec_Test;User Id=sa;Password=Abc123!;Encrypt=True", "output": "[połączenie];[połączenie];[połączenie];[sekret]", "replaced": 4 },
+    { "name": "hasło w zdaniu", "input": "hasło: Zima2026! nie działa", "output": "[sekret] nie działa", "replaced": 1 },
+    { "name": "nagłówek Authorization", "input": "Authorization: Basic YWJjOmRlZg==\nkolejny wiersz", "output": "[sekret]\nkolejny wiersz", "replaced": 1 },
+    { "name": "token Bearer i JWT", "input": "Bearer abcdefgh12345 oraz eyJhbGciOi.eyJzdWIiOi.c2lnbmF0", "output": "[sekret] oraz [sekret]", "replaced": 2 },
+    { "name": "token GitHub", "input": "ghp_0123456789abcdefABCDEF0123456789abcd", "output": "[sekret]", "replaced": 1 },
+    { "name": "klucz prywatny", "input": "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----\ndalej", "output": "[klucz]\ndalej", "replaced": 1 },
+    { "name": "długi ciąg losowy", "input": "klucz 3f9aC27dE81b4650a9D7c3E21f8B6a04 koniec", "output": "klucz [sekret] koniec", "replaced": 1 },
+    { "name": "zwykły tekst bez zmian", "input": "Po kliknięciu „Zapisz” w wersji 0.1.3 dnia 2026-12-20 o 15:30 miesiąc 11.2026 znika. Błąd database_timeout, kod 503, pole K_19.", "output": "Po kliknięciu „Zapisz” w wersji 0.1.3 dnia 2026-12-20 o 15:30 miesiąc 11.2026 znika. Błąd database_timeout, kod 503, pole K_19.", "replaced": 0 },
+    { "name": "data w drugim zapisie", "input": "dnia 20-12-2026 i 2026-12-20", "output": "dnia 20-12-2026 i 2026-12-20", "replaced": 0 },
+    { "name": "znaki sterujące, kierunek tekstu i końce wierszy", "input": "\r\na\u202eb\u0007c\td  \r\ne\r\n\r\n", "output": "abc    d\ne", "replaced": 0 },
+    { "name": "nazwy znane programowi (tylko program, nie usługa)", "known": ["Przykład Testowy Sp. z o.o.", "jtestowy", "ab"], "input": "PRZYKŁAD TESTOWY  SP. Z O.O.: jtestowy nie jtestowy2, ab", "output": "[nazwa]: [nazwa] nie jtestowy2, ab", "replaced": 2 }
+  ],
+  "suspicious": [
+    { "input": "Kwota 1 234,56 zł na FV/12/2026 dla Przykład Sp. z o.o.", "rules": ["amount", "document-number", "company-form"], "output": "Kwota [kwota] na [numer dokumentu] dla Przykład [nazwa]" },
+    { "input": "Zwykły opis w wersji 0.1.3, kod 503", "rules": [], "output": "Zwykły opis w wersji 0.1.3, kod 503" }
+  ]
+}

@@ -15,7 +15,7 @@ księgowych ani danych osobowych. Poprawki bezpieczeństwa trafiają do gałęzi
 ## Zgłaszanie podatności
 
 **Nie zgłaszaj podatności w publicznych zgłoszeniach (Issues), dyskusjach ani
-pull requestach.**
+pull requestach, także przez „Zgłoś błąd” w programie — to zgłoszenie jest publiczne.**
 
 Użyj prywatnego zgłoszenia w GitHub: zakładka **Security** repozytorium →
 **Report a vulnerability**. W zgłoszeniu podaj:

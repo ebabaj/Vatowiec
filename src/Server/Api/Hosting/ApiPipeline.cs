@@ -15,6 +15,7 @@ internal static class ApiPipeline
     /// <summary>Usługi aplikacyjne wywoływane przez endpointy (ADR-046).</summary>
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
+        services.AddSingleton<ServerErrorLog>(); // ADR-090
         services.AddSingleton<IIdentifierChecksum, PolishNipChecksum>();
         services.AddSingleton<IIdentifierChecksum, FinnishVatChecksum>();
         services.AddSingleton<IIdentifierChecksum, CroatianVatChecksum>();

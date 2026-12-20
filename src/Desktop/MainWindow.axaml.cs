@@ -439,6 +439,8 @@ public partial class MainWindow : Window
     private void ReloadTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.ReloadSavedTableLayouts());
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
+    private void ReportBugClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: false)).ShowDialog(this));
+    private void ReportShownErrorClick(object? sender, RoutedEventArgs e) => Run(() => new BugReportWindow(model.CreateBugReport(fromMessage: true)).ShowDialog(this));
     private void AboutClick(object? sender, RoutedEventArgs e) => Run(async () => await HelpDialogs.About(this, await model.ReadAbout()));
     private void LicensesClick(object? sender, RoutedEventArgs e) => Run(() => HelpDialogs.Licenses(this, ViewModels.HelpInfo.Licenses()));
     private void NewContractorClick(object? sender, RoutedEventArgs e) { model.NewContractor(); NewContractorNumberInput.Focus(); }

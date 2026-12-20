@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vatowiec-report/1",
+  "title": "Zgłoszenie błędu VATowca, wersja 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "reportId", "title", "description", "previewSha256"],
+  "properties": {
+    "contract": { "type": "string", "const": "vatowiec-report/1" },
+    "reportId": { "type": "string", "maxLength": 36, "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "previousReportId": { "type": "string", "maxLength": 36, "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "title": { "type": "string", "minLength": 5, "maxLength": 120, "x-freeText": true },
+    "description": { "type": "string", "minLength": 10, "maxLength": 4000, "x-freeText": true },
+    "steps": { "type": "string", "minLength": 1, "maxLength": 4000, "x-freeText": true },
+    "expected": { "type": "string", "minLength": 1, "maxLength": 2000, "x-freeText": true },
+    "errorMessage": { "type": "string", "minLength": 1, "maxLength": 2000, "x-freeText": true },
+    "previewSha256": { "type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "client": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": { "type": "string", "maxLength": 32, "pattern": "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}(-[a-z0-9.]{1,16})?$" },
+            "commit": { "type": "string", "maxLength": 40, "pattern": "^[0-9a-f]{40}$" },
+            "build": { "type": "string", "enum": ["release", "release-modified", "development"] }
+          }
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": { "type": "string", "maxLength": 32, "pattern": "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}(-[a-z0-9.]{1,16})?$" },
+            "commit": { "type": "string", "maxLength": 40, "pattern": "^[0-9a-f]{40}$" },
+            "build": { "type": "string", "enum": ["release", "release-modified", "development"] },
+            "source": { "type": "string", "enum": ["current", "last-known"] }
+          }
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "type": "integer", "minimum": 0, "maximum": 99999 },
+            "systemMigration": { "type": "string", "maxLength": 150, "pattern": "^[0-9]{14}_[A-Za-z0-9_]{1,120}$" },
+            "companyMigration": { "type": "string", "maxLength": 150, "pattern": "^[0-9]{14}_[A-Za-z0-9_]{1,120}$" }
+          }
+        },
+        "system": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "os": { "type": "string", "maxLength": 64, "pattern": "^[A-Z][A-Za-z ]{1,30} [0-9][0-9.]{0,24}$" },
+            "architecture": { "type": "string", "enum": ["X86", "X64", "Arm", "Arm64"] },
+            "runtime": { "type": "string", "maxLength": 32, "pattern": "^\\.NET [0-9]{1,3}(\\.[0-9]{1,5}){1,3}(-[a-z0-9.]{1,16})?$" }
+          }
+        },
+        "screen": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z]{1,40}$" },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "occurredAtUtc": { "type": "string", "maxLength": 20, "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$" },
+            "code": { "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]{1,63}$" },
+            "httpStatus": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "sqlNumber": { "type": "integer", "minimum": -99, "maximum": 99999 },
+            "operation": { "type": "string", "maxLength": 200, "pattern": "^(GET|POST|PUT|PATCH|DELETE) /api/v1(/([a-z][a-z0-9-]{0,40}|\\{[A-Za-z]{1,40}\\})){1,14}$" },
+            "correlationId": { "type": "string", "maxLength": 64, "pattern": "^[0-9A-Z]{6,30}:[0-9A-F]{8}$" },
+            "exceptionTypes": {
+              "type": "array",
+              "maxItems": 5,
+              "items": { "type": "string", "maxLength": 160, "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*$" }
+            },
+            "clientFrames": { "$ref": "#/$defs/frames" },
+            "serverFrames": { "$ref": "#/$defs/frames" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "frames": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method"],
+        "properties": {
+          "method": { "type": "string", "maxLength": 240, "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(\\.\\.c?ctor)?( \\(lambda\\))?$" },
+          "file": { "type": "string", "maxLength": 200, "pattern": "^src(/[A-Za-z0-9_-][A-Za-z0-9_.-]*){1,12}\\.cs$" },
+          "line": { "type": "integer", "minimum": 1, "maximum": 999999 }
+        }
+      }
+    }
+  }
+}

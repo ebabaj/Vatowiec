@@ -61,6 +61,7 @@
         <MenuItem Header="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany"/>
       </MenuItem>
       <MenuItem Header="_POMOC" AutomationProperties.AutomationId="HelpMenu">
+        <MenuItem Header="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="MenuReportBug"/>
         <MenuItem Header="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout"/>
         <MenuItem Header="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses"/>
       </MenuItem>
@@ -92,6 +93,8 @@
           <Button Content="Zaloguj się" Click="LoginClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Margin="0,12,0,0" AutomationProperties.AutomationId="LoginButton" />
           <Button Content="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLogin"/>
+          <!-- ADR-090: menu POMOC jest przed zalogowaniem ukryte, a zgłoszenie ma działać także bez serwera. -->
+          <Button Content="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="LoginReportBug"/>
           <Expander Header="Ustawienia połączenia" IsVisible="{Binding !IsPersonal}" IsExpanded="{Binding IsConnectionSettingsExpanded, Mode=TwoWay}" AutomationProperties.AutomationId="ConnectionSettings">
             <StackPanel Spacing="6">
               <TextBlock Text="Adres serwera API (HTTPS)"/>
@@ -1097,8 +1100,12 @@
         </StackPanel>
       </StackPanel>
       <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="4" />
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}"
-                 AutomationProperties.AutomationId="StatusMessage" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}" VerticalAlignment="Center"
+                   AutomationProperties.AutomationId="StatusMessage" />
+        <Button Grid.Column="1" Content="Zgłoś błąd" Click="ReportShownErrorClick" IsVisible="{Binding CanReportError}"
+                ToolTip.Tip="Przygotuj zgłoszenie tego błędu dla autora programu" AutomationProperties.AutomationId="ReportShownError"/>
+      </Grid>
     </StackPanel>
     <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,1" MinHeight="24" AutomationProperties.AutomationId="SessionStatusBar">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" TextElement.FontSize="12">
