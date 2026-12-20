@@ -1071,7 +1071,7 @@ Zakres tej sekcji opisuje docelową ochronę używanego systemu. Obecne fikcyjne
 
 Health check API/SQL/magazynu plików, diagnostyka błędów integracji, kolejka Outbox, stan ostatniej kopii, miejsca na dysku, powiadomienia administratora. Telemetria do dostawcy **wyłączona domyślnie**, jeśli w ogóle ją wprowadzimy.
 
-Zgłaszanie błędów ([ADR-090](docs/adr/ADR-090-zglaszanie-bledow.md), [instrukcja](docs/zglaszanie-bledow.md)) nie jest telemetrią: zgłoszenie powstaje tylko na żądanie użytkownika, który zatwierdza dokładną treść po anonimizacji. Przygotowanie i kopiowanie zgłoszenia — wdrożone; wysyłanie przez usługę autora (PHP, osobne repozytorium) — kod gotowy, uruchomienie usługi i wydanie programu z jej adresem po próbie na prywatnym repozytorium.
+Zgłaszanie błędów ([ADR-090](docs/adr/ADR-090-zglaszanie-bledow.md), [instrukcja](docs/zglaszanie-bledow.md)) nie jest telemetrią: zgłoszenie powstaje tylko na żądanie użytkownika, który zatwierdza dokładną treść po anonimizacji. Przygotowanie i kopiowanie zgłoszenia — wdrożone; wysyłanie przez usługę autora (PHP, osobne, lokalne repozytorium) — usługa działa od 2026-12-20, wydanie programu z jej adresem jeszcze przed nami.
 
 ---
 

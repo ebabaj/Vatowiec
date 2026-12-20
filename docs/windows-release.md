@@ -32,7 +32,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-rele
 ```
 
 **Wysyłanie zgłoszeń błędów ([ADR-090](adr/ADR-090-zglaszanie-bledow.md)).** Domyślnie wydanie nie ma adresu
-usługi i formularz „Zgłoś błąd” tylko kopiuje. Gdy usługa już działa, dodaj do ostatniego polecenia
+usługi i formularz „Zgłoś błąd” tylko kopiuje. Usługa działa od 2026-12-20, więc żeby wydanie mogło wysyłać, dodaj do ostatniego polecenia
 `-BugReportUrl https://services.tenjin.eu/api/v1/reports`.
 
 Przed buildem Debug zatrzymaj blokującą go instancję API, bez obchodzenia blokad

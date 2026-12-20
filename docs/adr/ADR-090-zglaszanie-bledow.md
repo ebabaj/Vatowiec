@@ -1,7 +1,7 @@
 # ADR-090 — Zgłaszanie błędów z programu do GitHub Issues
 
 Status: **PRZYJĘTY** przez właściciela 2026-12-20, ze zmianami (§15). Kroki 1–3 wdrożone 2026-12-20 (§18).
-Krok 4 (usługa i wysyłanie): kod gotowy i sprawdzony z atrapą GitHuba, próba na hostingu i prywatnym repozytorium zaliczona 2026-12-20, **produkcja jeszcze nieuruchomiona** (§18.2). Krok 5 (zrzuty ekranu) czeka na osobną decyzję.  
+Krok 4 (usługa i wysyłanie): **usługa działa na produkcji od 2026-12-20** (§18.2), wydania programu z jej adresem jeszcze nie ma. Krok 5 (zrzuty ekranu) czeka na osobną decyzję.  
 Wymagania: SPECYFIKACJA §11.1 (bezpieczeństwo), §11.4 (brak telemetrii bez zgody).  
 Powiązane: [ADR-016](ADR-016-desktop-logowanie-i-kontekst-firmy.md) i [ADR-047](ADR-047-certyfikat-serwera-w-sieci-prywatnej.md) (połączenia klienta),
 [ADR-046](ADR-046-warstwa-aplikacyjna-i-splata-dlugu.md) (obsługa błędów interfejsu), [ADR-056](ADR-056-tytul-menu-pulpit-i-wersja.md) (menu POMOC, numer wersji),
@@ -394,11 +394,10 @@ Próbę z prawdziwym GitHubem wykonuje właściciel na osobnym, prywatnym repozy
 | 1 | Commit, symbole, korelacja, `/about`, diagnostyka błędów API (§10) | Wdrożony 2026-12-20 |
 | 2 | Kontrakt JSON, anonimizacja, treść Issue, wspólne dane testowe i zgłoszenia wzorcowe | Wdrożony 2026-12-20, po obu stronach |
 | 3 | Formularz i wejścia do niego, „Kopiuj zgłoszenie”, bez wysyłki | Wdrożony 2026-12-20, ocena wyglądu po stronie właściciela |
-| 4 | Usługa PHP w `Vatowiec.Services`, „Wyślij”, limity, ponowienia, instrukcja uruchomienia | Kod gotowy, próba zaliczona 2026-12-20 (§18.2). Uruchomienie produkcyjne — decyzja właściciela |
+| 4 | Usługa PHP w `Vatowiec.Services`, „Wyślij”, limity, ponowienia, instrukcja uruchomienia | Wdrożony, produkcja uruchomiona 2026-12-20 (§18.2) |
 | 5 | Zrzuty ekranu (§8, wariant B) | Osobna zgoda |
 
-GitHub App, klucz na serwerze i etykiety są gotowe (właściciel, 2026-12-20). Przed uruchomieniem zostają: prywatne repozytorium testowe i próba na nim, informacja o prywatności (§7.4)
-i ustawienia Cloudflare (§9.3).
+Przed uruchomieniem wykonano próbę na prywatnym repozytorium, opublikowano informację o prywatności (§7.4) i ustawiono Cloudflare (§9.3).
 
 ## 15. Decyzje właściciela (2026-12-20)
 
@@ -465,13 +464,15 @@ Dokumentacja nie mówi wprost o opóźnieniu listy Issues po utworzeniu ani o na
 Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. Opisuje je jego `README.md`, a wdrożenie, Cloudflare i próbę z prawdziwym GitHubem pliki w katalogu `docs`.
 
 - **Program:** „Wyślij zgłoszenie”, „Sprawdź ponownie”, „Wyślij jako nowe…” (`BugReportSender`, `BugReportViewModel`). Zwykła kompilacja i skrypt wydania bez `-BugReportUrl` nie mają adresu usługi, więc
-  formularz tylko kopiuje. **Wydanie z adresem — dopiero po uruchomieniu usługi.** Od tego wydania kontrakt w wersji 1 jest niezmienny.
+  formularz tylko kopiuje. **Wydania z adresem jeszcze nie ma.** Od tego wydania kontrakt w wersji 1 jest niezmienny.
 - **Trzy środowiska usługi:** `production` przyjmuje tylko `ebabaj/Vatowiec`, `test` każde inne repozytorium, `local` tylko atrapę na tym samym komputerze.
 - **Sprawdzone z atrapą GitHuba:** wspólne dane testowe, stany i ponowienia, kilka procesów PHP na jednej bazie, limity, odmowy i zerwane połączenia. Program z prawdziwą lokalną usługą PHP po zgubionej
   odpowiedzi zostawia dokładnie jedno Issue.
 - **Próba na hostingu i prywatnym repozytorium (2026-12-20) zaliczona:** utworzenie, etykiety, niezmieniona treść, ponowienie i cztery równoczesne żądania (jedno Issue), zgubiona odpowiedź, wstrzymanie
   i wznowienie, odmowa z pominięciem Cloudflare, wysłanie z okna programu. Wzmianka w tytule jest zwykłym tekstem. Nowego Issue nie było na liście tuż po utworzeniu, znacznik znalazł się po 34 s.
   Bot Fight Mode był w tym czasie wyłączony.
+- **Produkcja (2026-12-20, polecenie właściciela):** sprawdzenie na serwerze zaliczone, błędne żądanie odrzucone (400), pliki prywatne niedostępne. Pierwsze prawdziwe zgłoszenie wysłał właściciel z okna
+  programu: [Issue #2](https://github.com/ebabaj/Vatowiec/issues/2), jedno, z właściwym autorem, etykietami i pełną treścią. Dziennik usługi starszy niż 90 dni usuwa codzienne zadanie cron.
 - **Niesprawdzone:** zachowanie przy włączonym Bot Fight Mode, druga sieć, Security Events, dzienniki hostingu i pełne wydanie skryptem.
 
 Instrukcja dla użytkownika: [docs/zglaszanie-bledow.md](../zglaszanie-bledow.md).
