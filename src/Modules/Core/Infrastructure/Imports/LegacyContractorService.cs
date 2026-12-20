@@ -45,17 +45,22 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
 
     private sealed record State(LegacyContractorPlan[] Plans, Dictionary<int, LegacyKnownContractor> Known, IReadOnlyDictionary<string, int> Documents, string Token);
 
-    private async Task<State> Plan(LegacyPackage package, CancellationToken ct)
+    private async Task<State> Plan(LegacyPackage package, int? startYear, CancellationToken ct)
     {
+        var documents = await imports.Documents(package, startYear, ct);
+        var scope = LegacyScope.Contractors(package, documents);
         var countries = await db.LegacyMappings.AsNoTracking().Where(x => x.Kind == LegacyMappingKinds.Country).ToDictionaryAsync(x => x.SourceKey, x => x.CountryCode!, StringComparer.Ordinal, ct);
         var sources = LegacyContractors.Read(package, countries, await rules.Load(ct), rules.IsAccountValid, canPesel, await rules.TaxOffices(ct));
         var known = await db.Contractors.AsNoTracking().OrderBy(x => x.Id).Select(x => new LegacyKnownContractor(x.Id, x.Code, x.Name, x.TaxId, x.VatEuId, canPesel ? x.Pesel : null)).ToArrayAsync(ct);
         var links = (await db.LegacyRecordLinks.AsNoTracking().Where(x => x.SourceTable == SourceTable).ToListAsync(ct)).Select(x => new LegacyKnownLink(x.SourceKey, x.TargetId, Convert.ToHexString(x.SourceHash))).ToArray();
+        // Kontrahentów spoza zakresu lat nie ma na liście i nikt nie czeka na decyzję o nich; przeniesieni wcześniej zostają.
+        var moved = links.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        if (scope is not null) sources = [.. sources.Where(x => scope.Contains(x.Key) || moved.Contains(x.Key))];
         var decisions = await db.LegacyContractorDecisions.AsNoTracking().ToDictionaryAsync(x => x.SourceKey, x => new LegacyContractorChoice(x.Action, x.ContractorId, x.SameAsKey, x.Code), StringComparer.Ordinal, ct);
         var plans = LegacyContractorPlanner.Plan(sources, known, links, decisions);
         // Skrót planu: to, co użytkownik widzi i zatwierdza. Zmiana kartoteki, decyzji albo danych źródłowych daje inny skrót.
         var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plans.Select(x => new { x.Source.Key, Hash = Convert.ToHexString(x.Source.Hash), x.Source.CountryCode, x.State, x.Choice, x.Proposal, x.MovedTo }), Json))));
-        return new(plans, known.ToDictionary(x => x.Id), LegacyDocuments.CountByContractor(package), token);
+        return new(plans, known.ToDictionary(x => x.Id), LegacyDocuments.CountByContractor(package, documents), token);
     }
 
     private static LegacyContractorView Response(State state)
@@ -78,7 +83,11 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             state.Documents.GetValueOrDefault(x.Source.Key)))], state.Token);
     }
 
-    public async Task<LegacyContractorView> View(int batchId, CancellationToken ct) => Response(await Plan(await imports.Package(batchId, ct), ct));
+    public async Task<LegacyContractorView> View(int batchId, CancellationToken ct)
+    {
+        var batch = await imports.Batch(batchId, ct);
+        return Response(await Plan(await imports.Package(batch, ct), batch.StartYear, ct));
+    }
 
     // Decyzje wielu kontrahentów jednym zapisem. Choice = null przy kontrahencie nieprzeniesionym cofa decyzję, przy zmienionym w starym programie potwierdza zmianę.
     public async Task<LegacyContractorView> Decide(int batchId, LegacyContractorDecisions? value, VatEntryActor actor, CancellationToken ct)
@@ -89,7 +98,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await imports.Lock(batchId, ct);
-        var state = await Plan(package, ct);
+        var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value.PlanToken) throw Stale();
         var plans = state.Plans.ToDictionary(x => x.Source.Key, StringComparer.Ordinal);
         var rows = await db.LegacyContractorDecisions.ToDictionaryAsync(x => x.SourceKey, StringComparer.Ordinal, ct);
@@ -128,7 +137,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         await db.SaveChangesAsync(ct);
         foreach (var (row, before) in changed) audit.Audit("LegacyContractorDecision", row.Id, actor, before, Snapshot(row));
         await db.SaveChangesAsync(ct);
-        var result = Response(await Plan(package, ct));
+        var result = Response(await Plan(package, batch.StartYear, ct));
         await transaction.CommitAsync(ct);
         return result;
     }
@@ -143,7 +152,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct); // pozostałe importy też zakładają kontrahentów
-        var state = await Plan(package, ct);
+        var state = await Plan(package, batch.StartYear, ct);
         if (state.Token != value?.PlanToken) throw Stale();
         var ready = state.Plans.Where(x => x.State == LegacyContractorStates.Ready).ToArray();
         if (ready.Length == 0) throw Error(409, "legacy_nothing_ready", "Nie ma kontrahentów gotowych do przeniesienia.");
@@ -201,7 +210,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             ImportBatchId = batch.Id
         }));
         await db.SaveChangesAsync(ct);
-        var result = Response(await Plan(package, ct));
+        var result = Response(await Plan(package, batch.StartYear, ct));
         await transaction.CommitAsync(ct);
         return new(created.Count, ready.Length - created.Count, result);
     }

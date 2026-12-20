@@ -298,6 +298,15 @@ public sealed class LegacyImportSqlTests
         var view = await Ok<LegacyContractorView>(client.GetAsync(route));
         Assert.Equal(["Own", "Create", "Create"], view.Rows.Select(x => x.Choice?.Action));
         Assert.All(view.Rows, x => Assert.Equal(LegacyContractorStates.Ready, x.State));
+        // Rok początkowy obowiązuje już w słownikach i kontrahentach: bez dokumentów w zakresie zostaje sama własna firma.
+        var batches = route[..^"/contractors".Length];
+        await Ok<LegacyDocumentView>(client.PutAsJsonAsync(batches + "/start-year", new LegacyStartYear(2100)));
+        Assert.Equal("0000", Assert.Single((await Ok<LegacyContractorView>(client.GetAsync(route))).Rows).Key);
+        Assert.Empty((await Ok<LegacyMappingView>(client.GetAsync(batches + "/mappings"))).Rows);
+        Assert.Equal(2100, (await Ok<LegacyBatch[]>(client.GetAsync(batches[..batches.LastIndexOf('/')]))).Max(x => x.StartYear));
+        await Fails(client.PostAsJsonAsync(route, new LegacyContractorMove(view.PlanToken)), HttpStatusCode.Conflict, "legacy_plan_stale");
+        await Ok<LegacyDocumentView>(client.PutAsJsonAsync(batches + "/start-year", new LegacyStartYear(null)));
+        Assert.Equal(view.PlanToken, (await Ok<LegacyContractorView>(client.GetAsync(route))).PlanToken);
         int linked;
         await using (var db = company())
         {

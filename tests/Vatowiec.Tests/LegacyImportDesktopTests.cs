@@ -314,14 +314,30 @@ public sealed class LegacyImportDesktopTests : IDisposable
         Assert.Equal((false, 1), (screen.CanMarkMany, screen.Marked.Count));
     }
 
+    // Zgłoszenie #2: rok początkowy ma być widoczny od razu po przyjęciu danych, a nie dopiero w zakładce „Dokumenty”.
+    [Fact]
+    public async Task StartYear_IsChosenOnAnyTab_AndOpenListFollowsIt()
+    {
+        var screen = await Accepted(LegacyImportViewModel.ContractorsTab);
+        Assert.Equal((true, 3), (screen.HasStartYear, screen.Rows.Length));
+        screen.StartYear = screen.StartYears[1];
+        Assert.Equal((2023, 2023, 2), (api.StartYear!.Value, screen.StartYear!.Year!.Value, screen.Rows.Length)); // otwarta zakładka ma świeżą listę
+        Assert.Equal("Program zaimportuje dane od 2023 r. Już przeniesione zostają.", messages[^1]);
+        screen.Tab = LegacyImportViewModel.FindingsTab;
+        screen.StartYear = screen.StartYears[0];
+        Assert.Equal((null, (int?)null), (api.StartYear, screen.StartYear!.Year));
+        screen.Tab = LegacyImportViewModel.ContractorsTab;
+        Assert.Equal(3, screen.Rows.Length);
+    }
+
     [Fact]
     public async Task Documents_YearDecisionAndMoveInPortions_ThenVatCheck()
     {
         var screen = await Accepted(LegacyImportViewModel.DocumentsTab);
         Assert.Equal((LegacyImportViewModel.DocumentsTable, "gotowy: 2 · do decyzji: 1 · czeka: 1"), (screen.TableId, screen.FooterText));
-        Assert.Equal(["cała historia", "od 2022 r.", "od 2023 r."], screen.StartYears.Select(x => x.Text));
-        Assert.Equal((true, (int?)null), (screen.IsDocuments, screen.StartYear!.Year));
-        screen.StartYear = screen.StartYears[2];
+        Assert.Equal(["cała historia", "2023"], screen.StartYears.Select(x => x.Text));
+        Assert.Equal((true, (int?)null), (screen.HasStartYear, screen.StartYear!.Year));
+        screen.StartYear = screen.StartYears[1];
         Assert.Equal((2023, 2023), (api.StartYear!.Value, screen.StartYear!.Year!.Value));
         Assert.Equal("gotowy: 1 · do decyzji: 1 · czeka: 1 · poza zakresem lat: 1", screen.FooterText);
         screen.StartYear = screen.StartYears[0];
@@ -485,7 +501,7 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
         new("0002", "Dostawca", "DOSTAWCA", "1111111111", "PL", LegacyContractorStates.Decision, null, null, ContractorOptions, "", "Ten sam NIP ma kontrahent 0001.", false)];
 
     private LegacyMappingView MappingView => new(mappings, [new(1, "FS — Faktura sprzedaży")], [new(1, "SPRZEDAZ")], [new(1, "TAXABLE")], [new(1, "23%")], [new(1, "Sprzedaż")]);
-    private LegacyContractorView ContractorView => new(contractors, $"plan-{Decisions.Count}");
+    private LegacyContractorView ContractorView => new(StartYear is null ? contractors : contractors[..2], $"plan-{Decisions.Count}");
     private void Check(string? token) { if (Stale || token != ContractorView.PlanToken) throw new ApiException(409, "Dane zmieniły się od pokazania listy. Odśwież ją.") { Code = "legacy_plan_stale" }; }
 
     Task<LegacyMappingView> IVatowiecApiClient.LegacyMappings(Guid companyId, int batchId) => Task.FromResult(MappingView);
@@ -529,7 +545,12 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
     Task<LegacyDocumentView> IVatowiecApiClient.LegacyDocuments(Guid companyId, int batchId) => Task.FromResult(DocumentView);
     Task<LegacySourceRecord> IVatowiecApiClient.LegacyDocumentSource(Guid companyId, int batchId, string key) => Task.FromResult(new LegacySourceRecord(key,
         [new("Księga dokumentów", [[new("Data", "20.03.2023"), new("Kontrahent", "—")]]), new("Rejestr VAT", [])]));
-    Task<LegacyDocumentView> IVatowiecApiClient.SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) { StartYear = value.Year; return Task.FromResult(DocumentView); }
+    Task<LegacyDocumentView> IVatowiecApiClient.SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value)
+    {
+        StartYear = value.Year;
+        for (var i = 0; i < Batches.Count; i++) Batches[i] = (Batches[i].Batch with { StartYear = value.Year }, Batches[i].Content);
+        return Task.FromResult(DocumentView);
+    }
     Task<LegacyDocumentView> IVatowiecApiClient.DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value)
     {
         CheckDocuments(value.PlanToken);
@@ -717,8 +738,8 @@ public sealed partial class DesktopTests
             model.LegacyImport!.Tab = LegacyImportViewModel.DocumentsTab;
             await Until(() => rows.ItemCount == 4 && Find<Button>(window, "LegacyDocumentMove").IsEffectivelyEnabled);
             var years = Find<ComboBox>(window, "LegacyStartYear");
-            Assert.Equal((true, 3, 0), (years.IsEffectivelyVisible, years.ItemCount, years.SelectedIndex));
-            years.SelectedIndex = 2;
+            Assert.Equal((true, 2, 0), (years.IsEffectivelyVisible, years.ItemCount, years.SelectedIndex));
+            years.SelectedIndex = 1;
             await Until(() => (string?)model.LegacyImport!.Rows[0].Cell("State") == "poza zakresem lat");
             years.SelectedIndex = 0;
             await Until(() => (string?)model.LegacyImport!.Rows[0].Cell("State") == "gotowy");
@@ -731,7 +752,7 @@ public sealed partial class DesktopTests
             await Until(() => model.LegacyImport!.Rows.Count(x => (string?)x.Cell("State") == "przeniesiony") == 3);
             model.LegacyImport!.Tab = LegacyImportViewModel.VatCheckTab;
             await Until(() => rows.ItemCount == 2);
-            Assert.False(years.IsEffectivelyVisible);
+            Assert.True(years.IsEffectivelyVisible);
             Snapshot(window, "import-starego-uzgodnienie");
 
             // Krok 4: formy opodatkowania, przeniesienie księgi, decyzja i uzgodnienie podatku.

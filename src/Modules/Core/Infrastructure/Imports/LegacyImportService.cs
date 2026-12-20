@@ -16,7 +16,7 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
-    private static LegacyBatch Response(LegacyImportBatch x) => new(x.Id, x.SourceName, x.State, x.FileSize, x.CreatedAtUtc, x.ActorName, Convert.ToBase64String(x.RowVersion));
+    private static LegacyBatch Response(LegacyImportBatch x) => new(x.Id, x.SourceName, x.State, x.FileSize, x.CreatedAtUtc, x.ActorName, Convert.ToBase64String(x.RowVersion), x.StartYear);
 
     private static (string Name, byte[] Zip, LegacyPackage Package) Open(LegacyPackageRequest? request)
     {
@@ -56,6 +56,10 @@ public sealed class LegacyImportService(CompanyDbContext db, CompanyFileStorage 
         if ((await Batch(batchId, ct)).State == LegacyImportBatch.Completed)
             throw Error(409, "legacy_import_completed", "Import ze starego programu jest zakończony. Żeby coś jeszcze przenieść, kliknij „Wznów import” w zakładce „Zakończenie”.");
     }
+
+    // Dokumenty potrzebne przy imporcie od wybranego roku; null — cała historia.
+    internal async Task<IReadOnlySet<string>?> Documents(LegacyPackage package, int? startYear, CancellationToken ct) => startYear is null ? null
+        : LegacyScope.Documents(package, startYear, await db.LegacyRecordLinks.AsNoTracking().Where(x => x.SourceTable == LegacyDocumentService.SourceTable).Select(x => x.SourceKey).ToListAsync(ct));
 
     internal async Task<LegacyPackage> Package(int batchId, CancellationToken ct) => await Package(await Batch(batchId, ct), ct);
 

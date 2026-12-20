@@ -18,8 +18,9 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
 
     public async Task<LegacyMappingView> View(int batchId, CancellationToken ct)
     {
-        var package = await imports.Package(batchId, ct);
-        var items = LegacyDictionaries.Used(package);
+        var batch = await imports.Batch(batchId, ct);
+        var package = await imports.Package(batch, ct);
+        var items = LegacyDictionaries.Used(package, batch.StartYear, await imports.Documents(package, batch.StartYear, ct));
         var examples = LegacyDictionaries.Examples(package);
         var targets = await Targets(ct);
         var saved = await db.LegacyMappings.AsNoTracking().ToDictionaryAsync(x => (x.Kind, x.SourceKey), ct);

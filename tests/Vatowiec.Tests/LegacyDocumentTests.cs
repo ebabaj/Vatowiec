@@ -171,6 +171,29 @@ public sealed class LegacyDocumentTests
         Assert.Equal(new() { ["0001"] = 1, ["0002"] = 1 }, LegacyDocuments.CountByContractor(Package(LegacyFixture.Company())));
     }
 
+    // ADR-080 §10.10: przy imporcie od wybranego roku słowniki i kontrahenci obejmują tylko to, czego potrzebują jego dokumenty.
+    [Fact]
+    public void StartYear_LimitsDictionariesAndContractors()
+    {
+        var package = Package(LegacyFixture.Company().Add("DK", ("DST_KLI", "0003"), ("NAZWA", "Dawny fikcyjny"), ("KRAJ", "NIGDZIE")).Add("DK", ("DST_KLI", "0004"), ("NAZWA", "Bez dokumentów"))
+            .Document("A00001", "2019.03.10", "FD", "1/2019", "0003", "S", "S9", "Q", 10m, 2.30m)
+            .Document("B00001", "2022.12.30", "FG", "9/2022", "0002", "Z", "K8", "A", 10m, 2.30m).Set("KP", 3, "RMD", "2023.01"));
+        string[] Codes(int? year, params string[] moved) =>
+            [.. LegacyDictionaries.Used(package, year, LegacyScope.Documents(package, year, moved)).Where(x => x.Kind is LegacyMappingKinds.DocumentKind or LegacyMappingKinds.Category).Select(x => x.Code).Order(StringComparer.Ordinal)];
+        string[] Contractors(int? year, params string[] moved) => [.. (LegacyScope.Contractors(package, LegacyScope.Documents(package, year, moved)) ?? new HashSet<string> { "wszyscy" }).Order(StringComparer.Ordinal)];
+        bool HasCountry(int? year) => LegacyDictionaries.Used(package, year, LegacyScope.Documents(package, year, [])).Any(x => x.Kind == LegacyMappingKinds.Country && x.Side == "NIGDZIE");
+
+        Assert.Equal(["FD", "FG", "FS", "FZ", "K1", "K8", "S1", "S9"], Codes(null));
+        Assert.Equal(["FS", "FZ", "K1", "K8", "S1"], Codes(2023)); // K8 — wpis księgi ze stycznia 2023 do dokumentu z grudnia
+        Assert.Equal(["FD", "FS", "FZ", "K1", "K8", "S1", "S9"], Codes(2023, "A00001")); // przeniesiony wcześniej nadal potrzebuje odpowiedników
+        Assert.Equal((true, false), (HasCountry(null), HasCountry(2023)));
+        Assert.Equal(["wszyscy"], Contractors(null));
+        Assert.Equal(["0000", "0001", "0002"], Contractors(2023));
+        Assert.Equal(["0000", "0001", "0002", "0003"], Contractors(2023, "A00001"));
+        Assert.Equal(["0000"], Contractors(2024));
+        Assert.Equal(new() { ["0001"] = 1, ["0002"] = 1 }, LegacyDocuments.CountByContractor(package, LegacyScope.Documents(package, 2023, [])));
+    }
+
     [Fact]
     public void StartYearAndClosedMonth_StopDocument()
     {

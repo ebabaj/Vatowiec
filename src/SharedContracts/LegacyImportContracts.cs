@@ -84,4 +84,5 @@ public static class LegacyBatchStates
     public static string Label(string? x) => x switch { Open => "w trakcie", Completed => "zakończony", _ => x ?? "" };
 }
 
-public sealed record LegacyBatch(int Id, string SourceName, string State, long Size, DateTimeOffset CreatedAtUtc, string ActorName, string RowVersion);
+// StartYear — od którego roku importujemy; null — cała historia.
+public sealed record LegacyBatch(int Id, string SourceName, string State, long Size, DateTimeOffset CreatedAtUtc, string ActorName, string RowVersion, int? StartYear = null);

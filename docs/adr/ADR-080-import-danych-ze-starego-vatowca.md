@@ -503,3 +503,14 @@ zatwierdzonych wcześniej zbiorczo, a pominąć dało się ich tylko pojedynczo.
 - „Przenoś” usuwa „Nie przenoś” i przyjmuje propozycje „do decyzji”. Propozycji dla wiersza dopiero przywróconego nie zatwierdza sam, bo użytkownik jej jeszcze nie widział.
 - „Zatwierdź propozycje” i „Pomiń bez dokumentów” przy wielu zaznaczonych działają tylko na nich, inaczej na widocznych w tabeli.
 - Przycisk „Przywróć pominiętych” usunięto — zastępuje go „Przenoś”. Serwer bez zmian: przyjmował już listę decyzji.
+
+### 10.10. Rok początkowy nad zakładkami — wdrożone 2026-12-20
+
+Zgłoszenie #2. Właściciel: „nie wiem jak w rozpoczętym imporcie zmienić i zaimportować od roku 2025”. Rok dało się zmienić, ale tylko w zakładce „Dokumenty”,
+a słowniki i kontrahenci wymagali pracy dla całej historii. Pomijanie dowolnych lat właściciel odrzucił jako zbędne.
+
+- Pole „Importuj od roku” jest nad zakładkami przez cały import, od przyjęcia danych. Rok podaje `LegacyBatch.StartYear`. Baza danych bez zmian.
+- Zakres słowników i kontrahentów wyznacza wyłącznie `LegacyScope`: dokumenty od wybranego roku i przeniesione wcześniej, ich kontrahenci oraz własna firma.
+- Kategoria księgi zostaje na liście także wtedy, gdy wpis dokumentu z poprzedniego roku należy do miesiąca z zakresu.
+- Kontrahenta spoza zakresu nie ma na liście, nawet z zapisaną decyzją. Decyzja wraca po zmianie roku. Przeniesieni wcześniej zostają na liście.
+- Zmiana roku niczego nie usuwa. Wycofanie importu wymaga osobnej decyzji właściciela.

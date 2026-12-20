@@ -57,9 +57,9 @@ public static class LegacyDocuments
             .OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal)];
     }
 
-    // Ile dokumentów ma każdy kontrahent starego programu — także dokumenty tylko z rejestru VAT.
-    public static Dictionary<string, int> CountByContractor(LegacyPackage package) =>
-        LegacyRows.Dated(package["KD"]).Concat(LegacyRows.Dated(package["RV"])).GroupBy(x => x["NR_DOK"], StringComparer.Ordinal).Select(g => g.First()["DST_KLI"])
+    // Ile dokumentów ma każdy kontrahent starego programu — także dokumenty tylko z rejestru VAT. documents — zakres importu (LegacyScope).
+    public static Dictionary<string, int> CountByContractor(LegacyPackage package, IReadOnlySet<string>? documents = null) =>
+        LegacyRows.Dated(package["KD"]).Concat(LegacyRows.Dated(package["RV"])).Where(x => documents?.Contains(x["NR_DOK"]) != false).GroupBy(x => x["NR_DOK"], StringComparer.Ordinal).Select(g => g.First()["DST_KLI"])
             .GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
     private static LegacyDocument One(Source s, ILookup<string, DbfRecord> ledger, LegacyDocumentSetup setup, Dictionary<string, string> names, Dictionary<string, DbfRecord> goods)

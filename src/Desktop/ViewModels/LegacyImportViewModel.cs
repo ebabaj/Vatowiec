@@ -106,6 +106,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         scan = value;
         scope = null;
         Forget();
+        SetYears();
         if (!Tabs.Contains(tab)) tab = FindingsTab;
         Arrange([]);
     }
@@ -144,7 +145,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             batches = await api.LegacyBatches(companyId);
             SetChoices(batch.Id);
             await Show(batch.Id);
-            report($"Przyjęto dane {batch.SourceName}. Paczka jest w bazie plików firmy; dokumentów ani kontrahentów jeszcze nie przeniesiono.");
+            report($"Przyjęto dane {batch.SourceName}. Paczka jest w bazie plików firmy; dokumentów ani kontrahentów jeszcze nie przeniesiono. Jeśli nie potrzebujesz całej historii, wybierz nad zakładkami „Importuj od roku”.");
         });
     }
 
@@ -241,7 +242,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         {
             var view = await api.LegacyDocuments(companyId, id);
             if (Batch?.Id != id) return;
-            SetDocuments(view);
+            documents = view;
         }
         else if (tab == VatCheckTab && vatCheck is null)
         {
@@ -418,33 +419,38 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
 
     public LegacyDocumentEditor? Document => document;
     public bool HasDocument => document is not null;
-    public bool IsDocuments => tab == DocumentsTab;
+
+    // Rok początkowy dotyczy całego importu, więc jest nad zakładkami i obowiązuje już w słownikach i kontrahentach (ADR-080 §10.10).
+    public bool HasStartYear => Batch is not null && scan is not null;
     public LegacyYearPick[] StartYears => startYears;
     public LegacyYearPick? StartYear
     {
-        get => documents is null ? null : startYears.FirstOrDefault(x => x.Year == documents.StartYear);
-        set { if (value is not null && documents is not null && canImport && value.Year != documents.StartYear) _ = SaveStartYear(value); }
+        get => Batch is not { } batch ? null : startYears.FirstOrDefault(x => x.Year == batch.StartYear);
+        set { if (value is not null && canImport && Batch is { } batch && value.Year != batch.StartYear) _ = SaveStartYear(batch.Id, value); }
     }
 
-    private async Task SaveStartYear(LegacyYearPick value)
+    private async Task SaveStartYear(int batchId, LegacyYearPick value)
     {
         await run(async () =>
         {
-            SetDocuments(await api.SetLegacyStartYear(companyId, Batch!.Id, new(value.Year)));
-            vatCheck = null;
-            ForgetLedger();
-            Arrange(MarkedItems);
-            report(value.Year is null ? "Program przeniesie całą historię." : $"Program przeniesie dokumenty od {value.Year} r. Już przeniesione zostają.");
+            var view = await api.SetLegacyStartYear(companyId, batchId, new(value.Year));
+            Forget(); // rok zmienia listy wszystkich kroków; otwarta zakładka doczyta swoją
+            documents = view;
+            batches = await api.LegacyBatches(companyId);
+            SetChoices(batchId);
+            SetYears();
+            if (tab == DocumentsTab || !IsStep) Arrange(MarkedItems);
+            report(value.Year is null ? "Program zaimportuje całą historię." : $"Program zaimportuje dane od {value.Year} r. Już przeniesione zostają.");
         });
         Changed(nameof(StartYear)); // po odmowie serwera lista wraca do zapisanego roku
     }
 
     // Lista lat zmienia się tylko z innymi danymi — nowa tablica gubiła wybór.
-    private void SetDocuments(LegacyDocumentView view)
+    private void SetYears()
     {
-        documents = view;
-        var years = view.StartYear is { } saved ? view.Years.Append(saved).Distinct().Order() : view.Years.AsEnumerable();
-        LegacyYearPick[] next = [new(null, "cała historia"), .. years.Select(y => new LegacyYearPick(y, $"od {y} r."))];
+        var years = (scan?.Years ?? []).Select(x => x.Year);
+        if (Batch?.StartYear is { } saved) years = years.Append(saved);
+        LegacyYearPick[] next = [new(null, "cała historia"), .. years.Distinct().Order().Select(y => new LegacyYearPick(y, $"{y}"))];
         if (!next.SequenceEqual(startYears)) startYears = next;
     }
 
@@ -499,7 +505,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     private Task SaveDocumentDecisions(LegacyDocumentDecisionWrite[] items, string done) => SaveDocumentDecisions(items, () => done);
     private Task SaveDocumentDecisions(LegacyDocumentDecisionWrite[] items, Func<string> done) => Batch is not { } batch || documents is null ? Task.CompletedTask : run(async () =>
     {
-        SetDocuments(await api.DecideLegacyDocuments(companyId, batch.Id, new(documents!.PlanToken, items)));
+        documents = await api.DecideLegacyDocuments(companyId, batch.Id, new(documents!.PlanToken, items));
         vatCheck = null; // pominięty dokument zmienia uzgodnienie i księgę
         ForgetLedger();
         Arrange(MarkedItems);
@@ -515,7 +521,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             var result = await api.MoveLegacyDocuments(companyId, batch.Id, new(documents!.PlanToken));
             (created, linked, replaced, left, vatCheck) = (created + result.Created, linked + result.Linked, replaced + result.Replaced, result.Left, null);
             ForgetLedger();
-            SetDocuments(result.View);
+            documents = result.View;
             Arrange(MarkedItems);
             if (left > 0) report($"Przenoszenie dokumentów… przeniesiono {Count(created + linked + replaced)}, zostało {Count(left)}.");
         } while (left > 0);

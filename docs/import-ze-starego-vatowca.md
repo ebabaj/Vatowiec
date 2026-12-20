@@ -25,6 +25,13 @@ Na tym etapie nic nie jest zapisane.
 **Przyjmij dane** zapisuje kopię plików w bazie plików firmy. Dokumentów ani kontrahentów jeszcze nie przenosi. Przyjęte dane są na liście **Dane** u góry ekranu.
 Gdy w starym programie coś dopiszesz albo poprawisz, wskaż katalog jeszcze raz i przyjmij nową kopię.
 
+**Nie potrzebujesz całej historii?** Nad zakładkami wybierz **Importuj od roku**, np. 2025. Domyślnie jest to cała historia.
+
+- Wybór dotyczy całego importu i zapisuje się od razu. Najlepiej zrób to przed pracą ze słownikami, ale możesz go zmienić także później.
+- **Słowniki** i **Kontrahenci** pokażą tylko to, czego potrzebują dokumenty od tego roku. Starszych dokumentów program nie przeniesie.
+- Dane już przeniesione zostają w Vatowcu, także starsze. Zmiana roku niczego nie usuwa.
+- Gdy import jest zakończony, najpierw kliknij **Wznów import** na zakładce **Zakończenie**.
+
 ## 4. Słowniki
 
 Stary program ma własne rodzaje dokumentów, kategorie księgi i rodzaje kwot VAT. Na zakładce **Słowniki** wskazujesz, czym każda z tych pozycji jest w Vatowcu.
@@ -85,7 +92,7 @@ Gdy kontrahent jest „zmieniony w starym programie”, popraw jego kartę w Vat
 Zakładka **Dokumenty** pokazuje każdy dokument starego programu z kwotami z jego rejestru VAT. Przenoszony jest dokument razem z ewidencją VAT.
 Wpisy do księgi i ewidencji przychodów przenosi zakładka **Księga** (pkt 8).
 
-1. U góry wybierz, od którego roku przenieść dokumenty. Domyślnie jest to cała historia.
+1. Sprawdź nad zakładkami, od którego roku importujesz (pkt 3).
 2. Sprawdź stany:
 
 | Stan | Znaczenie |

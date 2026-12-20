@@ -61,11 +61,16 @@ public static class LegacyDictionaries
 
     // --- Pozycje użyte w danych ---
 
-    public static LegacyDictionaryItem[] Used(LegacyPackage package)
+    // startYear i documents (LegacyScope) zawężają listę do tego, czego potrzebują dokumenty od wybranego roku; null — cała historia.
+    public static LegacyDictionaryItem[] Used(LegacyPackage package, int? startYear = null, IReadOnlySet<string>? documents = null)
     {
-        var ledger = LegacyRows.Dated(package["KD"]).ToLookup(x => x["NR_DOK"], StringComparer.Ordinal);
-        var vat = LegacyRows.Dated(package["RV"]).ToArray();
-        return [.. Kinds(package, ledger, vat), .. Categories(package, ledger), .. Vat(package, vat), .. Countries(package)];
+        bool InScope(DbfRecord x) => documents?.Contains(x["NR_DOK"]) != false;
+        var all = LegacyRows.Dated(package["KD"]).ToLookup(x => x["NR_DOK"], StringComparer.Ordinal);
+        var ledger = LegacyRows.Dated(package["KD"]).Where(InScope).ToLookup(x => x["NR_DOK"], StringComparer.Ordinal);
+        var vat = LegacyRows.Dated(package["RV"]).Where(InScope).ToArray();
+        // Wpis księgi należy do roku swojego miesiąca, więc kategoria bywa potrzebna także dokumentowi z poprzedniego roku.
+        return [.. Kinds(package, ledger, vat), .. Categories(package, all, (x, period) => InScope(x) || period / 100 >= startYear), .. Vat(package, vat),
+            .. Countries(package, LegacyScope.Contractors(package, documents))];
     }
 
     // Kilka pierwszych rekordów pozycji słownika, żeby użytkownik od razu wiedział, czego szukać w starym programie.
@@ -104,10 +109,10 @@ public static class LegacyDictionaries
         });
     }
 
-    private static IEnumerable<LegacyDictionaryItem> Categories(LegacyPackage package, ILookup<string, DbfRecord> ledger)
+    private static IEnumerable<LegacyDictionaryItem> Categories(LegacyPackage package, ILookup<string, DbfRecord> ledger, Func<DbfRecord, int, bool> inScope)
     {
         var rows = package["KP"].Active.Where(x => ledger.Contains(x["NR_DOK"]))
-            .Select(x => (Key: x["NR_DOK"], Category: x["KAT_KP"], Period: x.Period("RMD") ?? Period(ledger[x["NR_DOK"]].First())));
+            .Select(x => (Row: x, Key: x["NR_DOK"], Category: x["KAT_KP"], Period: x.Period("RMD") ?? Period(ledger[x["NR_DOK"]].First()))).Where(x => inScope(x.Row, x.Period));
         return rows.GroupBy(x => (x.Category, Category(package, x.Category, x.Period).From)).OrderBy(g => g.Key.Category, StringComparer.Ordinal).ThenBy(g => g.Key.From).Select(g =>
         {
             var (category, from) = g.Key;
@@ -143,8 +148,8 @@ public static class LegacyDictionaries
         });
     }
 
-    private static IEnumerable<LegacyDictionaryItem> Countries(LegacyPackage package) =>
-        package["DK"].Active.Where(x => x["DST_KLI"] != LegacyRows.OwnCompany).Select(x => (Row: x, Country(x).Key)).Where(x => x.Key is not null)
+    private static IEnumerable<LegacyDictionaryItem> Countries(LegacyPackage package, IReadOnlySet<string>? contractors) =>
+        package["DK"].Active.Where(x => x["DST_KLI"] != LegacyRows.OwnCompany && contractors?.Contains(x["DST_KLI"]) != false).Select(x => (Row: x, Country(x).Key)).Where(x => x.Key is not null)
             .GroupBy(x => x.Key!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g =>
             {
                 var x = g.First().Row;
