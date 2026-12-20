@@ -28,6 +28,28 @@ public sealed class LegacyDocumentTests
     private static LegacyFixture Add(string date, string side, string vat) => LegacyFixture.Company().Document("X00001", date, side == "S" ? "FS" : "FZ", "X/1", side == "S" ? "0001" : "0002", side, "S1", vat, 100m, 23m);
     private static LegacyDocument Added(LegacyFixture data) => Read(data).Single(x => x.Key == "X00001");
 
+    // Uwaga właściciela 2026-12-20: pusty, porzucony dokument ma się dać znaleźć po numerze wewnętrznym i obejrzeć.
+    [Fact]
+    public void AbandonedDocument_IsFoundFromDictionary_AndItsEntryIsShown()
+    {
+        var package = Package(LegacyFixture.Company().Add("KD", ("NR_DOK", "00777"), ("DATA", "2022.07.28"), ("WALUTA", "PLN")).Add("KD", ("NR_DOK", "00777"), ("DATA", "2022.07")));
+        var items = LegacyDictionaries.Used(package);
+        var kind = Assert.Single(items, x => x.Kind == LegacyMappingKinds.DocumentKind && x.Code.Length == 0);
+        Assert.Equal(["00777"], kind.Records);
+        Assert.Equal([new LegacyRecordRef("00777", new(2022, 7, 28), "")], LegacyDictionaries.Examples(package)(kind));
+        Assert.Equal(["Z00001"], Assert.Single(items, x => x.Kind == LegacyMappingKinds.Vat && x.Side == "Z").Records);
+        Assert.Equal(["S00001"], Assert.Single(items, x => x.Kind == LegacyMappingKinds.Category && x.Code == "S1").Records);
+
+        static string[] Lines(LegacySourceRecord x) => [.. x.Sections.Select(s => $"{s.Title}: {string.Join(" / ", s.Rows.Select(r => string.Join(", ", r.Select(f => $"{f.Label}={f.Value}"))))}".Replace('\u00a0', ' '))];
+        Assert.Equal(["Księga dokumentów: Data=28.07.2022, Rodzaj=—, Strona=—, Numer dokumentu=—, Kontrahent=—, Opis=—, Kwota=—, Waluta=PLN",
+            "Kwoty w księdze: ", "Rejestr VAT: ", "Kwoty VAT według stawek: "], Lines(LegacySource.Read(package, "00777")!));
+        var sale = Lines(LegacySource.Read(package, "S00001")!);
+        Assert.Contains("Strona=sprzedaż, Numer dokumentu=FS/1/2023, Kontrahent=0001 Żółta Łódź spółka z o.o.", sale[0], StringComparison.Ordinal);
+        Assert.Equal("Kwoty w księdze: Kategoria=S1 Sprzedaż, Kwota=1 000,00, Miesiąc=05.2023", sale[1]);
+        Assert.Contains("Kategoria=N Sprzedaż krajowa, Stawka=23", sale[3], StringComparison.Ordinal);
+        Assert.Null(LegacySource.Read(package, "brak"));
+    }
+
     [Fact]
     public void SaleAndPurchase_KeepAmountsPartiesAndRegisterRow()
     {
@@ -110,11 +132,43 @@ public sealed class LegacyDocumentTests
         var one = Plan(data, [Known(5)])[0];
         Assert.Equal((LegacyDocumentStates.Decision, new LegacyDocumentChoice(LegacyDocumentActions.Link, 5)), (one.State, one.Proposal));
         var two = Plan(data, [Known(5), Known(6)])[0];
-        Assert.Equal((LegacyDocumentStates.Decision, (LegacyDocumentChoice?)null, 3), (two.State, two.Proposal, two.Options.Length));
+        Assert.Equal((LegacyDocumentStates.Decision, (LegacyDocumentChoice?)null, 4), (two.State, two.Proposal, two.Options.Length));
         var decided = Plan(data, [Known(5), Known(6)], decisions: new() { ["S00001"] = new(LegacyDocumentActions.Link, 6) })[0];
         Assert.Equal((LegacyDocumentStates.Ready, 6, true), (decided.State, decided.Choice!.DocumentId!.Value, decided.IsDecided));
         var stale = Plan(data, [Known(5)], decisions: new() { ["S00001"] = new(LegacyDocumentActions.Link, 6) })[0];
         Assert.Equal((LegacyDocumentStates.Decision, true), (stale.State, stale.Remark!.Contains("nieaktualna", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void SkippedDocument_StaysInOldProgram_AndEveryEffectIsExplained()
+    {
+        var skip = new LegacyDocumentChoice(LegacyDocumentActions.Skip);
+        var data = LegacyFixture.Company();
+        var skipped = Plan(data, decisions: new() { ["S00001"] = skip })[0];
+        Assert.Equal((LegacyDocumentStates.Skipped, skip, true), (skipped.State, skipped.Choice!, skipped.IsDecided));
+        Assert.Equal(["Z00001"], LegacyDocumentPlanner.Portion(Plan(data, decisions: new() { ["S00001"] = skip }), 10).Select(x => x.Key));
+        // Uzgodnienie VAT dalej pokazuje różnicę i jej powód.
+        var sale = LegacyVatComparison.Compare(Package(data), Plan(data, decisions: new() { ["S00001"] = skip }), [], null)[0];
+        Assert.Equal((-1000m, "Dokumenty z decyzją „nie przenoś”: 1."), (sale.NetDifference, sale.Remark));
+        // Dokument, który na coś czeka, też można pominąć; przeniesionego — już nie, ale usunięty w Vatowcu tak.
+        var waiting = Plan(Add("2023.06.01", "S", "ZZ")).Single(x => x.Key == "X00001");
+        Assert.Equal((LegacyDocumentStates.Waiting, skip), (waiting.State, Assert.Single(waiting.Options)));
+        Assert.Equal(LegacyDocumentStates.Skipped, Plan(Add("2023.06.01", "S", "ZZ"), decisions: new() { ["X00001"] = skip }).Single(x => x.Key == "X00001").State);
+        LegacyMovedDocument Moved(bool deleted) => new("S00001", 5, Convert.ToHexString(Read(data)[0].Hash), true, false, [202305], deleted);
+        Assert.Equal(LegacyDocumentStates.Moved, Plan(data, [Known(5)], [Moved(false)], new() { ["S00001"] = skip })[0].State);
+        Assert.Equal(LegacyDocumentStates.Skipped, Plan(data, [], [Moved(true)], new() { ["S00001"] = skip })[0].State);
+        // Korekta pominiętego dokumentu przechodzi bez powiązania, z uwagą.
+        var correction = Plan(LegacyFixture.Company().Document("A00001", "2023.05.02", "FS", "FK/1", "0001", "S", "S1", "N", -10m, -2.3m).Set("KD", 2, "NR_DOKZ", "S00001"), decisions: new() { ["S00001"] = skip }).Single(x => x.Key == "A00001");
+        Assert.Equal((LegacyDocumentStates.Ready, true), (correction.State, correction.Remark!.Contains("Dokumentu S00001, którego dotyczy, nie przenosimy", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void DocumentOfSkippedContractor_WaitsInsteadOfLosingHim()
+    {
+        var contractors = Setup.Contractors.Where(x => x.Key != "0001").ToDictionary(x => x.Key, x => x.Value);
+        var sale = LegacyDocuments.Read(Package(LegacyFixture.Company()), Setup with { Contractors = contractors, SkippedContractors = new HashSet<string> { "0001" } })[0];
+        Assert.Equal("Kontrahent 0001 ma decyzję „nie przenoś”. Cofnij ją w zakładce „Kontrahenci” albo nie przenoś też tego dokumentu.", Assert.Single(sale.Waits));
+        Assert.Equal(new() { ["0001"] = 1, ["0002"] = 1 }, LegacyDocuments.CountByContractor(Package(LegacyFixture.Company())));
     }
 
     [Fact]

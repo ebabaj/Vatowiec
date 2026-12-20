@@ -265,6 +265,8 @@ public sealed class LegacyImportSqlTests
         var view = await Ok<LegacyMappingView>(client.GetAsync(route));
         Assert.All(view.Rows, x => Assert.False(x.IsApproved));
         var kind = view.Rows.Single(x => x.Kind == LegacyMappingKinds.DocumentKind && x.Key == "FS|S");
+        Assert.Contains("S00001", kind.Records);
+        Assert.Contains(kind.Examples, x => x.Key == "S00001" && x.Date is not null);
         Assert.NotNull(kind.Proposal!.DocumentKindId);
         var category = view.Rows.Single(x => x.Kind == LegacyMappingKinds.Category && x.Key.StartsWith("S1", StringComparison.Ordinal));
         var country = view.Rows.Single(x => x.Kind == LegacyMappingKinds.Country);
@@ -317,6 +319,17 @@ public sealed class LegacyImportSqlTests
         view = await Ok<LegacyContractorView>(client.PutAsJsonAsync(route + "/decisions", new LegacyContractorDecisions(view.PlanToken, [new("0001", null)])));
         Assert.Equal(LegacyContractorStates.Decision, view.Rows[1].State);
         view = await Ok<LegacyContractorView>(client.PutAsJsonAsync(route + "/decisions", new LegacyContractorDecisions(view.PlanToken, [new("0001", new("Create", Code: "ŁÓDŹ 2"))])));
+
+        // „Nie przenoś”: zapis, skutek dla dokumentów, cofnięcie — wszystko z historią zmian.
+        var chosen = view.Rows[1].Choice;
+        view = await Ok<LegacyContractorView>(client.PutAsJsonAsync(route + "/decisions", new LegacyContractorDecisions(view.PlanToken, [new("0001", new("Skip"))])));
+        Assert.Equal((LegacyContractorStates.Skipped, "Nie przenoś", true), (view.Rows[1].State, view.Rows[1].TargetText, view.Rows[1].Documents > 0));
+        Assert.Contains("będą czekać", view.Rows[1].Remark, StringComparison.Ordinal);
+        var documents = await Ok<LegacyDocumentView>(client.GetAsync(route[..^"contractors".Length] + "documents"));
+        Assert.Contains("Kontrahent 0001 ma decyzję „nie przenoś”", documents.Rows.Single(x => x.Key == "S00001").Remark, StringComparison.Ordinal);
+        view = await Ok<LegacyContractorView>(client.PutAsJsonAsync(route + "/decisions", new LegacyContractorDecisions(view.PlanToken, [new("0001", null)])));
+        Assert.Equal((LegacyContractorStates.Decision, false), (view.Rows[1].State, view.Rows[1].IsDecided));
+        view = await Ok<LegacyContractorView>(client.PutAsJsonAsync(route + "/decisions", new LegacyContractorDecisions(view.PlanToken, [new("0001", chosen)])));
 
         var request = new LegacyContractorMove(view.PlanToken);
         var moved = await Ok<LegacyContractorMoved>(client.PostAsJsonAsync(route, request));
@@ -381,6 +394,20 @@ public sealed class LegacyImportSqlTests
         await Fails(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", new(LegacyDocumentActions.Link, existing + 1))])), HttpStatusCode.BadRequest, "validation_failed");
         view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", link)])));
         Assert.Equal((LegacyDocumentStates.Ready, true), (view.Rows[2].State, view.Rows[2].IsDecided));
+
+        // Pełny zapis dokumentu ze starego programu.
+        var source = await Ok<LegacySourceRecord>(client.GetAsync(route + "/source?key=S00001"));
+        Assert.Equal(("S00001", true), (source.Key, source.Sections.Any(x => x.Rows.Length > 0)));
+        await Fails(client.GetAsync(route + "/source?key=BRAK"), HttpStatusCode.NotFound, "legacy_document_not_found");
+        await Fails(reader.GetAsync(route + "/source?key=S00001"), HttpStatusCode.Forbidden);
+        // „Nie przenoś” zatrzymuje też wpis księgi, a uzgodnienie VAT podaje powód różnicy.
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", new(LegacyDocumentActions.Skip))])));
+        Assert.Equal((LegacyDocumentStates.Skipped, "Nie przenoś"), (view.Rows[2].State, view.Rows[2].TargetText));
+        Assert.Equal(LegacyLedgerStates.Omitted, (await Ok<LegacyLedgerView>(client.GetAsync(root + "/ledger"))).Rows.Single(x => x.Key == "Z00001").State);
+        Assert.Contains((await Ok<LegacyVatCheck>(client.GetAsync(root + "/vat-check"))).Rows, x => x.Remark?.Contains("„nie przenoś”: 1", StringComparison.Ordinal) == true);
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", null)])));
+        Assert.Equal((LegacyDocumentStates.Decision, false), (view.Rows[2].State, view.Rows[2].IsDecided));
+        view = await Ok<LegacyDocumentView>(client.PutAsJsonAsync(route + "/decisions", new LegacyDocumentDecisions(view.PlanToken, [new("Z00001", link)])));
 
         var moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(route, new LegacyDocumentMove(view.PlanToken)));
         Assert.Equal((2, 1, 0, 0), (moved.Created, moved.Linked, moved.Replaced, moved.Left));

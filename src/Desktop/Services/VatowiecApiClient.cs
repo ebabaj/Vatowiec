@@ -271,6 +271,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => throw new NotSupportedException();
     Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => throw new NotSupportedException();
     Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => throw new NotSupportedException();
+    Task<LegacySourceRecord> LegacyDocumentSource(Guid companyId, int batchId, string key) => throw new NotSupportedException();
     Task<LegacyDocumentView> SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) => throw new NotSupportedException();
     Task<LegacyDocumentView> DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value) => throw new NotSupportedException();
     Task<LegacyDocumentMoved> MoveLegacyDocuments(Guid companyId, int batchId, LegacyDocumentMove value) => throw new NotSupportedException();
@@ -590,6 +591,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => Write<LegacyContractorView>($"{LegacyPath(companyId)}/{batchId}/contractors/decisions", value, true);
     public Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => Post<LegacyContractorMoved>($"{LegacyPath(companyId)}/{batchId}/contractors", value);
     public Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => Get<LegacyDocumentView>($"{LegacyPath(companyId)}/{batchId}/documents");
+    public Task<LegacySourceRecord> LegacyDocumentSource(Guid companyId, int batchId, string key) => Get<LegacySourceRecord>($"{LegacyPath(companyId)}/{batchId}/documents/source?key={Uri.EscapeDataString(key)}");
     public Task<LegacyDocumentView> SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) => Write<LegacyDocumentView>($"{LegacyPath(companyId)}/{batchId}/start-year", value, true);
     public Task<LegacyDocumentView> DecideLegacyDocuments(Guid companyId, int batchId, LegacyDocumentDecisions value) => Write<LegacyDocumentView>($"{LegacyPath(companyId)}/{batchId}/documents/decisions", value, true);
     public Task<LegacyDocumentMoved> MoveLegacyDocuments(Guid companyId, int batchId, LegacyDocumentMove value) => Post<LegacyDocumentMoved>($"{LegacyPath(companyId)}/{batchId}/documents", value);

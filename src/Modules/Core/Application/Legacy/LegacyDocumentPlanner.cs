@@ -24,7 +24,7 @@ public static class LegacyDocumentPlanner
         public LegacyDocumentChoice? Choice, Proposal;
         public LegacyDocumentChoice[] Options = [];
         public string State = LegacyDocumentStates.Ready;
-        public bool IsDecided;
+        public bool IsDecided, CanSkip;
         public readonly List<string> Reasons = [];
         public bool IsStopped => State is LegacyDocumentStates.Decision or LegacyDocumentStates.Waiting or LegacyDocumentStates.Changed;
     }
@@ -43,6 +43,8 @@ public static class LegacyDocumentPlanner
         var numbers = free.Where(x => x.Number is { Length: > 0 }).ToLookup(x => x.Number!, StringComparer.Ordinal);
         var ksef = free.Where(x => x.KsefNumber is not null).ToLookup(x => x.KsefNumber!, StringComparer.Ordinal);
 
+        // Dokument tylko w starym programie: przeniesionego nie da się już pominąć, a bez numeru wewnętrznego nie ma do czego zapisać decyzji.
+        foreach (var item in items.Where(x => x.Source.Key.Length > 0 && x.Moved is null or { IsDeletedHere: true })) item.CanSkip = true;
         foreach (var item in items) First(item, numbers, ksef, byId, decisions.GetValueOrDefault(item.Source.Key), startYear);
         // Dwa dokumenty starego programu nie mogą zostać jednym dokumentem Vatowca.
         foreach (var group in items.Where(x => x.Choice?.Action == LegacyDocumentActions.Link).GroupBy(x => x.Choice!.DocumentId).Where(g => g.Count() > 1))
@@ -58,7 +60,9 @@ public static class LegacyDocumentPlanner
                 if (byKey.TryGetValue(item.Source.CorrectedKey!, out var original) && original.Moved is null && original.IsStopped)
                 { Wait(item, $"Czeka na dokument {original.Source.Key}, którego dotyczy."); again = true; }
         }
-        return [.. items.Select(x => new LegacyDocumentPlan(x.Source.Key, x.Source, x.State, x.State == LegacyDocumentStates.Ready ? x.Choice : null, x.Proposal, x.Options, Remark(x), x.IsDecided, x.Moved?.DocumentId)),
+        foreach (var item in items.Where(x => x.State == LegacyDocumentStates.Ready && x.Source.CorrectedKey is { } key && byKey.TryGetValue(key, out var original) && original.State == LegacyDocumentStates.Skipped))
+            item.Reasons.Add($"Dokumentu {item.Source.CorrectedKey}, którego dotyczy, nie przenosimy — zostanie sam jego numer i data.");
+        return [.. items.Select(x => new LegacyDocumentPlan(x.Source.Key, x.Source, x.State, x.State is LegacyDocumentStates.Ready or LegacyDocumentStates.Skipped ? x.Choice : null, x.Proposal, x.Options, Remark(x), x.IsDecided, x.Moved?.DocumentId)),
             .. moved.Where(x => !byKey.ContainsKey(x.Key)).OrderBy(x => x.Key, StringComparer.Ordinal)
                 .Select(x => new LegacyDocumentPlan(x.Key, null, LegacyDocumentStates.Missing, null, null, [], "Dokumentu nie ma już w starym programie. Import niczego nie usuwa — sprawdź go w Vatowcu.", false, x.DocumentId))];
     }
@@ -86,11 +90,18 @@ public static class LegacyDocumentPlanner
     private static void First(Item item, ILookup<string, LegacyKnownDocument> numbers, ILookup<string, LegacyKnownDocument> ksef, Dictionary<int, LegacyKnownDocument> byId, LegacyDocumentChoice? decision, int? startYear)
     {
         var source = item.Source;
+        LegacyDocumentChoice[] skip = item.CanSkip ? [new(LegacyDocumentActions.Skip)] : [];
+        if (item.CanSkip && !(item.Moved is null && source.Year < startYear) && decision?.Action == LegacyDocumentActions.Skip)
+        {
+            (item.Options, item.Choice, item.IsDecided, item.State) = (skip, decision, true, LegacyDocumentStates.Skipped);
+            return;
+        }
+        item.Options = skip;
         if (item.Moved is { IsDeletedHere: true })
         {
             if (source.Waits.Length > 0) { Wait(item, [.. source.Waits]); return; }
-            item.Options = [new(LegacyDocumentActions.Create)];
-            if (!Decided(item, decision)) Ask(item, "Dokument usunięto w Vatowcu po przeniesieniu. Wybierz „Nowy dokument” tylko wtedy, gdy ma wrócić.", null);
+            item.Options = [new(LegacyDocumentActions.Create), .. skip];
+            if (!Decided(item, decision)) Ask(item, "Dokument usunięto w Vatowcu po przeniesieniu. Wybierz „Nowy dokument”, gdy ma wrócić, albo „Nie przenoś”.", null);
             return;
         }
         if (item.Moved is { } link)
@@ -111,10 +122,10 @@ public static class LegacyDocumentPlanner
             else item.Choice = item.Options[0];
             return;
         }
-        if (source.Year < startYear) { item.State = LegacyDocumentStates.Outside; return; }
+        if (source.Year < startYear) { item.Options = []; item.State = LegacyDocumentStates.Outside; return; }
         if (source.Waits.Length > 0) { Wait(item, [.. source.Waits]); return; }
         var hits = Matches(source, numbers, ksef);
-        item.Options = [new(LegacyDocumentActions.Create), .. hits.Take(20).Select(x => new LegacyDocumentChoice(LegacyDocumentActions.Link, x.Id))];
+        item.Options = [new(LegacyDocumentActions.Create), .. hits.Take(20).Select(x => new LegacyDocumentChoice(LegacyDocumentActions.Link, x.Id)), .. skip];
         if (Decided(item, decision)) return;
         if (hits.Length == 0) item.Choice = item.Options[0];
         else if (hits.Length == 1) Ask(item, "Taki dokument jest już w Vatowcu — ten sam kontrahent, numer i data.", item.Options[1]);
@@ -159,7 +170,7 @@ public static class LegacyDocumentPlanner
 
     private static string? Remark(Item x)
     {
-        string[] parts = x.State == LegacyDocumentStates.Outside ? [] : [.. x.Reasons, .. x.Choice?.Action == LegacyDocumentActions.Replace ? ["Zmieniony w starym programie — treść zostanie odświeżona."] : Array.Empty<string>(), .. x.Source.Remarks];
+        string[] parts = x.State == LegacyDocumentStates.Outside ? [] : x.State == LegacyDocumentStates.Skipped ? ["Zostaje tylko w starym programie. Aby go jednak przenieść, kliknij „Cofnij decyzję”."] : [.. x.Reasons, .. x.Choice?.Action == LegacyDocumentActions.Replace ? ["Zmieniony w starym programie — treść zostanie odświeżona."] : Array.Empty<string>(), .. x.Source.Remarks];
         return parts.Length == 0 ? null : string.Join(" ", parts);
     }
 }

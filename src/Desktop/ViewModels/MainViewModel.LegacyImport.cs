@@ -76,17 +76,25 @@ public sealed partial class MainViewModel
         LegacyImportViewModel.MappingsTab => [
             DocumentOperation("Zatwierdź", "LegacyMappingApprove", () => Fire(t.ApproveMapping), () => t.CanApproveMapping, gap: true, hint: "Zatwierdza odpowiednik wybrany pod tabelą dla zaznaczonej pozycji."),
             DocumentOperation("Zatwierdź propozycje", "LegacyMappingApproveAll", () => Fire(t.ApproveMappings), () => t.CanApproveMappings, hint: "Zatwierdza wszystkie propozycje widoczne w tabeli. Pozycje „do decyzji” zostają."),
+            DocumentOperation(t.UsesText, "LegacyMappingUses", () => Fire(() => ShowLegacyUses(t)), () => t.CanShowUses, gap: true, hint: "Lista rekordów starego programu, które używają zaznaczonej pozycji."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
         LegacyImportViewModel.ContractorsTab => [
+            .. LegacyScopeOperations(t),
             DocumentOperation("Zapisz decyzję", "LegacyContractorDecide", () => Fire(t.Decide), () => t.CanDecide, gap: true, hint: "Zapisuje wybór spod tabeli dla zaznaczonego kontrahenta."),
             DocumentOperation("Zatwierdź propozycje", "LegacyContractorDecideAll", () => Fire(t.DecideAll), () => t.CanDecideAll, hint: "Zatwierdza propozycje kontrahentów „do decyzji” widocznych w tabeli."),
+            DocumentOperation("Nie przenoś", "LegacyContractorSkip", () => Fire(t.SkipContractor), () => t.CanSkipContractor, hint: "Zaznaczony kontrahent zostaje tylko w starym programie."),
+            DocumentOperation("Pomiń bez dokumentów", "LegacyContractorSkipUnused", () => Fire(t.SkipUnused), () => t.CanSkipUnused, hint: "„Nie przenoś” dla wszystkich widocznych w tabeli kontrahentów, którzy nie mają żadnego dokumentu w starym programie. Program najpierw zapyta."),
             DocumentOperation("Cofnij decyzję", "LegacyContractorUndo", () => Fire(t.UndoDecision), () => t.CanUndoDecision),
+            DocumentOperation("Przywróć pominiętych", "LegacyContractorRestore", () => Fire(t.RestoreSkipped), () => t.CanRestoreSkipped, hint: "Cofa „Nie przenoś” u wszystkich pominiętych kontrahentów widocznych w tabeli."),
             DocumentOperation("Zmiana uwzględniona", "LegacyContractorConfirm", () => Fire(t.ConfirmChange), () => t.CanConfirmChange, hint: "Gdy poprawisz kartę kontrahenta zmienionego w starym programie."),
             DocumentOperation("Przenieś kontrahentów", "LegacyContractorMove", () => Fire(t.Move), () => t.CanMove, gap: true, hint: "Zakłada albo łączy kontrahentów „gotowych”. Istniejących kart nie zmienia, najwyżej nadaje brakujący kod."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
         LegacyImportViewModel.DocumentsTab => [
+            .. LegacyScopeOperations(t),
+            DocumentOperation("Zapis w starym programie", "LegacyDocumentSource", () => Fire(t.ShowSource), () => t.CanShowSource, gap: true, hint: "Pokazuje pod tabelą wszystko, co stary program zapisał o zaznaczonym dokumencie."),
             DocumentOperation("Zapisz decyzję", "LegacyDocumentDecide", () => Fire(t.DecideDocument), () => t.CanDecideDocument, gap: true, hint: "Zapisuje wybór spod tabeli dla zaznaczonego dokumentu."),
             DocumentOperation("Zatwierdź propozycje", "LegacyDocumentDecideAll", () => Fire(t.DecideDocuments), () => t.CanDecideDocuments, hint: "Zatwierdza propozycje dokumentów widocznych w tabeli."),
+            DocumentOperation("Nie przenoś", "LegacyDocumentSkip", () => Fire(t.SkipDocument), () => t.CanSkipDocument, hint: "Zaznaczony dokument zostaje tylko w starym programie. Uzgodnienie VAT i podatku pokaże różnicę z tym powodem."),
             DocumentOperation("Cofnij decyzję", "LegacyDocumentUndo", () => Fire(t.UndoDocument), () => t.CanUndoDocument),
             DocumentOperation("Przenieś dokumenty", "LegacyDocumentMove", () => Fire(t.MoveDocuments), () => t.CanMoveDocuments, gap: true, hint: "Zapisuje dokumenty „gotowe” razem z ewidencją VAT. Dokument obecny już w Vatowcu zostaje bez zmian."),
             DocumentOperation("Pokaż dokument", "LegacyDocumentOpen", () => { if (t.DocumentToOpen is { } id) Fire(() => OpenDocumentFromLegacyImport(id)); }, () => t.DocumentToOpen is not null),
@@ -114,6 +122,17 @@ public sealed partial class MainViewModel
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],
         _ => []
     };
+
+    private WorkspaceOperation[] LegacyScopeOperations(LegacyImportViewModel t) => !t.HasScope ? [] : [
+        DocumentOperation("Wróć do słowników", "LegacyScopeBack", () => Fire(t.BackToMappings), () => true, gap: true, hint: "Wraca do tej samej pozycji w zakładce „Słowniki”."),
+        DocumentOperation("Pokaż wszystkie", "LegacyScopeAll", () => Fire(t.ShowAllRows), () => true, hint: "Znosi zawężenie do jednej pozycji słownika.")];
+
+    // Autofiltr z wcześniejszej pracy mógłby ukryć szukany dokument.
+    private async Task ShowLegacyUses(LegacyImportViewModel t)
+    {
+        if (t.UsesTableId is { } table) await ClearFilters(table);
+        await t.ShowUses();
+    }
 
     // „Pokaż dokument” — ekran importu zostaje w pamięci (paczka, zakładka, zaznaczony wiersz) i zamknięcie dokumentu do niego wraca.
     private LegacyImportViewModel? parkedLegacyImport;

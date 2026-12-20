@@ -12,7 +12,8 @@ public static class LegacyLedgerStates
     public const string Skipped = "Skipped";    // nie należy do księgi ani ewidencji przychodów
     public const string Outside = "Outside";    // sprzed roku, od którego przenosimy
     public const string Missing = "Missing";    // przeniesiony, a w starym programie już go nie ma
-    public static readonly string[] All = [Moved, Ready, Waiting, Changed, Withdrawn, Existing, Skipped, Outside, Missing];
+    public const string Omitted = "Omitted";    // dokument ma decyzję „nie przenoś”
+    public static readonly string[] All = [Moved, Ready, Waiting, Changed, Withdrawn, Existing, Skipped, Omitted, Outside, Missing];
     public static string Label(string? x) => x switch
     {
         Moved => "przeniesiony",
@@ -22,6 +23,7 @@ public static class LegacyLedgerStates
         Withdrawn => "wycofany w Vatowcu",
         Existing => "wpisany w Vatowcu",
         Skipped => "poza księgą",
+        Omitted => "pominięty",
         Outside => "poza zakresem lat",
         Missing => "usunięty w starym programie",
         _ => x ?? ""

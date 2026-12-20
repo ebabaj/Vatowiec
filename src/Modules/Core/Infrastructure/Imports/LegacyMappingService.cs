@@ -18,16 +18,19 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
 
     public async Task<LegacyMappingView> View(int batchId, CancellationToken ct)
     {
-        var items = LegacyDictionaries.Used(await imports.Package(batchId, ct));
+        var package = await imports.Package(batchId, ct);
+        var items = LegacyDictionaries.Used(package);
+        var examples = LegacyDictionaries.Examples(package);
         var targets = await Targets(ct);
         var saved = await db.LegacyMappings.AsNoTracking().ToDictionaryAsync(x => (x.Kind, x.SourceKey), ct);
         var proposals = LegacyDictionaries.ProposeAll(items.Where(x => !saved.ContainsKey((x.Kind, x.Key))), targets).ToDictionary(x => (x.Item.Kind, x.Item.Key));
         var rows = items.Select(x =>
         {
             var (_, proposal, remark) = proposals.GetValueOrDefault((x.Kind, x.Key));
-            return saved.GetValueOrDefault((x.Kind, x.Key)) is { } row
+            var result = saved.GetValueOrDefault((x.Kind, x.Key)) is { } row
                 ? new LegacyMappingRow(x.Kind, x.Key, x.Source, x.Description, x.Uses, x.FirstYear, x.LastYear, Target(row), null, null, Convert.ToBase64String(row.RowVersion))
                 : new LegacyMappingRow(x.Kind, x.Key, x.Source, x.Description, x.Uses, x.FirstYear, x.LastYear, null, proposal, remark, null);
+            return result with { Records = x.Records, Examples = examples(x) };
         });
         static string Text(string code, string? name) => string.IsNullOrWhiteSpace(name) || name == code ? code : $"{code} — {name}";
         return new([.. rows],

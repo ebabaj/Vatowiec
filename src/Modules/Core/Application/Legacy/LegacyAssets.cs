@@ -9,7 +9,11 @@ namespace Vatowiec.Core.Application.Legacy;
 public sealed record LegacyAssetDocument(int Id, string? Number, DateOnly? Date, string? KsefNumber);
 
 // Numbers — numery inwentarzowe kart dodanych w Vatowcu poza importem.
-public sealed record LegacyAssetSetup(Func<int, LegacyFormSetting?> FormFor, IReadOnlyDictionary<string, LegacyAssetDocument> Documents, IReadOnlySet<string> Numbers);
+public sealed record LegacyAssetSetup(Func<int, LegacyFormSetting?> FormFor, IReadOnlyDictionary<string, LegacyAssetDocument> Documents, IReadOnlySet<string> Numbers)
+{
+    // Dokumenty z decyzją „nie przenoś”.
+    public IReadOnlySet<string> SkippedDocuments { get; init; } = new HashSet<string>();
+}
 
 // Karta przeniesiona wcześniej. Hash — skrót karty (32 znaki) i odpisów (32 znaki); IsChanged — zmieniono ją w Vatowcu, IsLocked — ma tu zatwierdzone odpisy.
 public sealed record LegacyMovedAsset(string Key, int AssetId, string Hash, bool IsDeleted, bool IsChanged, bool IsLocked, AssetOpening[] Openings, string? EndKind);
@@ -181,7 +185,8 @@ public static class LegacyAssets
             var (form, problem) = source.Form(period);
             if (form is null) { waits.Add(problem!); return null; }
             var id = source.Setup.Documents.GetValueOrDefault(document)?.Id;
-            if (id is null && source.Numbers.ContainsKey(document) && !(period / 100 < startYear)) waits.Add("Najpierw przenieś dokumenty odpisów w zakładce „Dokumenty”.");
+            if (id is null && source.Setup.SkippedDocuments.Contains(document)) remarks.Add("Dokument odpisu ma decyzję „nie przenoś” — odpis nie wskaże dokumentu kosztu.");
+            else if (id is null && source.Numbers.ContainsKey(document) && !(period / 100 < startYear)) waits.Add("Najpierw przenieś dokumenty odpisów w zakładce „Dokumenty”.");
             if (!IncomeTaxForms.KeepsKpir(form)) return new(period, amount, 0, id); // bez księgi odpis nie jest kosztem
             var (count, total) = source.OnDocument[document];
             var posted = source.Posted.GetValueOrDefault(document);

@@ -37,6 +37,10 @@ Na liście są tylko pozycje użyte w danych.
 
 Zatwierdzony odpowiednik możesz zmienić w ten sam sposób.
 
+**Nie wiesz, o który dokument chodzi?** Pod tabelą są numery wewnętrzne i daty pierwszych dokumentów zaznaczonej pozycji. Przycisk **Pokaż dokumenty** otwiera listę
+wszystkich, a pod nią pełny zapis zaznaczonego dokumentu ze starego programu. W starym programie odszukasz go po numerze wewnętrznym i dacie.
+**Wróć do słowników** wraca do tej samej pozycji. Przy krajach przycisk nazywa się **Pokaż kontrahentów**.
+
 ## 5. Kontrahenci
 
 Zakładka **Kontrahenci** pokazuje, co program zrobi z każdym kontrahentem:
@@ -46,12 +50,20 @@ Zakładka **Kontrahenci** pokazuje, co program zrobi z każdym kontrahentem:
 | gotowy | zostanie przeniesiony |
 | do decyzji | ten sam numer lub nazwa u kilku kontrahentów albo kod powtórzony lub zajęty |
 | czeka | najpierw zatwierdź kraj na zakładce **Słowniki** |
+| pominięty | ma decyzję „Nie przenoś” i zostaje tylko w starym programie |
 | przeniesiony | jest już w Vatowcu |
 | zmieniony w starym programie | po przeniesieniu ktoś poprawił go w starym programie |
 
 1. Przy kontrahencie „do decyzji” wybierz pod tabelą, czy to nowy kontrahent, istniejący, czy ten sam co inny. Możesz też poprawić kod. Potem **Zapisz decyzję**.
 2. **Zatwierdź propozycje** przyjmuje wszystkie propozycje widoczne w tabeli.
 3. **Przenieś kontrahentów** zakłada karty „gotowych”. Pozostali poczekają, przycisku możesz użyć ponownie.
+
+**Kontrahent niepotrzebny w Vatowcu**
+
+- Zaznacz go i kliknij **Nie przenoś**. Działa to przed przeniesieniem, także przy kontrahencie „gotowym” albo „czeka”.
+- **Pomiń bez dokumentów** robi to samo ze wszystkimi kontrahentami widocznymi w tabeli, którzy nie mają żadnego dokumentu. Program najpierw pokaże, ilu ich jest. Kontrahentów z Twoją wcześniejszą decyzją nie rusza.
+- Kolumna **Dokumenty** pokazuje, ile dokumentów ma kontrahent w starym programie. Jeśli pominiesz kontrahenta z dokumentami, będą one czekać: przywróć go albo ich też nie przenoś.
+- **Cofnij decyzję** przywraca zaznaczonego, a **Przywróć pominiętych** — wszystkich pominiętych widocznych w tabeli.
 
 Kodem w kartotece zostaje nazwa skrócona ze starego programu. Kart, które były już w Vatowcu, import nie zmienia. Może tylko nadać brakujący kod.
 
@@ -74,6 +86,7 @@ Wpisy do księgi i ewidencji przychodów przenosi zakładka **Księga** (pkt 8).
 | gotowy | zostanie przeniesiony |
 | do decyzji | taki dokument jest już w Vatowcu (np. z KSeF) albo usunięto go tu po przeniesieniu |
 | czeka | brakuje odpowiednika na zakładce **Słowniki**, kontrahenta albo miesiąc VAT jest zamknięty — powód jest w kolumnie **Uwaga** |
+| pominięty | ma decyzję „Nie przenoś” i zostaje tylko w starym programie |
 | przeniesiony | jest już w Vatowcu |
 | zmieniony w obu programach | po przeniesieniu poprawiono go i tu, i w starym programie — wybierz, która wersja zostaje |
 | poza zakresem lat | jest sprzed wybranego roku |
@@ -83,6 +96,9 @@ Wpisy do księgi i ewidencji przychodów przenosi zakładka **Księga** (pkt 8).
    „Ten sam co…” zostawia dokument w Vatowcu bez zmian i dopisuje tylko brakującą ewidencję VAT.
 4. Kliknij **Przenieś dokumenty**. Program zapisuje je porcjami i pokazuje, ile zostało. Po przerwaniu kliknij przycisk jeszcze raz — nic nie powstanie drugi raz.
 5. **Pokaż dokument** otwiera przeniesiony dokument. Zamknięcie wraca do importu.
+6. **Zapis w starym programie** pokazuje pod tabelą wszystko, co stary program zapisał o zaznaczonym dokumencie: księgę, rejestr VAT, kwoty, pozycje i notatki.
+7. **Nie przenoś** zostawia zaznaczony dokument tylko w starym programie, np. pusty wpis założony przez pomyłkę. Dokument nie trafi do księgi ani do ewidencji VAT.
+   Uzgodnienie VAT i podatku pokaże różnicę i poda ten powód. Zmienić zdanie można przyciskiem **Cofnij decyzję**.
 
 Gdy dalej pracujesz w starym programie, wskaż katalog jeszcze raz i przyjmij nową kopię. Nowe dokumenty będą „gotowe”, a poprawione w starym programie odświeżą się przy przenoszeniu.
 

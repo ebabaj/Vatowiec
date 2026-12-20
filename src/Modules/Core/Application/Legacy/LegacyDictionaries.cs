@@ -15,6 +15,8 @@ public sealed record LegacyDictionaryItem(string Kind, string Key, string Source
     public int Column { get; init; }
     public decimal LumpSumRate { get; init; }
     public string Nature { get; init; } = "";
+    // Rekordy starego programu z tą pozycją: numery wewnętrzne dokumentów, a dla kraju — numery kontrahentów.
+    public string[] Records { get; init; } = [];
 }
 
 public sealed record LegacyKindOption(int Id, string Symbol, string Direction, bool IsActive);
@@ -66,6 +68,20 @@ public static class LegacyDictionaries
         return [.. Kinds(package, ledger, vat), .. Categories(package, ledger), .. Vat(package, vat), .. Countries(package)];
     }
 
+    // Kilka pierwszych rekordów pozycji słownika, żeby użytkownik od razu wiedział, czego szukać w starym programie.
+    public const int ExampleCount = 3;
+    public static Func<LegacyDictionaryItem, LegacyRecordRef[]> Examples(LegacyPackage package)
+    {
+        static Dictionary<string, DbfRecord> First(IEnumerable<DbfRecord> rows, string key) => rows.GroupBy(x => x[key], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Dictionary<string, DbfRecord> ledger = First(LegacyRows.Dated(package["KD"]), "NR_DOK"), vat = First(LegacyRows.Dated(package["RV"]), "NR_DOK"), contractors = First(package["DK"].Active, "DST_KLI");
+        LegacyRecordRef Describe(string kind, string key) => kind == LegacyMappingKinds.Country
+            ? new(key, null, contractors.TryGetValue(key, out var c) ? LegacyContractors.Name(c) : "")
+            : (ledger.GetValueOrDefault(key) ?? vat.GetValueOrDefault(key)) is { } x ? new(key, x.Date("DATA"), x["NDK"]) : new(key, null, "");
+        return item => [.. item.Records.Select(key => Describe(item.Kind, key)).OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal).Take(ExampleCount)];
+    }
+
+    private static string[] Keys(IEnumerable<string> keys) => [.. keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     private static (int? First, int? Last) Years(IEnumerable<int> years)
     {
         int? first = null, last = null;
@@ -75,8 +91,8 @@ public static class LegacyDictionaries
 
     private static IEnumerable<LegacyDictionaryItem> Kinds(LegacyPackage package, ILookup<string, DbfRecord> ledger, DbfRecord[] vat)
     {
-        var documents = ledger.SelectMany(g => g.Select(x => (Kind: x["RD"], Side: x["ZK"], x.Date("DATA")!.Value.Year)))
-            .Concat(vat.Where(x => !ledger.Contains(x["NR_DOK"])).Select(x => (Kind: x["RD"], Side: x["ZRV"], x.Date("DATA")!.Value.Year)));
+        var documents = ledger.SelectMany(g => g.Select(x => (Key: x["NR_DOK"], Kind: x["RD"], Side: x["ZK"], x.Date("DATA")!.Value.Year)))
+            .Concat(vat.Where(x => !ledger.Contains(x["NR_DOK"])).Select(x => (Key: x["NR_DOK"], Kind: x["RD"], Side: x["ZRV"], x.Date("DATA")!.Value.Year)));
         return documents.GroupBy(x => (x.Kind, x.Side)).OrderBy(g => g.Key.Kind, StringComparer.Ordinal).ThenBy(g => g.Key.Side, StringComparer.Ordinal).Select(g =>
         {
             var (kind, side) = g.Key;
@@ -84,14 +100,14 @@ public static class LegacyDictionaries
             var (first, last) = Years(g.Select(x => x.Year));
             var sideText = side switch { "S" => "sprzedaż", "Z" => "zakup", "P" => "przychód", "R" => "rozchód", "" => "bez strony", _ => side };
             return new LegacyDictionaryItem(LegacyMappingKinds.DocumentKind, KindKey(kind, side), $"{(kind.Length == 0 ? "(brak)" : kind)} — {sideText}", text, g.Count(), first, last)
-            { Code = kind, Side = side };
+            { Code = kind, Side = side, Records = Keys(g.Select(x => x.Key)) };
         });
     }
 
     private static IEnumerable<LegacyDictionaryItem> Categories(LegacyPackage package, ILookup<string, DbfRecord> ledger)
     {
         var rows = package["KP"].Active.Where(x => ledger.Contains(x["NR_DOK"]))
-            .Select(x => (Category: x["KAT_KP"], Period: x.Period("RMD") ?? Period(ledger[x["NR_DOK"]].First())));
+            .Select(x => (Key: x["NR_DOK"], Category: x["KAT_KP"], Period: x.Period("RMD") ?? Period(ledger[x["NR_DOK"]].First())));
         return rows.GroupBy(x => (x.Category, Category(package, x.Category, x.Period).From)).OrderBy(g => g.Key.Category, StringComparer.Ordinal).ThenBy(g => g.Key.From).Select(g =>
         {
             var (category, from) = g.Key;
@@ -105,7 +121,8 @@ public static class LegacyDictionaries
                 FromPeriod = from,
                 Column = row is null ? 0 : (int)LegacyRows.Value(row, "KPIR"),
                 LumpSumRate = row is null ? 0 : LegacyRows.Value(row, "RE"),
-                Nature = row?["KP"] ?? ""
+                Nature = row?["KP"] ?? "",
+                Records = Keys(g.Select(x => x.Key))
             };
         });
     }
@@ -122,7 +139,7 @@ public static class LegacyDictionaries
             var (first, last) = Years(g.Select(r => documents[r["NR_DOK"] + Separator + r["ZRV"]]));
             var side = x["ZRV"] switch { "S" => "Sprzedaż", "Z" => "Zakup", var other => other };
             return new LegacyDictionaryItem(LegacyMappingKinds.Vat, g.Key, $"{side} {x["KAT_RV"]}, stawka {(x.Has("SV") ? x["SV"] : "(brak)")}", text, g.Count(), first, last)
-            { Side = x["ZRV"], Code = x["KAT_RV"], Rate = x["SV"] };
+            { Side = x["ZRV"], Code = x["KAT_RV"], Rate = x["SV"], Records = Keys(g.Select(r => r["NR_DOK"])) };
         });
     }
 
@@ -132,7 +149,7 @@ public static class LegacyDictionaries
             {
                 var x = g.First().Row;
                 return new LegacyDictionaryItem(LegacyMappingKinds.Country, g.Key, x.Has("KRAJ") ? x["KRAJ"] : x.Has("KK") ? x["KK"] : "(brak)", "Kraj z kartoteki kontrahentów", g.Count(), null, null)
-                { Code = x["KK"], Side = Fold(x["KRAJ"]) };
+                { Code = x["KK"], Side = Fold(x["KRAJ"]), Records = Keys(g.Select(r => r.Row["DST_KLI"])) };
             });
 
     // --- Propozycje ---

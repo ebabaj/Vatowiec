@@ -12,7 +12,11 @@ public sealed record LegacyFormSetting(string Form, int From);
 // Zatwierdzone odpowiedniki i ustawienia firmy. Categories — klucz kategorii starego programu → kategoria Vatowca (null — bez ujęcia w księdze);
 // FormFor — forma opodatkowania w miesiącu (null — nie ustalono).
 public sealed record LegacyLedgerSetup(IReadOnlyDictionary<string, KpirCategory?> Categories, Func<int, LegacyFormSetting?> FormFor, TaxRuleBook Rules, IReadOnlySet<int> ClosedPeriods,
-    IReadOnlyDictionary<string, int> Documents, IReadOnlyDictionary<string, int> Contractors, IReadOnlyDictionary<int, string> ExistingDocuments, IReadOnlySet<DateOnly> ExistingInventories);
+    IReadOnlyDictionary<string, int> Documents, IReadOnlyDictionary<string, int> Contractors, IReadOnlyDictionary<int, string> ExistingDocuments, IReadOnlySet<DateOnly> ExistingInventories)
+{
+    // Dokumenty z decyzją „nie przenoś”.
+    public IReadOnlySet<string> SkippedDocuments { get; init; } = new HashSet<string>();
+}
 
 // Wpis przeniesiony wcześniej. IsDeleted — wycofano go w Vatowcu, IsChanged — zmieniono.
 public sealed record LegacyMovedEntry(string Key, string Target, int TargetId, string Hash, bool IsDeleted, bool IsChanged);
@@ -183,6 +187,7 @@ public static class LegacyLedger
         {
             if (period / 100 < startYear) return Result(LegacyLedgerStates.Outside);
             if (existing is not null) return Result(LegacyLedgerStates.Existing, existing);
+            if (skipped is null && setup.SkippedDocuments.Contains(head.Key)) return Result(LegacyLedgerStates.Omitted, "Dokument ma w zakładce „Dokumenty” decyzję „nie przenoś”.");
             if (waits.Count > 0) return Result(LegacyLedgerStates.Waiting, [.. waits]);
             if (skipped is not null) return Result(LegacyLedgerStates.Skipped, skipped);
             if (!isInventory && documentId is null) return Result(LegacyLedgerStates.Waiting, "Najpierw przenieś ten dokument w zakładce „Dokumenty”.");
@@ -289,7 +294,7 @@ public static class LegacyLedger
     {
         var old = plans.Where(x => x.Target is LegacyLedgerTargets.Kpir or LegacyLedgerTargets.Revenue && x.State is not (LegacyLedgerStates.Outside or LegacyLedgerStates.Missing or LegacyLedgerStates.Skipped)).ToArray();
         // Dokumenty, których miejsca jeszcze nie ustalono (brak formy opodatkowania) — sama liczba.
-        var unknown = plans.Where(x => x.Target.Length == 0 && x.State == LegacyLedgerStates.Waiting).ToLookup(x => x.Period);
+        var unknown = plans.Where(x => x.Target.Length == 0 && x.State is LegacyLedgerStates.Waiting or LegacyLedgerStates.Omitted).ToLookup(x => x.Period);
         var settlements = Settlements(package);
         var mine = current.ToLookup(x => x.Period);
         var oldDocuments = old.Select(x => x.DocumentId).OfType<int>().ToHashSet();
@@ -299,8 +304,9 @@ public static class LegacyLedger
             var own = mine[period].ToArray();
             var year = current.Where(x => x.Period / 100 == period / 100 && x.Period <= period).ToArray();
             List<string> remarks = [];
-            var waiting = source.Count(x => x.State is LegacyLedgerStates.Waiting or LegacyLedgerStates.Ready or LegacyLedgerStates.Withdrawn) + unknown[period].Count();
+            var waiting = source.Count(x => x.State is LegacyLedgerStates.Waiting or LegacyLedgerStates.Ready or LegacyLedgerStates.Withdrawn) + unknown[period].Count(x => x.State == LegacyLedgerStates.Waiting);
             if (waiting > 0) remarks.Add($"Nieprzeniesione dokumenty: {waiting}.");
+            if (source.Concat(unknown[period]).Count(x => x.State == LegacyLedgerStates.Omitted) is > 0 and var omitted) remarks.Add($"Dokumenty z decyzją „nie przenoś”: {omitted}.");
             if (own.Count(x => x.DocumentId is not { } id || !oldDocuments.Contains(id)) is > 0 and var strange) remarks.Add($"Wpisy tylko w Vatowcu: {strange}.");
             var byDocument = own.Where(x => x.DocumentId is not null).ToLookup(x => x.DocumentId!.Value);
             var different = source.Where(x => x.State is LegacyLedgerStates.Moved or LegacyLedgerStates.Existing or LegacyLedgerStates.Changed && x.DocumentId is { } id

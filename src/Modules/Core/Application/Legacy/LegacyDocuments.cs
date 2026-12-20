@@ -10,7 +10,11 @@ public sealed record LegacyVatTarget(int CategoryId, int? RateId, int? RegisterI
 
 // Zatwierdzone odpowiedniki i słowniki firmy. Contractors — numer ze starego programu → kontrahent w Vatowcu; KnownContractors — wszystkie numery kartoteki.
 public sealed record LegacyDocumentSetup(IReadOnlyDictionary<string, int> Kinds, IReadOnlyDictionary<int, string> Directions, IReadOnlyDictionary<string, LegacyVatTarget> Vat,
-    IReadOnlyDictionary<string, int> Contractors, IReadOnlySet<string> Currencies, IReadOnlyDictionary<int, VatRegisterSetup> Registers, IReadOnlyList<VatMapRow> Map);
+    IReadOnlyDictionary<string, int> Contractors, IReadOnlySet<string> Currencies, IReadOnlyDictionary<int, VatRegisterSetup> Registers, IReadOnlyList<VatMapRow> Map)
+{
+    // Kontrahenci z decyzją „nie przenoś”.
+    public IReadOnlySet<string> SkippedContractors { get; init; } = new HashSet<string>();
+}
 
 // Wiersz ewidencji VAT do zapisu: kwoty dokładnie ze starego programu, bez ponownego liczenia odliczenia.
 public sealed record LegacyVatEntry(string Register, int VatRegisterId, int Period, int? LineNumber, DateOnly? SaleDate, DateOnly? IssueDate, DateOnly? ReceivedDate,
@@ -53,6 +57,11 @@ public static class LegacyDocuments
             .OrderBy(x => x.Date).ThenBy(x => x.Key, StringComparer.Ordinal)];
     }
 
+    // Ile dokumentów ma każdy kontrahent starego programu — także dokumenty tylko z rejestru VAT.
+    public static Dictionary<string, int> CountByContractor(LegacyPackage package) =>
+        LegacyRows.Dated(package["KD"]).Concat(LegacyRows.Dated(package["RV"])).GroupBy(x => x["NR_DOK"], StringComparer.Ordinal).Select(g => g.First()["DST_KLI"])
+            .GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
     private static LegacyDocument One(Source s, ILookup<string, DbfRecord> ledger, LegacyDocumentSetup setup, Dictionary<string, string> names, Dictionary<string, DbfRecord> goods)
     {
         var book = s.Ledger.FirstOrDefault();
@@ -91,7 +100,8 @@ public static class LegacyDocuments
         int? contractorId = setup.Contractors.TryGetValue(contractor, out var known) ? known : null;
         if (contractorId is null && contractor.Length > 0)
         {
-            if (names.ContainsKey(contractor)) waits.Add($"Najpierw przenieś kontrahenta {contractor} w zakładce „Kontrahenci”.");
+            if (setup.SkippedContractors.Contains(contractor)) waits.Add($"Kontrahent {contractor} ma decyzję „nie przenoś”. Cofnij ją w zakładce „Kontrahenci” albo nie przenoś też tego dokumentu.");
+            else if (names.ContainsKey(contractor)) waits.Add($"Najpierw przenieś kontrahenta {contractor} w zakładce „Kontrahenci”.");
             else remarks.Add($"Kontrahenta {contractor} nie ma w kartotece starego programu — dokument będzie bez kontrahenta.");
         }
 

@@ -45,7 +45,12 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
     public bool IsVat => Row.Kind == LegacyMappingKinds.Vat;
     public bool IsCountry => Row.Kind == LegacyMappingKinds.Country;
     public bool IsNewKind => IsKind && kind is { Id: null };
-    public string Title => $"{LegacyMappingKinds.Label(Row.Kind)} {Row.Source}: {Row.Description}";
+    public string Title => $"{LegacyMappingKinds.Label(Row.Kind)} {Row.Source}{(Row.Description.Length > 0 ? ": " + Row.Description : "")}";
+    // Po numerze wewnętrznym i dacie dokument znajduje się w starym programie.
+    public string UsesText => Row.Examples.Length == 0 ? "" : (IsCountry ? "Kontrahenci: " : "Dokumenty w starym programie: ")
+        + string.Join("; ", Row.Examples.Select(x => IsCountry ? $"nr {x.Key} {x.Text}".TrimEnd()
+            : $"nr wewnętrzny {x.Key}{(x.Date is { } d ? $" z {d:dd.MM.yyyy}" : "")} ({(x.Text.Length > 0 ? x.Text : "bez numeru dokumentu")})"))
+        + (Row.Records.Length > Row.Examples.Length ? $" i jeszcze {Row.Records.Length - Row.Examples.Length}." : ".");
     public string? Remark => Row.Remark;
 
     public LegacyPick? Kind { get => kind; set => Set(ref kind, value); }
@@ -129,9 +134,9 @@ public sealed class LegacyDocumentEditor : INotifyPropertyChanged
 
     public LegacyDocumentRow Row { get; }
     public LegacyDocumentPick[] Options { get; }
-    public string Title => $"{Row.Kind} {(Row.Number.Length > 0 ? Row.Number : "bez numeru")}{(Row.Date is { } d ? $" z {d:dd.MM.yyyy}" : "")} — {Row.Contractor}".TrimEnd(' ', '—');
+    public string Title => $"{(Row.Kind.Length > 0 ? Row.Kind : "Bez rodzaju,")} {(Row.Number.Length > 0 ? Row.Number : "bez numeru")}{(Row.Date is { } d ? $" z {d:dd.MM.yyyy}" : "")}, nr wewnętrzny {Row.Key} — {Row.Contractor}".TrimEnd(' ', '—');
     public string? Remark => Row.Remark;
-    public bool CanEdit => Options.Length > 0 && Row.State is LegacyDocumentStates.Ready or LegacyDocumentStates.Decision or LegacyDocumentStates.Changed;
+    public bool CanEdit => Options.Length > 0 && Row.State is LegacyDocumentStates.Ready or LegacyDocumentStates.Decision or LegacyDocumentStates.Changed or LegacyDocumentStates.Waiting;
     public LegacyDocumentPick? Choice
     {
         get => choice;

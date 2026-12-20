@@ -52,7 +52,10 @@ public sealed class LegacyAssetService(CompanyDbContext db, LegacyImportService 
         var imported = own.Select(x => x.TargetId).ToHashSet();
 
         var setup = new LegacyAssetSetup(FormFor, targets.Where(x => documents.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => documents[x.Value], StringComparer.Ordinal),
-            cards.Where(x => !imported.Contains(x.Key)).Select(x => x.Value).ToHashSet(StringComparer.CurrentCultureIgnoreCase));
+            cards.Where(x => !imported.Contains(x.Key)).Select(x => x.Value).ToHashSet(StringComparer.CurrentCultureIgnoreCase))
+        {
+            SkippedDocuments = await LegacyDocumentService.Skipped(db, ct)
+        };
         var plans = LegacyAssets.Plan(package, setup, moved, startYear);
         return new(plans, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Text(plans.Select(x => new { x.Row, x.Card, x.Hash, x.OnlyWriteOffs }))))));
     }

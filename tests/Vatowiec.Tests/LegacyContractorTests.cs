@@ -120,6 +120,29 @@ public sealed class LegacyContractorTests
         return data;
     }
 
+    // Pytanie właściciela 2026-12-20: „A jak oznaczyć kontrahenta «nie przenoś»?”
+    [Fact]
+    public void SkippedContractor_StaysInOldProgram_AndNobodyDependsOnIt()
+    {
+        var skip = new LegacyContractorChoice(LegacyContractorActions.Skip);
+        var data = With(("0011", "Pierwsza", "KOD", "5555555555"), ("0012", "Pierwsza", "KOD", "5555555555"));
+        LegacyContractorPlan One(string key, params (string, LegacyContractorChoice)[] decisions) => Plan(data, decisions: decisions).Single(x => x.Source.Key == key);
+        Assert.Equal((LegacyContractorActions.SameAs, "0011"), (One("0012").Choice!.Action, One("0012").Choice!.SameAsKey));
+        Assert.Equal(skip, One("0012").Options[^1]);
+        var skipped = One("0011", ("0011", skip));
+        Assert.Equal((LegacyContractorStates.Skipped, skip, true, true), (skipped.State, skipped.Choice!, skipped.IsDecided, skipped.Remark!.Contains("Cofnij decyzję", StringComparison.Ordinal)));
+        // Drugi z tym samym numerem nie wskazuje już pominiętego, a kod jest wolny.
+        Assert.Equal((LegacyContractorStates.Ready, new LegacyContractorChoice(LegacyContractorActions.Create, Code: "KOD")), (One("0012", ("0011", skip)).State, One("0012", ("0011", skip)).Choice!));
+        var stale = One("0012", ("0011", skip), ("0012", new(LegacyContractorActions.SameAs, SameAsKey: "0011")));
+        Assert.Equal((false, true), (stale.IsDecided, stale.Remark!.Contains("nieaktualna", StringComparison.Ordinal)));
+        // Także przed zatwierdzeniem kraju; własnej firmy i przeniesionego pominąć się nie da.
+        var abroad = LegacyFixture.Company().Add("DK", ("DST_KLI", "0020"), ("NAZWA", "Zagraniczna"), ("KRAJ", "NIGDZIE"));
+        Assert.Equal([skip], Plan(abroad).Single(x => x.Source.Key == "0020").Options);
+        Assert.Equal(LegacyContractorStates.Skipped, Plan(abroad, decisions: ("0020", skip)).Single(x => x.Source.Key == "0020").State);
+        Assert.Equal(LegacyContractorStates.Ready, One(LegacyRows.OwnCompany, (LegacyRows.OwnCompany, skip)).State);
+        Assert.Equal(LegacyContractorStates.Changed, Plan(data, [new(7, null, "Pierwsza", "5555555555", null, null)], [new("0011", 7, "00")], ("0011", skip)).Single(x => x.Source.Key == "0011").State);
+    }
+
     [Fact]
     public void Contractor_KeepsDataAndReportsWhatCannotBeMoved()
     {
@@ -257,7 +280,7 @@ public sealed class LegacyContractorTests
         var plan = Plan(data, [new(7, null, "OSOBA FIKCYJNA", null, null, null), new(8, null, "A", "3333333333", null, null), new(9, null, "B", "3333333333", null, null)])[3..];
         Assert.Equal((LegacyContractorStates.Decision, 7), (plan[0].State, plan[0].Proposal!.ContractorId));
         Assert.Equal((LegacyContractorStates.Decision, (LegacyContractorChoice?)null), (plan[1].State, plan[1].Proposal));
-        Assert.Equal([null, 8, 9], plan[1].Options.Select(x => x.ContractorId));
+        Assert.Equal([null, 8, 9], plan[1].Options[..^1].Select(x => x.ContractorId)); // ostatnie jest „Nie przenoś”
     }
 
     [Fact]

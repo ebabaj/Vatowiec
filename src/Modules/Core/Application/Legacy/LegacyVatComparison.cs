@@ -58,12 +58,14 @@ public static class LegacyVatComparison
         {
             var mine = current[g.Key].ToArray();
             var own = mine.ToLookup(x => x.DocumentId);
-            var waiting = g.Count(x => documents.GetValueOrDefault(x.Key) is { DocumentId: null });
+            var skipped = g.Count(x => documents.GetValueOrDefault(x.Key)?.State == LegacyDocumentStates.Skipped);
+            var waiting = g.Count(x => documents.GetValueOrDefault(x.Key) is { DocumentId: null, State: not LegacyDocumentStates.Skipped });
             var strange = mine.Select(x => x.DocumentId).Where(x => !moved.Contains(x)).Distinct().Count();
-            var different = g.Where(x => documents.GetValueOrDefault(x.Key)?.DocumentId is { } id && (own[id].Sum(e => e.Net) != x.Net || own[id].Sum(e => e.Vat) != x.Vat))
+            var different = g.Where(x => documents.GetValueOrDefault(x.Key) is { DocumentId: { } id, State: not LegacyDocumentStates.Skipped } && (own[id].Sum(e => e.Net) != x.Net || own[id].Sum(e => e.Vat) != x.Vat))
                 .Select(x => documents[x.Key].Source!.Number is { Length: > 0 } number ? number : x.Key).ToArray();
             List<string> remarks = [];
             if (waiting > 0) remarks.Add($"Nieprzeniesione dokumenty: {waiting}.");
+            if (skipped > 0) remarks.Add($"Dokumenty z decyzją „nie przenoś”: {skipped}.");
             if (strange > 0) remarks.Add($"Dokumenty tylko w Vatowcu: {strange}.");
             if (different.Length > 0) remarks.Add($"Inna kwota albo inny miesiąc: {string.Join(", ", different.Take(5))}{(different.Length > 5 ? $" i jeszcze {different.Length - 5}" : "")}.");
             var tax = taxes.GetValueOrDefault(g.Key.Period) is { } settled ? g.Key.Register == VatRegisterKind.Sale ? settled.OutputTax : settled.InputTax : (decimal?)null;

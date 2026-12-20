@@ -10,7 +10,8 @@ public static class LegacyDocumentStates
     public const string Waiting = "Waiting";
     public const string Outside = "Outside";    // sprzed roku, od którego przenosimy
     public const string Missing = "Missing";    // przeniesiony, a w starym programie już go nie ma
-    public static readonly string[] All = [Moved, Ready, Decision, Waiting, Changed, Outside, Missing];
+    public const string Skipped = "Skipped";    // decyzja użytkownika „nie przenoś”
+    public static readonly string[] All = [Moved, Ready, Decision, Waiting, Changed, Skipped, Outside, Missing];
     public static string Label(string? x) => x switch
     {
         Moved => "przeniesiony",
@@ -18,6 +19,7 @@ public static class LegacyDocumentStates
         Ready => "gotowy",
         Decision => "do decyzji",
         Waiting => "czeka",
+        Skipped => "pominięty",
         Outside => "poza zakresem lat",
         Missing => "usunięty w starym programie",
         _ => x ?? ""
@@ -30,6 +32,7 @@ public static class LegacyDocumentActions
     public const string Link = "Link";       // to ten sam dokument — w Vatowcu bez zmian, najwyżej brakująca ewidencja VAT
     public const string Replace = "Replace"; // treść ze starego programu zastępuje przeniesioną wcześniej
     public const string Keep = "Keep";       // zostaje treść z Vatowca
+    public const string Skip = "Skip";       // dokument zostaje tylko w starym programie
 }
 
 public sealed record LegacyDocumentChoice(string Action, int? DocumentId = null);
@@ -54,6 +57,11 @@ public sealed record LegacyDocumentMove(string? PlanToken);
 public sealed record LegacyDocumentMoved(int Created, int Linked, int Replaced, int Left, LegacyDocumentView View);
 
 public sealed record LegacyStartYear(int? Year);
+
+// Zapis jednego dokumentu w starym programie, do wglądu. Sekcja bez wierszy — stary program nie ma tam nic o tym dokumencie.
+public sealed record LegacySourceField(string Label, string Value);
+public sealed record LegacySourceSection(string Title, LegacySourceField[][] Rows);
+public sealed record LegacySourceRecord(string Key, LegacySourceSection[] Sections);
 
 // ADR-080 §4.8: miesiąc ewidencji VAT — stary program i Vatowiec. Old* — sumy rejestru starego programu (RVV), OldTax — podatek z jego rozliczenia miesiąca
 // (PVAT; null — brak rozliczenia). New* — wiersze ewidencji Vatowca w tym miesiącu, także wpisane poza importem.

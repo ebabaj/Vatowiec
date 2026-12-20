@@ -26,7 +26,8 @@ public static class LegacyContractorPlanner
         public readonly List<string> Reasons = [];
         public LegacyContractorChoice? Any => Choice ?? Proposal;
         public bool IsOwn => source.Key == LegacyRows.OwnCompany;
-        public bool IsOpen => MovedTo is null && !IsOwn && source.CountryCode is not null;
+        public bool IsSkipped;
+        public bool IsOpen => MovedTo is null && !IsOwn && !IsSkipped && source.CountryCode is not null;
     }
 
     public static LegacyContractorPlan[] Plan(LegacyContractor[] sources, LegacyKnownContractor[] known, LegacyKnownLink[] links, IReadOnlyDictionary<string, LegacyContractorChoice> decisions)
@@ -36,6 +37,14 @@ public static class LegacyContractorPlanner
         var byId = known.ToDictionary(x => x.Id);
         foreach (var link in links)
             if (byKey.TryGetValue(link.Key, out var item)) (item.MovedTo, item.IsChanged) = (link.ContractorId, link.Hash != Convert.ToHexString(item.Source.Hash));
+
+        // „Nie przenoś” można zdecydować także przed zatwierdzeniem kraju. Pominięty nie zajmuje kodu i nikt nie jest „ten sam co” on.
+        var skip = new LegacyContractorChoice(LegacyContractorActions.Skip);
+        foreach (var item in items.Where(x => x.MovedTo is null && !x.IsOwn))
+        {
+            item.Options = [skip];
+            if (decisions.GetValueOrDefault(item.Source.Key)?.Action == LegacyContractorActions.Skip) (item.Choice, item.IsDecided, item.IsSkipped) = (skip, true, true);
+        }
 
         var linked = links.Select(x => x.ContractorId).ToHashSet();
         var knownNumbers = known.SelectMany(x => NumbersOf(x).Select(n => (Number: n, Row: x))).ToLookup(x => x.Number, x => x.Row, StringComparer.Ordinal);
@@ -51,14 +60,14 @@ public static class LegacyContractorPlanner
             var named = knownNames[item.Name].Except(same).ToArray();
             var others = item.Numbers.SelectMany(n => numbers[n]).Concat(names[item.Name]).Where(x => x != item).Distinct().OrderBy(x => x.Source.Key, StringComparer.Ordinal).ToArray();
             item.Options = [new(LegacyContractorActions.Create), .. same.Concat(named).Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.Link, x.Id)),
-                .. others.Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.SameAs, SameAsKey: x.Source.Key))];
+                .. others.Take(20).Select(x => new LegacyContractorChoice(LegacyContractorActions.SameAs, SameAsKey: x.Source.Key)), skip];
             if (decisions.TryGetValue(item.Source.Key, out var decision))
             {
                 var isValid = decision.Action switch
                 {
                     LegacyContractorActions.Create => true,
                     LegacyContractorActions.Link => byId.ContainsKey(decision.ContractorId ?? -1),
-                    LegacyContractorActions.SameAs => decision.SameAsKey != item.Source.Key && byKey.TryGetValue(decision.SameAsKey ?? "", out var target)
+                    LegacyContractorActions.SameAs => decision.SameAsKey != item.Source.Key && byKey.TryGetValue(decision.SameAsKey ?? "", out var target) && !target.IsSkipped
                         && decisions.GetValueOrDefault(target.Source.Key)?.Action != LegacyContractorActions.SameAs,
                     _ => false
                 };
@@ -74,12 +83,13 @@ public static class LegacyContractorPlanner
         return [.. items.Select(x => new LegacyContractorPlan(x.Source, State(x), x.Reasons.Count == 0 ? x.Choice : null, x.Reasons.Count == 0 ? null : x.Any, x.Options, Remark(x, byId), x.IsDecided, x.MovedTo))];
     }
 
-    private static string State(Item x) => x.MovedTo is not null ? x.IsChanged ? LegacyContractorStates.Changed : LegacyContractorStates.Moved
+    private static string State(Item x) => x.IsSkipped ? LegacyContractorStates.Skipped : x.MovedTo is not null ? x.IsChanged ? LegacyContractorStates.Changed : LegacyContractorStates.Moved
         : x.WaitsFor is not null || (!x.IsOwn && !x.IsOpen) ? LegacyContractorStates.Waiting
         : x.Reasons.Count > 0 ? LegacyContractorStates.Decision : LegacyContractorStates.Ready;
 
     private static string? Remark(Item x, Dictionary<int, LegacyKnownContractor> byId)
     {
+        if (x.IsSkipped) return "Nie zostanie przeniesiony. Aby go jednak przenieść, kliknij „Cofnij decyzję”.";
         List<string> parts = [.. x.Reasons];
         if (x.IsOwn) parts.Add(byId.TryGetValue(0, out var own) && LegacyDictionaries.Fold(own.Name) != x.Name
             ? "Własna firma — jej karty nie zmieniamy. Nazwa w starym programie jest inna." : "Własna firma — jej karty nie zmieniamy.");

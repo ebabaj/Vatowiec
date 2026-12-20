@@ -43,7 +43,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
     private static VatEntryException Stale() => Error(409, "legacy_plan_stale", "Lista kontrahentów zmieniła się w tym czasie. Odśwież ją i sprawdź jeszcze raz.");
 
-    private sealed record State(LegacyContractorPlan[] Plans, Dictionary<int, LegacyKnownContractor> Known, string Token);
+    private sealed record State(LegacyContractorPlan[] Plans, Dictionary<int, LegacyKnownContractor> Known, IReadOnlyDictionary<string, int> Documents, string Token);
 
     private async Task<State> Plan(LegacyPackage package, CancellationToken ct)
     {
@@ -55,7 +55,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var plans = LegacyContractorPlanner.Plan(sources, known, links, decisions);
         // Skrót planu: to, co użytkownik widzi i zatwierdza. Zmiana kartoteki, decyzji albo danych źródłowych daje inny skrót.
         var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plans.Select(x => new { x.Source.Key, Hash = Convert.ToHexString(x.Source.Hash), x.Source.CountryCode, x.State, x.Choice, x.Proposal, x.MovedTo }), Json))));
-        return new(plans, known.ToDictionary(x => x.Id), token);
+        return new(plans, known.ToDictionary(x => x.Id), LegacyDocuments.CountByContractor(package), token);
     }
 
     private static LegacyContractorView Response(State state)
@@ -67,10 +67,15 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             LegacyContractorActions.Create => "Nowy kontrahent",
             LegacyContractorActions.Link => $"Istniejący: {Existing(x.ContractorId ?? 0)}",
             LegacyContractorActions.SameAs => $"Ten sam co {x.SameAsKey} — {names.GetValueOrDefault(x.SameAsKey ?? "")}",
+            LegacyContractorActions.Skip => "Nie przenoś",
             _ => "Własna firma"
         };
+        // Dokumenty pominiętego kontrahenta nie mogą po cichu zostać bez niego — czekają na decyzję.
+        string? Remark(LegacyContractorPlan x) => x.State == LegacyContractorStates.Skipped && state.Documents.GetValueOrDefault(x.Source.Key) is > 0 and var count
+            ? $"{x.Remark} Jego dokumenty w starym programie ({count}) będą czekać: przywróć kontrahenta albo ich też nie przenoś." : x.Remark;
         return new([.. state.Plans.Select(x => new LegacyContractorRow(x.Source.Key, x.Source.Name, x.Source.ShortName, x.Source.Number, x.Source.CountryCode, x.State, x.Choice, x.Proposal,
-            [.. x.Options.Select(o => new LegacyContractorOption(o, Text(o)))], x.MovedTo is { } id ? Existing(id) : x.Choice is { } choice ? Text(choice) : "", x.Remark, x.IsDecided))], state.Token);
+            [.. x.Options.Select(o => new LegacyContractorOption(o, Text(o)))], x.MovedTo is { } id ? Existing(id) : x.Choice is { } choice ? Text(choice) : "", Remark(x), x.IsDecided,
+            state.Documents.GetValueOrDefault(x.Source.Key)))], state.Token);
     }
 
     public async Task<LegacyContractorView> View(int batchId, CancellationToken ct) => Response(await Plan(await imports.Package(batchId, ct), ct));
@@ -112,9 +117,9 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
                 db.LegacyContractorDecisions.Remove(row);
                 continue;
             }
-            var code = string.IsNullOrWhiteSpace(choice.Code) || choice.Action == LegacyContractorActions.SameAs ? null : choice.Code.Trim().ToUpperInvariant();
+            var code = string.IsNullOrWhiteSpace(choice.Code) || choice.Action is LegacyContractorActions.SameAs or LegacyContractorActions.Skip ? null : choice.Code.Trim().ToUpperInvariant();
             if (code?.Length > 64) throw Error(400, "validation_failed", $"Kontrahent {key}: kod ma najwyżej 64 znaki.");
-            // Tylko możliwości pokazane na liście: nowy, istniejący o tym numerze albo nazwie, ten sam co inny kontrahent starego programu.
+            // Tylko możliwości pokazane na liście: nowy, istniejący o tym numerze albo nazwie, ten sam co inny kontrahent starego programu, „nie przenoś”.
             if (!plan.Options.Contains(choice with { Code = null })) throw Error(400, "validation_failed", $"Kontrahent {key}: wybierz jedną z możliwości z listy.");
             if (row is null) db.LegacyContractorDecisions.Add(row = new LegacyContractorDecision { SourceKey = key });
             (row.Action, row.ContractorId, row.SameAsKey, row.Code) = (choice.Action, choice.ContractorId, choice.SameAsKey, code);

@@ -105,6 +105,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     private void Accept(LegacyScan value)
     {
         scan = value;
+        scope = null;
         Forget();
         if (!Tabs.Contains(tab)) tab = FindingsTab;
         Arrange(null);
@@ -165,11 +166,12 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     private static readonly string[] ScanTabs = [FindingsTab, YearsTab, FilesTab], BatchTabs = [.. ScanTabs, MappingsTab, ContractorsTab, DocumentsTab, VatCheckTab, LedgerTab, TaxCheckTab, AssetsTab, ClosingTab];
     public string[] Tabs => Batch is null ? ScanTabs : BatchTabs;
     private bool IsStep => tab is MappingsTab or ContractorsTab or DocumentsTab or VatCheckTab or LedgerTab or TaxCheckTab or AssetsTab or ClosingTab;
-    public string Tab { get => tab; set { if (value is null || value == tab || !Tabs.Contains(value)) return; tab = value; if (tab == ClosingTab) closing = null; Arrange(null); if (IsStep) _ = run(ReadStep); } }
+    public string Tab { get => tab; set { if (value is null || value == tab || !Tabs.Contains(value)) return; (tab, scope) = (value, null); if (tab == ClosingTab) closing = null; Arrange(null); if (IsStep) _ = run(ReadStep); } }
     public bool HasScan => scan is not null;
     public string TableId => tab switch { YearsTab => YearsTable, FilesTab => FilesTable, MappingsTab => MappingsTable, ContractorsTab => ContractorsTable, DocumentsTab => DocumentsTable, VatCheckTab => VatCheckTable, LedgerTab => LedgerTable, TaxCheckTab => TaxCheckTable, AssetsTab => AssetsTable, ClosingTab => ClosingTable, _ => FindingsTable };
     public LegacyImportRow[] Rows => rows;
-    public LegacyImportRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (current != value) (endKind, closingNotes) = (null, null); current = value; Edit(); ChangedAll(); } }
+    private bool isArranging; // lista czyści zaznaczenie przy wymianie wierszy — to nie wybór użytkownika i nie kasuje niezapisanej decyzji
+    public LegacyImportRow? Current { get => current; set { if (isArranging) return; if (value is null && rows.Contains(current)) { Changed(); return; } if (current != value) (endKind, closingNotes) = (null, null); current = value; Edit(); ChangedAll(); } }
     public string CountText => scan is null ? "" : TableCounts.Text(tab, TableCounts.Local(rows.Length, all.Length), rows.Length, false);
     public string CountHint => scan is null ? "" : TableCounts.Hint(tab, "danych starego programu", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
 
@@ -190,8 +192,8 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
                 _ => t.IsData ? "do przeniesienia" : "tylko archiwum"
             }))],
             MappingsTab => [.. (mappings?.Rows ?? []).Select(MappingRow)],
-            ContractorsTab => [.. (contractors?.Rows ?? []).Select(ContractorRow)],
-            DocumentsTab => [.. (documents?.Rows ?? []).Select(DocumentRow)],
+            ContractorsTab => [.. Scoped(contractors?.Rows, r => r.Key).Select(ContractorRow)],
+            DocumentsTab => [.. Scoped(documents?.Rows, r => r.Key).Select(DocumentRow)],
             VatCheckTab => [.. (vatCheck?.Rows ?? []).Select(VatCheckRow)],
             LedgerTab => [.. (ledger?.Rows ?? []).Select(LedgerRow)],
             TaxCheckTab => [.. (taxCheck?.Rows ?? []).Select(TaxCheckRow)],
@@ -200,7 +202,14 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             _ => [.. x.Findings.Select(f => new LegacyImportRow(f, column => column switch { "Kind" => LegacyFindingKinds.Label(f.Kind), "Subject" => f.Subject, _ => f.Text }))]
         };
         rows = LocalTable.Apply(all, TableCatalog.Find(TableId)!, sort?.Invoke(TableId) ?? [], filters?.Invoke(TableId) ?? [], (row, column) => row.Cell(column));
-        current = item is null ? null : rows.FirstOrDefault(r => Equals(Key(r.Item), Key(item)));
+        // Najpierw wiersze, potem zaznaczenie: lista nie zaznaczy wiersza, którego jeszcze nie dostała.
+        var kept = item is null ? null : rows.FirstOrDefault(r => Equals(Key(r.Item), Key(item)));
+        isArranging = true;
+        current = null;
+        Changed(nameof(Rows));
+        Changed(nameof(Current));
+        current = kept;
+        isArranging = false;
         Edit();
         ChangedAll();
     }
@@ -273,13 +282,14 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     // „Odśwież” po konflikcie: świeże dane z serwera, wybór w panelu zaczyna się od nowa.
     public Task Refresh() => run(async () => { Forget(); await ReadStep(); });
 
-    private void Forget() { (mappings, contractors, documents, vatCheck) = (null, null, null, null); ForgetLedger(); }
+    private void Forget() { (mappings, contractors, documents, vatCheck, source) = (null, null, null, null, null); ForgetLedger(); }
 
     private void Edit()
     {
         mapping = tab == MappingsTab && current?.Item is LegacyMappingRow m && mappings is not null ? mapping?.Row == m ? mapping : new(m, mappings) : null;
         contractor = tab == ContractorsTab && current?.Item is LegacyContractorRow c ? contractor?.Row == c ? contractor : new(c) : null;
         document = tab == DocumentsTab && current?.Item is LegacyDocumentRow d ? document?.Row == d ? document : new(d) : null;
+        if (source?.Key != document?.Row.Key) source = null;
         if (document is not null) { document.PropertyChanged -= EditorChanged; document.PropertyChanged += EditorChanged; }
         if (mapping is not null) { mapping.PropertyChanged -= EditorChanged; mapping.PropertyChanged += EditorChanged; }
         if (contractor is not null) { contractor.PropertyChanged -= EditorChanged; contractor.PropertyChanged += EditorChanged; }
@@ -329,6 +339,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         "Country" => x.CountryCode,
         "Target" => x.TargetText is { Length: > 0 } ? x.TargetText : x.Proposal is { } p && x.Options.FirstOrDefault(o => o.Choice == p with { Code = null }) is { } option ? $"Propozycja: {option.Text}" : "",
         "Code" => (x.Choice ?? x.Proposal)?.Code,
+        "Documents" => x.Documents,
         _ => x.Remark
     });
 
@@ -341,8 +352,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         get
         {
             if (contractors is not { } x) return "";
-            string[] order = [LegacyContractorStates.Moved, LegacyContractorStates.Ready, LegacyContractorStates.Decision, LegacyContractorStates.Waiting, LegacyContractorStates.Changed];
-            return string.Join(" · ", order.Select(s => (State: s, Count: x.Rows.Count(r => r.State == s))).Where(s => s.Count > 0).Select(s => $"{LegacyContractorStates.Label(s.State)}: {Count(s.Count)}"));
+            return string.Join(" · ", LegacyContractorStates.All.Select(s => (State: s, Count: x.Rows.Count(r => r.State == s))).Where(s => s.Count > 0).Select(s => $"{LegacyContractorStates.Label(s.State)}: {Count(s.Count)}"));
         }
     }
 
@@ -354,6 +364,13 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public bool CanDecide => canImport && contractor?.CanApprove == true;
     public bool CanDecideAll => canImport && ProposedContractors.Length > 0;
     public bool CanUndoDecision => canImport && contractor?.Row is { IsDecided: true } row && row.State != LegacyContractorStates.Moved && row.State != LegacyContractorStates.Changed;
+    // „Nie przenoś”: zaznaczony kontrahent albo wszyscy widoczni, których nie ma na żadnym dokumencie starego programu. Własnych decyzji użytkownika nie rusza.
+    private static bool CanSkipRow(LegacyContractorRow x) => x.State != LegacyContractorStates.Skipped && x.Options.Any(o => o.Choice.Action == LegacyContractorActions.Skip);
+    private LegacyContractorRow[] UnusedContractors => [.. rows.Select(x => x.Item).OfType<LegacyContractorRow>().Where(x => x.Documents == 0 && !x.IsDecided && CanSkipRow(x))];
+    private LegacyContractorRow[] SkippedContractors => [.. rows.Select(x => x.Item).OfType<LegacyContractorRow>().Where(x => x.State == LegacyContractorStates.Skipped)];
+    public bool CanSkipContractor => canImport && contractor is { } x && CanSkipRow(x.Row);
+    public bool CanSkipUnused => canImport && Confirm is not null && UnusedContractors.Length > 0;
+    public bool CanRestoreSkipped => canImport && SkippedContractors.Length > 0;
     public bool CanConfirmChange => canImport && contractor?.Row.State == LegacyContractorStates.Changed;
     public bool CanMove => canImport && contractors?.Rows.Any(x => x.State == LegacyContractorStates.Ready) == true;
 
@@ -372,11 +389,23 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public Task Decide() => CanDecide ? SaveDecisions([new(contractor!.Row.Key, contractor.Decision)], "Zapisano decyzję.") : Task.CompletedTask;
     public Task DecideAll() => ProposedContractors is { Length: > 0 } x ? SaveDecisions([.. x.Select(r => new LegacyContractorDecisionWrite(r.Key, r.Proposal))], $"Zatwierdzono propozycje: {Count(x.Length)}.") : Task.CompletedTask;
     public Task UndoDecision() => CanUndoDecision ? SaveDecisions([new(contractor!.Row.Key, null)], "Cofnięto decyzję.") : Task.CompletedTask;
+    public Task SkipContractor() => CanSkipContractor ? SaveDecisions([new(contractor!.Row.Key, new(LegacyContractorActions.Skip))], "Kontrahent zostaje tylko w starym programie.") : Task.CompletedTask;
+    public Task RestoreSkipped() => SkippedContractors is { Length: > 0 } x ? SaveDecisions([.. x.Select(r => new LegacyContractorDecisionWrite(r.Key, null))], $"Przywrócono pominiętych kontrahentów: {Count(x.Length)}.") : Task.CompletedTask;
+
+    public async Task SkipUnused()
+    {
+        if (UnusedContractors is not { Length: > 0 } unused || !CanSkipUnused) return;
+        if (!await Confirm!($"Program nie przeniesie kontrahentów z tabeli, których nie ma na żadnym dokumencie starego programu: {Count(unused.Length)}. Zostaną tylko w starym programie. Decyzję można cofnąć. Kontynuować?")) return;
+        await SaveDecisions([.. unused.Select(r => new LegacyContractorDecisionWrite(r.Key, new(LegacyContractorActions.Skip)))], $"Pominięto kontrahentów bez dokumentów: {Count(unused.Length)}.");
+    }
+
     public Task ConfirmChange() => CanConfirmChange ? SaveDecisions([new(contractor!.Row.Key, null)], "Zmiana oznaczona jako uwzględniona.") : Task.CompletedTask;
 
     private Task SaveDecisions(LegacyContractorDecisionWrite[] items, string done) => Batch is not { } batch || contractors is null ? Task.CompletedTask : run(async () =>
     {
         contractors = await api.DecideLegacyContractors(companyId, batch.Id, new(contractors!.PlanToken, items));
+        (documents, vatCheck) = (null, null); // „nie przenoś” zatrzymuje dokumenty kontrahenta
+        ForgetLedger();
         Arrange(current?.Item);
         report(done);
     });
@@ -469,16 +498,20 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public bool CanDecideDocument => canImport && document?.CanApprove == true;
     public bool CanDecideDocuments => canImport && ProposedDocuments.Length > 0;
     public bool CanUndoDocument => canImport && document?.Row is { IsDecided: true };
+    public bool CanSkipDocument => canImport && document is { Row.State: not LegacyDocumentStates.Skipped } x && x.Row.Options.Any(o => o.Choice.Action == LegacyDocumentActions.Skip);
     public bool CanMoveDocuments => canImport && documents?.Rows.Any(x => x.State == LegacyDocumentStates.Ready) == true;
     public int? DocumentToOpen => document?.Row.DocumentId;
 
     public Task DecideDocument() => CanDecideDocument ? SaveDocumentDecisions([new(document!.Row.Key, document.Choice!.Choice)], "Zapisano decyzję.") : Task.CompletedTask;
     public Task DecideDocuments() => ProposedDocuments is { Length: > 0 } x ? SaveDocumentDecisions([.. x.Select(r => new LegacyDocumentDecisionWrite(r.Key, r.Proposal))], $"Zatwierdzono propozycje: {Count(x.Length)}.") : Task.CompletedTask;
+    public Task SkipDocument() => CanSkipDocument ? SaveDocumentDecisions([new(document!.Row.Key, new(LegacyDocumentActions.Skip))], "Dokument zostaje tylko w starym programie.") : Task.CompletedTask;
     public Task UndoDocument() => CanUndoDocument ? SaveDocumentDecisions([new(document!.Row.Key, null)], "Cofnięto decyzję.") : Task.CompletedTask;
 
     private Task SaveDocumentDecisions(LegacyDocumentDecisionWrite[] items, string done) => Batch is not { } batch || documents is null ? Task.CompletedTask : run(async () =>
     {
         SetDocuments(await api.DecideLegacyDocuments(companyId, batch.Id, new(documents!.PlanToken, items)));
+        vatCheck = null; // pominięty dokument zmienia uzgodnienie i księgę
+        ForgetLedger();
         Arrange(current?.Item);
         report(done);
     });

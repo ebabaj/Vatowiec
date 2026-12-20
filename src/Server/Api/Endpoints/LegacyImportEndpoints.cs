@@ -51,6 +51,8 @@ public static class LegacyImportEndpoints
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.SetStartYear(batchId, value, actor, ct))));
         root.MapGet("/{batchId:int}/documents", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Read(companyId, http, s, (x, ct) => x.Documents.View(batchId, ct)));
+        root.MapGet("/{batchId:int}/documents/source", (Guid companyId, int batchId, string? key, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Documents.Source(batchId, key, ct)));
         root.MapPut("/{batchId:int}/documents/decisions", (Guid companyId, int batchId, LegacyDocumentDecisions? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Documents.Decide(batchId, value, actor, ct))));
         root.MapPost("/{batchId:int}/documents", (Guid companyId, int batchId, LegacyDocumentMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>

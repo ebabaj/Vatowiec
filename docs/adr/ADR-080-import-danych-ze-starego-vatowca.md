@@ -463,3 +463,31 @@ Oba środki dostały metodę liniową, a plan Vatowca nie ma różnicy z przenie
 - Zamykanie wymaga prawa do parametrów podatkowych firmy, tak jak w Ustawieniach firmy.
 - „Zakończ import” obejmuje wszystkie paczki firmy i wstrzymuje zapisy kroków (409 `legacy_import_completed`). Niczego nie usuwa i można go cofnąć przyciskiem „Wznów import”.
 - Przyjęcie nowej paczki po zakończeniu jest świadomym wznowieniem dla tej paczki.
+
+### 10.8. Dojście do rekordu i „Nie przenoś” — wdrożone 2026-12-20
+
+Uwagi właściciela po próbie na danych firmy: „user [ma być] w stanie szybko zidentyfikować ten dokument w starym Vatowcu i go zobaczyć” oraz „A jak oznaczyć
+kontrahenta «nie przenoś»?”.
+
+| Element | Miejsce |
+|---|---|
+| Rekordy pozycji słownika | `LegacyDictionaryItem.Records`, przykłady `LegacyDictionaries.Examples` |
+| Zapis dokumentu w starym programie | `LegacySource` (Core.Application/Legacy, bez EF), `GET …/documents/source?key=` |
+| Decyzja „Nie przenoś” | akcja `Skip` w `legacy.ContractorDecisions` i `legacy.DocumentDecisions`, migracja firmy `LegacySkipAdr080` |
+| Ekran | „Pokaż dokumenty”, „Zapis w starym programie”, „Nie przenoś”, „Pomiń bez dokumentów”, „Przywróć pominiętych” |
+
+**Dojście do rekordu**
+
+- Pozycja słownika podaje numery wewnętrzne i daty pierwszych dokumentów. „Pokaż dokumenty” zawęża listę dokumentów do tej pozycji, dla krajów — listę kontrahentów.
+- Numer wewnętrzny jest domyślnie widoczny na liście dokumentów, bo po nim i po dacie znajduje się dokument w starym programie.
+- Zapis pokazuje pola z polskimi nazwami, także puste. Niczego nie zapisuje.
+
+**„Nie przenoś”**
+
+- Decyduje wyłącznie użytkownik. Program nie pomija niczego sam; zbiorczo proponuje tylko kontrahentów bez żadnego dokumentu i pyta o zgodę.
+- Decyzja jest w historii zmian i można ją cofnąć. Pominięte rekordy nie są „niedokończoną pracą” przy zakończeniu importu.
+- Nie da się pominąć własnej firmy ani rekordu już przeniesionego. Dokument usunięty w Vatowcu po przeniesieniu można.
+- Pominięty kontrahent nie zajmuje kodu i nikt nie może być „ten sam co” on. Jego dokumenty czekają z wyjaśnieniem, żeby nie trafiły do Vatowca bez kontrahenta.
+- Pominięty dokument nie ma wpisu w księdze (stan „pominięty”). Uzgodnienie VAT i podatku liczy go dalej po stronie starego programu, więc pokazuje różnicę i powód;
+  taki miesiąc zamyka się z wyjaśnieniem.
+- Korekta pominiętego dokumentu przechodzi z jego numerem i datą, bez powiązania. Odpis środka trwałego przechodzi bez wskazania dokumentu kosztu. Oba przypadki mają uwagę.

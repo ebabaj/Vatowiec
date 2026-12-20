@@ -206,20 +206,21 @@ public static class TableCatalog
         new("Country", "Kraj", "Text", 5, true, Width: 55),
         new("Target", "W Vatowcu", "Text", 6, true, Width: 280),
         new("Code", "Kod", "Text", 7, true, Width: 130, Hint: "Kod, który kontrahent dostanie w kartotece — nazwa skrócona ze starego programu."),
-        new("Remark", "Uwaga", "Text", 8, true, Width: 460)]);
+        new("Documents", "Dokumenty", "Integer", 8, true, Width: 90, Hint: "Liczba dokumentów kontrahenta w starym programie. Zero — kontrahent jest tylko w kartotece."),
+        new("Remark", "Uwaga", "Text", 9, true, Width: 460)]);
 
     public static readonly TableDefinition LegacyDocuments = new("LegacyDocuments", "ViewDocuments", [
         new("State", "Stan", "Text", 0, true, Width: 110, Hint: "„Gotowy” zostanie przeniesiony, „do decyzji” i „czeka” — jeszcze nie."),
-        new("Date", "Data", "Date", 1, true, Format: "dd.MM.yyyy", Width: 100, Hint: "Data dokumentu w księdze starego programu, a bez niej — w jego rejestrze VAT."),
-        new("Kind", "Rodzaj", "Text", 2, true, Width: 75),
-        new("Number", "Numer dokumentu", "Text", 3, true, CanHide: false, Width: 170),
-        new("Contractor", "Kontrahent", "Text", 4, true, Width: 230),
-        new("Amount", "Kwota", "Decimal", 5, true, Format: "N2", Width: 110),
-        new("VatPeriod", "Miesiąc VAT", "Integer", 6, true, Format: "0000-00", Width: 105),
-        new("Net", "Netto", "Decimal", 7, true, Format: "N2", Width: 110, Hint: "Suma netto z rejestru VAT starego programu, w złotych."),
-        new("Vat", "VAT", "Decimal", 8, true, Format: "N2", Width: 100, Hint: "Suma VAT z rejestru VAT starego programu, w złotych."),
-        new("Target", "W Vatowcu", "Text", 9, true, Width: 260),
-        new("Key", "Nr wewnętrzny", "Text", 10, false, Width: 120, Hint: "Numer wewnętrzny dokumentu w starym programie."),
+        new("Key", "Nr wewnętrzny", "Text", 1, true, Width: 115, Hint: "Numer wewnętrzny dokumentu w starym programie — po nim i po dacie znajdziesz tam dokument."),
+        new("Date", "Data", "Date", 2, true, Format: "dd.MM.yyyy", Width: 100, Hint: "Data dokumentu w księdze starego programu, a bez niej — w jego rejestrze VAT."),
+        new("Kind", "Rodzaj", "Text", 3, true, Width: 75),
+        new("Number", "Numer dokumentu", "Text", 4, true, CanHide: false, Width: 170),
+        new("Contractor", "Kontrahent", "Text", 5, true, Width: 230),
+        new("Amount", "Kwota", "Decimal", 6, true, Format: "N2", Width: 110),
+        new("VatPeriod", "Miesiąc VAT", "Integer", 7, true, Format: "0000-00", Width: 105),
+        new("Net", "Netto", "Decimal", 8, true, Format: "N2", Width: 110, Hint: "Suma netto z rejestru VAT starego programu, w złotych."),
+        new("Vat", "VAT", "Decimal", 9, true, Format: "N2", Width: 100, Hint: "Suma VAT z rejestru VAT starego programu, w złotych."),
+        new("Target", "W Vatowcu", "Text", 10, true, Width: 260),
         new("Remark", "Uwaga", "Text", 11, true, Width: 460)]);
 
     public static readonly TableDefinition LegacyLedger = new("LegacyLedger", "ViewDocuments", [

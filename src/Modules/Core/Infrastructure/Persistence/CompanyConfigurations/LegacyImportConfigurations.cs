@@ -62,7 +62,7 @@ internal sealed class LegacyContractorDecisionConfiguration : IEntityTypeConfigu
     {
         b.ToTable("ContractorDecisions", "legacy", t =>
             t.HasCheckConstraint("CK_ContractorDecisions_Action",
-                "([Action] = 'Create' AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL)" +
+                "([Action] IN ('Create', 'Skip') AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL)" +
                 " OR ([Action] = 'SameAs' AND [ContractorId] IS NULL AND [SameAsKey] IS NOT NULL AND [SameAsKey] <> [SourceKey])"));
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.SourceKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
@@ -80,7 +80,7 @@ internal sealed class LegacyDocumentDecisionConfiguration : IEntityTypeConfigura
     public void Configure(EntityTypeBuilder<LegacyDocumentDecision> b)
     {
         b.ToTable("DocumentDecisions", "legacy", t =>
-            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)"));
+            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep', 'Skip') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)"));
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.SourceKey).HasMaxLength(64).UseCollation(DocumentModel.Bin2);
         b.Property(x => x.Action).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);

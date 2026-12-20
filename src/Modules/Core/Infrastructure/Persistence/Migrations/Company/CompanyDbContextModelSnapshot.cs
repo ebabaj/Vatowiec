@@ -5872,7 +5872,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("ContractorDecisions", "legacy", t =>
                         {
-                            t.HasCheckConstraint("CK_ContractorDecisions_Action", "([Action] = 'Create' AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL) OR ([Action] = 'SameAs' AND [ContractorId] IS NULL AND [SameAsKey] IS NOT NULL AND [SameAsKey] <> [SourceKey])");
+                            t.HasCheckConstraint("CK_ContractorDecisions_Action", "([Action] IN ('Create', 'Skip') AND [ContractorId] IS NULL AND [SameAsKey] IS NULL) OR ([Action] = 'Link' AND [ContractorId] IS NOT NULL AND [SameAsKey] IS NULL) OR ([Action] = 'SameAs' AND [ContractorId] IS NULL AND [SameAsKey] IS NOT NULL AND [SameAsKey] <> [SourceKey])");
                         });
                 });
 
@@ -5917,7 +5917,7 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
 
                     b.ToTable("DocumentDecisions", "legacy", t =>
                         {
-                            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_DocumentDecisions_Action", "([Action] IN ('Create', 'Replace', 'Keep', 'Skip') AND [DocumentId] IS NULL) OR ([Action] = 'Link' AND [DocumentId] IS NOT NULL)");
                         });
                 });
 

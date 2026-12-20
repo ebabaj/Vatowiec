@@ -21,7 +21,13 @@ public sealed record LegacyMappingRow(string Kind, string Key, string Source, st
     LegacyTarget? Target, LegacyTarget? Proposal, string? Remark, string? RowVersion)
 {
     public bool IsApproved => Target is not null;
+    // Rekordy starego programu z tą pozycją (numery wewnętrzne dokumentów, dla kraju — numery kontrahentów) i kilka pierwszych z opisem.
+    public string[] Records { get; init; } = [];
+    public LegacyRecordRef[] Examples { get; init; } = [];
 }
+
+// Text — numer dokumentu albo nazwa kontrahenta.
+public sealed record LegacyRecordRef(string Key, DateOnly? Date, string Text);
 
 public sealed record LegacyOption(int Id, string Text);
 
@@ -37,9 +43,12 @@ public static class LegacyContractorStates
     public const string Ready = "Ready";
     public const string Decision = "Decision";
     public const string Waiting = "Waiting";
+    public const string Skipped = "Skipped"; // decyzja użytkownika „nie przenoś”
+    public static readonly string[] All = [Moved, Ready, Decision, Waiting, Changed, Skipped];
     public static string Label(string? x) => x switch
     {
         Moved => "przeniesiony",
+        Skipped => "pominięty",
         Changed => "zmieniony w starym programie",
         Ready => "gotowy",
         Decision => "do decyzji",
@@ -54,16 +63,17 @@ public static class LegacyContractorActions
     public const string Link = "Link";
     public const string SameAs = "SameAs";
     public const string Own = "Own";
+    public const string Skip = "Skip";
 }
 
-// Decyzja o kontrahencie: nowy, połączenie z istniejącym (ContractorId) albo ten sam co inny kontrahent starego programu (SameAsKey).
-// Code — kod w kartotece; null — bez kodu.
+// Decyzja o kontrahencie: nowy, połączenie z istniejącym (ContractorId) ten sam co inny kontrahent starego programu (SameAsKey) albo „nie przenoś”.
+// Code — kod w kartotece; null — bez kodu. Documents w wierszu — liczba jego dokumentów w starym programie.
 public sealed record LegacyContractorChoice(string Action, int? ContractorId = null, string? SameAsKey = null, string? Code = null);
 
 public sealed record LegacyContractorOption(LegacyContractorChoice Choice, string Text);
 
 public sealed record LegacyContractorRow(string Key, string Name, string ShortName, string? Number, string? CountryCode, string State,
-    LegacyContractorChoice? Choice, LegacyContractorChoice? Proposal, LegacyContractorOption[] Options, string TargetText, string? Remark, bool IsDecided);
+    LegacyContractorChoice? Choice, LegacyContractorChoice? Proposal, LegacyContractorOption[] Options, string TargetText, string? Remark, bool IsDecided, int Documents = 0);
 
 public sealed record LegacyContractorView(LegacyContractorRow[] Rows, string PlanToken);
 

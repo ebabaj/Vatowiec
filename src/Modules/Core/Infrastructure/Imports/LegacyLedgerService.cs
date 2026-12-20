@@ -63,7 +63,10 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
         var setup = new LegacyLedgerSetup(mappings.ToDictionary(x => x.SourceKey, x => x.AccountingCategoryId is { } id ? categories.GetValueOrDefault(id) : null, StringComparer.Ordinal), FormFor, rules, closed,
             links.Where(x => x.SourceTable == LegacyDocumentService.SourceTable && documents.Contains(x.TargetId)).ToDictionary(x => x.SourceKey, x => x.TargetId, StringComparer.Ordinal),
             links.Where(x => x.SourceTable == LegacyContractorService.SourceTable).ToDictionary(x => x.SourceKey, x => x.TargetId, StringComparer.Ordinal), existing,
-            inventories.Where(x => !imported.Contains(("KpirInventory", x.Id))).Select(x => x.Date).ToHashSet());
+            inventories.Where(x => !imported.Contains(("KpirInventory", x.Id))).Select(x => x.Date).ToHashSet())
+        {
+            SkippedDocuments = await LegacyDocumentService.Skipped(db, ct)
+        };
         var plans = LegacyLedger.Plan(package, setup, moved, startYear);
         var forms = LegacyLedger.Forms(package, startYear, FormFor);
         var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Text(new { Plans = plans.Select(x => new { x.Key, x.State, x.Hash, x.DocumentId, Target = x.Moved?.TargetId }), forms }))));

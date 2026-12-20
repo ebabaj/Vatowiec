@@ -106,6 +106,17 @@ public sealed class LegacyLedgerTests
     }
 
     [Fact]
+    public void SkippedDocument_HasNoEntry_AndMonthShowsWhy()
+    {
+        var setup = Setup() with { SkippedDocuments = new HashSet<string> { "S00001" } };
+        Assert.Equal(LegacyLedgerStates.Omitted, One(Data(), "S00001", setup).State);
+        Assert.Equal(LegacyLedgerStates.Omitted, One(Data(), "S00001", Setup(null) with { SkippedDocuments = setup.SkippedDocuments }).State); // nie każemy ustalać formy podatku
+        var month = Assert.Single(LegacyLedger.Compare(Package(Data()), Plan(Data(), setup), [(202305, 102, 0, 200m)], _ => new(IncomeTaxForms.Scale, 202301)));
+        Assert.Equal(-1000m, month.RevenueDifference);
+        Assert.Contains("Dokumenty z decyzją „nie przenoś”: 1.", month.Remark, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Inventory_IsSeparate_OnlyOnYearBoundary()
     {
         var key = "X" + LegacyLedger.InventorySuffix;

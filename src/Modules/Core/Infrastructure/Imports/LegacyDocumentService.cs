@@ -38,8 +38,15 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
             await db.VatRegisters.AsNoTracking().ToDictionaryAsync(x => x.Id, x => new VatRegisterSetup(x.Id, x.Name ?? x.Code, x.Kind, x.DeductionPercent, x.FixedAssets,
                 x.ApplyProportion, x.ReduceNetAmount, x.MarginPurchases), ct),
             await db.VatFaMappings.AsNoTracking().Where(x => x.SchemaVersion == JpkV7Fields.SchemaVersion).OrderBy(x => x.Id)
-                .Select(x => new VatMapRow(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.NetSubsetField, x.BuyerNetField, x.BuyerVatField, x.AnnotationField, x.OutsideJpk)).ToListAsync(ct));
+                .Select(x => new VatMapRow(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.NetSubsetField, x.BuyerNetField, x.BuyerVatField, x.AnnotationField, x.OutsideJpk)).ToListAsync(ct))
+        {
+            SkippedContractors = (await db.LegacyContractorDecisions.AsNoTracking().Where(x => x.Action == LegacyContractorActions.Skip).Select(x => x.SourceKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal)
+        };
     }
+
+    // Dokumenty z decyzją „nie przenoś” — dla księgi i środków trwałych.
+    internal static async Task<HashSet<string>> Skipped(CompanyDbContext db, CancellationToken ct) =>
+        (await db.LegacyDocumentDecisions.AsNoTracking().Where(x => x.Action == LegacyDocumentActions.Skip).Select(x => x.SourceKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
 
     // Znacznik zapisów importu w historii zmian.
     internal static VatEntryActor Marked(VatEntryActor actor) => (AuditPrefix + actor.CorrelationId) is var x ? actor with { CorrelationId = x.Length > 128 ? x[..128] : x } : actor;
@@ -83,6 +90,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
             LegacyDocumentActions.Create => "Nowy dokument",
             LegacyDocumentActions.Link => $"Ten sam co {Existing(x.DocumentId ?? 0)}",
             LegacyDocumentActions.Replace => "Zastąp treścią ze starego programu",
+            LegacyDocumentActions.Skip => "Nie przenoś",
             _ => "Zostaw treść z Vatowca"
         };
         return new([.. state.Plans.Select(x =>
@@ -100,6 +108,10 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         var batch = await imports.Batch(batchId, ct);
         return Response(await Plan(await imports.Package(batch, ct), batch.StartYear, ct));
     }
+
+    // Pełny zapis dokumentu w starym programie — tylko do wglądu.
+    public async Task<LegacySourceRecord> Source(int batchId, string? key, CancellationToken ct) =>
+        LegacySource.Read(await imports.Package(batchId, ct), key ?? "") ?? throw Error(404, "legacy_document_not_found", "Nie ma takiego dokumentu w danych starego programu.");
 
     public async Task<LegacyDocumentView> SetStartYear(int batchId, LegacyStartYear? value, VatEntryActor actor, CancellationToken ct)
     {
