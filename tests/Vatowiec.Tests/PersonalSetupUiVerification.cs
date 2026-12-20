@@ -31,7 +31,7 @@ internal static class PersonalSetupUiVerification
                 Capture(wizard);
                 Find<TextBox>(wizard, "PersonalSetupLogin").Text = "wizard.ui.fixture";
                 Find<TextBox>(wizard, "PersonalSetupCompany").Text = "Fikcyjna firma z kreatora Avalonia";
-                Assert.Contains("PRODUKCJA", Find<TextBlock>(wizard, "PersonalDefaultsNotice").Text);
+                Assert.Contains("trybie testowym", Find<TextBlock>(wizard, "PersonalDefaultsNotice").Text);
                 Find<TextBox>(wizard, "PersonalSetupPassword").Text = "";
                 Find<TextBox>(wizard, "PersonalSetupPasswordConfirmation").Text = "";
                 Click(wizard, "InitializePersonal");

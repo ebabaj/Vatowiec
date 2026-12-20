@@ -1,5 +1,7 @@
 # ADR-037: Personal jako profil wspólnego VATowca z LocalDB
 
+> Zmieniony przez [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md) (2026-12-20): jeden program zamiast dwóch edycji.
+
 Data: 2026-10-24. Status: przyjęty kierunek i sprawdzony prototyp techniczny;
 instalator Personal pozostaje następnym etapem. Wymagania ORG-003/004/008/010/011,
 T-012/T-014, dystrybucja E15. Uzupełnia ADR-014/015/016/032/035/036.

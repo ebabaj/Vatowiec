@@ -1,5 +1,7 @@
 # ADR-040: instalator VATowiec Personal dla Windows
 
+> Zmieniony przez [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md) (2026-12-20): jeden program zamiast dwóch edycji.
+
 Data: 2026-10-24. Status: wdrożenie preview, ograniczenia w raporcie prób.
 Wymagania: dystrybucja E15, ORG-003/004/008/009/011, T-012/T-016.
 Rozszerza ADR-036–039, bez zmian modelu danych i uwierzytelniania.

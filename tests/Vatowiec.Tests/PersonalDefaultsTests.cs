@@ -106,7 +106,7 @@ public sealed class PersonalDefaultsTests
         var state = JsonSerializer.Deserialize<PersonalInstallationState>(await File.ReadAllTextAsync(Path.Combine(root, "installation.json")))!;
         var target = new PersonalDatabaseTarget(state.InstallationId);
         await using (var db = System(target)) { Assert.True((await db.PasswordPolicies.SingleAsync()).IsEnabled); Assert.False(await db.Users.AnyAsync()); }
-        await using (var db = Company(target, state.CompanyId)) { Assert.Equal(CurrencySeed.Rows().Length, await db.Currencies.CountAsync()); Assert.True((await db.Currencies.SingleAsync(x => x.Code == "EUR")).IsActive); }
+        await using (var db = Company(target, state.CompanyId, target.LegacyCompany)) { Assert.Equal(149, await db.Currencies.CountAsync()); Assert.True((await db.Currencies.SingleAsync(x => x.Code == "EUR")).IsActive); }
         await using (var failed = new SystemDbContext(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(target.Connection(target.System)).AddInterceptors(new FailBootstrapAudit()).Options))
         {
             await using var tx = await failed.Database.BeginTransactionAsync();
@@ -134,7 +134,7 @@ public sealed class PersonalDefaultsTests
         }
         // A second newly provisioned database on this SAME private instance. No existing databases touched.
         var nextCompany = Guid.NewGuid();
-        var database = "Vatowiec_Personal_" + state.InstallationId.ToString("N") + "_Company_" + nextCompany.ToString("N");
+        var database = "Vatowiec_Kolejna_fikcyjna_firma";
         var sqlData = Path.Combine(root, "SqlData");
         using (var setup = new PersonalInstallation(root)) { Assert.True((await setup.Status()).Complete); }
         await using (var master = new SqlConnection(target.Connection("master")))
@@ -147,7 +147,7 @@ public sealed class PersonalDefaultsTests
             check.CommandText = $"CREATE DATABASE [{database}] ON PRIMARY (NAME=N'{database}',FILENAME=N'{data.Replace("'", "''")}',SIZE=8MB,FILEGROWTH=8MB) LOG ON (NAME=N'{database}_log',FILENAME=N'{log.Replace("'", "''")}',SIZE=8MB,FILEGROWTH=8MB)";
             await check.ExecuteNonQueryAsync();
         }
-        var connection = new SqlConnectionStringBuilder(target.Connection(target.Company)) { InitialCatalog = database }.ConnectionString;
+        var connection = target.Connection(database);
         await using (var db = new CompanyDbContext(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(connection).Options, new CompanyContext(nextCompany)))
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_addextendedproperty @name=N'Vatowiec.Personal.Owner',@value={state.InstallationId.ToString("N")}");
@@ -169,16 +169,16 @@ public sealed class PersonalDefaultsTests
     { Assert.Equal(CurrencySeed.Rows().Length, rows.Length); Assert.Equal("PLN", Assert.Single(rows, c => c.IsActive).Code); }
     private static void AssertRegistryDefaults(RegistryConfigurationResponse[] rows)
     {
-        Assert.Equal(3, rows.Length);
+        Assert.Equal(["GUS", "JPK", "MF", "VIES"], rows.Select(x => x.Source).Order(StringComparer.Ordinal));
         foreach (var row in rows)
         {
-            Assert.Equal(row.Source == "GUS" ? "Test" : "Production", row.Environment);
+            Assert.Equal(row.Source is "GUS" or "JPK" ? "Test" : "Production", row.Environment);
             Assert.True(RegistrySettings.IsAllowedUrl(row.Source, "Production", row.ProductionUrl));
         }
         Assert.Equal(RegistrySettings.OfficialUrl("MF", "Production", true), rows.Single(x => x.Source == "MF").ProductionWl2Url);
     }
     private static SystemDbContext System(PersonalDatabaseTarget t) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(t.Connection(t.System)).Options);
-    private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid company) => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(t.Connection(t.Company)).Options, new CompanyContext(company));
+    private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid company, string? database = null) => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(t.Connection(database ?? PersonalSetupTests.FixtureDatabase)).Options, new CompanyContext(company));
 
     // Exercise the actual previously published 0.1.0 worker, through its inherited private channel.
     private static async Task CreateLegacyInterruptedBootstrap(string root)

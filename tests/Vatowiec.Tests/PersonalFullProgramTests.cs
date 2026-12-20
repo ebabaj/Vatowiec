@@ -1,0 +1,169 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Infrastructure.Personal;
+using Vatowiec.Core.Infrastructure.Persistence;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-091: instalacja na jednym komputerze jest pełnym programem — z usługą Operations, wieloma firmami, kopiami
+// i aktualizacją danych starszej wersji. Prawdziwy serwer i LocalDB, wyłącznie nowe katalogi i instancje testowe.
+[Collection("LocalSql")]
+[SupportedOSPlatform("windows")]
+public sealed class PersonalFullProgramTests
+{
+    [PersonalLocalDbFact]
+    public async Task CompaniesBackupsRestoreDeleteAndFileStoreWorkOnOneComputer()
+    {
+        var root = PersonalSetupTests.NewRoot(); PersonalDatabaseTarget target; int operationsProcess;
+        using (var backend = new PersonalBackend(root))
+        {
+            var input = PersonalSetupTests.Input("a"); input.Nip = "5260250274";
+            var created = await backend.Send(input); Assert.True(created.Success, created.Message);
+            var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
+            target = new(backend.Connection!.InstallationId);
+            using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
+            var first = Assert.Single(await api.Companies()).CompanyId;
+            // Własna firma (kontrahent 0) ma nazwę i NIP z kreatora — bez nich dokument i JPK nie mają danych firmy.
+            var own = await api.Contractor(first, 0);
+            Assert.Equal("Firma fikcyjna kreatora", own.Name); Assert.Equal("5260250274", own.TaxId);
+
+            var profile = Assert.Single(await api.ServerProfiles());
+            await Done(api, await api.ProvisionCompany(new(Guid.NewGuid(), "Druga fikcyjna firma", profile.Key)));
+            var second = Assert.Single(await api.Companies(), x => x.CompanyId != first).CompanyId;
+            var contractor = await api.SaveContractor(second, new ContractorWriteRequest(0, "PRZED", "Kontrahent sprzed kopii", "PL", true, OperationId: Guid.NewGuid()), true);
+            operationsProcess = Process.GetProcessesByName("Vatowiec.Operations").Select(x => x.Id).Max();
+
+            // Baza plików roku powstaje tak samo jak w sieci; pliki baz są w katalogu danych programu, nie w katalogu domowym.
+            await using (var company = Company(target, second, "Vatowiec_Druga_fikcyjna_firma"))
+            await using (var system = System(target))
+            {
+                var storage = new Core.Infrastructure.Persistence.Files.CompanyFileStorage(company, system, second, TimeProvider.System);
+                var actor = new Core.Infrastructure.Persistence.Files.FileActor(Guid.NewGuid(), (await system.InstallationIdentities.SingleAsync()).Id, "Test");
+                await Assert.ThrowsAsync<Core.Infrastructure.Persistence.Files.FileStorePendingException>(() => storage.Put(2026, [1, 2, 3], "a.xml", "application/xml", actor, default));
+                await Done(api, (await api.CompanyOperations(0)).First(x => x.CompanyId == second && x.Kind == "FileStore"));
+                await storage.Put(2026, [1, 2, 3], "a.xml", "application/xml", actor, default);
+            }
+            Assert.True(File.Exists(Path.Combine(root, "SqlData", "Vatowiec_Druga_fikcyjna_firma.mdf")));
+            Assert.True(File.Exists(Path.Combine(root, "SqlData", "Vatowiec_Druga_fikcyjna_firma_Pliki_2026.mdf")));
+
+            foreach (var company in new[] { first, second })
+                await Done(api, await api.RequestCompanyBackup(company, new(Guid.NewGuid())));
+            var backup = Assert.Single((await api.CompanyBackups(second)).Backups);
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "Backups"), "*Druga_fikcyjna_firma*.bak", SearchOption.AllDirectories).Length);
+
+            await api.SaveContractor(second, new ContractorWriteRequest(0, "PO", "Kontrahent po kopii", "PL", true, OperationId: Guid.NewGuid()), true);
+            await Done(api, await api.RestoreCompany(new(Guid.NewGuid(), "Backup", backup.Id, second, null, true)));
+            Assert.Equal(contractor.Name, (await api.Contractor(second, contractor.Id)).Name);
+            Assert.Empty(await api.SearchContractors(second, new("Kontrahent po kopii"), default));
+
+            // Pierwszą firmę można usunąć jak każdą inną — program nadal się uruchamia (niżej).
+            var delete = await api.DeleteCompany(new(Guid.NewGuid(), first, true, false));
+            await Until(async () => (await api.DeletedCompanies()).Any(x => x.CompanyId == first), $"usunięcie firmy ({delete.Id})");
+            Assert.Equal(second, Assert.Single(await api.Companies()).CompanyId);
+
+            // Klucz tokenów KSeF publikuje usługa Operations — bez niej nie da się zapisać tokenu.
+            await using (var system = System(target)) Assert.NotEmpty(await system.ServiceKeys.ToArrayAsync());
+            await api.Logout();
+            Assert.True(await backend.ShutdownAsync());
+        }
+        Assert.DoesNotContain(Process.GetProcessesByName("Vatowiec.Operations"), x => x.Id == operationsProcess); // kończy się z programem
+        using (var backend = new PersonalBackend(root))
+        {
+            Assert.True((await backend.Send(new())).Complete);
+            var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
+            using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
+            Assert.Single(await api.Companies()); await api.Logout();
+        }
+        await Clean(root, target);
+    }
+
+    // Instalacja założona opublikowanym wydaniem 0.1.1-preview (jego prawdziwy serwer) otwiera się w bieżącym programie z danymi.
+    [PersonalLocalDbFact]
+    public async Task DataOfThePublishedPreviewAreBackedUpAndUpdated()
+    {
+        var root = PersonalSetupTests.NewRoot();
+        await CreateWithPublishedPreview(root);
+        PersonalDatabaseTarget target; Guid company;
+        using (var backend = new PersonalBackend(root))
+        {
+            var status = await backend.Send(new()); Assert.True(status.Success, status.Message); Assert.True(status.Complete);
+            var stages = new List<string>();
+            var ready = await backend.Send(new() { Operation = "serve" }, x => stages.Add(x.Stage)); Assert.True(ready.Success, ready.Message);
+            Assert.Contains("update", stages);
+            target = new(backend.Connection!.InstallationId);
+            using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
+            company = Assert.Single(await api.Companies()).CompanyId;
+            Assert.Equal("Firma fikcyjna kreatora", (await api.Profile(company)).Name);
+            await Done(api, await api.RequestCompanyBackup(company, new(Guid.NewGuid())));
+            await api.Logout();
+        }
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "Backups", "_aktualizacja"), "*.bak", SearchOption.AllDirectories).Length);
+        await using (var system = System(target))
+            Assert.Equal(PersonalSetupTests.FixtureDatabase, (await system.CompanyDatabases.SingleAsync()).DatabaseName);
+        using (var backend = new PersonalBackend(root))
+        {
+            var stages = new List<string>();
+            Assert.True((await backend.Send(new() { Operation = "serve" }, x => stages.Add(x.Stage))).Success);
+            Assert.DoesNotContain("update", stages); // Druga praca: nic do zmiany, bez kolejnej kopii.
+        }
+        await Clean(root, target);
+    }
+
+    private static async Task CreateWithPublishedPreview(string root)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) directory = directory.Parent;
+        var server = Path.Combine(directory!.FullName, "artifacts", "personal-releases", "0.1.1-preview", "publish", "Server", "Vatowiec.Api.exe");
+        Assert.True(File.Exists(server), "Próba wymaga zachowanych plików wydania 0.1.1-preview.");
+        using var input = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        using var output = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        var start = new ProcessStartInfo(server) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var argument in new[] { "--personal-worker", output.GetClientHandleAsString(), input.GetClientHandleAsString() }) start.ArgumentList.Add(argument);
+        using var worker = Process.Start(start)!;
+        output.DisposeLocalCopyOfClientHandle(); input.DisposeLocalCopyOfClientHandle();
+        using (var reader = new StreamReader(input))
+        using (var writer = new StreamWriter(output) { AutoFlush = true })
+        {
+            await writer.WriteLineAsync(JsonSerializer.Serialize(root));
+            await writer.WriteLineAsync(JsonSerializer.Serialize(PersonalSetupTests.Input("a")));
+            PersonalSetupStatus status;
+            do status = JsonSerializer.Deserialize<PersonalSetupStatus>(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromMinutes(3)) ?? throw new IOException())!;
+            while (!status.Final);
+            Assert.True(status.Complete, status.Message);
+        }
+        await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
+    }
+
+    private static async Task Done(IVatowiecApiClient api, CompanyOperationResponse operation)
+    {
+        CompanyOperationResponse? current = null;
+        await Until(async () =>
+        {
+            current = (await api.CompanyOperations(0)).Single(x => x.Id == operation.Id);
+            Assert.True(current.LastErrorCode is null, $"{current.Kind}: {current.LastErrorCode}");
+            return current.Status == "Completed";
+        }, operation.Kind);
+    }
+    private static async Task Until(Func<Task<bool>> ready, string what)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(3);
+        while (!await ready()) { if (DateTime.UtcNow > deadline) throw new TimeoutException(what); await Task.Delay(300); }
+    }
+    private static SystemDbContext System(PersonalDatabaseTarget t) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(t.Connection(t.System)).Options);
+    private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid id, string database) => CompanyDatabaseContextFactory.For(t.Connection(database), id);
+
+    // Tylko katalog i instancja utworzone przez ten test (nazwy z jego GUID).
+    internal static async Task Clean(string root, PersonalDatabaseTarget target)
+    {
+        SqlConnection.ClearAllPools();
+        await PersonalInstallation.LocalDb("stop", target.Instance, "-k");
+        await PersonalInstallation.LocalDb("delete", target.Instance);
+        Directory.Delete(PersonalInstallation.ValidateRoot(root), recursive: true);
+    }
+}

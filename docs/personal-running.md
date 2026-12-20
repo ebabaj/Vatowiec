@@ -1,5 +1,8 @@
 # VATowiec Personal — uruchamianie i odzyskiwanie (ADR-039)
 
+> Dokument historyczny. Od 2026-12-20 obowiązuje [ADR-091](adr/ADR-091-instalacja-na-jednym-komputerze.md): pełny VATowiec na jednym
+> komputerze, z usługą Operations jako procesem potomnym; [instrukcja użytkownika](personal-windows-installation.md).
+
 Po [instalacji ADR-040](personal-windows-installation.md) uruchom **VATowiec Personal**
 z menu Start lub pulpitu. Dla pracy deweloperskiej pozostaje osobna ikona
 **VATowiec Personal (Debug)**. Nie uruchamiaj ręcznie API.

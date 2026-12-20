@@ -17,6 +17,7 @@ namespace Vatowiec.Tests;
 public sealed class PersonalSetupTests
 {
     internal static string NewRoot() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Personal.WizardTest." + Guid.NewGuid().ToString("N"));
+    internal static readonly string FixtureDatabase = PersonalInstallation.CompanyDatabaseName("Firma fikcyjna kreatora"); // baza z Input()
     internal static PersonalSetupCommand Input(string password = "Fictional-Setup-42!", string company = "Firma fikcyjna kreatora") =>
         new() { Operation = "initialize", UserName = "wizard.fixture", Password = password, CompanyName = company };
 
@@ -41,15 +42,17 @@ public sealed class PersonalSetupTests
     {
         var target = new PersonalDatabaseTarget(Guid.NewGuid());
         Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateSystem(target.Connection(target.System), true));
-        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateSystem(target.Connection(target.Company), false, personal: target));
+        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateSystem(target.Connection(FixtureDatabase), false, personal: target));
         Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(target.Connection(target.System), false, personal: target));
-        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(target.Connection(target.Company), false, personal: new(Guid.NewGuid())));
+        Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateCompany(target.Connection(FixtureDatabase), false, personal: new(Guid.NewGuid())));
         var network = new SqlConnectionStringBuilder(target.Connection(target.System)) { DataSource = @"localhost\SQLEXPRESS", InitialCatalog = "Vatowiec_System" };
         Assert.Throws<InvalidOperationException>(() => DatabaseConnectionPolicy.ValidateSystem(network.ConnectionString, false, personal: target));
         if (OperatingSystem.IsWindows())
         {
             DatabaseConnectionPolicy.ValidateSystem(target.Connection(target.System), false, personal: target);
-            DatabaseConnectionPolicy.ValidateCompany(target.Connection(target.Company), false, personal: target);
+            DatabaseConnectionPolicy.ValidateCompany(target.Connection(FixtureDatabase), false, personal: target);
+            DatabaseConnectionPolicy.ValidateCompany(target.Connection(target.LegacyCompany), false, personal: target);
+            Assert.False(target.IsCompany("master")); Assert.False(target.IsCompany("Vatowiec_System")); Assert.False(target.IsCompany("Cudza_baza"));
             Assert.Throws<PersonalSetupException>(() => PersonalInstallation.ValidateRoot(Path.GetTempPath()));
         }
     }
@@ -82,7 +85,7 @@ public sealed class PersonalSetupTests
             Assert.Contains("committed", checks);
             var denied = await backend.Send(Input()); Assert.False(denied.Success); Assert.Contains("zabroniona", denied.Message);
             using (var second = new PersonalBackend(root))
-            { var locked = await second.Send(new()); Assert.False(locked.Success); Assert.Contains("już uruchomiona", locked.Message); }
+            { var locked = await second.Send(new()); Assert.False(locked.Success); Assert.Contains("już uruchomiony", locked.Message); }
             var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message); Assert.Equal("ready", ready.Stage);
             using var api = backend.Connect(ready.ApiAddress!);
             var session = await api.Login("wizard.fixture", "Fictional-Setup-42!"); userId = session.UserId;
@@ -181,7 +184,7 @@ public sealed class PersonalSetupTests
     {
         Directory.CreateDirectory(PersonalLocalPaths.VerificationDirectory);
         File.WriteAllText(Path.Combine(PersonalLocalPaths.VerificationDirectory, "personal-wizard-" + target.InstallationId.ToString("N") + ".json"),
-            JsonSerializer.Serialize(new { completed = true, root, instance = target.Instance, databases = new[] { target.System, target.Company }, checks }));
+            JsonSerializer.Serialize(new { completed = true, root, instance = target.Instance, databases = new[] { target.System, FixtureDatabase }, checks }));
     }
 }
 

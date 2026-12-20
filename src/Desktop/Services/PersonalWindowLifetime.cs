@@ -13,13 +13,13 @@ public static class PersonalWindowLifetime
             if (args.Cancel || confirmed || handoff?.Invoke() == true) return;
             args.Cancel = true;
             if (stopping) return;
-            stopping = true; window.IsEnabled = false; window.Title = "VATowiec Personal — kończenie zapisów i zamykanie…";
+            stopping = true; window.IsEnabled = false; window.Title = "VATowiec — kończenie zapisów i zamykanie…";
             var graceful = await backend.ShutdownAsync();
             if (!graceful)
             {
                 var warning = new Window
                 {
-                    Title = "Zamykanie VATowca Personal",
+                    Title = "Zamykanie VATowca",
                     Width = 520,
                     Height = 180,
                     Content = new TextBlock

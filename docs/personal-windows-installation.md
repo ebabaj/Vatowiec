@@ -1,94 +1,67 @@
-# VATowiec Personal 0.1.1-preview — instalacja Windows
+# Instalacja VATowca na jednym komputerze
 
-Windows 10/11 **x64**, SQL Server **2025 LocalDB 17.x**. Klient i API zawierają
-.NET 10; nie potrzeba SDK, IDE, Git ani terminala. ARM64 nie jest wspierany.
-Preview nie zostało jeszcze sprawdzone na czystym Windows.
+To pełny VATowiec dla jednej osoby na jednym komputerze. **Wersja próbna (preview)** — służy do poznania programu;
+nie prowadź w niej jedynej ewidencji firmy.
 
-## Instalacja
+## Czego potrzebujesz
 
-1. Uruchom `Vatowiec-Personal-0.1.1-preview-win-x64-Setup.exe` jako zwykły użytkownik.
-2. Obecny LocalDB nie będzie reinstalowany; instalacja VATowca nie wymaga UAC.
-3. Przy braku LocalDB użyj przycisku pobrania instalatora Microsoftu. To wariant
-   **online**: LocalDB nie znajduje się w EXE. Potwierdź pobranie, wybierz
-   **Download Media → LocalDB**, otwórz `SqlLocalDB.msi` i przeczytaj warunki.
-   Tylko instalacja zależności może wymagać uprawnień administratora.
-4. Microsoft zgłasza błędną licencję CTP w części MSI. Jeśli ją zobaczysz,
-   przerwij i wyjaśnij poprawność warunków z Microsoftem. Nie akceptujemy ich
-   automatycznie. Nie wybieraj instalacji pełnego Express lub zmian istniejących instancji.
-5. Wróć i kliknij Dalej. Brak gotowej zależności zatrzymuje instalację.
-6. Uruchom **VATowiec Personal** z menu Start lub opcjonalnego skrótu pulpitu.
-   Kreator poprosi o własny login/hasło administratora, nazwę firmy i opcjonalny
-   NIP. Utworzy prywatną instancję i osobne bazy System/firmy oraz nada dostęp.
-   Nie ma haseł domyślnych ani kont demonstracyjnych.
-   W nowej instalacji wystarczy każde niepuste hasło. Złożoność (minimum 1,
-   wszystkie klasy wyłączone), historia i ważność haseł są wyłączone; administrator
-   może później włączyć je w Ustawienia instalacji → Bezpieczeństwo → Polityka haseł.
-   MF/WL2 i VIES startują w **PRODUKCJA**, GUS w **TEST**. Kreator i zwykły start
-   nie odpytują tych usług. Pierwsza i każda nowa baza firmy mają 149 walut,
-   aktywny tylko PLN, wszystkie flagi pobierania A/B/C wyłączone.
-7. Zaloguj się. Kolejne uruchomienie wraca do tej samej instalacji.
+- Windows 10 albo 11 (64-bitowy, nie ARM),
+- około 2 GB wolnego miejsca,
+- internetu przy pierwszej instalacji.
 
-Przy zainstalowanym LocalDB instalacja i praca działają offline; zewnętrzne
-usługi nadal potrzebują Internetu. API działa bez konsoli przez prywatny Named
-Pipe. Nie potrzebuje portów, certyfikatów deweloperskich ani konfiguracji Network.
+## Instalacja krok po kroku
 
-## Aktualizacja i backup
+1. Pobierz plik `VATowiec-…-Setup.exe` ze strony [wydań programu](https://github.com/ebabaj/Vatowiec/releases).
+2. Uruchom go dwukrotnym kliknięciem. Windows może pokazać niebieskie okno „System Windows ochronił ten komputer”, bo
+   program nie ma płatnego podpisu cyfrowego. Wybierz **Więcej informacji**, potem **Uruchom mimo to**.
+3. Klikaj **Dalej**. Jeśli na komputerze brakuje bazy danych Microsoftu, instalator ją pobierze:
+   - gdy Windows zapyta o zgodę na zmiany, wybierz **Tak** (może zapytać dwa razy),
+   - w angielskim oknie „Microsoft SQL Server 2025 LocalDB” wybierz **Next**, przeczytaj warunki, zaznacz
+     **I accept…**, potem **Next**, **Install** i **Finish**.
+4. Na końcu zostaw zaznaczone „Uruchom program VATowiec” i kliknij **Zakończ**.
 
-Przed aktualizacją wykonaj spójny backup SQL **System i wszystkich firm**, sprawdź
-go oraz zabezpiecz manifest, konfigurację i `Keys` z `%LOCALAPPDATA%\Vatowiec\Personal`.
-Otwarte MDF/LDF nie zastępują backupu. DPAPI wymaga starego konta Windows;
-przeniesienie sekretów na inny komputer to osobna procedura. Ten preview nie ma
-jeszcze kreatora backup/restore. [Zasady i ograniczenia](personal-localdb.md).
+## Pierwsze uruchomienie
 
-Zapisz szkice i zamknij program. Uruchom nowszy instalator na tym samym koncie.
-Zachowa katalog wykrytej instalacji. Otwartemu klientowi wyśle zwykłe żądanie
-zamknięcia, z ochroną szkiców i oczekiwaniem na własne API. Jeśli program się
-nie zamknie, operacja zostanie przerwana; proces nie jest zabijany.
+Wymyśl login i hasło, wpisz nazwę firmy i — jeśli chcesz — NIP. Kliknij **Rozpocznij** i poczekaj minutę.
+Potem zaloguj się tym loginem i hasłem. Hasła nie da się odczytać, więc zapisz je w bezpiecznym miejscu.
 
-Aktualizacja z 0.1.0 zachowuje politykę, rejestry i waluty zakończonej instalacji,
-także dawne wartości domyślne. Nie osłabia istniejących haseł. Niedokończony
-bootstrap można wznowić bez resetu, jeśli pozostały wyłącznie potwierdzone,
-niezmienione dane początkowe i nie ma kont. Indywidualne ustawienia pozostają.
-Szczegóły: [ADR-041](adr/ADR-041-personal-ustawienia-poczatkowe.md).
+Kolejne firmy dodasz w menu **KONTO → Ustawienia instalacji**. Tam też włączysz tryb produkcyjny GUS i bramki JPK;
+na początku oba działają testowo, więc deklaracje **nie** trafiają do urzędu.
 
-Kopiowanie plików nie wykonuje migracji. Przy niezgodnym schemacie którejkolwiek
-bazy aplikacja odmówi pracy bez zmiany danych. Wymagana instrukcja konkretnego
-wydania: kontrolowane migracje obu baz po zweryfikowanym backupie oraz możliwość
-odtworzenia całego kompletu. Nie resetuj danych, nie uruchamiaj ponownie kreatora
-i nie migruj jednej bazy w oderwaniu od reszty. Obecne wydanie nie dodaje migracji.
+## Kopie zapasowe
+
+Kopię firmy zrobisz w menu **FIRMA → Kopie zapasowe**. Pliki powstają w
+`%LOCALAPPDATA%\Vatowiec\Personal\Backups`. Skopiuj je co jakiś czas na inny dysk — awaria komputera niszczy też kopie.
+
+## Nowsza wersja
+
+Uruchom nowy instalator bez odinstalowywania programu. Przy pierwszym starcie VATowiec sam zrobi kopię wszystkich danych
+(`Backups\_aktualizacja`) i dostosuje je do nowej wersji. Po aktualizacji z wersji 0.1.1 nowe uprawnienia, np.
+„Wysyłka deklaracji”, zaznacz sobie w użytkownikach.
+
+## Gdy coś nie działa
+
+- Program już działa — sprawdź pasek zadań na dole ekranu.
+- Uruchom komputer ponownie i spróbuj jeszcze raz; zapisane dane pozostają.
+- Wybierz **Zgłoś błąd** (na ekranie logowania albo w menu POMOC). Przed wysłaniem zobaczysz całą treść zgłoszenia.
+  Zgłoszenia są publiczne, więc nie wpisuj w nich nazw firm, NIP-ów ani kwot.
 
 ## Odinstalowanie
 
-Ustawienia Windows → Aplikacje → VATowiec Personal → Odinstaluj.
-Usuwane są pliki programu, jego skróty i rejestracja. Pozostają:
+Ustawienia Windows → Aplikacje → VATowiec → Odinstaluj. Dane i kopie zostają w
+`%LOCALAPPDATA%\Vatowiec\Personal`; po ponownej instalacji na tym samym koncie Windows program ich użyje.
 
-- bazy, InstallationId, klucze i preferencje w `%LOCALAPPDATA%\Vatowiec\Personal`;
-- poświadczenia WCM związane z instalacją i UserId;
-- współdzielony LocalDB i inne instancje;
-- Network, jego konfiguracja i dane.
+---
 
-Ponowna instalacja na tym samym koncie używa zachowanych danych. Odinstalowanie
-nie jest usuwaniem danych ani przenoszeniem instalacji.
+## Dla osób budujących wydanie
 
-## Budowanie i próby
-
-Na maszynie budującej wymagane .NET SDK 10, NuGet i Inno Setup >= 6.3.
+Wymagane: .NET SDK 10, Inno Setup 6.3+, `artifacts/ksef-pdf` (z `tools/ksef-pdf/Build-KsefPdf.ps1`).
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1
-# Tylko konto bez zastanej instalacji i skrótów Personal:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/Test-PersonalRelease.ps1
-# Bez nadpisywania zainstalowanego Personal: osobne testowe AppId, świeża instalacja i upgrade:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/Test-PersonalDefaultsRelease.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1 -Version 0.1.4-preview
 ```
 
-Wyniki: `artifacts/personal-releases/0.1.1-preview/`: EXE, `SHA256SUMS.txt`,
-`payload-manifest.json`, publish Desktop/Server. `-PackageOnly` pakuje istniejący
-payload; po zmianie kodu wymagane pełne budowanie. Skrypt sprawdza hash i podpis
-bootstrappera Microsoftu, pobierając go przy braku cache. **Nie instaluje LocalDB**.
-Nie gwarantuje identycznego EXE między kompilacjami (czas/kompresor).
-
-Licencje bibliotek w `licenses` obu części. Własna licencja projektu pozostaje
-decyzją do zatwierdzenia. Instalator VATowca nie ma podpisu Authenticode, więc
-SmartScreen może ostrzegać. [ADR-040](adr/ADR-040-personal-instalator-windows.md)
-opisuje pochodzenie zależności, skróty i ograniczenia wariantu online.
+Wynik: `artifacts/personal-releases/<wersja>/` — instalator, `SHA256SUMS.txt`, `payload-manifest.json`. Wydanie buduj
+z zatwierdzonych zmian: inaczej zgłoszenia błędów mają oznaczenie `release-modified`. Próba w osobnym katalogu
+i z osobnym AppId: `tools/release/Test-PersonalRelease.ps1` (steruje prawdziwym oknem — nie używaj wtedy komputera).
+Decyzje: [ADR-091](adr/ADR-091-instalacja-na-jednym-komputerze.md).

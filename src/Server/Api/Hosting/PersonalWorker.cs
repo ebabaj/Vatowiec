@@ -19,6 +19,7 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
     private PersonalInstallation? installation;
     private PersonalApiConnection? endpoint;
     private PersonalPipeTransport? transport;
+    private PersonalOperations? operations; // ADR-091: kopie, firmy, KSeF, NBP i wysyłka JPK jak w instalacji sieciowej
     private bool stopped;
     public bool IsTrustedPipe(HttpContext context) => transport?.IsTrusted(context) == true;
     private PersonalWorker(string readHandle, string writeHandle)
@@ -51,7 +52,11 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
                         await worker.installation.Initialize(request, worker.Write);
                         await worker.Write(await worker.installation.Status());
                     }
-                    else if (request.Operation == "serve") { await worker.installation.VerifyComplete(); return worker; }
+                    else if (request.Operation == "serve")
+                    {
+                        await worker.installation.Update(worker.Write); // ADR-091: kopia i brakujące migracje po nowszej wersji programu
+                        await worker.installation.VerifyComplete(); return worker;
+                    }
                     else await worker.Write(new(false, "Nieznana operacja kreatora.", "error"));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -68,9 +73,9 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
     private static string SafeError(Exception error) => error switch
     {
         PersonalSetupException => error.Message,
-        Microsoft.Data.SqlClient.SqlException => "Nie udało się przygotować bazy Personal. Zachowano dotychczasowe dane. Uruchom kreator ponownie, aby wznowić; jeśli błąd powraca, skontaktuj się z administratorem.",
-        UnauthorizedAccessException => "Brak dostępu do katalogu danych Personal. Sprawdź uprawnienia konta Windows.",
-        _ => "Nie ukończono konfiguracji Personal. Zachowano zapisane etapy. Uruchom kreator ponownie, aby wznowić."
+        Microsoft.Data.SqlClient.SqlException => "Nie udało się otworzyć albo przygotować bazy danych. Zachowano dotychczasowe dane. Uruchom program ponownie; jeśli błąd powraca, zgłoś go autorowi.",
+        UnauthorizedAccessException => "Brak dostępu do katalogu danych VATowca. Sprawdź uprawnienia konta Windows i wolne miejsce na dysku.",
+        _ => "Nie ukończono przygotowania programu. Zachowano zapisane etapy. Uruchom program ponownie, aby wznowić."
     };
     [SupportedOSPlatform("windows")]
     public void Configure(WebApplicationBuilder builder)
@@ -90,6 +95,9 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
     }
     public void Attach(WebApplication app)
     {
+        if (OperatingSystem.IsWindows())
+            operations = new(installation!.OperationsConfiguration(), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<PersonalOperations>());
+        app.Lifetime.ApplicationStopping.Register(() => operations?.RequestStop());
         app.Lifetime.ApplicationStarted.Register(() => _ = Started(app));
     }
     private async Task Started(WebApplication app)
@@ -97,7 +105,8 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            await Write(new(true, "Lokalne API Personal jest gotowe.", "ready", Complete: true, ApiAddress: endpoint!.Identity, Connection: endpoint));
+            await Write(new(true, "Program jest gotowy.", "ready", Complete: true, ApiAddress: endpoint!.Identity, Connection: endpoint));
+            operations?.Start();
             // A close command or EOF from a closed/crashed desktop stops only this host, gracefully.
             await reader.ReadLineAsync();
         }
@@ -109,12 +118,13 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
     {
         if (!OperatingSystem.IsWindows() || installation == null || stopped) return;
         stopped = true;
+        if (operations != null) await operations.DisposeAsync(); // Przed zatrzymaniem LocalDB: kończy własne połączenia i operacje.
         try { await installation.StopLocalDb(); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Environment.ExitCode = 2;
             // Metadata only, no SQL details, secrets or settings. The desktop receives a shutdown warning.
-            try { await Write(new(false, "API zakończyło pracę, ale LocalDB nie potwierdził zatrzymania. Dane zachowano.", "shutdown")); }
+            try { await Write(new(false, "Program zakończył pracę, ale baza danych nie potwierdziła zatrzymania. Dane zachowano.", "shutdown")); }
             catch (IOException) { }
         }
     }

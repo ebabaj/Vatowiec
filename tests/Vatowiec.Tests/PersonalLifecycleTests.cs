@@ -17,6 +17,22 @@ namespace Vatowiec.Tests;
 public sealed class PersonalLifecycleTests
 {
     [Fact]
+    public void InstalledProgramStartsLocallyWithoutArguments_AndNetworkClientStaysNetwork()
+    {
+        var directory = Directory.CreateTempSubdirectory("vatowiec-mode-").FullName;
+        try
+        {
+            Assert.False(PersonalBackend.IsSelected([], directory)); // klient sieciowy nie ma części serwerowej obok
+            Assert.True(PersonalBackend.IsSelected(["--personal"], directory));
+            Directory.CreateDirectory(Path.Combine(directory, "Server"));
+            File.WriteAllText(Path.Combine(directory, "Server", "Vatowiec.Api.exe"), "");
+            Assert.True(PersonalBackend.IsSelected([], directory));
+            Assert.False(PersonalBackend.IsSelected(["--network"], directory));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
     public void PersonalIdentityIsStableDistinctAndCannotBecomeANetworkAddress()
     {
         var id = Guid.NewGuid(); var identity = PersonalApiIdentity.For(id);
@@ -33,7 +49,7 @@ public sealed class PersonalLifecycleTests
     {
         using var model = new MainViewModel(_ => throw new HttpRequestException(), apiAddressOverride: PersonalApiIdentity.For(Guid.NewGuid())) { UserName = "fixture" };
         await model.Login("fictional-memory-only");
-        Assert.Contains("lokalnego API Personal", model.Message); Assert.DoesNotContain("LAN", model.Message); Assert.DoesNotContain("certyfikat", model.Message);
+        Assert.Contains("na tym komputerze", model.Message); Assert.DoesNotContain("LAN", model.Message); Assert.DoesNotContain("certyfikat", model.Message);
     }
 
     [Fact]
@@ -67,7 +83,7 @@ public sealed class PersonalLifecycleTests
         {
             Environment.SetEnvironmentVariable("PATH", Path.Combine(root, "unavailable-localdb-tool"));
             using var backend = new PersonalBackend(root);
-            var status = await backend.Send(new()); Assert.True(status.Success, status.Message); Assert.Contains("17.", status.Message);
+            var status = await backend.Send(new()); Assert.True(status.Success, status.Message); Assert.Contains("gotowe", status.Message);
             Assert.False(status.Complete);
         }
         finally { Environment.SetEnvironmentVariable("PATH", originalPath); }
@@ -130,7 +146,7 @@ public sealed class PersonalLifecycleTests
                 await writer.Login("wizard.fixture", "Fictional-Setup-42!");
                 var targetDatabase = new PersonalDatabaseTarget(firstConnection.InstallationId);
                 Task<ContractorResponse> pending;
-                await using (var blocker = new SqlConnection(targetDatabase.Connection(targetDatabase.Company)))
+                await using (var blocker = new SqlConnection(targetDatabase.Connection(PersonalSetupTests.FixtureDatabase)))
                 {
                     await blocker.OpenAsync(); await using var transaction = await blocker.BeginTransactionAsync();
                     await using var command = blocker.CreateCommand(); command.Transaction = (SqlTransaction)transaction;

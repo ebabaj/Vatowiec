@@ -1,5 +1,7 @@
 # ADR-039: lokalny transport i cykl życia API Personal
 
+> Zmieniony przez [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md) (2026-12-20): jeden program zamiast dwóch edycji.
+
 Data: 2026-10-24. Status: wdrożony, sprawdzony na Windows/LocalDB 17.
 Wymagania ORG-003/004/008/009/011, T-012/T-016. Rozszerza ADR-037/038 i zachowuje
 Identity, sesje, CSRF, CompanyAccess, politykę haseł oraz ochronę tożsamości ADR-032/035.

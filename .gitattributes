@@ -16,3 +16,6 @@ tests/Vatowiec.Tests/MfSamples/** -text
 
 # Pliki JPK wytworzone generatorami sprzed definicji (ADR-089) — porównywane bajt w bajt.
 tests/Vatowiec.Tests/Golden/** -text
+
+# Teksty licencji z przypiętym SHA-256 (tools/release/build-personal-release.ps1).
+licenses/Personal/*.txt -text

@@ -88,7 +88,7 @@ public sealed class CompanyOperationsViewModel(
             newCompanyName = ""; provisionOperationKey = Guid.NewGuid();
             await ReadCompanyOperations(0);
             selectedCompanyOperation = companyOperations.FirstOrDefault(x => x.Value.Id == operation.Id);
-            host.Report($"Przyjęto zlecenie utworzenia firmy „{operation.CompanyName}”. Bazę tworzy usługa VATowiec Operations; odśwież listę, aby zobaczyć postęp.");
+            host.Report($"Przyjęto zlecenie utworzenia firmy „{operation.CompanyName}”. Baza powstaje w tle; odśwież listę, aby zobaczyć postęp.");
         });
     }
 
@@ -165,7 +165,7 @@ public sealed class CompanyOperationsViewModel(
             deleteConfirmStep = 0; deleteOperationKey = Guid.NewGuid(); companyToDelete = null; deleteWithArchive = true;
             await ReadCompanyOperations(0);
             await ReadInstallationCompanies();
-            host.Report($"Przyjęto zlecenie usunięcia firmy „{company.Name}”. Firma jest już niedostępna; usuwanie wykonuje usługa VATowiec Operations.");
+            host.Report($"Przyjęto zlecenie usunięcia firmy „{company.Name}”. Firma jest już niedostępna; usuwanie trwa w tle.");
         });
     }
 
@@ -221,7 +221,7 @@ public sealed class CompanyOperationsViewModel(
             await ReadCompanyOperations(0);
             await ReadRestoreSources();
             await ReadInstallationCompanies();
-            host.Report($"Przyjęto zlecenie odtworzenia firmy „{source.CompanyName}”. Odtwarzanie wykonuje usługa VATowiec Operations.");
+            host.Report($"Przyjęto zlecenie odtworzenia firmy „{source.CompanyName}”. Odtwarzanie trwa w tle.");
         });
     }
 

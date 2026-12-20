@@ -27,11 +27,12 @@ public static class OperationsProgram
             Environment.ExitCode = OperatingSystem.IsWindows() ? await ServerTls.ServerTlsCommand.Run(args, commandHost.Configuration) : 5;
             return;
         }
-        var builder = Host.CreateApplicationBuilder(args);
-        builder.Services.AddWindowsService(options => options.ServiceName = "VATowiec Operations");
+        var local = PersonalHosting.Matches(args); // ADR-091: praca na jednym komputerze
+        var builder = local ? PersonalHosting.CreateBuilder(Console.In) : Host.CreateApplicationBuilder(args);
+        if (!local) builder.Services.AddWindowsService(options => options.ServiceName = "VATowiec Operations");
 
         var systemConnection = builder.Configuration.GetConnectionString("VatowiecSystem");
-        DatabaseConnectionPolicy.ValidateSystem(systemConnection, builder.Environment.IsDevelopment());
+        DatabaseConnectionPolicy.ValidateSystem(systemConnection, builder.Environment.IsDevelopment(), personal: PersonalHosting.Target(builder.Configuration));
         if (string.IsNullOrWhiteSpace(systemConnection))
             throw new InvalidOperationException("Brak ConnectionStrings:VatowiecSystem dla procesu operacji technicznych.");
 
@@ -59,7 +60,7 @@ public static class OperationsProgram
         builder.Services.AddScoped<JpkSubmissionService>(); // ADR-076: wysyłka deklaracji
         builder.Services.AddSingleton<KsefTokenKeyStore>();
         builder.Services.AddScoped<KsefSyncService>();
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && !local)
         {
             builder.Services.AddSingleton(Vatowiec.Core.Infrastructure.ServerTls.ServerTlsPaths.From(builder.Configuration));
             builder.Services.AddSingleton<ServerTls.ServerTlsStore>();

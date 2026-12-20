@@ -26,12 +26,14 @@ public sealed class PersonalInstallationState
     public List<string> DatabaseIntents { get; set; } = [];
     public string? CompanyName { get; set; }
     public string? Nip { get; set; }
+    // ADR-091: nazwa bazy pierwszej firmy; brak = instalacja 0.1.x z nazwą PersonalDatabaseTarget.LegacyCompany.
+    public string? CompanyDatabase { get; set; }
     public bool Complete { get; set; }
 }
 
 // Provisioning only. Normal API requests cannot resolve this service or invoke initialization.
 [SupportedOSPlatform("windows")]
-public sealed class PersonalInstallation : IDisposable
+public sealed partial class PersonalInstallation : IDisposable
 {
     public string Address => PersonalApiIdentity.For(State.InstallationId);
     public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Personal");
@@ -51,7 +53,7 @@ public sealed class PersonalInstallation : IDisposable
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(Root).SetAccessControl(acl);
         try { gate = new FileStream(Path.Combine(Root, "installation.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-        catch (IOException) { throw new PersonalSetupException("Ta instalacja Personal jest już uruchomiona. Wróć do otwartego okna VATowca."); }
+        catch (IOException) { throw new PersonalSetupException("VATowiec jest już uruchomiony. Wróć do otwartego okna VATowca."); }
         try
         {
             if (!File.Exists(StateFile))
@@ -61,16 +63,16 @@ public sealed class PersonalInstallation : IDisposable
                 if (File.Exists(pending))
                 {
                     var recovered = JsonSerializer.Deserialize<PersonalInstallationState>(File.ReadAllText(pending));
-                    if (recovered == null || recovered.InstallationId == Guid.Empty) throw new PersonalSetupException("Niekompletny zapis konfiguracji Personal. Dane wymagają sprawdzenia.");
+                    if (recovered == null || recovered.InstallationId == Guid.Empty) throw new PersonalSetupException("Niekompletny zapis konfiguracji programu. Dane wymagają sprawdzenia.");
                     File.Move(pending, StateFile);
                 }
                 else if (Directory.EnumerateFileSystemEntries(Root).Any(x => Path.GetFileName(x) != "installation.lock"))
-                    throw new PersonalSetupException("Katalog Personal zawiera dane bez konfiguracji. Nie utworzono nowej instalacji ani zastępczych baz.");
+                    throw new PersonalSetupException("Katalog danych VATowca zawiera dane bez konfiguracji. Nie utworzono nowej instalacji ani zastępczych baz.");
             }
             State = File.Exists(StateFile) ? JsonSerializer.Deserialize<PersonalInstallationState>(File.ReadAllText(StateFile))
                 ?? throw new PersonalSetupException("Nie można odczytać stanu instalacji. Nie utworzono zastępczych baz.") : new();
             Target = new(State.InstallationId);
-            if (State.CompanyId == Guid.Empty || State.DatabaseIntents.Any(x => x != Target.System && x != Target.Company))
+            if (State.CompanyId == Guid.Empty || State.DatabaseIntents.Any(x => x != Target.System && x != Target.LegacyCompany && x != State.CompanyDatabase))
                 throw new PersonalSetupException("Niespójny stan instalacji. Dane nie zostały zmienione.");
             Save();
         }
@@ -81,6 +83,7 @@ public sealed class PersonalInstallation : IDisposable
         try { return PersonalLocalPaths.ValidateRoot(root); }
         catch (ArgumentException error) { throw new PersonalSetupException(error.Message); }
     }
+    private string FirstCompany => State.CompanyDatabase ?? Target.LegacyCompany;
     private void Save()
     {
         var temp = StateFile + ".pending";
@@ -96,19 +99,19 @@ public sealed class PersonalInstallation : IDisposable
         foreach (var arg in args) start.ArgumentList.Add(arg);
         try
         {
-            using var process = Process.Start(start) ?? throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB. Zainstaluj LocalDB według instrukcji Personal, a następnie uruchom program ponownie.");
+            using var process = Process.Start(start) ?? throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB. Uruchom ponownie instalator VATowca.");
             var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
             try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(timeoutSeconds)); }
             catch (TimeoutException)
             {
                 if (!process.HasExited) { process.Kill(); await process.WaitForExitAsync(); }
-                throw new PersonalSetupException("Przekroczono czas oczekiwania na LocalDB. Zachowano dane. Spróbuj ponownie uruchomić Personal.");
+                throw new PersonalSetupException("Przekroczono czas oczekiwania na LocalDB. Zachowano dane. Uruchom program ponownie.");
             }
             await error;
             if (process.ExitCode != 0) throw new PersonalSetupException("Nie udało się uruchomić prywatnej instancji LocalDB. Inne instancje nie zostały zmienione.");
             return await output;
         }
-        catch (System.ComponentModel.Win32Exception) { throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB. Zainstaluj LocalDB według instrukcji Personal. Program niczego nie instaluje automatycznie."); }
+        catch (System.ComponentModel.Win32Exception) { throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB. Uruchom ponownie instalator VATowca."); }
     }
     public async Task<PersonalSetupStatus> Status()
     {
@@ -130,7 +133,7 @@ public sealed class PersonalInstallation : IDisposable
             }
         }
         if (State.Complete) await VerifyComplete();
-        return new(true, State.Complete ? "Instalacja jest gotowa. Przejdź do logowania." : $"SQL Server 2025 LocalDB {version} jest dostępny. Możesz skonfigurować nową instalację.",
+        return new(true, State.Complete ? "Uruchamianie programu…" : "Wszystko jest gotowe do pierwszego uruchomienia.",
             "localdb", State.Complete, ApiAddress: Address, CompanyName: State.CompanyName, Nip: State.Nip);
     }
     public static string? DetectVersion(string output)
@@ -139,7 +142,7 @@ public sealed class PersonalInstallation : IDisposable
         return match.Success ? match.Value : null;
     }
     private SystemDbContext SystemDb() => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(Target.Connection(Target.System)).Options);
-    private CompanyDbContext CompanyDb() => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(Target.Connection(Target.Company)).Options, new CompanyContext(State.CompanyId));
+    private CompanyDbContext CompanyDb() => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(Target.Connection(FirstCompany)).Options, new CompanyContext(State.CompanyId));
     private async Task<SqlConnection> Open(string database, bool owned = true)
     {
         var connection = new SqlConnection(Target.Connection(database));
@@ -149,7 +152,7 @@ public sealed class PersonalInstallation : IDisposable
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = "SELECT CASE WHEN SERVERPROPERTY('IsLocalDB')=1 AND SERVERPROPERTY('ProductMajorVersion')=N'17' AND DB_NAME()=@database THEN 1 ELSE 0 END";
             cmd.Parameters.AddWithValue("@database", database);
-            if (!Equals(await cmd.ExecuteScalarAsync(), 1)) throw new PersonalSetupException("Niezgodna instancja lub baza Personal. Operacja została zatrzymana.");
+            if (!Equals(await cmd.ExecuteScalarAsync(), 1)) throw new PersonalSetupException("Niezgodna instancja lub baza programu. Operacja została zatrzymana.");
             if (owned && database != "master")
             {
                 cmd.Parameters.Clear(); cmd.CommandText = "SELECT CONVERT(nvarchar(128),value) FROM sys.extended_properties WHERE class=0 AND name=N'Vatowiec.Personal.Owner'";
@@ -167,7 +170,7 @@ public sealed class PersonalInstallation : IDisposable
     }
     private async Task EnsureDatabase(string database)
     {
-        if (database != Target.System && database != Target.Company) throw new PersonalSetupException("Niedozwolona baza.");
+        if (database != Target.System && database != FirstCompany) throw new PersonalSetupException("Niedozwolona baza.");
         Directory.CreateDirectory(Path.Combine(Root, "SqlData"));
         var data = Path.Combine(Root, "SqlData", database + ".mdf"); var log = Path.Combine(Root, "SqlData", database + "_log.ldf");
         var exists = await DatabaseExists(database);
@@ -221,7 +224,7 @@ public sealed class PersonalInstallation : IDisposable
             var (login, name, nip) = ValidateInput(input);
             if (State.CompanyName != null && (State.CompanyName != name || State.Nip != nip)) throw new PersonalSetupException("Wznawiana instalacja ma już dane firmy. Zachowaj wyświetloną nazwę i NIP.");
             async Task Stage(string key, string text) => await progress(new(true, text, key, Final: false));
-            await Stage("instance", "2/5 Przygotowanie prywatnej instancji LocalDB…");
+            await Stage("instance", "Krok 1 z 4: uruchamianie silnika bazy danych…");
             var instances = (await LocalDb("info")).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (!State.InstanceReserved)
             {
@@ -240,7 +243,7 @@ public sealed class PersonalInstallation : IDisposable
             }
             await EnsureDatabase(Target.System);
             Guid issuer;
-            await Stage("system", "3/5 Przygotowanie bazy systemowej i polityki bezpieczeństwa…");
+            await Stage("system", "Krok 2 z 4: zakładanie bazy programu…");
             await using (var guard = await Open(Target.System))
             await using (var db = SystemDb())
             {
@@ -249,16 +252,19 @@ public sealed class PersonalInstallation : IDisposable
                     throw new PersonalSetupException("W instalacji istnieją już konta. Kreator nie może ich zastąpić.");
                 issuer = (await db.InstallationIdentities.SingleAsync()).Id;
             }
-            await Stage("company", "4/5 Przygotowanie osobnej bazy pierwszej firmy…");
-            State.CompanyName = name; State.Nip = nip; Save();
-            await EnsureDatabase(Target.Company);
-            await using (var guard = await Open(Target.Company))
+            await Stage("company", "Krok 3 z 4: zakładanie bazy firmy…");
+            State.CompanyName = name; State.Nip = nip;
+            // Wznowienie instalacji rozpoczętej w 0.1.x zostaje przy jej nazwie bazy (zmieni ją Update po zakończeniu).
+            if (State.CompanyDatabase == null && !State.DatabaseIntents.Contains(Target.LegacyCompany)) State.CompanyDatabase = CompanyDatabaseName(name);
+            Save();
+            await EnsureDatabase(FirstCompany);
+            await using (var guard = await Open(FirstCompany))
             await using (var db = CompanyDb())
             {
                 await db.Database.MigrateAsync();
                 await PersonalBootstrapDefaults.InitializeCompany(db, State.InstallationId, issuer, name, nip);
             }
-            await Stage("administrator", "5/5 Zapis administratora, uprawnień i audytu…");
+            await Stage("administrator", "Krok 4 z 4: zapisywanie konta i uprawnień…");
             var services = new ServiceCollection(); services.AddLogging();
             services.AddDbContext<SystemDbContext>(o => o.UseSqlServer(Target.Connection(Target.System))); services.AddVatowiecIdentity();
             await using var provider = services.BuildServiceProvider(); await using var scope = provider.CreateAsyncScope();
@@ -275,7 +281,7 @@ public sealed class PersonalInstallation : IDisposable
             if (!await roles.RoleExistsAsync(InstallationRoles.Administrator)) Require(await roles.CreateAsync(new IdentityRole<Guid>(InstallationRoles.Administrator)));
             Require(await manager.AddToRoleAsync(user, InstallationRoles.Administrator));
             system.Companies.Add(new(State.CompanyId, name));
-            system.CompanyDatabases.Add(new(State.CompanyId, Target.Server, Target.Company, "Personal"));
+            system.CompanyDatabases.Add(new(State.CompanyId, Target.Server, FirstCompany, "Personal"));
             var permissions = Enum.GetValues<CompanyPermission>().Aggregate(CompanyPermission.None, (a, p) => a | p);
             system.CompanyAccesses.Add(new(user.Id, State.CompanyId, permissions));
             var now = DateTimeOffset.UtcNow;
@@ -285,7 +291,7 @@ public sealed class PersonalInstallation : IDisposable
             await system.SaveChangesAsync();
             await system.Database.ExecuteSqlRawAsync("EXEC sys.sp_addextendedproperty @name=N'Vatowiec.Personal.Initialized',@value=N'1'");
             await tx.CommitAsync();
-            await Stage("committed", "Administrator i firma zapisane. Kończenie konfiguracji…");
+            await Stage("committed", "Konto i firma zapisane. Kończenie…");
             State.Complete = true; Save();
         }
         finally { input.Password = null; }
@@ -295,29 +301,37 @@ public sealed class PersonalInstallation : IDisposable
         await using var guard = await Open(Target.System);
         await using var cmd = guard.CreateCommand(); cmd.CommandText = "SELECT COUNT(*) FROM sys.extended_properties WHERE class=0 AND name=N'Vatowiec.Personal.Initialized'";
         if (!Equals(await cmd.ExecuteScalarAsync(), 1)) throw new PersonalSetupException("Nie potwierdzono zakończenia instalacji. Kreator nie zastąpi danych.");
-        await using var db = SystemDb();
-        EnsureCompatibleSchema(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
-        await using var companyGuard = await Open(Target.Company);
-        await using var company = CompanyDb();
-        EnsureCompatibleSchema(company.Database.GetMigrations(), await company.Database.GetAppliedMigrationsAsync());
-        if (!await db.Users.AnyAsync() || !await db.UserAdministrationChanges.AnyAsync(x => x.Operation == "PersonalInitialized") ||
-            !await db.CompanyDatabases.AnyAsync(x => x.CompanyId == State.CompanyId && x.DatabaseName == Target.Company && x.ServerName == Target.Server))
+        // Firm nie sprawdzamy: pierwszą firmę można usunąć jak każdą inną, a stan każdej bazy ocenia wybór firmy (ADR-046).
+        cmd.CommandText = "SELECT CASE WHEN EXISTS(SELECT 1 FROM security.Users) AND EXISTS(SELECT 1 FROM audit.UserAdministrationChanges WHERE Operation=N'PersonalInitialized') THEN 1 ELSE 0 END";
+        if (!Equals(await cmd.ExecuteScalarAsync(), 1))
             throw new PersonalSetupException("Niekompletna konfiguracja instalacji. Dane wymagają sprawdzenia przez administratora.");
     }
-    public static void EnsureCompatibleSchema(IEnumerable<string> available, IEnumerable<string> applied)
+    // Usługa Operations tej instalacji (ADR-091): własne połączenia, kopie, klucz tokenów KSeF i katalog plików baz.
+    public Dictionary<string, string?> OperationsConfiguration()
     {
-        if (!available.Order(StringComparer.Ordinal).SequenceEqual(applied.Order(StringComparer.Ordinal), StringComparer.Ordinal))
-            throw new PersonalSetupException("Wersja baz Personal jest niezgodna z programem. Nie zmieniono schematu. Zamknij program, wykonaj kopię całej instalacji i zastosuj kontrolowaną aktualizację baz według instrukcji wydania. Nie uruchamiaj ponownie kreatora.");
+        Directory.CreateDirectory(BackupRoot);
+        return new()
+        {
+            ["Vatowiec:Edition"] = PersonalDatabaseTarget.Edition,
+            ["Personal:InstallationId"] = State.InstallationId.ToString(),
+            ["ConnectionStrings:VatowiecSystem"] = Target.Connection(Target.System, pooling: true),
+            ["OperationsConnections:Personal"] = Target.Connection("master", pooling: true),
+            ["Operations:BackupRoot"] = BackupRoot,
+            ["Operations:DatabaseRoot"] = Path.Combine(Root, "SqlData"),
+            ["Ksef:KeyDirectory"] = Path.Combine(Root, "Keys", "Ksef"),
+            ["Operations:Offline"] = PersonalLocalPaths.IsFixture(Root) ? "true" : "false" // próby nie łączą się z NBP ani MF
+        };
     }
     public Dictionary<string, string?> Configuration() => new()
     {
         ["Vatowiec:Edition"] = PersonalDatabaseTarget.Edition,
         ["Personal:InstallationId"] = State.InstallationId.ToString(),
-        ["ConnectionStrings:VatowiecSystem"] = Target.Connection(Target.System),
-        ["CompanyConnections:Personal"] = Target.Connection(Target.Company),
+        ["ConnectionStrings:VatowiecSystem"] = Target.Connection(Target.System, pooling: true),
+        ["CompanyConnections:Personal"] = Target.Connection("master", pooling: true), // Bazę firmy wskazuje jej rejestracja.
         ["AllowedHosts"] = "personal-" + State.InstallationId.ToString("N") + ".vatowiec.invalid",
         ["DataPort:KeyRingDirectory"] = Path.Combine(Root, "Keys", "DataPort"),
-        ["Gus:KeyRingDirectory"] = Path.Combine(Root, "Keys", "Gus")
+        ["Gus:KeyRingDirectory"] = Path.Combine(Root, "Keys", "Gus"),
+        ["FakturaXl:KeyRingDirectory"] = Path.Combine(Root, "Keys", "FakturaXL")
     };
     public async Task StopLocalDb()
     {

@@ -72,9 +72,8 @@ public static class PersonalBootstrapDefaults
         var target = new PersonalDatabaseTarget(installationId);
         var connection = new SqlConnectionStringBuilder(company.Database.GetConnectionString());
         var companyId = company.CurrentCompanyId ?? throw new PersonalSetupException("Brak kontekstu nowej firmy.");
-        var additional = "Vatowiec_Personal_" + installationId.ToString("N") + "_Company_" + companyId.ToString("N");
         if (!string.Equals(connection.DataSource, target.Server, StringComparison.OrdinalIgnoreCase) ||
-            (connection.InitialCatalog != target.Company && connection.InitialCatalog != additional) || !connection.IntegratedSecurity)
+            !target.IsCompany(connection.InitialCatalog) || !connection.IntegratedSecurity)
             throw new PersonalSetupException("Ustawienia początkowe dotyczą wyłącznie nowej bazy firmy Personal.");
         await using var tx = await company.Database.BeginTransactionAsync();
         await company.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'PersonalCompanyDefaults', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r<0 THROW 51000, 'Provisioning lock unavailable', 1;");
@@ -94,11 +93,15 @@ public static class PersonalBootstrapDefaults
         }
         var currencies = await company.Currencies.IgnoreQueryFilters().OrderBy(x => x.Code).ToArrayAsync();
         var seed = CurrencySeed.Rows().OrderBy(x => x.Code).ToArray();
-        if (await company.Contractors.IgnoreQueryFilters().AnyAsync() ||
+        if (await company.Contractors.IgnoreQueryFilters().AnyAsync(x => x.Id != Contractor.OwnCompanyId) ||
             await company.CurrencyOperations.IgnoreQueryFilters().AnyAsync() || currencies.Length != seed.Length ||
             currencies.Where((row, i) => row.Code != seed[i].Code || row.Name != seed[i].Name || row.IsActive != seed[i].IsActive).Any())
             throw new PersonalSetupException("Baza ma już indywidualne dane lub ustawienia walut. Nie zastąpiono ich wartościami początkowymi.");
         if (profile == null) company.CompanyProfiles.Add(new(companyId, name, nip));
+        // Własna firma jest kontrahentem 0 (ADR-049/050): migracja zakłada go z nazwą zastępczą, NIP trafia też na dokumenty i do JPK.
+        var own = await company.Contractors.IgnoreQueryFilters().SingleAsync(x => x.Id == Contractor.OwnCompanyId);
+        if (own.Name == Contractor.OwnCompanyPlaceholderName) own.Rename(name);
+        if (nip != null && own.TaxId == null) own.SetIdentifiers(nip, own.VatEuId, own.KsefIdWew);
         foreach (var row in currencies)
             row.IsActive = row.Code == "PLN";
         var details = JsonSerializer.Serialize(new { Operation = "PersonalCompanyInitialized", Active = new[] { "PLN" }, ForeignInactive = currencies.Length - 1 });

@@ -317,9 +317,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             failed = true;
             message = IsPersonal ? ex switch
             {
-                TaskCanceledException => "Przekroczono czas oczekiwania na lokalne API Personal. Sprawdź ostatni zapis; zamknij program i uruchom ponownie.",
-                JsonException => "Lokalny serwer Personal zwrócił nieprawidłową odpowiedź. Sprawdź zgodność wersji klienta i API.",
-                _ => "Nie można potwierdzić bezpiecznego kanału Windows do lokalnego API Personal. Zamknij program i uruchom ponownie. Zapisane dane pozostają zachowane."
+                TaskCanceledException => "Przekroczono czas oczekiwania na odpowiedź programu. Sprawdź ostatni zapis, zamknij program i uruchom go ponownie.",
+                JsonException => "Program zwrócił nieprawidłową odpowiedź. Zainstaluj VATowca ponownie — dane zostaną zachowane.",
+                _ => "Utracono połączenie z bazą programu na tym komputerze. Zamknij VATowca i uruchom go ponownie. Zapisane dane pozostają zachowane."
             } : ex switch
             {
                 HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => SecureConnectionMessage(),

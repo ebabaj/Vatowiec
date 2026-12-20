@@ -99,11 +99,15 @@ typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmienia
 
 ## Nadrzędne zasady środowiska developerskiego — 2026-10-25
 
-**Priorytetem jest VATowiec Network. Prace nad Personal są wstrzymane.**
-Kod źródłowy obu edycji, dokumentacja/ADR, raporty prowadzonych prac, skrypty
-budowania, opublikowane GitHub Release i archiwalne instalatory w
-`artifacts/personal-releases` pozostają zachowane. Nie uruchamiaj testów Personal
-bez osobnego zadania wymagającego takiej pracy.
+**Jeden program (właściciel 2026-12-20, [ADR-091](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md)):** nie prowadzimy dwóch edycji.
+„Personal” to tylko wewnętrzny identyfikator instalacji na jednym komputerze (pełny VATowiec z LocalDB); w tekstach dla użytkownika zawsze
+„VATowiec”. Nowa funkcja ma działać w obu instalacjach, a zadanie wykonywane przez usługę Operations — także w jej procesie potomnym
+(`PersonalHosting`, `PersonalOperations`). Nowa migracja wykonuje się tam sama przy starcie, po kopii wszystkich baz (`PersonalInstallation.Update`) —
+musi działać na danych użytkowników, bez ręcznych kroków. Testy Personal (`VATOWIEC_PERSONAL_SETUP_TESTS=1`) uruchamiaj po zmianie migracji,
+uruchamiania, usługi Operations albo instalatora. Instalator: `tools/release/build-personal-release.ps1` (wydanie z zatwierdzonych zmian, z adresem
+usługi zgłoszeń, **bez podpisu certyfikatem firmowym właściciela**); warunków LocalDB nie akceptujemy za użytkownika. Instrukcja: [docs/personal-windows-installation.md](docs/personal-windows-installation.md).
+Opublikowane GitHub Release i instalatory w `artifacts/personal-releases` zachowaj (0.1.0 i 0.1.1 służą testom aktualizacji).
+W zakresie ADR-091 agent sam robi commity (tytuł `ADR-091: …`), push i publikację wydania preview (zgoda właściciela 2026-12-20).
 
 Do czasu jawnego rozpoczęcia eksploatacji produkcyjnej **wszystkie bazy projektu
 VATowiec są developerskie**, w tym `Vatowiec_System`, wszystkie bazy firmowe

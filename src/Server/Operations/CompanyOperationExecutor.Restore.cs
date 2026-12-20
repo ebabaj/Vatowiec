@@ -102,7 +102,7 @@ public sealed partial class CompanyOperationExecutor
         await using (var reader = await paths.ExecuteReaderAsync(ct))
         {
             await reader.ReadAsync(ct);
-            (dataPath, logPath) = (reader.GetString(0), reader.GetString(1));
+            (dataPath, logPath) = connections.FilePaths(reader.GetString(0), reader.GetString(1));
         }
         // Pliki fizyczne bazy roboczej pod jej własną nazwą (WITH MOVE), bez nadpisywania istniejących.
         var moves = new List<string>();

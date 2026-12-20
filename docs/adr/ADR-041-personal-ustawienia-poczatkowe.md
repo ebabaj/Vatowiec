@@ -1,5 +1,7 @@
 # ADR-041: jawne ustawienia początkowe VATowiec Personal
 
+> Zmieniony przez [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md) (2026-12-20): jeden program zamiast dwóch edycji.
+
 Data: 2026-10-25. Wymagania ORG-003/004/007/008/009/011, DOC-006, T-012/T-016, E15.
 Decyzja na wyraźne zlecenie użytkownika; uzupełnia ADR-023/024/029/034/035/037–040.
 

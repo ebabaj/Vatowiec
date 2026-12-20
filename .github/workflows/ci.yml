@@ -1,7 +1,7 @@
 # CI dla M0 (SPECYFIKACJA §13): build, testy bez SQL, formatowanie, skan zależności.
 # Testy SQL/API, natywne UI Avalonia i LocalDB same się pomijają bez jawnych zmiennych
-# VATOWIEC_* (patrz CONTRIBUTING.md). Testy Personal są wyłączone filtrem, bo prace nad
-# Personal są wstrzymane (AGENTS.md). Budujemy wyłącznie standardowy Debug.
+# VATOWIEC_* (patrz CONTRIBUTING.md). Testy instalacji na jednym komputerze (Personal,
+# ADR-091) wymagają LocalDB 2025, więc są wyłączone filtrem. Budujemy wyłącznie standardowy Debug.
 name: CI
 
 on:

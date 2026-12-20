@@ -18,6 +18,6 @@ public static class LocalDb2025Locator
             var tools = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(api)!, "..", "..", "Tools", "Binn", "SqlLocalDB.exe"));
             if (File.Exists(tools) && FileVersionInfo.GetVersionInfo(tools).ProductMajorPart == 17) return tools;
         }
-        throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB (17.x). Uruchom ponownie instalator VATowiec Personal, aby przygotować zależność. Istniejące instancje i dane pozostają bez zmian.");
+        throw new PersonalSetupException("Nie znaleziono SQL Server 2025 LocalDB (17.x). Uruchom ponownie instalator VATowca, aby przygotować zależność. Istniejące instancje i dane pozostają bez zmian.");
     }
 }

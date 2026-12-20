@@ -16,6 +16,20 @@ public sealed class OperationFailure(string code, bool reconcile) : Exception(co
 // Konto zwykłego API (CompanyConnections) nie ma tych uprawnień.
 public sealed class OperationsConnections(IConfiguration configuration, IHostEnvironment environment)
 {
+    // Katalog plików nowych baz; pusty — domyślny katalog serwera SQL. LocalDB (ADR-091) zakładałby je w katalogu domowym użytkownika.
+    private string? DatabaseRoot => configuration["Operations:DatabaseRoot"] is { Length: > 0 } root ? root : null;
+
+    // Nazwa musi być już sprawdzona ścisłym wzorcem przez wywołującego.
+    public string CreateDatabaseSql(string name)
+    {
+        if (DatabaseRoot is not { } root) return $"CREATE DATABASE [{name}];";
+        Directory.CreateDirectory(root);
+        static string Quote(string path) => path.Replace("'", "''");
+        return $"CREATE DATABASE [{name}] ON PRIMARY (NAME = N'{name}', FILENAME = N'{Quote(Path.Combine(root, name + ".mdf"))}') " +
+            $"LOG ON (NAME = N'{name}_log', FILENAME = N'{Quote(Path.Combine(root, name + "_log.ldf"))}');";
+    }
+    public (string Data, string Log) FilePaths(string serverData, string serverLog) => DatabaseRoot is { } root ? (root, root) : (serverData, serverLog);
+
     public string Master(CompanyOperation operation)
     {
         var connection = Build(operation);
@@ -32,7 +46,7 @@ public sealed class OperationsConnections(IConfiguration configuration, IHostEnv
             throw new OperationFailure("database_name_invalid", reconcile: true);
         var connection = Build(operation);
         connection.InitialCatalog = database;
-        try { DatabaseConnectionPolicy.ValidateCompany(connection.ConnectionString, environment.IsDevelopment()); }
+        try { DatabaseConnectionPolicy.ValidateCompany(connection.ConnectionString, environment.IsDevelopment(), personal: PersonalHosting.Target(configuration)); }
         catch (InvalidOperationException) { throw new OperationFailure("server_profile_policy", reconcile: false); }
         return connection.ConnectionString;
     }
@@ -44,7 +58,7 @@ public sealed class OperationsConnections(IConfiguration configuration, IHostEnv
             throw new OperationFailure("database_name_invalid", reconcile: false);
         var connection = Build(registration.ConnectionProfileKey, registration.ServerName);
         connection.InitialCatalog = registration.DatabaseName;
-        try { DatabaseConnectionPolicy.ValidateCompany(connection.ConnectionString, environment.IsDevelopment()); }
+        try { DatabaseConnectionPolicy.ValidateCompany(connection.ConnectionString, environment.IsDevelopment(), personal: PersonalHosting.Target(configuration)); }
         catch (InvalidOperationException) { throw new OperationFailure("server_profile_policy", reconcile: false); }
         return connection.ConnectionString;
     }

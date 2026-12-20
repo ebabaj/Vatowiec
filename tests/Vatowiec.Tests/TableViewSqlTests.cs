@@ -36,13 +36,8 @@ public sealed class TableViewSqlTests
             {
                 target = new(installation.InstallationId); company = installation.CompanyId;
                 await using var db = System(target);
-                var usersBefore = await db.Users.AsNoTracking().Select(x => new { x.Id, x.PasswordHash, x.ConcurrencyStamp }).ToArrayAsync();
-                // Only this brand-new isolated fixture is moved across the new migration boundary.
-                var migrations = db.Database.GetMigrations().ToArray();
-                var previous = migrations[Array.FindIndex(migrations, x => x.EndsWith("_TableViews", StringComparison.Ordinal)) - 1];
-                await db.GetService<IMigrator>().MigrateAsync(previous);
-                await db.Database.MigrateAsync();
-                Assert.Equal(usersBefore, await db.Users.AsNoTracking().Select(x => new { x.Id, x.PasswordHash, x.ConcurrencyStamp }).ToArrayAsync());
+                // Przejście przez granicę migracji (z kopią i zachowaniem kont) sprawdza PersonalFullProgramTests na danych 0.1.1.
+                Assert.Empty(await db.Database.GetPendingMigrationsAsync());
                 Assert.Empty(await db.TableViews.ToArrayAsync()); Assert.Empty(await db.TableViewChanges.ToArrayAsync());
             }
             await using (var db = Company(target, company))
@@ -154,7 +149,7 @@ public sealed class TableViewSqlTests
         }
         await NetworkHostAndTwoPhysicalCompanies(target, company, originalUser);
         Directory.CreateDirectory(PersonalLocalPaths.VerificationDirectory);
-        await File.WriteAllTextAsync(Path.Combine(PersonalLocalPaths.VerificationDirectory, "table-views-" + target.InstallationId.ToString("N") + ".json"), JsonSerializer.Serialize(new { root, target.Instance, target.System, target.Company, completed = true }));
+        await File.WriteAllTextAsync(Path.Combine(PersonalLocalPaths.VerificationDirectory, "table-views-" + target.InstallationId.ToString("N") + ".json"), JsonSerializer.Serialize(new { root, target.Instance, target.System, Company = PersonalSetupTests.FixtureDatabase, completed = true }));
         await PersonalInstallation.LocalDb("stop", target.Instance);
     }
     private static async Task NetworkHostAndTwoPhysicalCompanies(PersonalDatabaseTarget first, Guid companyA, Guid user)
@@ -176,11 +171,11 @@ public sealed class TableViewSqlTests
         await using (var db = System(first))
         {
             db.Companies.Add(new(companyB, "Izolowana firma B"));
-            db.CompanyDatabases.Add(new(companyB, second.Server, second.Company, "IsolatedB"));
+            db.CompanyDatabases.Add(new(companyB, second.Server, PersonalSetupTests.FixtureDatabase, "IsolatedB"));
             db.CompanyAccesses.Add(new(user, companyB, CompanyPermission.ViewProfile | CompanyPermission.ViewContractors));
             await db.SaveChangesAsync();
         }
-        static string LogicalConnection(PersonalDatabaseTarget target) => new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(target.Connection(target.Company)) { TrustServerCertificate = false }.ConnectionString;
+        static string LogicalConnection(PersonalDatabaseTarget target) => new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(target.Connection(PersonalSetupTests.FixtureDatabase)) { TrustServerCertificate = false }.ConnectionString;
         using (var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development"); builder.ConfigureLogging(log => log.ClearProviders());
@@ -229,10 +224,10 @@ public sealed class TableViewSqlTests
         public CompanyDbContext Create(string connection, Guid company)
         {
             var logical = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection);
-            var target = new[] { first, second }.Single(t => t.Server == logical.DataSource && t.Company == logical.InitialCatalog);
+            var target = new[] { first, second }.Single(t => t.Server == logical.DataSource && PersonalSetupTests.FixtureDatabase == logical.InitialCatalog);
             return Company(target, company);
         }
     }
     private static SystemDbContext System(PersonalDatabaseTarget t) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(t.Connection(t.System)).Options);
-    private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid id) => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(t.Connection(t.Company)).Options, new CompanyContext(id));
+    private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid id) => new(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(t.Connection(PersonalSetupTests.FixtureDatabase)).Options, new CompanyContext(id));
 }

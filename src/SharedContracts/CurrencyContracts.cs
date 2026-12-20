@@ -94,7 +94,7 @@ public sealed record CurrencyHistoryResponse(long Id, Guid CompanyId, string Kin
 {
     public override string ToString()
     {
-        var kind = Kind switch { "PersonalInitialized" => "Inicjalizacja walut Personal", "Configuration" => "Ustawienia waluty", "BulkActivity" => "Zbiorowa aktywność walut", _ => Kind };
+        var kind = Kind switch { "PersonalInitialized" => "Waluty nowej firmy", "Configuration" => "Ustawienia waluty", "BulkActivity" => "Zbiorowa aktywność walut", _ => Kind };
         string info;
         try
         {

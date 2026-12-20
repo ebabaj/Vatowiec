@@ -3,6 +3,8 @@ namespace Vatowiec.SharedContracts;
 public static class PersonalLocalPaths
 {
     public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Personal");
+    // Katalogi prób (testy, sprawdzanie instalatora) — nigdy dane użytkownika.
+    public static bool IsFixture(string root) => Path.GetFileName(root).StartsWith("Personal.WizardTest.", StringComparison.Ordinal);
     public static string ValidateRoot(string root)
     {
         var full = Path.GetFullPath(root);

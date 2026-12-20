@@ -152,7 +152,8 @@ public sealed class OperationsWorker(IServiceScopeFactory scopes, IConfiguration
     private byte[]? tlsVersion;
     private async Task ServerTlsStep(bool scheduleDue, CancellationToken ct)
     {
-        if (OperatingSystem.IsWindows()) tlsVersion = await ReconcileServerTls(tlsVersion, scheduleDue, ct);
+        // Na jednym komputerze nie ma adresu HTTPS: klient łączy się prywatnym kanałem Windows (ADR-039/091).
+        if (OperatingSystem.IsWindows() && PersonalHosting.Target(configuration) is null) tlsVersion = await ReconcileServerTls(tlsVersion, scheduleDue, ct);
     }
 
     // ADR-047: certyfikat serwera — przy zmianie konfiguracji (rowversion) i w rytmie harmonogramu (odnowienie).

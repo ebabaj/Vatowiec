@@ -32,6 +32,11 @@ public sealed class PersonalBackend : IPersonalBackend
     private Task<bool>? shutdown;
     private readonly object shutdownGate = new();
     public PersonalBackend(string? root = null) => Root = PersonalLocalPaths.ValidateRoot(root ?? PersonalLocalPaths.DefaultRoot);
+    // ADR-091: instalacja na jednym komputerze ma część serwerową obok programu, więc działa bez żadnych parametrów;
+    // --network otwiera okno połączenia z serwerem w sieci.
+    public static bool IsSelected(IReadOnlyCollection<string> args, string directory) =>
+        args.Contains("--personal", StringComparer.Ordinal) ||
+        (!args.Contains("--network", StringComparer.Ordinal) && File.Exists(Path.Combine(directory, "Server", "Vatowiec.Api.exe")));
     public static string FindApi()
     {
         foreach (var relative in new[] { "Server/Vatowiec.Api.exe", "Vatowiec.Api.exe" })
@@ -45,11 +50,11 @@ public sealed class PersonalBackend : IPersonalBackend
                 break;
             }
 #endif
-        throw new InvalidOperationException("Nie znaleziono lokalnego serwera VATowiec Personal. Sprawdź kompletność instalacji.");
+        throw new InvalidOperationException("Brakuje plików programu. Zainstaluj VATowca ponownie — dane zostaną zachowane.");
     }
     private async Task Start()
     {
-        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("VATowiec Personal wymaga Windows i SQL Server 2025 LocalDB.");
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("VATowiec na jednym komputerze wymaga Windows i SQL Server 2025 LocalDB.");
         var api = FindApi();
         input = new(PipeDirection.In, HandleInheritability.Inheritable); output = new(PipeDirection.Out, HandleInheritability.Inheritable);
         var start = new ProcessStartInfo(api)
@@ -63,9 +68,9 @@ public sealed class PersonalBackend : IPersonalBackend
         start.ArgumentList.Add("--personal-worker"); start.ArgumentList.Add(output.GetClientHandleAsString()); start.ArgumentList.Add(input.GetClientHandleAsString());
         // Never inherit a Network environment or its user-secrets. The host builds an isolated configuration.
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Personal"; start.Environment["DOTNET_ENVIRONMENT"] = "Personal";
-        process = Process.Start(start) ?? throw new IOException("Nie uruchomiono lokalnego serwera Personal.");
+        process = Process.Start(start) ?? throw new IOException("Nie uruchomiono części serwerowej programu.");
         process.EnableRaisingEvents = true;
-        process.Exited += (_, _) => { if (!closing) Failed?.Invoke("Lokalny serwer VATowiec Personal zakończył pracę. Zamknij program i uruchom go ponownie. Zapisane dane pozostają zachowane."); };
+        process.Exited += (_, _) => { if (!closing) Failed?.Invoke("Część serwerowa programu zakończyła pracę. Zamknij VATowca i uruchom go ponownie. Zapisane dane pozostają zachowane."); };
         output.DisposeLocalCopyOfClientHandle(); input.DisposeLocalCopyOfClientHandle();
         process.OutputDataReceived += (_, _) => { }; process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine(); process.BeginErrorReadLine();
@@ -87,13 +92,13 @@ public sealed class PersonalBackend : IPersonalBackend
             command.Password = null;
             while (true)
             {
-                var line = await reader!.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(command.Operation == "initialize" ? 180 : 30));
-                if (line == null) throw new IOException("Lokalny serwer Personal zakończył pracę. Zapisane dane i etapy konfiguracji zachowano. Uruchom Personal ponownie.");
+                var line = await reader!.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(command.Operation switch { "initialize" => 600, "serve" => 3600, _ => 120 }));
+                if (line == null) throw new IOException("Część serwerowa programu zakończyła pracę. Zapisane dane zachowano. Uruchom VATowca ponownie.");
                 var status = JsonSerializer.Deserialize<PersonalSetupStatus>(line) ?? throw new IOException("Nieprawidłowa odpowiedź lokalnego serwera.");
                 if (status.Success && status.Stage == "ready")
                 {
                     var endpoint = status.Connection ?? throw new IOException("API nie potwierdziło lokalnego kanału.");
-                    if (endpoint.ProcessId != process!.Id || status.ApiAddress != endpoint.Identity) throw new IOException("Niezgodna tożsamość serwera Personal.");
+                    if (endpoint.ProcessId != process!.Id || status.ApiAddress != endpoint.Identity) throw new IOException("Niezgodna tożsamość części serwerowej programu.");
                     Connection = endpoint;
                     try
                     {
@@ -101,7 +106,7 @@ public sealed class PersonalBackend : IPersonalBackend
                         using var health = await probe.GetAsync("health"); health.EnsureSuccessStatusCode();
                     }
                     catch (Exception error) when (error is HttpRequestException or IOException or ArgumentException or TaskCanceledException)
-                    { throw new IOException("Nie potwierdzono gotowości bezpiecznego kanału lokalnego API. Zamknij Personal i uruchom ponownie. Zapisane dane zachowano."); }
+                    { throw new IOException("Część serwerowa programu nie potwierdziła gotowości. Zamknij VATowca i uruchom go ponownie. Zapisane dane zachowano."); }
                 }
                 progress?.Invoke(status);
                 if (status.Final) return status;
@@ -109,11 +114,11 @@ public sealed class PersonalBackend : IPersonalBackend
         }
         finally { command.Password = null; serial.Release(); }
     }
-    public HttpClient CreateHttpClient() => PersonalPipeClient.CreateHttpClient(Connection ?? throw new InvalidOperationException("API Personal nie jest gotowe."),
-        process ?? throw new InvalidOperationException("Brak własnego procesu API Personal."));
+    public HttpClient CreateHttpClient() => PersonalPipeClient.CreateHttpClient(Connection ?? throw new InvalidOperationException("Część serwerowa programu nie jest gotowa."),
+        process ?? throw new InvalidOperationException("Brak własnego procesu części serwerowej."));
     public IVatowiecApiClient Connect(string identity)
     {
-        if (Connection == null || identity != Connection.Identity || closing) throw new ApiException(503, "Nie potwierdzono połączenia z tą instalacją Personal.");
+        if (Connection == null || identity != Connection.Identity || closing) throw new ApiException(503, "Nie potwierdzono połączenia z tą instalacją VATowca.");
         return VatowiecApiClient.ForPersonal(CreateHttpClient(), Connection);
     }
     public Task<bool> ShutdownAsync()
@@ -130,7 +135,7 @@ public sealed class PersonalBackend : IPersonalBackend
         {
             try
             {
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
                 GracefulExit = process.ExitCode == 0;
             }
             catch (TimeoutException)

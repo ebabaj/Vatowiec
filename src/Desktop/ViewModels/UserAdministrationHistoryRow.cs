@@ -7,7 +7,7 @@ public sealed class UserAdministrationHistoryRow(UserAdministrationHistory value
     public string Time => value.OccurredAtUtc.ToLocalTime().ToString("g");
     public string Operation => value.Operation switch
     {
-        "PersonalInitialized" => "Pierwsze uruchomienie instalacji Personal",
+        "PersonalInitialized" => "Pierwsze uruchomienie programu",
         "Created" => "Utworzenie konta",
         "AdministratorGranted" => "Nadanie roli administratora instalacji",
         "CompanyAccessGranted" => "Nadanie dostępu do pierwszej firmy",

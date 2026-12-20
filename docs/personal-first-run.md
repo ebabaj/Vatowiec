@@ -1,5 +1,8 @@
 # VATowiec Personal — kreator pierwszego uruchomienia
 
+> Dokument historyczny. Od 2026-12-20 obowiązuje [ADR-091](adr/ADR-091-instalacja-na-jednym-komputerze.md): pełny VATowiec na jednym
+> komputerze, z usługą Operations jako procesem potomnym; [instrukcja użytkownika](personal-windows-installation.md).
+
 Stan implementacji: etap 2, zweryfikowany 2026-10-24 na rzeczywistym LocalDB
 17.0.4025.3 i w natywnym oknie Avalonia, standardowy Debug.
 Decyzja: [ADR-038](adr/ADR-038-personal-pierwsze-uruchomienie.md).

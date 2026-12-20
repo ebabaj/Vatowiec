@@ -12,21 +12,24 @@ public partial class App : Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            if (desktop.Args?.Contains("--personal", StringComparer.Ordinal) == true)
+            // ADR-064: pliki PDF z danymi firmy w TEMP — sprzątanie przy starcie i zamknięciu.
+            Services.DocumentTempFiles.ClearAbandoned();
+            desktop.Exit += (_, _) => Services.DocumentTempFiles.Clear();
+            if (Services.PersonalBackend.IsSelected(desktop.Args ?? [], AppContext.BaseDirectory))
             {
                 var single = Services.PersonalSingleInstance.TryAcquire();
                 if (single == null)
                 {
                     desktop.MainWindow = new Avalonia.Controls.Window
                     {
-                        Title = "VATowiec Personal jest już uruchomiony",
+                        Title = "VATowiec jest już uruchomiony",
                         Width = 500,
                         Height = 180,
                         Content = new Avalonia.Controls.TextBlock
                         {
                             Margin = new(24),
                             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                            Text = "VATowiec Personal już działa dla tego użytkownika Windows. Wróć do otwartego okna programu. Drugi serwer nie został uruchomiony."
+                            Text = "VATowiec już działa na tym komputerze. Wróć do otwartego okna programu (pasek zadań na dole ekranu)."
                         }
                     };
                     base.OnFrameworkInitializationCompleted(); return;
@@ -42,10 +45,10 @@ public partial class App : Avalonia.Application
                     single.Dispose();
                     desktop.MainWindow = new Avalonia.Controls.Window
                     {
-                        Title = "Nieprawidłowa konfiguracja Personal",
+                        Title = "Nieprawidłowy katalog danych",
                         Width = 500,
                         Height = 180,
-                        Content = new Avalonia.Controls.TextBlock { Margin = new(24), Text = "Nieprawidłowy katalog danych Personal. Nie uruchomiono serwera ani nie zmieniono danych.", TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+                        Content = new Avalonia.Controls.TextBlock { Margin = new(24), Text = "Nieprawidłowy katalog danych. Nie uruchomiono programu ani nie zmieniono danych.", TextWrapping = Avalonia.Media.TextWrapping.Wrap }
                     };
                     base.OnFrameworkInitializationCompleted(); return;
                 }
@@ -54,9 +57,6 @@ public partial class App : Avalonia.Application
             }
             else
             {
-                // ADR-064: pliki PDF z danymi firmy w TEMP — sprzątanie przy starcie i zamknięciu.
-                Services.DocumentTempFiles.ClearAbandoned();
-                desktop.Exit += (_, _) => Services.DocumentTempFiles.Clear();
                 desktop.MainWindow = new MainWindow();
             }
         }

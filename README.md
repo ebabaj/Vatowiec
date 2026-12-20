@@ -1,5 +1,9 @@
 # Otwarty następca VATowca
 
+**Chcesz zobaczyć program?** Pobierz wersję próbną z [wydań](https://github.com/ebabaj/Vatowiec/releases) i zainstaluj ją według
+[instrukcji krok po kroku](docs/personal-windows-installation.md). To pełny VATowiec na jeden komputer z Windows 10/11 —
+bez serwera i bez konfiguracji ([ADR-091](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md)).
+
 [Nowy interfejs i wspólne widoki tabel (ADR-042)](docs/table-views.md): menu,
 podgląd kontrahentów, automatyczne stronicowanie i kolumny użytkownika/instalacji.
 Standardowy Debug; migracja widoków tabel jest wdrożona na istniejącym
@@ -7,14 +11,8 @@ developerskim Network. Aktualizacja baz jest jawna, poza startem API.
 Wszystkie bazy projektu są developerskie i mogą być resetowane/odtwarzane bez
 osobnej zgody; zakres i zasady bezpieczeństwa opisuje [AGENTS.md](AGENTS.md).
 
-[VATowiec Personal — sprawdzony prototyp LocalDB 2025](docs/personal-localdb.md):
-wspólny kod z Network. [Instalator Personal 0.1.1-preview (ADR-040/041)](docs/personal-windows-installation.md)
-zawiera klienta i lokalne API; LocalDB jest osobną zależnością (wariant online przy jego braku).
-[Wyniki i ograniczenia prób](docs/releases/personal-0.1.1-preview.md).
-[Kreator pierwszego uruchomienia Personal (etap 2)](docs/personal-first-run.md)
-tworzy własną instalację, administratora i pierwszą firmę z Avalonia.
-[Uruchamianie Personal jednym kliknięciem (ADR-039)](docs/personal-running.md):
-lokalny kanał Windows bez certyfikatów, automatyczny start i zamknięcie własnego API.
+[Dokumentacja prototypu LocalDB](docs/personal-localdb.md),
+[pierwsze uruchomienie](docs/personal-first-run.md) i [cykl życia lokalnego serwera](docs/personal-running.md) — opisy techniczne.
 
 Lokalne wydanie klienta Windows **0.1.0-preview**: [budowanie, instalacja i aktualizacja](docs/windows-release.md),
 [przygotowanie serwera LAN/VPN](docs/server-lan-vpn.md). Instalator obejmuje tylko klienta,
@@ -479,7 +477,7 @@ dotnet format Vatowiec.slnx --verify-no-changes --no-restore
 ```
 
 To ten sam zestaw, który wykonuje [CI](.github/workflows/ci.yml); filtr pomija
-testy wstrzymanej edycji Personal. Testy offline weryfikują rozłączne modele,
+testy instalacji na jednym komputerze (wymagają LocalDB 2025). Testy offline weryfikują rozłączne modele,
 lokalny profil/FK, historie i SQL migracji, zgodność snapshotów, odmowę bez
 wyboru bazy, izolację scope, politykę połączeń, filtry, kontrolę zapisu i host API.
 Testy wymagające SQL, natywnego okna lub LocalDB są pomijane bez jawnych zmiennych

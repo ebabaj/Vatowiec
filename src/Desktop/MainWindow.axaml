@@ -80,7 +80,7 @@
       <ScrollViewer IsVisible="{Binding IsLogin}">
         <StackPanel MaxWidth="460" HorizontalAlignment="Stretch" Spacing="10" Margin="0,24">
           <TextBlock Text="Zaloguj się" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12" />
-          <TextBlock Text="Połączenie lokalne — zabezpieczony kanał Windows" IsVisible="{Binding IsPersonal}" TextWrapping="Wrap" />
+          <TextBlock Text="Program i dane są na tym komputerze" IsVisible="{Binding IsPersonal}" TextWrapping="Wrap" />
           <TextBlock Text="Login" />
           <TextBox x:Name="LoginInput" Text="{Binding UserName, Mode=TwoWay}" MaxLength="256"
                    AutomationProperties.AutomationId="Login" />
@@ -113,7 +113,7 @@
           </Expander>
           <TextBlock Text="Zapamiętywanie hasła i autologowanie są przeznaczone wyłącznie dla zaufanego konta Windows. Hasło trafia tylko do Windows Credential Manager, sesja pozostaje w pamięci. Puste pole hasła pozwala użyć zapamiętanego poświadczenia dla tego adresu API i loginu. Wymagany jest zaufany certyfikat HTTPS serwera."
                      TextWrapping="Wrap" Opacity="0.7" Margin="0,8,0,0" IsVisible="{Binding !IsPersonal}" />
-          <TextBlock Text="Hasło można zapamiętać wyłącznie w Windows Credential Manager tego konta Windows. Sesja pozostaje w pamięci i dotyczy tej instalacji Personal." TextWrapping="Wrap" Opacity="0.7" IsVisible="{Binding IsPersonal}" />
+          <TextBlock Text="Zapamiętane hasło przechowuje Windows (Menedżer poświadczeń) wyłącznie dla Twojego konta Windows." TextWrapping="Wrap" Opacity="0.7" IsVisible="{Binding IsPersonal}" />
         </StackPanel>
       </ScrollViewer>
 
@@ -303,7 +303,7 @@
         <StackPanel Spacing="12" MaxWidth="740" HorizontalAlignment="Left" DataContext="{Binding InstallationSettings}" x:DataType="vm:InstallationSettingsViewModel">
           <Button Content="Użytkownicy i uprawnienia" Click="UsersSettingsClick" AutomationProperties.AutomationId="OpenUsers"/>
           <Button Content="Bezpieczeństwo → Polityka haseł" Click="PasswordPolicyClick" AutomationProperties.AutomationId="OpenPasswordPolicy"/>
-          <Button Content="Bezpieczeństwo → Certyfikat serwera" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
+          <Button Content="Bezpieczeństwo → Certyfikat serwera" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPersonal}" Click="ServerCertificateClick" AutomationProperties.AutomationId="OpenServerCertificate"/>
           <Button Content="Dane referencyjne → Kursy NBP" Click="ExchangeRateAdministrationClick" AutomationProperties.AutomationId="OpenExchangeRates"/>
           <Button Content="Wydruki (szablony)" Click="PrintTemplatesClick" ToolTip.Tip="Wygląd wydruków (np. księgi przychodów i rozchodów) — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenPrintTemplates"/>
           <Button Content="Reguły podatkowe (ryczałt, skala, podatek liniowy)" Click="TaxRulesClick" ToolTip.Tip="Stawki, progi, odliczenia i formuły na każdy rok — zmiana bez nowej wersji programu" AutomationProperties.AutomationId="OpenTaxRules"/>
@@ -383,7 +383,7 @@
       <ScrollViewer IsVisible="{Binding IsCompanyOperationsScreen}">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding CompanyOperationsScreen}" x:DataType="vm:CompanyOperationsViewModel">
           <TextBlock Text="Ustawienia instalacji → Firmy" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Text="Nowa firma otrzymuje własną bazę SQL Server. Bazę tworzy usługa VATowiec Operations na serwerze; aplikacja tylko przyjmuje zlecenie i pokazuje postęp. Po zakończeniu otrzymujesz pełne prawa do nowej firmy, a firma pojawia się na liście firm." TextWrapping="Wrap"/>
+          <TextBlock Text="Nowa firma otrzymuje własną bazę danych. Program zakłada ją w tle i pokazuje postęp. Po zakończeniu otrzymujesz pełne prawa do nowej firmy, a firma pojawia się na liście firm." TextWrapping="Wrap"/>
           <TextBlock Text="Nazwa nowej firmy *"/>
           <TextBox Text="{Binding NewCompanyName, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="NewCompanyName"/>
           <TextBlock Text="{Binding NewCompanyDatabaseText}" Opacity="0.7" TextWrapping="Wrap" AutomationProperties.AutomationId="NewCompanyDatabase"/>

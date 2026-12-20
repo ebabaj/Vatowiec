@@ -1,8 +1,10 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.1-preview',
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.4-preview',
     [string]$IsccPath,
+    # ADR-090: adres usługi zgłoszeń trafia wyłącznie do wydania; puste = formularz tylko kopiuje zgłoszenie.
+    [ValidatePattern('^(https://\S+)?$')][string]$BugReportUrl = 'https://services.tenjin.eu/api/v1/reports',
     [switch]$PackageOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -19,7 +21,17 @@ foreach ($directory in @((Join-Path $repo 'artifacts'),$releaseRoot,$release,$pa
 if (-not $IsccPath) { $IsccPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe' }
 if (-not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) { throw 'Supply -IsccPath for Inno Setup >= 6.3.' }
 New-Item -ItemType Directory -Path $release -Force | Out-Null
-& (Join-Path $PSScriptRoot 'Get-LocalDb2025Bootstrapper.ps1') | Out-Null
+& (Join-Path $PSScriptRoot 'Get-LocalDb2025.ps1') | Out-Null
+# ADR-091: pełny VATowiec — wizualizacja PDF faktur (ADR-064) i podgląd JPK (JpkViewer 1.1.0 z GitHub Actions, niepodpisany).
+$ksefPdf = Join-Path $repo 'artifacts\ksef-pdf'
+$ksefPdfInfo = Get-Content -LiteralPath (Join-Path $ksefPdf 'ksef-pdf.json') -Raw | ConvertFrom-Json
+if ((Get-FileHash -LiteralPath (Join-Path $ksefPdf 'ksef-pdf.exe')).Hash -ne $ksefPdfInfo.sha256) { throw 'ksef-pdf.exe: uruchom tools/ksef-pdf/Build-KsefPdf.ps1.' }
+$jpkViewer = Join-Path $release 'JpkViewer.exe'
+$jpkViewerHash = '86dcd6cd9d388fa8ea4556f4ffdc81252b38ebaced4173dee064ac50c644e991'
+if (-not (Test-Path -LiteralPath $jpkViewer) -or (Get-FileHash -LiteralPath $jpkViewer).Hash -ne $jpkViewerHash) {
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ebabaj/wizualizacja-jpk/releases/download/v1.1.0/JpkViewer.exe' -OutFile $jpkViewer
+    if ((Get-FileHash -LiteralPath $jpkViewer).Hash -ne $jpkViewerHash) { throw 'JpkViewer.exe: niezgodny SHA-256.' }
+}
 
 function Add-DependencyLicenses([string]$project, [string]$destination, [string]$exeName) {
     $licenseDir = Join-Path $destination 'licenses'
@@ -69,15 +81,16 @@ try {
     if (-not $PackageOnly) {
         if (Test-Path -LiteralPath $payload) {
             # Exact release payload only; never touch data, bin/obj, other releases or running apps.
-            if (@(Get-Process Vatowiec.Desktop,Vatowiec.Api -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($payload+'\',[StringComparison]::OrdinalIgnoreCase) }).Count) { throw 'Close this published application first.' }
+            if (@(Get-Process Vatowiec.Desktop,Vatowiec.Api,Vatowiec.Operations -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($payload+'\',[StringComparison]::OrdinalIgnoreCase) }).Count) { throw 'Close this published application first.' }
             if (@(Get-ChildItem -LiteralPath $payload -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Payload contains a link.' }
             Remove-Item -LiteralPath $payload -Recurse -Force
         }
         # ADR-090: commit, rodzaj kompilacji i numery wierszy w zgłoszeniu błędu (symbole w DLL, bez ścieżek komputera).
         $buildKind = if (@(git status --porcelain).Count) { 'release-modified' } else { 'release' }
-        foreach ($item in @(@('src/Desktop/Vatowiec.Desktop.csproj',$payload,'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $payload 'Server'),'src\Server\Api','Vatowiec.Api'))) {
+        foreach ($item in @(@('src/Desktop/Vatowiec.Desktop.csproj',$payload,'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $payload 'Server'),'src\Server\Api','Vatowiec.Api'),@('src/Server/Operations/Vatowiec.Operations.csproj',(Join-Path $payload 'Operations'),'src\Server\Operations','Vatowiec.Operations'))) {
             dotnet publish $item[0] -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
-                -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:Version=$Version" -o $item[1]
+                -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:VatowiecBugReportUrl=$BugReportUrl" "-p:Version=$Version" `
+                "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -o $item[1]
             if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($item[0])" }
             Get-ChildItem -LiteralPath $item[1] -Recurse -File | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -like 'appsettings*' -or $_.Name -eq 'web.config' } | Remove-Item -Force
             foreach ($required in @(($item[3]+'.exe'),'coreclr.dll','hostfxr.dll','hostpolicy.dll','System.Private.CoreLib.dll')) {
@@ -85,11 +98,19 @@ try {
             }
         }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $payload 'Server\Vatowiec.Api.exe'))) { throw 'Publish both projects before packaging.' }
+    foreach ($part in 'Server\Vatowiec.Api.exe','Operations\Vatowiec.Operations.exe') {
+        if (-not (Test-Path -LiteralPath (Join-Path $payload $part))) { throw 'Publish all projects before packaging.' }
+    }
+    $target = Join-Path $payload 'Server\ksef-pdf'; New-Item -ItemType Directory -Path $target -Force | Out-Null
+    foreach ($name in 'ksef-pdf.exe','ksef-pdf.json','licenses') { Copy-Item -LiteralPath (Join-Path $ksefPdf $name) -Destination $target -Recurse -Force }
+    $target = Join-Path $payload 'JpkViewer'; New-Item -ItemType Directory -Path $target -Force | Out-Null
+    Copy-Item -LiteralPath $jpkViewer -Destination $target -Force
+    Copy-Item -LiteralPath (Join-Path $repo 'licenses\JpkViewer\LICENSE.txt') -Destination $target -Force
     Add-DependencyLicenses 'src\Desktop' $payload 'Vatowiec.Desktop'
     Add-DependencyLicenses 'src\Server\Api' (Join-Path $payload 'Server') 'Vatowiec.Api'
+    Add-DependencyLicenses 'src\Server\Operations' (Join-Path $payload 'Operations') 'Vatowiec.Operations'
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PERSONAL-README.txt')).Replace('@VERSION@', $Version)
-    [IO.File]::WriteAllText((Join-Path $payload 'PERSONAL-README.txt'), $readme, [Text.UTF8Encoding]::new($true))
+    [IO.File]::WriteAllText((Join-Path $payload 'CZYTAJ.txt'), $readme, [Text.UTF8Encoding]::new($true))
     if (Test-Path -LiteralPath (Join-Path $repo 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $payload -Force }
     $forbidden = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object {
         $_.Name -match '(?i)(^appsettings|^secrets\.|connectionstrings|DatabaseTools|Tests\.)' -or $_.Extension -in @('.pdb','.cs','.sql','.bak','.mdf','.ldf','.pfx','.p12','.trx','.msi')
@@ -100,12 +121,11 @@ try {
     })
     @{version=$Version;edition='Personal';configuration='Release';platform='win-x64';selfContained=$true;trimmed=$false;aot=$false;
       sourceCommit=(git rev-parse HEAD);uncommittedChanges=(@(git status --porcelain).Count -ne 0);sdk=(dotnet --version);localDbBundled=$false;
-      bootstrapperUrl='https://download.microsoft.com/download/2e652cd0-da06-4fc0-836a-b75ec45035a9/SQL2025-SSEI-Expr.exe';
-      bootstrapperSha256='fa7e1fabc9a2e9c9cdab0d1512bcb30d2949133147db057ac530f510e5270680';files=$files} |
+      files=$files} |
       ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $release 'payload-manifest.json') -Encoding UTF8
     & $IsccPath "/DAppVersion=$Version" "/DFileVersion=$fileVersion" "/DSourceDir=$payload" "/DReleaseDir=$release" (Join-Path $PSScriptRoot 'Vatowiec-Personal.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Inno compilation failed.' }
-    $installer = Join-Path $release "Vatowiec-Personal-$Version-win-x64-Setup.exe"
+    $installer = Join-Path $release "VATowiec-$Version-Setup.exe"
     $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     $manifestHash = (Get-FileHash -LiteralPath (Join-Path $release 'payload-manifest.json')).Hash.ToLowerInvariant()
     @("$hash  $([IO.Path]::GetFileName($installer))", "$manifestHash  payload-manifest.json") | Set-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt') -Encoding ASCII

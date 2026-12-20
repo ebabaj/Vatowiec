@@ -39,6 +39,9 @@ izolacja firm, współbieżność i kontrola sekretów pozostają wymaganiami ap
 Ta decyzja zastępuje historyczne ograniczenia ochrony fikcyjnych baz; nie zmienia
 docelowych procedur backupu i wdrożenia systemu produkcyjnego.
 
+ADR-091 (2026-12-20): instalacja na jednym komputerze to pełny VATowiec (LocalDB, API i Operations jako procesy
+potomne), bez osobnej edycji; nazwa „Personal” jest wyłącznie wewnętrzna. [Decyzja](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md).
+
 ADR-037: dwa warianty jednego projektu — Personal (Windows, lokalne API i
 SQL Server 2025 Express LocalDB) oraz Network (dotychczasowe API/SQL Server).
 Wspólne modele, migracje, formularze i database-per-company; bez SQLite i bez

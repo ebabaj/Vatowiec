@@ -106,9 +106,9 @@ function CloseFixture($desktop) {
         if ($desktop.HasExited) { return $true }
         $condition = [System.Windows.Automation.AndCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $desktop.Id),
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Zamykanie VATowca Personal'))
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Zamykanie VATowca'))
         $warning = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if ($warning) { $warning.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
         return $false
-    } 'desktop graceful close' 65
+    } 'desktop graceful close' 100
 }

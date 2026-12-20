@@ -33,7 +33,8 @@ public partial class PersonalSetupWindow : Window
             if (!status.Success) { SetupForm.IsEnabled = false; return; }
             SetupCompany.Text = status.CompanyName ?? ""; SetupNip.Text = status.Nip ?? "";
             SetupCompany.IsReadOnly = SetupNip.IsReadOnly = status.CompanyName != null;
-            SetupForm.IsVisible = !status.Complete; OpenPersonalLogin.IsVisible = status.Complete;
+            SetupForm.IsVisible = !status.Complete; OpenPersonalLogin.IsVisible = false;
+            if (!status.Complete) SetupTitle.Text = "Witaj w VATowcu";
             if (status.Complete) await OpenLogin();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
@@ -69,12 +70,13 @@ public partial class PersonalSetupWindow : Window
     }
     private async Task OpenLogin()
     {
-        var status = await backend.Send(new() { Operation = "serve" }); ShowStatus(status);
+        // ADR-091: po nowszej wersji programu start robi kopię i dostosowuje bazy — okno pokazuje kolejne etapy.
+        var status = await backend.Send(new() { Operation = "serve" }, ShowStatus); ShowStatus(status);
         if (!status.Success || status.Stage != "ready" || !PersonalApiIdentity.TryParse(status.ApiAddress ?? "", out var installationId)) return;
         var store = new PersonalLoginPreferencesStore(new FileLoginPreferencesStore(Path.Combine(backend.Root, "login-preferences.json")), installationId);
         var model = new MainViewModel(connect: backend.Connect, preferencesStore: store,
             credentialStore: new WindowsLoginCredentialStore(), apiAddressOverride: status.ApiAddress);
-        var login = new MainWindow(model) { Title = "VATowiec Personal" };
+        var login = new MainWindow(model);
         backend.Failed += error => Dispatcher.UIThread.Post(() => model.NotifyPersonalFailure(error));
         PersonalWindowLifetime.Attach(login, backend);
         handingOff = true;

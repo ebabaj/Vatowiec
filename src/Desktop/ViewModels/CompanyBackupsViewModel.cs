@@ -83,7 +83,7 @@ public sealed class CompanyBackupsViewModel(
         backupOperationKey = Guid.NewGuid(); backupReminderVisible = false;
         await ReadBackupStatus();
         host.Report(operation.Status is "Pending" or "Running"
-            ? "Przyjęto zlecenie kopii. Kopię na serwerze wykonuje usługa VATowiec Operations; odśwież widok, aby zobaczyć wynik."
+            ? "Przyjęto zlecenie kopii. Kopia powstaje w tle; odśwież widok, aby zobaczyć wynik."
             : "Zlecenie kopii zostało już przyjęte wcześniej.");
     });
 

@@ -41,7 +41,7 @@ public sealed partial class CompanyOperationExecutor
                 // Zniknięcie bazy po wcześniejszym etapie wymaga decyzji administratora, nie ponownego CREATE.
                 if (operation.Stage != CompanyOperationStages.Requested) throw new OperationFailure("database_missing", reconcile: true);
                 // Nazwa wyznaczona przez serwer i sprawdzona ścisłym wzorcem powyżej.
-                await using (var create = new SqlCommand($"CREATE DATABASE [{name}];", master) { CommandTimeout = 120 })
+                await using (var create = new SqlCommand(connections.CreateDatabaseSql(name), master) { CommandTimeout = 120 })
                     await create.ExecuteNonQueryAsync(ct);
                 foreach (var (marker, value) in Markers(operation))
                 {

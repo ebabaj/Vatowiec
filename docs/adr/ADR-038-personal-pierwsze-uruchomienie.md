@@ -1,5 +1,7 @@
 # ADR-038: bezpieczny kreator pierwszego uruchomienia Personal
 
+> Zmieniony przez [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md) (2026-12-20): jeden program zamiast dwóch edycji.
+
 Data: 2026-10-24. Status: przyjęty i zweryfikowany na odizolowanym LocalDB 17
 oraz w natywnym Avalonia; bez gotowego instalatora i provisioningu certyfikatu.
 Wymagania ORG-003/004/008/009/011 oraz T-012/T-016. Rozszerza ADR-037;
