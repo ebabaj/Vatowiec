@@ -29,9 +29,9 @@ public sealed partial class LegacyImportViewModel
         scope = new(next, row.Records.ToHashSet(StringComparer.Ordinal),
             $"Tylko {(next == ContractorsTab ? "kontrahenci" : "dokumenty")} z pozycją słownika „{LegacyMappingKinds.Label(row.Kind)}: {row.Source}”.", row);
         tab = next;
-        Arrange(null);
+        Arrange([]);
         await ReadStep();
-        current = rows.FirstOrDefault();
+        marked = [.. rows.Take(1)];
         Edit();
         ChangedAll();
         await ReadSource();
@@ -40,16 +40,16 @@ public sealed partial class LegacyImportViewModel
     public Task ShowAllRows()
     {
         scope = null;
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         return Task.CompletedTask;
     }
 
     public Task BackToMappings() => scope is not { } from ? Task.CompletedTask : run(async () =>
     {
         (scope, tab) = (null, MappingsTab);
-        Arrange(null);
+        Arrange([]);
         await ReadStep();
-        Arrange(from.Origin);
+        Arrange([from.Origin]);
     });
 
     public bool CanShowSource => document is not null && !HasSource;

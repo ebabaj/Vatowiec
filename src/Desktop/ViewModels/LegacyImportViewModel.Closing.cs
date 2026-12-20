@@ -47,7 +47,7 @@ public sealed partial class LegacyImportViewModel
     {
         closing = await api.CloseLegacyMonths(companyId, batch.Id, new(closing!.PlanToken, months, notes));
         closingNotes = null;
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         report(months.Length == 1 ? $"Zamknięto {ClosedPeriodAreas.Month(months[0].Period)}." : $"Zamknięto miesiące: {Count(months.Length)}.");
     });
 
@@ -65,7 +65,7 @@ public sealed partial class LegacyImportViewModel
         closing = await api.CompleteLegacyImport(companyId, batch.Id, new(closing!.PlanToken, completed));
         batches = await api.LegacyBatches(companyId);
         SetChoices(batch.Id);
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         report(done);
     });
 }

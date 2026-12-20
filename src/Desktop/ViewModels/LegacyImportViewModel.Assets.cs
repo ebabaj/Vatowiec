@@ -56,7 +56,7 @@ public sealed partial class LegacyImportViewModel
     {
         var result = await api.MoveLegacyAssets(companyId, batch.Id, new(assets!.PlanToken));
         assets = result.View;
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         var open = assets.Rows.Count(x => x.State is LegacyLedgerStates.Waiting or LegacyLedgerStates.Changed);
         report($"Przeniesiono środki trwałe. Nowe karty: {Count(result.Created)}, odświeżone: {Count(result.Replaced)}." + (open > 0 ? $" Czekają: {Count(open)}." : "") + " Sprawdź karty w DOKUMENTY → Środki trwałe.");
     });
@@ -69,7 +69,7 @@ public sealed partial class LegacyImportViewModel
     {
         assets = await api.ResolveLegacyAsset(companyId, batch.Id, new(assets!.PlanToken, row.Key, useOld, kind));
         endKind = null;
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         report(done);
     });
 }

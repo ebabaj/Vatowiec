@@ -474,7 +474,7 @@ kontrahenta «nie przenoś»?”.
 | Rekordy pozycji słownika | `LegacyDictionaryItem.Records`, przykłady `LegacyDictionaries.Examples` |
 | Zapis dokumentu w starym programie | `LegacySource` (Core.Application/Legacy, bez EF), `GET …/documents/source?key=` |
 | Decyzja „Nie przenoś” | akcja `Skip` w `legacy.ContractorDecisions` i `legacy.DocumentDecisions`, migracja firmy `LegacySkipAdr080` |
-| Ekran | „Pokaż dokumenty”, „Zapis w starym programie”, „Nie przenoś”, „Pomiń bez dokumentów”, „Przywróć pominiętych” |
+| Ekran | „Pokaż dokumenty”, „Zapis w starym programie”, „Nie przenoś”, „Pomiń bez dokumentów” (przywracanie — „Przenoś”, §10.9) |
 
 **Dojście do rekordu**
 
@@ -491,3 +491,15 @@ kontrahenta «nie przenoś»?”.
 - Pominięty dokument nie ma wpisu w księdze (stan „pominięty”). Uzgodnienie VAT i podatku liczy go dalej po stronie starego programu, więc pokazuje różnicę i powód;
   taki miesiąc zamyka się z wyjaśnieniem.
 - Korekta pominiętego dokumentu przechodzi z jego numerem i datą, bez powiązania. Odpis środka trwałego przechodzi bez wskazania dokumentu kosztu. Oba przypadki mają uwagę.
+
+### 10.9. Jedna decyzja dla wielu zaznaczonych — wdrożone 2026-12-20
+
+Uwaga właściciela: „daj możliwość zaznaczenia wielu, np. z shiftem i kliknąć nie przenoś, przenoś itd.”. Powód: „Pomiń bez dokumentów” zostawiał kontrahentów
+zatwierdzonych wcześniej zbiorczo, a pominąć dało się ich tylko pojedynczo.
+
+- Zakładki „Kontrahenci” i „Dokumenty” mają wybór wielu wierszy: Shift, Ctrl, Shift+strzałki, Ctrl+A. Pozostałe zakładki — jeden wiersz.
+- Wspólny mechanizm tabel: `RowSelection` (`Rows`, `IsMany`) zamiast `SelectedItem`; zakres to jedna zmiana w modelu. Decyzje: `LegacyImportViewModel.Marks.cs`.
+- „Nie przenoś”, „Przenoś” i „Cofnij decyzję” obejmują wszystkie zaznaczone wiersze, także zatwierdzone wcześniej. Komunikat podaje liczbę wierszy bez zmian.
+- „Przenoś” usuwa „Nie przenoś” i przyjmuje propozycje „do decyzji”. Propozycji dla wiersza dopiero przywróconego nie zatwierdza sam, bo użytkownik jej jeszcze nie widział.
+- „Zatwierdź propozycje” i „Pomiń bez dokumentów” przy wielu zaznaczonych działają tylko na nich, inaczej na widocznych w tabeli.
+- Przycisk „Przywróć pominiętych” usunięto — zastępuje go „Przenoś”. Serwer bez zmian: przyjmował już listę decyzji.

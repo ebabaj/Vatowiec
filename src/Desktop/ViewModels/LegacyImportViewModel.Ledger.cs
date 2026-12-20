@@ -73,7 +73,7 @@ public sealed partial class LegacyImportViewModel
     {
         ledger = await api.AcceptLegacyTaxForms(companyId, batch.Id, new(ledger!.PlanToken));
         (taxCheck, assets) = (null, null);
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         report("Zapisano formy opodatkowania ze starego programu. Sprawdź je w Ustawieniach firmy → Podatki.");
     });
 
@@ -84,7 +84,7 @@ public sealed partial class LegacyImportViewModel
     {
         ledger = await api.ResolveLegacyLedger(companyId, batch.Id, new(ledger!.PlanToken, row.Key, useOld));
         taxCheck = null;
-        Arrange(current?.Item);
+        Arrange(MarkedItems);
         report(done);
     });
 
@@ -95,7 +95,7 @@ public sealed partial class LegacyImportViewModel
         {
             var result = await api.MoveLegacyLedger(companyId, batch.Id, new(ledger!.PlanToken));
             (created, replaced, left, ledger, taxCheck) = (created + result.Created, replaced + result.Replaced, result.Left, result.View, null);
-            Arrange(current?.Item);
+            Arrange(MarkedItems);
             if (left > 0) report($"Przenoszenie księgi… przeniesiono {Count(created + replaced)}, zostało {Count(left)}.");
         } while (left > 0);
         var open = ledger!.Rows.Count(x => x.State is LegacyLedgerStates.Waiting or LegacyLedgerStates.Changed);

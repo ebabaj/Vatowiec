@@ -37,7 +37,7 @@
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="LegacyImportColumns" SettingsLabel="Konfiguracja kolumn importu ze starego VATowca">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}"
+        <ListBox ItemsSource="{Binding Rows}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="{Binding CanMarkMany}"
                  AutomationProperties.AutomationId="LegacyImportRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:LegacyImportRow">
@@ -54,6 +54,9 @@
           <StackPanel Spacing="2" IsVisible="{Binding AsksClosingNotes}"><TextBlock Text="Wyjaśnienie różnicy (zapisze się przy zamkniętym miesiącu)" Classes="cardHint"/>
             <TextBox Text="{Binding ClosingNotes, Mode=TwoWay}" MaxLength="400" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LegacyClosingNotes"/></StackPanel>
         </StackPanel>
+      </Border>
+      <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasMany}" AutomationProperties.AutomationId="LegacyManyPanel">
+        <SelectableTextBlock Text="{Binding ManyText}" TextWrapping="Wrap"/>
       </Border>
       <Border Grid.Row="1" Padding="10,8" Background="#F8FAFC" BorderBrush="#E4E7EC" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasMapping}" AutomationProperties.AutomationId="LegacyMappingPanel">
         <StackPanel Spacing="4" DataContext="{Binding Mapping}" x:DataType="vm:LegacyMappingEditor">

@@ -59,6 +59,7 @@ public sealed class DesktopStartupSmokeTests
                             Assert.False(model.IsEditing);
                             await model.Logout(); await Settle();
                             Assert.True(model.IsLogin);
+                            await MarksManyRows();
                             finished.TrySetResult();
                         }
                         catch (Exception e) { finished.TrySetException(e); }
@@ -75,6 +76,58 @@ public sealed class DesktopStartupSmokeTests
         { IsBackground = true, Name = "Avalonia headless startup smoke test" };
         thread.Start();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(60)); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+    }
+
+    private sealed class MarkedRows : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public string[] Rows { get; private set; } = ["A", "B", "C", "D", "E"];
+        public IReadOnlyList<object> Marked { get; set { field = value; Changes++; } } = [];
+        public int Changes;
+        public void Replace(string[] rows, object[] marked)
+        {
+            Rows = rows; PropertyChanged?.Invoke(this, new(nameof(Rows)));
+            Marked = marked; PropertyChanged?.Invoke(this, new(nameof(Marked)));
+        }
+    }
+
+    // RowSelection: Shift i Ctrl z myszą oraz Ctrl+A, prawdziwą drogą zdarzeń okna; wymiana wierszy z modelu odtwarza zaznaczenie.
+    private static async Task MarksManyRows()
+    {
+        var rows = new MarkedRows();
+        var list = new ListBox { DataContext = rows };
+        RowSelection.SetIsMany(list, true);
+        list.Bind(ItemsControl.ItemsSourceProperty, new Avalonia.Data.Binding(nameof(MarkedRows.Rows)));
+        list.Bind(RowSelection.RowsProperty, new Avalonia.Data.Binding(nameof(MarkedRows.Marked)) { Mode = Avalonia.Data.BindingMode.TwoWay });
+        var window = new Window { Width = 300, Height = 400, Content = list };
+        window.Show(); await Settle();
+        async Task Click(int index, Avalonia.Input.RawInputModifiers modifiers = Avalonia.Input.RawInputModifiers.None)
+        {
+            var row = list.ContainerFromIndex(index)!;
+            var point = row.TranslatePoint(new Point(10, row.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, Avalonia.Input.MouseButton.Left, modifiers);
+            window.MouseUp(point, Avalonia.Input.MouseButton.Left, modifiers);
+            await Settle();
+        }
+        try
+        {
+            await Click(1);
+            Assert.Equal(["B"], rows.Marked);
+            var before = rows.Changes;
+            await Click(3, Avalonia.Input.RawInputModifiers.Shift);
+            Assert.Equal(["B", "C", "D"], rows.Marked);
+            Assert.Equal(1, rows.Changes - before); // zakres to jedna zmiana w modelu
+            await Click(2, Avalonia.Input.RawInputModifiers.Control);
+            Assert.Equal(["B", "D"], rows.Marked);
+            rows.Replace(["D", "X", "B"], ["B", "D"]); await Settle();
+            Assert.Equal([0, 2], list.Selection.SelectedIndexes);
+            Assert.Equal(["B", "D"], rows.Marked.Order());
+            await Click(1);
+            Assert.Equal(["X"], rows.Marked);
+            window.KeyPress(Avalonia.Input.Key.A, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.A, "a"); await Settle();
+            Assert.Equal(3, rows.Marked.Count);
+        }
+        finally { window.Close(); }
     }
 
     // Daje powiązaniom i układowi okna czas na przeliczenie po każdym kroku.

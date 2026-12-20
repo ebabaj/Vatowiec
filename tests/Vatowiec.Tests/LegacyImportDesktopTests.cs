@@ -262,13 +262,56 @@ public sealed class LegacyImportDesktopTests : IDisposable
         agree = true;
         await screen.SkipUnused();
         Assert.Equal(("gotowy: 1 · pominięty: 2", "0002", false), (screen.FooterText, api.Decisions[^1].Key, screen.CanSkipUnused));
-        await screen.RestoreSkipped();
-        Assert.Equal(("gotowy: 1 · do decyzji: 2", false), (screen.FooterText, screen.CanRestoreSkipped));
+        screen.Marked = screen.Rows;
+        await screen.TakeContractor();
+        Assert.Equal(("gotowy: 1 · do decyzji: 2", 3), (screen.FooterText, screen.Marked.Count));
 
         screen.Tab = LegacyImportViewModel.DocumentsTab;
         screen.Current = screen.Rows[3]; // czeka na słowniki — pominąć można od razu
         await screen.SkipDocument();
         Assert.Equal((new LegacyDocumentChoice("Skip"), "pominięty", true, false), (api.DocumentDecisions[^1].Choice!, (string?)screen.Current!.Cell("State"), screen.CanUndoDocument, screen.CanSkipDocument));
+    }
+
+    [Fact]
+    public async Task ManyMarkedRows_ShareOneDecision()
+    {
+        var screen = await Accepted(LegacyImportViewModel.ContractorsTab);
+        screen.Current = screen.Rows[1];
+        await screen.Decide();
+        screen.Marked = screen.Rows;
+        Assert.Equal((true, false, false, true), (screen.HasMany, screen.HasContractor, screen.CanDecide, screen.CanSkipContractor));
+        Assert.Contains("Zaznaczono kontrahentów: 3 (gotowy: 2 · do decyzji: 1)", screen.ManyText, StringComparison.Ordinal);
+        Assert.EndsWith(" · zaznaczone: 3", screen.CountText, StringComparison.Ordinal);
+        var saved = api.Decisions.Count;
+
+        await screen.SkipContractor(); // także zatwierdzony wcześniej; własna firma zostaje bez zmian
+        Assert.Equal(["0001", "0002"], api.Decisions.Skip(saved).Select(x => x.Key));
+        Assert.Equal(("gotowy: 1 · pominięty: 2", "Tylko w starym programie zostają kontrahenci: 2. Bez zmian: 1.", 3), (screen.FooterText, messages[^1], screen.Marked.Count));
+
+        await screen.TakeContractor(); // pominięci wracają, propozycje program najpierw pokazuje
+        Assert.Equal("gotowy: 1 · do decyzji: 2", screen.FooterText);
+        Assert.StartsWith("Do przeniesienia: 0. Do decyzji: 2 — sprawdź propozycje", messages[^1], StringComparison.Ordinal);
+        await screen.UndoDecision();
+        screen.Marked = [screen.Rows[0], screen.Rows[1]];
+        await screen.DecideAll(); // tylko zaznaczeni
+        Assert.Equal("gotowy: 2 · do decyzji: 1", screen.FooterText);
+
+        screen.Tab = LegacyImportViewModel.DocumentsTab;
+        Assert.Empty(screen.Marked);
+        screen.Marked = [screen.Rows[2], screen.Rows[3]];
+        Assert.Equal((false, true, true), (screen.HasDocument, screen.CanSkipDocument, screen.CanTakeDocument));
+        await screen.SkipDocument();
+        Assert.Contains("pominięty: ", screen.FooterText, StringComparison.Ordinal);
+        await screen.UndoDocument();
+        Assert.Equal("Cofnięto decyzje: " + api.DocumentDecisions.Count(x => x.Choice is null) + ".", messages[^1][..messages[^1].IndexOf('.')] + ".");
+        screen.Current = screen.Rows[2];
+        screen.Document!.Choice = screen.Document.Options[0];
+        await screen.TakeDocument(); // przy jednym zaznaczonym liczy się wybór spod tabeli, nie propozycja
+        Assert.Equal((new LegacyDocumentChoice("Create"), "gotowy"), (api.DocumentDecisions[^1].Choice!, (string?)screen.Current!.Cell("State")));
+
+        screen.Tab = LegacyImportViewModel.MappingsTab; // tu odpowiednik wybiera się dla jednej pozycji
+        screen.Marked = screen.Rows;
+        Assert.Equal((false, 1), (screen.CanMarkMany, screen.Marked.Count));
     }
 
     [Fact]
@@ -643,6 +686,18 @@ public sealed partial class DesktopTests
             Snapshot(window, "import-starego-nie-przenos");
             Click(window, "LegacyContractorUndo");
             await Until(() => (string?)model.LegacyImport!.Rows[2].Cell("State") == "do decyzji" && Find<Button>(window, "LegacyContractorSkip").IsEffectivelyEnabled);
+            // Shift+strzałka rozszerza zaznaczenie: jedna decyzja dla zaznaczonych, a panel jednego kontrahenta znika.
+            rows.SelectedIndex = 1;
+            await Until(() => rows.ContainerFromIndex(1) is not null && rows.SelectedIndex == 1);
+            rows.ContainerFromIndex(1)!.Focus();
+            rows.ContainerFromIndex(1)!.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Down, KeyModifiers = Avalonia.Input.KeyModifiers.Shift });
+            await Until(() => model.LegacyImport!.Marked.Count == 2 && !Find<TextBox>(window, "LegacyContractorCode").IsEffectivelyVisible);
+            Click(window, "LegacyContractorSkip");
+            await Until(() => model.LegacyImport!.Rows.Count(x => (string?)x.Cell("State") == "pominięty") == 2 && Find<Button>(window, "LegacyContractorTake").IsEffectivelyEnabled);
+            Assert.Equal(2, rows.Selection.SelectedItems.Count); // po zapisie zaznaczenie zostaje
+            Snapshot(window, "import-starego-wiele");
+            Click(window, "LegacyContractorTake");
+            await Until(() => model.LegacyImport!.Rows.Count(x => (string?)x.Cell("State") == "do decyzji") == 2 && Find<Button>(window, "LegacyContractorUndo").IsEffectivelyVisible);
             rows.SelectedIndex = 1;
             await Until(() => Find<TextBox>(window, "LegacyContractorCode").IsEffectivelyVisible && Find<Button>(window, "LegacyContractorDecide").IsEffectivelyEnabled);
             Assert.Equal("ODBIORCA", Find<TextBox>(window, "LegacyContractorCode").Text);
