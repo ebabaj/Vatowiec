@@ -467,7 +467,7 @@ Dokumentacja nie mówi wprost o opóźnieniu listy Issues po utworzeniu ani o na
 Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. Opisuje je jego `README.md`, a wdrożenie, Cloudflare i próbę z prawdziwym GitHubem pliki w katalogu `docs`.
 
 - **Program:** „Wyślij zgłoszenie”, „Sprawdź ponownie”, „Wyślij jako nowe…” (`BugReportSender`, `BugReportViewModel`). Zwykła kompilacja i skrypt wydania bez `-BugReportUrl` nie mają adresu usługi, więc
-  formularz tylko kopiuje. **Wydania z adresem jeszcze nie ma.** Od tego wydania kontrakt w wersji 1 jest niezmienny.
+  formularz tylko kopiuje. Pierwsze wydanie z adresem to 0.1.4-preview (2026-12-20, [ADR-091](ADR-091-instalacja-na-jednym-komputerze.md)), więc kontrakt w wersji 1 jest już niezmienny.
 - **Trzy środowiska usługi:** `production` przyjmuje tylko `ebabaj/Vatowiec`, `test` każde inne repozytorium, `local` tylko atrapę na tym samym komputerze.
 - **Sprawdzone z atrapą GitHuba:** wspólne dane testowe, stany i ponowienia, kilka procesów PHP na jednej bazie, limity, odmowy i zerwane połączenia. Program z prawdziwą lokalną usługą PHP po zgubionej
   odpowiedzi zostawia dokładnie jedno Issue.
@@ -477,7 +477,7 @@ Usługa jest w osobnym, wyłącznie lokalnym repozytorium `Vatowiec.Services`. O
 - **Produkcja (2026-12-20, polecenie właściciela):** sprawdzenie na serwerze zaliczone, błędne żądanie odrzucone (400), pliki prywatne niedostępne. Pierwsze prawdziwe zgłoszenie wysłał właściciel z okna
   programu: [Issue #2](https://github.com/ebabaj/Vatowiec/issues/2), jedno, z właściwym autorem, etykietami i pełną treścią. Dziennik usługi starszy niż 90 dni usuwa codzienne zadanie cron.
 - **Miejsce w programie (2026-12-20, uwaga właściciela do pierwszego zgłoszenia):** pola `place` i `openedFrom` w kontrakcie, na początku treści Issue. Nowy ekran dopisuje się
-  w `ReportPlaces`, a kompletność sprawdza `BugReportPlaceTests`. Usługa na serwerze musi mieć ten sam kontrakt, inaczej odrzuca zgłoszenia.
+  w `ReportPlaces`, a kompletność sprawdza `BugReportPlaceTests`. Usługa na serwerze musi mieć ten sam kontrakt, inaczej odrzuca zgłoszenia. Od 2026-12-20 ma kontrakt wydania 0.1.4: wzorcowe zgłoszenia dają na serwerze dokładnie oczekiwaną treść.
 - **Niesprawdzone:** zachowanie przy włączonym Bot Fight Mode, druga sieć, Security Events, dzienniki hostingu i pełne wydanie skryptem.
 
 Instrukcja dla użytkownika: [docs/zglaszanie-bledow.md](../zglaszanie-bledow.md).
