@@ -185,13 +185,14 @@ Ostatnim zabezpieczeniem jest człowiek, który zatwierdza gotowy tekst. Usługa
 ### 7.4. RODO i dzienniki
 
 W zgłoszeniu mogą się znaleźć dane osobowe mimo filtrów, a infrastruktura przetwarza adres IP. Autor będzie więc prawdopodobnie ich administratorem. Przed uruchomieniem usługi
-potrzebna jest krótka informacja o prywatności pod adresem usługi i w formularzu oraz sposób zgłoszenia prośby o usunięcie. Treść wymaga sprawdzenia przez prawnika.
+potrzebna jest krótka informacja o prywatności pod adresem usługi i w formularzu oraz sposób zgłoszenia prośby o usunięcie. Treść wymaga sprawdzenia przez prawnika. Projekt (2026-12-20) i lista rzeczy
+do uzupełnienia ze źródłami: `public_html/prywatnosc.html` i `docs/prywatnosc.md` w repozytorium usługi.
 
 **Adres IP jest zapisywany poza kontrolą usługi.** Nie wolno obiecywać użytkownikowi, że go nie zapisujemy. Ustalenia z 2026-12-20:
 
 | Miejsce | Co wiadomo | Co możemy ograniczyć |
 | --- | --- | --- |
-| Hosting (IQhost) | Dziennik `access.log` z adresami IP. Polityka prywatności podaje przechowywanie logów serwerów do 24 miesięcy. Wyłączenia przez klienta nie znaleźliśmy | Pytanie do hostingu o wyłączenie albo skrócenie. Umowa powierzenia w Panelu Klienta. Za Cloudflare może to być adres pośrednika — do sprawdzenia |
+| Hosting (IQhost) | Logi serwerów WWW z adresami IP: nie dłużej niż 24 miesiące. Kopie zapasowe do 6 miesięcy, mogą więc zawierać dane już usunięte przez usługę. Od 1.12.2026 usługi świadczy IQHOST sp. z o.o., część starszych umów została przy IQGroup Adam Buhl | Umowa powierzenia w Panelu Klienta, nie powstaje sama. Do sprawdzenia w panelu: adres użytkownika czy pośrednika w logach i czy nie ma w nich treści |
 | Cloudflare | Kończy TLS, więc widzi adres IP i treść. Przetwarza logi przez „ograniczony czas”, bez podanego okresu. Zdarzenia bezpieczeństwa z adresem IP na planie Free: próbka z 31 dni. Wyłączenia dla planu Free nie potwierdziliśmy | Treść nigdy w adresie ani w nagłówkach. Pominięcie Cloudflare dla tej nazwy usuwa pośrednika, ale i jego ochronę |
 | Usługa (SQLite, własny dziennik) | Pełna kontrola | Adres IP tylko jako HMAC z kluczem zmienianym codziennie, usuwany najpóźniej po 48 godzinach. Dziennik bez treści i adresów |
 
@@ -315,7 +316,7 @@ Rozproszony atak może wyczerpać limit dobowy. Skutkiem jest wtedy „Kopiuj zg
   podmiana pliku, usunięcie starego.
 - Limity GitHuba: do 80 żądań tworzących treść na minutę i 500 na godzinę. Własny limit jest dużo niższy. `Retry-After` i `x-ratelimit-reset` są przestrzegane.
 - Dokumentacja mówi, że etykiety bez prawa zapisu są **po cichu pomijane**. Usługa sprawdza je w odpowiedzi i zapisuje brak w dzienniku dla autora.
-- Dziennik usługi: identyfikator zgłoszenia, stan, kod HTTP, czas.
+- Dziennik usługi: identyfikator zgłoszenia, stan, kod HTTP, czas. Wpisy znikają po 90 dniach, jak wpisy w bazie (decyzja właściciela 2026-12-20).
 
 ## 10. Zmiany w istniejącym programie
 
