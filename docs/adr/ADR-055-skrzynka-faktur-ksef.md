@@ -259,6 +259,10 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
     FS/FKS/FZS/FRS/FUS/FKZS/FKRS i odpowiedniki zakupu);
   - stawki pozycji i stopka VAT według słownika przypisań pól FA(3)
     (`ref.VatFaMappings`: P_12 → kategoria i stawka; P_13_x/P_14_x/P_14_xW);
+    pole wspólne dla kilku stawek (np. „8% lub 7%”) rozstrzygają pozycje
+    faktury; same zera w takim polu bez pozycji w tej stawce nie tworzą
+    wiersza stopki, a kwota bez wskazanej stawki wstrzymuje dodanie
+    (poprawka 2026-12-20);
   - strony, kontrahent (zakładany jak przy JPK/FakturaXL, adres z datą
     „obowiązuje od”), korekta (relacja COR z numerem KSeF korygowanej),
     termin i forma płatności (`FaPaymentForm`), dodatkowy opis, stopka,

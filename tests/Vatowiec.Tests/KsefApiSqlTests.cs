@@ -39,7 +39,7 @@ public sealed class KsefApiSqlTests
 
     // Faktura FA(3) w kształcie wzoru MF (dane fikcyjne).
     internal static byte[] Fa(string sellerNip, string sellerName, string buyerNip, string buyerName, string number, string issued,
-        string kind = "VAT", string? corrected = null) => Encoding.UTF8.GetBytes($"""
+        string kind = "VAT", string? corrected = null, string footer = "") => Encoding.UTF8.GetBytes($"""
         <?xml version="1.0" encoding="UTF-8"?>
         <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
           <Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza><WariantFormularza>3</WariantFormularza>
@@ -49,7 +49,7 @@ public sealed class KsefApiSqlTests
           <Podmiot2><DaneIdentyfikacyjne><NIP>{buyerNip}</NIP><Nazwa>{buyerName}</Nazwa></DaneIdentyfikacyjne>
             <Adres><KodKraju>PL</KodKraju><AdresL1>ul. Polna 2</AdresL1><AdresL2>00-002 Kraków</AdresL2></Adres><JST>2</JST><GV>2</GV></Podmiot2>
           <Fa><KodWaluty>PLN</KodWaluty><P_1>{issued}</P_1><P_1M>Warszawa</P_1M><P_2>{number}</P_2><P_6>{issued}</P_6>
-            <P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>
+            <P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1>{footer}<P_15>123.00</P_15>
             <Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>1</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie>
               <NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
             <RodzajFaktury>{kind}</RodzajFaktury>{(corrected is null ? "" : $"<PrzyczynaKorekty>Rabat</PrzyczynaKorekty><DaneFaKorygowanej><DataWystFaKorygowanej>2099-01-02</DataWystFaKorygowanej><NrFaKorygowanej>FV 0/2099</NrFaKorygowanej><NrKSeF>1</NrKSeF><NrKSeFFaKorygowanej>{corrected}</NrKSeFFaKorygowanej></DaneFaKorygowanej>")}
@@ -162,7 +162,9 @@ public sealed class KsefApiSqlTests
                 Currency = "PLN",
                 DownloadId = box.Id
             };
-            var sale = Inbox(K1, KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny", "FV 1/2099", "2099-01-05"),
+            var sale = Inbox(K1, KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny", "FV 1/2099", "2099-01-05",
+                // Puste pole stopki „8% lub 7%” bez takich pozycji nie wstrzymuje dodania, a wiersz stopki nie powstaje.
+                footer: "<P_13_2>0.00</P_13_2><P_14_2>0.00</P_14_2>"),
                 "FV 1/2099", new(2099, 1, 5), new(2099, 1, 5, 9, 0, 0, TimeSpan.Zero));
             var cost = Inbox(K2, KsefRoles.Buyer, Fa(SupplierNip, "Dostawca fikcyjny", KsefTests.CompanyNip, "Firma fikcyjna", "FZ 5/2099", "2099-01-06", "KOR", K3),
                 "FZ 5/2099", new(2099, 1, 6), new(2099, 1, 31, 23, 30, 0, TimeSpan.Zero)); // 1 lutego w Polsce
@@ -367,6 +369,16 @@ public sealed class KsefApiSqlTests
             Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
             Assert.False((await removed.Content.ReadFromJsonAsync<KsefSettingsResponse>(Web))!.TokenConfigured);
             Assert.Null((await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == A)).NextRunAtUtc);
+
+            // Kwota w polu „8% lub 7%” bez pozycji w takiej stawce: program nie zgaduje stawki, tylko wskazuje fakturę.
+            var unclear = Inbox("4444444444-20990108-0123456789AB-04", KsefRoles.Seller, Fa(KsefTests.CompanyNip, "Firma fikcyjna", BuyerNip, "Nabywca fikcyjny",
+                "FV 4/2099", "2099-01-08", footer: "<P_13_2>0.00</P_13_2><P_14_2>0.01</P_14_2>"), "FV 4/2099", new(2099, 1, 8), new(2099, 1, 8, 9, 0, 0, TimeSpan.Zero));
+            db.KsefInvoices.Add(unclear); await db.SaveChangesAsync();
+            using (var refused = await client.PostAsJsonAsync(root + "/ksef/documents/preview", new KsefDocumentsRequest([unclear.Id])))
+            {
+                Assert.False(refused.IsSuccessStatusCode);
+                Assert.Contains("FV 4/2099", await refused.Content.ReadAsStringAsync());
+            }
         }
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
     }

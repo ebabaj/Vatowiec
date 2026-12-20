@@ -110,8 +110,10 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
 
         var lookups = await Lookups.Load(db, ct);
         foreach (var item in plan.Items.Where(x => x.Writes))
-            if (Summaries(item.Fa!, lookups).Any(x => x is null))
-                return (null, $"Faktura {item.Row.KsefNumber} — niejednoznaczne przypisanie stawki lub kategorii VAT do pola stopki.");
+            foreach (var (field, mapping) in Summaries(item.Fa!, lookups))
+                if (mapping is null)
+                    return (null, $"Faktura {item.Fa!.Number ?? item.Row.KsefNumber}: kwoty {item.Fa.Amounts[field]:N2} ze stopki VAT nie można przypisać do jednej stawki, " +
+                        "bo nie wskazują jej pozycje faktury. Nie dodano żadnej z zaznaczonych faktur — odznacz tę fakturę i wpisz ją ręcznie.");
 
         // Adresy kontrahentów jak w ADR-052/053: tylko bez adresu rejestrowego, z datą „obowiązuje od”.
         var existingIds = plan.Contractors.Where(x => x.ExistingId is not null).Select(x => x.ExistingId!.Value).ToList();
@@ -234,16 +236,20 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
                 .Select(x => new Mapping(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.VatPlnField, x.LineRateCode, x.AnnotationField)).ToList());
     }
 
-    private static IEnumerable<Mapping?> Summaries(KsefFaInvoice fa, Lookups lookups)
+    private static IEnumerable<(string Field, Mapping? Mapping)> Summaries(KsefFaInvoice fa, Lookups lookups)
     {
         var rates = fa.Lines.Select(x => x.Rate).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        bool Zero(string? field) => field is null || fa.Amounts.GetValueOrDefault(field) == 0m;
         foreach (var group in lookups.Mappings.Where(x => x.NetField is not null && fa.Amounts.ContainsKey(x.NetField)).GroupBy(x => x.NetField!))
         {
             var byRate = group.Where(x => x.LineRate is not null && rates.Contains(x.LineRate)).ToList();
             var matches = byRate.Count == 0 ? group.ToList() : byRate;
             var byAnnotation = matches.Where(x => x.Annotation is not null && fa.Annotations.Contains(x.Annotation)).ToList();
             if (byAnnotation.Count > 0) matches = byAnnotation;
-            yield return matches.Count == 1 ? matches[0] : null;
+            // Wystawca wpisał same zera w polu kilku stawek (np. „8% lub 7%”), a żadna pozycja go nie dotyczy: nie ma kwoty
+            // do przypisania i nie wybieramy stawki za wystawcę — wiersz stopki nie powstaje, zera zostają w oryginale XML.
+            if (matches.Count > 1 && byRate.Count == 0 && byAnnotation.Count == 0 && group.All(x => Zero(x.NetField) && Zero(x.VatField) && Zero(x.VatPlnField))) continue;
+            yield return (group.Key, matches.Count == 1 ? matches[0] : null);
         }
     }
 
@@ -267,7 +273,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             Cn: Clip(x.Cn, 50), Pkob: Clip(x.Pkob, 50), Discount: x.Discount, OssVatRate: x.OssRate, Annex15: x.Annex15, ExciseAmount: x.Excise,
             GtuCodeId: x.Gtu is { } gtu && l.Gtu.TryGetValue(gtu, out var gtuId) ? gtuId : null, IsBeforeCorrection: x.BeforeCorrection)).ToArray();
         // Stopka: pole P_13_x jest w fakturze — przypisanie z tym polem; kilka przypisań (np. 23% i 22%) — według stawek pozycji albo adnotacji.
-        var summaries = Summaries(fa, l).Select(x => x ?? throw new InvalidOperationException("Niejednoznaczna stopka VAT."))
+        var summaries = Summaries(fa, l).Select(x => x.Mapping ?? throw new InvalidOperationException("Niejednoznaczna stopka VAT."))
             .Select(m => new DocumentVatSummaryData(m.CategoryId, m.RateId, fa.Amounts[m.NetField!],
                 m.VatField is { } vf && fa.Amounts.TryGetValue(vf, out var vat) ? vat : null,
                 m.VatPlnField is { } pf && fa.Amounts.TryGetValue(pf, out var pln) ? pln : null)).ToArray();
