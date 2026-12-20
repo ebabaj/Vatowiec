@@ -185,8 +185,8 @@ Ostatnim zabezpieczeniem jest człowiek, który zatwierdza gotowy tekst. Usługa
 ### 7.4. RODO i dzienniki
 
 W zgłoszeniu mogą się znaleźć dane osobowe mimo filtrów, a infrastruktura przetwarza adres IP. Autor będzie więc prawdopodobnie ich administratorem. Przed uruchomieniem usługi
-potrzebna jest krótka informacja o prywatności pod adresem usługi i w formularzu oraz sposób zgłoszenia prośby o usunięcie. Treść wymaga sprawdzenia przez prawnika. Projekt (2026-12-20) i lista rzeczy
-do uzupełnienia ze źródłami: `public_html/prywatnosc.html` i `docs/prywatnosc.md` w repozytorium usługi.
+potrzebna jest krótka informacja o prywatności pod adresem usługi i w formularzu oraz sposób zgłoszenia prośby o usunięcie. Konsultacja z prawnikiem jest dobrą praktyką, a nie warunkiem uruchomienia
+(decyzja właściciela 2026-12-20). Treść, wymagania i źródła: `public_html/prywatnosc.html` i `docs/prywatnosc.md` w repozytorium usługi.
 
 **Adres IP jest zapisywany poza kontrolą usługi.** Nie wolno obiecywać użytkownikowi, że go nie zapisujemy. Ustalenia z 2026-12-20:
 
@@ -419,6 +419,8 @@ i ustawienia Cloudflare (§9.3).
 | 13 | Przed produkcją próba na prywatnym repozytorium i rzeczywistym hostingu |
 | 14 | Bez zakładania, że Bot Fight Mode trzeba wyłączyć dla całej domeny `tenjin.eu`. Najpierw sprawdzenie konfiguracji Cloudflare i zachowania klienta |
 | 15 | Bot Fight Mode zostaje wyłączony. Tak było też przed konfiguracją usługi. Przed ewentualnym włączeniem trzeba powtórzyć próbę z programu |
+| 16 | Zgłoszenia zostają na GitHubie jako historia rozwoju projektu. Dzienniki techniczne usługi usuwamy po 90 dniach. Danych kontaktowych zgłaszających nie zbieramy |
+| 17 | Informacja o prywatności krótka i proporcjonalna. Wymagania prawne oddzielone od dobrych praktyk, bez obowiązkowej konsultacji z prawnikiem |
 
 ## 16. Czego projekt nie obejmuje
 
