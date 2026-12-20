@@ -60,7 +60,8 @@ i kontami Windows (klucze DPAPI), automatycznych aktualizacji programu, ARM64.
 
 ## 6. Stan i sprawdzenie (2026-12-20)
 
-Wdrożone w całości. Sprawdzono na Windows 11 z zainstalowanym LocalDB 2025:
+Wdrożone w całości i opublikowane jako [v0.1.4-preview](https://github.com/ebabaj/Vatowiec/releases/tag/v0.1.4-preview)
+(z commita `bfa5d21`). Sprawdzono na Windows 11 z zainstalowanym LocalDB 2025:
 
 - `tools/release/Test-PersonalRelease.ps1` — prawdziwe instalatory z osobnym AppId i katalogiem danych: instalacja 0.1.1,
   aktualizacja plików do 0.1.4, kreator, logowanie, otwarcie firmy, brak otwartych portów, ponowna instalacja przy otwartym programie,

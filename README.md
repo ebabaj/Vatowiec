@@ -18,16 +18,12 @@ Lokalne wydanie klienta Windows **0.1.0-preview**: [budowanie, instalacja i aktu
 [przygotowanie serwera LAN/VPN](docs/server-lan-vpn.md). Instalator obejmuje tylko klienta,
 bez API/SQL; [wyniki weryfikacji](docs/releases/0.1.0-preview.md).
 
-Projekt wielostanowiskowej aplikacji dla polskich mikrofirm. Obecny stan to
-**M0 database-per-company w trakcie domykania**: logowanie Avalonia,
-wybór firmy, pełna kartoteka kontrahentów z audytem, konfliktami i wyszukiwaniem
-po stronie serwera, waluty i kursy NBP, administracja użytkownikami, konfigurowalne
-widoki tabel (ADR-042) i numery telefonów (ADR-043). Osobne SystemDbContext
-i CompanyDbContext, trzy bazy SQL Server oraz dwie fikcyjne firmy.
-Od grudnia 2026 prowadzi też ewidencję VAT z dokumentów, wytwarza JPK_V7 i wysyła go do MF
-(niżej); KPiR i ryczałtu jeszcze nie ma.
+Projekt wielostanowiskowej aplikacji księgowo-podatkowej dla polskich mikrofirm, w wersji próbnej.
+Program prowadzi kartotekę kontrahentów, dokumenty (także pobrane z KSeF), ewidencję VAT z JPK_V7
+wysyłanym do MF, księgę przychodów i rozchodów, ryczałt, zaliczki na podatek dochodowy i środki trwałe.
+Każda firma ma osobną bazę SQL Server. Co zrobiono ostatnio i [czego jeszcze nie ma](#czego-jeszcze-nie-ma) — niżej.
 
-**Aktualny etap: domknięcie M0.** Dodano CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)),
+**Podstawa projektu (M0).** Dodano CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)),
 [CONTRIBUTING.md](CONTRIBUTING.md) i [SECURITY.md](SECURITY.md).
 [Tworzenie firmy z aplikacji](docs/company-provisioning.md) (ADR-044 krok 1) wykonuje
 osobna usługa VATowiec Operations — uruchom ją obok API. Ta sama usługa wykonuje
@@ -37,6 +33,41 @@ osobna usługa VATowiec Operations — uruchom ją obok API. Ta sama usługa wyk
 Wszystkie funkcje M0 są wdrożone, pełny przebieg SQL: 141/141. Do formalnego zamknięcia
 pozostaje próba dwóch operatorów na dwóch stanowiskach.
 Stan i dowody: [SPECYFIKACJA.md §13](SPECYFIKACJA.md#m0--repozytorium-i-architektura).
+
+## Prace z 14–20.12.2026: podatek dochodowy, środki trwałe i instalator
+
+- **Forma opodatkowania, zamknięte okresy i składki ZUS** ([ADR-081](docs/adr/ADR-081-profil-podatkowy-okresy-i-skladki.md)).
+  Okresy VAT i PIT zamyka użytkownik; program nie zgaduje tego z kalendarza.
+- **Podatkowa księga przychodów i rozchodów** ([ADR-082](docs/adr/ADR-082-podatkowa-ksiega-przychodow-i-rozchodow.md))
+  z wpisami z dokumentów i spisem z natury.
+- **Zaliczki na podatek dochodowy** ([ADR-084](docs/adr/ADR-084-zaliczki-na-podatek-dochodowy.md)): skala, podatek liniowy,
+  zaliczki uproszczone, wspólnicy spółki cywilnej.
+- **Ryczałt od przychodów ewidencjonowanych** ([ADR-085](docs/adr/ADR-085-ryczalt-od-przychodow-ewidencjonowanych.md))
+  z najmem prywatnym i zestawieniem rocznym do PIT-28.
+- **Reguły podatkowe do zmiany bez nowej wersji programu** ([ADR-086](docs/adr/ADR-086-konfigurowalne-reguly-podatku-dochodowego.md),
+  [instrukcja](docs/reguly-podatkowe.md)).
+- **Środki trwałe, wyposażenie i amortyzacja** ([ADR-087](docs/adr/ADR-087-srodki-trwale-i-amortyzacja.md),
+  [instrukcja](docs/srodki-trwale.md)).
+- **Pliki JPK_PKPIR, JPK_EWP i JPK_ST** ([ADR-088](docs/adr/ADR-088-pliki-jpk-pkpir-ewp-st.md)) oraz
+  [własne definicje plików JPK](docs/definicje-plikow-jpk.md) ([ADR-089](docs/adr/ADR-089-definicje-plikow-jpk.md)).
+- **Wydruki z szablonów do zmiany przez administratora** ([ADR-083](docs/adr/ADR-083-szablony-wydrukow.md), [instrukcja](docs/wydruki.md)).
+- **Import danych ze starego VATowca** ([ADR-080](docs/adr/ADR-080-import-danych-ze-starego-vatowca.md),
+  [instrukcja](docs/import-ze-starego-vatowca.md)).
+- **Zgłaszanie błędów z programu** ([ADR-090](docs/adr/ADR-090-zglaszanie-bledow.md), [instrukcja](docs/zglaszanie-bledow.md)).
+- **Instalator pełnego programu na jeden komputer** ([ADR-091](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md)).
+
+Testy (2026-12-20): **1534 zaliczone, 0 błędów, 230 pominiętych** (SQL, natywne okno, pliki właściciela), osobno 48 testów
+instalacji na jednym komputerze i próba prawdziwego instalatora. Pominięcie nie jest zaliczeniem.
+
+### Czego jeszcze nie ma
+
+- Korekty odliczenia VAT: roczna korekta proporcji i zmiana przeznaczenia (art. 90a, 90b i 91).
+- Gotowego pliku PIT-28 (jest zestawienie roczne) i innych zeznań rocznych.
+- Podpisu pliku metadanych JPK kartą wprost w programie (dziś podpis poza VATowcem).
+- Wysyłki faktur do KSeF.
+- Instalatora serwera dla wielu stanowisk.
+- Rozrachunków, gospodarki magazynowej, kadr i płac — na przyszłość.
+- Wtyczek.
 
 ## Prace z 2–13.12.2026: od dokumentów do JPK wysłanego do urzędu
 
@@ -103,12 +134,6 @@ Testy (2026-12-13): build bez błędów i ostrzeżeń, **1045 zaliczonych, 0 bł
 (SQL, natywne okno, pliki właściciela). Pełny przebieg SQL (`DatabaseTools test`): 184/185 — jedyny błąd
 (oczekiwana nazwa ostatniej migracji w teście) poprawiony, ten zestaw ponownie 16/16;
 formatowanie bez uwag. Pominięcie nie jest zaliczeniem.
-
-### Czego jeszcze nie ma
-
-- KPiR, ryczałt, zamykanie okresów przez użytkownika, korekty odliczenia (art. 90a, 91) — osobne etapy.
-- Podpis pliku metadanych kartą wprost w programie (dziś podpis poza VATowcem).
-- Wysyłka faktur do KSeF i instalator serwera (API + Operations).
 
 ## Prace z 22.11–1.12.2026: co zrobiliśmy i czego nie sprawdziliśmy
 
@@ -193,7 +218,7 @@ Testy (2026-12-01, zestaw jak w CI): build bez błędów i ostrzeżeń,
 formatowanie bez uwag. Pełny przebieg SQL (2026-12-01): **154/154,
 0 pominiętych**. Pominięcie nie jest zaliczeniem.
 
-### Czego nie sprawdziliśmy
+### Czego nie sprawdziliśmy (stan na 1.12.2026)
 
 - **KSeF na prawdziwej usłudze — ani TEST MF, ani produkcja.** Pobieranie
   i odczyt FA(3) sprawdzono tylko na atrapie MF. Programu próbnego na TEST MF
@@ -515,13 +540,9 @@ kontrakt HTTP: [logowanie](docs/authentication.md).
 
 ## Dalsze kroki
 
-Do formalnego zamknięcia M0 pozostaje próba dwóch operatorów na dwóch stanowiskach.
-Następnie M1: dokumenty, faktury i audyt księgowy. Narzędzie
-wdrożeniowe `DatabaseTools` działa poza API. Nie przeniesiono danych z usuniętej Vatowiec_Dev.
-
-Jest ewidencja VAT z dokumentów, wytwarzanie JPK_V7 i jego wysyłka do MF z odbiorem UPO.
-Nie ma jeszcze KPiR, ryczałtu, wysyłki faktur do KSeF ani wtyczek.
-M0 nie jest formalnie zamknięte; nazwa pozostaje robocza.
+Brakujące funkcje wymienia [lista wyżej](#czego-jeszcze-nie-ma), a kolejność prac —
+[plan zastąpienia starego VATowca](docs/plan-zastapienia-starego-vatowca.md).
+Do formalnego zamknięcia M0 pozostaje próba dwóch operatorów na dwóch stanowiskach. Nazwa pozostaje robocza.
 
 ## Licencja
 
