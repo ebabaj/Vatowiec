@@ -32,15 +32,15 @@ public sealed class PersonalBackend : IPersonalBackend
     private Task<bool>? shutdown;
     private readonly object shutdownGate = new();
     public PersonalBackend(string? root = null) => Root = PersonalLocalPaths.ValidateRoot(root ?? PersonalLocalPaths.DefaultRoot);
-    // ADR-091: instalacja na jednym komputerze ma część serwerową obok programu, więc działa bez żadnych parametrów;
-    // --network otwiera okno połączenia z serwerem w sieci.
+    // ADR-091: instalacja na jednym komputerze ma część serwerową obok programu (od 0.1.5 w tym samym katalogu, §8),
+    // więc działa bez żadnych parametrów; --network otwiera okno połączenia z serwerem w sieci.
     public static bool IsSelected(IReadOnlyCollection<string> args, string directory) =>
         args.Contains("--personal", StringComparer.Ordinal) ||
-        (!args.Contains("--network", StringComparer.Ordinal) && File.Exists(Path.Combine(directory, "Server", "Vatowiec.Api.exe")));
+        (!args.Contains("--network", StringComparer.Ordinal) && File.Exists(Path.Combine(directory, "Vatowiec.Api.exe")));
     public static string FindApi()
     {
-        foreach (var relative in new[] { "Server/Vatowiec.Api.exe", "Vatowiec.Api.exe" })
-        { var candidate = Path.Combine(AppContext.BaseDirectory, relative); if (File.Exists(candidate)) return candidate; }
+        var candidate = Path.Combine(AppContext.BaseDirectory, "Vatowiec.Api.exe");
+        if (File.Exists(candidate)) return candidate;
 #if DEBUG
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))

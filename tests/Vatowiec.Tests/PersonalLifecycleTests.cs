@@ -24,8 +24,7 @@ public sealed class PersonalLifecycleTests
         {
             Assert.False(PersonalBackend.IsSelected([], directory)); // klient sieciowy nie ma części serwerowej obok
             Assert.True(PersonalBackend.IsSelected(["--personal"], directory));
-            Directory.CreateDirectory(Path.Combine(directory, "Server"));
-            File.WriteAllText(Path.Combine(directory, "Server", "Vatowiec.Api.exe"), "");
+            File.WriteAllText(Path.Combine(directory, "Vatowiec.Api.exe"), ""); // ADR-091 §8: jeden katalog programu
             Assert.True(PersonalBackend.IsSelected([], directory));
             Assert.False(PersonalBackend.IsSelected(["--network"], directory));
         }

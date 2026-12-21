@@ -34,19 +34,24 @@ if (-not (Test-Path -LiteralPath $jpkViewer) -or (Get-FileHash -LiteralPath $jpk
     if ((Get-FileHash -LiteralPath $jpkViewer).Hash -ne $jpkViewerHash) { throw 'JpkViewer.exe: niezgodny SHA-256.' }
 }
 
-function Add-DependencyLicenses([string]$project, [string]$destination, [string]$exeName) {
+# ADR-091 §8: jeden katalog licencji dla trzech programów — suma pakietów okna programu, API i Operations.
+function Add-DependencyLicenses([string[]]$projects, [string]$destination) {
     $licenseDir = Join-Path $destination 'licenses'
     New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
     foreach ($fallback in @('Avalonia','MicroCom','Tmds.DBus')) {
         Copy-Item -LiteralPath (Join-Path $repo ('licenses\' + $fallback)) -Destination $licenseDir -Recurse -Force
     }
-    $assets = Get-Content -LiteralPath (Join-Path $repo ($project + '\obj\project.assets.json')) -Raw | ConvertFrom-Json
-    $roots = @($assets.packageFolders.PSObject.Properties.Name)
-    $packages = @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object Name)
+    $roots = @(); $packages = @()
+    foreach ($project in $projects) {
+        $assets = Get-Content -LiteralPath (Join-Path $repo ($project + '\obj\project.assets.json')) -Raw | ConvertFrom-Json
+        $roots += @($assets.packageFolders.PSObject.Properties.Name)
+        $packages += @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object Name)
+    }
+    $roots = @($roots | Select-Object -Unique)
     # ADR-091 §7: .NET 10 instaluje Microsoft, więc jego licencje nie są częścią wydania (tylko pakiety programu).
     $notices = [Collections.Generic.List[string]]::new()
     $fallbacks = Get-Content -LiteralPath (Join-Path $repo 'licenses\Personal\sources.json') -Raw | ConvertFrom-Json
-    $notices.Add("# $exeName $Version dependency notices`nLicenses copied unmodified from restored packages; build and cross-platform dependencies included conservatively.`n")
+    $notices.Add("# VATowiec $Version dependency notices`nLicenses copied unmodified from restored packages; build and cross-platform dependencies included conservatively.`n")
     foreach ($package in $packages | Sort-Object -Unique) {
         if ($package -match '^(Avalonia.BuildServices|Microsoft.EntityFrameworkCore.Design|Microsoft.NET.ILLink.Tasks|Microsoft.NET.Sdk.WebAssembly.Pack)/') { continue }
         $folder = $null
@@ -84,12 +89,20 @@ try {
             if (@(Get-ChildItem -LiteralPath $payload -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Payload contains a link.' }
             Remove-Item -LiteralPath $payload -Recurse -Force
         }
+        # ADR-091 §8: każdy program publikowany osobno do katalogu roboczego, potem wszystkie trzy w jednym katalogu programu.
+        $stage = Join-Path $release 'stage'
+        if (Test-Path -LiteralPath $stage) {
+            if (@(Get-ChildItem -LiteralPath $stage -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Stage contains a link.' }
+            Remove-Item -LiteralPath $stage -Recurse -Force
+        }
         # ADR-090: commit, rodzaj kompilacji i numery wierszy w zgłoszeniu błędu (symbole w DLL, bez ścieżek komputera).
         $buildKind = if (@(git status --porcelain).Count) { 'release-modified' } else { 'release' }
-        foreach ($item in @(@('src/Desktop/Vatowiec.Desktop.csproj',$payload,'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $payload 'Server'),'src\Server\Api','Vatowiec.Api'),@('src/Server/Operations/Vatowiec.Operations.csproj',(Join-Path $payload 'Operations'),'src\Server\Operations','Vatowiec.Operations'))) {
+        $items = @(@('src/Desktop/Vatowiec.Desktop.csproj',(Join-Path $stage 'Desktop'),'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $stage 'Api'),'src\Server\Api','Vatowiec.Api'),@('src/Server/Operations/Vatowiec.Operations.csproj',(Join-Path $stage 'Operations'),'src\Server\Operations','Vatowiec.Operations'))
+        foreach ($item in $items) {
             # ADR-091 §7: bez własnej kopii .NET — programy szukają .NET 10 wyłącznie w miejscu zarejestrowanym w systemie
             # (Global), nigdy obok siebie, więc pozostałości starszych wydań w katalogu programu nie zostaną użyte.
-            dotnet publish $item[0] -c Release -r win-x64 --self-contained false -p:AppHostDotNetSearch=Global -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
+            # Tłumaczenia komunikatów bibliotek tylko po polsku (§8): bez kilkunastu katalogów językowych w katalogu programu.
+            dotnet publish $item[0] -c Release -r win-x64 --self-contained false -p:AppHostDotNetSearch=Global -p:SatelliteResourceLanguages=pl -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
                 -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:VatowiecBugReportUrl=$BugReportUrl" "-p:Version=$Version" `
                 "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -o $item[1]
             if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($item[0])" }
@@ -111,18 +124,36 @@ try {
                 }
             }
         }
+        # Plik o tej samej ścieżce w dwóch programach musi być identyczny co do bajtu; inny (np. inna wersja biblioteki) zatrzymuje
+        # wydanie — nie wybieramy żadnej wersji po cichu. Każdy program ładuje tylko biblioteki ze swojego .deps.json.
+        New-Item -ItemType Directory -Path $payload -Force | Out-Null
+        $origin = @{}
+        foreach ($item in $items) {
+            foreach ($file in Get-ChildItem -LiteralPath $item[1] -Recurse -File) {
+                $relative = $file.FullName.Substring($item[1].Length + 1)
+                $target = Join-Path $payload $relative
+                if (Test-Path -LiteralPath $target) {
+                    if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+                        throw "$relative ma różną treść w $($origin[$relative]) i $($item[3]) — programy wymagają różnych wersji tego pliku."
+                    }
+                    continue
+                }
+                New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
+                Copy-Item -LiteralPath $file.FullName -Destination $target
+                $origin[$relative] = $item[3]
+            }
+        }
+        Remove-Item -LiteralPath $stage -Recurse -Force
     }
-    foreach ($part in 'Server\Vatowiec.Api.exe','Operations\Vatowiec.Operations.exe') {
+    foreach ($part in 'Vatowiec.Desktop.exe','Vatowiec.Api.exe','Vatowiec.Operations.exe') {
         if (-not (Test-Path -LiteralPath (Join-Path $payload $part))) { throw 'Publish all projects before packaging.' }
     }
-    $target = Join-Path $payload 'Server\ksef-pdf'; New-Item -ItemType Directory -Path $target -Force | Out-Null
+    $target = Join-Path $payload 'ksef-pdf'; New-Item -ItemType Directory -Path $target -Force | Out-Null
     foreach ($name in 'ksef-pdf.exe','ksef-pdf.json','licenses') { Copy-Item -LiteralPath (Join-Path $ksefPdf $name) -Destination $target -Recurse -Force }
     $target = Join-Path $payload 'JpkViewer'; New-Item -ItemType Directory -Path $target -Force | Out-Null
     Copy-Item -LiteralPath $jpkViewer -Destination $target -Force
     Copy-Item -LiteralPath (Join-Path $repo 'licenses\JpkViewer\LICENSE.txt') -Destination $target -Force
-    Add-DependencyLicenses 'src\Desktop' $payload 'Vatowiec.Desktop'
-    Add-DependencyLicenses 'src\Server\Api' (Join-Path $payload 'Server') 'Vatowiec.Api'
-    Add-DependencyLicenses 'src\Server\Operations' (Join-Path $payload 'Operations') 'Vatowiec.Operations'
+    Add-DependencyLicenses @('src\Desktop','src\Server\Api','src\Server\Operations') $payload
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PERSONAL-README.txt')).Replace('@VERSION@', $Version)
     [IO.File]::WriteAllText((Join-Path $payload 'CZYTAJ.txt'), $readme, [Text.UTF8Encoding]::new($true))
     if (Test-Path -LiteralPath (Join-Path $repo 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $payload -Force }

@@ -109,7 +109,9 @@ usługi zgłoszeń, **bez podpisu certyfikatem firmowym właściciela**); warunk
 Od 0.1.5 (właściciel 2026-12-21, ADR-091 §7) wydanie **nie zawiera .NET**: trzy programy korzystają z .NET 10 w systemie (`--self-contained false`,
 `AppHostDotNetSearch=Global`), a instalator pobiera od Microsoftu .NET Runtime i ASP.NET Core Runtime co najmniej `DotNetVersion` z `Vatowiec-Personal.iss`
 (adresy i skróty razem z `Get-InstallerDependencies.ps1`). Nie przywracaj własnych kopii .NET; nowy składnik .NET wymagany przez program musi trafić do
-kontroli instalatora i skryptu wydania. Instrukcja: [docs/personal-windows-installation.md](docs/personal-windows-installation.md).
+kontroli instalatora i skryptu wydania. Od 0.1.5 (uwaga właściciela 2026-12-21, ADR-091 §8) okno programu, API i Operations leżą w **jednym katalogu**
+(bez `Server`/`Operations`): skrypt wydania łączy publikacje i zatrzymuje wydanie, gdy ten sam plik ma w dwóch programach różną treść — nie wybieraj
+wersji po cichu, ujednolicaj pakiety; tłumaczenia bibliotek tylko `pl`. Instrukcja: [docs/personal-windows-installation.md](docs/personal-windows-installation.md).
 Opublikowane GitHub Release i instalatory w `artifacts/personal-releases` zachowaj (0.1.0 i 0.1.1 służą testom aktualizacji).
 W zakresie ADR-091 agent sam robi commity (tytuł `ADR-091: …`), push i publikację wydania preview (zgoda właściciela 2026-12-20).
 

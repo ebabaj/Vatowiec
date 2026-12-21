@@ -1,7 +1,8 @@
 # ADR-091: Instalacja pełnego VATowca na jednym komputerze
 
 Status: **przyjęty** (polecenie właściciela 2026-12-20), wdrożony 2026-12-20 w wersji 0.1.4-preview.
-Zmiana §7 (.NET z Microsoftu zamiast trzech własnych kopii): polecenie właściciela 2026-12-21, wdrażana w 0.1.5-preview.
+Zmiana §7 (.NET z Microsoftu zamiast trzech własnych kopii) i §8 (jeden katalog programu): polecenia właściciela
+2026-12-21, wdrażane w 0.1.5-preview.
 Zmienia: ADR-037–041 (edycja „Personal”). Uzupełnia: ADR-044/045/073 (usługa Operations), ADR-090 (zgłaszanie błędów).
 
 ## 1. Polecenie
@@ -30,7 +31,7 @@ komputerze, ale pełnego normalnego VATowca.” Instalatora nie podpisujemy cert
    na jednym komputerze nie ma administratora, który wykonałby migracje osobno. Kolejność: kopia **wszystkich** baz do
    `Backups\_aktualizacja\<data>` ze sprawdzeniem kopii → brakujące migracje System, firm i baz plików. Bez udanej kopii
    nie ma migracji. Baza z migracją nieznaną programowi (nowszą) zatrzymuje start bez zmian. API sieciowe nadal nie migruje.
-6. **Tryb bez parametrów.** Program, który ma obok siebie `Server\Vatowiec.Api.exe`, uruchamia się lokalnie;
+6. **Tryb bez parametrów.** Program, który ma obok siebie `Vatowiec.Api.exe` (do 0.1.4 `Server\Vatowiec.Api.exe`, §8), uruchamia się lokalnie;
    `--network` otwiera okno połączenia z serwerem.
 
 ## 3. Instalator
@@ -39,7 +40,7 @@ komputerze, ale pełnego normalnego VATowca.” Instalatora nie podpisujemy cert
   aktualizuje starszą. Dane są poza katalogiem programu; odinstalowanie ich nie usuwa.
 - Zawiera klienta, API, Operations, generator PDF faktur KSeF (ADR-064) i JpkViewer 1.1.0 z wydania
   GitHub (plik niepodpisany, przypięty SHA-256). Do 0.1.4 każdy z trzech programów miał własną kopię .NET 10;
-  od 0.1.5 korzystają z .NET zainstalowanego w systemie (§7).
+  od 0.1.5 korzystają z .NET zainstalowanego w systemie (§7) i leżą w jednym katalogu (§8).
 - **LocalDB 2025 i biblioteki Visual C++ pobierane są od Microsoftu**, gdy ich brakuje; adresy i SHA-256 przypięte
   (`Vatowiec-Personal.iss`, kontrola w `Get-InstallerDependencies.ps1`, do 0.1.4 `Get-LocalDb2025.ps1`). `SqlLocalDB.msi` to plik, do którego prowadzi oficjalny
   instalator Express — sam ten instalator wymagałby dodatkowej zgody administratora i wyboru opcji po angielsku.
@@ -136,3 +137,35 @@ z własnym .NET nie został żaden plik spoza manifestu, a okno, API i Operation
 obok programu jest pomijany, a brak wymaganego składnika daje kod `0x80008096`.
 **Nie sprawdzono** (komputer deweloperski ma .NET 10.0.16): pobrania i instalacji .NET przez instalator na komputerze
 bez .NET — sprawdzono tylko adresy, SHA-512/SHA-256 i podpisy plików Microsoftu.
+
+## 8. Jeden katalog programu (0.1.5)
+
+**Uwaga właściciela (2026-12-21)** po §7: `PhoneNumbers.dll` nadal leżał trzy razy — w katalogu programu, w `Server`
+i w `Operations` („Słabo mi…”).
+
+**Przyczyna.** Okno programu, API i Operations publikowane były do osobnych katalogów, więc wspólne biblioteki
+(`PhoneNumbers.dll`, `Vatowiec.SharedContracts.dll`, `Vatowiec.Core.Infrastructure.dll`, EF Core, SqlClient — 28 plików,
+30,5 MB) leżały w dwóch albo trzech kopiach. Wszystkie te kopie były identyczne co do bajtu.
+
+**Decyzja.**
+
+1. Trzy programy leżą w **jednym katalogu** programu. Każdy ma własne `<program>.deps.json` i `<program>.runtimeconfig.json`
+   i ładuje wyłącznie biblioteki wymienione w swoim `.deps.json`, więc wspólny katalog nie zmienia tego, co który program
+   wczytuje.
+2. Skrypt wydania publikuje każdy program do katalogu roboczego (`stage`), a potem łączy je w jeden. **Plik o tej samej
+   ścieżce w dwóch programach musi być identyczny co do bajtu** — inny (np. inna wersja biblioteki w oknie programu i w API)
+   zatrzymuje wydanie z nazwą pliku. Wersji nie wybieramy po cichu; rozbieżność usuwa się w odwołaniach do pakietów
+   (`Directory.Packages.props`).
+3. Okno programu rozpoznaje instalację na jednym komputerze po `Vatowiec.Api.exe` obok siebie, a API uruchamia
+   `Vatowiec.Operations.exe` obok siebie (`PersonalBackend`, `PersonalOperations`). Generator PDF faktur jest w `ksef-pdf`
+   katalogu programu, licencje — w jednym katalogu `licenses` z jednym `DEPENDENCIES.md` dla wszystkich pakietów.
+4. Tłumaczenia komunikatów bibliotek (`SatelliteResourceLanguages`) — tylko polskie: wcześniej 13 katalogów językowych
+   SqlClient (`ca`, `cs`, `de`…), których treści program i tak nie pokazuje użytkownikowi.
+5. Aktualizacja ze starszych wydań usuwa podkatalogi `Server` i `Operations` (jak dotąd) oraz stare biblioteki katalogu
+   głównego (§7 pkt 5).
+
+**Stan i sprawdzenie (2026-12-21).** Katalog programu: 488 MB / 1159 plików (0.1.4) → 200 MB / 302 pliki (§7) →
+**166 MB / 192 pliki**; w katalogu głównym 76 plików i katalogi `JpkViewer`, `ksef-pdf`, `licenses`, `pl`. Instalator
+45,5 MB (kompresja już wcześniej zapisywała powtórzone pliki raz). Największa część to generator PDF faktur KSeF
+(`ksef-pdf.exe`, 101 MB — Node.js z niezmienionym kodem MF, ADR-064). `Test-PersonalRelease.ps1` (aktualizacja z 0.1.1
+z podkatalogami `Server`/`Operations`) — 20/20, bez plików spoza manifestu; testy Personal 18/18.

@@ -13,8 +13,9 @@ public sealed class PersonalOperations(Dictionary<string, string?> configuration
 
     public static string? FindExecutable()
     {
-        foreach (var relative in new[] { "Vatowiec.Operations.exe", "../Operations/Vatowiec.Operations.exe" })
-            if (Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relative)) is var candidate && File.Exists(candidate)) return candidate;
+        // ADR-091 §8: od 0.1.5 okno programu, API i Operations są w jednym katalogu.
+        var candidate = Path.Combine(AppContext.BaseDirectory, "Vatowiec.Operations.exe");
+        if (File.Exists(candidate)) return candidate;
 #if DEBUG
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))

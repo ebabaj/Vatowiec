@@ -67,7 +67,7 @@ function CompareData($expected,[string]$label) {
     Check ($expected.Count -ge 4) ('dane, klucze i bazy pozostaly: '+$label)
 }
 function OperationsFor($api) {
-    $path=Join-Path $install 'Operations\Vatowiec.Operations.exe'
+    $path=Join-Path $install 'Vatowiec.Operations.exe'
     $process=Until { Get-CimInstance Win32_Process -Filter "Name='Vatowiec.Operations.exe'" | Where-Object {$_.ParentProcessId -eq $api.Id -and $_.ExecutablePath -eq $path} | ForEach-Object {Get-Process -Id $_.ProcessId} } 'owned child Operations'
     $null=$process.Handle; return $process
 }
@@ -94,10 +94,10 @@ try {
     Login $desktop
     Check ($true) 'kreator, logowanie i otwarcie firmy'
     $operations=OperationsFor $api
-    foreach($part in @(@($desktop,$install),@($api,(Join-Path $install 'Server')),@($operations,(Join-Path $install 'Operations')))){
-        $coreclr=($part[0].Modules | Where-Object ModuleName -eq 'coreclr.dll').FileName
-        Check ($coreclr -like ($dotNetRoot+'shared\Microsoft.NETCore.App\10.0.*\coreclr.dll')) ('.NET 10 zainstalowany w systemie: '+$part[0].ProcessName+' ('+$coreclr+')')
-        Check (@(Get-NetTCPConnection -State Listen -OwningProcess $part[0].Id -ErrorAction SilentlyContinue).Count -eq 0) ('bez otwartych portow: '+$part[0].ProcessName)
+    foreach($part in @($desktop,$api,$operations)){
+        $coreclr=($part.Modules | Where-Object ModuleName -eq 'coreclr.dll').FileName
+        Check ($coreclr -like ($dotNetRoot+'shared\Microsoft.NETCore.App\10.0.*\coreclr.dll')) ('.NET 10 zainstalowany w systemie: '+$part.ProcessName+' ('+$coreclr+')')
+        Check (@(Get-NetTCPConnection -State Listen -OwningProcess $part.Id -ErrorAction SilentlyContinue).Count -eq 0) ('bez otwartych portow: '+$part.ProcessName)
     }
     CloseFixture $desktop
     Check ($api.WaitForExit(5000) -and $api.ExitCode -eq 0 -and $operations.WaitForExit(5000) -and $operations.ExitCode -eq 0) 'zamkniecie programu konczy API i Operations bez bledu'
