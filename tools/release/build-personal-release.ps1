@@ -124,14 +124,18 @@ try {
                 }
             }
         }
+        # ADR-091 §9: biblioteki, pliki .json i dane trzech programów w lib\; w katalogu programu tylko pliki .exe (niżej).
         # Plik o tej samej ścieżce w dwóch programach musi być identyczny co do bajtu; inny (np. inna wersja biblioteki) zatrzymuje
         # wydanie — nie wybieramy żadnej wersji po cichu. Każdy program ładuje tylko biblioteki ze swojego .deps.json.
-        New-Item -ItemType Directory -Path $payload -Force | Out-Null
+        $lib = Join-Path $payload 'lib'
+        New-Item -ItemType Directory -Path $lib -Force | Out-Null
         $origin = @{}
         foreach ($item in $items) {
             foreach ($file in Get-ChildItem -LiteralPath $item[1] -Recurse -File) {
                 $relative = $file.FullName.Substring($item[1].Length + 1)
-                $target = Join-Path $payload $relative
+                # .exe z publikacji szuka biblioteki obok siebie — zastępują go pliki .exe z ProgramAppHost.proj.
+                if ($relative -eq ($item[3] + '.exe')) { continue }
+                $target = Join-Path $lib $relative
                 if (Test-Path -LiteralPath $target) {
                     if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
                         throw "$relative ma różną treść w $($origin[$relative]) i $($item[3]) — programy wymagają różnych wersji tego pliku."
@@ -144,11 +148,23 @@ try {
             }
         }
         Remove-Item -LiteralPath $stage -Recurse -Force
+        # Licencje z publikacji (VATowiec, THIRD-PARTY-NOTICES, SNI) — w katalogu programu, nie w lib\.
+        $published = Join-Path $lib 'licenses'
+        if (Test-Path -LiteralPath $published) { Move-Item -LiteralPath $published -Destination (Join-Path $payload 'licenses') }
+        # Pliki .exe tym samym zadaniem SDK co publikacja, ze ścieżką biblioteki w lib\ (ProgramAppHost.proj).
+        foreach ($program in @(@('Vatowiec.Desktop','','true'),@('Vatowiec.Api','Server','false'),@('Vatowiec.Operations','Operations','false'))) {
+            $directory = if ($program[1]) { Join-Path $payload $program[1] } else { $payload }
+            New-Item -ItemType Directory -Path $directory -Force | Out-Null
+            $binary = if ($program[1]) { '..\lib\' + $program[0] + '.dll' } else { 'lib\' + $program[0] + '.dll' }
+            dotnet msbuild (Join-Path $PSScriptRoot 'ProgramAppHost.proj') -restore -nologo -v:q -t:CreateProgramAppHost "-p:AppBinaryName=$binary" `
+                "-p:ProgramAssembly=$(Join-Path $lib ($program[0] + '.dll'))" "-p:ProgramExe=$(Join-Path $directory ($program[0] + '.exe'))" "-p:ProgramGui=$($program[2])"
+            if ($LASTEXITCODE -ne 0) { throw "AppHost failed: $($program[0])" }
+        }
     }
-    foreach ($part in 'Vatowiec.Desktop.exe','Vatowiec.Api.exe','Vatowiec.Operations.exe') {
+    foreach ($part in 'Vatowiec.Desktop.exe','Server\Vatowiec.Api.exe','Operations\Vatowiec.Operations.exe','lib\Vatowiec.Desktop.dll','lib\Vatowiec.Api.dll','lib\Vatowiec.Operations.dll') {
         if (-not (Test-Path -LiteralPath (Join-Path $payload $part))) { throw 'Publish all projects before packaging.' }
     }
-    $target = Join-Path $payload 'ksef-pdf'; New-Item -ItemType Directory -Path $target -Force | Out-Null
+    $target = Join-Path $payload 'lib\ksef-pdf'; New-Item -ItemType Directory -Path $target -Force | Out-Null
     foreach ($name in 'ksef-pdf.exe','ksef-pdf.json','licenses') { Copy-Item -LiteralPath (Join-Path $ksefPdf $name) -Destination $target -Recurse -Force }
     $target = Join-Path $payload 'JpkViewer'; New-Item -ItemType Directory -Path $target -Force | Out-Null
     Copy-Item -LiteralPath $jpkViewer -Destination $target -Force

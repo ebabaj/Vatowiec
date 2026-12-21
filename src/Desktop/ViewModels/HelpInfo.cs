@@ -65,10 +65,10 @@ public static class HelpInfo
     private static string Describe(string version, DateTime? builtAtUtc) =>
         builtAtUtc is { } built ? $"{version} (kompilacja {built.ToLocalTime():yyyy-MM-dd HH:mm})" : version;
 
-    // Teksty licencji kopiowane przy budowaniu do katalogu licenses obok programu.
+    // Teksty licencji kopiowane przy budowaniu do katalogu licenses obok programu (ADR-091 §9: obok .exe, nie w lib\).
     public static LicenseEntry[] Licenses(string? baseDirectory = null)
     {
-        var root = Path.Combine(baseDirectory ?? AppContext.BaseDirectory, "licenses");
+        var root = Path.Combine(baseDirectory ?? Services.ProgramDirectory.Path, "licenses");
         var entries = new List<LicenseEntry>();
         void Add(string name, string path)
         {

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ADR-091 §9: plik .exe programu, którego biblioteka główna leży w podkatalogu lib\ (np. AppBinaryName=lib\Vatowiec.Desktop.dll
+    albo ..\lib\Vatowiec.Api.dll). SDK wpisuje do .exe zawsze samą nazwę biblioteki obok niego, więc build-personal-release.ps1
+    tworzy .exe tym samym zadaniem SDK (CreateAppHost) z tego projektu: ten sam szablon apphost co publikacja, ikona i opis
+    wersji skopiowane z biblioteki, .NET szukany wyłącznie w systemie (Global, §7). Projekt niczego nie kompiluje.
+    Użycie: dotnet msbuild ProgramAppHost.proj -restore -t:CreateProgramAppHost -p:AppBinaryName=… -p:ProgramAssembly=…
+            -p:ProgramExe=… -p:ProgramGui=true|false
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>true</UseAppHost>
+    <SelfContained>false</SelfContained>
+    <AppHostDotNetSearch>Global</AppHostDotNetSearch>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+  <Target Name="CreateProgramAppHost" DependsOnTargets="_GetAppHostPaths;_GetAppHostCreationConfiguration">
+    <Error Condition="'$(AppBinaryName)' == '' or '$(ProgramAssembly)' == '' or '$(ProgramExe)' == '' or '$(ProgramGui)' == ''"
+           Text="Podaj AppBinaryName, ProgramAssembly, ProgramExe i ProgramGui." />
+    <Error Condition="!Exists('$(ProgramAssembly)')" Text="Brak biblioteki programu: $(ProgramAssembly)" />
+    <Error Condition="!Exists('$([System.IO.Path]::Combine($([System.IO.Path]::GetDirectoryName($(ProgramExe))), $(AppBinaryName)))')"
+           Text="AppBinaryName nie wskazuje biblioteki względem .exe: $(AppBinaryName)" />
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(ProgramExe)"
+                   AppBinaryName="$(AppBinaryName)"
+                   IntermediateAssembly="$(ProgramAssembly)"
+                   WindowsGraphicalUserInterface="$(ProgramGui)"
+                   DotNetSearchLocations="$(AppHostDotNetSearch)" />
+  </Target>
+</Project>

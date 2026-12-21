@@ -15,7 +15,7 @@ public partial class App : Avalonia.Application
             // ADR-064: pliki PDF z danymi firmy w TEMP — sprzątanie przy starcie i zamknięciu.
             Services.DocumentTempFiles.ClearAbandoned();
             desktop.Exit += (_, _) => Services.DocumentTempFiles.Clear();
-            if (Services.PersonalBackend.IsSelected(desktop.Args ?? [], AppContext.BaseDirectory))
+            if (Services.PersonalBackend.IsSelected(desktop.Args ?? [], Services.ProgramDirectory.Path))
             {
                 var single = Services.PersonalSingleInstance.TryAcquire();
                 if (single == null)

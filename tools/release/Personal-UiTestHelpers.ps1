@@ -64,7 +64,7 @@ function StartFixture {
     return $process
 }
 function ApiFor($desktop) {
-    $apiPath = Join-Path $install 'Vatowiec.Api.exe' # ADR-091 §8: jeden katalog programu
+    $apiPath = Join-Path $install 'Server\Vatowiec.Api.exe' # ADR-091 §9: biblioteki w lib\
     $api = Until {
         Get-CimInstance Win32_Process -Filter "Name='Vatowiec.Api.exe'" | Where-Object {
             $_.ParentProcessId -eq $desktop.Id -and $_.ExecutablePath -eq $apiPath -and $_.CommandLine.Contains('--personal-worker')

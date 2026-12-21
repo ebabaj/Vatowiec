@@ -67,7 +67,7 @@ function CompareData($expected,[string]$label) {
     Check ($expected.Count -ge 4) ('dane, klucze i bazy pozostaly: '+$label)
 }
 function OperationsFor($api) {
-    $path=Join-Path $install 'Vatowiec.Operations.exe'
+    $path=Join-Path $install 'Operations\Vatowiec.Operations.exe'
     $process=Until { Get-CimInstance Win32_Process -Filter "Name='Vatowiec.Operations.exe'" | Where-Object {$_.ParentProcessId -eq $api.Id -and $_.ExecutablePath -eq $path} | ForEach-Object {Get-Process -Id $_.ProcessId} } 'owned child Operations'
     $null=$process.Handle; return $process
 }
@@ -76,6 +76,10 @@ try {
     Install $old 'install-previous'
     Install $new 'update'
     ComparePayload $Version
+    # ADR-091 §9: w katalogu programu tylko plik programu, opisy i katalogi (biblioteki w lib\).
+    [string[]]$names=@(Get-ChildItem -LiteralPath $install | Where-Object {$_.Name -notlike 'unins*'} | ForEach-Object Name)
+    [Array]::Sort($names,[StringComparer]::OrdinalIgnoreCase); $top=$names -join ','
+    Check ($top -eq 'CZYTAJ.txt,JpkViewer,lib,LICENSE,licenses,Operations,Server,Vatowiec.Desktop.exe') ('katalog programu: '+$top)
     Check ((Get-ItemProperty $key).DisplayVersion -eq $Version) 'Windows pokazuje nowa wersje'
     Check (Test-Path $menu) 'skrot w menu Start'
     $shortcut=Join-Path $results 'isolated.lnk'
@@ -97,6 +101,8 @@ try {
     foreach($part in @($desktop,$api,$operations)){
         $coreclr=($part.Modules | Where-Object ModuleName -eq 'coreclr.dll').FileName
         Check ($coreclr -like ($dotNetRoot+'shared\Microsoft.NETCore.App\10.0.*\coreclr.dll')) ('.NET 10 zainstalowany w systemie: '+$part.ProcessName+' ('+$coreclr+')')
+        $own=($part.Modules | Where-Object {$_.ModuleName -eq ($part.ProcessName+'.dll')}).FileName
+        Check ($own -eq (Join-Path $install ('lib\'+$part.ProcessName+'.dll'))) ('biblioteki z lib: '+$part.ProcessName)
         Check (@(Get-NetTCPConnection -State Listen -OwningProcess $part.Id -ErrorAction SilentlyContinue).Count -eq 0) ('bez otwartych portow: '+$part.ProcessName)
     }
     CloseFixture $desktop

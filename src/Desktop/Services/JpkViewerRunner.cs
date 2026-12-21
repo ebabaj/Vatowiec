@@ -16,7 +16,7 @@ public static class JpkViewerRunner
         foreach (var candidate in new[]
         {
             Environment.GetEnvironmentVariable("VATOWIEC_JPKVIEWER"),
-            Path.Combine(AppContext.BaseDirectory, "JpkViewer", "JpkViewer.exe")
+            Path.Combine(ProgramDirectory.Path, "JpkViewer", "JpkViewer.exe")
         })
             if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate)) return candidate;
         return null;

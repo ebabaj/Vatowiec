@@ -68,7 +68,10 @@ Type: files; Name: "{app}\PERSONAL-README.txt"; Check: UpdatingOwnInstallation
 ; Do 0.1.4 program miał w tym katalogu własną kopię .NET (ADR-091 §7). Biblioteki katalogu głównego należą do programu
 ; i zaraz instalują się ponownie; zostałyby po nich tylko zbędne pliki środowiska .NET.
 Type: files; Name: "{app}\*.dll"; Check: UpdatingOwnInstallation
+Type: files; Name: "{app}\*.json"; Check: UpdatingOwnInstallation
 Type: files; Name: "{app}\createdump.exe"; Check: UpdatingOwnInstallation
+; Od 0.1.5 biblioteki wszystkich trzech programów są w lib\ (ADR-091 §9) — za każdym razem instalowane od nowa.
+Type: filesandordirs; Name: "{app}\lib"; Check: UpdatingOwnInstallation
 #if PersonalAppId == ReleaseAppId
 Type: files; Name: "{userprograms}\VATowiec Personal.lnk"
 Type: files; Name: "{userdesktop}\VATowiec Personal.lnk"
