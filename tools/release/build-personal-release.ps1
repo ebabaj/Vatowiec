@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.4-preview',
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.5-preview',
     [string]$IsccPath,
     # ADR-090: adres usługi zgłoszeń trafia wyłącznie do wydania; puste = formularz tylko kopiuje zgłoszenie.
     [ValidatePattern('^(https://\S+)?$')][string]$BugReportUrl = 'https://services.tenjin.eu/api/v1/reports',
@@ -21,7 +21,8 @@ foreach ($directory in @((Join-Path $repo 'artifacts'),$releaseRoot,$release,$pa
 if (-not $IsccPath) { $IsccPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe' }
 if (-not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) { throw 'Supply -IsccPath for Inno Setup >= 6.3.' }
 New-Item -ItemType Directory -Path $release -Force | Out-Null
-& (Join-Path $PSScriptRoot 'Get-LocalDb2025.ps1') | Out-Null
+# ADR-091 §3 i §7: składniki Microsoftu, które instalator pobiera (LocalDB, Visual C++, .NET 10) — adresy, skróty, podpisy.
+& (Join-Path $PSScriptRoot 'Get-InstallerDependencies.ps1') | Out-Null
 # ADR-091: pełny VATowiec — wizualizacja PDF faktur (ADR-064) i podgląd JPK (JpkViewer 1.1.0 z GitHub Actions, niepodpisany).
 $ksefPdf = Join-Path $repo 'artifacts\ksef-pdf'
 $ksefPdfInfo = Get-Content -LiteralPath (Join-Path $ksefPdf 'ksef-pdf.json') -Raw | ConvertFrom-Json
@@ -42,9 +43,7 @@ function Add-DependencyLicenses([string]$project, [string]$destination, [string]
     $assets = Get-Content -LiteralPath (Join-Path $repo ($project + '\obj\project.assets.json')) -Raw | ConvertFrom-Json
     $roots = @($assets.packageFolders.PSObject.Properties.Name)
     $packages = @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object Name)
-    $runtime = Get-Content -LiteralPath (Join-Path $destination ($exeName + '.runtimeconfig.json')) -Raw | ConvertFrom-Json
-    if (-not $runtime.runtimeOptions.includedFrameworks) { throw "$exeName is not self-contained." }
-    foreach ($framework in $runtime.runtimeOptions.includedFrameworks) { $packages += "$($framework.name).Runtime.win-x64/$($framework.version)" }
+    # ADR-091 §7: .NET 10 instaluje Microsoft, więc jego licencje nie są częścią wydania (tylko pakiety programu).
     $notices = [Collections.Generic.List[string]]::new()
     $fallbacks = Get-Content -LiteralPath (Join-Path $repo 'licenses\Personal\sources.json') -Raw | ConvertFrom-Json
     $notices.Add("# $exeName $Version dependency notices`nLicenses copied unmodified from restored packages; build and cross-platform dependencies included conservatively.`n")
@@ -88,13 +87,28 @@ try {
         # ADR-090: commit, rodzaj kompilacji i numery wierszy w zgłoszeniu błędu (symbole w DLL, bez ścieżek komputera).
         $buildKind = if (@(git status --porcelain).Count) { 'release-modified' } else { 'release' }
         foreach ($item in @(@('src/Desktop/Vatowiec.Desktop.csproj',$payload,'src\Desktop','Vatowiec.Desktop'),@('src/Server/Api/Vatowiec.Api.csproj',(Join-Path $payload 'Server'),'src\Server\Api','Vatowiec.Api'),@('src/Server/Operations/Vatowiec.Operations.csproj',(Join-Path $payload 'Operations'),'src\Server\Operations','Vatowiec.Operations'))) {
-            dotnet publish $item[0] -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
+            # ADR-091 §7: bez własnej kopii .NET — programy szukają .NET 10 wyłącznie w miejscu zarejestrowanym w systemie
+            # (Global), nigdy obok siebie, więc pozostałości starszych wydań w katalogu programu nie zostaną użyte.
+            dotnet publish $item[0] -c Release -r win-x64 --self-contained false -p:AppHostDotNetSearch=Global -p:PublishTrimmed=false -p:PublishAot=false -p:PublishSingleFile=false `
                 -p:DebugType=embedded "-p:VatowiecBuildKind=$buildKind" "-p:VatowiecBugReportUrl=$BugReportUrl" "-p:Version=$Version" `
                 "-p:FileVersion=$fileVersion" "-p:AssemblyVersion=$fileVersion" -o $item[1]
             if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($item[0])" }
             Get-ChildItem -LiteralPath $item[1] -Recurse -File | Where-Object { $_.Extension -eq '.pdb' -or $_.Name -like 'appsettings*' -or $_.Name -eq 'web.config' } | Remove-Item -Force
-            foreach ($required in @(($item[3]+'.exe'),'coreclr.dll','hostfxr.dll','hostpolicy.dll','System.Private.CoreLib.dll')) {
+            foreach ($required in @(($item[3]+'.exe'),($item[3]+'.runtimeconfig.json'))) {
                 if (-not (Test-Path -LiteralPath (Join-Path $item[1] $required))) { throw "Missing $required" }
+            }
+            foreach ($runtimeFile in @('coreclr.dll','hostfxr.dll','hostpolicy.dll','System.Private.CoreLib.dll')) {
+                if (Test-Path -LiteralPath (Join-Path $item[1] $runtimeFile)) { throw "$($item[3]): $runtimeFile w wydaniu — publikacja zawiera .NET." }
+            }
+            # Instalator sprawdza i doinstalowuje wyłącznie .NET Runtime i ASP.NET Core Runtime 10.0 (Vatowiec-Personal.iss).
+            $runtime = Get-Content -LiteralPath (Join-Path $item[1] ($item[3] + '.runtimeconfig.json')) -Raw | ConvertFrom-Json
+            $options = $runtime.runtimeOptions.PSObject.Properties
+            $frameworks = @(@('framework','frameworks') | Where-Object { $options[$_] } | ForEach-Object { $options[$_].Value })
+            if ($options['includedFrameworks'] -or -not $frameworks.Count) { throw "$($item[3]): publikacja nie korzysta z .NET w systemie." }
+            foreach ($framework in $frameworks) {
+                if ($framework.name -notin @('Microsoft.NETCore.App','Microsoft.AspNetCore.App') -or $framework.version -notmatch '^10\.0\.') {
+                    throw "$($item[3]): wymaga $($framework.name) $($framework.version), którego instalator nie zapewnia."
+                }
             }
         }
     }
@@ -119,7 +133,8 @@ try {
     $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
         @{path=$_.FullName.Substring($payload.Length+1).Replace('\','/');bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
-    @{version=$Version;edition='Personal';configuration='Release';platform='win-x64';selfContained=$true;trimmed=$false;aot=$false;
+    $dotNetVersion = [regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Vatowiec-Personal.iss')), "DotNetVersion = '([^']+)';").Groups[1].Value
+    @{version=$Version;edition='Personal';configuration='Release';platform='win-x64';selfContained=$false;dotNetMinimum=$dotNetVersion;trimmed=$false;aot=$false;
       sourceCommit=(git rev-parse HEAD);uncommittedChanges=(@(git status --porcelain).Count -ne 0);sdk=(dotnet --version);localDbBundled=$false;
       files=$files} |
       ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $release 'payload-manifest.json') -Encoding UTF8

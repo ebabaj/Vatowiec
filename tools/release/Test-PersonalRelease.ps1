@@ -1,9 +1,10 @@
 ﻿#Requires -Version 5.1
 # ADR-091: próba prawdziwego instalatora w osobnym katalogu, z osobnym AppId, skrótem i katalogiem danych (bez internetu).
+# Wymaga .NET 10 zainstalowanego w systemie (ADR-091 §7), tak jak po stronie instalatora „Składniki Microsoftu”.
 # Przebieg: instalacja na plikach 0.1.1 → aktualizacja do nowej wersji → kreator → logowanie → firma → zamknięcie →
 # ponowna instalacja przy otwartym programie → odinstalowanie. Nie dotyka zastanych instalacji ani danych użytkownika.
 [CmdletBinding()]
-param([string]$Version='0.1.4-preview',[string]$PreviousVersion='0.1.1-preview')
+param([string]$Version='0.1.5-preview',[string]$PreviousVersion='0.1.1-preview')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
 Add-Type @'
@@ -23,6 +24,10 @@ $root=Join-Path $env:LOCALAPPDATA ('Vatowiec\Personal.WizardTest.'+$short)
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{'+$appId+'}_is1'
 $menu=Join-Path ([Environment]::GetFolderPath('Programs')) ($name+'.lnk')
 $fixturePassword='a'
+# Miejsce .NET, w ktorym szukaja go programy (AppHostDotNetSearch=Global) i ktore sprawdza instalator.
+$dotNetRoot=(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x64' -ErrorAction SilentlyContinue).InstallLocation
+if(-not $dotNetRoot){$dotNetRoot=Join-Path $env:ProgramFiles 'dotnet'}
+$dotNetRoot=$dotNetRoot.TrimEnd('\')+'\'
 $checks=[Collections.Generic.List[string]]::new()
 $owned=[Collections.Generic.List[Diagnostics.Process]]::new()
 $completed=$false
@@ -48,7 +53,8 @@ function ComparePayload([string]$version) {
     }
     $extra=@(Get-ChildItem -LiteralPath $install -Recurse -File | ForEach-Object {$_.FullName.Substring($install.Length+1).Replace('\','/')} | Where-Object {-not $expected.ContainsKey($_) -and $_ -notlike 'unins*'})
     $extra | Set-Content (Join-Path $results ('extra-'+$version+'.txt'))
-    Check (@($extra | Where-Object {$_ -match '^(Server|Operations|licenses)/'}).Count -eq 0) ('pliki zgodne z manifestem, bez pozostalosci serwera poprzedniej wersji: '+$version)
+    # ADR-091 §7: po aktualizacji z wydania z wlasnym .NET nie zostaje zaden plik spoza manifestu (takze coreclr.dll itp.).
+    Check ($extra.Count -eq 0) ('pliki zgodne z manifestem, bez pozostalosci poprzedniej wersji (takze .NET): '+$version)
 }
 function DataFiles {
     $values=@{}
@@ -89,7 +95,8 @@ try {
     Check ($true) 'kreator, logowanie i otwarcie firmy'
     $operations=OperationsFor $api
     foreach($part in @(@($desktop,$install),@($api,(Join-Path $install 'Server')),@($operations,(Join-Path $install 'Operations')))){
-        Check (($part[0].Modules | Where-Object ModuleName -eq 'coreclr.dll').FileName -eq (Join-Path $part[1] 'coreclr.dll')) ('wlasne srodowisko .NET: '+$part[0].ProcessName)
+        $coreclr=($part[0].Modules | Where-Object ModuleName -eq 'coreclr.dll').FileName
+        Check ($coreclr -like ($dotNetRoot+'shared\Microsoft.NETCore.App\10.0.*\coreclr.dll')) ('.NET 10 zainstalowany w systemie: '+$part[0].ProcessName+' ('+$coreclr+')')
         Check (@(Get-NetTCPConnection -State Listen -OwningProcess $part[0].Id -ErrorAction SilentlyContinue).Count -eq 0) ('bez otwartych portow: '+$part[0].ProcessName)
     }
     CloseFixture $desktop

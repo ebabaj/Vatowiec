@@ -33,6 +33,15 @@ public sealed class PersonalLifecycleTests
     }
 
     [Fact]
+    public void MissingDotNetForServerExplainsReinstall_OtherExitKeepsGeneralMessage()
+    {
+        // ADR-091 §7: .NET jest w systemie; jego brak (kod hosta 0x80008096) kieruje do instalatora, który pobierze go od Microsoftu.
+        Assert.Contains("instalator VATowca", PersonalBackend.ExitMessage(PersonalBackend.FrameworkMissingExitCode));
+        Assert.DoesNotContain(".NET", PersonalBackend.ExitMessage(1));
+        Assert.DoesNotContain(".NET", PersonalBackend.ExitMessage(null));
+    }
+
+    [Fact]
     public void PersonalIdentityIsStableDistinctAndCannotBecomeANetworkAddress()
     {
         var id = Guid.NewGuid(); var identity = PersonalApiIdentity.For(id);

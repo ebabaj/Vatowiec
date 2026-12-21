@@ -1,6 +1,7 @@
 # ADR-091: Instalacja pełnego VATowca na jednym komputerze
 
 Status: **przyjęty** (polecenie właściciela 2026-12-20), wdrożony 2026-12-20 w wersji 0.1.4-preview.
+Zmiana §7 (.NET z Microsoftu zamiast trzech własnych kopii): polecenie właściciela 2026-12-21, wdrażana w 0.1.5-preview.
 Zmienia: ADR-037–041 (edycja „Personal”). Uzupełnia: ADR-044/045/073 (usługa Operations), ADR-090 (zgłaszanie błędów).
 
 ## 1. Polecenie
@@ -36,10 +37,11 @@ komputerze, ale pełnego normalnego VATowca.” Instalatora nie podpisujemy cert
 
 - Dla jednego użytkownika Windows, bez uprawnień administratora; AppId i katalog jak w 0.1.x, więc nowsza wersja
   aktualizuje starszą. Dane są poza katalogiem programu; odinstalowanie ich nie usuwa.
-- Zawiera klienta, API, Operations (każdy z .NET 10), generator PDF faktur KSeF (ADR-064) i JpkViewer 1.1.0 z wydania
-  GitHub (plik niepodpisany, przypięty SHA-256).
+- Zawiera klienta, API, Operations, generator PDF faktur KSeF (ADR-064) i JpkViewer 1.1.0 z wydania
+  GitHub (plik niepodpisany, przypięty SHA-256). Do 0.1.4 każdy z trzech programów miał własną kopię .NET 10;
+  od 0.1.5 korzystają z .NET zainstalowanego w systemie (§7).
 - **LocalDB 2025 i biblioteki Visual C++ pobierane są od Microsoftu**, gdy ich brakuje; adresy i SHA-256 przypięte
-  (`Vatowiec-Personal.iss`, kontrola w `Get-LocalDb2025.ps1`). `SqlLocalDB.msi` to plik, do którego prowadzi oficjalny
+  (`Vatowiec-Personal.iss`, kontrola w `Get-InstallerDependencies.ps1`, do 0.1.4 `Get-LocalDb2025.ps1`). `SqlLocalDB.msi` to plik, do którego prowadzi oficjalny
   instalator Express — sam ten instalator wymagałby dodatkowej zgody administratora i wyboru opcji po angielsku.
   Biblioteki Visual C++ (co najmniej 14.42) są potrzebne, bo silnik ich używa, a MSI ich nie zawiera.
 - **Warunków LocalDB nie akceptujemy za użytkownika**: MSI działa z własnym oknem. Microsoft
@@ -73,3 +75,64 @@ Wdrożone w całości i opublikowane jako [v0.1.4-preview](https://github.com/eb
 **Nie sprawdzono:** instalacji na czystym Windows, a więc pobrania i instalacji LocalDB oraz bibliotek Visual C++ przez
 instalator (na komputerze deweloperskim są już zainstalowane; sprawdzono tylko adresy, podpisy Microsoft i SHA-256),
 ostrzeżenia SmartScreen po pobraniu z internetu oraz pracy na koncie Windows bez uprawnień administratora.
+
+## 7. Środowisko .NET z Microsoftu (0.1.5)
+
+**Pytanie właściciela (2026-12-21):** dlaczego `System.Private.CoreLib.dll` jest w katalogu programu trzy razy (obok okna
+programu, w `Server` i w `Operations`) i czy .NET nie mógłby być instalowany od Microsoftu, jako wymaganie środowiska.
+Polecenie: „Przygotuj propozycję w ADR-091 i wdrażaj w 0.1.5”.
+
+**Przyczyna.** Do 0.1.4 każdy z trzech programów był publikowany jako samodzielny (`--self-contained true`), więc miał
+własną, pełną kopię .NET 10 — razem ok. 290 MB z 488 MB katalogu programu. Samego `System.Private.CoreLib.dll` nie da się
+wydzielić: to rdzeń środowiska, ładowany wyłącznie obok `coreclr.dll` tej samej wersji.
+
+**Rozważone warianty.**
+
+| Wariant | Za | Przeciw |
+|---|---|---|
+| A. Jedna wspólna kopia .NET w katalogu programu (`dotnet\`, ustawienie `AppHostRelativeDotNet`) | bez zgody administratora i internetu; wersję .NET wybieramy my | poprawki bezpieczeństwa .NET tylko z nowym wydaniem VATowca; nadal ok. 100 MB .NET w instalatorze |
+| **B. .NET zainstalowany w systemie, pobierany od Microsoftu (wybrany)** | instalator i katalog programu dużo mniejsze; poprawki bezpieczeństwa .NET dostarcza Microsoft Update, niezależnie od wydań VATowca; ten sam schemat co LocalDB i Visual C++ | instalacja .NET wymaga zgody administratora (UAC) i internetu; dokładną poprawkę .NET wybiera system (zawsze najnowsza 10.0.x) |
+
+Wariant B wybrany, bo właściciel o niego zapytał, a instalator i tak pobiera od Microsoftu LocalDB i biblioteki Visual C++
+(też z UAC i internetem) — .NET dochodzi do tej samej strony.
+
+**Decyzja.**
+
+1. Trzy programy publikowane są jako zależne od .NET w systemie (`--self-contained false`) z
+   `AppHostDotNetSearch=Global`: szukają .NET **wyłącznie** w miejscu zarejestrowanym w Windows
+   (`HKLM\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x64\InstallLocation`, inaczej `Program Files\dotnet`),
+   nigdy obok siebie ani przez `DOTNET_ROOT`. Pozostałości starych wydań w katalogu programu nie mogą więc zostać użyte.
+2. Wymagane są **.NET Runtime 10.0** (wszystkie trzy programy) i **ASP.NET Core Runtime 10.0** (API i Operations) — nic
+   więcej (np. Windows Desktop Runtime nie jest potrzebny, okno to Avalonia). Skrypt wydania odrzuca publikację, która
+   zawiera pliki .NET albo wymaga innego składnika lub innej wersji.
+3. Instalator na stronie **„Składniki Microsoftu”** (dawniej „Baza danych programu”) sprawdza w tym samym miejscu, co programy,
+   obecność obu składników w wersji **co najmniej `DotNetVersion`** (dziś 10.0.16, wydanie z poprawkami bezpieczeństwa
+   z 2026-12-08). Gdy brakuje, pobiera oficjalne instalatory Microsoftu (`builds.dotnet.microsoft.com`, adresy i SHA-256
+   przypięte w `Vatowiec-Personal.iss`; SHA-512 z `releases.json` MF i podpis „O=Microsoft Corporation” sprawdza
+   `Get-InstallerDependencies.ps1` przy budowaniu) i uruchamia je z `/install /passive /norestart` — najpierw .NET
+   Runtime, bo instalator ASP.NET Core go nie zawiera. O powodzeniu decyduje obecność plików, nie kod wyjścia.
+4. Warunki .NET: Microsoft udostępnia .NET na Windows na licencji MIT (część plików — „.NET Library License”) bez
+   osobnego okna akceptacji; strona instalatora mówi, że .NET instaluje się na warunkach licencyjnych Microsoftu. Do 0.1.4
+   te same pliki rozpowszechnialiśmy sami. Zasada „warunków LocalDB nie akceptujemy za użytkownika” zostaje bez zmian.
+5. Aktualizacja z wydań do 0.1.4 usuwa z katalogu programu stare pliki .NET (`*.dll` i `createdump.exe` w katalogu
+   głównym — biblioteki programu instalują się zaraz ponownie; `Server` i `Operations` usuwane jak dotąd). Użytkownik
+   z zainstalowanym już LocalDB zobaczy przy aktualizacji do 0.1.5 jeden raz stronę „Składniki Microsoftu” i UAC dla .NET.
+6. Odinstalowanie nie usuwa .NET (jak LocalDB — mogą z niego korzystać inne programy).
+7. Gdy .NET zniknie z systemu: okno programu pokazuje komunikat Microsoftu z odnośnikiem do pobrania; gdy brakuje tylko
+   ASP.NET Core, część serwerowa kończy pracę kodem hosta `0x80008096` i okno VATowca prosi o ponowne uruchomienie
+   instalatora (`PersonalBackend.ExitMessage`).
+8. Nowa poprawka .NET do przypięcia: adresy i SHA-512 z
+   `https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json`, zmiana `DotNetVersion`, adresów
+   i SHA-256 w `Vatowiec-Personal.iss` oraz w `Get-InstallerDependencies.ps1` razem. Programom wystarcza każda 10.0.x
+   (biorą najnowszą zainstalowaną); minimum w instalatorze to poziom poprawek bezpieczeństwa, który przetestowaliśmy.
+9. Klient sieciowy (`build-release.ps1`, `Vatowiec.iss`) zostaje bez zmian — z własnym .NET; jego zmiana wymaga osobnej
+   decyzji.
+
+**Stan i sprawdzenie (2026-12-21, przed publikacją 0.1.5).** Wydanie z wariantem B: katalog programu 488 MB → 200 MB
+(1159 → 302 pliki), instalator 74,9 MB → 45,5 MB. `Test-PersonalRelease.ps1` (instalacja 0.1.1 → aktualizacja do 0.1.5,
+kreator, logowanie, firma, ponowna instalacja przy otwartym programie, odinstalowanie) — 20/20; po aktualizacji z wydania
+z własnym .NET nie został żaden plik spoza manifestu, a okno, API i Operations ładują `coreclr.dll` z
+`Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.16`. Na kopii Operations sprawdzono, że `hostfxr.dll` położony
+obok programu jest pomijany, a brak wymaganego składnika daje kod `0x80008096`.
+**Nie sprawdzono** (komputer deweloperski ma .NET 10.0.16): pobrania i instalacji .NET przez instalator na komputerze
+bez .NET — sprawdzono tylko adresy, SHA-512/SHA-256 i podpisy plików Microsoftu.

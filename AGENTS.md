@@ -105,7 +105,11 @@ typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmienia
 (`PersonalHosting`, `PersonalOperations`). Nowa migracja wykonuje się tam sama przy starcie, po kopii wszystkich baz (`PersonalInstallation.Update`) —
 musi działać na danych użytkowników, bez ręcznych kroków. Testy Personal (`VATOWIEC_PERSONAL_SETUP_TESTS=1`) uruchamiaj po zmianie migracji,
 uruchamiania, usługi Operations albo instalatora. Instalator: `tools/release/build-personal-release.ps1` (wydanie z zatwierdzonych zmian, z adresem
-usługi zgłoszeń, **bez podpisu certyfikatem firmowym właściciela**); warunków LocalDB nie akceptujemy za użytkownika. Instrukcja: [docs/personal-windows-installation.md](docs/personal-windows-installation.md).
+usługi zgłoszeń, **bez podpisu certyfikatem firmowym właściciela**); warunków LocalDB nie akceptujemy za użytkownika.
+Od 0.1.5 (właściciel 2026-12-21, ADR-091 §7) wydanie **nie zawiera .NET**: trzy programy korzystają z .NET 10 w systemie (`--self-contained false`,
+`AppHostDotNetSearch=Global`), a instalator pobiera od Microsoftu .NET Runtime i ASP.NET Core Runtime co najmniej `DotNetVersion` z `Vatowiec-Personal.iss`
+(adresy i skróty razem z `Get-InstallerDependencies.ps1`). Nie przywracaj własnych kopii .NET; nowy składnik .NET wymagany przez program musi trafić do
+kontroli instalatora i skryptu wydania. Instrukcja: [docs/personal-windows-installation.md](docs/personal-windows-installation.md).
 Opublikowane GitHub Release i instalatory w `artifacts/personal-releases` zachowaj (0.1.0 i 0.1.1 służą testom aktualizacji).
 W zakresie ADR-091 agent sam robi commity (tytuł `ADR-091: …`), push i publikację wydania preview (zgoda właściciela 2026-12-20).
 

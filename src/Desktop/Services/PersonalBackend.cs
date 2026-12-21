@@ -70,7 +70,8 @@ public sealed class PersonalBackend : IPersonalBackend
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Personal"; start.Environment["DOTNET_ENVIRONMENT"] = "Personal";
         process = Process.Start(start) ?? throw new IOException("Nie uruchomiono części serwerowej programu.");
         process.EnableRaisingEvents = true;
-        process.Exited += (_, _) => { if (!closing) Failed?.Invoke("Część serwerowa programu zakończyła pracę. Zamknij VATowca i uruchom go ponownie. Zapisane dane pozostają zachowane."); };
+        var own = process;
+        process.Exited += (_, _) => { if (!closing) Failed?.Invoke(ExitMessage(own)); };
         output.DisposeLocalCopyOfClientHandle(); input.DisposeLocalCopyOfClientHandle();
         process.OutputDataReceived += (_, _) => { }; process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine(); process.BeginErrorReadLine();
@@ -93,7 +94,7 @@ public sealed class PersonalBackend : IPersonalBackend
             while (true)
             {
                 var line = await reader!.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(command.Operation switch { "initialize" => 600, "serve" => 3600, _ => 120 }));
-                if (line == null) throw new IOException("Część serwerowa programu zakończyła pracę. Zapisane dane zachowano. Uruchom VATowca ponownie.");
+                if (line == null) throw new IOException(ExitMessage(process!));
                 var status = JsonSerializer.Deserialize<PersonalSetupStatus>(line) ?? throw new IOException("Nieprawidłowa odpowiedź lokalnego serwera.");
                 if (status.Success && status.Stage == "ready")
                 {
@@ -113,6 +114,17 @@ public sealed class PersonalBackend : IPersonalBackend
             }
         }
         finally { command.Password = null; serial.Release(); }
+    }
+    // ADR-091 §7: kod hosta .NET FrameworkMissingFailure — w systemie brakuje .NET 10 albo ASP.NET Core 10 (np. odinstalowanego
+    // ręcznie). Instalator VATowca sprawdza je i pobiera od Microsoftu.
+    public const int FrameworkMissingExitCode = unchecked((int)0x80008096);
+    public static string ExitMessage(int? exitCode) => exitCode == FrameworkMissingExitCode
+        ? "Na komputerze brakuje składnika Microsoft .NET 10, potrzebnego części serwerowej programu. Uruchom instalator VATowca ponownie — pobierze go od Microsoftu. Zapisane dane zachowano."
+        : "Część serwerowa programu zakończyła pracę. Zamknij VATowca i uruchom go ponownie. Zapisane dane zachowano.";
+    private static string ExitMessage(Process process)
+    {
+        try { return ExitMessage(process.WaitForExit(5000) ? process.ExitCode : null); }
+        catch (InvalidOperationException) { return ExitMessage((int?)null); }
     }
     public HttpClient CreateHttpClient() => PersonalPipeClient.CreateHttpClient(Connection ?? throw new InvalidOperationException("Część serwerowa programu nie jest gotowa."),
         process ?? throw new InvalidOperationException("Brak własnego procesu części serwerowej."));

@@ -1,9 +1,9 @@
 ﻿; ADR-091: pełny VATowiec na jednym komputerze. Stałe AppId wydań 0.1.x; nigdy AppId klienta sieciowego.
 #ifndef AppVersion
-  #define AppVersion "0.1.4-preview"
+  #define AppVersion "0.1.5-preview"
 #endif
 #ifndef FileVersion
-  #define FileVersion "0.1.4.0"
+  #define FileVersion "0.1.5.0"
 #endif
 #define ReleaseAppId "C6DB8A6A-11F0-46EA-90DF-8F73D735B0B4"
 #ifndef PersonalAppId
@@ -39,7 +39,7 @@ MinVersion=10.0.14393
 OutputDir={#ReleaseDir}
 OutputBaseFilename=VATowiec-{#AppVersion}-Setup
 Compression=lzma2/max
-; Trzy programy mają własne kopie .NET — duży słownik zapisuje powtórzone pliki raz.
+; Od 0.1.5 programy korzystają z .NET 10 zainstalowanego w systemie (ADR-091 §7); duży słownik zostaje dla bibliotek wspólnych API i Operations.
 LZMADictionarySize=262144
 LZMAUseSeparateProcess=yes
 SolidCompression=yes
@@ -65,6 +65,10 @@ Type: filesandordirs; Name: "{app}\Server"; Check: UpdatingOwnInstallation
 Type: filesandordirs; Name: "{app}\Operations"; Check: UpdatingOwnInstallation
 Type: filesandordirs; Name: "{app}\licenses"; Check: UpdatingOwnInstallation
 Type: files; Name: "{app}\PERSONAL-README.txt"; Check: UpdatingOwnInstallation
+; Do 0.1.4 program miał w tym katalogu własną kopię .NET (ADR-091 §7). Biblioteki katalogu głównego należą do programu
+; i zaraz instalują się ponownie; zostałyby po nich tylko zbędne pliki środowiska .NET.
+Type: files; Name: "{app}\*.dll"; Check: UpdatingOwnInstallation
+Type: files; Name: "{app}\createdump.exe"; Check: UpdatingOwnInstallation
 #if PersonalAppId == ReleaseAppId
 Type: files; Name: "{userprograms}\VATowiec Personal.lnk"
 Type: files; Name: "{userdesktop}\VATowiec Personal.lnk"
@@ -80,10 +84,16 @@ Name: "{userdesktop}\{code:ShortcutName}"; Filename: "{app}\Vatowiec.Desktop.exe
 [Run]
 Filename: "{app}\Vatowiec.Desktop.exe"; Parameters: "--personal"; Description: "Uruchom program VATowiec"; Flags: nowait postinstall skipifsilent
 
-; Odinstalowanie nie usuwa baz, kluczy, kopii, ustawień ani silnika bazy danych.
+; Odinstalowanie nie usuwa baz, kluczy, kopii, ustawień, silnika bazy danych ani .NET (mogą z nich korzystać inne programy).
 [Code]
 const
-  { Ten sam plik, który pobiera oficjalny instalator SQL Server 2025 Express po wybraniu LocalDB. Adresy i skróty sprawdza Get-LocalDb2025.ps1. }
+  { ADR-091 §7: .NET 10 z serwera Microsoftu, wymagana co najmniej ta poprawka. Adresy, SHA-256 i podpis sprawdza Get-InstallerDependencies.ps1. }
+  DotNetVersion = '10.0.16';
+  DotNetRuntimeUrl = 'https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-win-x64.exe';
+  DotNetRuntimeHash = '259da996c3c0a53e785602978964f4ded48eda3e108cef27b3b0c0d8d74befa1';
+  AspNetRuntimeUrl = 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-win-x64.exe';
+  AspNetRuntimeHash = 'd1e9bacc8bd5eed0dc246bc5cb612a5d3251edb0e3ef4cd7c9f5b4f27f6f8903';
+  { Ten sam plik, który pobiera oficjalny instalator SQL Server 2025 Express po wybraniu LocalDB. Adresy i skróty sprawdza Get-InstallerDependencies.ps1. }
   LocalDbUrl = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SqlLocalDB.msi';
   LocalDbHash = 'c8cf7455b79f4018c895098392bb80c2b5cba0d1e3ecfa22dd6fad7873894561';
   VcRedistUrl = 'https://download.visualstudio.microsoft.com/download/pr/ced55bd0-7b56-4221-832d-ba87f2f40e8c/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe';
@@ -127,26 +137,72 @@ begin
   Result := VcFilePresent('vcruntime140.dll') and VcFilePresent('vcruntime140_1.dll') and VcFilePresent('msvcp140.dll');
 end;
 
+{ Programy szukają .NET wyłącznie w miejscu zarejestrowanym w systemie (AppHostDotNetSearch=Global), tak jak tutaj. }
+function DotNetRoot: String;
+begin
+  if not RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', Result) or (Result = '') then
+    Result := ExpandConstant('{commonpf64}\dotnet');
+  Result := AddBackslash(Result);
+end;
+
+{ Wersja 10.0.N, N co najmniej z DotNetVersion; wersje przedpremierowe (z myślnikiem) się nie liczą. }
+function FrameworkPresent(const Name, Marker: String): Boolean;
+var Find: TFindRec; Directory: String; Patch, Minimum: Integer;
+begin
+  Result := False;
+  Minimum := StrToInt(Copy(DotNetVersion, 6, MaxInt));
+  Directory := DotNetRoot + 'shared\' + Name + '\';
+  if FindFirst(Directory + '10.0.*', Find) then
+  try
+    repeat
+      if (Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then begin
+        Patch := StrToIntDef(Copy(Find.Name, 6, MaxInt), -1);
+        if (Patch >= Minimum) and FileExists(Directory + Find.Name + '\' + Marker) then Result := True;
+      end;
+    until Result or not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+end;
+
+function DotNetRuntimePresent: Boolean;
+begin
+  Result := FrameworkPresent('Microsoft.NETCore.App', 'System.Private.CoreLib.dll');
+end;
+
+function AspNetRuntimePresent: Boolean;
+begin
+  Result := FrameworkPresent('Microsoft.AspNetCore.App', 'Microsoft.AspNetCore.dll');
+end;
+
 function DependenciesPresent: Boolean;
 begin
-  Result := LocalDbPresent and VcRedistPresent;
+  Result := DotNetRuntimePresent and AspNetRuntimePresent and LocalDbPresent and VcRedistPresent;
 end;
 
 procedure InitializeWizard;
-var Text: TNewStaticText;
+var Text: TNewStaticText; Caption: String;
 begin
-  DependencyPage := CreateCustomPage(wpWelcome, 'Baza danych programu', 'VATowiec przechowuje dane w bezpłatnym silniku Microsoft SQL Server LocalDB, którego na tym komputerze brakuje.');
+  DependencyPage := CreateCustomPage(wpWelcome, 'Składniki Microsoftu', 'VATowiec potrzebuje bezpłatnych składników Microsoftu, których na tym komputerze brakuje.');
   Text := TNewStaticText.Create(DependencyPage);
   Text.Parent := DependencyPage.Surface;
   Text.AutoSize := False; Text.WordWrap := True;
   Text.SetBounds(0, 0, DependencyPage.SurfaceWidth, DependencyPage.SurfaceHeight);
-  Text.Caption := 'Kliknij Dalej. Instalator pobierze go z serwera Microsoftu (do 95 MB) i uruchomi. Potrzebny jest internet.' + #13#10#13#10 +
-    'Co zobaczysz:' + #13#10 +
-    '1. Windows zapyta, czy zezwolić na zmiany — wybierz Tak (czasem dwa razy).' + #13#10 +
-    '2. Otworzy się okno Microsoftu po angielsku: wybierz Next, przeczytaj warunki, zaznacz „I accept…”, potem Next, Install i Finish.' + #13#10 +
-    '3. Wrócisz tutaj i instalacja VATowca ruszy dalej.' + #13#10#13#10 +
-    'Warunki Microsoftu akceptujesz samodzielnie. Microsoft potwierdza, że ten instalator pokazuje przez pomyłkę warunki wersji przedpremierowej, i zapowiada poprawkę. Jeśli ich nie akceptujesz, przerwij instalację.';
-  DownloadPage := CreateDownloadPage('Pobieranie bazy danych', 'Pobieranie z serwera Microsoftu i sprawdzanie pliku…', nil);
+  Caption := 'Kliknij Dalej. Instalator pobierze je z serwera Microsoftu i zainstaluje:' + #13#10;
+  if not (DotNetRuntimePresent and AspNetRuntimePresent) then
+    Caption := Caption + '• Microsoft .NET ' + DotNetVersion + ' — środowisko, w którym działa VATowiec (do 40 MB),' + #13#10;
+  if not VcRedistPresent then
+    Caption := Caption + '• biblioteki Microsoft Visual C++ (25 MB),' + #13#10;
+  if not LocalDbPresent then
+    Caption := Caption + '• bazę danych Microsoft SQL Server LocalDB (do 95 MB).' + #13#10;
+  Caption := Caption + #13#10 + 'Potrzebny jest internet. Przy każdym składniku Windows zapyta, czy zezwolić na zmiany — wybierz Tak.';
+  if not (DotNetRuntimePresent and AspNetRuntimePresent and VcRedistPresent) then
+    Caption := Caption + ' .NET i biblioteki Visual C++ instalują się same, na warunkach licencyjnych Microsoftu; poprawki bezpieczeństwa .NET dostarcza potem Microsoft Update.';
+  if not LocalDbPresent then
+    Caption := Caption + #13#10#13#10 + 'Przy bazie danych otworzy się okno Microsoftu po angielsku: wybierz Next, przeczytaj warunki, zaznacz „I accept…”, potem Next, Install i Finish. ' +
+      'Warunki akceptujesz samodzielnie. Microsoft potwierdza, że ten instalator pokazuje przez pomyłkę warunki wersji przedpremierowej, i zapowiada poprawkę. Jeśli ich nie akceptujesz, przerwij instalację.';
+  Text.Caption := Caption + #13#10#13#10 + 'Potem wrócisz tutaj i instalacja VATowca ruszy dalej.';
+  DownloadPage := CreateDownloadPage('Pobieranie składników Microsoftu', 'Pobieranie z serwera Microsoftu i sprawdzanie pliku…', nil);
 end;
 
 function ShortcutName(Param: String): String;
@@ -190,6 +246,23 @@ begin
     Log('VC_redist exit code: ' + IntToStr(Code));
     if not VcRedistPresent then begin
       MsgBox('Nie zainstalowano bibliotek Microsoft Visual C++. Kliknij Dalej, aby spróbować ponownie, i wybierz Tak, gdy Windows zapyta o zgodę.', mbError, MB_OK); exit;
+    end;
+  end;
+  { Instalator ASP.NET Core nie zawiera samego .NET Runtime — najpierw .NET Runtime. Kod 3010 = potrzebny restart; o wyniku decyduje obecność plików. }
+  if not DotNetRuntimePresent then begin
+    if not Download(DotNetRuntimeUrl, 'dotnet-runtime-win-x64.exe', DotNetRuntimeHash) then exit;
+    if not ShellExec('runas', ExpandConstant('{tmp}\dotnet-runtime-win-x64.exe'), '/install /passive /norestart', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then Code := -1;
+    Log('dotnet-runtime exit code: ' + IntToStr(Code));
+    if not DotNetRuntimePresent then begin
+      MsgBox('Nie zainstalowano Microsoft .NET. Kliknij Dalej, aby spróbować ponownie, i wybierz Tak, gdy Windows zapyta o zgodę.', mbError, MB_OK); exit;
+    end;
+  end;
+  if not AspNetRuntimePresent then begin
+    if not Download(AspNetRuntimeUrl, 'aspnetcore-runtime-win-x64.exe', AspNetRuntimeHash) then exit;
+    if not ShellExec('runas', ExpandConstant('{tmp}\aspnetcore-runtime-win-x64.exe'), '/install /passive /norestart', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then Code := -1;
+    Log('aspnetcore-runtime exit code: ' + IntToStr(Code));
+    if not AspNetRuntimePresent then begin
+      MsgBox('Nie zainstalowano części Microsoft .NET potrzebnej serwerowi programu (ASP.NET Core). Kliknij Dalej, aby spróbować ponownie, i wybierz Tak, gdy Windows zapyta o zgodę.', mbError, MB_OK); exit;
     end;
   end;
   if not LocalDbPresent then begin
@@ -271,7 +344,7 @@ begin
     if CompareText(Target, AddBackslash(ExpandFileName(NetworkDirectory))) = 0 then begin
       Result := 'W tym katalogu jest klient VATowca do pracy w sieci. Wybierz inny katalog.'; exit;
     end;
-  if not DependenciesPresent then begin Result := 'Brakuje silnika bazy danych Microsoft SQL Server 2025 LocalDB. Uruchom instalator ponownie i przejdź przez stronę „Baza danych programu”.'; exit; end;
+  if not DependenciesPresent then begin Result := 'Brakuje składników Microsoftu (.NET ' + DotNetVersion + ', Visual C++ albo SQL Server 2025 LocalDB). Uruchom instalator ponownie i przejdź przez stronę „Składniki Microsoftu”.'; exit; end;
   if not ClosePersonal then Result := 'VATowiec jest uruchomiony. Zapisz zmiany, zamknij program i kliknij Ponów albo uruchom instalator jeszcze raz.';
 end;
 

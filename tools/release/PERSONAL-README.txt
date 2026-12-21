@@ -18,6 +18,8 @@ i dostosuje je do nowej wersji.
 
 ODINSTALOWANIE
 Ustawienia Windows -> Aplikacje -> VATowiec. Dane i kopie pozostają na dysku.
+Składniki Microsoftu (.NET 10, SQL Server LocalDB, Visual C++) też zostają -
+mogą z nich korzystać inne programy.
 
 PROBLEMY
 W programie wybierz POMOC -> Zgłoś błąd. Zgłoszenia są publiczne: nie wpisuj
