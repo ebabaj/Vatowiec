@@ -1,18 +1,18 @@
 # IbanNet
 
-VATowiec wykorzystuje niezmodyfikowany oficjalny pakiet NuGet **IbanNet 6.2.1**.
+VATowiec wykorzystuje niezmodyfikowany oficjalny pakiet NuGet **IbanNet 6.3.1**.
 Autor: **Martijn Bodeman** (skwasjer). Metadane pakietu: Copyright © 2019.
 Licencja: **Apache License, Version 2.0**; pełny tekst: [IbanNet/LICENSE.md](IbanNet/LICENSE.md).
 
-- Pakiet: https://www.nuget.org/packages/IbanNet/6.2.1
-- Źródło: https://github.com/skwasjer/IbanNet/tree/v6.2.1
-- Commit wydania: 845cf64e9280facceedd7ebd4be2640edf0e7d5d
+- Pakiet: https://www.nuget.org/packages/IbanNet/6.3.1
+- Źródło: https://github.com/skwasjer/IbanNet/tree/v6.3.1
+- Commit wydania: c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48
 - Licencja pochodzi z LICENSE.md tego wydania. Pakiet deklaruje Apache-2.0
   w nuspec; w archiwum NuGet i drzewie wydania nie znaleziono dodatkowego NOTICE.
 
 Kod biblioteki nie został skopiowany ani zmodyfikowany. Informacja dotyczy
 tej zależności i nie zmienia licencji własnego kodu VATowca. Biblioteka zawiera
-reguły krajowe IBAN (w tym wbudowany rejestr SWIFT r102, czerwiec 2026);
+reguły krajowe IBAN (w tym wbudowany rejestr SWIFT r103, wrzesień 2026);
 walidacja nie potwierdza istnienia rachunku, banku, właściciela ani BIC.
 
 # libphonenumber-csharp

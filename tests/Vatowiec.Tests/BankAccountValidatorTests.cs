@@ -13,6 +13,7 @@ public sealed class BankAccountValidatorTests
     [InlineData("DE89370400440532013000", false)]
     [InlineData("GB82WEST12345698765432", false)]
     [InlineData("FR1420041010050500013M02606", false)]
+    [InlineData("BR6699999A03000010009795493C1", false)]
     public void ValidatesCountryStructureAndChecksum(string number, bool nrb)
     {
         var result = validator.Validate(number);
@@ -20,7 +21,7 @@ public sealed class BankAccountValidatorTests
         Assert.False(result.RequiresWarning);
         Assert.Equal(nrb, result.IsPolishNrb);
         Assert.Equal(number, result.NormalizedNumber);
-        Assert.Contains("IbanNet-6.2.1", result.RuleVersion);
+        Assert.Contains("IbanNet-6.3.1", result.RuleVersion);
         Assert.Contains("bank-iban-v3", result.RuleVersion);
     }
 

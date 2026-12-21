@@ -4,9 +4,9 @@
     "file": "sebastienros-fluid-bebfcbe68b12f4050aa757214ddb858b12f87666.txt",
     "sha256": "30b4b319bf6385bd959c73366f84ca6a778d66a1088a8c909a4489a88b91406f"
   },
-  "IbanNet/6.2.1": {
-    "source": "https://raw.githubusercontent.com/skwasjer/IbanNet/845cf64e9280facceedd7ebd4be2640edf0e7d5d/LICENSE.md",
-    "file": "skwasjer-IbanNet-845cf64e9280facceedd7ebd4be2640edf0e7d5d.txt",
+  "IbanNet/6.3.1": {
+    "source": "https://raw.githubusercontent.com/skwasjer/IbanNet/c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48/LICENSE.md",
+    "file": "skwasjer-IbanNet-c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48.txt",
     "sha256": "3d60fefd7b68db4a2517bf551b0944a2770ac92cf12cc087afe7c0bbd7656fee"
   },
   "Microsoft.Data.SqlClient.Extensions.Abstractions/7.1.2": {

@@ -52,6 +52,15 @@ bez zmian. Licencja Apache-2.0 i LICENSE.md bez zmian, brak NOTICE w paczce i ta
 Zmiana wersji/MVID biblioteki zmienia RuleVersion, więc niezapisane potwierdzenia
 ostrzeżeń sprzed aktualizacji wymagają ponownego potwierdzenia (zgodnie z decyzją).
 
+Aktualizacja 2026-12-21: IbanNet 6.3.1 (PR Dependabota #3, wydanie z 2026-12-19,
+commit c89b02a75fd097a5fe9d5e6c5c94b36dcbc89f48). Rejestr SWIFT r103 (wrzesień 2026)
+zamiast r102 — porównanie obu plików rejestru: jedyna zmiana reguł to Brazylia
+(identyfikator banku `8!c` zamiast `8!n`, przedostatni znak BBAN `1!c`), poza tym tylko
+dane kontaktowe rejestrów BR i BH; PL i pozostałe kraje bez zmian. Poprawka 6.3.1 dotyczy
+generatora IBAN, którego VATowiec nie używa. Dla net10.0 pakiet nie ma zależności.
+Licencja Apache-2.0 i LICENSE.md bez zmian (ten sam SHA-256), brak NOTICE w paczce i tagu.
+RuleVersion zmienia się jak przy 6.2.1.
+
 ## Kryteria akceptacji
 
 NRB/PL, DE/GB/FR, checksum, długość, kraj, znaki, non-IBAN i normalizacja;
