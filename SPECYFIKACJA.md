@@ -39,6 +39,9 @@ izolacja firm, współbieżność i kontrola sekretów pozostają wymaganiami ap
 Ta decyzja zastępuje historyczne ograniczenia ochrony fikcyjnych baz; nie zmienia
 docelowych procedur backupu i wdrożenia systemu produkcyjnego.
 
+ADR-092 (2026-12-23): układ „lista i szczegóły”, menu po lewej z pinezką, klawiatura tabel jak w Excelu, kategorie i rejestr VAT wybierane
+w tabeli dokumentów (wybór rejestru od razu wpisuje do ewidencji). Wdrażany krokami. [Decyzja](docs/adr/ADR-092-uklad-lista-i-szczegoly.md).
+
 ADR-091 (2026-12-20): instalacja na jednym komputerze to pełny VATowiec (LocalDB, API i Operations jako procesy
 potomne), bez osobnej edycji; nazwa „Personal” jest wyłącznie wewnętrzna. [Decyzja](docs/adr/ADR-091-instalacja-na-jednym-komputerze.md).
 

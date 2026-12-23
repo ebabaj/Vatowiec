@@ -231,6 +231,9 @@ w schemacie `core`, nie w słownikach `ref`. Jeden wiersz na rok:
 
 ### 7.1. Nic nie wchodzi samo
 
+**Zmiana 2026-12-23 ([ADR-092](ADR-092-uklad-lista-i-szczegoly.md) §4.2):** wybór rejestru VAT w komórce tabeli dokumentów od razu wpisuje dokument
+do ewidencji. To nadal działanie użytkownika; zapis dokumentu ani import niczego nie wpisują.
+
 Wiersz ewidencji **nie powstaje przy zapisie dokumentu** — ani przy zakupie (o tym, czy i kiedy odliczyć, decyduje
 użytkownik), ani przy sprzedaży (miesiąc nie wynika z daty wystawienia). Ta sama zasada dla dokumentów z KSeF,
 FakturaXL i JPK_FA. Wyjątek: import rejestru z JPK (ADR-051), który przenosi gotową ewidencję z innego programu.

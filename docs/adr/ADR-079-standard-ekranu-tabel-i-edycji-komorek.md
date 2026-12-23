@@ -8,6 +8,9 @@ ADR-060 i ADR-062 (edycja w komórkach kartoteki), ADR-061 (aktywna komórka, En
 Wzór: makieta właściciela `artifacts/facebook/New Screen.png` (ekran Dokumenty); pomocniczo
 `02-kontrahenci-tabela.png` i `05-kursy-nbp.png` — bez kopiowania nieaktualnych danych ani funkcji, których nie ma.
 
+**Zmiana 2026-12-23 ([ADR-092](ADR-092-uklad-lista-i-szczegoly.md)):** klawiatura z §4.2 działa jak w Excelu (ADR-092 §3.5), a operacja
+„Kolumny…” znika — kolumny tylko pod prawym przyciskiem nagłówka. Zasada nr 1 (operacje po prawej) zostaje.
+
 ## 1. Kontekst
 
 Ekrany powstawały kolejno (ADR-042, 057–062) i każdy miał trochę inny układ: przyciski działań raz pod tabelą, raz

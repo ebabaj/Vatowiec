@@ -3,6 +3,9 @@
 Data: 2026-12-05. **Status: PRZYJĘTY przez właściciela i wdrożony 2026-12-05** (polecenie właściciela;
 rozwiązanie szczegółowe zaproponował agent).
 
+**Zmiana 2026-12-23 ([ADR-092](ADR-092-uklad-lista-i-szczegoly.md) §3.5):** Enter przechodzi wiersz niżej jak w Excelu; rekord otwiera Ctrl+O
+albo przycisk.
+
 Źródło: uwagi właściciela po zapisaniu nabywcy z dokumentu: „Podaj kod wyskakuje w niewidocznym miejscu —
 zorientowałem się dopiero po pasku przewijania. Polecenie powinno otwierać kartotekę ze szczegółami
 kontrahenta i kursorem w polu kod. Z wyraźną informacją, że kod jest niezbędny do zapisania. Po zapisaniu,

@@ -3,6 +3,9 @@
 Data: 2026-12-05. **Status: PRZYJĘTY przez właściciela (decyzje z 2026-12-05), wdrażany
 krokami.** Źródło: [docs/ui-poprawki-2026-12.md](../ui-poprawki-2026-12.md), punkt 4.
 
+**Zmiana 2026-12-23 ([ADR-092](ADR-092-uklad-lista-i-szczegoly.md) §3.5):** Enter przechodzi wiersz niżej jak w Excelu; rekord otwiera Ctrl+O
+albo przycisk.
+
 Zmienia: ADR-042 (zębatka konfiguracji kolumn, strony 25/50/100/200, wiersze zawijające tekst),
 ADR-017 (każda równoległa zmiana rekordu = konflikt) w zakresie edycji w komórce,
 ADR-021/025 (obowiązkowe potwierdzenie każdego ostrzeżenia przez `WarningHash`) w zakresie

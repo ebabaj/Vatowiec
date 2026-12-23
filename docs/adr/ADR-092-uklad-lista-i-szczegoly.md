@@ -1,0 +1,340 @@
+# ADR-092: Układ „lista i szczegóły”, menu z pinezką i ewidencja VAT z tabeli dokumentów
+
+Status: **PRZYJĘTY** przez właściciela 2026-12-23 („Tak, zgadzam się na dwa pola i akceptuję ADR-092. Wdrażaj, commituj i rób pushe.”),
+wdrażany krokami z §8. Stan wdrożenia: §11.
+Powiązane: ADR-079 (standard ekranu i tabel), ADR-061 (aktywna komórka, Enter), ADR-069 (ewidencja VAT), ADR-082 i ADR-085 (księga, ryczałt),
+ADR-081 (zamknięte okresy), ADR-072 i ADR-076 (deklaracje i wysyłka), ADR-057 (zapis po komórce), ADR-049 (dokumenty).
+Makieta: [ekran-dokumenty-wariant-c.html](../makiety/ekran-dokumenty-wariant-c.html) (otwiera się w przeglądarce, dane fikcyjne).
+
+## 1. Decyzje właściciela
+
+2026-12-22, po obejrzeniu czterech wariantów:
+
+> Zdecydowanie wariant C, kolumna po lewej ma być/dać się ukryć — najlepiej z pinezką, z wariantu A pasek stanu,
+> z możliwością powiększania/pomniejszania. Z wariantu B zakładki miesięcy — bardzo mi się podobają. Oczywiście
+> bezpośrednio z tabeli wybieramy kategorię VAT i księgową.
+
+2026-12-23, na pytanie, co ma się stać po wybraniu rejestru VAT w tabeli:
+
+> Od razu wpisuje. Niewysłana ewidencja może się zmieniać co sekundę.
+
+2026-12-23, po przeczytaniu pierwszej wersji tego ADR (proponowała przeniesienie przycisków z prawej kolumny nad listę):
+
+> Wcale nie jestem przekonany, że to potrzebne. Na pewno „Kolumny” chcę mieć pod prawym kliknięciem w nagłówek — bez
+> osobnego przycisku. Komórki chcę, żeby były edytowalne — na tym bardzo mi zależy. Działanie Entera i Tab winno być
+> zbliżone do Excela.
+
+Reszta dokumentu opisuje, jak te decyzje wykonać. Odpowiedzi na pytania są w §9.
+
+## 2. Co się zmienia dla użytkownika
+
+| Dziś | Po zmianie |
+|---|---|
+| Menu u góry okna | Menu w kolumnie po lewej, z pinezką |
+| Przyciski operacji w kolumnie po prawej | Bez zmian; znika tylko przycisk „Kolumny…” (zostaje prawy przycisk na nagłówku) |
+| Enter otwiera formularz, w edycji zostaje w komórce | Enter i Tab jak w Excelu (§3.5); formularz otwiera „Otwórz” albo Ctrl+O |
+| Szczegóły dokumentu w osobnym formularzu | Szczegóły zaznaczonego dokumentu pod listą, z edycją w komórkach; pełny formularz zostaje |
+| Miesiąc wybierany w pasku filtrów | Zakładki miesięcy na dole ekranu |
+| Rejestr VAT: „Do ewidencji”, propozycja, zapis | Wybór rejestru w komórce od razu wpisuje dokument do ewidencji |
+| Kategoria VAT i księgowa tylko przy pozycjach w formularzu | Także w tabeli dokumentów i w szczegółach pod listą |
+
+Pasek stanu już dziś ma użytkownika, sesję, liczbę wierszy, ID rekordu i powiększenie (ADR-079 §3, §9, §13).
+Dochodzą przyciski − i + oraz powrót do 100%.
+
+## 3. Układ ekranu
+
+### 3.1 Menu po lewej
+
+- Zawiera **wszystkie** pozycje dzisiejszego menu górnego, z tymi samymi prawami dostępu, także firmę, pomoc i konto.
+  Menu górne znika dopiero, gdy żadnej pozycji nie brakuje.
+- Pinezka: przypięte menu zajmuje kolumnę na stałe. Odpięte chowa się, a pokazuje po najechaniu na lewą krawędź, po
+  kliknięciu „Menu” albo klawiszem Alt. Esc, wybór pozycji i kliknięcie poza menu je chowają.
+- Stan pinezki zapamiętujemy lokalnie dla adresu API i loginu, jak powiększenie.
+- Po zamknięciu menu kursor wraca do tabeli (ADR-059).
+
+### 3.2 Lista i szczegóły
+
+- U góry lista (`ConfigurableTable`), pod nią szczegóły zaznaczonego rekordu, między nimi granica do przeciągania.
+  Położenie granicy zapamiętujemy lokalnie, osobno dla ekranu.
+- Szczegóły dokumentu: nazwa i kontrahent, zakładki „Pozycje”, „Podsumowanie VAT”, „Rejestr VAT”,
+  „Księga”. Pozostałe dane (strony, płatności, opisy, szczegóły FA(3)) zostają w pełnym formularzu, otwieranym
+  przyciskiem „Otwórz” albo Ctrl+O.
+- Szczegóły wczytują się po krótkim zatrzymaniu na wierszu, a nie przy każdym naciśnięciu strzałki. Odpowiedź dla
+  wiersza, który nie jest już zaznaczony, jest pomijana.
+- Niezapisana albo odrzucona wartość w szczegółach zatrzymuje przejście na inny dokument z pytaniem, jak w ADR-079 §4.4.
+
+### 3.3 Operacje
+
+Zasada nr 1 z ADR-079 **zostaje**: operacje są w pionowej kolumnie po prawej, na wysokość listy i szczegółów, a „Zamknij”
+jest ostatni i wraca tam, skąd użytkownik przyszedł. Zmiany:
+
+- **przycisk „Kolumny…” znika ze wszystkich ekranów**; kolumny wybiera się prawym przyciskiem na nagłówku tabeli
+  („Kolumny” z ptaszkami, jak dziś). Klawiaturą to samo menu otwierają klawisz menu i Shift+F10 na tabeli;
+- na ekranie z listą i szczegółami kolumna ma dwie grupy: operacje listy (np. „Nowy dokument”) i operacje zaznaczonego
+  dokumentu (np. „Otwórz”, „Wizualizacja PDF”). Żadna operacja nie występuje dwa razy.
+
+### 3.4 Zakładki miesięcy
+
+- Dwanaście miesięcy wybranego roku i strzałki zmiany roku. Zastępują strzałki i napis okresu w pasku filtrów.
+- Kwartał, rok i dowolny zakres **zostają** pod przyciskiem „Zakres…”. Przy zakresie podświetlone są wszystkie objęte miesiące.
+- Bez zmian: rodzaj daty, dokumenty bez daty na górze listy, okres wspólny dla kolejnych ekranów (`SharePeriod`).
+- Przy miesiącu liczba dokumentów **do uzupełnienia** (§4.5). Liczy ją serwer jednym zapytaniem dla roku.
+- Ekrany: Dokumenty, Faktury z KSeF, Rejestry VAT, księga i ewidencja przychodów.
+
+### 3.5 Klawiatura w tabelach jak w Excelu
+
+Dotyczy **wszystkich** tabel programu, także pozycji dokumentu i kartotek. Zastępuje odpowiednie wiersze ADR-079 §4.2
+i zasadę „Enter = szczegóły” z ADR-057 i ADR-061.
+
+| Klawisz | Komórka zaznaczona | W trakcie edycji |
+|---|---|---|
+| Enter / Shift+Enter | wiersz niżej / wyżej | zapisuje i przechodzi wiersz niżej / wyżej |
+| Tab / Shift+Tab | następna / poprzednia komórka edytowalna | zapisuje i przechodzi tak samo |
+| Enter po serii Tabów | wiersz niżej, w kolumnie, od której zaczęto Tab | tak samo |
+| Strzałki | sąsiednia komórka | po wpisaniu znaku: zapisują i przechodzą; po F2: przesuwają kursor w tekście |
+| Znak z klawiatury | zaczyna edycję i zastępuje treść | — |
+| F2 | edycja z zachowaniem treści | przełącza znaczenie strzałek |
+| Delete | czyści komórkę, jeśli wolno ją zostawić pustą | usuwa znak |
+| Esc | bez zmian (jak dziś na danym ekranie) | porzuca zmianę |
+| Ctrl+Z | „Cofnij” (§4.6) | cofa pisanie |
+
+- Po Tab następna komórka jest **zaznaczona, a nie otwarta**: pisanie od razu zastępuje jej treść. Dziś program od razu
+  otwiera w niej edycję.
+- Tab pomija komórki tylko do odczytu i zablokowane, jak Excel w arkuszu chronionym. Z ostatniej przechodzi do pierwszej
+  edytowalnej w następnym wierszu. W tabeli bez edycji przechodzi po wszystkich kolumnach.
+- W komórce z listą pisanie zawęża wybór, ↑/↓ wybierają pozycję, Alt+↓ rozwija listę, a Enter i Tab zapisują jak wyżej.
+- Błędna wartość zostaje w komórce z wyjaśnieniem, a kursor nie przechodzi dalej.
+- „Następny wiersz” to następny **w kolejności sprzed zapisu**, także gdy zmieniona wartość wpływa na sortowanie lub filtr.
+- Skoro Tab służy komórkom, między listą, szczegółami i przyciskami przechodzi się klawiszem F6 (Shift+F6 wstecz).
+- Dwukrotne kliknięcie komórki edytowalnej zaczyna edycję, a pozostałych — otwiera rekord. Ctrl+O otwiera rekord zawsze.
+
+## 4. Edycja w tabeli dokumentów
+
+### 4.1 Które komórki są edytowalne
+
+Zasada: **edytuje się w tabeli wszystko, co da się zmienić w formularzu i jest jedną wartością.** Komórka zablokowana
+zawsze podaje powód.
+
+| Komórki | Dokument bez numeru KSeF | Faktura z KSeF |
+|---|---|---|
+| Kategoria VAT, rejestr VAT, miesiąc VAT, kategoria księgowa | tak | **tak** |
+| Krótki opis, uwagi, „Wymaga uwagi” | tak | **tak** |
+| Numer, daty, kontrahent, miejsce wystawienia | tak, także gdy dokument jest w ewidencji (§4.3) | nie, treść jest w KSeF |
+| Rodzaj, waluta, forma i termin płatności | tak (dziś tylko w formularzu) | nie |
+| Pozycje pod listą: nazwa, data, ilość, j.m., cena, stawka | tak; ostatni wiersz dopisuje pozycję | nie |
+| Sumy, numer KSeF, numer ewidencyjny, źródło, ID | nie: wyliczane albo nadawane przez program | nie |
+
+Nowe kolumny listy:
+
+| Kolumna | Skąd wartość | Edycja |
+|---|---|---|
+| Kategoria VAT | pozycje dokumentu; bez pozycji — stopka VAT | lista ze słownika |
+| Rejestr VAT | wiersze ewidencji dokumentu | lista rejestrów właściwej strony (zakup albo sprzedaż) |
+| Miesiąc VAT | wiersze ewidencji dokumentu | miesiąc |
+| Kategoria księgowa | pozycje dokumentu | lista ze słownika |
+
+- Pole puste ma żółte tło. Różne wartości w jednym dokumencie to „różne (2)”.
+- Wybór kategorii na liście ustawia ją we **wszystkich** pozycjach dokumentu. Gdy były różne, program najpierw pyta.
+  Pojedynczą pozycję zmienia się w szczegółach.
+- Kategorie wolno zmieniać także na fakturze z KSeF: to klasyfikacja w VATowcu, nie treść faktury. Kwoty, stawki, numer,
+  daty i kontrahent faktury z KSeF pozostają zablokowane, a oryginał XML jest niezmienny.
+- Lista wyboru podpowiada pozycje aktywne; wpisanie kilku liter zawęża wybór. Dowolnego tekstu nie da się zapisać.
+
+### 4.2 Wybór rejestru od razu wpisuje dokument do ewidencji
+
+Wiersz ewidencji nadal powstaje **tylko przez działanie użytkownika** (ADR-069 §7.1 „nic nie wchodzi samo”); tym
+działaniem staje się wybór w komórce. Pobranie z KSeF, import i zapis nowego dokumentu niczego same nie wpisują.
+
+Serwer w jednej transakcji wylicza wiersze tym samym `VatEntryCalculator` co „Do ewidencji” i je zapisuje:
+
+1. **Dokument poza ewidencją** — powstają wiersze z miesiącem podpowiadanym według ADR-069. Komunikat podaje miesiąc,
+   np. „Wpisano do ewidencji VAT za 12.2026”, bo może być inny niż miesiąc oglądanej listy.
+2. **Dokument już w ewidencji** — zmiana rejestru przelicza kwoty (np. odliczenie 100% → 50%). Miesiąc, uwagi
+   i identyfikator wiersza zostają.
+3. **Wybór „poza ewidencją”** — wycofuje wiersze. Dokument zostaje, ślad jest w historii.
+4. **Uwaga wstrzymująca** (np. brak daty, kursu, kategorii VAT, współczynnika z art. 90, wartości nabycia przy marży) —
+   nic się nie zapisuje. Komórka pokazuje przyczynę, a „Rozlicz ręcznie…” otwiera dzisiejsze okno „Do ewidencji”.
+
+Komórka jest zablokowana z wyjaśnieniem i odsyła do zakładki „Rejestr VAT”, gdy dokument ma wiersze w kilku rejestrach,
+ulgę na złe długi, wiersze z importu JPK albo kwoty poprawione ręcznie. Program takich danych nie nadpisuje.
+
+Podział na części według dat sprzedaży działa jak dotąd: jeden wybór rejestru zapisuje wszystkie części, a „Miesiąc VAT”
+pokazuje zakres. Przy nabyciach z VAT należnym (WNT, import usług) powstają oba wiersze; wybór w komórce dotyczy
+rejestru zakupu, a rejestr sprzedaży pochodzi z rodzaju dokumentu.
+
+### 4.3 Zmiana dokumentu, który jest już w ewidencji
+
+Dziś numeru, dat i kontrahenta dokumentu z wierszem ewidencji nie da się zmienić w tabeli, a po zmianie w formularzu wiersz
+zostaje ze starymi danymi. Skoro dokument trafia do ewidencji od razu, ta blokada utrudniałaby zwykłą pracę. Propozycja:
+
+- Przed zapisem zmiany serwer sprawdza, czy wiersze ewidencji są **zgodne z wyliczeniem** dla dotychczasowej treści dokumentu.
+- Zgodne — przelicza je w tej samej transakcji co zmianę dokumentu (daty, kategoria, kwoty, oznaczenia).
+- Niezgodne (ktoś poprawił kwotę, miesiąc albo oznaczenie, albo od wpisu zmieniły się ustawienia) — wiersze zostają bez
+  zmian, a dokument dostaje znak „ewidencja różni się od dokumentu”. O przeliczeniu decyduje użytkownik.
+- Jeżeli po zmianie wyliczenie ma uwagę wstrzymującą albo inny miesiąc, program pokazuje skutek i pyta przed zapisem.
+
+Reguła działa jednakowo dla komórki, szczegółów i pełnego formularza. Importy zachowują swoje dzisiejsze zasady konfliktów.
+
+**Kategoria VAT a stopka.** Stopka VAT jest zapisana według kategorii i stawek, więc zmiana kategorii musi objąć też stopkę:
+- zmiana we wszystkich pozycjach grupy przenosi całą grupę stopki, kwoty bez zmian;
+- zmiana w części pozycji dzieli grupę według sum pozycji, ale tylko gdy sumy netto i VAT dokładnie odpowiadają stopce;
+- w innym wypadku program nic nie zapisuje i kieruje do pełnego formularza. Kwot nie rozkłada sam.
+
+### 4.4 Ewidencja wysłana i okres zamknięty
+
+- **Okres zamknięty** przez użytkownika: zapis odrzucony (409 `period_closed`), jak dziś.
+- **Miesiąc niewysłany**: zmiany bez pytań.
+- **Miesiąc wysłany**, czyli JPK_V7 za ten miesiąc ma status „Wysłany”, „Przetwarzany” albo „Przyjęty”: przed zapisem
+  pytanie „Ewidencja za 11.2026 została wysłana. Zmiana będzie wymagała korekty JPK. Zmienić?”. Bez blokady, bo korektę
+  przygotowuje się właśnie przez zmianę ewidencji. Zgoda jest zapisana w historii.
+- O wysłaniu świadczy wyłącznie status w tabeli Deklaracje. Program nie wnioskuje o nim z kalendarza. Wysyłka na środowisko
+  TEST nie zmienia statusu, więc nie wywołuje pytania. Status sprawdza serwer w chwili zapisu.
+- Zmiana miesiąca sprawdza oba miesiące: dotychczasowy i nowy.
+- **Na przyszłość** (właściciel 2026-12-23): gdy program będzie przypominał o wysłaniu JPK, np. za 11.2026, taka zmiana ma
+  przestawić stan miesiąca z „wysłany” na „wymaga korekty” albo „niewysłany”. Propozycja: „wymaga korekty”, jako stan
+  **miesiąca**; status wysłanej deklaracji i jej UPO zostają, bo tamten plik naprawdę wysłano. Zapisana w historii zgoda
+  wskaże zmienione miesiące. Same przypomnienia są poza zakresem tego ADR.
+
+### 4.5 Dokument „do uzupełnienia”
+
+Dokument, któremu brakuje kategorii VAT, wpisu do ewidencji albo kategorii księgowej, albo który ma „Wymaga uwagi” lub
+„ewidencja różni się od dokumentu”. Nie liczą się dokumenty, których ewidencja VAT nie dotyczy, ani oznaczone „rozpatrzono
+w całości” (ADR-069 §7.1). Regułę ma jedno miejsce na serwerze; korzystają z niej filtr, żółte komórki i liczby przy miesiącach.
+
+### 4.6 „Cofnij”
+
+Cofa ostatnie zmiany komórek z bieżącej pracy na ekranie. Jest zwykłym nowym zapisem z historią i kontrolą wersji: gdy
+ktoś zmienił pole w międzyczasie, program pokazuje konflikt i niczego nie nadpisuje. Po zmianie firmy lista jest pusta.
+
+### 4.7 Hurtowe przypisywanie kategorii
+
+Właściciel 2026-12-23: „Powinniśmy mieć mechanizm hurtowego przypisywania kategorii VAT i księgowej. Już powinno być, że
+część ustawień jest w kartotece towarów i usług.”
+
+**Stan dzisiejszy.** Towar i grupa towarów mają pola: stawka VAT, kategoria VAT, kategoria księgowa, GTU. Żadna część programu
+z nich jednak nie korzysta: ADR-049 (zasada 5) przewidywał kopiowanie do pozycji, ale nie zostało wykonane. Towar w pozycji
+wpisuje się numerem, a faktury z importu nie mają powiązania z kartoteką.
+
+**A. Dla zaznaczonych dokumentów**
+
+- Kilka wierszy zaznacza się z Ctrl albo Shift (`RowSelection`), także wszystkie przefiltrowane (Ctrl+A).
+- **Ctrl+Enter** w komórce kategorii lub rejestru wpisuje wybraną wartość do wszystkich zaznaczonych, jak w Excelu. To samo robi
+  operacja „Przypisz kategorie…” po prawej, gdzie kategorię VAT, rejestr i kategorię księgową ustawia się naraz.
+- Domyślnie program **uzupełnia tylko puste** pola. Zastąpienie istniejących wymaga zaznaczenia tej opcji.
+- Przed zapisem widać podsumowanie: ile dokumentów się zmieni, ile zostanie pominiętych i dlaczego, oraz których wysłanych miesięcy
+  to dotyczy (jedno pytanie z §4.4 na całość). Gdy zaznaczono zakupy i sprzedaż, rejestr i kategorię księgową wybiera się osobno dla każdej strony.
+- Skutki są te same co przy pojedynczym wyborze (§4.2–4.4): wpis do ewidencji i księgi. Każdy dokument zapisuje się osobno,
+  więc problem jednego nie zatrzymuje reszty. Pominięte zostają zaznaczone, z powodem. „Cofnij” cofa całą operację.
+- W szczegółach dokumentu działa to tak samo dla zaznaczonych pozycji.
+
+**B. Z kartoteki towarów i usług**
+
+- Pozycja powiązana z towarem dostaje puste pola z kartoteki w kolejności: towar, jego grupa, grupy nadrzędne. Dzieje się to przy
+  wyborze towaru w pozycji (z wyszukiwaniem po nazwie i symbolu zamiast wpisywania numeru), a hurtowo operacją „Uzupełnij z kartoteki”.
+- Wypełnionych pól kartoteka nigdy nie zastępuje. Późniejsza zmiana kartoteki nie zmienia zapisanych dokumentów (ADR-049).
+- Stawki na fakturze z KSeF kartoteka nie zmienia. Jeżeli stawka towaru jest inna, program pokazuje różnicę.
+- Pozycje bez powiązania program **proponuje** powiązać tylko przy jednoznacznej zgodności GTIN albo całej nazwy. Podobnych nazw nie
+  zgaduje. Propozycje zatwierdza użytkownik, pojedynczo albo wszystkie naraz.
+- Hurtowo zmienia się też samą kartotekę: kategorie dla zaznaczonych towarów, w tej samej tabeli i tymi samymi klawiszami.
+- **Dwa pola (§9 pkt 3):** towar ma dziś jedną kategorię księgową, a ten sam towar kupiony jest kosztem (zakup towarów), a sprzedany —
+  przychodem. Dlatego będą dwa pola w towarze i w grupie, „przy sprzedaży” i „przy zakupie”.
+
+**C. Według kontrahenta — odłożone.** Właściciel: kontrahent często wyznacza kategorię VAT, ale kombinacji jest tyle, że wymaga to
+osobnego zastanowienia. Osobny ADR; do tego czasu program niczego nie podpowiada na podstawie kontrahenta.
+
+## 5. Rozwiązanie techniczne
+
+- **Avalonia zostaje.** Nowy szablon ekranu obok `WorkScreen` (lista, granica, szczegóły, zakładki miesięcy) z istniejącą
+  kolumną `OperationColumn`;
+  wymiary w jednym miejscu. Model szczegółów jest osobny, bez dopisywania do `MainViewModel`.
+- **Klawiatura** w jednym miejscu: `ConfigurableTable` i `TableCells`. Osobne obsługi Entera na poszczególnych ekranach znikają.
+- **Zapis pola na serwerze**: `PATCH …/documents/{id}/fields` z kluczem operacji, wartością widzianą przez użytkownika
+  i zgodami na pokazane pytania. Zastępuje dla komórek zapis całego dokumentu z klienta (`DocumentCellWriter`), bo zmiana
+  dokumentu i ewidencji musi być atomowa.
+- Przypadek użycia w usłudze modułu Core, wspólny dla `PATCH` i pełnego zapisu dokumentu. Wyliczenia wyłącznie
+  `VatEntryCalculator`, zapis ewidencji wyłącznie `VatEntryService`; jego metody muszą umieć działać w cudzej transakcji.
+- Blokada „VatRegister”, a gdy zmienia się księga — potem „Kpir”, zawsze w tej kolejności, żeby operacje się nie zakleszczały.
+- Odpowiedź na pytanie z §4.3–4.4 wiąże się ze skrótem pokazanego skutku. Gdy skutek się zmienił, program pyta ponownie.
+- Prawa bez zmian (`ViewDocuments`, `EditDocuments`), CSRF, wersje wierszy i `audit.DocumentChanges` jak dotąd.
+- Zapis hurtowy (§4.7) używa tej samej usługi co `PATCH`, dokument po dokumencie, z jednym kluczem operacji i wynikiem dla każdego.
+- Przewidywany zakres: **bez migracji baz**, poza polami kategorii w kartotece towarów (§9 pkt 3). Nowe kolumny listy liczy zapytanie, idempotencję daje `core.IdempotentOperations`.
+- Komórka dokumentu z FakturaXL zmieniona ręcznie oznacza dokument poprawiony w VATowcu, więc ponowne pobranie go nie nadpisze
+  (ADR-053). Dotyczy to też samej kategorii; program powie o tym w wyniku pobrania, jak dziś.
+
+## 6. Co zostaje bez zmian
+
+- Reguły wyliczania ewidencji, budowa plików JPK, wysyłka i schemat baz.
+- Okno „Do ewidencji” do przypadków szczególnych oraz ekran Rejestry VAT z wpisem zbiorczym.
+- Pełny formularz dokumentu.
+
+## 7. Poza zakresem
+
+- Przypomnienia o wysłaniu JPK i stan miesiąca „wymaga korekty” (§4.4).
+- Automatyczne podpowiadanie kategorii na podstawie kontrahenta (§4.7 C) — osobny ADR.
+- Ekran „miesiąc krok po kroku” (wariant D).
+
+## 8. Kolejność wdrożenia
+
+Każdy krok daje działający program i osobne commity.
+
+1. **Klawiatura jak w Excelu** we wszystkich tabelach i usunięcie przycisku „Kolumny…”. Nie zależy od reszty.
+2. **Serwer**: `PATCH` pola dokumentu, wpis i przeliczenie ewidencji, pytania z §4.3–4.4, kolumny i liczniki listy.
+3. **Ekran Dokumenty** w nowym układzie: kolumny kategorii i rejestru, szczegóły pod listą, zakładki miesięcy, „Cofnij”.
+4. **Hurtowe przypisywanie** (§4.7): zaznaczone dokumenty, potem kartoteka towarów i usług.
+5. **Menu po lewej z pinezką** dla całego programu i przyciski powiększenia; usunięcie menu górnego.
+6. **Pozostałe ekrany z miesiącami**: Faktury z KSeF, Rejestry VAT, księga, ewidencja przychodów.
+7. **Kartoteki i reszta ekranów**, tam gdzie szczegóły pod listą mają sens. Karta kontrahenta — według jej własnej makiety.
+
+### Kryteria przyjęcia
+
+- Fakturę wpisaną ręcznie da się uzupełnić w całości z klawiatury, bez myszy i bez otwierania formularza.
+- Enter, Shift+Enter, Tab, Shift+Tab, strzałki, F2, Delete i Esc działają według §3.5 w każdej tabeli (testy natywne okna).
+- Wybór rejestru w komórce daje te same wiersze ewidencji co „Do ewidencji” z tym samym rejestrem (testy na wspólnych przypadkach).
+- Zmiana rejestru 100% → 50% zmienia kwoty, a miesiąc i uwagi zostawia. Kwot poprawionych ręcznie nie zmienia żadna ścieżka.
+- Błąd w dowolnym miejscu nie zostawia zmienionego dokumentu bez ewidencji ani odwrotnie. Ponowienie żądania nie tworzy
+  drugiego wiersza; dwóch użytkowników na tym samym dokumencie dostaje konflikt, nie nadpisanie.
+- Wybór dla wielu dokumentów daje te same wyniki co wybór pojedynczo; dokument pominięty ma podany powód, a wypełnione pola bez zgody się nie zmieniają.
+- Zamknięty okres jest odrzucany, wysłany wymaga zgody, a wysłanie między pytaniem i zapisem jest wykrywane.
+- Suma stopki dokumentu nie zmienia się przy zmianie kategorii.
+- Każda pozycja dawnego menu jest dostępna w nowym; ekran mieści się przy 1280×720 i powiększeniu 80–150%.
+- Testy SQL zmienionych obszarów oraz natywne testy okna.
+
+### Ryzyka
+
+- **Pomyłka na liście od razu zmienia ewidencję.** To świadoma decyzja właściciela. Ograniczają ją komunikat z miesiącem,
+  „Cofnij”, historia i pytanie przy miesiącu wysłanym.
+- **Wydajność listy** z nowymi kolumnami i licznikami — do zmierzenia na firmie z tysiącami dokumentów przed krokiem 3.
+- **Zmiana przyzwyczajeń**: Enter przestaje otwierać dokument. Dlatego „Otwórz” z dopiskiem Ctrl+O jest w kolumnie po prawej.
+- **Dwa układy naraz** w trakcie wdrożenia — dlatego menu zmienia się w jednym kroku, a ekrany grupami.
+
+## 9. Pytania do właściciela
+
+Wszystkie rozstrzygnięte 2026-12-23.
+
+1. **Kategoria księgowa działa tak samo jak rejestr VAT**: wybór od razu wpisuje dokument do księgi albo ewidencji
+   przychodów („Tak”). Przy zakupie wpis do księgi czeka, aż dokument będzie w ewidencji VAT, bo koszt zależy od
+   nieodliczonego VAT; po wybraniu rejestru powstaje sam. Późniejsza zmiana rejestru przelicza też księgę, na zasadach z §4.3.
+2. **Zmiana ewidencji wysłanego miesiąca wymaga zgody, ale nie jest blokowana** (§4.4): „Pytać, bo może trzeba będzie zrobić
+   korektę, więc całkowita blokada by ją uniemożliwiła”.
+3. **Kategoria księgowa w kartotece towarów i grup jest rozdzielona** na „przy sprzedaży” i „przy zakupie” („zgadzam się na dwa pola”). Wymaga niewielkiej migracji baz firm. Dotychczasową wartość migracja przenosi do pola wynikającego z rodzaju kategorii
+   (przychód albo koszt), a gdy rodzaj tego nie rozstrzyga — do obu.
+
+Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast Entera do otwierania dokumentu (§3.5).
+
+## 10. Po akceptacji
+
+- ADR-079 dostanie adnotację o zmianie §4.2 (klawiatura) i usunięciu przycisku „Kolumny…”, ADR-057 i ADR-061 — o Enterze,
+  a ADR-069 §7.1 — o wyborze rejestru w komórce.
+- `AGENTS.md` i `SPECYFIKACJA.md` zostaną uzupełnione o przyjęte zasady.
+
+## 11. Stan wdrożenia
+
+| Krok (§8) | Stan |
+|---|---|
+| 1. Klawiatura jak w Excelu, bez „Kolumny…” | do zrobienia |
+| 2. Serwer: zapis pola i ewidencja | do zrobienia |
+| 3. Ekran Dokumenty | do zrobienia |
+| 4. Hurtowe przypisywanie | do zrobienia |
+| 5. Menu po lewej | do zrobienia |
+| 6. Pozostałe ekrany z miesiącami | do zrobienia |
+| 7. Kartoteki i reszta | do zrobienia |
