@@ -18,7 +18,7 @@
           <DataTemplate x:DataType="contracts:PrintTemplateSummary">
             <StackPanel Spacing="2">
               <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock Text="zmieniony w tej instalacji" FontSize="11" Foreground="#9A6700" IsVisible="{Binding IsCustomized}"/>
+              <TextBlock Text="zmieniony w tej instalacji" FontSize="11" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding IsCustomized}"/>
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>

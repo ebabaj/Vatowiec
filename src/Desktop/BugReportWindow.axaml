@@ -8,12 +8,12 @@
   <Window.Styles><StyleInclude Source="/CardStyles.axaml"/><StyleInclude Source="/WorkScreenStyles.axaml"/></Window.Styles>
   <desktop:WorkScreen Title="Zgłoś błąd" Operations="{Binding Operations}" Margin="16">
     <desktop:WorkScreen.Toolbar>
-      <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#9A5B00" AutomationProperties.AutomationId="BugReportPublic"
+      <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="BugReportPublic"
                  Text="Zgłoszenie będzie publiczne: każdy zobaczy je w internecie i nie da się go w pełni wycofać. Nie wpisuj danych firm, osób ani dokumentów. Program usuwa numery, adresy i hasła, ale nazwisk i nazw może nie rozpoznać."/>
     </desktop:WorkScreen.Toolbar>
     <desktop:WorkScreen.Footer>
       <StackPanel Spacing="4">
-        <TextBlock Text="{Binding Problems}" IsVisible="{Binding HasProblems}" Foreground="#B42318" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportProblems"/>
+        <TextBlock Text="{Binding Problems}" IsVisible="{Binding HasProblems}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportProblems"/>
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasIssue}">
           <TextBlock Text="Adres zgłoszenia:" VerticalAlignment="Center"/>
           <HyperlinkButton Content="{Binding IssueUrl}" NavigateUri="{Binding IssueUrl}" AutomationProperties.AutomationId="BugReportIssue"/>
@@ -65,7 +65,7 @@
       <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
         <TextBlock Text="Podgląd — dokładnie ta treść będzie publiczna" FontWeight="SemiBold" TextWrapping="Wrap"/>
         <TextBlock Grid.Row="1" Text="{Binding ReplacedText}" IsVisible="{Binding HasReplaced}" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportReplaced"/>
-        <TextBlock Grid.Row="2" Text="{Binding SuspiciousHint}" IsVisible="{Binding HasSuspicious}" Foreground="#9A5B00" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportSuspicious"/>
+        <TextBlock Grid.Row="2" Text="{Binding SuspiciousHint}" IsVisible="{Binding HasSuspicious}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="BugReportSuspicious"/>
         <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="6">
           <TextBox Text="{Binding Preview.Title, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="BugReportPreviewTitle"/>
           <TextBox Grid.Row="1" Text="{Binding Preview.Body, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"

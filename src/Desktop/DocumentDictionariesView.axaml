@@ -45,8 +45,8 @@
         </ListBox>
       </desktop:ConfigurableTable>
       <!-- Formularz wpisu (Nowy wpis / Otwórz); zapis i anulowanie — w kolumnie operacji. -->
-      <ScrollViewer Grid.Row="2" IsVisible="{Binding IsEditing}" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="DictionaryForm">
-        <Border Classes="detailForm">
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsEditing}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="DictionaryForm">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding EditorTitle}" Classes="cardSection"/>
             <ItemsControl ItemsSource="{Binding Fields}">
@@ -64,8 +64,8 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </Border>
-      </ScrollViewer>
+        </ScrollViewer>
+      </Border>
     </desktop:ListDetailsGrid>
   </desktop:WorkScreen>
 </UserControl>

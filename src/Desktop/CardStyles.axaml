@@ -17,25 +17,25 @@
     <Setter Property="Margin" Value="{x:Static desktop:WorkScreenMetrics.OperationGapMargin}"/>
   </Style>
   <Style Selector="TextBlock.cardFacts">
-    <Setter Property="Foreground" Value="#475467"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style Selector="Border.cardBadge">
-    <Setter Property="Background" Value="#FFF4E0"/>
-    <Setter Property="BorderBrush" Value="#E8C27A"/>
+    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppMissingBorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="3"/>
     <Setter Property="Padding" Value="8,2"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="Border.cardBadge TextBlock">
-    <Setter Property="Foreground" Value="#7A4F00"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/>
     <Setter Property="FontSize" Value="13"/>
   </Style>
   <!-- ADR-061: wyraźna informacja nad kartą (np. kod niezbędny do zapisu w kartotece). -->
   <Style Selector="Border.cardNotice">
-    <Setter Property="Background" Value="#FFF4E0"/>
-    <Setter Property="BorderBrush" Value="#E0A030"/>
+    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppMissingBorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="4"/>
     <Setter Property="Padding" Value="12,8"/>
@@ -43,35 +43,35 @@
   </Style>
   <Style Selector="Border.cardNotice TextBlock">
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="#6B4200"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style Selector="TextBlock.cardSection">
     <Setter Property="FontSize" Value="15"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="#304966"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
     <Setter Property="Margin" Value="0,8,0,0"/>
   </Style>
   <!-- ADR-061: zwarty podgląd karty — grupa i etykieta małe, szare; wartość wyraźna (pogrubiona, ciemna). -->
   <Style Selector="TextBlock.previewGroup">
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="#304966"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
     <Setter Property="Margin" Value="0,3,0,0"/>
   </Style>
   <Style Selector="TextBlock.previewLabel">
     <Setter Property="FontSize" Value="12"/>
-    <Setter Property="Foreground" Value="#667085"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="SelectableTextBlock.previewValue">
     <Setter Property="FontSize" Value="14"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="#101828"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="TextBlock.cardLabel">
-    <Setter Property="Foreground" Value="#475467"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="VerticalAlignment" Value="Top"/>
     <Setter Property="Margin" Value="0,7,0,0"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -83,12 +83,12 @@
   </Style>
   <Style Selector="TextBlock.cardHint">
     <Setter Property="FontSize" Value="12"/>
-    <Setter Property="Foreground" Value="#667085"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Margin" Value="0,2,0,0"/>
   </Style>
   <Style Selector="TextBlock.cardError">
-    <Setter Property="Foreground" Value="#B42318"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppErrorTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Margin" Value="0,2,0,0"/>
   </Style>
@@ -105,12 +105,14 @@
   </Style>
   <Style Selector="StackPanel.field > TextBlock">
     <Setter Property="FontSize" Value="12"/>
-    <Setter Property="Foreground" Value="#475467"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
   </Style>
   <Style Selector="Border.detailForm">
-    <Setter Property="BorderBrush" Value="#D0D5DD"/>
-    <Setter Property="BorderThickness" Value="0,1,0,0"/>
-    <Setter Property="Padding" Value="0,10,0,0"/>
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource AppCardRadius}"/>
+    <Setter Property="Padding" Value="14,10"/>
   </Style>
   <!-- Podgląd: wartości jako zwykły tekst, pusta wartość jako „—”. -->
   <Style Selector="StackPanel.cardReadOnly TextBox">

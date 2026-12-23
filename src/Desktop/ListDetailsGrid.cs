@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -27,8 +28,16 @@ public sealed class ListDetailsGrid : Grid
         ResizeDirection = GridResizeDirection.Rows,
         Height = WorkScreenMetrics.DetailsSplitterHeight,
         HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-        Background = Brushes.Transparent
+        Background = Brushes.Transparent,
+        Template = new FuncControlTemplate<GridSplitter>((_, _) => new Border { Background = Brushes.Transparent, Child = Handle() })
     };
+
+    private static Border Handle()
+    {
+        var handle = new Border { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        handle.Classes.Add("splitterHandle");
+        return handle;
+    }
 
     public ListDetailsGrid()
     {

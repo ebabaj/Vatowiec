@@ -97,8 +97,8 @@ public sealed class WorkspaceLayoutUiTests
                 Assert.Equal(body.Viewport.Width, headerScroll.Viewport.Width, 1);
                 var header = Assert.IsType<Grid>(headerScroll.Parent);
                 Assert.Same(table.HeaderPanel, header);
-                Assert.Equal(table.Bounds.Width, header.Bounds.Width, 1);
-                Assert.Equal(table.Bounds.Width, headerScroll.Bounds.Width, 1);
+                Assert.Equal(table.Bounds.Width - 2, header.Bounds.Width, 1); // karta tabeli ma ramkę 1 px z każdej strony
+                Assert.Equal(table.Bounds.Width - 2, headerScroll.Bounds.Width, 1);
                 Assert.True(body.TranslatePoint(default, table)!.Value.Y >= header.TranslatePoint(default, table)!.Value.Y + header.Bounds.Height - 0.5);
                 Assert.NotNull(header.Background);
 

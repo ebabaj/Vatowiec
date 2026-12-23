@@ -4,5 +4,5 @@
   <Style Selector="StackPanel.wide"><Setter Property="Width" Value="390"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="Spacing" Value="2"/></Style>
   <Style Selector="StackPanel.field > TextBlock, StackPanel.wide > TextBlock"><Setter Property="Opacity" Value="0.75"/><Setter Property="FontSize" Value="12"/></Style>
   <Style Selector="ComboBox, CalendarDatePicker"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
-  <Style Selector="Border.row"><Setter Property="BorderBrush" Value="#40808080"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="0,6"/></Style>
+  <Style Selector="Border.row"><Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="0,6"/></Style>
 </Styles>

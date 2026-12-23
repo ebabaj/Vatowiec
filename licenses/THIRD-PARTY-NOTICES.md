@@ -72,6 +72,9 @@ Klient `Vatowiec.Desktop` używa niezmodyfikowanych pakietów NuGet. Licencje we
 `.nuspec` i tekstów licencji w pakietach wersji przypiętych w `Directory.Packages.props`
 (sprawdzone 2026-12-12; wersji nie zmieniano).
 
+- **Figtree** (krój pisma programu; pliki `src/Desktop/Assets/Fonts/Figtree-*.ttf` bez zmian) —
+  Copyright 2022 The Figtree Project Authors, licencja **SIL Open Font License 1.1**:
+  [Figtree/OFL.txt](Figtree/OFL.txt). Źródło: https://github.com/erikdkennedy/figtree
 - **Avalonia 12.1.4** (`Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent` i pakiety
   zależne: `Avalonia.Skia`, `Avalonia.HarfBuzz`, `Avalonia.Win32`, `Avalonia.X11`,
   `Avalonia.Native`, `Avalonia.FreeDesktop`, `Avalonia.FreeDesktop.AtSpi`,

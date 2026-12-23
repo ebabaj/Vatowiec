@@ -79,11 +79,16 @@ public sealed class TableCells : StackPanel
         if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty &&
             change.Property != EditableColumnsProperty && change.Property != CellStatesProperty &&
             change.Property != CellLockProperty && change.Property != CellWarningProperty && change.Property != CellMissingProperty) return;
+        // Ogólne odświeżenie ekranu podaje nową tablicę tych samych kolumn — bez zmiany treści nie ma czego budować od nowa.
+        if (change.Property == ColumnsProperty && SameItems(change.GetOldValue<TableColumn[]?>(), Columns)) return;
+        if (change.Property == EditableColumnsProperty && SameItems(change.GetOldValue<string[]?>(), EditableColumns)) return;
         // Stany innych wierszy nie przebudowują tego wiersza (edycja w innej komórce trwa dalej).
         if (change.Property == CellStatesProperty && !RowStatesChanged(change.GetOldValue<IReadOnlyDictionary<string, TableCellState>?>())) return;
         if (editing) return; // po zakończeniu edycji Commit/Cancel przebudowuje wiersz z bieżących danych
         Rebuild();
     }
+
+    private static bool SameItems<T>(T[]? before, T[]? after) => before != null && after != null && before.AsSpan().SequenceEqual(after);
 
     private bool RowStatesChanged(IReadOnlyDictionary<string, TableCellState>? old)
     {
@@ -272,6 +277,7 @@ public sealed class TableCells : StackPanel
                 // Podwójne kliknięcie edytowalnej komórki nie otwiera szczegółów kontrahenta.
                 cell.DoubleTapped += (_, e) => e.Handled = true;
             }
+            else if (!header && EditableColumns is { Length: > 0 }) cell.Classes.Add("tableCellReadOnly");
             Children.Add(cell);
         }
         MarkCurrent();

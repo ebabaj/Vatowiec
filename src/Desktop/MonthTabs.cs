@@ -9,7 +9,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
-// ADR-092 §3.4: zakładki miesięcy pod listą — „◀ 2026 ▶”, dwanaście miesięcy z liczbą rekordów do uzupełnienia i „Zakres…”
+// ADR-092 §3.4: zakładki miesięcy pod listą — „‹ 2026 ›”, dwanaście miesięcy z liczbą rekordów do uzupełnienia i „Zakres…”
 // (kwartał, rok, dowolne miesiące). DataContext: TablePeriodState; przy zakresie podświetlone są wszystkie objęte miesiące.
 public sealed class MonthTabs : StackPanel
 {
@@ -23,13 +23,16 @@ public sealed class MonthTabs : StackPanel
     public static readonly StyledProperty<string> CountLabelProperty = AvaloniaProperty.Register<MonthTabs, string>(nameof(CountLabel), "do uzupełnienia");
     public string CountLabel { get => GetValue(CountLabelProperty); set => SetValue(CountLabelProperty, value); }
 
-    private readonly Button previous = Tab("◀", "Poprzedni rok"), next = Tab("▶", "Następny rok"), range = Tab("Zakres…", "Zakres miesięcy (od – do)");
-    private readonly TextBlock year = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(4, 0) };
+    private readonly Button previous = Tab("‹", "Poprzedni rok"), next = Tab("›", "Następny rok"), range = Tab("Zakres…", "Zakres miesięcy (od – do)");
+    private readonly TextBlock year = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = Avalonia.Media.FontWeight.Bold, Margin = new Thickness(4, 0) };
     private readonly Button[] months = new Button[12];
+    private readonly Border[] badges = new Border[12];
     private readonly TablePeriodPicker picker = new();
     private TablePeriodState? watched;
     public Control RangePicker => picker.Content;
     public IReadOnlyList<Button> Months => months;
+    // Liczba na znaczniku miesiąca (null — bez znacznika).
+    public string? CountOf(int month) => badges[month - 1] is { IsVisible: true, Child: TextBlock count } ? count.Text : null;
 
     public MonthTabs()
     {
@@ -41,6 +44,9 @@ public sealed class MonthTabs : StackPanel
             var month = i + 1;
             var tab = months[i] = Tab(Polish.AbbreviatedMonthGenitiveNames[i], Polish.MonthNames[i]);
             tab.Classes.Add("month");
+            badges[i] = new Border { Child = new TextBlock(), IsVisible = false };
+            badges[i].Classes.Add("monthCount");
+            tab.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = Polish.AbbreviatedMonthGenitiveNames[i] }, badges[i] } };
             tab.Click += (_, _) => Act(s => s.SetRange(s.From / 100 * 100 + month, s.From / 100 * 100 + month));
             Children.Add(tab);
         }
@@ -101,7 +107,8 @@ public sealed class MonthTabs : StackPanel
             var month = shown * 100 + i + 1;
             var open = Counts?.FirstOrDefault(x => x.Period == month)?.Incomplete ?? 0;
             var selected = month >= state.From && month <= state.To;
-            months[i].Content = open > 0 ? $"{Polish.AbbreviatedMonthGenitiveNames[i]} ({open})" : Polish.AbbreviatedMonthGenitiveNames[i];
+            ((TextBlock)badges[i].Child!).Text = open.ToString(CultureInfo.InvariantCulture);
+            badges[i].IsVisible = open > 0;
             months[i].Classes.Set("selected", selected);
             var name = $"{Polish.MonthNames[i]} {shown}" + (open > 0 ? $" — {CountLabel}: {open}" : "");
             ToolTip.SetTip(months[i], name);

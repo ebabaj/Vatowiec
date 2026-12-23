@@ -21,13 +21,13 @@ public sealed partial class MainViewModel
     public static TimeSpan LayoutConfirmationVisibleFor { get; set; } = TimeSpan.FromSeconds(3);
     private void ConfirmTableLayout(string text)
     {
-        TableLayoutStatus = text; Changed(nameof(TableLayoutStatus)); Changed(nameof(TableLayoutStatusBrush));
+        TableLayoutStatus = text; Changed(nameof(TableLayoutStatus)); Changed(nameof(ShowsMessageBar)); Changed(nameof(TableLayoutStatusBrush));
         _ = Hide();
         async Task Hide()
         {
             await Task.Delay(LayoutConfirmationVisibleFor);
             if (TableLayoutStatus != text) return;
-            TableLayoutStatus = ""; Changed(nameof(TableLayoutStatus));
+            TableLayoutStatus = ""; Changed(nameof(TableLayoutStatus)); Changed(nameof(ShowsMessageBar));
         }
     }
     public string TableLayoutComparison => layoutConflict is { } conflict

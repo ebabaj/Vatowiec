@@ -48,7 +48,7 @@ edycji w komórce. Prawo `AcceptWarnings` zostaje.
 
 ### 2.1 Kontrolka `ConfigurableTable` (Avalonia, bez pakietu DataGrid)
 
-Rozbudowujemy istniejącą kontrolkę zamiast dodawać zależność. Wygląd według wzoru:
+Rozbudowujemy istniejącą kontrolkę zamiast dodawać zależność. Wygląd według wzoru (od 2026-12-23 zmieniony w ADR-092 §3.6):
 nagłówek półgruby na jasnoniebieskim tle, nazwa do 2 wierszy z wielokropkiem, naprzemienne
 tło wierszy, delikatne linie siatki, zaznaczenie na niebiesko. Wiersz ma stałą wysokość
 dwóch wierszy tekstu; komórka ucina tekst wielokropkiem, a dymek pojawia się tylko po

@@ -8,19 +8,19 @@
        nowy; pozostałe dane dokumentu są w formularzu („Otwórz”). -->
   <UserControl.Styles>
     <StyleInclude Source="/DocumentPanelStyles.axaml"/>
-    <Style Selector="desktop|TableCells.before"><Setter Property="Background" Value="#FFF8E1"/></Style>
+    <Style Selector="desktop|TableCells.before"><Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/></Style>
     <Style Selector="TabControl.docTabs TabItem"><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="10,2"/></Style>
   </UserControl.Styles>
-  <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="DocumentDetailsTitle"/>
-    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Foreground="#B35C00" TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentDetailsStatus"/>
-    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.AutomationId="DocumentDetailsEmpty"/>
+  <Border Classes="surfaceCard"><Border Classes="surfaceClip"><DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Margin="14,9,14,0" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="DocumentDetailsTitle"/>
+    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding Status}" Margin="14,2,14,0" IsVisible="{Binding HasStatus}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentDetailsStatus"/>
+    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" TextWrapping="Wrap" Margin="14,6" AutomationProperties.AutomationId="DocumentDetailsEmpty"/>
     <TabControl Classes="docTabs" SelectedIndex="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasDocument}" Padding="0" AutomationProperties.AutomationId="DocumentDetailsTabs">
       <TabItem Header="Pozycje">
         <DockPanel>
-          <WrapPanel DockPanel.Dock="Bottom" Margin="0,2,0,0">
-            <TextBlock Text="{Binding TotalsText}" Margin="0,0,16,0" ToolTip.Tip="Suma kwot pozycji; przy korekcie stan przed korektą liczy się ze znakiem minus." AutomationProperties.AutomationId="DocumentDetailsTotals"/>
-            <TextBlock Text="{Binding DifferenceText}" IsVisible="{Binding HasDifference}" Foreground="#B35C00" AutomationProperties.AutomationId="DocumentDetailsDifference"/>
+          <WrapPanel DockPanel.Dock="Bottom" Margin="14,5">
+            <TextBlock Text="{Binding TotalsText}" FontWeight="Bold" Margin="0,0,16,0" ToolTip.Tip="Suma kwot pozycji; przy korekcie stan przed korektą liczy się ze znakiem minus." AutomationProperties.AutomationId="DocumentDetailsTotals"/>
+            <TextBlock Text="{Binding DifferenceText}" IsVisible="{Binding HasDifference}" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="DocumentDetailsDifference"/>
           </WrapPanel>
         <desktop:ConfigurableTable Name="DetailLineTable" TableId="DocumentLines" IsDetails="True"
                                    Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}"
@@ -67,10 +67,10 @@
         </desktop:ConfigurableTable>
       </TabItem>
       <TabItem Header="Rejestr VAT" AutomationProperties.AutomationId="DocumentDetailVatTab">
-        <ScrollViewer><desktop:DocumentVatRegisterView DataContext="{Binding VatPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasVatPanel}"/></ScrollViewer>
+        <ScrollViewer Padding="14,8"><desktop:DocumentVatRegisterView DataContext="{Binding VatPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasVatPanel}"/></ScrollViewer>
       </TabItem>
       <TabItem Header="Księga" AutomationProperties.AutomationId="DocumentDetailLedgerTab">
-        <ScrollViewer>
+        <ScrollViewer Padding="14,8">
           <StackPanel Spacing="8">
             <desktop:DocumentLedgerView DataContext="{Binding KpirPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasKpirPanel}"/>
             <desktop:DocumentLedgerView DataContext="{Binding RevenuePanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasRevenuePanel}"/>
@@ -78,5 +78,5 @@
         </ScrollViewer>
       </TabItem>
     </TabControl>
-  </DockPanel>
+  </DockPanel></Border></Border>
 </UserControl>

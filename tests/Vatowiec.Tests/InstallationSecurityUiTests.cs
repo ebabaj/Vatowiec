@@ -166,7 +166,12 @@ public sealed class InstallationSecurityUiTests
     }
     public sealed class SecurityTestApp : Application
     {
-        public override void Initialize() => Styles.Add(new FluentTheme());
+        // Ten sam wygląd co program (Theme.axaml) — testy układu i zrzuty pokazują prawdziwy ekran.
+        public override void Initialize()
+        {
+            RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude((Uri?)null) { Source = new Uri("avares://Vatowiec.Desktop/Theme.axaml") });
+        }
     }
     private sealed class SecurityApi : IVatowiecApiClient
     {

@@ -9,7 +9,7 @@
                  TextWrapping="Wrap"/>
       <TextBlock IsVisible="{Binding !ServerCertificate.IsLoaded}" Text="Nie wczytano ustawień z bazy systemowej instalacji. Sprawdź komunikat i wybierz Odśwież." TextWrapping="Wrap" AutomationProperties.AutomationId="ServerCertificateNotLoaded"/>
       <StackPanel DataContext="{Binding ServerCertificate}" x:DataType="vm:ServerCertificateViewModel" Spacing="10" IsVisible="{Binding IsLoaded}">
-        <Border BorderBrush="#2F6FB3" BorderThickness="1" CornerRadius="4" Padding="12">
+        <Border BorderBrush="{DynamicResource AppAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
           <StackPanel Spacing="6">
             <TextBlock Text="Kod połączenia (CA instalacji)" FontWeight="SemiBold"/>
             <SelectableTextBlock Text="{Binding ConnectionCode}" FontFamily="Consolas,Cascadia Mono,monospace" FontSize="20" AutomationProperties.AutomationId="ServerConnectionCode"/>
@@ -20,7 +20,7 @@
         <TextBlock Text="{Binding InstallationCaSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="InstallationCaSummary"/>
         <TextBlock Text="{Binding ServedSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="ServedCertificateSummary"/>
         <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}" AutomationProperties.AutomationId="ServerCertificateWarnings">
-          <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Foreground="#9A6700" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
         <TextBlock Text="Tryb certyfikatu" FontWeight="SemiBold" Margin="0,6,0,0"/>
         <RadioButton GroupName="ServerTlsMode" IsChecked="{Binding IsInstallationCa, Mode=TwoWay}" AutomationProperties.AutomationId="ServerTlsModeInstallationCa">

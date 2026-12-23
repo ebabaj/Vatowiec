@@ -11,6 +11,7 @@ public static class LicenseIcons
         ["VATowiec — licencja MIT"] = "LicenseIconScale",
         ["Informacje o bibliotekach zewnętrznych"] = "LicenseIconInfo",
         ["Avalonia"] = "LicenseIconLetterA",
+        ["Figtree"] = "LicenseIconLetterF",
         ["IbanNet"] = "LicenseIconDatabase",
         ["libphonenumber-csharp"] = "LicenseIconPhone",
         ["MicroCom"] = "LicenseIconGear",

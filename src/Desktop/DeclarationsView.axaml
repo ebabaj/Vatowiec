@@ -35,12 +35,12 @@
         </ListBox>
       </desktop:ConfigurableTable>
       <!-- ADR-076: panel wysyłki zaznaczonej deklaracji do bramki JPK MF (wysyła usługa VATowiec Operations). -->
-      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
-        <Border Classes="detailForm" IsVisible="{Binding IsLoaded, FallbackValue=False}" DataContext="{Binding Submission}" x:DataType="vm:DeclarationSubmissionViewModel"
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsLoaded, FallbackValue=False}" DataContext="{Binding Submission}" x:DataType="vm:DeclarationSubmissionViewModel"
                 AutomationProperties.AutomationId="DeclarationSubmissionPanel">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding Title}" Classes="cardSection"/>
-            <Border Classes="cardNotice" IsVisible="{Binding IsProduction}" Background="#FDECEA">
+            <Border Classes="cardNotice" IsVisible="{Binding IsProduction}" Background="{DynamicResource AppErrorBrush}">
               <TextBlock Text="{Binding EnvironmentText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
             </Border>
             <Border Classes="cardNotice" IsVisible="{Binding IsTest}">
@@ -98,8 +98,8 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </Border>
-      </ScrollViewer>
+        </ScrollViewer>
+      </Border>
     </desktop:ListDetailsGrid>
   </desktop:WorkScreen>
 </UserControl>

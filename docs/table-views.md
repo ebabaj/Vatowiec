@@ -300,7 +300,7 @@ API bez SQL i nie uruchamia Personal. TRX, pomiary JSON i obrazy:
 ### Polskie nazwy i wspólny wygląd
 
 Wspólny styl Desktop obejmuje nagłówki i komórki Kontrahentów, Walut oraz Kursów
-walut. Jasnoniebieskie nagłówki mają wysokość 48, Segoe UI 14 i półgruby tekst;
+walut. Nagłówki mają wysokość 34 i półgruby tekst Figtree 14 (wygląd: ADR-092 §3.6);
 komórki mają odstępy 8/6 i minimalną wysokość wiersza 32. Dłuższy tekst nadal
 może się zawijać. Zaznaczenie i podświetlenie wiersza są wspólne.
 

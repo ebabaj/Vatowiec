@@ -58,7 +58,7 @@ public sealed class TableAppearanceUiTests
                         // do wspólnej tabeli to krok 6 ADR-057 — wtedy wróci sprawdzenie przynależności.
                         foreach (var list in window.GetLogicalDescendants().OfType<ListBox>())
                         {
-                            Assert.Equal(14, list.FontSize); Assert.Equal("Segoe UI", list.FontFamily.Name);
+                            Assert.Equal(14, list.FontSize); Assert.Equal("Figtree", list.FontFamily.Name);
                         }
                         var sections = window.GetLogicalDescendants().OfType<HeaderedContentControl>().Where(x => x.Classes.Contains("tableSection")).ToArray();
                         Assert.NotEmpty(sections);
@@ -67,7 +67,7 @@ public sealed class TableAppearanceUiTests
                             section.ApplyTemplate();
                             var header = section.GetVisualDescendants().OfType<Border>().Single(x => x.TemplatedParent == section && x.Classes.Contains("tableHeader"));
                             Assert.Equal(34, header.Height);
-                            Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
+                            Assert.Equal(Color.Parse("#F7F9F8"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
                         }
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
                         foreach (var width in new[] { 900, 1200 })
@@ -201,12 +201,12 @@ public sealed class TableAppearanceUiTests
         var table = TableUi.Table(window, listId);
         Assert.DoesNotContain(table.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "⚙"));
         var header = table.HeaderPanel;
-        Assert.Equal(Color.Parse("#EAF0F7"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
+        Assert.Equal(Color.Parse("#F7F9F8"), Assert.IsAssignableFrom<ISolidColorBrush>(header.Background).Color);
         Assert.Equal(34, header.Bounds.Height);
         // Etykiety kolumn (bez ikony lejka i znacznika sortowania).
         Assert.All(table.HeaderCells.GetVisualDescendants().OfType<TextBlock>().Where(x => x is not AccessText && !x.Classes.Contains("tableSortMarker")), label =>
         {
-            Assert.Equal(14, label.FontSize); Assert.Equal("Segoe UI", label.FontFamily.Name);
+            Assert.Equal(14, label.FontSize); Assert.Equal("Figtree", label.FontFamily.Name);
             Assert.Equal(FontWeight.SemiBold, label.FontWeight); Assert.Equal(new Thickness(6, 0), label.Margin);
             Assert.Equal(TextTrimming.CharacterEllipsis, label.TextTrimming);
         });
@@ -214,7 +214,7 @@ public sealed class TableAppearanceUiTests
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(0));
         Assert.Equal(ConfigurableTable.RowHeight, row.Bounds.Height, 1);
         var presenter = row.GetVisualDescendants().OfType<ContentPresenter>().Single(x => x.Name == "PART_ContentPresenter" && x.TemplatedParent == row);
-        Assert.Equal(Color.Parse("#D8EAFE"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
+        Assert.Equal(Color.Parse("#DCEFE8"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
         // ADR-079 §9: menu nagłówka — „Kolumny” (ptaszki), autofiltr, usunięcie filtrów i układ domyślny; bez osobnego okna.
         var menu = await TableUi.OpenHeaderMenu(table);
         Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(4));

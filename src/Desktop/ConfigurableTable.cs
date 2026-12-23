@@ -45,7 +45,9 @@ public sealed class ConfigurableTable : Grid
 {
     public const double RowHeight = 28;
     // ADR-092 §3.2: tabela szczegółów pod listą — zmiana jej zawartości nie zabiera kursora z listy (przechodzi się do niej F6).
-    public bool IsDetails { get; set; }
+    public bool IsDetails { get => isDetails; set { isDetails = value; card.Classes.Set("surfaceCard", !value); } }
+    private bool isDetails;
+    private readonly Border card = new();
 
     public static readonly StyledProperty<TableColumn[]?> ColumnsProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableColumn[]?>(nameof(Columns));
@@ -138,7 +140,11 @@ public sealed class ConfigurableTable : Grid
         header = new Grid();
         header.Classes.Add("tableHeader");
         header.Children.Add(heading);
-        var insertion = new Border { Width = 2, Background = Brushes.DodgerBlue, IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
+        var insertion = new Border { Width = 2, IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
+        insertion.Bind(Border.BackgroundProperty, insertion.GetResourceObservable("AppAccentBrush"));
+        var line = new Border { IsHitTestVisible = false };
+        line.Classes.Add("tableHeaderLine");
+        header.Children.Add(line);
         header.Children.Add(insertion);
         cells.InsertionPointChanged += x =>
         {
@@ -163,7 +169,12 @@ public sealed class ConfigurableTable : Grid
         content.Children.Add(body);
         scaled.Child = content;
         scaled.ClipToBounds = true;
-        Children.Add(scaled);
+        // Lista jest białą kartą o zaokrąglonych rogach; tabela szczegółów leży już na karcie szczegółów.
+        var clip = new Border { Child = scaled };
+        clip.Classes.Add("surfaceClip");
+        card.Child = clip;
+        card.Classes.Add("surfaceCard");
+        Children.Add(card);
 
         // ADR-079: powiększenie tabel jest jedno — suwak w pasku stanu okna (makieta właściciela). Własny suwak tabeli
         // (ShowZoom) tylko dla tabeli poza oknem głównym.

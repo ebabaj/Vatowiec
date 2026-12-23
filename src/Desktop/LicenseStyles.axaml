@@ -9,10 +9,10 @@
       <ResourceDictionary.ThemeDictionaries>
         <!-- Stonowany niebieski jak tytuły sekcji kart; zaznaczenie jak we wspólnych tabelach (ADR-057). -->
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="LicenseIconBrush">#304966</SolidColorBrush>
-          <SolidColorBrush x:Key="LicenseHoverBrush">#EEF4FB</SolidColorBrush>
-          <SolidColorBrush x:Key="LicenseSelectionBrush">#D8EAFE</SolidColorBrush>
-          <SolidColorBrush x:Key="LicenseSelectionTextBrush">#122D4D</SolidColorBrush>
+          <SolidColorBrush x:Key="LicenseIconBrush">#0F6B51</SolidColorBrush>
+          <SolidColorBrush x:Key="LicenseHoverBrush">#EEF4F1</SolidColorBrush>
+          <SolidColorBrush x:Key="LicenseSelectionBrush">#DCEFE8</SolidColorBrush>
+          <SolidColorBrush x:Key="LicenseSelectionTextBrush">#1B2622</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="LicenseIconBrush">#A9C4E4</SolidColorBrush>
@@ -32,6 +32,8 @@
         M1.5,14 A3.5,3.5 0 0 0 8.5,14 Z
         M19,6.5 L22.5,14 H15.5 Z M19,8.5 L16.84,13.15 H21.16 Z
         M15.5,14 A3.5,3.5 0 0 0 22.5,14 Z</StreamGeometry>
+      <!-- Krój pisma: litera F. -->
+      <StreamGeometry x:Key="LicenseIconLetterF">F0 M0,0 L0,0 Z M24,24 L24,24 Z M6,3 H18 V6 H9.2 V10.6 H16.5 V13.6 H9.2 V21 H6 Z</StreamGeometry>
       <!-- Informacja: litera i w okręgu. -->
       <StreamGeometry x:Key="LicenseIconInfo">F0 M0,0 L0,0 Z M24,24 L24,24 Z
         M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z

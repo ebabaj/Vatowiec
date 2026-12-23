@@ -13,7 +13,7 @@
         <TextBox Text="{Binding AdminSearch, Mode=TwoWay}" MaxLength="256" PlaceholderText="Szukaj loginu" Width="220" Margin="0,0,12,4" KeyDown="SearchKeyDown"
                  ToolTip.Tip="Login — Enter szuka" AutomationProperties.AutomationId="UserSearch"/>
         <CheckBox Content="Pokaż usuniętych" IsChecked="{Binding ShowArchivedUsers, Mode=TwoWay}" Margin="0,0,12,4" AutomationProperties.AutomationId="ShowArchivedUsers"/>
-        <TextBlock Text="{Binding AdminDirtyStatus}" Foreground="#9A6700" VerticalAlignment="Center" Margin="0,0,0,4" IsVisible="{Binding HasAdminChanges}"
+        <TextBlock Text="{Binding AdminDirtyStatus}" Foreground="{DynamicResource AppWarningTextBrush}" VerticalAlignment="Center" Margin="0,0,0,4" IsVisible="{Binding HasAdminChanges}"
                    AutomationProperties.AutomationId="UserDirtyStatus"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
@@ -37,7 +37,7 @@
           <TextBlock Text="{Binding AdminAccountName}" FontSize="20" FontWeight="SemiBold" AutomationProperties.AutomationId="AdminAccountName"/>
           <TextBlock Text="{Binding AdminAccountStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="AdminAccountStatus"/>
           <StackPanel IsVisible="{Binding HasAdminUser}" Spacing="12">
-            <Border IsVisible="{Binding IsArchivedAdminUser}" BorderBrush="#B42318" BorderThickness="1" Padding="10"><StackPanel Spacing="10">
+            <Border IsVisible="{Binding IsArchivedAdminUser}" BorderBrush="{DynamicResource AppErrorTextBrush}" BorderThickness="1" Padding="10"><StackPanel Spacing="10">
               <TextBlock Text="{Binding ArchivedUserInfo}" TextWrapping="Wrap"/>
               <Button Content="To ta sama osoba — przywróć konto" Click="RestoreSameClick" IsEnabled="{Binding CanRestoreAdminUser}" AutomationProperties.AutomationId="RestoreSameUser"/>
               <Button Content="To nowa osoba — wykorzystaj login" Click="ReuseLoginClick" IsEnabled="{Binding CanRestoreAdminUser}" AutomationProperties.AutomationId="ReuseArchivedLogin"/>
@@ -51,7 +51,7 @@
             <TextBlock Text="Zaznaczenie prawa dodaje wymagany odczyt. Odznaczenie wymaganego prawa wyłącza prawa zależne. Brak dostępu usuwa przypisanie; zapis unieważnia sesje użytkownika." TextWrapping="Wrap" Opacity="0.75"/>
             <ItemsControl ItemsSource="{Binding AdminCompanyAccess}" IsEnabled="{Binding CanChangeSelectedAccount}">
               <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:CompanyAccessEditor">
-                <Border BorderBrush="#D0D5DD" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
+                <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
                   <StackPanel Spacing="8">
                     <CheckBox Content="{Binding Name}" IsChecked="{Binding HasAccess, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.AutomationId="{Binding Name}"/>
                     <ItemsControl ItemsSource="{Binding Permissions}" IsEnabled="{Binding HasAccess}">

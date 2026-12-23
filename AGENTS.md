@@ -117,6 +117,9 @@ Krok 5 (menu po lewej z pinezką) wdrożony 2026-12-23 (§11.5): menu to wyłąc
 (klucz jak w `ReportPlaces`).
 Krok 6 (Faktury z KSeF, Rejestry VAT, księga, ewidencja przychodów) wdrożony 2026-12-23 (§11.6): ekran, którego wiersz tylko wskazuje dokument, pokazuje
 jego szczegóły wyłącznie przez `LinkedDocumentViewModel`, a liczby przy miesiącach przez `MonthCounter` (serwer: `…/months`, te same reguły co lista).
+Wygląd według makiety („Makieta jest śliczna”, właściciel 2026-12-23, §3.6 i §11.8): kolory, krój pisma (Figtree) i zaokrąglenia są wyłącznie w `Theme.axaml`
+(nazwy `App…`, przez `DynamicResource`) — nie wpisuj kolorów w widokach ani w kodzie; lista, szczegóły i formularz to białe karty (`surfaceCard`, `detailForm`), pasek
+miesięcy stoi w `WorkScreen.Strip`, a pierwsza operacja kolumny jest główna (zielona) — ustawiaj ją na początku listy.
 Krok 7 wdrożony 2026-12-23 (§11.7): formularz albo panel zaznaczonego rekordu jest pod listą w `ListDetailsGrid` (`ShowsDetails`, udział `…DetailsShare`), nie obok
 niej i nie w wierszu `Auto`. Karta kontrahenta — osobno, według makiety. W zakresie
 ADR-092 agent sam robi commity (tytuł `ADR-092: …`, po buildzie, testach i `dotnet format`) **i push** („Wdrażaj, commituj i rób pushe”).

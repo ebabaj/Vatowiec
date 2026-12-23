@@ -59,6 +59,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private (string Text, MessageTone Tone)? messageTone;
     public MessageTone MessageTone => messageTone is { } tagged && tagged.Text == message ? tagged.Tone : MessageTones.Infer(message);
     public Avalonia.Media.IBrush MessageBrush => MessageTones.Brush(MessageTone);
+    // ADR-092 §3.6: linia komunikatów nad paskiem stanu znika, gdy nie ma czego pokazać; na czas operacji zostaje, żeby ekran nie skakał.
+    private bool heldMessageBar;
+    public bool ShowsMessageBar => message.Length > 0 || busy && heldMessageBar || IsWorkspace && (TableLayoutStatus.Length > 0 || HasTableLayoutSaveError);
     private void MarkMessage(MessageTone tone) => messageTone = (message, tone);
     public CompanyResponse[] Companies => companies;
     public CompanyResponse? SelectedCompany
@@ -279,6 +282,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var wasAuthenticated = session is not null;
         CheckExpiry();
         if (wasAuthenticated && session is null) return;
+        heldMessageBar = message.Length > 0;
         busy = true;
         message = "";
         ChangedAll();
@@ -391,6 +395,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         if (name != nameof(Message)) return;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MessageBrush)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsMessageBar)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanReportError)));
     }
     private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); card?.Refresh(); }

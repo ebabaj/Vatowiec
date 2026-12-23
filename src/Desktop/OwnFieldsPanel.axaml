@@ -9,7 +9,7 @@
     <ItemsControl.ItemTemplate>
       <DataTemplate x:DataType="vm:OwnValueInput">
         <StackPanel Margin="0,0,12,6">
-          <TextBlock Text="{Binding Label}" Foreground="#475467" Margin="0,0,0,2"/>
+          <TextBlock Text="{Binding Label}" Foreground="{DynamicResource AppMutedTextBrush}" Margin="0,0,0,2"/>
           <TextBox Text="{Binding Text, Mode=TwoWay}" Width="140" TextAlignment="Right" HorizontalAlignment="Left" IsVisible="{Binding IsAmount}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
           <TextBox Text="{Binding Text, Mode=TwoWay}" Width="260" MaxLength="2000" HorizontalAlignment="Left" IsVisible="{Binding IsText}" AutomationProperties.AutomationId="{Binding AutomationId}"/>
           <CalendarDatePicker SelectedDate="{Binding Date, Mode=TwoWay}" Width="140" HorizontalAlignment="Left" IsVisible="{Binding IsDate}" AutomationProperties.AutomationId="{Binding AutomationId}"/>

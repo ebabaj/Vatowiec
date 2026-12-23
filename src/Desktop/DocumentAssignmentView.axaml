@@ -8,8 +8,8 @@
     <StyleInclude Source="/DocumentPanelStyles.axaml"/>
     <Style Selector="StackPanel.field"><Setter Property="Width" Value="200"/><Setter Property="Margin" Value="0,0,8,6"/></Style>
   </UserControl.Styles>
-  <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="AssignmentTitle"/>
+  <Border Classes="surfaceCard"><DockPanel Margin="14,9">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="AssignmentTitle"/>
     <WrapPanel DockPanel.Dock="Top" IsEnabled="{Binding CanEdit}">
       <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox Name="FirstField" ItemsSource="{Binding VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}" AutomationProperties.AutomationId="AssignVatCategory"/></StackPanel>
       <StackPanel Classes="field" IsVisible="{Binding HasSale}"><TextBlock Text="Rejestr VAT — sprzedaż"/><ComboBox ItemsSource="{Binding SaleRegisters}" SelectedItem="{Binding SaleRegister, Mode=TwoWay}" AutomationProperties.AutomationId="AssignSaleRegister"/></StackPanel>
@@ -20,13 +20,13 @@
     <WrapPanel DockPanel.Dock="Top">
       <CheckBox Content="Zastąp też wypełnione" IsChecked="{Binding Replace, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Margin="0,0,16,4" ToolTip.Tip="Bez zaznaczenia program uzupełnia tylko puste pola." AutomationProperties.AutomationId="AssignReplace"/>
       <Button Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Pokazuje, ile dokumentów się zmieni i co zostanie pominięte. Niczego nie zapisuje." AutomationProperties.AutomationId="AssignCheck"/>
-      <Button Name="SaveButton" Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" Margin="0,0,16,4" AutomationProperties.AutomationId="AssignSave"/>
+      <Button Name="SaveButton" Content="Zapisz" Classes="primary" Click="SaveClick" IsEnabled="{Binding CanSave}" Margin="0,0,16,4" AutomationProperties.AutomationId="AssignSave"/>
       <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="AssignStatus"/>
     </WrapPanel>
     <ScrollViewer>
       <StackPanel Spacing="4">
         <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="AssignNotes">
-          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="#B35C00" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
         <TextBlock Text="Pominięte:" IsVisible="{Binding HasReasons}" Opacity="0.75" FontSize="12"/>
         <ItemsControl ItemsSource="{Binding Reasons}" AutomationProperties.AutomationId="AssignReasons">
@@ -34,5 +34,5 @@
         </ItemsControl>
       </StackPanel>
     </ScrollViewer>
-  </DockPanel>
+  </DockPanel></Border>
 </UserControl>

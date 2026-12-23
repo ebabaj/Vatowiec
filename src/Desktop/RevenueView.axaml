@@ -14,6 +14,9 @@
                   AutomationProperties.AutomationId="RevenueView"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="Revenue" CountLabel="do ujęcia" Counts="{Binding $parent[desktop:WorkScreen].((vm:RevenueViewModel)DataContext).MonthCounts}"/>
+    </desktop:WorkScreen.Strip>
     <desktop:WorkScreen.Footer>
       <StackPanel Spacing="2">
         <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="RevenueListStatus"/>
@@ -24,8 +27,6 @@
       </StackPanel>
     </desktop:WorkScreen.Footer>
     <DockPanel>
-      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Revenue" CountLabel="do ujęcia"
-                         Counts="{Binding $parent[desktop:WorkScreen].((vm:RevenueViewModel)DataContext).MonthCounts}"/>
       <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueDetailsShare, Mode=TwoWay}">
       <Grid>
       <desktop:ConfigurableTable Name="RevenueTable" TableId="RevenueEntries" IsVisible="{Binding ShowEntries}"

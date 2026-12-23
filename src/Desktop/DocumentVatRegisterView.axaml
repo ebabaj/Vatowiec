@@ -59,7 +59,7 @@
     </WrapPanel>
     <StackPanel Spacing="6" IsVisible="{Binding HasProposal}">
       <TextBlock Text="Propozycja wierszy ewidencji (nic nie jest jeszcze zapisane)" FontWeight="SemiBold"/>
-      <SelectableTextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#B35C00" TextWrapping="Wrap"/>
+      <SelectableTextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/>
       <StackPanel Classes="field" IsVisible="{Binding HasBuyerRate}">
         <TextBlock Text="Stawka VAT należnego dla pozycji bez ustalonej stawki"/>
         <ComboBox ItemsSource="{Binding MarginRates}" SelectedItem="{Binding BuyerRate, Mode=TwoWay}"/>

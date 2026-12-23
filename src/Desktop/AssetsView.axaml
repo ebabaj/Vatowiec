@@ -8,7 +8,7 @@
        zestawienia i karta. Jedna tabela, jej układ zależy od widoku; zakładka „Dane” karty to formularz. Operacje w kolumnie po prawej. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.assetField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
-    <Style Selector="StackPanel.assetField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.assetField > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
     <Style Selector="StackPanel.assetField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
   </UserControl.Styles>
   <desktop:WorkScreen DataContext="{Binding Assets}" x:DataType="vm:AssetsViewModel" Title="Środki trwałe i wyposażenie" AutomationProperties.AutomationId="AssetsScreen"

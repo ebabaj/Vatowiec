@@ -375,7 +375,7 @@ public sealed class PilotScreensUiTests
         await SelectRow(window, "DocumentRows", 0, list, "Description");
         await Until(() => documents.Details.Lines.Count == 3);
         await documents.MonthCounting; await Task.Delay(150);
-        Assert.Contains(window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible).Months, x => (x.Content as string)?.EndsWith("(3)", StringComparison.Ordinal) == true);
+        Assert.Contains(window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible).Months, x => AutomationProperties.GetName(x)?.Contains(": 3", StringComparison.Ordinal) == true);
         // Szczegóły nie zabierają kursora z listy.
         Assert.False(TableUi.Table(window, "DocumentDetailLines").IsKeyboardFocusWithin);
 
@@ -445,7 +445,7 @@ public sealed class PilotScreensUiTests
             await Task.Delay(150);
             Assert.False(TableUi.Table(window, "DocumentDetailLines").IsKeyboardFocusWithin);
             var tabs = window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible);
-            Assert.EndsWith("(4)", tabs.Months[0].Content as string);
+            Assert.Equal("4", tabs.CountOf(1));
             Assert.True(table.Bounds.Height > 90, $"{name}: lista ma tylko {table.Bounds.Height:0} px");
             Save(window, Path.Combine(output, $"details-{name}-1280x720.png"), 1);
             await Resize(window, 1440, 900);

@@ -14,6 +14,9 @@
                   AutomationProperties.AutomationId="KpirView"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="Kpir" CountLabel="do ujęcia" Counts="{Binding $parent[desktop:WorkScreen].((vm:KpirViewModel)DataContext).MonthCounts}"/>
+    </desktop:WorkScreen.Strip>
     <desktop:WorkScreen.Footer>
       <StackPanel Spacing="2">
         <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="KpirListStatus"/>
@@ -34,8 +37,6 @@
       </StackPanel>
     </desktop:WorkScreen.Footer>
     <DockPanel>
-      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Kpir" CountLabel="do ujęcia"
-                         Counts="{Binding $parent[desktop:WorkScreen].((vm:KpirViewModel)DataContext).MonthCounts}"/>
       <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding ShowsDetails}">
       <Grid>
       <desktop:ConfigurableTable Name="KpirTable" TableId="KpirEntries" IsVisible="{Binding ShowEntries}"

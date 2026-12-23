@@ -7,7 +7,7 @@
        operacje w kolumnie po prawej. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.jpkField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
-    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
     <Style Selector="StackPanel.jpkField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
     <Style Selector="CheckBox.jpkCheck"><Setter Property="Margin" Value="0,0,16,6"/><Setter Property="VerticalAlignment" Value="Bottom"/></Style>
   </UserControl.Styles>
@@ -36,7 +36,7 @@
             <TextBox Text="{Binding CaseNumber, Mode=TwoWay}" Width="220" MaxLength="100" AutomationProperties.AutomationId="JpkLedgerCase"/></StackPanel>
         </WrapPanel>
         <SelectableTextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="JpkLedgerHeader"/>
-        <SelectableTextBlock Text="{Binding OriginText}" Foreground="#475467" TextWrapping="Wrap" IsVisible="{Binding OriginText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerOrigin"/>
+        <SelectableTextBlock Text="{Binding OriginText}" Foreground="{DynamicResource AppMutedTextBrush}" TextWrapping="Wrap" IsVisible="{Binding OriginText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerOrigin"/>
         <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" AutomationProperties.AutomationId="JpkLedgerSummary"/>
         <SelectableTextBlock Text="{Binding IncomeText}" TextWrapping="Wrap" IsVisible="{Binding IncomeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="JpkLedgerIncome"/>
         <WrapPanel Margin="0,6,0,0" IsVisible="{Binding HasPreview}">

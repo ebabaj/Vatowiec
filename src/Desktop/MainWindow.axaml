@@ -16,9 +16,9 @@
   <Window.Resources><converters:FinanceCurrencyLabelConverter x:Key="FinanceCurrencyLabel"/></Window.Resources>
   <Window.Styles><StyleInclude Source="/TableStyles.axaml"/><StyleInclude Source="/CardStyles.axaml"/><StyleInclude Source="/WorkScreenStyles.axaml"/></Window.Styles>
   <Grid ColumnDefinitions="Auto,*">
-  <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" Margin="16,8,16,16" RowSpacing="8">
+  <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
 
-    <Grid Grid.Row="1" IsEnabled="{Binding CanUseForm}" ColumnDefinitions="*,Auto">
+    <Grid Grid.Row="1" IsEnabled="{Binding CanUseForm}" ColumnDefinitions="*,Auto" Margin="{x:Static desktop:WorkScreenMetrics.ScreenMargin}">
       <!-- ADR-079: kolumna operacji ekranów, które nie mają jeszcze wspólnego szablonu (np. karta kontrahenta). -->
       <desktop:OperationColumn Grid.Column="1" Operations="{Binding WindowOperations}" Margin="{x:Static desktop:WorkScreenMetrics.OperationColumnLeftMargin}" IsVisible="{Binding UsesWindowOperations}"/>
       <ScrollViewer IsVisible="{Binding IsLogin}">
@@ -34,7 +34,7 @@
           <TextBlock Text="{Binding SavedPasswordStatus}" IsVisible="{Binding HasSavedPassword}" AutomationProperties.AutomationId="SavedPasswordStatus"/>
           <CheckBox Content="Zapamiętaj dane logowania na tym komputerze" IsChecked="{Binding RememberCredentials, Mode=TwoWay}" AutomationProperties.AutomationId="RememberCredentials"/>
           <CheckBox Content="Loguj automatycznie przy uruchomieniu" IsChecked="{Binding AutomaticLogin, Mode=TwoWay}" IsEnabled="{Binding RememberCredentials}" AutomationProperties.AutomationId="AutomaticLogin"/>
-          <Button Content="Zaloguj się" Click="LoginClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+          <Button Content="Zaloguj się" Classes="primary" Click="LoginClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Margin="0,12,0,0" AutomationProperties.AutomationId="LoginButton" />
           <Button Content="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLogin"/>
           <!-- ADR-090: menu POMOC jest przed zalogowaniem ukryte, a zgłoszenie ma działać także bez serwera. -->
@@ -71,7 +71,7 @@
                    AutomationProperties.AutomationId="Companies" MinHeight="120" />
         </HeaderedContentControl>
         <WrapPanel Grid.Row="4">
-          <Button Content="Otwórz firmę" Click="OpenCompanyClick" AutomationProperties.AutomationId="OpenCompany" />
+          <Button Content="Otwórz firmę" Classes="primary" Click="OpenCompanyClick" AutomationProperties.AutomationId="OpenCompany" />
           <Button Content="Ustaw jako domyślną" Click="SetDefaultCompanyClick" IsEnabled="{Binding CanSetDefaultCompany}" AutomationProperties.AutomationId="SetDefaultCompany"/>
           <Button Content="Usuń firmę domyślną" Click="ClearDefaultCompanyClick" AutomationProperties.AutomationId="ClearDefaultCompany"/>
           <Button Content="Odśwież listę" Click="RefreshCompaniesClick" />
@@ -82,9 +82,9 @@
       <StackPanel IsVisible="{Binding IsDashboard}" Spacing="10" AutomationProperties.AutomationId="Dashboard">
         <TextBlock Text="{Binding DashboardCompany}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="DashboardCompany"/>
         <TextBlock Text="Wybierz pozycję z menu." Opacity="0.7"/>
-        <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
+        <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="DashboardBackupReminder">
           <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
-            <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
+            <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
             <WrapPanel>
               <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}"/>
               <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick"/>
@@ -97,9 +97,9 @@
       <desktop:WorkScreen IsVisible="{Binding IsBrowsingWorkspace}" Title="Kontrahenci" Operations="{Binding WorkspaceOperations}" AutomationProperties.AutomationId="ContractorsScreen">
         <desktop:WorkScreen.Toolbar>
           <StackPanel Spacing="8">
-            <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="#F0B429" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="BackupReminder">
+            <Border IsVisible="{Binding IsBackupReminderVisible}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" AutomationProperties.AutomationId="BackupReminder">
               <StackPanel Spacing="6" DataContext="{Binding CompanyBackups}" x:DataType="vm:CompanyBackupsViewModel">
-                <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="#8A5A00"/>
+                <TextBlock Text="{Binding BackupReminderText}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
                 <WrapPanel>
                   <Button Content="Utwórz kopię teraz" Click="BackupFromReminderClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="BackupFromReminder"/>
                   <Button Content="Przypomnij później" Click="SnoozeBackupReminderClick" AutomationProperties.AutomationId="SnoozeBackupReminder"/>
@@ -107,7 +107,7 @@
               </StackPanel>
             </Border>
             <!-- ADR-058: „Nowy” zaczyna się od NIP albo numeru VAT UE (baza firmy, potem GUS/VIES). -->
-            <Border x:Name="NewContractorStartPanel" IsVisible="{Binding IsNewContractorStart}" BorderBrush="#1F6FEB" BorderThickness="1" CornerRadius="4" Padding="12" AutomationProperties.AutomationId="NewContractorStart">
+            <Border x:Name="NewContractorStartPanel" IsVisible="{Binding IsNewContractorStart}" BorderBrush="{DynamicResource AppAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12" AutomationProperties.AutomationId="NewContractorStart">
               <StackPanel Spacing="8">
                 <TextBlock Text="Nowy kontrahent" FontSize="18" FontWeight="SemiBold"/>
                 <TextBlock TextWrapping="Wrap" Opacity="0.8" Text="Wpisz NIP albo numer VAT UE. Program poszuka kontrahenta w bazie firmy (także spoza kartoteki), a nieznanego pobierze z GUS (NIP) albo VIES (VAT UE). Do kartoteki trafia kontrahent z nadanym kodem."/>
@@ -120,15 +120,15 @@
               </StackPanel>
             </Border>
             <!-- Wyszukiwanie i filtr nad tabelą; „Szukaj” dotyczy pola wyszukiwania (Enter działa tak samo). -->
-            <Grid IsVisible="{Binding CanBrowse}" ColumnDefinitions="*,150,Auto,Auto" ColumnSpacing="10">
-              <TextBox x:Name="SearchInput" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" PlaceholderText="Szukaj w widocznych kolumnach (Ctrl+F)" AutomationProperties.AutomationId="ContractorSearch" />
-              <ComboBox Grid.Column="1" SelectedIndex="{Binding FilterActivity, Mode=TwoWay}" HorizontalAlignment="Stretch" ToolTip.Tip="Status" AutomationProperties.AutomationId="FilterActivity">
+            <WrapPanel IsVisible="{Binding CanBrowse}" ItemSpacing="10" LineSpacing="6">
+              <TextBox x:Name="SearchInput" Width="320" Text="{Binding SearchText, Mode=TwoWay}" MaxLength="128" KeyDown="SearchKeyDown" PlaceholderText="Szukaj w widocznych kolumnach (Ctrl+F)" AutomationProperties.AutomationId="ContractorSearch" />
+              <ComboBox Width="150" SelectedIndex="{Binding FilterActivity, Mode=TwoWay}" ToolTip.Tip="Status" AutomationProperties.AutomationId="FilterActivity">
                 <ComboBoxItem Content="Wszyscy" /><ComboBoxItem Content="Aktywni" /><ComboBoxItem Content="Nieaktywni" />
               </ComboBox>
-              <CheckBox Grid.Column="2" Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Center"
+              <CheckBox Content="Pokaż także spoza kartoteki" IsChecked="{Binding ShowOutsideContractors, Mode=TwoWay}" VerticalAlignment="Center"
                         ToolTip.Tip="Kontrahenci bez kodu — zapisani w bazie przy dokumentach (np. z importu), ale nie w kartotece." AutomationProperties.AutomationId="ShowOutsideContractors" />
-              <Button Grid.Column="3" Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Center" AutomationProperties.AutomationId="SearchContractors" />
-            </Grid>
+              <Button Content="Szukaj" Click="ContractorsClick" VerticalAlignment="Center" AutomationProperties.AutomationId="SearchContractors" />
+            </WrapPanel>
             <TextBlock Text="Brak uprawnień do kartoteki kontrahentów." IsVisible="{Binding CannotViewContractors}" TextWrapping="Wrap" />
             <!-- ADR-057 krok 4: konflikt pola przy edycji w komórce — porównanie i świadomy wybór. -->
             <Border IsVisible="{Binding HasContractorFieldConflict}" BorderBrush="Orange" BorderThickness="2" Padding="10" AutomationProperties.AutomationId="FieldConflict">
@@ -339,7 +339,7 @@
           <TextBlock Text="Zlecenia" FontSize="20"/>
           <TextBlock Text="Brak zleceń tworzenia firm." IsVisible="{Binding HasNoCompanyOperations}"/>
           <ListBox ItemsSource="{Binding CompanyOperations}" SelectedItem="{Binding SelectedCompanyOperation, Mode=TwoWay}" MaxHeight="360" AutomationProperties.AutomationId="CompanyOperationsList">
-            <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CompanyOperationRow"><StackPanel Spacing="3"><TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/><TextBlock Text="{Binding Details}" Opacity="0.7" TextWrapping="Wrap"/><TextBlock Text="{Binding Error}" Foreground="#B42318" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+            <ListBox.ItemTemplate><DataTemplate x:DataType="vm:CompanyOperationRow"><StackPanel Spacing="3"><TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/><TextBlock Text="{Binding Details}" Opacity="0.7" TextWrapping="Wrap"/><TextBlock Text="{Binding Error}" Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
           </ListBox>
           <WrapPanel>
             <Button Content="Odśwież" Click="RefreshCompanyOperationsClick" AutomationProperties.AutomationId="RefreshCompanyOperations"/>
@@ -372,7 +372,7 @@
             <WrapPanel><Button Content="Tak, usuń firmę" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDelete"/><Button Content="Anuluj" Click="CancelCompanyDeleteConfirmationClick"/></WrapPanel>
           </StackPanel>
           <StackPanel IsVisible="{Binding IsDeleteWithoutArchiveWarningVisible}" Spacing="8">
-            <TextBlock Text="{Binding DeleteWithoutArchiveText}" TextWrapping="Wrap" Foreground="#B42318" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding DeleteWithoutArchiveText}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}" FontWeight="SemiBold"/>
             <WrapPanel><Button Content="Usuń bez kopii archiwalnej" Click="ConfirmCompanyDeleteClick" AutomationProperties.AutomationId="ConfirmCompanyDeleteWithoutArchive"/><Button Content="Anuluj" Click="CancelCompanyDeleteConfirmationClick"/></WrapPanel>
           </StackPanel>
           <TextBlock Text="Odtwarzanie z kopii" FontSize="20"/>
@@ -411,8 +411,8 @@
               <CheckBox Content="Wymagaj cyfry" IsChecked="{Binding RequireDigit, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireDigit"/>
               <CheckBox Content="Wymagaj znaku specjalnego" IsChecked="{Binding RequireSpecialCharacter, Mode=TwoWay}" AutomationProperties.AutomationId="PasswordRequireSpecial"/>
             </StackPanel>
-            <TextBlock IsVisible="{Binding !IsEnabled}" Text="Uwaga: złożoność wyłączona. Każde niepuste hasło spełnia reguły długości i klas znaków. Historia i ważność nadal obowiązują, jeśli je włączono. Zapis wymaga potwierdzenia." Foreground="#B42318" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding Status}" Foreground="#9A6700" AutomationProperties.AutomationId="PasswordPolicyStatus"/>
+            <TextBlock IsVisible="{Binding !IsEnabled}" Text="Uwaga: złożoność wyłączona. Każde niepuste hasło spełnia reguły długości i klas znaków. Historia i ważność nadal obowiązują, jeśli je włączono. Zapis wymaga potwierdzenia." Foreground="{DynamicResource AppErrorTextBrush}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="PasswordPolicyStatus"/>
             <Separator/>
             <CheckBox Content="Nie pozwalaj ponownie używać poprzednich haseł" IsChecked="{Binding PreventPasswordReuse, Mode=TwoWay}" AutomationProperties.AutomationId="PreventPasswordReuse"/>
             <TextBlock Text="Liczba poprzednich haseł (oprócz aktualnego)"/>
@@ -451,7 +451,7 @@
           <TextBlock Text="Firma → Kopie zapasowe" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).CurrentCompany}" TextWrapping="Wrap"/>
           <TextBlock Text="{Binding LastBackupText}" FontSize="16" TextWrapping="Wrap" AutomationProperties.AutomationId="LastBackup"/>
-          <TextBlock Text="{Binding LatestBackupOperationText}" Foreground="#8A5A00" TextWrapping="Wrap" IsVisible="{Binding LatestBackupOperationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <TextBlock Text="{Binding LatestBackupOperationText}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap" IsVisible="{Binding LatestBackupOperationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
           <WrapPanel>
             <Button Content="Utwórz kopię na serwerze" Click="RequestCompanyBackupClick" IsEnabled="{Binding CanRequestBackup}" AutomationProperties.AutomationId="RequestCompanyBackup"/>
             <Button Content="Odśwież" Click="RefreshCompanyBackupsClick" AutomationProperties.AutomationId="RefreshCompanyBackups"/>
@@ -720,9 +720,9 @@
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Status"/>
                 <CheckBox Grid.Column="1" Content="Aktywny" IsChecked="{Binding Card.Editor.IsActive, Mode=TwoWay}" IsEnabled="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="ContractorActive"/></Grid>
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Forma działalności" ToolTip.Tip="Słownik firmy. U Twojej firmy (kontrahent 0) „Osoba fizyczna” oznacza w JPK podatnika — osobę fizyczną."/>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><ComboBox ItemsSource="{Binding Card.LegalFormChoices}" SelectedItem="{Binding Card.SelectedLegalForm, Mode=TwoWay}" MinWidth="200" IsEnabled="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="ContractorLegalForm"/>
+                <WrapPanel Grid.Column="1" ItemSpacing="8" LineSpacing="6"><ComboBox ItemsSource="{Binding Card.LegalFormChoices}" SelectedItem="{Binding Card.SelectedLegalForm, Mode=TwoWay}" MinWidth="200" IsEnabled="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="ContractorLegalForm"/>
                   <TextBox Text="{Binding Card.NewLegalFormName, Mode=TwoWay}" PlaceholderText="nowa forma" MaxLength="100" Width="160" IsVisible="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="NewLegalFormName"/>
-                  <Button Content="Dodaj do słownika" Click="AddLegalFormClick" IsVisible="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="AddLegalForm"/></StackPanel></Grid>
+                  <Button Content="Dodaj do słownika" Click="AddLegalFormClick" IsVisible="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="AddLegalForm"/></WrapPanel></Grid>
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12"><TextBlock Classes="cardLabel" Text="Podmiot powiązany" ToolTip.Tip="Oznaczenie TP: program dopisze je do każdego zapisywanego dokumentu sprzedaży dla tego kontrahenta (dalej FA(3) i JPK). Zapisanych dokumentów nie zmienia."/>
                 <CheckBox Grid.Column="1" Content="Tak (TP)" IsChecked="{Binding Card.Editor.IsRelatedParty, Mode=TwoWay}" IsEnabled="{Binding Card.CanModifyContractor}" AutomationProperties.AutomationId="ContractorRelatedParty"/></Grid>
               <Grid Classes="cardRow" ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding Card.HasRegistryAddressNote}"><TextBlock Classes="cardLabel" Text="Nowy adres z rejestru"/>
@@ -923,8 +923,8 @@
               <Button Grid.Column="1" Content="Odśwież" Click="RefreshFinanceClick" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).Card.HasSavedContractor}" VerticalAlignment="Bottom" TabIndex="99" AutomationProperties.AutomationId="RefreshFinance" ToolTip.Tip="Wczytaj aktualne finanse i słowniki. Niezapisane szkice wymagają potwierdzenia."/>
             </Grid>
             <TextBlock Text="Ustawienia do przyszłych dokumentów. Puste pole = brak indywidualnego ustawienia; waluta nie jest automatycznie PLN. Zapis finansów nie zapisuje szkicu danych głównych." TextWrapping="Wrap" Opacity="0.75"/>
-            <TextBlock IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).Card.HasSavedContractor}" Text="Najpierw zapisz nowego kontrahenta w zakładce Dane główne." TextWrapping="Wrap" Foreground="#8A5A00"/>
-            <TextBlock IsVisible="{Binding HasUnknownTradeCodes}" Text="{Binding FinanceLookupWarning}" TextWrapping="Wrap" Foreground="#8A5A00" AutomationProperties.AutomationId="FinanceLookupWarning"/>
+            <TextBlock IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).Card.HasSavedContractor}" Text="Najpierw zapisz nowego kontrahenta w zakładce Dane główne." TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}"/>
+            <TextBlock IsVisible="{Binding HasUnknownTradeCodes}" Text="{Binding FinanceLookupWarning}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" AutomationProperties.AutomationId="FinanceLookupWarning"/>
             <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="14" IsEnabled="{Binding CanEditFinance}">
               <StackPanel Spacing="5"><TextBlock Text="Termin płatności (dni)"/><TextBox Text="{Binding TradeTermsEditor.Days, Mode=TwoWay}" Width="140" HorizontalAlignment="Left" MaxLength="10" PlaceholderText="0–3650" TabIndex="10" AutomationProperties.AutomationId="TradePaymentDays"/></StackPanel>
               <StackPanel Grid.Column="1" Spacing="5"><TextBlock Text="Sposób płatności"/><ComboBox ItemsSource="{Binding TradePaymentChoices}" SelectedItem="{Binding SelectedTradePayment, Mode=OneWay}" SelectionChanged="TradePaymentSelectionChanged" HorizontalAlignment="Stretch" TabIndex="20" AutomationProperties.AutomationId="TradePaymentMethod"/></StackPanel>
@@ -935,7 +935,7 @@
               <TextBlock Text="Uwagi handlowe"/><TextBox Text="{Binding TradeTermsEditor.Notes, Mode=TwoWay}" MaxLength="2000" AcceptsReturn="True" MinHeight="76" MaxHeight="140" TabIndex="50" AutomationProperties.AutomationId="TradeNotes"/>
             </StackPanel>
             <WrapPanel><Button Content="Zapisz warunki (Ctrl+S)" Click="SaveTermsClick" IsEnabled="{Binding CanSaveTradeTerms}" TabIndex="60" AutomationProperties.AutomationId="SaveTradeTerms"/><Button Content="Anuluj zmiany warunków" Click="CancelTermsClick" IsEnabled="{Binding CanEditFinance}" TabIndex="61" AutomationProperties.AutomationId="CancelTradeTerms"/></WrapPanel>
-            <Border BorderBrush="#D0D5DD" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+            <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
             <StackPanel Spacing="8">
             <TextBlock Text="Limity kupieckie według waluty" FontSize="19" FontWeight="SemiBold"/>
             <TextBlock Text="Kwoty nie są wykorzystaniem limitu ani saldem. Zapis nie blokuje sprzedaży i nie przelicza walut." TextWrapping="Wrap"/>
@@ -947,7 +947,7 @@
             </ListBox></HeaderedContentControl>
             <WrapPanel><Button Content="Poprzednie" Click="PreviousLimitsClick" IsEnabled="{Binding HasPreviousCreditLimits}"/><TextBlock Text="{Binding CreditLimitPage}" VerticalAlignment="Center"/><Button Content="Następne" Click="NextLimitsClick" IsEnabled="{Binding HasNextCreditLimits}"/></WrapPanel>
             <WrapPanel IsEnabled="{Binding CanEditFinance}"><Button Content="Nowy limit (Ctrl+N)" Click="NewLimitClick" AutomationProperties.AutomationId="NewCreditLimit"/><Button Content="Edytuj limit / dezaktywuj (F2)" Click="EditLimitClick" AutomationProperties.AutomationId="EditCreditLimit"/></WrapPanel>
-            <Border IsVisible="{Binding IsCreditLimitEditing}" BorderBrush="#999999" BorderThickness="1" Padding="12">
+            <Border IsVisible="{Binding IsCreditLimitEditing}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" Padding="12">
               <StackPanel Spacing="8" IsEnabled="{Binding CanEditFinance}">
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="24"><StackPanel Spacing="5"><TextBlock Text="Waluta limitu"/><ComboBox ItemsSource="{Binding LimitCurrencyChoices}" SelectedItem="{Binding SelectedLimitCurrency, Mode=OneWay}" SelectionChanged="LimitCurrencySelectionChanged" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LimitCurrency"><ComboBox.Styles><Style Selector="ComboBoxItem" x:DataType="contracts:FinanceCurrency"><Setter Property="IsEnabled" Value="{Binding IsActive}"/></Style></ComboBox.Styles></ComboBox></StackPanel><StackPanel Grid.Column="1" Spacing="5"><TextBlock Text="Kwota limitu"/><TextBox Text="{Binding CreditLimitEditor.Amount, Mode=TwoWay}" Width="200" HorizontalAlignment="Left" MaxLength="32" AutomationProperties.AutomationId="LimitAmount"/></StackPanel></Grid>
                 <CheckBox Content="Limit aktywny" IsChecked="{Binding CreditLimitEditor.IsActive, Mode=TwoWay}" AutomationProperties.AutomationId="LimitActive"/><WrapPanel><Button Content="Zapisz limit" Click="SaveLimitClick" IsEnabled="{Binding CanSaveFinance}" AutomationProperties.AutomationId="SaveCreditLimit"/><Button Content="Anuluj szkic limitu" Click="CancelLimitClick" AutomationProperties.AutomationId="CancelCreditLimit"/></WrapPanel>
@@ -960,7 +960,7 @@
                 <StackPanel IsVisible="{Binding IsPaymentMethodEditing}" IsEnabled="{Binding CanEditFinance}" Spacing="6"><TextBlock Text="Stabilny kod techniczny"/><TextBox Text="{Binding PaymentMethodEditor.Code}" IsReadOnly="True" AutomationProperties.AutomationId="PaymentMethodCode"/><TextBlock Text="Nazwa sposobu płatności"/><TextBox Text="{Binding PaymentMethodEditor.Name, Mode=TwoWay}" MaxLength="100" AutomationProperties.AutomationId="PaymentMethodName"/><CheckBox Content="Aktywny sposób płatności" IsChecked="{Binding PaymentMethodEditor.IsActive, Mode=TwoWay}" AutomationProperties.AutomationId="PaymentMethodActive"/><WrapPanel><Button Content="Zapisz sposób" Click="SavePaymentMethodClick" IsEnabled="{Binding CanSaveFinance}" AutomationProperties.AutomationId="SavePaymentMethod"/><Button Content="Anuluj szkic sposobu" Click="CancelPaymentMethodClick" AutomationProperties.AutomationId="CancelPaymentMethod"/></WrapPanel></StackPanel>
               </StackPanel>
             </Expander>
-            <Border IsVisible="{Binding HasFinanceConflict}" BorderBrush="#B77816" BorderThickness="1" Padding="12"><StackPanel Spacing="8"><TextBlock Text="Konflikt finansów — Twoje pola / wersja serwera" FontWeight="SemiBold"/><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding FinanceLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding FinanceServerSummary}" TextWrapping="Wrap"/></Grid><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadFinanceConflictClick" AutomationProperties.AutomationId="ReloadFinanceConflict"/><Button Content="Zachowaj moje pola" Click="KeepFinanceConflictClick" AutomationProperties.AutomationId="KeepFinanceConflict"/></WrapPanel></StackPanel></Border>
+            <Border IsVisible="{Binding HasFinanceConflict}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="12"><StackPanel Spacing="8"><TextBlock Text="Konflikt finansów — Twoje pola / wersja serwera" FontWeight="SemiBold"/><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding FinanceLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding FinanceServerSummary}" TextWrapping="Wrap"/></Grid><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadFinanceConflictClick" AutomationProperties.AutomationId="ReloadFinanceConflict"/><Button Content="Zachowaj moje pola" Click="KeepFinanceConflictClick" AutomationProperties.AutomationId="KeepFinanceConflict"/></WrapPanel></StackPanel></Border>
           </StackPanel>
         </ScrollViewer>
         <Grid Grid.Row="1" IsVisible="{Binding Card.IsNameHistoryTab}" ColumnDefinitions="380,*" ColumnSpacing="16" AutomationProperties.AutomationId="NameHistoryTab">
@@ -1022,16 +1022,17 @@
           </StackPanel></ScrollViewer>
         </Grid>
         <StackPanel Grid.Row="2" Spacing="8">
-          <Border IsVisible="{Binding Card.HasIdentifierWarning}" BorderBrush="#B77816" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><ScrollViewer MaxHeight="100"><TextBlock Text="{Binding Card.IdentifierSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="IdentifierSummary"/></ScrollViewer><Button Content="Zapisz mimo ostrzeżenia identyfikatorów" Click="AcceptIdentifiersClick" IsEnabled="{Binding Card.CanAcceptWarnings}" AutomationProperties.AutomationId="AcceptIdentifierWarning"/></StackPanel></Border>
-          <Border IsVisible="{Binding Card.HasConflict}" BorderBrush="#B77816" BorderThickness="1" Padding="10">
+          <Border IsVisible="{Binding Card.HasIdentifierWarning}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><ScrollViewer MaxHeight="100"><TextBlock Text="{Binding Card.IdentifierSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="IdentifierSummary"/></ScrollViewer><Button Content="Zapisz mimo ostrzeżenia identyfikatorów" Click="AcceptIdentifiersClick" IsEnabled="{Binding Card.CanAcceptWarnings}" AutomationProperties.AutomationId="AcceptIdentifierWarning"/></StackPanel></Border>
+          <Border IsVisible="{Binding Card.HasConflict}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="10">
             <StackPanel Spacing="6"><TextBlock Text="Konflikt danych głównych — porównaj przed zapisem" FontWeight="SemiBold"/><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding Card.LocalVersionSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding Card.ServerVersionSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="ConflictCurrent"/></Grid><WrapPanel><Button Content="Wczytaj wersję z serwera" Click="ReloadConflictClick" AutomationProperties.AutomationId="ReloadConflict"/><Button Content="Zachowaj moje pola" Click="KeepConflictClick" AutomationProperties.AutomationId="KeepConflict"/></WrapPanel></StackPanel>
           </Border>
-          <Border IsVisible="{Binding Card.HasDetailConflict}" BorderBrush="#B77816" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="Konflikt pozycji — porównaj wersje" FontWeight="SemiBold"/><ScrollViewer MaxHeight="180"><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding Card.DetailLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding Card.DetailServerSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="DetailConflictCurrent"/></Grid></ScrollViewer><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadDetailConflictClick" AutomationProperties.AutomationId="ReloadDetailConflict"/><Button Content="Zachowaj moje pola" Click="KeepDetailConflictClick" AutomationProperties.AutomationId="KeepDetailConflict"/></WrapPanel></StackPanel></Border>
-          <Border IsVisible="{Binding Card.HasBankWarning}" BorderBrush="#B77816" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="{Binding Card.BankWarning}" TextWrapping="Wrap"/><WrapPanel><Button Content="Świadomie zapisz pomimo ostrzeżenia" Click="AcceptBankWarningClick" IsEnabled="{Binding Card.CanAcceptWarnings}" AutomationProperties.AutomationId="AcceptBankWarning"/><Button Content="Wróć do formularza" Click="CancelBankWarningClick" AutomationProperties.AutomationId="CancelBankWarning"/></WrapPanel><TextBlock IsVisible="{Binding !Card.CanAcceptWarnings}" Text="Brak uprawnienia akceptowania ostrzeżeń."/></StackPanel></Border>
+          <Border IsVisible="{Binding Card.HasDetailConflict}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="Konflikt pozycji — porównaj wersje" FontWeight="SemiBold"/><ScrollViewer MaxHeight="180"><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding Card.DetailLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding Card.DetailServerSummary}" TextWrapping="Wrap" AutomationProperties.AutomationId="DetailConflictCurrent"/></Grid></ScrollViewer><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadDetailConflictClick" AutomationProperties.AutomationId="ReloadDetailConflict"/><Button Content="Zachowaj moje pola" Click="KeepDetailConflictClick" AutomationProperties.AutomationId="KeepDetailConflict"/></WrapPanel></StackPanel></Border>
+          <Border IsVisible="{Binding Card.HasBankWarning}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="10"><StackPanel Spacing="6"><TextBlock Text="{Binding Card.BankWarning}" TextWrapping="Wrap"/><WrapPanel><Button Content="Świadomie zapisz pomimo ostrzeżenia" Click="AcceptBankWarningClick" IsEnabled="{Binding Card.CanAcceptWarnings}" AutomationProperties.AutomationId="AcceptBankWarning"/><Button Content="Wróć do formularza" Click="CancelBankWarningClick" AutomationProperties.AutomationId="CancelBankWarning"/></WrapPanel><TextBlock IsVisible="{Binding !Card.CanAcceptWarnings}" Text="Brak uprawnienia akceptowania ostrzeżeń."/></StackPanel></Border>
         </StackPanel>
       </Grid>
     </Grid>
-    <StackPanel Grid.Row="2" Spacing="8">
+    <Border Grid.Row="2" Classes="messageBar" IsVisible="{Binding ShowsMessageBar}">
+    <StackPanel Spacing="4">
       <StackPanel IsVisible="{Binding IsWorkspace}" Spacing="5">
         <TextBlock Text="{Binding TableLayoutStatus}" TextWrapping="Wrap" Foreground="{Binding TableLayoutStatusBrush}" IsVisible="{Binding TableLayoutStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="TableLayoutStatus"/>
         <StackPanel IsVisible="{Binding HasTableLayoutSaveError}" Spacing="5">
@@ -1043,21 +1044,20 @@
           </WrapPanel>
         </StackPanel>
       </StackPanel>
-      <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="4" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding MessageBrush}" VerticalAlignment="Center"
                    AutomationProperties.AutomationId="StatusMessage" />
         <Button Grid.Column="1" Content="Zgłoś błąd" Click="ReportShownErrorClick" IsVisible="{Binding CanReportError}"
                 ToolTip.Tip="Przygotuj zgłoszenie tego błędu dla autora programu" AutomationProperties.AutomationId="ReportShownError"/>
       </Grid>
-    </StackPanel>
-    <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Background="#182A7DB1" Padding="10,1" MinHeight="24" AutomationProperties.AutomationId="SessionStatusBar">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" TextElement.FontSize="12">
-        <WrapPanel VerticalAlignment="Center">
+    </StackPanel></Border>
+    <!-- Postęp leży na górnej krawędzi — nie przesuwa ekranu. -->
+    <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="3" MinHeight="3" VerticalAlignment="Top" Grid.Row="1" IsHitTestVisible="False"/>
+    <Border Grid.Row="3" IsVisible="{Binding IsAuthenticated}" Classes="statusBar" AutomationProperties.AutomationId="SessionStatusBar">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="22">
+        <WrapPanel VerticalAlignment="Center" ItemSpacing="22">
           <TextBlock Text="{Binding CurrentUser, StringFormat='Użytkownik: {0}'}" AutomationProperties.AutomationId="CurrentUser"/>
-          <TextBlock Text=" | "/>
           <TextBlock Text="{Binding CurrentCompany, StringFormat='Firma: {0}'}" IsVisible="{Binding IsWorkspace}" AutomationProperties.AutomationId="CurrentCompany"/>
-          <TextBlock Text=" | "/>
           <TextBlock Text="{Binding SessionExpiry}" AutomationProperties.AutomationId="SessionExpiry"/>
         </WrapPanel>
         <!-- ADR-068: Latarnia KSeF — pływający napis; najechanie zatrzymuje, dymek ma pełne teksty MF. -->
@@ -1068,16 +1068,16 @@
         <!-- ADR-079: jedno powiększenie wszystkich tabel — po prawej w pasku stanu (makieta „New Screen”). -->
         <!-- ADR-079 §9: liczba wierszy tabeli ekranu (np. „Dokumenty: 12 z 3084”). -->
         <!-- ADR-079 §13 (uwaga właściciela 2026-12-13): ID zaznaczonego rekordu — dyskretnie, szare; tekst można zaznaczyć i skopiować. -->
-        <SelectableTextBlock Grid.Column="2" Text="{Binding StatusRecordText}" Foreground="#8A8A8A" VerticalAlignment="Center" ToolTip.Tip="Identyfikator zaznaczonego rekordu w bazie (do zgłoszeń i wyjaśnień)" AutomationProperties.AutomationId="StatusRecordId"/>
+        <SelectableTextBlock Grid.Column="2" Text="{Binding StatusRecordText}" Foreground="{DynamicResource AppMutedTextBrush}" VerticalAlignment="Center" ToolTip.Tip="Identyfikator zaznaczonego rekordu w bazie (do zgłoszeń i wyjaśnień)" AutomationProperties.AutomationId="StatusRecordId"/>
         <TextBlock Grid.Column="3" Text="{Binding StatusCountText}" ToolTip.Tip="{Binding StatusCountHint}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusCount"/>
         <desktop:TableZoomBar Grid.Column="4" Zoom="{Binding TableZoom, Mode=TwoWay}" IsVisible="{Binding IsWorkspace}" VerticalAlignment="Center" AutomationProperties.AutomationId="StatusZoom"/>
       </Grid>
     </Border>
-    <Border Grid.RowSpan="4" IsVisible="{Binding DiscardPrompt}" Background="#EEFFFFFF" BorderBrush="#B77816" BorderThickness="2" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
+    <Border Grid.RowSpan="4" IsVisible="{Binding DiscardPrompt}" Classes="surfaceCard" BoxShadow="0 10 30 0 #33000000" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
       <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany, których nie zapisano — w formularzu albo w komórkach tabeli (zapis w toku, błąd, konflikt) — zostaną utracone. Dane zapisane wcześniej pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
     </Border>  </Grid>
     <!-- ADR-092 §3.1: menu programu po lewej; ostatnie w kolejności, bo odpięte wysuwa się nad ekran. -->
-    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}"
+    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}" Company="{Binding CurrentCompany}"
                       Current="{Binding MenuScreen}" AutomationProperties.AutomationId="ApplicationMenu">
       <desktop:SideMenuGroup Label="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
         <Button Content="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors" desktop:SideMenu.Screen="Contractors"/>
@@ -1096,7 +1096,7 @@
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
         <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations"/>
-        <Button Content="Plik JPK_VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat"/>
+        <Button Content="Plik JPK__VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat"/>
         <Button Content="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger" desktop:SideMenu.Screen="JpkLedger"/>
         <Separator/>
         <Button Content="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>

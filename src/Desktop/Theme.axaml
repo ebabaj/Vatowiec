@@ -1,0 +1,201 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- ADR-092 §3.6: wygląd programu według makiety właściciela. To jedyne miejsce kolorów, kroju pisma i zaokrągleń —
+       ekrany używają nazw App… przez DynamicResource, bez własnych wartości. Program ma jeden, jasny wygląd. -->
+  <Styles.Resources>
+    <ResourceDictionary>
+      <FontFamily x:Key="AppFont">avares://Vatowiec.Desktop/Assets/Fonts#Figtree, Segoe UI</FontFamily>
+      <FontFamily x:Key="ContentControlThemeFontFamily">avares://Vatowiec.Desktop/Assets/Fonts#Figtree, Segoe UI</FontFamily>
+
+      <!-- Tła -->
+      <SolidColorBrush x:Key="AppWindowBrush">#F4F7F5</SolidColorBrush>
+      <SolidColorBrush x:Key="AppSurfaceBrush">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="AppSurfaceAltBrush">#F7F9F8</SolidColorBrush>
+      <SolidColorBrush x:Key="AppStripBrush">#E4EBE7</SolidColorBrush>
+      <SolidColorBrush x:Key="AppStripHoverBrush">#D7E1DC</SolidColorBrush>
+      <SolidColorBrush x:Key="AppHoverBrush">#EEF4F1</SolidColorBrush>
+      <SolidColorBrush x:Key="AppSelectionBrush">#DCEFE8</SolidColorBrush>
+      <!-- Tekst -->
+      <SolidColorBrush x:Key="AppTextBrush">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMutedTextBrush">#56645E</SolidColorBrush>
+      <SolidColorBrush x:Key="AppReadOnlyTextBrush">#65726C</SolidColorBrush>
+      <SolidColorBrush x:Key="AppFaintTextBrush">#8A9992</SolidColorBrush>
+      <SolidColorBrush x:Key="AppDisabledTextBrush">#A3AFA9</SolidColorBrush>
+      <!-- Linie i ramki -->
+      <SolidColorBrush x:Key="AppLineBrush">#DDE4E0</SolidColorBrush>
+      <SolidColorBrush x:Key="AppGridLineBrush">#EDF1EF</SolidColorBrush>
+      <SolidColorBrush x:Key="AppHeaderLineBrush">#C9D3CE</SolidColorBrush>
+      <SolidColorBrush x:Key="AppBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="AppHandleBrush">#AEBBB5</SolidColorBrush>
+      <!-- Akcent -->
+      <SolidColorBrush x:Key="AppAccentBrush">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="AppAccentHoverBrush">#0B5843</SolidColorBrush>
+      <!-- Stany -->
+      <SolidColorBrush x:Key="AppMissingBrush">#FFF1C9</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMissingSelectedBrush">#FBE3A0</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMissingTextBrush">#6B5000</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMissingBorderBrush">#D9A92B</SolidColorBrush>
+      <SolidColorBrush x:Key="AppBadgeBrush">#F2C14E</SolidColorBrush>
+      <SolidColorBrush x:Key="AppBadgeTextBrush">#2B2005</SolidColorBrush>
+      <SolidColorBrush x:Key="AppSavedBrush">#BFE8D3</SolidColorBrush>
+      <SolidColorBrush x:Key="AppWarningTextBrush">#B35C00</SolidColorBrush>
+      <SolidColorBrush x:Key="AppErrorTextBrush">#A5281B</SolidColorBrush>
+      <SolidColorBrush x:Key="AppErrorBrush">#FCEAE7</SolidColorBrush>
+      <SolidColorBrush x:Key="AppConflictTextBrush">#8A3FC4</SolidColorBrush>
+      <SolidColorBrush x:Key="AppConflictBrush">#F3EAFB</SolidColorBrush>
+      <!-- Menu po lewej -->
+      <SolidColorBrush x:Key="AppMenuBrush">#12332B</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuTextBrush">#DCE8E3</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuGroupBrush">#A9C2B8</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuDisabledBrush">#6B8A80</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuHoverBrush">#14FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuButtonBrush">#1CFFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="AppMenuLineBrush">#3C6156</SolidColorBrush>
+
+      <CornerRadius x:Key="AppCardRadius">9</CornerRadius>
+
+      <!-- Kontrolki motywu Fluent -->
+      <CornerRadius x:Key="ControlCornerRadius">7</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+
+      <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
+      <Thickness x:Key="ButtonPadding">13,6</Thickness>
+      <SolidColorBrush x:Key="ButtonBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver">#EEF4F1</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBackgroundPressed">#E4EBE7</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBackgroundDisabled">#F7F9F8</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonForeground">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonForegroundPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonForegroundPressed">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonForegroundDisabled">#A3AFA9</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed">#AEBBB5</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBorderBrushDisabled">#DDE4E0</SolidColorBrush>
+
+      <SolidColorBrush x:Key="ToggleButtonBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver">#EEF4F1</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundPressed">#E4EBE7</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled">#F7F9F8</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundChecked">#FFF1C9</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver">#FBE3A0</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed">#FBE3A0</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForeground">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundPressed">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundDisabled">#A3AFA9</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundChecked">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed">#AEBBB5</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushDisabled">#DDE4E0</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked">#D9A92B</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver">#D9A92B</SolidColorBrush>
+      <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed">#D9A92B</SolidColorBrush>
+
+      <SolidColorBrush x:Key="TextControlBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBackgroundFocused">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBackgroundDisabled">#F7F9F8</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlForeground">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlForegroundPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlForegroundFocused">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlForegroundDisabled">#65726C</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver">#8A9992</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlBorderBrushDisabled">#DDE4E0</SolidColorBrush>
+
+      <SolidColorBrush x:Key="ComboBoxBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed">#EEF4F1</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBackgroundDisabled">#F7F9F8</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxForeground">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxForegroundDisabled">#65726C</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver">#8A9992</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPressed">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled">#DDE4E0</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground">#65726C</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#EEF4F1</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected">#DCEFE8</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver">#DCEFE8</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedUnfocused">#DCEFE8</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed">#DCEFE8</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedUnfocused">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPressed">#1B2622</SolidColorBrush>
+
+      <SolidColorBrush x:Key="CalendarDatePickerBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="CalendarDatePickerBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver">#8A9992</SolidColorBrush>
+
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver">#DCEFE8</SolidColorBrush>
+      <SolidColorBrush x:Key="FlyoutPresenterBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush">#BECAC4</SolidColorBrush>
+      <SolidColorBrush x:Key="ToolTipBackground">#FFFFFF</SolidColorBrush>
+      <SolidColorBrush x:Key="ToolTipForeground">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="ToolTipBorderBrush">#BECAC4</SolidColorBrush>
+
+      <SolidColorBrush x:Key="ScrollBarPanningThumbBackground">#AEBBB5</SolidColorBrush>
+      <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver">#8A9992</SolidColorBrush>
+      <SolidColorBrush x:Key="ScrollBarThumbFillPressed">#65726C</SolidColorBrush>
+
+      <x:Double x:Key="TabItemHeaderFontSize">14</x:Double>
+      <x:Double x:Key="TabItemMinHeight">34</x:Double>
+      <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundSelected">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPressed">#0F6B51</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected">#56645E</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver">#1B2622</SolidColorBrush>
+      <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPressed">#1B2622</SolidColorBrush>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <FluentTheme>
+    <FluentTheme.Palettes>
+      <ColorPaletteResources x:Key="Light" Accent="#0F6B51" RegionColor="#F4F7F5"/>
+    </FluentTheme.Palettes>
+  </FluentTheme>
+
+  <!-- Cyfry jednakowej szerokości: kolumny kwot i liczniki nie „pływają”. -->
+  <Style Selector=":is(Window)">
+    <Setter Property="Background" Value="{DynamicResource AppWindowBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}"/>
+    <Setter Property="FontFeatures" Value="tnum"/>
+  </Style>
+  <Style Selector="PopupRoot, OverlayPopupHost"><Setter Property="FontFeatures" Value="tnum"/></Style>
+
+  <Style Selector="Button, ToggleButton"><Setter Property="MinHeight" Value="32"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <!-- Fokus klawiatury: ramka w kształcie przycisku. -->
+  <Style Selector=":is(Button)"><Setter Property="FocusAdorner"><FocusAdornerTemplate><Border BorderThickness="2" BorderBrush="{DynamicResource AppAccentBrush}" CornerRadius="9" Margin="-3"/></FocusAdornerTemplate></Setter></Style>
+  <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,4"/></Style>
+  <!-- Główne działanie ekranu — wypełnione akcentem. -->
+  <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource AppAccentBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter, Button.primary:pressed /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AppAccentHoverBrush}"/><Setter Property="Foreground" Value="#FFFFFF"/></Style>
+
+  <Style Selector="CheckBox"><Setter Property="CornerRadius" Value="4"/></Style>
+  <Style Selector="TabItem"><Setter Property="FontWeight" Value="Normal"/><Setter Property="Padding" Value="10,4"/></Style>
+  <Style Selector="TabItem:selected"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+
+  <!-- Karta: biała płaszczyzna z cienką ramką i zaokrąglonymi rogami (lista, szczegóły, panel). -->
+  <Style Selector="Border.surfaceCard">
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource AppCardRadius}"/>
+  </Style>
+  <!-- Wnętrze karty: przycina treść do zaokrąglenia, nie zasłaniając ramki. -->
+  <Style Selector="Border.surfaceClip"><Setter Property="CornerRadius" Value="8"/><Setter Property="ClipToBounds" Value="True"/></Style>
+  <!-- Pasek miesięcy sięga krawędzi okna, poza margines treści ekranu. -->
+  <Style Selector=":is(UserControl)"><Setter Property="ClipToBounds" Value="False"/></Style>
+</Styles>

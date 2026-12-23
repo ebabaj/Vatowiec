@@ -99,7 +99,7 @@ public sealed class ColumnLayoutUiTests
         await Drag(viewport, new Point(secondStart, 20), new Point(destination, 20), async () =>
         {
             Assert.Equal(writes, api.LayoutWrites.Count);
-            Assert.True(header.Children.OfType<Border>().Single().IsVisible); await Task.CompletedTask;
+            Assert.True(header.Children.OfType<Border>().Last().IsVisible); await Task.CompletedTask;
         });
         await Until(() => !model.IsTableLayoutSaving && !model.HasPendingTableLayouts);
         Assert.Equal(second.Id, table.Columns![0].Id); Assert.Equal(writes + 1, api.LayoutWrites.Count); Assert.Equal(queries, api.SearchCalls);

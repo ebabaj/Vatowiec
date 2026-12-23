@@ -1,84 +1,77 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:desktop="using:Vatowiec.Desktop">
-  <!-- ADR-057: wygląd według wzoru tabel KsiegaSpedycyjna — jasnoniebieski nagłówek,
-       naprzemienne wiersze, delikatne linie siatki, zaznaczenie na niebiesko. -->
+  <!-- ADR-057/092: wspólny wygląd tabel według makiety właściciela — jasny nagłówek, delikatne linie siatki,
+       zaznaczenie w akcencie; kolory z Theme.axaml. -->
   <Styles.Resources>
-    <SolidColorBrush x:Key="TableHeaderBrush">#EAF0F7</SolidColorBrush>
-    <SolidColorBrush x:Key="TableHeaderTextBrush">#304966</SolidColorBrush>
-    <SolidColorBrush x:Key="TableRowBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="TableAlternateRowBrush">#F8FAFD</SolidColorBrush>
-    <SolidColorBrush x:Key="TableGridLineBrush">#E8EEF5</SolidColorBrush>
-    <SolidColorBrush x:Key="TableColumnLineBrush">#EDF1F6</SolidColorBrush>
-    <SolidColorBrush x:Key="TableSelectionBrush">#D8EAFE</SolidColorBrush>
-    <SolidColorBrush x:Key="TableSelectionTextBrush">#122D4D</SolidColorBrush>
-    <SolidColorBrush x:Key="TableHoverBrush">#EEF4FB</SolidColorBrush>
-    <SolidColorBrush x:Key="TableTextBrush">#172B3A</SolidColorBrush>
-    <FontFamily x:Key="TableFontFamily">Segoe UI</FontFamily>
     <x:Double x:Key="TableFontSize">14</x:Double>
     <Thickness x:Key="TableCellPadding">6,0</Thickness>
   </Styles.Resources>
   <Style Selector="Border.tableGridCell">
-    <Setter Property="BorderBrush" Value="{StaticResource TableColumnLineBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppGridLineBrush}"/>
     <Setter Property="BorderThickness" Value="0,0,1,0"/>
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style Selector="Border.tableHeaderCell">
-    <Setter Property="BorderBrush" Value="#D5DFEA"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/>
     <Setter Property="BorderThickness" Value="0,0,1,0"/>
   </Style>
   <Style Selector="desktop|ConfigurableTable">
-    <Setter Property="HeaderBackground" Value="{StaticResource TableHeaderBrush}"/>
+    <Setter Property="HeaderBackground" Value="{DynamicResource AppSurfaceAltBrush}"/>
   </Style>
   <Style Selector="Grid.tableHeader, Border.tableHeader">
     <Setter Property="Height" Value="34"/>
   </Style>
-  <Style Selector="Grid.tableHeader"><Setter Property="Background" Value="{StaticResource TableHeaderBrush}"/></Style>
-  <Style Selector="Border.tableHeader"><Setter Property="Background" Value="{StaticResource TableHeaderBrush}"/></Style>
+  <Style Selector="Border.tableHeaderLine"><Setter Property="BorderBrush" Value="{DynamicResource AppHeaderLineBrush}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
+  <Style Selector="Grid.tableHeader"><Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}"/></Style>
+  <Style Selector="Border.tableHeader"><Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}"/></Style>
   <Style Selector="TextBlock.tableCell">
-    <Setter Property="FontFamily" Value="{StaticResource TableFontFamily}"/>
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
-    <Setter Property="Foreground" Value="{StaticResource TableTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
     <Setter Property="Margin" Value="{StaticResource TableCellPadding}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style Selector="TextBlock.tableCell.tableColumnTitle">
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
   </Style>
   <!-- ADR-057 krok 3: lejek autofiltru w nagłówku; aktywny filtr wyróżniony. -->
   <Style Selector="Button.tableFilterButton">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Foreground" Value="#7A8CA3"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppFaintTextBrush}"/>
   </Style>
   <Style Selector="Button.tableFilterButton.active">
-    <Setter Property="Background" Value="{StaticResource TableSelectionBrush}"/>
-    <Setter Property="Foreground" Value="#1F6FD1"/>
+    <Setter Property="Background" Value="{DynamicResource AppSelectionBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
   </Style>
   <!-- ADR-057 krok 4: stany komórki przy edycji (zapis w toku, błąd, zapis mimo ostrzeżenia). -->
   <!-- ADR-061: aktywna komórka zaznaczonego wiersza (strzałki ←/→, F2 i pisanie edytują właśnie ją). -->
   <Style Selector="ListBoxItem:selected Border.tableGridCell.currentCell">
-    <Setter Property="BorderBrush" Value="#1F5FBF"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
     <Setter Property="BorderThickness" Value="2"/>
-    <Setter Property="Background" Value="#FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
   </Style>
   <!-- ADR-092 §4.1: wartość do uzupełnienia. -->
   <Style Selector="Border.tableGridCell.tableCellMissing">
-    <Setter Property="Background" Value="#FFF1C9"/>
+    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
   </Style>
+  <Style Selector="Border.tableGridCell.tableCellMissing TextBlock.tableCell"><Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/></Style>
+  <Style Selector="ListBoxItem:selected Border.tableGridCell.tableCellMissing"><Setter Property="Background" Value="{DynamicResource AppMissingSelectedBrush}"/></Style>
+  <!-- W tabeli z edycją w komórkach kolumny tylko do odczytu są przygaszone. -->
+  <Style Selector="Border.tableGridCell.tableCellReadOnly TextBlock.tableCell"><Setter Property="Foreground" Value="{DynamicResource AppReadOnlyTextBrush}"/></Style>
   <Style Selector="Border.tableGridCell.tableCellError">
-    <Setter Property="BorderBrush" Value="#D13438"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppErrorTextBrush}"/>
     <Setter Property="BorderThickness" Value="2"/>
-    <Setter Property="Background" Value="#FDECEC"/>
+    <Setter Property="Background" Value="{DynamicResource AppErrorBrush}"/>
   </Style>
   <Style Selector="TextBlock.tableCellSaving">
     <Setter Property="FontStyle" Value="Italic"/>
-    <Setter Property="Foreground" Value="#7A8CA3"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppFaintTextBrush}"/>
   </Style>
   <Style Selector="TextBlock.tableCellWarning">
-    <Setter Property="Foreground" Value="#C77700"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppWarningTextBrush}"/>
     <Setter Property="FontSize" Value="13"/>
   </Style>
   <Style Selector="TextBox.tableCellEditor">
@@ -90,18 +83,18 @@
   </Style>
   <!-- ADR-079: pozostałe stany komórki — zapisano (krótko), konflikt, wynik nieustalony; edytor z wartością niepoprawną. -->
   <Style Selector="Border.tableGridCell.tableCellSaved">
-    <Setter Property="Background" Value="#E6F4EA"/>
+    <Setter Property="Background" Value="{DynamicResource AppSavedBrush}"/>
   </Style>
   <Style Selector="Border.tableGridCell.tableCellConflict">
-    <Setter Property="BorderBrush" Value="#8A3FC4"/>
-    <Setter Property="Background" Value="#F3EAFB"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppConflictTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AppConflictBrush}"/>
   </Style>
   <Style Selector="Border.tableGridCell.tableCellUnknown">
-    <Setter Property="BorderBrush" Value="#C77700"/>
-    <Setter Property="Background" Value="#FFF4E0"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppWarningTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
   </Style>
   <Style Selector="TextBox.tableCellEditor.tableCellInvalid">
-    <Setter Property="BorderBrush" Value="#D13438"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppErrorTextBrush}"/>
     <Setter Property="BorderThickness" Value="2"/>
   </Style>
   <Style Selector="ComboBox.tableCellChoice, AutoCompleteBox.tableCellLookup">
@@ -114,21 +107,20 @@
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
   <Style Selector="AutoCompleteBox.tableCellLookup.tableCellInvalid">
-    <Setter Property="BorderBrush" Value="#D13438"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppErrorTextBrush}"/>
     <Setter Property="BorderThickness" Value="2"/>
   </Style>
   <Style Selector="TextBlock.tableSortMarker">
-    <Setter Property="Foreground" Value="{StaticResource TableHeaderTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
   </Style>
   <Style Selector="ListBoxItem:selected TextBlock.tableCell">
-    <Setter Property="Foreground" Value="{StaticResource TableSelectionTextBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
   </Style>
   <Style Selector="ListBox, ItemsControl.tableRecords">
-    <Setter Property="FontFamily" Value="{StaticResource TableFontFamily}"/>
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
-    <Setter Property="Foreground" Value="{StaticResource TableTextBrush}"/>
-    <Setter Property="Background" Value="{StaticResource TableRowBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
     <Setter Property="Padding" Value="0"/>
     <Setter Property="BorderThickness" Value="0"/>
   </Style>
@@ -137,18 +129,15 @@
     <Setter Property="Padding" Value="{StaticResource TableCellPadding}"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
-    <Setter Property="BorderBrush" Value="{StaticResource TableGridLineBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppGridLineBrush}"/>
     <Setter Property="BorderThickness" Value="0,0,0,1"/>
   </Style>
-  <Style Selector="ListBoxItem:nth-child(2n)">
-    <Setter Property="Background" Value="{StaticResource TableAlternateRowBrush}"/>
-  </Style>
   <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource TableHoverBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AppHoverBrush}"/>
   </Style>
   <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource TableSelectionBrush}"/>
-    <Setter Property="Foreground" Value="{StaticResource TableTextBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource AppSelectionBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
   </Style>
   <Style Selector="StackPanel.tableRecord">
     <Setter Property="Margin" Value="{StaticResource TableCellPadding}"/>
@@ -156,19 +145,18 @@
   </Style>
   <!-- Simple record lists share the table header without gaining column configuration. -->
   <Style Selector="HeaderedContentControl.tableSection">
-    <Setter Property="FontFamily" Value="{StaticResource TableFontFamily}"/>
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid RowDefinitions="Auto,*">
+        <Border Classes="surfaceCard"><Border Classes="surfaceClip"><Grid RowDefinitions="Auto,*">
           <Border Classes="tableHeader">
             <ContentControl Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
-                            FontWeight="SemiBold" Foreground="{StaticResource TableTextBrush}"
+                            FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}"
                             Padding="8,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"/>
           </Border>
           <ContentPresenter Grid.Row="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                             HorizontalContentAlignment="Stretch"/>
-        </Grid>
+        </Grid></Border></Border>
       </ControlTemplate>
     </Setter>
   </Style>

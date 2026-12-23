@@ -17,7 +17,7 @@ public static class WorkScreenMetrics
     public const double OperationColumnWidth = 180;
     // Odstęp między obszarem roboczym a kolumną operacji.
     public const double OperationColumnGap = 14;
-    public const double OperationButtonMinHeight = 38;
+    public const double OperationButtonMinHeight = 36;
     // Odstęp między przyciskami i dodatkowy odstęp przed nową grupą operacji (WorkspaceOperation.Gap).
     public const double OperationSpacing = 8;
     public const double OperationGroupGap = 14;
@@ -25,13 +25,16 @@ public static class WorkScreenMetrics
     public static readonly Thickness OperationColumnLeftMargin = new(OperationColumnGap, 0, 0, 0);
     public static readonly Thickness OperationMargin = new(0, 0, 0, OperationSpacing);
     public static readonly Thickness OperationGapMargin = new(0, OperationGroupGap, 0, OperationSpacing);
-    public const double TitleFontSize = 22;
+    public const double TitleFontSize = 23;
     // ADR-092 §3.2: lista i szczegóły — uchwyt granicy i najmniejsza wysokość każdej części.
-    public const double DetailsSplitterHeight = 8;
+    public const double DetailsSplitterHeight = 12;
     public const double DetailsMinHeight = 110;
     // ADR-092 §3.1: menu po lewej — przypięte (albo wysunięte) i pasek po odpięciu.
     public const double MenuWidth = 216;
     public const double MenuRailWidth = 34;
+    // ADR-092 §3.6: odstęp treści ekranu od krawędzi okna; pasek miesięcy sięga krawędzi, więc go znosi.
+    public static readonly Thickness ScreenMargin = new(16, 10, 16, 12);
+    public static readonly Thickness StripMargin = new(-16, 10, -16, -12);
 }
 
 // ADR-079: pionowa kolumna operacji — przyciski jednakowej szerokości, dłuższy opis w kilku wierszach,
@@ -94,10 +97,11 @@ public sealed class OperationColumn : ItemsControl
             return;
         }
         buttons.Clear();
-        foreach (var operation in operations) buttons.Add(Create(operation));
+        // Pierwsza operacja ekranu (np. „Nowy dokument”, „Zapisz”) jest główna — wypełniona akcentem.
+        for (var i = 0; i < operations.Count; i++) buttons.Add(Create(operations[i], i == 0 && !operations[i].IsClose));
     }
 
-    private static Button Create(WorkspaceOperation operation)
+    private static Button Create(WorkspaceOperation operation, bool primary)
     {
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         text.Bind(TextBlock.TextProperty, new Binding(nameof(WorkspaceOperation.Label)));
@@ -117,6 +121,7 @@ public sealed class OperationColumn : ItemsControl
         button.Bind(AutomationProperties.AutomationIdProperty, new Binding(nameof(WorkspaceOperation.AutomationId)));
         button.Bind(AutomationProperties.NameProperty, new Binding(nameof(WorkspaceOperation.Label)));
         button.Bind(ToolTip.TipProperty, new Binding(nameof(WorkspaceOperation.Hint)));
+        if (primary) button.Classes.Add("primary");
         if (operation.Gap) button.Classes.Add("operationGap");
         return button;
     }
@@ -131,16 +136,21 @@ public sealed class WorkScreen : ContentControl
     public static readonly StyledProperty<object?> FooterProperty = AvaloniaProperty.Register<WorkScreen, object?>(nameof(Footer));
     public static readonly StyledProperty<IEnumerable?> OperationsProperty = AvaloniaProperty.Register<WorkScreen, IEnumerable?>(nameof(Operations));
 
+    // ADR-092 §3.4: pasek na dole ekranu na całą szerokość okna (miesiące).
+    public static readonly StyledProperty<object?> StripProperty = AvaloniaProperty.Register<WorkScreen, object?>(nameof(Strip));
+
     public string? Title { get => GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public object? Toolbar { get => GetValue(ToolbarProperty); set => SetValue(ToolbarProperty, value); }
     public object? Footer { get => GetValue(FooterProperty); set => SetValue(FooterProperty, value); }
     public IEnumerable? Operations { get => GetValue(OperationsProperty); set => SetValue(OperationsProperty, value); }
+    public object? Strip { get => GetValue(StripProperty); set => SetValue(StripProperty, value); }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         // Pasek i komunikat są logicznymi dziećmi ekranu (jak nagłówek HeaderedContentControl) — dziedziczą DataContext.
-        if (change.Property != ToolbarProperty && change.Property != FooterProperty) return;
+        if (change.Property != ToolbarProperty && change.Property != FooterProperty && change.Property != StripProperty) return;
+        if (change.Property == ToolbarProperty && change.NewValue is Control toolbar) toolbar.Classes.Add("screenToolbar");
         if (change.OldValue is ILogical old) LogicalChildren.Remove(old);
         if (change.NewValue is ILogical added && !LogicalChildren.Contains(added)) LogicalChildren.Add(added);
     }

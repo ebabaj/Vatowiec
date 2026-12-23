@@ -7,10 +7,10 @@
   <UserControl.Styles>
     <StyleInclude Source="/DocumentPanelStyles.axaml"/>
     <!-- ADR-061: okienka stron dokumentu -->
-    <Style Selector="Border.partyBox"><Setter Property="BorderBrush" Value="#C9D6E6"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,12,4"/><Setter Property="Background" Value="#F8FAFD"/></Style>
-    <Style Selector="TextBlock.partyTitle"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#304966"/></Style>
-    <Style Selector="TextBlock.partyState"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#2E7D32"/></Style>
-    <Style Selector="TextBlock.partyState.outside"><Setter Property="Foreground" Value="#C77700"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Border.partyBox"><Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="{DynamicResource AppCardRadius}"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,12,4"/><Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/></Style>
+    <Style Selector="TextBlock.partyTitle"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/></Style>
+    <Style Selector="TextBlock.partyState"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/></Style>
+    <Style Selector="TextBlock.partyState.outside"><Setter Property="Foreground" Value="{DynamicResource AppWarningTextBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <!-- ADR-079 §13 (uwagi właściciela 2026-12-13): nagłówek formularza — równe, zwarte pola; zakładki mniejsze. -->
     <Style Selector="StackPanel.hdr"><Setter Property="Width" Value="122"/><Setter Property="Margin" Value="0,0,6,4"/><Setter Property="Spacing" Value="1"/></Style>
     <Style Selector="StackPanel.hdr > TextBlock"><Setter Property="Opacity" Value="0.75"/><Setter Property="FontSize" Value="11"/></Style>
@@ -18,8 +18,8 @@
     <Style Selector="TabControl.docTabs TabItem"><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="10,2"/></Style>
     <Style Selector="WrapPanel.lineTotal > TextBlock"><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="WrapPanel.lineTotal > TextBlock.sum"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,16,0"/></Style>
-    <Style Selector="desktop|TableCells.before"><Setter Property="Background" Value="#FFF8E1"/></Style>
-    <Style Selector="Border.lineDetails"><Setter Property="BorderBrush" Value="#C9D6E6"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="10,8"/></Style>
+    <Style Selector="desktop|TableCells.before"><Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/></Style>
+    <Style Selector="Border.lineDetails"><Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="{DynamicResource AppCardRadius}"/><Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/><Setter Property="Padding" Value="12,8"/></Style>
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="PartyBoxTemplate" x:DataType="vm:DocumentPartyBox">
@@ -51,22 +51,23 @@
                         Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
       <desktop:WorkScreen.Toolbar>
         <WrapPanel>
-          <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Szukaj: numer, KSeF, opis" Width="190" MaxLength="256" Margin="0,0,8,4"
+          <TextBox Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Szukaj: numer, KSeF, opis" Width="184" MaxLength="256" Margin="0,0,8,4"
                    KeyDown="SearchKeyDown" ToolTip.Tip="Numer, numer ewidencyjny, numer KSeF lub opis — Enter szuka" AutomationProperties.AutomationId="DocumentSearch"/>
           <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="120" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
-          <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="180" Margin="0,0,12,4" ToolTip.Tip="Rodzaj dokumentu" AutomationProperties.AutomationId="DocumentKindFilter"/>
+          <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="150" Margin="0,0,8,4" ToolTip.Tip="Rodzaj dokumentu" AutomationProperties.AutomationId="DocumentKindFilter"/>
           <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" ShowsPeriod="False" Margin="0,0,8,4"/>
           <ToggleButton Content="Tylko do uzupełnienia" IsChecked="{Binding OnlyIncomplete, Mode=TwoWay}" Margin="0,0,0,4" AutomationProperties.AutomationId="DocumentOnlyIncomplete"
                         ToolTip.Tip="Dokumenty bez kategorii albo poza ewidencją VAT, z ewidencją różną od dokumentu albo z uwagą — w wybranym okresie"/>
         </WrapPanel>
       </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="Document" Name="DocumentMonths" Counts="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).MonthCounts}"/>
+    </desktop:WorkScreen.Strip>
       <desktop:WorkScreen.Footer>
         <TextBlock Classes="screenFooter" Text="{Binding Status}" AutomationProperties.AutomationId="DocumentStatus"/>
       </desktop:WorkScreen.Footer>
       <!-- ADR-092 §3.2, §3.4: u góry lista, pod nią szczegóły zaznaczonego dokumentu (granica do przeciągania), na dole miesiące. -->
       <DockPanel>
-        <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Document" Name="DocumentMonths"
-                           Counts="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).MonthCounts}"/>
         <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentDetailsShare, Mode=TwoWay}">
           <desktop:ConfigurableTable Name="DocumentTable" TableId="Documents"
                                      Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentColumns}"
@@ -116,10 +117,10 @@
       <ScrollViewer>
         <StackPanel Spacing="10" DataContext="{Binding Editor}" x:DataType="vm:DocumentEditor">
           <!-- Polecenie właściciela 2026-12-14: nowy dokument — informacja o niepełnych danych własnej firmy (brak NIP). -->
-          <SelectableTextBlock Text="{Binding CompanyDataNotice}" IsVisible="{Binding HasCompanyDataNotice}" Foreground="#B35C00" FontWeight="SemiBold"
+          <SelectableTextBlock Text="{Binding CompanyDataNotice}" IsVisible="{Binding HasCompanyDataNotice}" Foreground="{DynamicResource AppWarningTextBrush}" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentCompanyDataNotice"/>
           <!-- ADR-055 §10: co wymaga uwagi (np. błędna faktura z KSeF); oznaczenie usuwa „Usuń oznaczenie uwagi” w kolumnie operacji. -->
-          <SelectableTextBlock Text="{Binding AttentionNotice}" IsVisible="{Binding HasAttention}" Foreground="#B35C00" FontWeight="SemiBold"
+          <SelectableTextBlock Text="{Binding AttentionNotice}" IsVisible="{Binding HasAttention}" Foreground="{DynamicResource AppWarningTextBrush}" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentAttentionNotice"/>
           <!-- ADR-079 §13 (uwagi właściciela 2026-12-13): nagłówek — równe, zwarte pola; rodzaj samym symbolem (nazwa w dymku);
                pola ukryte w Ustawieniach firmy → Dokumenty są na zakładce „Szczegóły”. -->

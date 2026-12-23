@@ -108,6 +108,23 @@ i zasadę „Enter = szczegóły” z ADR-057 i ADR-061.
 - Skoro Tab służy komórkom, między listą, szczegółami i przyciskami przechodzi się klawiszem F6 (Shift+F6 wstecz).
 - Dwukrotne kliknięcie komórki edytowalnej zaczyna edycję, a pozostałych — otwiera rekord. Ctrl+O otwiera rekord zawsze.
 
+### 3.6 Wygląd według makiety
+
+Decyzja właściciela 2026-12-23, po obejrzeniu wdrożonego ekranu Dokumenty: „Makieta jest śliczna […] Nie da się zrobić takiego samego
+wyglądu? Chodzi mi o kolory, tła, ramki, zaokrąglenia.” Makieta wariantu C obowiązuje więc także w wyglądzie, nie tylko w układzie:
+
+- Menu ciemnozielone, z nazwą programu i otwartą firmą u góry; bieżący ekran jest jasną pozycją.
+- Tło okna jasnoszarozielone. Lista, szczegóły i formularze pod listą to białe karty z cienką ramką i zaokrąglonymi rogami.
+- Tabele z jasnym nagłówkiem, bez naprzemiennego tła wierszy; zaznaczenie i ramka aktywnej komórki w zieleni akcentu, wartość do
+  uzupełnienia żółta. Wysokość wiersza bez zmian (28 px).
+- Przyciski i pola białe, z ramką i zaokrągleniem. Pierwsza operacja kolumny po prawej jest główna — wypełniona akcentem.
+- Pasek miesięcy na całą szerokość okna, tuż nad białym paskiem stanu; liczba przy miesiącu na żółtym znaczniku zamiast w nawiasie.
+- Krój pisma Figtree (SIL OFL 1.1), dołączony do programu; cyfry jednakowej szerokości.
+- Program ma jeden, jasny wygląd — nie przełącza się na ciemny z ustawieniem Windows (kolory ekranów i tak były tylko jasne).
+
+Zmienia to opis wyglądu tabel z ADR-057 (jasnoniebieski nagłówek, naprzemienne wiersze, Segoe UI). Układ, operacje po prawej i klawiatura
+zostają bez zmian. Komunikaty mają kolory według ADR-079 §8.
+
 ## 4. Edycja w tabeli dokumentów
 
 ### 4.1 Które komórki są edytowalne
@@ -337,6 +354,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 4. Hurtowe przypisywanie | wdrożone 2026-12-23: zaznaczone dokumenty (§4.7 A) — §11.3, kartoteka towarów i usług (§4.7 B) — §11.4 |
 | 5. Menu po lewej | wdrożone 2026-12-23, opis w §11.5; menu górne usunięte |
 | 6. Pozostałe ekrany z miesiącami | wdrożone 2026-12-23, opis w §11.6 |
+| Wygląd według makiety (§3.6) | wdrożone 2026-12-23, opis w §11.8 |
 | 7. Kartoteki i reszta | wdrożone 2026-12-23, opis w §11.7; karta kontrahenta osobno, według swojej makiety |
 
 ### 11.1 Krok 2 — serwer
@@ -431,3 +449,16 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 - Bez zmian, bo szczegóły pod listą nic tam nie dają: środki trwałe (karta ma własne zakładki i tabele), użytkownicy (mało kont, długa lista praw obok),
   składki ZUS, waluty, kursy, importy i ustawienia instalacji.
 - Kontrahenci: lista bez zmian; karta zostanie przebudowana osobno, według makiety właściciela z 2026-12-12.
+
+### 11.8 Wygląd według makiety
+
+- `Theme.axaml` to jedyne miejsce kolorów, kroju pisma i zaokrągleń: nazwy `App…` oraz zasoby motywu Fluent. Widoki biorą kolory przez
+  `DynamicResource`; wyjątkiem są okno „O programie” i napis Latarni KSeF, które mają własne barwy.
+- Karta to klasy `surfaceCard` (ramka) i `surfaceClip` (przycięcie treści do rogów); `ConfigurableTable` i `DocumentDetailsView` tworzą ją same,
+  formularz pod listą używa klasy `detailForm`.
+- `WorkScreen.Strip` — pasek na dole ekranu na całą szerokość okna; tam stoi `MonthTabs`.
+- Linia komunikatów nad paskiem stanu znika, gdy nie ma komunikatu (`ShowsMessageBar`); na czas operacji zostaje, żeby ekran nie skakał.
+  Postęp operacji jest cienką linią u góry ekranu.
+- Wiersz tabeli (`TableCells`) nie buduje komórek od nowa, gdy ogólne odświeżenie ekranu podaje nową tablicę tych samych kolumn. Pomiar
+  2026-12-23 (włączenie 12 kolumn w kartotece kontrahentów): 1,6 s zamiast 2,8 s przed zmianą wyglądu i 3,9 s po niej, bez tej poprawki.
+- Testy okna używają tego samego `Theme.axaml` co program, więc zrzuty pokazują rzeczywisty wygląd.

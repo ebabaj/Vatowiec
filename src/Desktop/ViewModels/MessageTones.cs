@@ -33,9 +33,9 @@ public static class MessageTones
         return MessageTone.Info;
     }
 
-    public static readonly IBrush InfoBrush = new ImmutableSolidColorBrush(Color.Parse("#1E7B34"));
+    public static readonly IBrush InfoBrush = new ImmutableSolidColorBrush(Color.Parse("#0F6B51"));
     public static readonly IBrush WarningBrush = new ImmutableSolidColorBrush(Color.Parse("#B35C00"));
-    public static readonly IBrush ErrorBrush = new ImmutableSolidColorBrush(Color.Parse("#C42B1C"));
+    public static readonly IBrush ErrorBrush = new ImmutableSolidColorBrush(Color.Parse("#A5281B"));
 
     public static IBrush Brush(MessageTone tone) => tone switch
     {

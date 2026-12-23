@@ -18,6 +18,9 @@
                   AutomationProperties.AutomationId="VatRegisterOnlyJpk"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
+    <desktop:WorkScreen.Strip>
+      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="VatRegister" CountLabel="do ujęcia" Counts="{Binding $parent[desktop:WorkScreen].((vm:VatRegistersViewModel)DataContext).MonthCounts}"/>
+    </desktop:WorkScreen.Strip>
     <desktop:WorkScreen.Footer>
       <StackPanel Spacing="2">
         <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ShowEntries}" AutomationProperties.AutomationId="VatRegisterListStatus"/>
@@ -28,8 +31,6 @@
       </StackPanel>
     </desktop:WorkScreen.Footer>
     <DockPanel>
-      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="VatRegister" CountLabel="do ujęcia"
-                         Counts="{Binding $parent[desktop:WorkScreen].((vm:VatRegistersViewModel)DataContext).MonthCounts}"/>
       <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisterDetailsShare, Mode=TwoWay}">
       <Grid>
       <!-- Wiersze ewidencji: miesiąc, kwoty i uwagi edytowalne w komórce. -->

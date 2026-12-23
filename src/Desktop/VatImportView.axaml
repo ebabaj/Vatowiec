@@ -35,7 +35,7 @@
               <ItemsControl ItemsSource="{Binding Conflicts}" AutomationProperties.AutomationId="VatImportConflicts">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:VatImportConflictRow">
-                    <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+                    <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="0,0,0,1" Padding="0,4,0,6">
                       <DockPanel>
                         <ComboBox DockPanel.Dock="Right" ItemsSource="{x:Static vm:VatImportConflictRow.Choices}" SelectedItem="{Binding Decision, Mode=TwoWay}"
                                   IsVisible="{Binding NeedsDecision}" Width="230" VerticalAlignment="Top" Margin="8,0,0,0"/>
@@ -48,7 +48,7 @@
             </ScrollViewer>
           </StackPanel>
         </HeaderedContentControl>
-        <SelectableTextBlock Text="{Binding PreviewError}" TextWrapping="Wrap" Foreground="#B3261E" IsVisible="{Binding PreviewError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <SelectableTextBlock Text="{Binding PreviewError}" TextWrapping="Wrap" Foreground="{DynamicResource AppErrorTextBrush}" IsVisible="{Binding PreviewError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
       </StackPanel>
       <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
         <!-- ADR-057 krok 6b: wspólna tabela — ostatnie 100 importów, sortowanie i autofiltr w pamięci. -->
@@ -75,7 +75,7 @@
             <ItemsControl ItemsSource="{Binding Problems}" AutomationProperties.AutomationId="VatImportProblems">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:VatImportProblemRow">
-                  <Border BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="0,4,0,8">
+                  <Border BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="0,0,0,1" Padding="0,4,0,8">
                     <StackPanel Spacing="4">
                       <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                       <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>

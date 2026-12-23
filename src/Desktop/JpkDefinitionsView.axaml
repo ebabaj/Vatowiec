@@ -7,7 +7,7 @@
        tabela zależna od części. Operacje w kolumnie po prawej. -->
   <UserControl.Styles>
     <Style Selector="StackPanel.jpkField"><Setter Property="Margin" Value="0,0,12,6"/></Style>
-    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="#475467"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
+    <Style Selector="StackPanel.jpkField > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/><Setter Property="Margin" Value="0,0,0,2"/></Style>
     <Style Selector="StackPanel.jpkField > :is(Control)"><Setter Property="HorizontalAlignment" Value="Left"/></Style>
   </UserControl.Styles>
   <desktop:WorkScreen DataContext="{Binding JpkDefinitions}" x:DataType="vm:JpkDefinitionsViewModel" Title="Pliki JPK" AutomationProperties.AutomationId="JpkDefinitionsScreen"
@@ -39,7 +39,7 @@
                       Margin="0,0,12,6" AutomationProperties.AutomationId="JpkDefinitionsTrialPlaceholders"/>
           </WrapPanel>
           <desktop:OwnFieldsPanel Inputs="{Binding TrialInputs}"/>
-          <TextBlock Text="{Binding TrialHint}" Foreground="#475467" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding TrialHint}" Foreground="{DynamicResource AppMutedTextBrush}" TextWrapping="Wrap"/>
           <SelectableTextBlock Text="{Binding TrialResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding TrialResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                AutomationProperties.AutomationId="JpkDefinitionsTrialResult"/>
         </StackPanel>
@@ -65,7 +65,7 @@
           </WrapPanel>
           <StackPanel Classes="jpkField" IsVisible="{Binding IsNewChoice}"><TextBlock Text="Wartości listy (po średniku)"/>
             <TextBox Text="{Binding NewOptions, Mode=TwoWay}" Width="620" AutomationProperties.AutomationId="OwnFieldOptions"/></StackPanel>
-          <TextBlock Text="{Binding NewFormulaName}" Foreground="#475467"/>
+          <TextBlock Text="{Binding NewFormulaName}" Foreground="{DynamicResource AppMutedTextBrush}"/>
         </StackPanel>
       </StackPanel>
     </desktop:WorkScreen.Toolbar>

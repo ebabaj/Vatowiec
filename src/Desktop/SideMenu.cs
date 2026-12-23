@@ -32,6 +32,7 @@ public sealed class SideMenu : Panel
     private readonly Button rail = new() { Content = new TextBlock { Text = "☰" }, Width = WorkScreenMetrics.MenuRailWidth };
     private readonly ToggleButton pin = new() { Content = new Avalonia.Controls.Shapes.Path { Data = PinShape, Stretch = Stretch.Uniform, Width = 11, Height = 16 } };
     private readonly Border panel = new();
+    private readonly Border company = new() { Child = new TextBlock(), IsVisible = false };
     private readonly DispatcherTimer hover = new();
     // Wysunięte samym najechaniem: nie zabiera kursora i chowa się, gdy mysz odjedzie.
     private bool byHover;
@@ -40,6 +41,9 @@ public sealed class SideMenu : Panel
 
     public bool IsPinned { get => GetValue(IsPinnedProperty); set => SetValue(IsPinnedProperty, value); }
     public string? Current { get => GetValue(CurrentProperty); set => SetValue(CurrentProperty, value); }
+    // Nazwa otwartej firmy u góry menu; pusta (przed wyborem firmy) — bez ramki.
+    public static readonly StyledProperty<string?> CompanyProperty = AvaloniaProperty.Register<SideMenu, string?>(nameof(Company));
+    public string? Company { get => GetValue(CompanyProperty); set => SetValue(CompanyProperty, value); }
     [Content] public Controls Groups => groups.Children;
     // Wysunięte nad ekran (przypięte menu nie jest „otwarte” — nic nie zasłania).
     public bool IsOpen { get; private set; }
@@ -51,13 +55,17 @@ public sealed class SideMenu : Panel
         rail.Classes.Add("menuRail"); pin.Classes.Add("menuPin"); panel.Classes.Add("menuPanel");
         AutomationProperties.SetAutomationId(rail, "MenuRail"); AutomationProperties.SetName(rail, "Menu"); ToolTip.SetTip(rail, "Menu (Alt)");
         AutomationProperties.SetAutomationId(pin, "MenuPin"); AutomationProperties.SetName(pin, "Przypnij menu");
-        var title = new TextBlock { Text = "Menu", VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = "VATowiec", VerticalAlignment = VerticalAlignment.Center };
         title.Classes.Add("menuTitle");
-        DockPanel.SetDock(pin, Dock.Right);
-        var header = new DockPanel { Children = { pin, title } };
+        var logo = new Border { Child = new TextBlock { Text = "V" } };
+        logo.Classes.Add("menuLogo");
+        DockPanel.SetDock(pin, Dock.Right); DockPanel.SetDock(logo, Dock.Left);
+        var header = new DockPanel { Children = { pin, logo, title } };
         header.Classes.Add("menuHeader");
         DockPanel.SetDock(header, Dock.Top);
-        panel.Child = new DockPanel { Children = { header, new ScrollViewer { Content = groups, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
+        company.Classes.Add("menuCompany"); DockPanel.SetDock(company, Dock.Top);
+        AutomationProperties.SetAutomationId(company, "MenuCompany");
+        panel.Child = new DockPanel { Children = { header, company, new ScrollViewer { Content = groups, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
         Children.Add(rail); Children.Add(panel);
 
         rail.Click += (_, _) => Open(focus: true);
@@ -147,6 +155,10 @@ public sealed class SideMenu : Panel
             else Show(false);
         }
         else if (change.Property == CurrentProperty) Mark();
+        else if (change.Property == CompanyProperty)
+        {
+            ((TextBlock)company.Child!).Text = Company; company.IsVisible = !string.IsNullOrEmpty(Company); ToolTip.SetTip(company, Company);
+        }
         else if (change.Property == IsVisibleProperty && !IsVisible) Show(false);
         else if (change.Property == IsKeyboardFocusWithinProperty && !IsKeyboardFocusWithin && IsOpen) { byHover = true; After(HideDelay); }
     }
