@@ -7,6 +7,17 @@
       <FontFamily x:Key="AppFont">avares://Vatowiec.Desktop/Assets/Fonts#Figtree, Segoe UI</FontFamily>
       <FontFamily x:Key="ContentControlThemeFontFamily">avares://Vatowiec.Desktop/Assets/Fonts#Figtree, Segoe UI</FontFamily>
 
+      <!-- Teksty wbudowane w motyw Avalonia (Fluent) — po polsku. -->
+      <x:String x:Key="StringTextFlyoutCutText">Wytnij</x:String>
+      <x:String x:Key="StringTextFlyoutCopyText">Kopiuj</x:String>
+      <x:String x:Key="StringTextFlyoutPasteText">Wklej</x:String>
+      <x:String x:Key="StringDatePickerDayText">dzień</x:String>
+      <x:String x:Key="StringDatePickerMonthText">miesiąc</x:String>
+      <x:String x:Key="StringDatePickerYearText">rok</x:String>
+      <x:String x:Key="StringTimePickerHourText">godzina</x:String>
+      <x:String x:Key="StringTimePickerMinuteText">minuta</x:String>
+      <x:String x:Key="StringTimePickerSecondText">sekunda</x:String>
+
       <!-- Tła -->
       <SolidColorBrush x:Key="AppWindowBrush">#F4F7F5</SolidColorBrush>
       <SolidColorBrush x:Key="AppSurfaceBrush">#FFFFFF</SolidColorBrush>

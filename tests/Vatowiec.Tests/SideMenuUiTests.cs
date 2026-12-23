@@ -74,6 +74,13 @@ public sealed class SideMenuUiTests
         Assert.Equal("12", ((TextBlock)badge.Child!).Text);
         Save(window, Path.Combine(output, "menu-pinned-1280x720.png"));
 
+        // Menu pod prawym przyciskiem w polach tekstowych jest po polsku (właściciel 2026-12-23).
+        var box = window.GetVisualDescendants().OfType<TextBox>().First(x => x.IsEffectivelyVisible);
+        var flyout = Assert.IsType<MenuFlyout>(box.ContextFlyout);
+        flyout.ShowAt(box); await Task.Delay(100);
+        Assert.Equal(["Wytnij", "Kopiuj", "Wklej"], flyout.Items.OfType<MenuItem>().Select(x => x.Header?.ToString()));
+        flyout.Hide(); rows.Focus(); await Task.Delay(50);
+
         // Alt przenosi kursor na otwarty ekran, Esc oddaje go tabeli.
         await Until(() => rows.IsKeyboardFocusWithin);
         await TableUi.Press(Alt);

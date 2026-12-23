@@ -2,11 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Vatowiec.Desktop.App"
              RequestedThemeVariant="Light">
-  <Application.Resources>
-    <x:String x:Key="StringDatePickerDayText">dzień</x:String>
-    <x:String x:Key="StringDatePickerMonthText">miesiąc</x:String>
-    <x:String x:Key="StringDatePickerYearText">rok</x:String>
-  </Application.Resources>
   <Application.Styles>
     <!-- Wygląd (kolory, krój pisma, zaokrąglenia): Theme.axaml. -->
     <StyleInclude Source="/Theme.axaml"/>

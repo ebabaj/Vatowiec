@@ -236,6 +236,69 @@ public sealed class VatEntryCalculatorTests
         Assert.Contains(VatEntryCalculator.Propose(mixed, Context(), null).Blocking, x => x.Contains("pominięta"));
     }
 
+    // §7.13 (zgłoszenie właściciela 2026-12-23): źródłem kwot jest stopka VAT, a pozycje tylko dzielą ją na daty.
+    private static VatSourceLine Gross(int ordinal, decimal gross, DateOnly? date = null, int? rate = Rate23) =>
+        Line(ordinal, 0, null, date, vatRate: rate) with { Net = null, Gross = gross };
+
+    [Fact]
+    public void Footer_IsTheSource_WhenLinesHaveOnlyGrossAmount()
+    {
+        var purchase = Purchase([new(Kr, Rate23, 194.31m, 44.69m, null)], Today, Today) with { Lines = [Gross(1, 239)] };
+        var result = VatEntryCalculator.Propose(purchase, Context(), null);
+        Assert.Empty(result.Blocking);
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal((194.31m, 44.69m), (Amount(entry, "K_42"), Amount(entry, "K_43")));
+        Assert.Equal([new VatEntryBaseItem(Kr, Rate23, 194.31m, 44.69m)], entry.Bases);
+        Assert.Equal((194.31m, 44.69m), (result.Lines[0].NetAmount, result.Lines[0].VatAmount));
+
+        // Podział na daty: części liczone od brutto, a razem dokładnie stopka.
+        var sale = Sale([Gross(1, 10, new(2026, 11, 5)), Gross(2, 10, new(2026, 11, 18)), Gross(3, 10, new(2026, 12, 1))],
+            [new(Kr, Rate23, 24.39m, 5.61m, null)], new(2026, 12, 10));
+        var split = VatEntryCalculator.Propose(sale, Context(), null);
+        Assert.Empty(split.Blocking);
+        Assert.Equal(3, split.Entries.Length);
+        Assert.Equal((24.39m, 5.61m), (split.Entries.Sum(x => Amount(x, "K_19")), split.Entries.Sum(x => Amount(x, "K_20"))));
+    }
+
+    [Fact]
+    public void Footer_IsTheSource_WhenLinesDifferOrMissAGroup()
+    {
+        // Pozycje zaokrąglone inaczej albo z błędem wystawcy — jeden wpis bierze stopkę, a większa różnica jest informacją.
+        var different = Purchase([new(Kr, Rate23, 100, 23, null)], Today, Today) with { Lines = [Line(1, 90, 20.70m, null)] };
+        var result = VatEntryCalculator.Propose(different, Context(), null);
+        Assert.Empty(result.Blocking);
+        Assert.Equal((100m, 23m), (Amount(result.Entries[0], "K_42"), Amount(result.Entries[0], "K_43")));
+        Assert.Contains(result.Warnings, x => x.Contains("przyjęto kwoty ze stopki"));
+        // Podział na daty nie wie, czyja jest różnica — decyduje użytkownik.
+        var dated = Sale([Line(1, 50, 11.50m, new(2026, 11, 5)), Line(2, 40, 9.20m, Today)], [new(Kr, Rate23, 100, 23, null)], Today);
+        Assert.Contains(VatEntryCalculator.Propose(dated, Context(), null).Blocking, x => x.Contains("różni się od stopki"));
+
+        // Grupa stopki bez pozycji: przy jednym wpisie wchodzi ze stopki, przy kilku datach nie wiadomo dokąd.
+        VatSourceSummary[] footer = [new(Kr, Rate23, 100, 23, null), new(Kr, Rate8, 50, 4, null)];
+        var whole = VatEntryCalculator.Propose(Sale([Line(1, 100, 23, null)], footer, Today), Context(), null);
+        Assert.Empty(whole.Blocking);
+        Assert.Equal((100m, 50m), (Amount(whole.Entries[0], "K_19"), Amount(whole.Entries[0], "K_17")));
+        var parts = VatEntryCalculator.Propose(Sale([Line(1, 60, 13.80m, new(2026, 11, 5)), Line(2, 40, 9.20m, Today)], footer, Today), Context(), null);
+        Assert.Contains(parts.Blocking, x => x.Contains("nie wiadomo, do której daty"));
+        // Pozycja i stopka w różnych stawkach — sprzeczność, bez zgadywania.
+        var conflict = VatEntryCalculator.Propose(Sale([Line(1, 100, 23, null)], [new(Kr, Rate8, 100, 8, null)], Today), Context(), null);
+        Assert.Contains(conflict.Blocking, x => x.Contains("popraw pozycje albo stopkę"));
+    }
+
+    [Fact]
+    public void LineAmounts_AreCompletedToTheFooter_OnlyWhereTheInvoiceGivesNone()
+    {
+        var rates = new Dictionary<int, decimal?> { [Rate23] = 23, [RateZw] = null };
+        DocumentLineAmounts.Line L(int? rate, decimal? net, decimal? vat, decimal? gross) => new(Kr, rate, net, vat, gross, false);
+        var amounts = DocumentLineAmounts.Complete([L(Rate23, null, null, 10), L(Rate23, null, null, 10), L(Rate23, null, null, 10.01m), L(RateZw, null, null, 50)],
+            [new(Kr, Rate23, 24.40m, 5.61m, null), new(Kr, RateZw, 50, null, null)], rates);
+        Assert.Equal((24.40m, 5.61m), (amounts.Take(3).Sum(x => x.Net), amounts.Take(3).Sum(x => x.Vat)));
+        Assert.Equal((50m, 0m), amounts[3]);
+        // Kwoty podane na fakturze zostają, a bez stawki program nie zgaduje podatku.
+        Assert.Equal((90m, 20m), DocumentLineAmounts.Complete([L(Rate23, 90, 20, null)], [new(Kr, Rate23, 90.01m, 20.01m, null)], rates)[0]);
+        Assert.Equal(((decimal?)null, (decimal?)null), DocumentLineAmounts.Complete([L(null, null, null, 100)], [], rates)[0]);
+    }
+
     [Fact]
     public void LineMatching_UsesOnlyUnambiguousKeysAndConfirmsCopy()
     {

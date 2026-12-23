@@ -827,6 +827,25 @@ okna z §7.3 i ostrzega, gdy użytkownik wybiera inny miesiąc niż podpowiedzia
 korekty jak dla faktury (§7.10), oznaczenie KSeF — samej korekty. Wiersze korekt nie liczą się do kompletności
 faktury pierwotnej (§7.1) i nie łączą się w pliku z innymi wierszami (§7.6). Korekty z art. 89a/89b — §7.11.
 
+### 7.13. Źródłem kwot jest stopka VAT (właściciel 2026-12-23)
+
+„Dane do ewidencji mają pochodzić ze stopki VAT, dane z pozycji jeżeli trzeba rozbić, ale suma pozycji nie może być różna od stopki.”
+
+Zgłoszony przypadek: faktura „od brutto” — pozycja ma tylko kwotę brutto (FA(3) `P_9B`/`P_11A`), a stopka netto i VAT. Program sumował
+pozycje, brak netto liczył jako 0 zł i wstrzymywał wpis. Zasady:
+
+| Sytuacja | Kwoty wiersza ewidencji |
+|---|---|
+| cały dokument w jednym wpisie (zakup, korekta, sprzedaż z jedną datą) | ze stopki, każda grupa (kategoria i stawka) osobno; różnica pozycji większa niż zaokrąglenia jest tylko informacją |
+| podział na daty | z pozycji; różnicę zaokrągleń (netto i VAT) dostaje ostatnia data, więc suma części równa się stopce; większa różnica wstrzymuje wpis |
+| grupa stopki, której nie ma w pozycjach | jeden wpis — wchodzi ze stopki; podział na daty — wpis wstrzymany |
+| grupa pozycji, której nie ma w stopce | z pozycji (jak dotąd); gdy stopka ma zarazem kwoty w innej grupie — sprzeczność, wpis wstrzymany |
+
+Kwoty, których pozycja nie podaje, liczy wyłącznie `DocumentLineAmounts`: od brutto VAT = brutto × stawka / (100 + stawka), od netto
+VAT = netto × stawka. Bez stawki podatku nie zgaduje. Dokument się nie zmienia. Z tych samych kwot korzystają księga i ewidencja
+przychodów (`LedgerLines`): wcześniej koszt z pozycji „od brutto” obejmował także odliczony VAT, a pozycja z samym netto pomijała
+VAT nieodliczony. Koszt z VAT wchodzi więc do księgi po ujęciu dokumentu w ewidencji VAT, jak przy pozycjach z podanym VAT.
+
 ## 8. Ekrany
 
 - **Jedna pozycja menu: DOKUMENTY → „Rejestry VAT”** (decyzja właściciela 2026-12-08, zamiast dwóch pozycji „Ewidencja VAT

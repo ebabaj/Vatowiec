@@ -20,7 +20,7 @@ public sealed record VatEntrySource(int DocumentId, string Direction, DateOnly? 
 public sealed record VatCorrectionSource(byte? Effect, string? CorrectedPeriod, IReadOnlyDictionary<string, int[]> OriginalPeriods);
 
 public sealed record VatSourceLine(int Ordinal, int? LineNumber, string? LineUid, string? Name, int? CategoryId, int? RateId, decimal? Net,
-    decimal? Vat, DateOnly? SaleDate, bool IsBeforeCorrection, decimal? ExchangeRate, string? Gtu, string? Procedure);
+    decimal? Vat, DateOnly? SaleDate, bool IsBeforeCorrection, decimal? ExchangeRate, string? Gtu, string? Procedure, decimal? Gross = null);
 
 public sealed record VatSourceSummary(int CategoryId, int? RateId, decimal? Net, decimal? Vat, decimal? VatPln);
 
@@ -57,6 +57,7 @@ public static class VatEntryCalculator
         public int? Rate;
         public decimal Net, Vat;
         public decimal? NetPln, VatPln;
+        public decimal NetOnly, GrossOnly; // pozycje bez podanego VAT: podatek liczony od sumy części, jak w stopce
         public readonly List<VatSourceLine> Lines = [];
         public readonly List<VatEntryLineItem> Copies = [];
     }
@@ -91,7 +92,8 @@ public static class VatEntryCalculator
             return new([], [], [.. warnings], [.. blocking]);
         }
         DateOnly LineDate(VatSourceLine line) => overrides.TryGetValue(line.Ordinal, out var date) ? date : line.SaleDate ?? fallback!.Value;
-        var lines = doc.Lines.Select(x => new VatEntryProposalLine(x.Ordinal, x.LineNumber, x.Name, x.Net, x.Vat, x.CategoryId, x.RateId, x.SaleDate,
+        var lines = doc.Lines.Select(x => (Line: x, Filled: Amounts(ctx, x))).Select(p => p.Line with { Net = p.Filled.Net, Vat = p.Filled.Vat })
+            .Select(x => new VatEntryProposalLine(x.Ordinal, x.LineNumber, x.Name, x.Net, x.Vat, x.CategoryId, x.RateId, x.SaleDate,
             LineDate(x), x.IsBeforeCorrection, ctx.Registered.Where(r => r.Value.Contains(x.Ordinal)).Select(r => r.Key).Order().ToArray())).ToArray();
 
         var main = doc.Direction switch
@@ -161,8 +163,12 @@ public static class VatEntryCalculator
         var withCategory = doc.Lines.Where(x => x.CategoryId is not null).ToList();
         // Bez kategorii w żadnej pozycji kwoty bierzemy ze stopki — nic nie ginie, więc to tylko informacja.
         var fromSummaries = withCategory.Count == 0 && doc.Summaries.Count > 0;
-        foreach (var line in doc.Lines.Where(x => x.CategoryId is null && (x.Net ?? 0) != 0))
-            warn(fromSummaries ? Info + $"Pozycja {line.Ordinal} nie ma kategorii VAT — kwoty wzięto ze stopki VAT dokumentu."
+        // Pozycja bez kategorii nie wstrzymuje wpisu, gdy pozycje razem dają stopkę: kwoty i tak są ze stopki.
+        var covered = fromSummaries || doc.Summaries.Count > 0 && registered.Count == 0 && doc.Summaries.All(x => x.Net is not null) &&
+            withCategory.Select(x => splitByDate ? lineDate(x) : default).Distinct().Count() == 1 &&
+            doc.Summaries.Sum(x => x.Net) == doc.Lines.Sum(x => (x.IsBeforeCorrection ? -1 : 1) * Amounts(ctx, x).Net);
+        foreach (var line in doc.Lines.Where(x => x.CategoryId is null && (x.Net ?? x.Gross ?? 0) != 0))
+            warn(covered ? Info + $"Pozycja {line.Ordinal} nie ma kategorii VAT — kwoty wzięto ze stopki VAT dokumentu."
                 : $"Pozycja {line.Ordinal} nie ma kategorii VAT — pominięta.");
         var cells = new List<Cell>();
         if (withCategory.Count == 0)
@@ -187,8 +193,9 @@ public static class VatEntryCalculator
             var sign = line.IsBeforeCorrection ? -1 : 1;
             var date = splitByDate ? lineDate(line) : doc.SaleDate ?? doc.IssueDate ?? lineDate(line);
             var percent = line.RateId is { } id && ctx.Rates.TryGetValue(id, out var p) ? p : null;
-            var net = sign * (line.Net ?? 0);
-            var vat = sign * (line.Vat ?? (percent is { } q ? Round((line.Net ?? 0) * q / 100) : 0));
+            var filled = Amounts(ctx, line);
+            var net = sign * (filled.Net ?? 0);
+            var vat = sign * (filled.Vat ?? 0);
             var exchange = pln ? (decimal?)null : line.ExchangeRate ?? doc.DocumentRate;
             var source = pln ? null : line.ExchangeRate is not null ? VatEntryRateSource.Line : doc.DocumentRate is not null ? VatEntryRateSource.Document : null;
             if (!pln && exchange is null) missingRate = true;
@@ -196,7 +203,9 @@ public static class VatEntryCalculator
             decimal? vatPln = pln ? vat : exchange is { } e2 ? Round(vat * e2) : null;
             var cell = cells.FirstOrDefault(x => x.Date == date && x.Category == line.CategoryId && x.Rate == line.RateId);
             if (cell is null) cells.Add(cell = new Cell { Date = date, Category = line.CategoryId!.Value, Rate = line.RateId, NetPln = 0, VatPln = 0 });
-            cell.Net += net; cell.Vat += vat;
+            if (line.Vat is null && percent is not null && line.Net is { } netOnly) cell.NetOnly += sign * netOnly;
+            else if (line.Vat is null && percent is not null && line.Gross is { } grossOnly) cell.GrossOnly += sign * grossOnly;
+            else { cell.Net += net; cell.Vat += vat; }
             cell.NetPln = cell.NetPln is { } a && netPln is { } b ? a + b : null;
             cell.VatPln = cell.VatPln is { } c && vatPln is { } d ? c + d : null;
             cell.Lines.Add(line);
@@ -204,8 +213,17 @@ public static class VatEntryCalculator
                 line.IsBeforeCorrection, exchange, source, netPln, vatPln));
         }
         if (missingRate) warn("Brak kursu waluty — kwoty w złotych wpisz ręcznie.");
-        // Stopka to faktura tak, jak ją wystawiono: gdy w ewidencję wchodzi cała grupa w jednej części, kwoty są ze stopki;
-        // przy kilku częściach różnica zaokrąglenia trafia do ostatniej (najpóźniejszej) części grupy.
+        foreach (var cell in cells.Where(x => x.NetOnly != 0 || x.GrossOnly != 0))
+        {
+            var percent = ctx.Rates[cell.Rate!.Value]!.Value;
+            var tax = DocumentLineAmounts.VatFromGross(cell.GrossOnly, percent);
+            cell.Net += cell.NetOnly + cell.GrossOnly - tax;
+            cell.Vat += Round(cell.NetOnly * percent / 100) + tax;
+            if (pln) (cell.NetPln, cell.VatPln) = (cell.Net, cell.Vat);
+        }
+        AddFooterGroups(doc, ctx, cells, registered.Count == 0, pln, warn);
+        // §7.13: źródłem kwot jest stopka VAT, a pozycje tylko dzielą ją na daty. Cała grupa w jednej części — kwoty ze stopki;
+        // kilka części — kwoty z pozycji, a różnica zaokrągleń trafia do ostatniej (najpóźniejszej) części grupy.
         var previous = ctx.PriorParts?.Where(x => x.Side == side).ToList();
         foreach (var group in cells.GroupBy(x => (x.Category, x.Rate)))
         {
@@ -237,18 +255,25 @@ public static class VatEntryCalculator
                     continue;
                 }
                 summary = summary with { Net = summary.Net - used.Sum(x => x.NetAmount), Vat = summary.Vat - used.Sum(x => x.VatAmount) };
-                if (summary.Net is { } netLeft && netLeft != parts.Sum(x => x.Net) ||
+                if (summary.Net is { } netLeft && Math.Abs(netLeft - parts.Sum(x => x.Net)) > (parts.Any(x => x.GrossOnly != 0) ? .01m * (parts.Count + priorCount) : 0) ||
                     summary.Vat is { } vatLeft && Math.Abs(vatLeft - parts.Sum(x => x.Vat)) > .01m * (parts.Count + priorCount))
                 {
                     warn($"Grupa {name} — suma części nie odpowiada stopce. Sprawdź zapisane wiersze przed kolejnym wpisem.");
                     return [];
                 }
             }
-            if (summary.Net is { } sNet && parts.Sum(x => x.Net) != sNet)
-                warn($"Pozycje grupy {name} nie sumują się do stopki (netto {parts.Sum(x => x.Net):0.00} zamiast {sNet:0.00}) — sprawdź kwoty części.");
+            if (parts.Count == 1 && prior.Count == 0 && (pln || last.Lines.Select(x => x.ExchangeRate ?? doc.DocumentRate).Distinct().Count() <= 1))
+            {
+                var (net, tax) = (summary.Net ?? last.Net, summary.Vat ?? last.Vat);
+                if (Math.Abs(net - last.Net) > .01m * last.Lines.Count || Math.Abs(tax - last.Vat) > .01m * last.Lines.Count)
+                    warn(Info + $"Pozycje {name} dają netto {last.Net:0.00} i VAT {last.Vat:0.00}, a stopka VAT {net:0.00} i {tax:0.00} — do ewidencji przyjęto kwoty ze stopki.");
+                if (!pln && tax != last.Vat && (last.Lines.Count == 0 ? doc.DocumentRate : last.Lines[0].ExchangeRate ?? doc.DocumentRate) is { } exchange) last.VatPln = Round(tax * exchange);
+                (last.Net, last.Vat) = (net, tax);
+            }
+            Reconcile(parts, summary.Net, x => x.Net, (x, v) => x.Net = v, last, name, "Netto", warn, priorCount);
             Reconcile(parts, summary.Vat, x => x.Vat, (x, v) => x.Vat = v, last, name, "VAT", warn, priorCount);
-            if (pln) { foreach (var part in parts) part.VatPln = part.Vat; continue; }
-            if (parts.Count == 1 && summary.Net is { } single && parts[0].Lines.Select(x => x.ExchangeRate ?? doc.DocumentRate).Distinct().Count() == 1 &&
+            if (pln) { foreach (var part in parts) (part.NetPln, part.VatPln) = (part.Net, part.Vat); continue; }
+            if (parts.Count == 1 && parts[0].Lines.Count > 0 && summary.Net is { } single && parts[0].Lines.Select(x => x.ExchangeRate ?? doc.DocumentRate).Distinct().Count() == 1 &&
                 (parts[0].Lines[0].ExchangeRate ?? doc.DocumentRate) is { } oneRate)
                 parts[0].NetPln = Round(single * oneRate);
             if (parts.All(x => x.VatPln is not null))
@@ -256,6 +281,45 @@ public static class VatEntryCalculator
         }
         return cells;
     }
+
+    // §7.13: grupy stopki, których nie ma żadna pozycja. Jeden wpis — wchodzą ze stopki; podział na daty albo pozycje w innej grupie niż
+    // stopka — nie wiadomo, gdzie należą, więc decyduje użytkownik.
+    private static void AddFooterGroups(VatEntrySource doc, VatEntryContext ctx, List<Cell> cells, bool first, bool pln, Action<string> warn)
+    {
+        if (!first) return;
+        var missing = doc.Summaries.Where(s => ((s.Net ?? 0) != 0 || (s.Vat ?? 0) != 0) && !doc.Lines.Any(x => x.CategoryId == s.CategoryId && x.RateId == s.RateId)).ToList();
+        if (missing.Count == 0) return;
+        var names = string.Join(", ", missing.Select(x => Group(ctx, x.CategoryId, x.RateId)).Distinct());
+        var foreign = cells.Where(c => (c.Net != 0 || c.Vat != 0) && !doc.Summaries.Any(s => s.CategoryId == c.Category && s.RateId == c.Rate)).ToList();
+        if (foreign.Count > 0)
+        {
+            warn($"Pozycje mają kategorię albo stawkę VAT ({string.Join(", ", foreign.Select(x => Group(ctx, x.Category, x.Rate)).Distinct())}), której nie ma w stopce VAT ({names}) — popraw pozycje albo stopkę.");
+            return;
+        }
+        var dates = cells.Select(x => x.Date).Distinct().ToList();
+        if (dates.Count > 1)
+        {
+            warn($"Stopka VAT ma kwoty {names}, których nie ma w pozycjach — nie wiadomo, do której daty należą. Uzupełnij pozycje albo wpisz kwoty ręcznie.");
+            return;
+        }
+        foreach (var s in missing)
+        {
+            var (net, tax) = (s.Net ?? 0, s.Vat ?? 0);
+            cells.Add(new Cell
+            {
+                Date = dates[0],
+                Category = s.CategoryId,
+                Rate = s.RateId,
+                Net = net,
+                Vat = tax,
+                NetPln = pln ? net : doc.DocumentRate is { } a ? Round(net * a) : null,
+                VatPln = pln ? tax : s.VatPln ?? (doc.DocumentRate is { } b ? Round(tax * b) : null)
+            });
+        }
+    }
+
+    private static (decimal? Net, decimal? Vat) Amounts(VatEntryContext ctx, VatSourceLine line) =>
+        DocumentLineAmounts.Fill(line.RateId, line.Net, line.Vat, line.Gross, ctx.Rates);
 
     private static void Reconcile(List<Cell> parts, decimal? total, Func<Cell, decimal> get, Action<Cell, decimal> set, Cell last, string name,
         string what, Action<string> warn, int priorCount = 0)

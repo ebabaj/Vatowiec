@@ -732,6 +732,9 @@ Krok 5 wdrożony (2026-12-11, ADR §14.5): ponowny import JPK_V7 liczy grupy w `
 wiersze z Vatowca nigdy nie znikają bez decyzji — konflikt („zostaw”/„zastąp”), wiersze bez odpowiednika w pliku
 i wskazywane przez `RelatedEntryId` zostają odłączone od importu. Import sprawdza `PlanToken` z podglądu pod blokadą
 „VatRegister” (409 `vat_import_stale`). Nowa ścieżka importu ewidencji też musi używać tej blokady i planu grup.
+**Źródłem kwot ewidencji jest stopka VAT (właściciel 2026-12-23, ADR-069 §7.13):** pozycje służą tylko do podziału na daty, a suma części ma się
+równać stopce. Kwoty, których pozycja nie podaje (faktura „od brutto”), liczy wyłącznie `DocumentLineAmounts`; księga i ewidencja przychodów
+czytają pozycje przez `LedgerLines`. Teksty wbudowane w Avalonię (np. menu Wytnij/Kopiuj/Wklej) tłumaczymy w `Theme.axaml`.
 **Zamknięte okresy (decyzja właściciela 2026-12-11: „to ja decyduję!”):** program nie uznaje sam okresu VAT za
 rozliczony (np. z terminu złożenia JPK) — tę uwagę usunięto. Docelowo tabela zamkniętych okresów (miesiące/lata)
 prowadzona przez użytkownika — osobny temat/ADR, nie w ADR-069; nie wracaj do zgadywania z kalendarza.

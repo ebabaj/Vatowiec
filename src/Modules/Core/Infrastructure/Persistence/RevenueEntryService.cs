@@ -313,9 +313,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                                               select (int?)p.ContractorId).FirstOrDefault()
                           }).Take(2000).ToListAsync(ct);
         var ids = rows.Select(x => x.Id).ToList();
-        var lines = (await db.DocumentLines.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.Id)
-            .Select(x => new { x.DocumentId, Line = new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection, x.LineSaleDate) })
-            .ToListAsync(ct)).ToLookup(x => x.DocumentId, x => x.Line);
+        var lines = await LedgerLines.Read(db, ids, ct);
         var receipts = (await _ledger.IsInvoiceToReceipt(ids).ToListAsync(ct)).ToHashSet();
         var names = new Dictionary<int, string?>();
         foreach (var group in rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).GroupBy(x => x.IssueDate))

@@ -76,7 +76,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             [.. lines.Select((x, i) => new VatSourceLine(i + 1, x.LineNumber, x.LineUid, x.Name, x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount,
                 x.LineSaleDate, x.IsBeforeCorrection, rates.FirstOrDefault(r => r.DocumentLineId == x.Id && r.Rate is not null)?.Rate,
                 x.GtuCodeId is { } g && gtu.TryGetValue(g, out var gc) ? gc : null,
-                x.ProcedureCodeId is { } p && procedures.TryGetValue(p, out var pc) ? pc : null))],
+                x.ProcedureCodeId is { } p && procedures.TryGetValue(p, out var pc) ? pc : null, x.GrossAmount))],
             summaries, descriptions.Where(x => IsSet(x.Value)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal), kind.InvoiceKind, correction,
             document.Attention);
         return (source, document.RowVersion);

@@ -30,8 +30,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             .SingleOrDefaultAsync(ct);
         if (document is null) return null;
         var kind = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Id == document.DocumentKindId, ct);
-        var lines = await db.DocumentLines.AsNoTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.Id)
-            .Select(x => new KpirSourceLine(x.Name, x.NetAmount, x.VatAmount, x.GrossAmount, x.AccountingCategoryId, x.IsBeforeCorrection, x.LineSaleDate)).ToListAsync(ct);
+        var lines = (await LedgerLines.Read(db, [documentId], ct))[documentId].ToList();
         KpirCounterparty? counterparty = null;
         if (kind.Direction != DocumentDirection.Internal)
         {
