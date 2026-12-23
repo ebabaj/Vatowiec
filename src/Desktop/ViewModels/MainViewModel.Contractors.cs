@@ -63,6 +63,7 @@ public sealed partial class MainViewModel
             () => CanEditContractors,
             HasCompanyPermission,
             new TableAccess(() => DetailSort, () => DetailFilters),
+            new TableAccess(() => CardHistorySort, () => CardHistoryFilters),
             id => tableViews.ContainsKey(id) ? Task.CompletedTask : ReadTableView(id),
             StartContractorEdit,
             row => { selectedContractor = row; contractorsLoaded = false; },

@@ -144,6 +144,23 @@ public sealed class WorkspaceUiTests
                         await Until(() => details.IsKeyboardFocusWithin);
                         model.Card!.SelectedTab = 0;
                         model.CancelEditor(); Assert.True(model.DiscardPrompt); model.ConfirmDiscard(); await Until(() => !model.IsEditing);
+                        // ADR-092 §11.9: karta według makiety — plakietka kodu, panel rejestrów, tabele historii; F2 poprawia wpis nazwy, Esc go zamyka.
+                        ContractorCardLayoutTests.FillHistory(api);
+                        window.Width = 1440; window.Height = 860;
+                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.O, KeyModifiers.Control); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
+                        await Until(() => Find<Border>(window, "RegistryPanel").IsEffectivelyVisible);
+                        Assert.Equal("FIXTURE", Find<SelectableTextBlock>(window, "ContractorCardCode").Text);
+                        model.Card!.SelectedTab = ContractorCardViewModel.NameHistoryTab;
+                        var history = Find<ListBox>(window, "CardHistoryRows");
+                        await Until(() => history.ItemCount == 2 && history.IsKeyboardFocusWithin);
+                        await Task.Delay(150); Screenshot(window, "contractor-card-names.png");
+                        Key(window, Avalonia.Input.Key.F2); await Until(() => model.Card is { IsNameEditing: true } && !model.IsBusy && Find<TextBox>(window, "NameHistoryName").IsKeyboardFocusWithin);
+                        Assert.Equal("Dane fikcyjne", Find<TextBox>(window, "NameHistoryName").Text); Assert.True(Find<Button>(window, "NameHistorySave").IsEffectivelyVisible);
+                        await Task.Delay(100); Screenshot(window, "contractor-card-name-edit.png");
+                        Key(window, Avalonia.Input.Key.Escape); await Until(() => model.Card is { IsNameEditing: false } && model.IsEditing);
+                        model.Card!.SelectedTab = ContractorCardViewModel.ChangesTab; await Until(() => history.ItemCount == 3);
+                        await Task.Delay(150); Screenshot(window, "contractor-card-changes.png");
+                        Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
                         // ADR-079 §9: ptaszki kolumn w menu nagłówka — ostatniej widocznej kolumny nie da się ukryć.
                         var contractorTable = TableUi.Table(window, "Contractors");
                         await TableUi.ShowColumns(contractorTable, model, ["Name"]);

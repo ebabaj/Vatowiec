@@ -186,18 +186,38 @@ public sealed partial class MainViewModel
         {
             var first = list.Count > 0;
             var canAdd = card.CanEditDetails || card.CanStartContractorEdit;
-            if (canAdd) list.Add(Op(card.Tab switch { 1 => "Dodaj adres (Ctrl+N)", 2 => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
+            if (canAdd) list.Add(Op(card.Tab switch { ContractorCardViewModel.AddressesTab => "Dodaj adres (Ctrl+N)", ContractorCardViewModel.ContactsTab => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
                 "NewDetail", () => _ = card.AddDetail(), () => true, gap: first));
             list.Add(Op("Szczegóły (Ctrl+O)", "EditDetail", () => _ = card.EditDetail(), () => card.SelectedDetail is not null, gap: first && !canAdd));
             list.Add(Op("Odśwież", "RefreshDetails", () => _ = card.LoadDetails(), () => true));
             if (card.IsBankTab) list.Add(Op("Rachunek w wykazie VAT (MF)", "VerifyMfAccount", () => _ = card.VerifyRegistry("MfAccount"),
                 () => card.CanVerify && card.SelectedDetail is not null));
         }
-        list.Add(Op("Pobierz z GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
-        list.Add(Op("Sprawdź VAT UE", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));
-        list.Add(Op("Podatnik VAT (MF)", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
-        list.Add(Op("Status VAT (WL2)", "VerifyMfStatus", () => _ = card.VerifyRegistry("MfStatus"), () => card.CanVerify));
-        list.Add(Op("DataPort (GUS)", "VerifyDataPort", () => _ = card.VerifyRegistry("DataPort"), () => card.CanVerify));
+        // ADR-092 §11.9: historia nazwy — nowy wpis i poprawka w kolumnie, formularz pod tabelą.
+        if (card.IsNameHistoryTab && card.NameHistory is { } names)
+        {
+            var gap = list.Count > 0;
+            if (names.IsEditing)
+            {
+                list.Add(Op("Zapisz nazwę (Ctrl+S)", "NameHistorySave", () => _ = names.Save(), () => names.CanEdit));
+                list.Add(Op("Anuluj", "NameHistoryCancel", card.CancelName, () => true));
+            }
+            else
+            {
+                if (CanEditContractors)
+                {
+                    list.Add(Op("Nowa nazwa od daty (Ctrl+N)", "NameHistoryNew", () => _ = card.AddName(), () => true, gap: gap));
+                    list.Add(Op("Popraw wpis (F2)", "NameHistoryEdit", () => _ = card.CorrectName(), () => names.Selected is not null));
+                }
+                list.Add(Op("Odśwież", "NameHistoryRefresh", () => _ = names.Load(), () => true, gap: gap && !CanEditContractors));
+            }
+        }
+        if (card.IsChangesTab && card.HasSavedContractor) list.Add(Op("Odśwież", "RefreshContractorChanges", () => _ = card.LoadChanges(), () => true, gap: list.Count > 0));
+        list.Add(Op("Sprawdź w GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
+        list.Add(Op("Sprawdź na białej liście MF", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
+        list.Add(Op("Sprawdź w VIES", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));
+        if (card.IsVerificationsTab) list.Add(Op("Sam status VAT (MF)", "VerifyMfStatus", () => _ = card.VerifyRegistry("MfStatus"), () => card.CanVerify));
+        list.Add(Op("Sprawdź w DataPort", "VerifyDataPort", () => _ = card.VerifyRegistry("DataPort"), () => card.CanVerify));
         list.Add(new(card.IsCardFromDocument ? "Wróć do dokumentu (Esc)" : "Zamknij (Esc)", new WorkspaceCommand(CancelEditor, () => CanInteract), "CancelContractor", true, IsClose: true));
         return [.. list];
     }

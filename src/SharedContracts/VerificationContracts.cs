@@ -20,7 +20,9 @@ public sealed record VerificationRequest(Guid OperationId, string Operation, str
 public sealed record RegistryData(string? Name = null, string? Address = null, string? Regon = null,
     string? VatStatus = null, string? Street = null, string? BuildingNo = null, string? ApartmentNo = null,
     string? PostalCode = null, string? City = null, string? CountryCode = null, DateOnly? ActivityEndDate = null,
-    RegistryCandidate[]? Candidates = null);
+    RegistryCandidate[]? Candidates = null,
+    // Liczba rachunków w Wykazie podatników VAT; puste — odpowiedź jej nie podała (np. sprawdzenie samego statusu).
+    int? AccountCount = null);
 
 // ADR-051: podmiot z GUS, gdy dla jednego NIP jest ich kilka. Type: P/F — siedziba (jednostka
 // prawna albo osoba fizyczna), LP/LF — jednostka lokalna. Score — zgodność nazwy z kartoteką (%).

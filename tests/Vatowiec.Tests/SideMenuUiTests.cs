@@ -122,6 +122,29 @@ public sealed class SideMenuUiTests
         await TableUi.Hover(Part<TextBlock>("SessionExpiry"));
         await Until(() => !menu.IsOpen);
 
+        // Każda pozycja ma ikonę; nazwa pozycji zostaje zwykłym tekstem.
+        Assert.All(menu.Groups.OfType<SideMenuGroup>().SelectMany(x => x.Entries.OfType<Button>()), x => { Assert.NotEqual(MenuIcon.None, SideMenu.GetIcon(x)); Assert.IsType<string>(x.Content); });
+
+        Assert.All(Enum.GetValues<MenuIcon>().Where(x => x != MenuIcon.None), x => Assert.False(MenuIcons.Data(x).Bounds.Width <= 0));
+
+        // Firma u góry (menu wysunięte): lista firm rozwija się w menu, Esc ją zwija, litera wybiera firmę, Enter ją otwiera.
+        Button[] Firms() => [.. window.GetVisualDescendants().OfType<Button>().Where(x => AutomationProperties.GetAutomationId(x) == "MenuCompanyItem" && x.IsEffectivelyVisible)];
+        await TableUi.Click(Part<Button>("MenuRail"));
+        await TableUi.Click(Part<Button>("MenuCompany"));
+        await Until(() => menu.ShowsCompanies && Firms().Length == 2);
+        await Task.Delay(100);
+        Assert.True(menu.IsOpen); Assert.Contains("current", Firms()[0].Classes);
+        Save(window, Path.Combine(output, "menu-companies-1280x720.png"));
+        await TableUi.Press(Escape);
+        await Until(() => !menu.ShowsCompanies); Assert.True(menu.IsOpen);
+        await TableUi.Press(Enter);
+        await Until(() => menu.ShowsCompanies);
+        await TableUi.Press(Down); await TableUi.Press(Down);
+        await Until(() => Firms()[1].IsFocused);
+        await TableUi.Press(Enter);
+        await Until(() => model.CurrentCompany == "Firma B" && !model.IsBusy && !menu.IsOpen && !menu.ShowsCompanies);
+        Assert.True(model.IsWorkspace); Assert.False(model.IsDocumentsScreen);
+
         // Pinezka z powrotem.
         await TableUi.Click(Part<Button>("MenuRail"));
         await TableUi.Click(Part<Avalonia.Controls.Primitives.ToggleButton>("MenuPin"));

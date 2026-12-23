@@ -11,6 +11,7 @@ public sealed record ContractorCardAccess(
     Func<bool> CanEditContractors,
     Func<string, bool> HasPermission,
     TableAccess DetailTable,
+    TableAccess HistoryTable,
     Func<string, Task> EnsureTableView,
     Func<bool, Task> StartEdit,
     Action<ContractorResponse> Saved,
@@ -162,8 +163,8 @@ public sealed partial class ContractorCardViewModel : INotifyPropertyChanged
             host.Report(done);
             if (registryAddressDraft && detailEditor is { Kind: "addresses" })
             {
-                tab = 1; await SaveDetailCore(false);
-                if (detailEditor is null) { tab = 0; host.Report(done + " Zapisano też adres z rejestru."); }
+                tab = AddressesTab; await SaveDetailCore(false);
+                if (detailEditor is null) { tab = MainTab; host.Report(done + " Zapisano też adres z rejestru."); }
             }
         }
         catch (ApiException ex) when (ex.Code == "contractor_conflict" && ex.Current is not null)

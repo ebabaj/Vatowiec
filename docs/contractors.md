@@ -1,8 +1,8 @@
 ﻿# Kompletna kartoteka kontrahentów w Avalonia
 
-Podstawowe zakładki to **Dane główne, Adresy, Kontakty, Rachunki bankowe**;
+Podstawowe zakładki to **Dane główne, Adresy, Kontakty, Rachunki**;
 ADR-021 dodaje piątą: **Weryfikacje**.
-ADR-031 dodaje szóstą: **Finansowe**, z widokami Sprzedaż/Zakup i osobnym zapisem.
+ADR-031 dodaje szóstą: **Warunki płatności** (dawniej Finansowe), z widokami Sprzedaż/Zakup i osobnym zapisem.
 Korzysta wyłącznie z HTTPS API. Zachowane są logowanie, wybór firmy, uprawnienia,
 rowversion, izolacja fizycznych baz i atomowy audyt.
 Model biznesowy: [ADR-018](adr/ADR-018-docelowy-model-kontrahentow.md).
@@ -218,7 +218,7 @@ Nowe szczegóły nie zmieniają zatwierdzonych 14 kolumn adresów i 12 rachunkó
 ### Kontrola NRB i IBAN — ADR-025
 
 Zaloguj się jako operator.m0 (hasło z lokalnej konfiguracji), otwórz firmę A,
-kartotekę kontrahentów i zapisanego kontrahenta. W zakładce **Rachunki bankowe**:
+kartotekę kontrahentów i zapisanego kontrahenta. W zakładce **Rachunki**:
 
 1. Kliknij **Nowy**. Wpisz testowy NRB `70 5064 0533 5016 0963 1294 5164`,
    nazwę z prefiksem DEMO i opcjonalnie PLN. **Sprawdź numer** pokaże poprawny

@@ -54,6 +54,7 @@ public sealed partial class MainViewModel
         _ when IsVatEntryTable(tableId) || IsIncomeTaxTable(tableId) || IsLumpSumTable(tableId) || IsAssetTable(tableId) || IsJpkLedgerTable(tableId) || IsLegacyImportTable(tableId) || IsTaxRuleTable(tableId) || IsJpkDefinitionTable(tableId) => Visible(View(tableId)),
         _ when tableId == DictionaryTableId => DictionaryColumns,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } => DetailColumns,
+        _ when tableId == CardHistoryTableId && card is { IsHistoryTab: true } => CardHistoryColumns,
         _ => []
     };
 
@@ -89,6 +90,7 @@ public sealed partial class MainViewModel
         _ when IsVatEntryTable(tableId) => vatRegisters?.Show() ?? Task.CompletedTask,
         _ when IsDictionaryTable(tableId) => documentDictionaries?.Search() ?? Task.CompletedTask,
         _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.ArrangeDetails(),
+        _ when tableId == CardHistoryTableId && card is { IsHistoryTab: true } open => open.ArrangeHistory(),
         _ => Task.CompletedTask
     };
 
@@ -96,7 +98,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[] { nameof(ContractorSort), nameof(CurrencySort), nameof(RateSort), nameof(DocumentSort), nameof(KsefSort), nameof(DictionarySort), nameof(UserSort), nameof(VatImportSort), nameof(DetailSort),
             nameof(ContractorFilters), nameof(CurrencyFilters), nameof(RateFilters), nameof(DocumentFilters), nameof(KsefFilters), nameof(DictionaryFilters), nameof(UserFilters), nameof(VatImportFilters),
-            nameof(DetailFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
+            nameof(DetailFilters), nameof(CardHistorySort), nameof(CardHistoryFilters), nameof(VatEntrySort), nameof(VatEntryFilters), nameof(VatPendingSort), nameof(VatPendingFilters), nameof(DeclarationSort), nameof(DeclarationFilters), nameof(DocumentLineSort), nameof(DocumentLineFilters), nameof(DocumentSummarySort), nameof(DocumentSummaryFilters), nameof(VatSupplierSort), nameof(VatSupplierFilters), nameof(IncomeTaxSort), nameof(IncomeTaxFilters),
             nameof(RevenueSort), nameof(RevenueFilters), nameof(RevenuePendingSort), nameof(RevenuePendingFilters), nameof(LumpSumSort), nameof(LumpSumFilters), nameof(TaxRuleSort), nameof(TaxRuleFilters), nameof(AssetSort), nameof(AssetFilters), nameof(JpkLedgerSort), nameof(JpkLedgerFilters),
             nameof(LegacyImportSort), nameof(LegacyImportFilters), nameof(JpkDefinitionSort), nameof(JpkDefinitionFilters) })
             Changed(name);
@@ -173,6 +175,7 @@ public sealed partial class MainViewModel
             _ when incomeTax != null && tableId == incomeTax.TableId => incomeTax.ColumnValues(columnId, search, others),
             _ when IsVatEntryTable(tableId) && vatRegisters != null && tableId == vatRegisters.TableId => await vatRegisters.ColumnValues(columnId, search, others),
             _ when tableId == DetailTableId && card is { IsDetailTab: true } open => open.DetailColumnValues(columnId, search, others),
+            _ when tableId == CardHistoryTableId && card is { IsHistoryTab: true } open => open.HistoryColumnValues(columnId, search, others),
             _ when documentDictionaries != null && tableId == documentDictionaries.TableId => await documentDictionaries.ColumnValues(columnId, search, others),
             "Currencies" when currencies != null => currencies.ColumnValues(columnId, search, others),
             _ => throw new ApiException(409, "Tabela nie jest otwarta.")

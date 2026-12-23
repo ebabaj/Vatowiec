@@ -9,7 +9,7 @@ namespace Vatowiec.Desktop.ViewModels;
 // „obowiązuje od”; poprawka literówki to edycja wpisu. Przed zapisem, który zmienia nazwę strony
 // na zapisanych dokumentach, pokazujemy ich listę i wymagamy potwierdzenia.
 public sealed class ContractorNameHistoryViewModel(IVatowiecApiClient api, Guid companyId, int contractorId, bool canEdit,
-    Func<Func<Task>, Task> run, Action<string> report, Func<Task> contractorChanged) : INotifyPropertyChanged
+    Func<Func<Task>, Task> run, Action<string> report, Func<Task> contractorChanged, Action? loaded = null) : INotifyPropertyChanged
 {
     private ContractorNameItem[] items = [];
     private ContractorNameItem? selected;
@@ -41,7 +41,6 @@ public sealed class ContractorNameHistoryViewModel(IVatowiecApiClient api, Guid 
         : $"Zmieni się nazwa strony na {impact.Count} zapisanych dokumentach" + (impact.Count > impact.Documents.Length ? $" (pokazano {impact.Documents.Length})." : ".");
     public bool ConfirmDocuments { get => confirmDocuments; set { confirmDocuments = value; Changed(); } }
     public bool IsDirty => isEditing && (editName != startName || editDate != startDate);
-    public string Summary => items.Length == 0 ? "Brak wpisów." : $"Wpisów: {items.Length}. Nazwa na dzień dokumentu to wpis z największą datą „obowiązuje od”, nie późniejszą od daty dokumentu.";
 
     public Task Load() => run(Read);
 
@@ -50,6 +49,7 @@ public sealed class ContractorNameHistoryViewModel(IVatowiecApiClient api, Guid 
         items = await api.ContractorNames(companyId, ContractorId);
         selected = null;
         ChangedAll();
+        loaded?.Invoke();
     }
 
     public void StartNew()

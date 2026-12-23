@@ -39,8 +39,8 @@ Osobny etap wdrożenia i osobny commit — po wdrożeniu
 ## Docelowy wygląd karty (właściciel, 2026-12-12)
 
 Właściciel pokazał makietę karty kontrahenta (zrzut ekranu z danymi przykładowymi, poza repozytorium) i polecił:
-„Właśnie tak powinna wyglądać karta.” Makieta jest wzorem do wdrożenia w osobnym kroku — **jeszcze nie wdrożona**;
-wydzielenie modelu karty (stabilizacja 3, §12 krok 10) wyglądu nie zmieniało.
+„Właśnie tak powinna wyglądać karta.” **Wdrożone 2026-12-23**, opis w
+[ADR-092 §11.9](adr/ADR-092-uklad-lista-i-szczegoly.md).
 
 Elementy makiety:
 
@@ -52,8 +52,5 @@ Elementy makiety:
 - kolumna działań po prawej: Edytuj, Sprawdź w GUS, Sprawdź na białej liście MF, Sprawdź w VIES, Sprawdź w DataPort,
   Zamknij.
 
-Różnice względem programu (stan 2026-12-12): brak panelu podsumowania rejestrów; zakładki nazywają się „Rachunki
-bankowe” i „Finansowe”, w innej kolejności, bez „Historii zmian” (audyt zmian kartoteki nie ma dziś ekranu); historia
-nazwy nie pokazuje liczby dokumentów; działania rejestrów mają inne nazwy i podział (np. „Pobierz z GUS”, „Podatnik
-VAT (MF)”, „Status VAT (WL2)”). Zakres, który z tych różnic zmienia działanie (podsumowanie rejestrów, liczby
-dokumentów, ekran historii zmian), wymaga ustaleń z właścicielem przed wdrożeniem.
+Świadome różnice względem makiety: bez kodu PKD (używana odpowiedź GUS go nie zawiera), dodatkowe działania historii nazwy
+w kolumnie po prawej i kolory według `Theme.axaml` (zielone zamiast niebieskich).

@@ -94,6 +94,15 @@ public sealed class StandardIdentifierSqlTests
         Assert.DoesNotContain(Pesel, await saved.Content.ReadAsStringAsync());
         var updated = (await admin.GetFromJsonAsync<ContractorResponse>(route + "/" + row.Id))!;
         Assert.Equal(Pesel, updated.Pesel); Assert.Equal(toEdit.Name, updated.Name);
+        // ADR-092 §11.9: historia zmian na karcie pokazuje PESEL tylko z prawem do niego; zdarzenie próbne cofamy, żeby nie zmieniło liczby zmian.
+        var historyPath = $"{route}/{row.Id}/changes";
+        await using var sample = await db.Database.BeginTransactionAsync();
+        db.ContractorChanges.Add(new(row.Id, audit.ActorId, audit.ActorIssuerId, audit.ActorName, DateTimeOffset.UtcNow, "fixture-pesel", audit.AfterJson,
+            audit.AfterJson.Replace(Pesel, "00000000000", StringComparison.Ordinal))); await db.SaveChangesAsync();
+        Assert.Contains(Pesel, await admin.GetStringAsync(historyPath));
+        var limited = await editor.GetStringAsync(historyPath);
+        Assert.DoesNotContain(Pesel, limited); Assert.DoesNotContain("\"field\":\"PESEL\"", limited); Assert.Contains("Dodano", limited);
+        await sample.RollbackAsync(); db.ChangeTracker.Clear();
         using var conflict = await editor.PutAsJsonAsync(route + "/" + row.Id, toEdit);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode); Assert.DoesNotContain(Pesel, await conflict.Content.ReadAsStringAsync());
         var found = (await (await admin.PostAsJsonAsync(route + "/search", new ContractorSearchRequest(Pesel))).Content.ReadFromJsonAsync<ContractorResponse[]>())!;

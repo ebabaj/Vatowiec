@@ -236,6 +236,38 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (api is not null) companies = await api.Companies();
     });
 
+    // ADR-092 §11.9: przełączenie firmy wprost z menu. Dostęp i nazwę sprawdza świeża lista firm z serwera; gdy firmy na niej nie ma,
+    // zostaje otwarta dotychczasowa. Po przełączeniu — pulpit, jak po otwarciu firmy (ADR-056).
+    public Task SwitchCompany(Guid companyId)
+    {
+        if (busy || api is null || profile is null || profile.CompanyId == companyId) return Task.CompletedTask;
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = SwitchCompany(companyId); }); return Task.CompletedTask; }
+        return Run(async () =>
+        {
+            var list = await api.Companies();
+            menuCompanies = list;
+            var target = list.FirstOrDefault(x => x.CompanyId == companyId) ?? throw new ArgumentException("Nie masz już dostępu do tej firmy.");
+            companies = list; selectedCompany = target;
+            await OpenCompanyCore();
+        });
+    }
+
+    // Lista firm w menu; wczytywana przy każdym rozwinięciu, bez blokowania ekranu. Bez połączenia zostaje lista z logowania.
+    private CompanyResponse[]? menuCompanies;
+    public MenuCompany[] MenuCompanies => session is null || profile is null ? [] :
+        [.. (menuCompanies ?? companies).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).Select(x => new MenuCompany(x, x.CompanyId == profile.CompanyId))];
+    public async Task LoadMenuCompanies()
+    {
+        if (api is not { } client || session is not { } current) return;
+        try
+        {
+            var list = await client.Companies();
+            if (session?.UserId != current.UserId || disposed) return;
+            menuCompanies = list; Changed(nameof(MenuCompanies));
+        }
+        catch (Exception ex) when (IsExpected(ex)) { /* Wybór firmy i tak sprawdza dostęp na serwerze. */ }
+    }
+
     public Task Logout()
     {
         if (busy || disposed) return Task.CompletedTask;
@@ -386,7 +418,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetPasswordPolicy();
         ResetGusSettings();
         ResetKsefLighthouse();
-        companies = [];
+        companies = []; menuCompanies = null;
         selectedCompany = null;
         ClearCompanyData();
     }

@@ -48,7 +48,7 @@ zależnościami (wzór `CompanyTaxSettingsViewModel`), bez przekazywania całego
 (`MainViewModel.Screen.cs`, `Show`/`Leave`) — nowy ekran dodaje wartość, nie kolejną flagę `bool`. Karta kontrahenta (polecenie właściciela 2026-12-12 „wydziel rdzeń karty”) to `ContractorCardViewModel` (`MainViewModel.Card`,
 zależności `ContractorCardAccess`, wartości pamiętane między kartami jednej firmy — `ContractorCardMemory`) — nowe funkcje karty
 dopisuj tam, nie w `MainViewModel`; wiązania AXAML karty z przedrostkiem `Card.`. Docelowy wygląd karty — makieta właściciela
-2026-12-12 („właśnie tak powinna wyglądać karta”, opis w [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md)), do wdrożenia osobno.
+2026-12-12 („właśnie tak powinna wyglądać karta”, opis w [docs/ui-kontrahenci-2026-12.md](docs/ui-kontrahenci-2026-12.md)), wdrożona 2026-12-23 (ADR-092 §11.9).
 Idempotencja zapisów — tabela `core.IdempotentOperations` ([ADR-078](docs/adr/ADR-078-tabela-idempotencji-operacji.md), dawniej
 `ContractorCreateOperations`): nowy zapis z kluczem operacji używa jej z własnym `OperationKind`, migracje zmieniające nazwy
 tabel z danymi piszemy jako zmianę nazwy (EF generuje usunięcie i utworzenie). Etap 3 zamknięty 2026-12-12; świadomie
@@ -121,7 +121,10 @@ Wygląd według makiety („Makieta jest śliczna”, właściciel 2026-12-23, �
 (nazwy `App…`, przez `DynamicResource`) — nie wpisuj kolorów w widokach ani w kodzie; lista, szczegóły i formularz to białe karty (`surfaceCard`, `detailForm`), pasek
 miesięcy stoi w `WorkScreen.Strip`, a pierwsza operacja kolumny jest główna (zielona) — ustawiaj ją na początku listy.
 Krok 7 wdrożony 2026-12-23 (§11.7): formularz albo panel zaznaczonego rekordu jest pod listą w `ListDetailsGrid` (`ShowsDetails`, udział `…DetailsShare`), nie obok
-niej i nie w wierszu `Auto`. Karta kontrahenta — osobno, według makiety. W zakresie
+niej i nie w wierszu `Auto`. Karta kontrahenta według makiety, ikony menu i wybór firmy w menu wdrożone 2026-12-23 (§11.9, polecenia właściciela):
+zakładki karty tylko przez stałe `ContractorCardViewModel` (`AddressesTab`…), wyniki rejestrów pokazuje wyłącznie `RegistryPanel` (zielony tylko
+z potwierdzeniem produkcyjnym), opis historii zmian tworzy wyłącznie `ContractorChangeText` — nowe pole kontrahenta w migawce audytu dopisz tam, a PESEL tylko
+z prawem; nowa pozycja menu dostaje `SideMenu.Icon` z `MenuIcons`, firmę przełącza `SwitchCompany`. W zakresie
 ADR-092 agent sam robi commity (tytuł `ADR-092: …`, po buildzie, testach i `dotnet format`) **i push** („Wdrażaj, commituj i rób pushe”).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

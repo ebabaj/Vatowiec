@@ -195,7 +195,8 @@ public sealed class RegistryAdapters(IHttpClientFactory clients, RegistrySetting
         }
         return new(mode, "Information", "Completed", null, message,
             reference, new(Name: Text(subject, "name"),
-            Address: Text(subject, "workingAddress") ?? Text(subject, "residenceAddress"), Regon: Text(subject, "regon"), VatStatus: status), adapter);
+            Address: Text(subject, "workingAddress") ?? Text(subject, "residenceAddress"), Regon: Text(subject, "regon"), VatStatus: status,
+            AccountCount: op == "MfTaxpayer" && subject.TryGetProperty("accountNumbers", out var accounts) && accounts.ValueKind == JsonValueKind.Array ? accounts.GetArrayLength() : null), adapter);
     }
     private async Task<RegistryReply> Vies(HttpClient http, string mode, string vat, string adapter, CancellationToken ct)
     {

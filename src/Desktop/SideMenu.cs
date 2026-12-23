@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,6 +11,8 @@ using Avalonia.Media;
 using Avalonia.Metadata;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
@@ -25,6 +28,13 @@ public sealed class SideMenu : Panel
     public static string? GetScreen(Button item) => item.GetValue(ScreenProperty);
     public static void SetScreen(Button item, string? value) => item.SetValue(ScreenProperty, value);
 
+    // Ikona przed nazwą pozycji; treść przycisku zostaje zwykłym tekstem (nazwa dla czytnika ekranu i testów).
+    public static readonly AttachedProperty<MenuIcon> IconProperty = AvaloniaProperty.RegisterAttached<SideMenu, Button, MenuIcon>("Icon");
+    public static MenuIcon GetIcon(Button item) => item.GetValue(IconProperty);
+    public static void SetIcon(Button item, MenuIcon value) => item.SetValue(IconProperty, value);
+    static SideMenu() => IconProperty.Changed.AddClassHandler<Button>((item, _) =>
+        item.ContentTemplate = GetIcon(item) == MenuIcon.None ? null : new FuncDataTemplate<string>((text, _) => MenuIcons.Row(GetIcon(item), text)));
+
     private static readonly TimeSpan ShowDelay = TimeSpan.FromMilliseconds(200), HideDelay = TimeSpan.FromMilliseconds(400);
     private static readonly Geometry PinShape = Geometry.Parse("M8,2 H16 V4 H15 V10 L17,13 V15 H13 V21 L12,23 L11,21 V15 H7 V13 L9,10 V4 H8 Z");
 
@@ -32,7 +42,11 @@ public sealed class SideMenu : Panel
     private readonly Button rail = new() { Content = new TextBlock { Text = "☰" }, Width = WorkScreenMetrics.MenuRailWidth };
     private readonly ToggleButton pin = new() { Content = new Avalonia.Controls.Shapes.Path { Data = PinShape, Stretch = Stretch.Uniform, Width = 11, Height = 16 } };
     private readonly Border panel = new();
-    private readonly Border company = new() { Child = new TextBlock(), IsVisible = false };
+    private readonly TextBlock companyName = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Avalonia.Controls.Shapes.Path companyArrow = MenuIcons.Shape(MenuIcon.Down);
+    private readonly Button company = new() { IsVisible = false };
+    private readonly StackPanel companyItems = new();
+    private readonly Border companyList;
     private readonly DispatcherTimer hover = new();
     // Wysunięte samym najechaniem: nie zabiera kursora i chowa się, gdy mysz odjedzie.
     private bool byHover;
@@ -44,6 +58,12 @@ public sealed class SideMenu : Panel
     // Nazwa otwartej firmy u góry menu; pusta (przed wyborem firmy) — bez ramki.
     public static readonly StyledProperty<string?> CompanyProperty = AvaloniaProperty.Register<SideMenu, string?>(nameof(Company));
     public string? Company { get => GetValue(CompanyProperty); set => SetValue(CompanyProperty, value); }
+    // Firmy użytkownika: lista rozwija się pod nazwą otwartej firmy (w menu, nie w osobnym okienku — działa też w menu wysuniętym nad ekran).
+    public static readonly StyledProperty<IReadOnlyList<MenuCompany>?> CompaniesProperty = AvaloniaProperty.Register<SideMenu, IReadOnlyList<MenuCompany>?>(nameof(Companies));
+    public IReadOnlyList<MenuCompany>? Companies { get => GetValue(CompaniesProperty); set => SetValue(CompaniesProperty, value); }
+    public bool ShowsCompanies => companyList.IsVisible;
+    public event EventHandler? CompaniesOpening;
+    public event EventHandler<CompanyResponse>? CompanyChosen;
     [Content] public Controls Groups => groups.Children;
     // Wysunięte nad ekran (przypięte menu nie jest „otwarte” — nic nie zasłania).
     public bool IsOpen { get; private set; }
@@ -63,9 +83,16 @@ public sealed class SideMenu : Panel
         var header = new DockPanel { Children = { pin, logo, title } };
         header.Classes.Add("menuHeader");
         DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(companyArrow, Dock.Right);
+        company.Content = new DockPanel { Children = { companyArrow, companyName } };
         company.Classes.Add("menuCompany"); DockPanel.SetDock(company, Dock.Top);
         AutomationProperties.SetAutomationId(company, "MenuCompany");
-        panel.Child = new DockPanel { Children = { header, company, new ScrollViewer { Content = groups, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
+        company.Click += (_, _) => ShowCompanies(!ShowsCompanies);
+        companyList = new() { IsVisible = false, Child = new ScrollViewer { Content = companyItems, MaxHeight = 320, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+        companyList.Classes.Add("menuCompanies"); DockPanel.SetDock(companyList, Dock.Top);
+        AutomationProperties.SetAutomationId(companyList, "MenuCompanies");
+        companyList.AddHandler(TextInputEvent, CompanyLetter);
+        panel.Child = new DockPanel { Children = { header, company, companyList, new ScrollViewer { Content = groups, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
         Children.Add(rail); Children.Add(panel);
 
         rail.Click += (_, _) => Open(focus: true);
@@ -77,6 +104,46 @@ public sealed class SideMenu : Panel
         groups.AddHandler(Button.ClickEvent, (_, e) => { if (e.Source is Button { Tag: not SideMenuGroup }) Close(); });
         AddHandler(KeyDownEvent, MenuKeyDown);
         Arrange();
+    }
+
+    private void ShowCompanies(bool open)
+    {
+        if (companyList.IsVisible == open) return;
+        companyList.IsVisible = open;
+        companyArrow.Data = MenuIcons.Data(open ? MenuIcon.Up : MenuIcon.Down);
+        if (open) { FillCompanies(); CompaniesOpening?.Invoke(this, EventArgs.Empty); }
+        else if (companyList.IsKeyboardFocusWithin) company.Focus();
+    }
+
+    // Świeża lista z serwera przychodzi już po rozwinięciu — kursor zostaje na tej samej firmie.
+    private void FillCompanies()
+    {
+        var focused = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Button)?.Tag as MenuCompany;
+        companyItems.Children.Clear();
+        foreach (var entry in Companies ?? [])
+        {
+            var item = new Button { Content = new TextBlock { Text = entry.Company.Name, TextWrapping = TextWrapping.Wrap }, Tag = entry };
+            AutomationProperties.SetName(item, entry.Company.Name); AutomationProperties.SetAutomationId(item, "MenuCompanyItem");
+            item.Classes.Add("menuCompanyItem"); item.Classes.Set("current", entry.IsCurrent);
+            item.Click += (_, _) => { ShowCompanies(false); Close(); if (!entry.IsCurrent) CompanyChosen?.Invoke(this, entry.Company); };
+            companyItems.Children.Add(item);
+            if (focused?.Company.CompanyId == entry.Company.CompanyId) item.Focus(NavigationMethod.Directional);
+        }
+        if (Companies is not { Count: > 1 })
+        {
+            var hint = new TextBlock { Text = "Nie masz dostępu do innych firm." };
+            hint.Classes.Add("menuCompaniesHint"); companyItems.Children.Add(hint);
+        }
+    }
+
+    // Litera przenosi kursor do następnej firmy o nazwie na tę literę — przy długiej liście bez przewijania.
+    private void CompanyLetter(object? sender, TextInputEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(e.Text)) return;
+        var items = companyItems.Children.OfType<Button>().ToArray();
+        var from = Array.FindIndex(items, x => x.IsFocused) + 1;
+        if (items.Skip(from).Concat(items.Take(from)).FirstOrDefault(x => ((MenuCompany)x.Tag!).Company.Name.StartsWith(e.Text, StringComparison.CurrentCultureIgnoreCase)) is not { } found) return;
+        e.Handled = true; found.Focus(NavigationMethod.Directional);
     }
 
     private void After(TimeSpan delay) { hover.Stop(); hover.Interval = delay; hover.Start(); }
@@ -101,7 +168,7 @@ public sealed class SideMenu : Panel
         Dispatcher.UIThread.Post(() =>
         {
             var target = group is not null ? Targets().FirstOrDefault(x => group.Entries.Contains(x)) ?? group.Header
-                : Targets().FirstOrDefault(x => x.Classes.Contains("current")) ?? Targets().FirstOrDefault();
+                : Targets().FirstOrDefault(x => x.Classes.Contains("current") && x.Tag is not MenuCompany) ?? Targets().FirstOrDefault(x => x != company);
             target?.Focus(NavigationMethod.Directional);
         }, DispatcherPriority.Loaded);
     }
@@ -116,7 +183,7 @@ public sealed class SideMenu : Panel
     {
         hover.Stop();
         IsOpen = open && !IsPinned;
-        if (!IsOpen) byHover = false;
+        if (!IsOpen) { byHover = false; if (!IsPinned) ShowCompanies(false); }
         Arrange();
     }
 
@@ -157,8 +224,11 @@ public sealed class SideMenu : Panel
         else if (change.Property == CurrentProperty) Mark();
         else if (change.Property == CompanyProperty)
         {
-            ((TextBlock)company.Child!).Text = Company; company.IsVisible = !string.IsNullOrEmpty(Company); ToolTip.SetTip(company, Company);
+            companyName.Text = Company; company.IsVisible = !string.IsNullOrEmpty(Company);
+            ToolTip.SetTip(company, "Zmień firmę"); AutomationProperties.SetName(company, $"Firma: {Company}. Zmień firmę");
+            ShowCompanies(false);
         }
+        else if (change.Property == CompaniesProperty) { if (ShowsCompanies) FillCompanies(); }
         else if (change.Property == IsVisibleProperty && !IsVisible) Show(false);
         else if (change.Property == IsKeyboardFocusWithinProperty && !IsKeyboardFocusWithin && IsOpen) { byHover = true; After(HideDelay); }
     }
@@ -226,12 +296,12 @@ public sealed class SideMenu : Panel
         if (IsKeyboardFocusWithin) Close(); else Open(focus: true);
     }
 
-    private Button[] Targets() => [.. groups.GetVisualDescendants().OfType<Button>().Where(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled)];
+    private Button[] Targets() => [.. new Visual[] { company }.Concat(companyItems.GetVisualDescendants()).Concat(groups.GetVisualDescendants()).OfType<Button>().Where(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled)];
 
     private void MenuKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.None) return;
-        if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
+        if (e.Key == Key.Escape) { e.Handled = true; if (ShowsCompanies) { ShowCompanies(false); company.Focus(NavigationMethod.Directional); } else Close(); return; }
         if (e.Source is not Button button) return;
         var group = button.Tag as SideMenuGroup;
         var targets = Targets();

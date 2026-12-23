@@ -1,6 +1,6 @@
 # Warunki finansowe kontrahenta — ADR-031
 
-Zakładka **Finansowe** zawiera dwa niezależne widoki:
+Zakładka **Warunki płatności** (dawniej Finansowe) zawiera dwa niezależne widoki:
 
 - **Sprzedaż** — warunki naszej sprzedaży klientowi.
 - **Zakup** — warunki naszych zakupów od dostawcy.
@@ -15,7 +15,7 @@ blokowania sprzedaży ani automatycznego stosowania rabatów/terminów.
 1. Uruchom API i Avalonia według [instrukcji kartoteki](contractors.md).
    Zaloguj operator.m0, wybierz firmę A, pokaż kartotekę i otwórz zapisanego
    kontrahenta (F2 lub dwuklik). Dla nowej pozycji najpierw zapisz dane główne.
-2. Przejdź do **Finansowe** i wybierz **Sprzedaż**. Wpisz np. termin `14`,
+2. Przejdź do **Warunki płatności** i wybierz **Sprzedaż**. Wpisz np. termin `14`,
    Przelew, EUR, rabat `2,5` i fikcyjne uwagi. Wybierz **Zapisz warunki**.
 3. Przełącz na **Zakup**. Powinien mieć własne puste ustawienia. Zapisz np.
    termin `30`, Gotówkę, PLN i rabat `0`. Powrót do Sprzedaży pokaże jej wartości.

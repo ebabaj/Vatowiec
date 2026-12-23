@@ -65,6 +65,7 @@ public sealed partial class MainViewModel
             _ when IsVatEntryTable(tableId) => nameof(VatEntryColumns),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryColumns),
             "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailColumns),
+            "ContractorNames" or "ContractorChanges" => nameof(CardHistoryColumns),
             _ => nameof(RateColumns)
         });
         Changed(tableId switch
@@ -95,6 +96,7 @@ public sealed partial class MainViewModel
             _ when IsVatEntryTable(tableId) => nameof(VatEntryTableView),
             _ when IsDictionaryTable(tableId) => nameof(DictionaryTable),
             "ContractorAddresses" or "ContractorContacts" or "ContractorBankAccounts" => nameof(DetailTable),
+            "ContractorNames" or "ContractorChanges" => nameof(CardHistoryTable),
             _ => nameof(RateTable)
         });
         Changed(nameof(TableLayoutComparison));

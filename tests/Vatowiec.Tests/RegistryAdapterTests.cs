@@ -102,6 +102,17 @@ public sealed class RegistryAdapterTests
             Assert.Equal(outcome, result.Outcome); Assert.Equal("Fikcyjny test", result.Data.Name);
         }
     }
+    // ADR-092 §11.9: karta pokazuje liczbę rachunków z wykazu; brak pola w odpowiedzi to brak informacji, nie zero.
+    [Theory]
+    [InlineData(",\"accountNumbers\":[\"1\",\"2\"]", 2)]
+    [InlineData(",\"accountNumbers\":[]", 0)]
+    [InlineData("", null)]
+    public async Task MfTaxpayer_CountsAccountsOnList(string accounts, int? expected)
+    {
+        var result = await Adapter(new(_ => Reply("{\"result\":{\"subject\":{\"name\":\"Fikcyjny\",\"nip\":\"3245174504\",\"statusVat\":\"Czynny\"" + accounts + "},\"requestId\":\"test\"}}")))
+            .Execute("MfTaxpayer", "3245174504", null, null, Date, default);
+        Assert.Equal(expected, result.Data.AccountCount); Assert.Equal("Czynny", result.Data.VatStatus);
+    }
     [Theory]
     [InlineData("TIMEOUT", "Timeout")]
     [InlineData("MS_UNAVAILABLE", "Unavailable")]

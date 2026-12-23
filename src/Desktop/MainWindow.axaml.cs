@@ -156,7 +156,7 @@ public partial class MainWindow : Window
         var lists = this.GetVisualDescendants().OfType<ConfigurableTable>().Where(t => t.IsEffectivelyVisible && !t.IsDetails)
             .Select(t => t.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.IsEffectivelyVisible)).OfType<ListBox>().ToList();
         var draft = model.Card?.DetailEditor is { } open ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(open) : 0;
-        var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Card?.Editor?.Id}|{model.Card?.SelectedTab}|{draft}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
+        var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Card?.Editor?.Id}|{model.Card?.SelectedTab}|{draft}|{model.Card?.IsNameEditing}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
         if (!force && key == contentKey) return;
         contentKey = key;
         // Nie zabieramy kursora z pola, w którym użytkownik pisze (wyszukiwanie, edycja komórki, filtr w okienku).
@@ -169,6 +169,8 @@ public partial class MainWindow : Window
             else if (card.IsDetailTab && card.IsDetailEditing && card.CanEditDetails)
                 (card.IsBankTab ? DetailAccountNumberInput : card.IsContactsTab ? DetailNameInput : (Control)DetailStreetInput).Focus(NavigationMethod.Tab);
             else if (card.IsDetailTab && DetailRowsList.IsEffectivelyVisible && DetailRowsList.ItemCount > 0) FocusRow(DetailRowsList);
+            else if (card.IsNameEditing) NameHistoryNameInput.Focus(NavigationMethod.Tab);
+            else if (card.IsHistoryTab && CardHistoryList.IsEffectivelyVisible && CardHistoryList.ItemCount > 0) FocusRow(CardHistoryList);
             else ContractorTabs.Focus(NavigationMethod.Tab);
             return;
         }
@@ -436,6 +438,9 @@ public partial class MainWindow : Window
     private void RetryTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave());
     private void AcceptTableLayoutConflictClick(object? sender, RoutedEventArgs e) => Run(() => model.RetryTableLayoutSave(true));
     private void ReloadTableLayoutClick(object? sender, RoutedEventArgs e) => Run(() => model.ReloadSavedTableLayouts());
+    // ADR-092 §11.9: firma u góry menu — lista firm rozwijana na miejscu; wybór od razu przełącza firmę (pyta o niezapisane zmiany).
+    private void MenuCompaniesOpening(object? sender, EventArgs e) => Run(model.LoadMenuCompanies);
+    private void MenuCompanyChosen(object? sender, CompanyResponse company) => Run(() => model.SwitchCompany(company.CompanyId));
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
     // ADR-090: zakładka do opisu miejsca w zgłoszeniu. Zdarzenie dochodzi też z list wewnątrz zakładki — liczą się tylko same zakładki.
@@ -473,11 +478,6 @@ public partial class MainWindow : Window
     private void ApplyBankBicClick(object? sender, RoutedEventArgs e) => model.Card?.ApplyBankBicProposal();
     private void AcceptIdentifiersClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AcceptIdentifierWarning() ?? Task.CompletedTask);
     // ADR-050: historia nazwy kontrahenta.
-    private void NameHistoryNewClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.StartNew();
-    private void NameHistoryEditClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.StartEdit();
-    private void NameHistoryCancelClick(object? sender, RoutedEventArgs e) => model.Card?.NameHistory?.Cancel();
-    private void NameHistoryRefreshClick(object? sender, RoutedEventArgs e) { if (model.Card?.NameHistory is { } history) Run(history.Load); }
-    private void NameHistorySaveClick(object? sender, RoutedEventArgs e) { if (model.Card?.NameHistory is { } history) Run(history.Save); }
     private void DataPortSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenDataPortSettings());
     private void GusSettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenGusSettings());
     private void SaveRegistrySettingsClick(object? sender, RoutedEventArgs e) => Run(() => model.InstallationSettings?.SaveRegistryConfiguration() ?? Task.CompletedTask);
@@ -618,6 +618,13 @@ public partial class MainWindow : Window
         if (!TableKeys.IsOpen(e)) return;
         e.Handled = true; Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
     }
+    // Historia nazwy: podwójne kliknięcie albo Ctrl+O otwiera poprawkę wpisu; historia zmian jest tylko do odczytu.
+    private void CardHistoryDoubleTapped(object? sender, TappedEventArgs e) { if (model.Card is { IsNameHistoryTab: true } card) Run(card.CorrectName); }
+    private void CardHistoryKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!TableKeys.IsOpen(e) || model.Card is not { IsNameHistoryTab: true } card) return;
+        e.Handled = true; Run(card.CorrectName);
+    }
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddAddressType() ?? Task.CompletedTask);
     private void AddContactPositionClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddContactPosition() ?? Task.CompletedTask);
     private void AddOwnerTermClick(object? sender, RoutedEventArgs e) => model.Card?.AddOwnerTerm();
@@ -706,6 +713,17 @@ public partial class MainWindow : Window
                 else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; card.Finance?.NewCreditLimit(); }
                 else if (e.Key == Key.F2) { e.Handled = true; card.Finance?.EditCreditLimit(); }
                 else if (e.Key == Key.Escape) { e.Handled = true; model.CancelEditor(); }
+                return;
+            }
+            if (card.IsHistoryTab)
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; if (card.IsNameEditing) card.CancelName(); else model.CancelEditor(); }
+                else if (card.IsNameHistoryTab && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S) { e.Handled = true; if (card.NameHistory is { IsEditing: true } names) await names.Save(); }
+                else if (card is { IsNameHistoryTab: true, IsNameEditing: false } && model.CanEditContractors)
+                {
+                    if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) { e.Handled = true; await card.AddName(); }
+                    else if (e.Key == Key.F2) { e.Handled = true; await card.CorrectName(); }
+                }
                 return;
             }
             if (card.IsVerificationsTab) { if (e.Key == Key.Escape) model.CancelEditor(); return; }

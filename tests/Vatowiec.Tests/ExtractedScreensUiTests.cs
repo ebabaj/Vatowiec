@@ -183,7 +183,7 @@ public sealed partial class DesktopTests
             var heading = await Shown<TextBlock>(window, "CurrentContractor");
             Assert.Equal("Fikcyjny kontrahent karty", heading.Text);
             await Shown<ItemsControl>(window, "ContractorPreview");
-            await Shown<TextBlock>(window, "ContractorReadOnly");
+            Assert.Equal("KARTA", (await Shown<SelectableTextBlock>(window, "ContractorCardCode")).Text);
             var status = await Shown<TextBlock>(window, "DetailRowsStatus");
             await Until(() => status.Text == "Brak pozycji.");
             // ADR-090: miejsce w zgłoszeniu — karta i zakładka, bez nazwy kontrahenta.

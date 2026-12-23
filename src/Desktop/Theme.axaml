@@ -38,6 +38,8 @@
       <SolidColorBrush x:Key="AppBadgeBrush">#F2C14E</SolidColorBrush>
       <SolidColorBrush x:Key="AppBadgeTextBrush">#2B2005</SolidColorBrush>
       <SolidColorBrush x:Key="AppSavedBrush">#BFE8D3</SolidColorBrush>
+      <SolidColorBrush x:Key="AppPositiveBrush">#EDF7F2</SolidColorBrush>
+      <SolidColorBrush x:Key="AppPositiveBorderBrush">#B4DBC9</SolidColorBrush>
       <SolidColorBrush x:Key="AppWarningTextBrush">#B35C00</SolidColorBrush>
       <SolidColorBrush x:Key="AppErrorTextBrush">#A5281B</SolidColorBrush>
       <SolidColorBrush x:Key="AppErrorBrush">#FCEAE7</SolidColorBrush>

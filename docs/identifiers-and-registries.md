@@ -57,16 +57,16 @@ Zapisz dane i otwórz pozycję ponownie. Zapytania korzystają z zapisanej wersj
 nie ze szkicu. Nie wykonują się automatycznie przy otwieraniu ani edycji pól.
 Każdy przycisk wywołuje serwerowe API z CSRF i VerifyRegistries.
 
-- **Pobierz dane z GUS** — dla PL i krajowego NIP. Podgląd zawiera zwróconą nazwę,
+- **Sprawdź w GUS** — dla PL i krajowego NIP. Podgląd zawiera zwróconą nazwę,
   dostępne części adresu i REGON (bez nowej kolumny Contractors). Dane TEST są
   stare/częściowo zanonimizowane; nie są aktualnymi danymi przedsiębiorcy.
-- **Sprawdź VAT UE** — oficjalny VIES, w tym EL i XI. Wynik pokazuje ważność,
+- **Sprawdź w VIES** — oficjalny VIES, w tym EL i XI. Wynik pokazuje ważność,
   czas, nazwę/adres, jeśli usługa je udostępniła, albo błąd/niedostępność.
   Nie zmienia identyfikatora w kartotece.
-- **Sprawdź podatnika VAT** — MF search według krajowego NIP i wskazanego dnia:
+- **Sprawdź na białej liście MF** — MF search według krajowego NIP i wskazanego dnia:
   status oraz dostępne dane. Nie potwierdza konkretnego rachunku.
-- **Status VAT (WL2)** — uproszczona odpowiedź statusowa API2, z referencją urzędu.
-- W zakładce **Rachunki bankowe** zaznacz konkretny zapisany rachunek, wybierz
+- **Sam status VAT (MF)** (na zakładce Weryfikacje) — uproszczona odpowiedź statusowa API2, z referencją urzędu.
+- W zakładce **Rachunki** zaznacz konkretny zapisany rachunek, wybierz
   datę i **Sprawdź rachunek w wykazie VAT**. Wysyłany jest NRB z 26 cyfr; prefiks
   PL IBAN jest usuwany. Inny rachunek daje brak możliwości sprawdzenia, a nie NIE.
 

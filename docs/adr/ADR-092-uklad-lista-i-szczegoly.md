@@ -355,7 +355,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 5. Menu po lewej | wdrożone 2026-12-23, opis w §11.5; menu górne usunięte |
 | 6. Pozostałe ekrany z miesiącami | wdrożone 2026-12-23, opis w §11.6 |
 | Wygląd według makiety (§3.6) | wdrożone 2026-12-23, opis w §11.8 |
-| 7. Kartoteki i reszta | wdrożone 2026-12-23, opis w §11.7; karta kontrahenta osobno, według swojej makiety |
+| 7. Kartoteki i reszta | wdrożone 2026-12-23, opis w §11.7; karta kontrahenta według makiety, ikony menu i wybór firmy — §11.9 |
 
 ### 11.1 Krok 2 — serwer
 
@@ -448,7 +448,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
   do przeciągania. Po otwarciu szczegółów zaznaczony wiersz zostaje widoczny.
 - Bez zmian, bo szczegóły pod listą nic tam nie dają: środki trwałe (karta ma własne zakładki i tabele), użytkownicy (mało kont, długa lista praw obok),
   składki ZUS, waluty, kursy, importy i ustawienia instalacji.
-- Kontrahenci: lista bez zmian; karta zostanie przebudowana osobno, według makiety właściciela z 2026-12-12.
+- Kontrahenci: lista bez zmian; karta — §11.9.
 
 ### 11.8 Wygląd według makiety
 
@@ -462,3 +462,26 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 - Wiersz tabeli (`TableCells`) nie buduje komórek od nowa, gdy ogólne odświeżenie ekranu podaje nową tablicę tych samych kolumn. Pomiar
   2026-12-23 (włączenie 12 kolumn w kartotece kontrahentów): 1,6 s zamiast 2,8 s przed zmianą wyglądu i 3,9 s po niej, bez tej poprawki.
 - Testy okna używają tego samego `Theme.axaml` co program, więc zrzuty pokazują rzeczywisty wygląd.
+
+### 11.9 Karta kontrahenta, ikony menu i wybór firmy
+
+Polecenia właściciela 2026-12-23: „Zrób teraz kartę kontrahenta według makiety” (makieta z 2026-12-12) oraz ikony w menu i działający wybór firmy,
+jak na pierwszej wizualizacji. Bez migracji baz.
+
+- **Podgląd karty:** nazwa z plakietką kodu (bez kodu — bursztynowe „poza kartoteką”); wiersze Dane, Numery i Adres pokazują tylko wypełnione dane,
+  NIP zawsze. Znikła plakietka „Podgląd — dane tylko do odczytu”.
+- **Wynik sprawdzenia w rejestrach** (`RegistryPanel`): ostatni wynik z białej listy MF, GUS (także przez DataPort) i VIES, z historii weryfikacji —
+  otwarcie karty nie wysyła zapytań do rejestrów. Panel jest zielony tylko wtedy, gdy wszystkie pokazane wyniki są pozytywne, pochodzą
+  z produkcyjnych usług i dotyczą obecnego numeru. TEST i MOCK są opisane „bez potwierdzenia”, brak odpowiedzi nie jest wynikiem negatywnym,
+  a inny numer, nazwa albo adres niż w kartotece daje ostrzeżenie. Kodu PKD z makiety nie ma, bo używana odpowiedź GUS go nie zawiera.
+- **Zakładki:** Adresy, Kontakty, Rachunki, Historia nazwy, Warunki płatności, Weryfikacje, Historia zmian (w edycji także Dane główne). Kolejność
+  mają stałe w `ContractorCardViewModel` — w kodzie nie używaj numerów zakładek.
+- **Historia nazwy i Historia zmian** to jedna wspólna tabela (`CardHistoryRow`, `TableCatalog.ContractorNames`/`ContractorChanges`). Przy nazwie
+  jest liczba zapisanych dokumentów, na których obowiązuje. Wpis poprawia się w formularzu pod tabelą, a działania są w kolumnie po prawej.
+- **Historia zmian** czyta istniejący `audit.ContractorChanges` (`GET …/contractors/{id}/changes`); opis po polsku tworzy wyłącznie
+  `ContractorChangeText`. PESEL widać tylko z prawem do niego. Potwierdzonych ostrzeżeń (`WarningJson`) nie pokazujemy, bo mogą zawierać PESEL.
+  Zmiany pól własnych mają osobną historię i nie są na tej liście. Program pokazuje najwyżej 2000 najnowszych zdarzeń.
+- **Ikony menu:** `MenuIcons` (własne rysunki, bez obcych plików), przypisane przez `SideMenu.Icon`; kolor linii to kolor tekstu pozycji.
+- **Firma u góry menu** rozwija w miejscu listę firm użytkownika (strzałki, Enter, Esc; litera przenosi do firmy na tę literę). Wybór przełącza
+  firmę bez ekranu wyboru: program pyta o niezapisane zmiany, dostęp sprawdza na świeżej liście z serwera i otwiera pulpit nowej firmy
+  (`MainViewModel.SwitchCompany`). „Zmień firmę” w grupie FIRMA zostaje.

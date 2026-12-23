@@ -20,18 +20,41 @@
     <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style Selector="Border.cardBadge">
-    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource AppMissingBorderBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="3"/>
-    <Setter Property="Padding" Value="8,2"/>
+  <!-- ADR-092 §11.9: plakietka kodu przy nazwie i panel wyników z rejestrów. -->
+  <Style Selector="Border.cardCode">
+    <Setter Property="Background" Value="{DynamicResource AppSelectionBrush}"/>
+    <Setter Property="CornerRadius" Value="11"/>
+    <Setter Property="Padding" Value="11,2"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppAccentBrush}"/>
+    <Setter Property="TextElement.FontSize" Value="13"/>
+    <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
   </Style>
-  <Style Selector="Border.cardBadge TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/>
-    <Setter Property="FontSize" Value="13"/>
+  <Style Selector="Border.cardCode.missing">
+    <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AppMissingTextBrush}"/>
   </Style>
+  <Style Selector="Border.registryPanel">
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceAltBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource AppCardRadius}"/>
+    <Setter Property="Padding" Value="14,9"/>
+    <Setter Property="Margin" Value="0,4,0,0"/>
+    <Setter Property="MaxWidth" Value="960"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+  </Style>
+  <Style Selector="Border.registryPanel.positive"><Setter Property="Background" Value="{DynamicResource AppPositiveBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AppPositiveBorderBrush}"/></Style>
+  <Style Selector="Border.registryPanel.warning"><Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AppMissingBorderBrush}"/></Style>
+  <Style Selector="Border.registryPanel.negative"><Setter Property="Background" Value="{DynamicResource AppErrorBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AppErrorTextBrush}"/></Style>
+  <Style Selector="TextBlock.registryTitle"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/></Style>
+  <Style Selector="Border.registryPanel.positive TextBlock.registryTitle"><Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/></Style>
+  <Style Selector="Border.registryPanel.warning TextBlock.registryTitle"><Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/></Style>
+  <Style Selector="Border.registryPanel.negative TextBlock.registryTitle"><Setter Property="Foreground" Value="{DynamicResource AppErrorTextBrush}"/></Style>
+  <Style Selector="TextBlock.registryMark"><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/></Style>
+  <Style Selector="TextBlock.registryMark.positive"><Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/></Style>
+  <Style Selector="TextBlock.registryMark.warning"><Setter Property="Foreground" Value="{DynamicResource AppMissingTextBrush}"/></Style>
+  <Style Selector="TextBlock.registryMark.negative"><Setter Property="Foreground" Value="{DynamicResource AppErrorTextBrush}"/></Style>
   <!-- ADR-061: wyraźna informacja nad kartą (np. kod niezbędny do zapisu w kartotece). -->
   <Style Selector="Border.cardNotice">
     <Setter Property="Background" Value="{DynamicResource AppMissingBrush}"/>

@@ -123,6 +123,17 @@ public sealed class ContractorNameHistorySqlTests
         Assert.Equal("Nowa Nazwa S.A.", await NameOn(db, contractor.Id, new(2099, 7, 1)));
         Assert.Equal("Stara Nazwa Sp. z o.o.", await NameOn(db, contractor.Id, new(2099, 5, 31)));
 
+        // ADR-092 §11.9: liczba dokumentów każdej nazwy i historia zmian kontrahenta po polsku.
+        list = (await client.GetFromJsonAsync<ContractorNameItem[]>(root, Web))!;
+        Assert.Equal([(new DateOnly(2099, 6, 1), 1), (ContractorNameItem.Always, 1)], list.OrderByDescending(x => x.ValidFrom).Select(x => (x.ValidFrom, x.Documents!.Value)));
+        var changesPath = $"/api/v1/companies/{A}/contractors/{contractor.Id}/changes";
+        var history = (await client.GetFromJsonAsync<ContractorChangesResponse>(changesPath, Web))!;
+        var addedName = Assert.Single(history.Rows, x => x.Subject == "Historia nazwy" && x.Field == "Dodano");
+        Assert.Equal(("Nowa Nazwa S.A., obowiązuje od: 01.06.2099", owner.UserName), (addedName.After, addedName.Actor));
+        Assert.False(history.HasMore);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/companies/{A}/contractors/2000000000/changes")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(changesPath + "?limit=201")).StatusCode);
+
         // Poprawka pierwszego wpisu (literówka) dotyczy dokumentu z marca; zmiana z formularza
         // danych głównych poprawia wpis obowiązujący dziś, bez nowego wpisu.
         list = (await client.GetFromJsonAsync<ContractorNameItem[]>(root, Web))!;

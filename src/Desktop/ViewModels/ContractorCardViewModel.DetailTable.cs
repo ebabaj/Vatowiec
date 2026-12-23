@@ -64,8 +64,8 @@ public sealed partial class ContractorCardViewModel
     }
 
     // Etykieta pola „Nazwa” zależy od rodzaju pozycji; błędy formularza w jednej linii pod polami.
-    public string DetailNameLabel => tab switch { 1 => "Nazwa (np. oddział)", 2 => "Nazwisko / nazwa kontaktu *", _ => "Nazwa rachunku" };
-    public string DetailDefaultLabel => tab == 3 ? "Domyślny w tej walucie" : "Preferowany tego rodzaju";
+    public string DetailNameLabel => tab switch { AddressesTab => "Nazwa (np. oddział)", ContactsTab => "Nazwisko / nazwa kontaktu *", _ => "Nazwa rachunku" };
+    public string DetailDefaultLabel => tab == BankTab ? "Domyślny w tej walucie" : "Preferowany tego rodzaju";
     public string DetailErrors => detailEditor is null ? "" : string.Join(" ", detailEditor.Errors.Values.Where(x => x.Length > 0));
 
     private async Task LoadDetailRows()

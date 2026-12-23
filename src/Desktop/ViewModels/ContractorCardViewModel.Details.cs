@@ -6,6 +6,8 @@ namespace Vatowiec.Desktop.ViewModels;
 // Zakładki karty, pozycje (adresy, kontakty, rachunki), słowniki karty i grupa (nadrzędny, podmioty grupy).
 public sealed partial class ContractorCardViewModel
 {
+    // Kolejność zakładek karty (SelectedIndex w oknie).
+    public const int MainTab = 0, AddressesTab = 1, ContactsTab = 2, BankTab = 3, NameHistoryTab = 4, FinanceTab = 5, VerificationsTab = 6, ChangesTab = 7;
     private int tab;
     private bool previewTabChosen;
     private DetailEditor? detailEditor;
@@ -43,14 +45,21 @@ public sealed partial class ContractorCardViewModel
         DetailRows = [];
         SelectedDetail = null;
         ResetDetailTable();
+        ResetHistory();
         nameHistory = tab == NameHistoryTab && HasSavedContractor && editor is not null
-            ? new ContractorNameHistoryViewModel(api, companyId, editor.Id, CanModifyContractor, host.Run, host.Report, RefreshContractorAfterNameChange)
+            ? new ContractorNameHistoryViewModel(api, companyId, editor.Id, CanModifyContractor, host.Run, host.Report, RefreshContractorAfterNameChange, () => ArrangeHistory())
             : null;
         host.ChangedAll();
-        if (tab == 5 && HasSavedContractor && finance is not null) return finance.LoadFinance();
-        if (tab == 4 && HasSavedContractor) return LoadVerifications();
-        if (tab is >= 1 and <= 3 && HasSavedContractor) return LoadDetails();
-        return nameHistory?.Load() ?? Task.CompletedTask;
+        if (!HasSavedContractor) return Task.CompletedTask;
+        return tab switch
+        {
+            AddressesTab or ContactsTab or BankTab => LoadDetails(),
+            NameHistoryTab when nameHistory is not null => LoadNames(nameHistory),
+            FinanceTab when finance is not null => finance.LoadFinance(),
+            VerificationsTab => LoadVerifications(),
+            ChangesTab => LoadChanges(),
+            _ => Task.CompletedTask
+        };
     }
     // ADR-060: „Dodaj adres / kontakt / rachunek” — w podglądzie najpierw przechodzi w edycję (na tej samej zakładce).
     public async Task AddDetail()
@@ -60,8 +69,7 @@ public sealed partial class ContractorCardViewModel
         await access.StartEdit(true);
         if (CanEditDetails && IsDetailTab) NewDetail();
     }
-    // ADR-050: historia nazwy kontrahenta (ostatnia zakładka karty).
-    public const int NameHistoryTab = 6;
+    // ADR-050: historia nazwy kontrahenta.
     private ContractorNameHistoryViewModel? nameHistory;
     public ContractorNameHistoryViewModel? NameHistory => nameHistory;
     public bool IsNameHistoryTab => tab == NameHistoryTab;
@@ -69,9 +77,9 @@ public sealed partial class ContractorCardViewModel
     // ADR-031: zakładka „Finanse” — model powstaje przy wejściu na nią i znika przy zmianie zakładki (§12 krok 9).
     private ContractorFinanceViewModel? finance;
     public ContractorFinanceViewModel? Finance => finance;
-    public bool IsFinanceTab => tab == 5;
+    public bool IsFinanceTab => tab == FinanceTab;
     private void OpenFinanceTab() =>
-        finance = tab == 5
+        finance = tab == FinanceTab
             ? new ContractorFinanceViewModel(api, companyId, host, () => IsFinanceTab, () => CanEditDetails,
                 () => editor is { IsNew: false } saved ? saved.Id : null)
             : null;
@@ -91,13 +99,13 @@ public sealed partial class ContractorCardViewModel
         editor = new ContractorEditor(row);
         ObserveIdentifierEdits();
     }
-    public bool IsMainTab => tab == 0;
-    public bool IsAddressesTab => tab == 1;
-    public bool IsContactsTab => tab == 2;
-    public bool IsBankTab => tab == 3;
-    public bool IsPostalDetail => tab is 1 or 2;
-    public int DetailNameMaxLength => tab == 2 ? 256 : 100;
-    public string DetailKind => tab switch { 1 => "addresses", 2 => "contacts", _ => "bank-accounts" };
+    public bool IsMainTab => tab == MainTab;
+    public bool IsAddressesTab => tab == AddressesTab;
+    public bool IsContactsTab => tab == ContactsTab;
+    public bool IsBankTab => tab == BankTab;
+    public bool IsPostalDetail => tab is AddressesTab or ContactsTab;
+    public int DetailNameMaxLength => tab == ContactsTab ? 256 : 100;
+    public string DetailKind => tab switch { AddressesTab => "addresses", ContactsTab => "contacts", _ => "bank-accounts" };
     public bool HasSavedContractor => editor is { IsNew: false };
     public string CurrentContractor => editor is null ? "" : $"{(editor.Code is { Length: > 0 } code ? code + " — " : "")}{editor.Name} · {(editor.IsNew ? "nowa pozycja" : "Id " + editor.Id)}";
     // Nagłówek karty kontrahenta: nazwa i jedna linia najważniejszych faktów (kod/kartoteka, numery, kraj, status, Id).
@@ -389,7 +397,7 @@ public sealed partial class ContractorCardViewModel
     {
         finance = null;
         ResetVerifications();
-        tab = 0;
+        tab = MainTab;
         nameHistory = null;
         ClearDetailDraft();
         NewAddressTypeName = "";

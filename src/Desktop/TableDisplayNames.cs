@@ -71,6 +71,8 @@ public static class TableDisplayNames
         "ContractorAddresses" => "Adresy kontrahenta",
         "ContractorContacts" => "Kontakty kontrahenta",
         "ContractorBankAccounts" => "Rachunki kontrahenta",
+        "ContractorNames" => "Historia nazwy kontrahenta",
+        "ContractorChanges" => "Historia zmian kontrahenta",
         null => "",
         _ => "Tabela"
     };

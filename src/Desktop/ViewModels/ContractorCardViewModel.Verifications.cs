@@ -45,8 +45,8 @@ public sealed partial class ContractorCardViewModel
     public bool HasIdentifierWarning => identifierPreview?.NeedsWarning == true;
     public string RegistryEnvironmentLabel => "Oficjalne MF/GUS/VIES: " + (registryEnvironment.Mf == "Production" && registryEnvironment.Gus == "Production" && registryEnvironment.Vies == "Production"
         ? "ŚRODOWISKO PRODUKCYJNE. " : "ŚRODOWISKO TESTOWE / MOCK — bez potwierdzenia produkcyjnego. ") + registryEnvironment.Label;
-    public bool IsVerificationsTab => tab == 4;
-    public bool IsDetailTab => tab is >= 1 and <= 3;
+    public bool IsVerificationsTab => tab == VerificationsTab;
+    public bool IsDetailTab => tab is AddressesTab or ContactsTab or BankTab;
     public bool CanVerify => HasSavedContractor && access.HasPermission("VerifyRegistries");
     public DateTimeOffset? VerificationDate { get => memory.VerificationDate; set => memory.VerificationDate = value; }
     public VerificationResponse[] VerificationRows { get; private set; } = [];
@@ -156,6 +156,7 @@ public sealed partial class ContractorCardViewModel
         var rows = await api.Verifications(companyId, editor!.Id, offset);
         foreach (var row in rows) CheckVerification(row);
         VerificationRows = rows.Take(50).ToArray(); HasNextVerifications = rows.Length > 50; verificationOffset = offset;
+        if (offset == 0) ShowRegistries(rows);
         selectedVerification = VerificationRows.SingleOrDefault(x => x.Id == selectedVerification?.Id);
         Changed(nameof(VerificationRows));
         Changed(nameof(SelectedVerification));
@@ -194,12 +195,12 @@ public sealed partial class ContractorCardViewModel
             var filled = await FillFromRegistry(result.Data);
             host.Report(filled.Count == 0 ? $"{source}: {result.Message} Dane z rejestru zgodne z kartą."
                 : $"Uzupełniono z {source}: {string.Join(", ", filled)}. Niczego nie zapisano — sprawdź i zapisz (Ctrl+S).");
-            if (tab is not (0 or 1)) tab = 0;
+            if (tab is not (MainTab or AddressesTab)) tab = MainTab;
         }
         else
         {
             // Podgląd, błąd usługi albo kilka podmiotów do wyboru — wynik na zakładce Weryfikacje.
-            tab = 4;
+            tab = VerificationsTab;
             host.Report(HasGusCandidates ? $"{source} zwrócił kilka podmiotów — wybierz właściwy i przenieś dane do szkicu." : $"{source}: {result.Message}");
         }
         host.ChangedAll();
@@ -269,7 +270,7 @@ public sealed partial class ContractorCardViewModel
             });
             registryAddressDraft = true;
         }
-        tab = 0;
+        tab = MainTab;
         host.Report("Przeniesiono wybrane wartości do szkicu (dane główne; adres zapisze się razem z nimi). Niczego jeszcze nie zapisano — sprawdź i zapisz (Ctrl+S).");
         host.ChangedAll();
     }

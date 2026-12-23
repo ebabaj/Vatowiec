@@ -23,6 +23,13 @@ public sealed partial class MainViewModel
     public TableSort[] DetailSort => SortOf(DetailTableId);
     public TableFilter[] DetailFilters => FiltersOf(DetailTableId);
 
+    // ADR-092 §11.9: tabela historii nazwy i historii zmian na karcie.
+    public string CardHistoryTableId => card?.HistoryTableId ?? TableCatalog.ContractorNames.Id;
+    public TableViewResponse CardHistoryTable => View(CardHistoryTableId);
+    public TableColumn[] CardHistoryColumns => Visible(CardHistoryTable);
+    public TableSort[] CardHistorySort => SortOf(CardHistoryTableId);
+    public TableFilter[] CardHistoryFilters => FiltersOf(CardHistoryTableId);
+
     public void OpenSelectedChild()
     {
         if (card?.SelectedChild is not { } child || busy) return;

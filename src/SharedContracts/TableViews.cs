@@ -826,6 +826,20 @@ public static class TableCatalog
         new("IsDefault", "Domyślny", "Boolean", 7, true, Format: "YesNo", Width: 90),
         new("IsActive", "Status", "Boolean", 8, true, Format: "Activity", Width: 100), new("Notes", "Uwagi", "Text", 9, Width: 200)]);
 
+    // ADR-092 §11.9: historia nazwy i historia zmian na karcie kontrahenta — tylko do odczytu, sortowanie i autofiltr w pamięci.
+    public static readonly TableDefinition ContractorNames = new("ContractorNames", "ViewContractors", [
+        new("ValidFrom", "Obowiązuje od", "Date", 0, true, Format: "dd.MM.yyyy", Width: 130),
+        new("Name", "Nazwa", "Text", 1, true, CanHide: false, Width: 460),
+        new("Documents", "Na dokumentach", "Integer", 2, true, Width: 150, Hint: "Liczba zapisanych dokumentów wystawionych, gdy obowiązywała ta nazwa."),
+        new("IsCurrent", "Obowiązuje dziś", "Boolean", 3, true, Format: "YesNo", Width: 165)]);
+    public static readonly TableDefinition ContractorChanges = new("ContractorChanges", "ViewContractors", [
+        new("At", "Kiedy", "DateTime", 0, true, Format: "dd.MM.yyyy HH:mm", Width: 145),
+        new("Actor", "Kto", "Text", 1, true, Width: 110),
+        new("Subject", "Czego dotyczy", "Text", 2, true, Width: 210),
+        new("Field", "Pole", "Text", 3, true, CanHide: false, Width: 150),
+        new("Before", "Było", "Text", 4, true, Width: 175),
+        new("After", "Jest", "Text", 5, true, Width: 175)]);
+
     // ADR-079 §13 (uwaga właściciela 2026-12-13: „tabela ma trzymać styl pozostałych”): pozycje formularza dokumentu na
     // wspólnej tabeli — kolumny do wyboru (wszystkie pola pozycji FA(3)), suwak powiększenia, autofiltr i sortowanie
     // w pamięci (pozycje jednego dokumentu), edycja w komórce szkicu dokumentu (zapis — „Zapisz” dokumentu). Kod pola FA(3)
@@ -991,6 +1005,8 @@ public static class TableCatalog
         "ContractorAddresses" => ContractorAddresses,
         "ContractorContacts" => ContractorContacts,
         "ContractorBankAccounts" => ContractorBankAccounts,
+        "ContractorNames" => ContractorNames,
+        "ContractorChanges" => ContractorChanges,
         "DocumentLines" => DocumentLines,
         "DocumentVatSummaries" => DocumentVatSummaries,
         _ => null

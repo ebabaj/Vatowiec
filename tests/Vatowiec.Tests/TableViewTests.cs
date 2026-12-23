@@ -166,10 +166,9 @@ public sealed class TableViewTests
         await model.Card!.WriteDetailCell(model.Card!.DetailTableRows[0], "BuildingNo", "14");
         Assert.Equal("14", Assert.Single(api.DetailWrites).Data.BuildingNo); Assert.True(model.IsContractorReadOnly);
         Assert.Equal(["Dane", "Numery", "Adres"], model.Card!.ContractorPreview.Select(x => x.Title));
-        Assert.Equal(["NIP", "VAT UE", "REGON", "IDWew"], model.Card!.ContractorPreview[1].Facts.Select(x => x.Label));
-        Assert.Equal("—", model.Card!.ContractorPreview[1].Facts[1].Value); // VAT UE pusty — wiersz zawsze ten sam
+        Assert.Equal(["NIP", "IDWew"], model.Card!.ContractorPreview[1].Facts.Select(x => x.Label));
         var address = Assert.Single(model.Card!.ContractorPreview[2].Facts); // tylko rejestrowy, bez korespondencyjnego
-        Assert.Equal(("Rejestrowy", "ul. Fikcyjna 12A/4, 00-001 Testowo"), (address.Label, address.Value));
+        Assert.Equal(("ul. Fikcyjna 12A/4, 00-001 Testowo", true), (address.Value, address.Note!.StartsWith("(rejestrowy", StringComparison.Ordinal)));
 
         await model.StartContractorEdit();
         Assert.True(model.Card!.IsMainTab); Assert.True(model.Card!.IsMainTabAvailable); Assert.True(model.Card!.IsContractorForm);
@@ -289,8 +288,14 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
             [], [], 0, 0, 0m, 0m, 0, [], []));
     public Task<VatSupplierItem[]> VatSuppliers(Guid companyId, int from, int to) =>
         Task.FromResult(new[] { new VatSupplierItem(5, "ALFA", "Fikcyjna Alfa sp. z o.o.", "PL", "1234563218", null, "AAAAAAAAAAE=", 2, "MfStatus", null, null) });
-    private readonly List<VerificationResponse> verificationHistory = [];
-    public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(verificationHistory.ToArray());
+    // ADR-092 §11.9: historia nazwy i historia zmian na karcie (dane fikcyjne).
+    public ContractorNameItem[] NameItems = [];
+    public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) => Task.FromResult(NameItems);
+    public ContractorChangeItem[] ChangeItems = [];
+    public Task<ContractorChangesResponse> ContractorChanges(Guid companyId, int contractorId, int offset, int limit) =>
+        Task.FromResult(new ContractorChangesResponse(contractorId, ChangeItems.Skip(offset).Take(limit).ToArray(), ChangeItems.Length > offset + limit));
+    public readonly List<VerificationResponse> VerificationHistory = [];
+    public Task<VerificationResponse[]> Verifications(Guid companyId, int id, int offset = 0) => Task.FromResult(VerificationHistory.ToArray());
     public Task<VerificationResponse> Verify(Guid companyId, int id, VerificationRequest value)
     {
         var now = DateTimeOffset.UtcNow;
@@ -298,7 +303,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
             "Information", "Completed", null, "MOCK — dane fikcyjne", null,
             new(Name: "Fikcyjna Alfa sp. z o.o.", Regon: "123456785", Street: "ul. Fikcyjna", BuildingNo: "1", PostalCode: "00-001", City: "Testowo", CountryCode: "PL"),
             "test-adapter", "test-rule", false);
-        verificationHistory.Insert(0, result); return Task.FromResult(result);
+        VerificationHistory.Insert(0, result); return Task.FromResult(result);
     }
     // ADR-060: fikcyjne adresy kontrahenta — tabela pozycji i zwarty formularz na zrzutach.
     public Task<AddressTypeResponse[]> AddressTypes(Guid companyId) =>

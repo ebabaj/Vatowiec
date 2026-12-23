@@ -671,11 +671,14 @@
       </ScrollViewer>
       <Grid IsVisible="{Binding IsEditing}" RowDefinitions="Auto,*,Auto" RowSpacing="10">
         <StackPanel Spacing="4">
-          <TextBlock Text="{Binding Card.ContractorHeading}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="CurrentContractor"/>
-          <WrapPanel>
-            <TextBlock Text="{Binding Card.ContractorFacts}" Classes="cardFacts" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{Binding Card.ShowContractorFacts}" AutomationProperties.AutomationId="ContractorFacts"/>
-            <Border IsVisible="{Binding Card.IsContractorReadOnly}" Classes="cardBadge"><TextBlock Text="Podgląd — dane tylko do odczytu" AutomationProperties.AutomationId="ContractorReadOnly"/></Border>
+          <!-- ADR-092 §11.9 (makieta właściciela 2026-12-12): nazwa z plakietką kodu, pod nią dane, numery i adres, wyniki z rejestrów i zakładki. -->
+          <WrapPanel ItemSpacing="12" LineSpacing="4">
+            <TextBlock Text="{Binding Card.ContractorHeading}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="CurrentContractor"/>
+            <Border IsVisible="{Binding Card.IsContractorPreview}" Classes="cardCode" Classes.missing="{Binding !Card.HasCardCode}" ToolTip.Tip="Kod kontrahenta w kartotece; bez kodu kontrahent jest tylko w bazie, przy dokumentach.">
+              <SelectableTextBlock Text="{Binding Card.CardCode}" AutomationProperties.AutomationId="ContractorCardCode"/>
+            </Border>
           </WrapPanel>
+          <TextBlock Text="{Binding Card.ContractorFacts}" Classes="cardFacts" IsVisible="{Binding Card.ShowContractorFacts}" AutomationProperties.AutomationId="ContractorFacts"/>
           <Border IsVisible="{Binding Card.IsCodeRequired}" Classes="cardNotice"><TextBlock Text="{Binding Card.CodeRequiredNotice}" AutomationProperties.AutomationId="ContractorCodeRequired"/></Border>
           <!-- ADR-061/062 (uwagi właściciela 2026-12-05): podgląd — pod nazwą zawsze trzy wiersze (Dane, Numery,
                Adres rejestrowy), etykieta mała i szara, wartość wyraźna; pod nimi zakładki bez „Dane główne”. -->
@@ -688,9 +691,10 @@
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:CardFact">
-                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,28,2">
-                          <TextBlock Classes="previewLabel" Text="{Binding Label}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,2">
+                          <TextBlock Classes="previewLabel" Text="{Binding Label}" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                           <SelectableTextBlock Classes="previewValue" Text="{Binding Value}"/>
+                          <TextBlock Classes="previewLabel" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         </StackPanel>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -699,8 +703,26 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <Border IsVisible="{Binding Card.HasRegistries}" Classes="registryPanel" Classes.positive="{Binding Card.Registries.IsPositive}" Classes.warning="{Binding Card.Registries.IsWarning}" Classes.negative="{Binding Card.Registries.IsNegative}"
+                  AutomationProperties.AutomationId="RegistryPanel">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="registryTitle" Text="{Binding Card.Registries.Title}" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding Card.Registries.Lines}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RegistryLine">
+                    <Grid ColumnDefinitions="18,Auto,*" Margin="0,1">
+                      <TextBlock Classes="registryMark" Classes.positive="{Binding IsPositive}" Classes.warning="{Binding IsWarning}" Classes.negative="{Binding IsNegative}" Text="{Binding Mark}"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                      <SelectableTextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="cardHint" Text="Wynik zapisany w historii weryfikacji. Dane z rejestru możesz przenieść do karty — program nie zmienia ich sam."/>
+            </StackPanel>
+          </Border>
           <TabControl x:Name="ContractorTabs" SelectionChanged="ContractorTabSelectionChanged" Classes="cardTabs" SelectedIndex="{Binding Card.SelectedTab, Mode=TwoWay}" Margin="0,6,0,0" AutomationProperties.AutomationId="ContractorTabs">
-            <TabItem Header="Dane główne" IsVisible="{Binding Card.IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki bankowe"/><TabItem Header="Weryfikacje"/><TabItem Header="Finansowe"/><TabItem Header="Historia nazwy" IsEnabled="{Binding Card.HasSavedContractor}"/>
+            <TabItem Header="Dane główne" IsVisible="{Binding Card.IsMainTabAvailable}"/><TabItem Header="Adresy"/><TabItem Header="Kontakty"/><TabItem Header="Rachunki"/><TabItem Header="Historia nazwy" IsEnabled="{Binding Card.HasSavedContractor}"/><TabItem Header="Warunki płatności"/><TabItem Header="Weryfikacje"/><TabItem Header="Historia zmian" IsEnabled="{Binding Card.HasSavedContractor}"/>
           </TabControl>
         </StackPanel>
         <ScrollViewer Grid.Row="1" IsVisible="{Binding Card.IsContractorForm}" HorizontalScrollBarVisibility="Disabled">
@@ -963,26 +985,33 @@
             <Border IsVisible="{Binding HasFinanceConflict}" BorderBrush="{DynamicResource AppMissingBorderBrush}" BorderThickness="1" Padding="12"><StackPanel Spacing="8"><TextBlock Text="Konflikt finansów — Twoje pola / wersja serwera" FontWeight="SemiBold"/><Grid ColumnDefinitions="*,*"><TextBlock Text="{Binding FinanceLocalSummary}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding FinanceServerSummary}" TextWrapping="Wrap"/></Grid><WrapPanel><Button Content="Wczytaj wersję serwera" Click="ReloadFinanceConflictClick" AutomationProperties.AutomationId="ReloadFinanceConflict"/><Button Content="Zachowaj moje pola" Click="KeepFinanceConflictClick" AutomationProperties.AutomationId="KeepFinanceConflict"/></WrapPanel></StackPanel></Border>
           </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="1" IsVisible="{Binding Card.IsNameHistoryTab}" ColumnDefinitions="380,*" ColumnSpacing="16" AutomationProperties.AutomationId="NameHistoryTab">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="8">
-            <TextBlock Text="Historia nazwy" FontSize="18" FontWeight="SemiBold"/>
-            <TextBlock Text="Dokument pokazuje nazwę obowiązującą w dniu wystawienia. Zmiana nazwy to nowy wpis z datą „obowiązuje od”; poprawka literówki to edycja wpisu. Wpisów się nie usuwa." TextWrapping="Wrap" Opacity="0.8"/>
-            <HeaderedContentControl Classes="tableSection" Header="Wpisy (od najnowszego)"><ListBox ItemsSource="{Binding Card.NameHistory.Items}" SelectedItem="{Binding Card.NameHistory.Selected, Mode=TwoWay}" Height="240" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="NameHistoryRows"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:ContractorNameItem"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox></HeaderedContentControl>
-            <TextBlock Text="{Binding Card.NameHistory.Summary}" TextWrapping="Wrap"/>
-            <WrapPanel><Button Content="Nowa nazwa od daty" Click="NameHistoryNewClick" IsEnabled="{Binding Card.NameHistory.CanStartNew}" AutomationProperties.AutomationId="NameHistoryNew"/><Button Content="Popraw wpis" Click="NameHistoryEditClick" IsEnabled="{Binding Card.NameHistory.CanStartEdit}" AutomationProperties.AutomationId="NameHistoryEdit"/><Button Content="Odśwież" Click="NameHistoryRefreshClick" AutomationProperties.AutomationId="NameHistoryRefresh"/></WrapPanel>
-          </StackPanel></ScrollViewer>
-          <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="10" Margin="0,0,16,8" IsVisible="{Binding Card.NameHistory.IsEditing}">
-            <TextBlock Text="{Binding Card.NameHistory.EditTitle}" FontSize="18" FontWeight="SemiBold"/>
-            <StackPanel Spacing="4"><TextBlock Text="Obowiązuje od *"/><CalendarDatePicker SelectedDate="{Binding Card.NameHistory.EditDate, Mode=TwoWay}" AutomationProperties.AutomationId="NameHistoryDate"/></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="Pełna nazwa *"/><TextBox Text="{Binding Card.NameHistory.EditName, Mode=TwoWay}" MaxLength="512" AcceptsReturn="False" TextWrapping="Wrap" AutomationProperties.AutomationId="NameHistoryName"/></StackPanel>
-            <TextBlock Text="{Binding Card.NameHistory.ImpactSummary}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="NameHistoryImpact"/>
-            <StackPanel IsVisible="{Binding Card.NameHistory.HasImpact}" Spacing="6">
-              <ListBox ItemsSource="{Binding Card.NameHistory.ImpactDocuments}" MaxHeight="260" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="NameHistoryImpactDocuments"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:ContractorNameImpactDocument"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox>
-              <CheckBox Content="Rozumiem — na tych dokumentach zmieni się nazwa strony" IsChecked="{Binding Card.NameHistory.ConfirmDocuments, Mode=TwoWay}" AutomationProperties.AutomationId="NameHistoryConfirm"/>
-              <TextBlock Text="Treści faktury z KSeF to nie zmienia — o niej rozstrzyga oryginalny plik XML." TextWrapping="Wrap" Opacity="0.8"/>
-            </StackPanel>
-            <WrapPanel><Button Content="Zapisz" Click="NameHistorySaveClick" IsEnabled="{Binding Card.NameHistory.CanEdit}" AutomationProperties.AutomationId="NameHistorySave"/><Button Content="Anuluj" Click="NameHistoryCancelClick" AutomationProperties.AutomationId="NameHistoryCancel"/></WrapPanel>
-          </StackPanel></ScrollViewer>
+        <!-- ADR-092 §11.9: historia nazwy i historia zmian — jedna tabela tylko do odczytu; wpis nazwy w formularzu pod nią, działania w kolumnie po prawej. -->
+        <Grid Grid.Row="1" IsVisible="{Binding Card.IsHistoryTab}" RowDefinitions="*,Auto,Auto" RowSpacing="8" Margin="0,0,16,0" AutomationProperties.AutomationId="CardHistoryTab">
+          <desktop:ConfigurableTable MinHeight="120" TableId="{Binding CardHistoryTableId}" Columns="{Binding CardHistoryColumns}" View="{Binding CardHistoryTable}" Sort="{Binding CardHistorySort}" Filters="{Binding CardHistoryFilters}" FilterRequested="TableFilterRequested" ClearFiltersRequested="TableClearFiltersRequested" Zoom="{Binding TableZoom}" SortRequested="TableSortRequested" LayoutPreview="TableLayoutPreview" LayoutCommitted="TableLayoutCommitted" SettingsId="CardHistoryColumns" SettingsLabel="Konfiguracja kolumn historii kontrahenta">
+            <ListBox x:Name="CardHistoryList" ItemsSource="{Binding Card.HistoryRows}" SelectedItem="{Binding Card.SelectedHistoryRow, Mode=TwoWay}" DoubleTapped="CardHistoryDoubleTapped" KeyDown="CardHistoryKeyDown" AutomationProperties.AutomationId="CardHistoryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:CardHistoryRow">
+                  <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).CardHistoryColumns}"/>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </desktop:ConfigurableTable>
+          <TextBlock Grid.Row="1" Text="{Binding Card.HistoryNote}" Classes="cardHint" AutomationProperties.AutomationId="CardHistoryNote"/>
+          <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding Card.IsNameEditing}">
+            <ScrollViewer MaxHeight="340" HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="6">
+              <TextBlock Classes="cardSection" Text="{Binding Card.NameHistory.EditTitle}" Margin="0"/>
+              <WrapPanel>
+                <StackPanel Classes="field"><TextBlock Text="Obowiązuje od *"/><CalendarDatePicker SelectedDate="{Binding Card.NameHistory.EditDate, Mode=TwoWay}" Width="150" AutomationProperties.AutomationId="NameHistoryDate"/></StackPanel>
+                <StackPanel Classes="field"><TextBlock Text="Pełna nazwa *"/><TextBox x:Name="NameHistoryNameInput" Text="{Binding Card.NameHistory.EditName, Mode=TwoWay}" MaxLength="512" Width="560" AcceptsReturn="False" TextWrapping="Wrap" AutomationProperties.AutomationId="NameHistoryName"/></StackPanel>
+              </WrapPanel>
+              <TextBlock Text="{Binding Card.NameHistory.ImpactSummary}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding Card.NameHistory.ImpactSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.AutomationId="NameHistoryImpact"/>
+              <StackPanel IsVisible="{Binding Card.NameHistory.HasImpact}" Spacing="6">
+                <ListBox ItemsSource="{Binding Card.NameHistory.ImpactDocuments}" MaxHeight="160" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="NameHistoryImpactDocuments"><ListBox.ItemTemplate><DataTemplate x:DataType="contracts:ContractorNameImpactDocument"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate></ListBox>
+                <CheckBox Content="Rozumiem — na tych dokumentach zmieni się nazwa strony" IsChecked="{Binding Card.NameHistory.ConfirmDocuments, Mode=TwoWay}" AutomationProperties.AutomationId="NameHistoryConfirm"/>
+                <TextBlock Classes="cardHint" Text="Treści faktury z KSeF to nie zmienia — o niej rozstrzyga oryginalny plik XML."/>
+              </StackPanel>
+            </StackPanel></ScrollViewer>
+          </Border>
         </Grid>
         <Grid Grid.Row="1" IsVisible="{Binding Card.IsVerificationsTab}" ColumnDefinitions="2*,3*" ColumnSpacing="24">
           <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
@@ -1077,56 +1106,56 @@
       <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany, których nie zapisano — w formularzu albo w komórkach tabeli (zapis w toku, błąd, konflikt) — zostaną utracone. Dane zapisane wcześniej pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
     </Border>  </Grid>
     <!-- ADR-092 §3.1: menu programu po lewej; ostatnie w kolejności, bo odpięte wysuwa się nad ekran. -->
-    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}" Company="{Binding CurrentCompany}"
+    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}" Company="{Binding CurrentCompany}" Companies="{Binding MenuCompanies}" CompaniesOpening="MenuCompaniesOpening" CompanyChosen="MenuCompanyChosen"
                       Current="{Binding MenuScreen}" AutomationProperties.AutomationId="ApplicationMenu">
       <desktop:SideMenuGroup Label="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
-        <Button Content="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors" desktop:SideMenu.Screen="Contractors"/>
-        <Button Content="Towary i usługi" Click="ProductsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuProducts" desktop:SideMenu.Screen="Products"/>
+        <Button Content="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors" desktop:SideMenu.Screen="Contractors" desktop:SideMenu.Icon="Person"/>
+        <Button Content="Towary i usługi" Click="ProductsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuProducts" desktop:SideMenu.Screen="Products" desktop:SideMenu.Icon="Box"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
-        <Button Content="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments" desktop:SideMenu.Screen="Documents"/>
-        <Button Content="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef" desktop:SideMenu.Screen="Ksef"/>
-        <Button Content="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters" desktop:SideMenu.Screen="VatRegisters"/>
-        <Button Content="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir" desktop:SideMenu.Screen="Kpir"/>
-        <Button Content="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue" desktop:SideMenu.Screen="Revenue"/>
-        <Button Content="Środki trwałe i wyposażenie" Click="AssetsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuAssets" desktop:SideMenu.Screen="Assets"/>
-        <Button Content="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax" desktop:SideMenu.Screen="IncomeTax"/>
-        <Button Content="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum" desktop:SideMenu.Screen="LumpSum"/>
-        <Button Content="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions" desktop:SideMenu.Screen="SocialContributions"/>
+        <Button Content="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments" desktop:SideMenu.Screen="Documents" desktop:SideMenu.Icon="Document"/>
+        <Button Content="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef" desktop:SideMenu.Screen="Ksef" desktop:SideMenu.Icon="Inbox"/>
+        <Button Content="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters" desktop:SideMenu.Screen="VatRegisters" desktop:SideMenu.Icon="List"/>
+        <Button Content="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir" desktop:SideMenu.Screen="Kpir" desktop:SideMenu.Icon="Book"/>
+        <Button Content="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue" desktop:SideMenu.Screen="Revenue" desktop:SideMenu.Icon="Chart"/>
+        <Button Content="Środki trwałe i wyposażenie" Click="AssetsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuAssets" desktop:SideMenu.Screen="Assets" desktop:SideMenu.Icon="Car"/>
+        <Button Content="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax" desktop:SideMenu.Screen="IncomeTax" desktop:SideMenu.Icon="Coin"/>
+        <Button Content="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum" desktop:SideMenu.Screen="LumpSum" desktop:SideMenu.Icon="Percent"/>
+        <Button Content="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions" desktop:SideMenu.Screen="SocialContributions" desktop:SideMenu.Icon="Shield"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
-        <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations"/>
-        <Button Content="Plik JPK__VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat"/>
-        <Button Content="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger" desktop:SideMenu.Screen="JpkLedger"/>
+        <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations" desktop:SideMenu.Icon="Send"/>
+        <Button Content="Plik JPK__VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat" desktop:SideMenu.Icon="Document"/>
+        <Button Content="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger" desktop:SideMenu.Screen="JpkLedger" desktop:SideMenu.Icon="Documents"/>
         <Separator/>
-        <Button Content="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>
+        <Button Content="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder" desktop:SideMenu.Icon="Folder"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
-        <Button Content="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport" desktop:SideMenu.Screen="VatImport"/>
-        <Button Content="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl" desktop:SideMenu.Screen="FakturaXl"/>
-        <Button Content="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport" desktop:SideMenu.Screen="LegacyImport"/>
+        <Button Content="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport" desktop:SideMenu.Screen="VatImport" desktop:SideMenu.Icon="Import"/>
+        <Button Content="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl" desktop:SideMenu.Screen="FakturaXl" desktop:SideMenu.Icon="Cloud"/>
+        <Button Content="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport" desktop:SideMenu.Screen="LegacyImport" desktop:SideMenu.Icon="Archive"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
-        <Button Content="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies" desktop:SideMenu.Screen="CurrencySettings"/>
-        <Button Content="Kursy walut" Click="CurrenciesClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuRates" desktop:SideMenu.Screen="CurrencyRates"/>
-        <Button Content="Słowniki dokumentów" Click="DocumentDictionariesClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocumentDictionaries" desktop:SideMenu.Screen="Dictionaries"/>
+        <Button Content="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies" desktop:SideMenu.Screen="CurrencySettings" desktop:SideMenu.Icon="Coin"/>
+        <Button Content="Kursy walut" Click="CurrenciesClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuRates" desktop:SideMenu.Screen="CurrencyRates" desktop:SideMenu.Icon="Trend"/>
+        <Button Content="Słowniki dokumentów" Click="DocumentDictionariesClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocumentDictionaries" desktop:SideMenu.Screen="Dictionaries" desktop:SideMenu.Icon="List"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_FIRMA" IsEnabled="{Binding CanUseCompanyMenu}">
-        <Button Content="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings" desktop:SideMenu.Screen="CompanySettings"/>
-        <Button Content="Kopie zapasowe" Click="CompanyBackupsClick" AutomationProperties.AutomationId="CompanyBackups" desktop:SideMenu.Screen="CompanyBackups"/>
-        <Button Content="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany"/>
+        <Button Content="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings" desktop:SideMenu.Screen="CompanySettings" desktop:SideMenu.Icon="Gear"/>
+        <Button Content="Kopie zapasowe" Click="CompanyBackupsClick" AutomationProperties.AutomationId="CompanyBackups" desktop:SideMenu.Screen="CompanyBackups" desktop:SideMenu.Icon="Disk"/>
+        <Button Content="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany" desktop:SideMenu.Icon="Swap"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_POMOC" AutomationProperties.AutomationId="HelpMenu">
-        <Button Content="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="MenuReportBug"/>
-        <Button Content="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout"/>
-        <Button Content="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses"/>
+        <Button Content="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="MenuReportBug" desktop:SideMenu.Icon="Alert"/>
+        <Button Content="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout" desktop:SideMenu.Icon="Info"/>
+        <Button Content="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses" desktop:SideMenu.Icon="Scale"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="K_ONTO" AutomationProperties.AutomationId="AccountMenu">
-        <Button Content="Zmień własne hasło" Click="OwnPasswordClick" IsEnabled="{Binding CanOpenOwnPasswordChange}" AutomationProperties.AutomationId="OwnPassword" desktop:SideMenu.Screen="OwnPassword"/>
-        <Button Content="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLoginSignedIn"/>
-        <Button Content="Ustawienia instalacji" Click="GusSettingsClick" IsVisible="{Binding IsInstallationAdministrator}" IsEnabled="{Binding CanOpenGusSettings}" AutomationProperties.AutomationId="InstallationSettings" desktop:SideMenu.Screen="InstallationSettings"/>
+        <Button Content="Zmień własne hasło" Click="OwnPasswordClick" IsEnabled="{Binding CanOpenOwnPasswordChange}" AutomationProperties.AutomationId="OwnPassword" desktop:SideMenu.Screen="OwnPassword" desktop:SideMenu.Icon="Key"/>
+        <Button Content="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLoginSignedIn" desktop:SideMenu.Icon="Eraser"/>
+        <Button Content="Ustawienia instalacji" Click="GusSettingsClick" IsVisible="{Binding IsInstallationAdministrator}" IsEnabled="{Binding CanOpenGusSettings}" AutomationProperties.AutomationId="InstallationSettings" desktop:SideMenu.Screen="InstallationSettings" desktop:SideMenu.Icon="Sliders"/>
         <Separator/>
-        <Button Content="Wyloguj" Click="LogoutClick" AutomationProperties.AutomationId="LogoutWorkspace"/>
+        <Button Content="Wyloguj" Click="LogoutClick" AutomationProperties.AutomationId="LogoutWorkspace" desktop:SideMenu.Icon="Exit"/>
       </desktop:SideMenuGroup>
     </desktop:SideMenu>
   </Grid>

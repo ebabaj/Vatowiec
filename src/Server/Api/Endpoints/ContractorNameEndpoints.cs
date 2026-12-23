@@ -50,8 +50,12 @@ public static class ContractorNameEndpoints
         if (!await db.Contractors.AnyAsync(x => x.Id == contractorId, http.RequestAborted))
             return Error(404, "contractor_not_found", "Nie znaleziono kontrahenta.");
         var names = await db.ContractorNames.AsNoTracking().Where(x => x.ContractorId == contractorId).ToListAsync(http.RequestAborted);
-        var current = ContractorHistory.NameOn(names, PolishTime.Today(clock));
-        return Results.Ok(names.OrderByDescending(x => x.ValidFrom).Select(x => Item(x, current)).ToArray());
+        var today = PolishTime.Today(clock);
+        var current = ContractorHistory.NameOn(names, today);
+        // Na ilu dokumentach (strona albo autor) obowiązuje każda nazwa — ta sama reguła dnia co w podglądzie skutków zmiany.
+        var days = await OfContractor(db, contractorId).GroupBy(x => x.IssueDate).Select(x => new { Day = x.Key, Count = x.Count() }).ToListAsync(http.RequestAborted);
+        var documents = days.GroupBy(x => ContractorHistory.NameOn(names, x.Day ?? today)?.Id ?? 0).ToDictionary(x => x.Key, x => x.Sum(d => d.Count));
+        return Results.Ok(names.OrderByDescending(x => x.ValidFrom).Select(x => Item(x, current) with { Documents = documents.GetValueOrDefault(x.Id) }).ToArray());
     }
 
     private static async Task<IResult> Impact(Guid companyId, int contractorId, ContractorNameImpactRequest value, HttpContext http,
@@ -69,6 +73,9 @@ public static class ContractorNameEndpoints
         return Results.Ok(await Documents(db, contractorId, names, value.NameId, value.ValidFrom, value.Name.Trim(), clock, http.RequestAborted));
     }
 
+    private static IQueryable<Document> OfContractor(CompanyDbContext db, int contractorId) => db.Documents.AsNoTracking()
+        .Where(d => d.AuthorContractorId == contractorId || db.DocumentParties.Any(p => p.DocumentId == d.Id && p.ContractorId == contractorId));
+
     // Dokumenty, na których nazwa strony (albo autora) zmieni się po zapisie: porównanie nazwy
     // na dzień wystawienia przed zmianą i po niej. Dokument bez daty wystawienia — na dziś.
     internal static async Task<ContractorNameImpactResponse> Documents(CompanyDbContext db, int contractorId, List<ContractorName> names,
@@ -79,9 +86,8 @@ public static class ContractorNameEndpoints
         var after = before.Where(x => x.Id != nameId).Append((Id: nameId ?? 0, ValidFrom: validFrom, Name: name)).ToList();
         string? On(List<(int Id, DateOnly ValidFrom, string Name)> list, DateOnly day) =>
             ContractorHistory.On(list.Select(x => Tuple.Create(x.ValidFrom, x.Name)), x => x.Item1, day)?.Item2;
-        var documents = await (from d in db.Documents.AsNoTracking()
+        var documents = await (from d in OfContractor(db, contractorId)
                                join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-                               where d.AuthorContractorId == contractorId || db.DocumentParties.Any(p => p.DocumentId == d.Id && p.ContractorId == contractorId)
                                orderby d.IssueDate, d.Id
                                select new { d.Id, k.Symbol, d.Number, d.IssueDate }).ToListAsync(ct);
         var changed = documents

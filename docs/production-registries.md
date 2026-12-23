@@ -113,12 +113,12 @@ Rzeczywiste sprawdzenia produkcyjne wykonuje świadomie użytkownik po konfigura
 
 1. Wybierz firmę i zapisanego kontrahenta, którego masz podstawę sprawdzić.
    Sprawdź etykietę środowiska konkretnej usługi w formularzu.
-2. **Pobierz dane z GUS** pokazuje podgląd; przeniesienie wybranych danych
+2. **Sprawdź w GUS** pokazuje podgląd; przeniesienie wybranych danych
    do szkicu wymaga decyzji użytkownika i nie zapisuje kartoteki automatycznie.
-3. **Sprawdź podatnika VAT**, **Status VAT (WL2)** oraz sprawdzenie rachunku
+3. **Sprawdź na białej liście MF**, **Sam status VAT (MF)** oraz sprawdzenie rachunku
    dotyczą wskazanego dnia. W historii porównaj źródło, środowisko, dane użyte
    w zapytaniu, dzień stanu, wynik i referencję MF.
-4. **Sprawdź VAT UE** używa pełnego numeru z prefiksem, również EL/XI.
+4. **Sprawdź w VIES** używa pełnego numeru z prefiksem, również EL/XI.
    Niedostępność/timeout oznacza Unknown, nie „nieważny”. Zwykły SOAP checkVat
    nie dostarcza requestIdentifier; nie tworzymy sztucznej referencji.
 

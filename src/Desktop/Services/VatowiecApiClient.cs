@@ -167,6 +167,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<KsefLighthouseResponse> KsefLighthouse() => throw new NotSupportedException();
     // ADR-050: historia nazwy kontrahenta.
     Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) => Task.FromResult<ContractorNameItem[]>([]);
+    Task<ContractorChangesResponse> ContractorChanges(Guid companyId, int contractorId, int offset, int limit) => Task.FromResult(new ContractorChangesResponse(contractorId, [], false));
     Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) => throw new NotSupportedException();
     Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) => throw new NotSupportedException();
     Task<AddressTypeResponse> AddAddressType(Guid companyId, AddressTypeWriteRequest value) => throw new NotSupportedException();
@@ -1030,6 +1031,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<CompanyDocumentSettingsResponse>($"api/v1/companies/{companyId}/document-settings", value, true);
     public Task<ContractorNameItem[]> ContractorNames(Guid companyId, int contractorId) =>
         Get<ContractorNameItem[]>($"api/v1/companies/{companyId}/contractors/{contractorId}/names");
+    public Task<ContractorChangesResponse> ContractorChanges(Guid companyId, int contractorId, int offset, int limit) =>
+        Get<ContractorChangesResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/changes?offset={offset}&limit={limit}");
     public Task<ContractorNameImpactResponse> ContractorNameImpact(Guid companyId, int contractorId, ContractorNameImpactRequest value) =>
         Write<ContractorNameImpactResponse>($"api/v1/companies/{companyId}/contractors/{contractorId}/names/impact", value, false);
     public Task<ContractorNameItem> SaveContractorName(Guid companyId, int contractorId, int? nameId, ContractorNameWriteRequest value) =>

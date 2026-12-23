@@ -2,7 +2,8 @@ namespace Vatowiec.SharedContracts;
 
 // ADR-050: historia nazwy kontrahenta. Wpis ma datę „obowiązuje od”; nazwa na dzień to wpis
 // z największą datą nie późniejszą od tego dnia. Pierwszy wpis ma datę 1900-01-01 („od zawsze”).
-public sealed record ContractorNameItem(int Id, int ContractorId, DateOnly ValidFrom, string Name, bool IsCurrent, string RowVersion)
+// Documents — na ilu zapisanych dokumentach obowiązuje ta nazwa (tylko w odczycie listy; po zapisie wpisu puste).
+public sealed record ContractorNameItem(int Id, int ContractorId, DateOnly ValidFrom, string Name, bool IsCurrent, string RowVersion, int? Documents = null)
 {
     public static readonly DateOnly Always = new(1900, 1, 1);
     public string ValidFromText => ValidFrom == Always ? "od zawsze" : ValidFrom.ToString("yyyy-MM-dd");
