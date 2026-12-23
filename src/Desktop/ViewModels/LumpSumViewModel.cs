@@ -234,6 +234,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
     private LumpSumPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as LumpSumSaved)?.Values : null)
         ?? (view == Rates ? RatesOf(data) : null);
     public bool HasDetails => Shown is not null && !IsAdding && !choosing;
+    public bool ShowsPanel => HasDetails || IsAdding || IsChoosing;
     public bool HasPeriod => Row is not null;
     public string DetailsTitle => Shown is { } x
         ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}" + (view == History ? $" — wersja {((LumpSumSaved)current!.Item).Version}" : ShownSeparate ? " — kwoty tego okresu" : " — kwoty od początku roku") : "";

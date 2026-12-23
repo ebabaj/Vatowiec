@@ -15,7 +15,7 @@
                              ToolTip.Tip="Numer referencyjny wysyłki wpisany w komórce wystarczy — serwer sam sprawdzi status w bramce MF i pobierze UPO (kolumny „Bramka MF” i „UPO”)."/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding Submission.IsLoaded, FallbackValue=False}">
       <desktop:ConfigurableTable Name="DeclarationTable" TableId="Declarations"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeclarationTable}"
@@ -35,7 +35,7 @@
         </ListBox>
       </desktop:ConfigurableTable>
       <!-- ADR-076: panel wysyłki zaznaczonej deklaracji do bramki JPK MF (wysyła usługa VATowiec Operations). -->
-      <ScrollViewer Grid.Row="1" MaxHeight="420" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
         <Border Classes="detailForm" IsVisible="{Binding IsLoaded, FallbackValue=False}" DataContext="{Binding Submission}" x:DataType="vm:DeclarationSubmissionViewModel"
                 AutomationProperties.AutomationId="DeclarationSubmissionPanel">
           <StackPanel Spacing="8">
@@ -100,6 +100,6 @@
           </StackPanel>
         </Border>
       </ScrollViewer>
-    </Grid>
+    </desktop:ListDetailsGrid>
   </desktop:WorkScreen>
 </UserControl>

@@ -5,7 +5,7 @@
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.DocumentDictionariesView" x:DataType="vm:MainViewModel">
   <!-- ADR-049: SŁOWNIKI → Słowniki dokumentów, KARTOTEKI → Towary i usługi. ADR-079 §10: szablon ekranu Dokumenty — pasek
-       (słownik, filtr), tabela, formularz wpisu obok, operacje w kolumnie po prawej, liczba wpisów na pasku stanu. -->
+       (słownik, filtr), tabela, formularz wpisu pod nią (ADR-092 §3.2), operacje w kolumnie po prawej, liczba wpisów na pasku stanu. -->
   <desktop:WorkScreen DataContext="{Binding DocumentDictionaries}" x:DataType="vm:DocumentDictionariesViewModel" Title="Słowniki dokumentów i towary"
                       AutomationProperties.AutomationId="DictionariesScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryOperations}">
@@ -23,7 +23,7 @@
       <TextBlock Classes="screenFooter" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  AutomationProperties.AutomationId="DictionaryStatus"/>
     </desktop:WorkScreen.Footer>
-    <Grid ColumnDefinitions="*,Auto">
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding IsEditing, FallbackValue=False}">
       <desktop:ConfigurableTable Name="DictionaryTable"
                                  TableId="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryTableId}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"
@@ -45,15 +45,16 @@
         </ListBox>
       </desktop:ConfigurableTable>
       <!-- Formularz wpisu (Nowy wpis / Otwórz); zapis i anulowanie — w kolumnie operacji. -->
-      <ScrollViewer Grid.Column="1" Width="440" Margin="16,0,0,0" IsVisible="{Binding IsEditing}">
+      <ScrollViewer Grid.Row="2" IsVisible="{Binding IsEditing}" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="DictionaryForm">
         <Border Classes="detailForm">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding EditorTitle}" Classes="cardSection"/>
             <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:DictionaryField">
-                  <StackPanel Spacing="2" Margin="0,0,0,8">
-                    <TextBlock Text="{Binding Label}" Opacity="0.75" FontSize="12"/>
+                  <StackPanel Spacing="2" Width="260" Margin="0,0,16,8">
+                    <TextBlock Text="{Binding Label}" Opacity="0.75" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"/>
                     <TextBox Text="{Binding Text, Mode=TwoWay}" IsVisible="{Binding IsText}" MaxLength="512"/>
                     <CheckBox IsChecked="{Binding Flag, Mode=TwoWay}" IsVisible="{Binding IsFlag}"/>
                     <ComboBox ItemsSource="{Binding References}" SelectedItem="{Binding Reference, Mode=TwoWay}" IsVisible="{Binding IsReference}" HorizontalAlignment="Stretch"/>
@@ -65,6 +66,6 @@
           </StackPanel>
         </Border>
       </ScrollViewer>
-    </Grid>
+    </desktop:ListDetailsGrid>
   </desktop:WorkScreen>
 </UserControl>

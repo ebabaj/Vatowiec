@@ -1,7 +1,7 @@
 # ADR-092: Układ „lista i szczegóły”, menu z pinezką i ewidencja VAT z tabeli dokumentów
 
 Status: **PRZYJĘTY** przez właściciela 2026-12-23 („Tak, zgadzam się na dwa pola i akceptuję ADR-092. Wdrażaj, commituj i rób pushe.”),
-wdrażany krokami z §8. Stan wdrożenia: §11.
+wdrożony 2026-12-23 krokami z §8. Stan wdrożenia: §11.
 Powiązane: ADR-079 (standard ekranu i tabel), ADR-061 (aktywna komórka, Enter), ADR-069 (ewidencja VAT), ADR-082 i ADR-085 (księga, ryczałt),
 ADR-081 (zamknięte okresy), ADR-072 i ADR-076 (deklaracje i wysyłka), ADR-057 (zapis po komórce), ADR-049 (dokumenty).
 Makieta: [ekran-dokumenty-wariant-c.html](../makiety/ekran-dokumenty-wariant-c.html) (otwiera się w przeglądarce, dane fikcyjne).
@@ -337,7 +337,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 4. Hurtowe przypisywanie | wdrożone 2026-12-23: zaznaczone dokumenty (§4.7 A) — §11.3, kartoteka towarów i usług (§4.7 B) — §11.4 |
 | 5. Menu po lewej | wdrożone 2026-12-23, opis w §11.5; menu górne usunięte |
 | 6. Pozostałe ekrany z miesiącami | wdrożone 2026-12-23, opis w §11.6 |
-| 7. Kartoteki i reszta | do zrobienia |
+| 7. Kartoteki i reszta | wdrożone 2026-12-23, opis w §11.7; karta kontrahenta osobno, według swojej makiety |
 
 ### 11.1 Krok 2 — serwer
 
@@ -422,3 +422,12 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
   z Faktur z KSeF wraca do tego ekranu w tym samym stanie.
 - Podgląd dodawania i oryginał XML w KSeF oraz „Nowy wpis bez dokumentu” w ewidencji przychodów zajmują miejsce szczegółów.
 - Wysokość szczegółów program pamięta osobno dla każdego ekranu, na tym komputerze.
+
+### 11.7 Krok 7 — kartoteki i pozostałe ekrany
+
+- Formularz wpisu słownika, towaru i grupy jest pod listą, na całą szerokość, zamiast wąskiej kolumny obok. Bez otwartego wpisu lista zajmuje cały ekran.
+- Obliczenie zaliczek i ryczałtu, ich formularze oraz panel wysyłki deklaracji są w tym samym układzie (`ListDetailsGrid` z `ShowsDetails`), z granicą
+  do przeciągania. Po otwarciu szczegółów zaznaczony wiersz zostaje widoczny.
+- Bez zmian, bo szczegóły pod listą nic tam nie dają: środki trwałe (karta ma własne zakładki i tabele), użytkownicy (mało kont, długa lista praw obok),
+  składki ZUS, waluty, kursy, importy i ustawienia instalacji.
+- Kontrahenci: lista bez zmian; karta zostanie przebudowana osobno, według makiety właściciela z 2026-12-12.

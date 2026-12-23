@@ -27,7 +27,7 @@
                    AutomationProperties.AutomationId="LumpSumListStatus"/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+    <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding ShowsPanel, FallbackValue=False}">
       <desktop:ConfigurableTable Name="LumpSumTable" TableId="{Binding TableId}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).LumpSumTableView}"
@@ -49,7 +49,7 @@
       </desktop:ConfigurableTable>
 
       <!-- Obliczenie zaznaczonego okresu (zapisanej wersji, zestawienia rocznego) krok po kroku. -->
-      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding HasDetails}" MaxHeight="360" AutomationProperties.AutomationId="LumpSumDetails">
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding HasDetails}" AutomationProperties.AutomationId="LumpSumDetails">
         <ScrollViewer>
           <StackPanel Spacing="6">
             <TextBlock Text="{Binding DetailsTitle}" Classes="cardSection"/>
@@ -75,77 +75,81 @@
         </ScrollViewer>
       </Border>
 
-      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsChoosing}" AutomationProperties.AutomationId="LumpSumChoicePanel">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Ustawienia roku" Classes="cardSection"/>
-          <WrapPanel>
-            <StackPanel Margin="0,0,12,4">
-              <TextBlock Text="Wpłaty ryczałtu" Classes="cardLabel"/>
-              <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Modes}" SelectedItem="{Binding NewMode, Mode=TwoWay}" Width="310" AutomationProperties.AutomationId="LumpSumMode"
-                        ToolTip.Tip="Wybierz, gdy firma nie jest na ryczałcie albo właściciel płaci inaczej, niż ustawiono w firmie (np. sam najem prywatny)."/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4">
-              <TextBlock Text="Sposób liczenia" Classes="cardLabel"/>
-              <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Methods}" SelectedItem="{Binding NewMethod, Mode=TwoWay}" Width="430" AutomationProperties.AutomationId="LumpSumMethod"
-                        ToolTip.Tip="Od początku roku — odliczenia rozkładają się według przychodów całego roku i wynik zgadza się z PIT-28. Każdy okres osobno — wpłaty jak w programach, które liczą sam miesiąc; różnicę wyrównuje zestawienie roczne."/>
-            </StackPanel>
-            <CheckBox Content="{Binding JointText}" IsChecked="{Binding NewJoint, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,12,4"
-                      ToolTip.Tip="Po oświadczeniu małżonków, że całość najmu rozlicza jedno z nich (art. 12 ust. 6, 8 i 13 ustawy o ryczałcie)." AutomationProperties.AutomationId="LumpSumJoint"/>
-            <StackPanel Margin="0,0,12,4">
-              <TextBlock Text="Uwagi" Classes="cardLabel"/>
-              <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
-            </StackPanel>
-          </WrapPanel>
-          <WrapPanel>
-            <Button Content="Zapisz" Click="SaveChoiceClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumChoiceSave"/>
-            <Button Content="Anuluj" Click="CancelChoiceClick" Margin="0,0,8,4"/>
-          </WrapPanel>
-        </StackPanel>
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsChoosing}" AutomationProperties.AutomationId="LumpSumChoicePanel">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Text="Ustawienia roku" Classes="cardSection"/>
+            <WrapPanel>
+              <StackPanel Margin="0,0,12,4">
+                <TextBlock Text="Wpłaty ryczałtu" Classes="cardLabel"/>
+                <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Modes}" SelectedItem="{Binding NewMode, Mode=TwoWay}" Width="310" AutomationProperties.AutomationId="LumpSumMode"
+                          ToolTip.Tip="Wybierz, gdy firma nie jest na ryczałcie albo właściciel płaci inaczej, niż ustawiono w firmie (np. sam najem prywatny)."/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4">
+                <TextBlock Text="Sposób liczenia" Classes="cardLabel"/>
+                <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.Methods}" SelectedItem="{Binding NewMethod, Mode=TwoWay}" Width="430" AutomationProperties.AutomationId="LumpSumMethod"
+                          ToolTip.Tip="Od początku roku — odliczenia rozkładają się według przychodów całego roku i wynik zgadza się z PIT-28. Każdy okres osobno — wpłaty jak w programach, które liczą sam miesiąc; różnicę wyrównuje zestawienie roczne."/>
+              </StackPanel>
+              <CheckBox Content="{Binding JointText}" IsChecked="{Binding NewJoint, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,12,4"
+                        ToolTip.Tip="Po oświadczeniu małżonków, że całość najmu rozlicza jedno z nich (art. 12 ust. 6, 8 i 13 ustawy o ryczałcie)." AutomationProperties.AutomationId="LumpSumJoint"/>
+              <StackPanel Margin="0,0,12,4">
+                <TextBlock Text="Uwagi" Classes="cardLabel"/>
+                <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
+              </StackPanel>
+            </WrapPanel>
+            <WrapPanel>
+              <Button Content="Zapisz" Click="SaveChoiceClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumChoiceSave"/>
+              <Button Content="Anuluj" Click="CancelChoiceClick" Margin="0,0,8,4"/>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
 
-      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsAdding}" AutomationProperties.AutomationId="LumpSumAddPanel">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding AddTitle}" Classes="cardSection"/>
-          <WrapPanel>
-            <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsRent}">
-              <TextBlock Text="Okres (miesiąc)" Classes="cardLabel"/>
-              <TextBox Text="{Binding NewPeriod}" Width="100" PlaceholderText="np. 01.2027" AutomationProperties.AutomationId="LumpSumNewPeriod"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsAdjustment}">
-              <TextBlock Text="Rodzaj" Classes="cardLabel"/>
-              <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.AdjustmentKinds}" SelectedItem="{Binding NewKind}" Width="350" AutomationProperties.AutomationId="LumpSumNewKind"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4" IsVisible="{Binding NeedsRate}">
-              <TextBlock Text="Stawka" Classes="cardLabel"/>
-              <ComboBox ItemsSource="{Binding RateChoices}" SelectedItem="{Binding NewRate}" Width="100" AutomationProperties.AutomationId="LumpSumNewRate"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsAdjustment}">
-              <TextBlock Text="Data wpłaty" Classes="cardLabel" IsVisible="{Binding AddsPayment}"/>
-              <TextBlock Text="Data otrzymania" Classes="cardLabel" IsVisible="{Binding AddsRent}"/>
-              <TextBox Text="{Binding NewDate}" Width="110" PlaceholderText="dd.mm.rrrr" AutomationProperties.AutomationId="LumpSumNewDate"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4">
-              <TextBlock Text="Kwota (zł)" Classes="cardLabel"/>
-              <TextBox Text="{Binding NewAmount}" Width="130" AutomationProperties.AutomationId="LumpSumNewAmount"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsPayment}">
-              <TextBlock Text="Opis" Classes="cardLabel"/>
-              <TextBox Text="{Binding NewText}" Width="260" MaxLength="500" AutomationProperties.AutomationId="LumpSumNewDescription"/>
-            </StackPanel>
-            <CheckBox Content="Najemca powiązany" IsChecked="{Binding NewRelated, Mode=TwoWay}" IsVisible="{Binding AddsRent}" VerticalAlignment="Bottom" Margin="0,0,12,4"
-                      ToolTip.Tip="Podmiot powiązany z wynajmującym — stawkę ponad próg podają reguły roku."/>
-            <StackPanel Margin="0,0,12,4">
-              <TextBlock Text="Uwagi" Classes="cardLabel"/>
-              <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
-            </StackPanel>
-          </WrapPanel>
-          <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="{Binding AddHint}"/>
-          <WrapPanel>
-            <Button Content="Zapisz" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumAddSave"/>
-            <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumAddCancel"/>
-          </WrapPanel>
-        </StackPanel>
+      <Border Grid.Row="2" Classes="detailForm" IsVisible="{Binding IsAdding}" AutomationProperties.AutomationId="LumpSumAddPanel">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding AddTitle}" Classes="cardSection"/>
+            <WrapPanel>
+              <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsRent}">
+                <TextBlock Text="Okres (miesiąc)" Classes="cardLabel"/>
+                <TextBox Text="{Binding NewPeriod}" Width="100" PlaceholderText="np. 01.2027" AutomationProperties.AutomationId="LumpSumNewPeriod"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4" IsVisible="{Binding AddsAdjustment}">
+                <TextBlock Text="Rodzaj" Classes="cardLabel"/>
+                <ComboBox ItemsSource="{x:Static vm:LumpSumViewModel.AdjustmentKinds}" SelectedItem="{Binding NewKind}" Width="350" AutomationProperties.AutomationId="LumpSumNewKind"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4" IsVisible="{Binding NeedsRate}">
+                <TextBlock Text="Stawka" Classes="cardLabel"/>
+                <ComboBox ItemsSource="{Binding RateChoices}" SelectedItem="{Binding NewRate}" Width="100" AutomationProperties.AutomationId="LumpSumNewRate"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsAdjustment}">
+                <TextBlock Text="Data wpłaty" Classes="cardLabel" IsVisible="{Binding AddsPayment}"/>
+                <TextBlock Text="Data otrzymania" Classes="cardLabel" IsVisible="{Binding AddsRent}"/>
+                <TextBox Text="{Binding NewDate}" Width="110" PlaceholderText="dd.mm.rrrr" AutomationProperties.AutomationId="LumpSumNewDate"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4">
+                <TextBlock Text="Kwota (zł)" Classes="cardLabel"/>
+                <TextBox Text="{Binding NewAmount}" Width="130" AutomationProperties.AutomationId="LumpSumNewAmount"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,4" IsVisible="{Binding !AddsPayment}">
+                <TextBlock Text="Opis" Classes="cardLabel"/>
+                <TextBox Text="{Binding NewText}" Width="260" MaxLength="500" AutomationProperties.AutomationId="LumpSumNewDescription"/>
+              </StackPanel>
+              <CheckBox Content="Najemca powiązany" IsChecked="{Binding NewRelated, Mode=TwoWay}" IsVisible="{Binding AddsRent}" VerticalAlignment="Bottom" Margin="0,0,12,4"
+                        ToolTip.Tip="Podmiot powiązany z wynajmującym — stawkę ponad próg podają reguły roku."/>
+              <StackPanel Margin="0,0,12,4">
+                <TextBlock Text="Uwagi" Classes="cardLabel"/>
+                <TextBox Text="{Binding NewNotes}" Width="260" MaxLength="2000"/>
+              </StackPanel>
+            </WrapPanel>
+            <TextBlock Classes="cardHint" TextWrapping="Wrap" Text="{Binding AddHint}"/>
+            <WrapPanel>
+              <Button Content="Zapisz" Click="AddClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumAddSave"/>
+              <Button Content="Anuluj" Click="CancelClick" Margin="0,0,8,4" AutomationProperties.AutomationId="LumpSumAddCancel"/>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
-    </Grid>
+    </desktop:ListDetailsGrid>
   </desktop:WorkScreen>
 </UserControl>

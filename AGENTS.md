@@ -90,7 +90,7 @@ otwarty z innego ekranu (Rejestry VAT) **wraca do tego ekranu w tym samym stanie
 wybrany na jednym ekranie z miesiącami jest okresem kolejnego (`SharePeriod`, do końca pracy z firmą). Formularz dokumentu (makieta właściciela 2026-12-13, ADR-079 §12): nagłówek w jednym rzędzie (forma i termin płatności = wiersz „Termin płatności”), okienka stron obok siebie z rachunkiem, pozycje jako tabela z datą operacji pozycji i wierszem „Razem”, reszta pól pozycji w panelu pod tabelą, pozostałe pola nagłówka na zakładce „Szczegóły”; „Historia zmian” czeka na API. Druga runda (ADR-079 §13, 2026-12-13): **ID zaznaczonego rekordu każdej tabeli — dyskretnie na pasku stanu** (`RecordIdText`, w formularzu ID dokumentu i pozycji), nie w treści ekranów; widoczność pól nagłówka i precyzja ilości/ceny to **ustawienie firmy** (Ustawienia firmy → Dokumenty, `…/document-settings`) — precyzja tylko wyświetla, nigdy nie zaokrągla; rodzaj dokumentu — sam symbol, nazwa w dymku; pozycje na `ConfigurableTable` (`DocumentLines`); rejestr VAT ma jako kolumny wszystkie dostępne pola (m.in. numer KSeF); status VAT dostawców przed JPK (RAPORTY → Plik JPK_VAT) — po jednym przez istniejące sprawdzenie kontrahenta, z limitem 20/min, bez zmian w danych. Natywne testy okna (`VATOWIEC_REAL_UI=1`) uruchamiaj każdy w osobnym
 `dotnet test` (Avalonia `Setup` raz na proces).
 **Nowy układ ekranów — wariant C (decyzje właściciela 2026-12-22 i 2026-12-23, [ADR-092](docs/adr/ADR-092-uklad-lista-i-szczegoly.md) —
-PRZYJĘTY 2026-12-23, wdrażany krokami, stan w §11).** Podstawą jest układ „lista i szczegóły”: menu w kolumnie po lewej z pinezką (da się ukryć), u góry
+PRZYJĘTY 2026-12-23, wdrożony, stan w §11).** Podstawą jest układ „lista i szczegóły”: menu w kolumnie po lewej z pinezką (da się ukryć), u góry
 lista, pod nią szczegóły zaznaczonego dokumentu; pasek stanu z powiększaniem i pomniejszaniem tabel; miesiące jako zakładki na dole.
 Kategorię VAT i kategorię księgową wybiera się bezpośrednio w tabeli, a **wybór rejestru VAT w tabeli od razu wpisuje dokument do
 ewidencji** („Niewysłana ewidencja może się zmieniać co sekundę”). Uwagi właściciela 2026-12-23: operacje **zostają
@@ -116,7 +116,9 @@ Krok 4 B (kartoteka towarów i usług) wdrożony 2026-12-23 (§11.4): wartości 
 Krok 5 (menu po lewej z pinezką) wdrożony 2026-12-23 (§11.5): menu to wyłącznie `SideMenu` w `MainWindow.axaml`; nowy ekran dodaje pozycję z `SideMenu.Screen`
 (klucz jak w `ReportPlaces`).
 Krok 6 (Faktury z KSeF, Rejestry VAT, księga, ewidencja przychodów) wdrożony 2026-12-23 (§11.6): ekran, którego wiersz tylko wskazuje dokument, pokazuje
-jego szczegóły wyłącznie przez `LinkedDocumentViewModel`, a liczby przy miesiącach przez `MonthCounter` (serwer: `…/months`, te same reguły co lista). W zakresie
+jego szczegóły wyłącznie przez `LinkedDocumentViewModel`, a liczby przy miesiącach przez `MonthCounter` (serwer: `…/months`, te same reguły co lista).
+Krok 7 wdrożony 2026-12-23 (§11.7): formularz albo panel zaznaczonego rekordu jest pod listą w `ListDetailsGrid` (`ShowsDetails`, udział `…DetailsShare`), nie obok
+niej i nie w wierszu `Auto`. Karta kontrahenta — osobno, według makiety. W zakresie
 ADR-092 agent sam robi commity (tytuł `ADR-092: …`, po buildzie, testach i `dotnet format`) **i push** („Wdrażaj, commituj i rób pushe”).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

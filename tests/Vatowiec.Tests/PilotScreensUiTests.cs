@@ -60,6 +60,7 @@ public sealed class PilotScreensUiTests
                         await DocumentCells(window, model, api);
                         await DocumentDetails(window, model, api, output);
                         await LinkedDetails(window, model, api, output);
+                        await FormUnderList(window, model, api, output);
                         await ContractorCells(window, model, api, output);
                         await RatesReadOnly(window, model);
                         await ColumnWindow(window, model, api, output);
@@ -462,6 +463,48 @@ public sealed class PilotScreensUiTests
             model.CloseDocumentArea(); await Until(() => model.ActiveDetails is null);
         }
         (api.PendingMonths, api.VatEntryRows, api.KpirRows, api.RevenueRows) = ([], [], [], []);
+    }
+
+    // ADR-092 krok 7: formularz wpisu słownika pod listą; skrócona lista nadal pokazuje zaznaczony wiersz, a po zamknięciu zajmuje cały ekran.
+    private static async Task FormUnderList(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        var products = api.ProductCount; api.ProductCount = 60;
+        foreach (var (width, height) in new[] { (1280d, 720d), (1440d, 900d) })
+        {
+            await Resize(window, width, height);
+            await model.OpenDocumentDictionaries("Products"); await Task.Delay(200);
+            var table = TableUi.Table(window, "DictionaryRows");
+            var full = table.Bounds.Height;
+            var row = (int)(full / 28) - 3;
+            await SelectRow(window, "DictionaryRows", row, table, "Name");
+            model.DocumentDictionaries!.Open(); await Task.Delay(300);
+            var form = window.GetVisualDescendants().OfType<ScrollViewer>().Single(x => AutomationProperties.GetAutomationId(x) == "DictionaryForm" && x.IsEffectivelyVisible);
+            Assert.True(form.TranslatePoint(new(0, 0), window)!.Value.Y >= table.TranslatePoint(new(0, table.Bounds.Height), window)!.Value.Y - 1);
+            Assert.True(table.Bounds.Height is > 90 && table.Bounds.Height < full - 90, $"lista ma {table.Bounds.Height:0} z {full:0} px");
+            var selected = table.GetVisualDescendants().OfType<ListBoxItem>().Single(x => x.IsSelected);
+            var top = selected.TranslatePoint(new(0, 0), table)!.Value.Y;
+            Assert.True(top >= 0 && top + selected.Bounds.Height <= table.Bounds.Height, $"zaznaczony wiersz poza listą: {top:0}");
+            Save(window, Path.Combine(output, $"details-dictionary-{width:0}x{height:0}.png"), 1);
+            model.DocumentDictionaries.Cancel(); await Task.Delay(100);
+            Assert.Equal(full, table.Bounds.Height, 1d);
+            model.CloseDocumentArea(); await Until(() => model.DocumentDictionaries is null);
+        }
+        api.ProductCount = products;
+
+        // Panel wysyłki deklaracji: pod listą tylko po otwarciu.
+        api.DeclarationList = [DeclarationsDesktopTests.FakeApi.Item(7, null)];
+        await model.OpenDeclarations(); await Task.Delay(200);
+        var declarations = TableUi.Table(window, "Declarations");
+        var whole = declarations.Bounds.Height;
+        model.Declarations!.Selected = model.Declarations.Rows[0];
+        await model.Declarations.OpenSubmission(); await Task.Delay(200);
+        var panel = window.GetVisualDescendants().OfType<Border>().Single(x => AutomationProperties.GetAutomationId(x) == "DeclarationSubmissionPanel");
+        Assert.True(panel.IsEffectivelyVisible && declarations.Bounds.Height is > 90 && declarations.Bounds.Height < whole - 90);
+        Save(window, Path.Combine(output, "details-declaration-1440x900.png"), 1);
+        model.Declarations.CloseSubmission(); await Task.Delay(100);
+        Assert.Equal(whole, declarations.Bounds.Height, 1d);
+        model.CloseDocumentArea(); await Until(() => model.Declarations is null);
+        api.DeclarationList = [];
     }
 
     // --- Edycja komórek: Kontrahenci (pole wyboru i słownik) -----------------------------------------------------------

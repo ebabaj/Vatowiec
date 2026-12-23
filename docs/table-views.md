@@ -82,6 +82,7 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
   a **Cofnij (Ctrl+Z)** cofa te zmiany. **Ctrl+O** otwiera cały dokument; po zamknięciu wracasz na ten sam ekran.
 - Liczba przy miesiącu to faktury z KSeF, których nie ma jeszcze w dokumentach, a w ewidencjach — dokumenty do ujęcia.
 - Faktura z KSeF, której nie ma w dokumentach, nie ma szczegółów do edycji — najpierw „Dodaj do dokumentów”.
+- W słownikach i towarach formularz wpisu, a w zaliczkach, ryczałcie i deklaracjach obliczenie albo panel wysyłki też są pod listą, z granicą do przeciągania.
 
 ## Kolumny i hierarchia
 

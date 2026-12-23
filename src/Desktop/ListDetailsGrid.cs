@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Vatowiec.Desktop.Services;
 
 namespace Vatowiec.Desktop;
@@ -46,6 +48,14 @@ public sealed class ListDetailsGrid : Grid
     {
         base.OnPropertyChanged(change);
         if (change.Property == ShareProperty || change.Property == ShowsDetailsProperty) Arrange();
+        if (change.Property == ShowsDetailsProperty && ShowsDetails) Dispatcher.UIThread.Post(ShowSelected, DispatcherPriority.Background);
+    }
+
+    // Lista skróciła się o miejsce szczegółów — zaznaczony wiersz ma zostać widoczny.
+    private void ShowSelected()
+    {
+        var list = Children.Where(x => GetRow(x) == 0).SelectMany(x => x.GetVisualDescendants()).OfType<ListBox>().FirstOrDefault(x => x.IsEffectivelyVisible);
+        if (list?.SelectedItem is { } selected) list.ScrollIntoView(selected);
     }
 
     private void Arrange()

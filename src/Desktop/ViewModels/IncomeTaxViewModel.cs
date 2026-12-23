@@ -327,6 +327,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
     private IncomeTaxRow? Row => IsPeriods ? current?.Item as IncomeTaxRow : null;
     private IncomeTaxPeriod? Shown => Row?.Values ?? (view == History ? (current?.Item as IncomeTaxSaved)?.Values : null);
     public bool HasDetails => Shown is not null;
+    public bool ShowsPanel => HasDetails || IsAdding;
     public string DetailsTitle => Shown is { } x
         ? $"Obliczenie za {PeriodName(x.Period, data?.Mode)}" + (view == History ? $" — wersja {((IncomeTaxSaved)current!.Item).Version}" : " — kwoty od początku roku") : "";
     public IncomeTaxStep[] Steps => Shown is { } x ? StepsOf(x, data?.Form, data?.Mode) : [];

@@ -513,7 +513,10 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<DocumentMonthCount[]> RevenuePendingMonths(Guid companyId, int from, int to) => Task.FromResult(PendingMonths);
     public Task<DocumentMonthCount[]> KsefInvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value) => Task.FromResult(PendingMonths);
     public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
-    public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult<DeclarationResponse[]>([]);
+    public DeclarationResponse[] DeclarationList = [];
+    public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult(DeclarationList);
+    public Task<DeclarationSubmissionOptionsResponse> DeclarationSubmissionOptions(Guid companyId, int id) => Task.FromResult(new DeclarationSubmissionOptionsResponse(id,
+        DeclarationGatewayEnvironments.Test, true, null, false, "0000000000", null, null, null, 2024, true, null, ["Dane autoryzujące są tylko dla osoby fizycznej."], []));
     // ADR-057 krok 6: tabela słownika (porcje, sortowanie, filtr z nagłówka).
     public List<(string Name, DocumentDictionarySearchRequest Request)> DictionarySearches = [];
     public async Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value)

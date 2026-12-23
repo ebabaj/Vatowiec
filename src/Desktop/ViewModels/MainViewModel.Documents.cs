@@ -294,6 +294,10 @@ public sealed partial class MainViewModel
     public int VatRegisterDetailsShare { get => ShareOf("VatRegisters"); set => KeepShare("VatRegisters", value); }
     public int KpirDetailsShare { get => ShareOf("Kpir"); set => KeepShare("Kpir", value); }
     public int RevenueDetailsShare { get => ShareOf("Revenue"); set => KeepShare("Revenue", value); }
+    public int DictionaryDetailsShare { get => ShareOf("Dictionaries"); set => KeepShare("Dictionaries", value); }
+    public int IncomeTaxDetailsShare { get => ShareOf("IncomeTax"); set => KeepShare("IncomeTax", value); }
+    public int LumpSumDetailsShare { get => ShareOf("LumpSum"); set => KeepShare("LumpSum", value); }
+    public int DeclarationDetailsShare { get => ShareOf("Declarations"); set => KeepShare("Declarations", value); }
 
     private readonly Dictionary<string, int> detailsShares = new(StringComparer.Ordinal);
     private int ShareOf(string screen) => detailsShares.TryGetValue(screen, out var share) ? share
