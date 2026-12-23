@@ -6,7 +6,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-086 §5: Ustawienia instalacji → Reguły podatkowe. Operacje są w kolumnie po prawej (MainViewModel.TaxRuleOperations); tu zostaje
-// otwieranie zestawu z wiersza (dwukrotne kliknięcie albo Enter) i przycisk próbnego przeliczenia przy wyborze firmy i roku.
+// otwieranie zestawu z wiersza (dwukrotne kliknięcie albo Ctrl+O) i przycisk próbnego przeliczenia przy wyborze firmy i roku.
 public partial class TaxRulesView : UserControl
 {
     public TaxRulesView() => InitializeComponent();
@@ -18,7 +18,7 @@ public partial class TaxRulesView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen is not { IsList: true }) return;
+        if (!TableKeys.IsOpen(e) || Screen is not { IsList: true }) return;
         e.Handled = true;
         Open();
     }

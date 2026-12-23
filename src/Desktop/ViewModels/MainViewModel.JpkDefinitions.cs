@@ -63,17 +63,15 @@ public sealed partial class MainViewModel
             DocumentOperation("Dodaj pole…", "JpkDefinitionsAddField", t.StartField, () => true, hint: "Dana, której program nie zna — wartość wpisuje użytkownik."),
             DocumentOperation(t.ToggleFieldLabel, "JpkDefinitionsToggleField", () => Fire(t.ToggleField), () => t.CanToggleField, hint: "Ukryte pole znika z formularzy i tabel. Wpisane wartości zostają."),
             DocumentOperation("Odśwież", "JpkDefinitionsRefresh", () => Fire(t.Refresh), () => true, gap: true),
-            ColumnsOperation(t.TableId, "JpkDefinitionsColumnsOperation", () => true),
             CloseOperation("JpkDefinitionsClose", CloseJpkDefinitions)
         ],
         { IsOpen: false } => [
-            DocumentOperation("Pokaż definicję (Enter)", "JpkDefinitionsOpen", () => Fire(t.Open), () => t.HasChosen),
+            DocumentOperation("Pokaż definicję (Ctrl+O)", "JpkDefinitionsOpen", () => Fire(t.Open), () => t.HasChosen),
             JpkCopy(t),
             DocumentOperation("Wczytaj nowy wzór…", "JpkDefinitionsUpload", t.StartUpload, () => true, hint: "Schemat XSD ze strony MF: nowa wersja znanego pliku albo całkiem nowy plik."),
             DocumentOperation("Wczytaj definicję z pliku…", "JpkDefinitionsImport", () => Fire(() => ImportJpkDefinition(t)), () => FilePicker != null, hint: "Definicja zapisana w innej instalacji VATowca."),
             JpkExport(t), JpkDelete(t),
             DocumentOperation("Odśwież", "JpkDefinitionsRefresh", () => Fire(t.Refresh), () => true, gap: true),
-            ColumnsOperation(t.TableId, "JpkDefinitionsColumnsOperation", () => true),
             CloseOperation("JpkDefinitionsClose", CloseJpkDefinitions)
         ],
         _ => [
@@ -88,7 +86,6 @@ public sealed partial class MainViewModel
             DocumentOperation("Nazwy i funkcje", "JpkDefinitionsHelp", t.ToggleHelp, () => true, gap: true, hint: "Dane, źródła wierszy i funkcje, których można użyć w formułach."),
             .. t.IsOwn ? new[] { JpkExport(t), JpkDelete(t) } : [],
             DocumentOperation("Odśwież", "JpkDefinitionsRefresh", () => Fire(t.Refresh), () => true, gap: true),
-            ColumnsOperation(t.TableId, "JpkDefinitionsColumnsOperation", () => true),
             CloseOperation("JpkDefinitionsBack", () => Fire(t.Back), "Wróć do listy plików")
         ]
     };

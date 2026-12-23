@@ -6,7 +6,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-085 §5: DOKUMENTY → Ewidencja przychodów. Operacje są w kolumnie po prawej (MainViewModel.RevenueOperations); tu zostaje
-// otwieranie dokumentu z wiersza (dwukrotne kliknięcie albo Enter) i przyciski panelu wpisu bez dokumentu.
+// otwieranie dokumentu z wiersza (dwukrotne kliknięcie albo Ctrl+O) i przyciski panelu wpisu bez dokumentu.
 public partial class RevenueView : UserControl
 {
     public RevenueView() => InitializeComponent();
@@ -18,7 +18,7 @@ public partial class RevenueView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen?.DocumentToOpen is null) return;
+        if (!TableKeys.IsOpen(e) || Screen?.DocumentToOpen is null) return;
         e.Handled = true;
         OpenDocument();
     }

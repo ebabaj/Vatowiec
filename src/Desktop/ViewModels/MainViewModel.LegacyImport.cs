@@ -66,7 +66,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Przyjmij dane", "LegacyImportAccept", () => Fire(t.AcceptPackage), () => t.CanAccept,
             hint: t.AcceptHint ?? "Zapisuje kopię danych w bazie plików firmy. Dokumentów ani kontrahentów jeszcze nie przenosi."),
         .. LegacyStepOperations(t),
-        ColumnsOperation(t.TableId, "LegacyImportColumnsOperation", () => true),
         CloseOperation("LegacyImportClose", CloseDocumentArea)
     ];
 

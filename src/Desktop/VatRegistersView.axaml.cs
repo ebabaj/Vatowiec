@@ -5,7 +5,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-069 §8, ADR-079 §10: DOKUMENTY → Rejestry VAT. Operacje są w kolumnie po prawej (MainViewModel.VatRegisterOperations);
-// tu zostaje tylko otwieranie dokumentu z wiersza — dwukrotne kliknięcie albo Enter.
+// tu zostaje tylko otwieranie dokumentu z wiersza — dwukrotne kliknięcie albo Ctrl+O.
 public partial class VatRegistersView : UserControl
 {
     public VatRegistersView() => InitializeComponent();
@@ -17,7 +17,7 @@ public partial class VatRegistersView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen?.DocumentToOpen is null) return;
+        if (!TableKeys.IsOpen(e) || Screen?.DocumentToOpen is null) return;
         e.Handled = true;
         OpenDocument();
     }

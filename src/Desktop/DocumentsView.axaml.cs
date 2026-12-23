@@ -29,10 +29,10 @@ public partial class DocumentsView : UserControl
         Run(() => Screen?.Search() ?? Task.CompletedTask);
     }
     private void RowDoubleTapped(object? s, TappedEventArgs e) => Run(() => Screen?.Open() ?? Task.CompletedTask);
-    // ADR-057: Enter na wierszu otwiera dokument (jak „Pokaż” w kartotece).
+    // ADR-057: Ctrl+O na wierszu otwiera dokument (jak „Pokaż” w kartotece).
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen?.CanOpen != true) return;
+        if (!TableKeys.IsOpen(e) || Screen?.CanOpen != true) return;
         e.Handled = true;
         Run(() => Screen.Open());
     }

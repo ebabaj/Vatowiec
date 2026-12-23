@@ -38,10 +38,21 @@ pozwala ponowić nieudany odczyt. Starsze odpowiedzi nie przywracają danych
 poprzedniej firmy/filtra, także gdy transport nie zdąży anulować żądania.
 
 Prawy panel kontrahentów zawiera Nowy, Pokaż, Edytuj i Odśwież. Bez zaznaczenia
-Pokaż/Edytuj są nieaktywne. Pokaż, F2, Enter i dwuklik pobierają aktualne dane
+Pokaż/Edytuj są nieaktywne. Pokaż, Ctrl+O i dwuklik komórki bez edycji pobierają aktualne dane
 wyłącznie do odczytu, ze wszystkimi istniejącymi zakładkami. W podglądzie Edytuj
 ponownie pobiera aktualny rekord, jeżeli użytkownik ma prawo edycji. Ctrl+N
 tworzy nowy rekord. Zapisy i konflikty RowVersion działają jak dotychczas.
+
+## Klawiatura
+
+We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-uklad-lista-i-szczegoly.md) §3.5):
+
+- **Enter / Shift+Enter** zapisuje komórkę i przechodzi wiersz niżej / wyżej. Po kilku Tabach wraca do kolumny, od której zacząłeś.
+- **Tab / Shift+Tab** zapisuje i przechodzi do następnej / poprzedniej komórki, którą można edytować.
+- **Pisanie** zastępuje treść komórki, **F2** ją poprawia, **Delete** czyści, **Esc** porzuca zmianę.
+- **Ctrl+O** otwiera rekord z zaznaczonego wiersza.
+- **F6** przechodzi między tabelami i kolumną operacji.
+- Kolumny: prawy przycisk na nagłówku albo klawisz menu na wierszu.
 
 ## Kolumny i hierarchia
 
@@ -148,7 +159,7 @@ Testy obejmują hierarchię, migrację poprzednia→nowa bez zmiany kont, równo
 zapis z dwóch sesji, kontrolę wersji, atomowość audytu i jego niezmienność,
 CSRF, izolację dwóch fizycznych firm, PESEL (dane/metadane/wyszukiwanie), ponowne
 wykorzystanie loginu, restart, parametryzację i translację wszystkich kolumn do SQL.
-Natywna próba sprawdza logowanie Personal/Network, menu, pasek, F2/Enter/dwuklik,
+Natywna próba sprawdza logowanie Personal/Network, menu, pasek, F2/Ctrl+O/dwuklik,
 blokadę zapisu w podglądzie, przejście do edycji, konfigurator i okno 940×650.
 Obraz UI i raport prywatnych celów SQL znajdują się w
 `%LOCALAPPDATA%\Vatowiec\Verification\ADR-039` (istniejący katalog weryfikacji).
@@ -161,7 +172,7 @@ Ręcznie, po jawnej migracji Network:
    zmianę firmy i szybkie zmiany wyszukiwania przy wolnym połączeniu.
 3. W konfiguratorze pokaż Miasto/REGON, wyszukaj ich wartości, następnie ukryj
    kolumnę i sprawdź, że to pole już nie wyszukuje. Sprawdź brak PESEL bez prawa.
-4. Zaznacz rekord. Pokaż/F2/Enter/dwuklik: brak zapisu, dostępne zakładki i
+4. Zaznacz rekord. Pokaż/Ctrl+O/dwuklik: brak zapisu, dostępne zakładki i
    szczegóły. Edytuj: zwykły zapis i istniejący konflikt RowVersion.
 5. Zapisz własny i globalny widok na różnych kontach/stanowiskach. Sprawdź oba
    osobne resety, powrót do fabrycznego i trwałość po ponownym uruchomieniu.

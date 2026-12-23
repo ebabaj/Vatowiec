@@ -79,8 +79,7 @@ public partial class MainWindow : Window
         model.FilePicker = PickFile; // ADR-079 §10: „Dodaj z pliku…” i podobne operacje z kolumny po prawej
         model.FolderPicker = PickFolder; // ADR-080: katalog firmy starego programu
         model.AdministrationPrompts = new WindowAdministrationPrompts(this);
-        // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel;
-        // „Kolumny…” w kolumnie operacji otwiera to menu przy widocznej tabeli ekranu.
+        // ADR-079 §9: menu nagłówka tabel (ptaszki kolumn, autofiltr, układ domyślny) — jedna obsługa dla wszystkich tabel.
         AddHandler(ConfigurableTable.TableMenuEvent, (_, e) => Run(() => e.Action switch
         {
             TableMenuAction.Column when e.ColumnId != null => model.ChangeColumnVisibility(e.TableId, e.ColumnId, e.On),
@@ -90,10 +89,6 @@ public partial class MainWindow : Window
             TableMenuAction.ResetInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: true),
             _ => Task.CompletedTask
         }));
-        // Menu otwiera się po zakończeniu kliknięcia przycisku operacji — inaczej puszczenie przycisku myszy
-        // zamyka je od razu (kliknięcie poza menu).
-        model.ColumnMenuOpener = tableId => Avalonia.Threading.Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<ConfigurableTable>()
-            .FirstOrDefault(t => t.TableId == tableId && t.IsEffectivelyVisible)?.OpenHeaderMenu(showColumns: true), Avalonia.Threading.DispatcherPriority.Background);
         // ADR-079: zmiana firmy — lokalne stany walidacji komórek dotyczą wierszy poprzedniej bazy.
         model.CompanyDataCleared += (_, _) => { foreach (var table in this.GetVisualDescendants().OfType<ConfigurableTable>()) table.ClearLocalCellStates(); };
         // ADR-058: panel „Nowy” (także z panelu operacji) — kursor od razu w polu NIP.
@@ -613,10 +608,10 @@ public partial class MainWindow : Window
     private void NextChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.NextChildren() ?? Task.CompletedTask);
     private void PreviousChildrenClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.PreviousChildren() ?? Task.CompletedTask);
     private void DetailDoubleTapped(object? sender, TappedEventArgs e) => Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
-    // ADR-060: Enter na wierszu pozycji otwiera jej szczegóły (edycja komórki obsługuje Enter sama).
+    // ADR-060, ADR-092: Ctrl+O na wierszu pozycji otwiera jej szczegóły (edycja komórki obsługuje Enter sama).
     private void DetailRowsKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+        if (!TableKeys.IsOpen(e)) return;
         e.Handled = true; Run(() => model.Card?.EditDetail() ?? Task.CompletedTask);
     }
     private void AddAddressTypeClick(object? sender, RoutedEventArgs e) => Run(() => model.Card?.AddAddressType() ?? Task.CompletedTask);
@@ -637,10 +632,25 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Enter) { e.Handled = true; await model.LoadContractors(); }
     });
+    // ADR-092 §3.5: Tab przechodzi po komórkach, więc między tabelami ekranu i kolumną operacji przechodzi F6 (Shift+F6 wstecz).
+    private bool NextArea(bool back)
+    {
+        var areas = this.GetVisualDescendants().OfType<Control>()
+            .Where(x => x is ConfigurableTable or OperationColumn && x.IsEffectivelyVisible && FirstTarget(x) is not null).ToArray();
+        if (areas.Length == 0) return false;
+        var current = Array.FindIndex(areas, x => x.IsKeyboardFocusWithin);
+        return FirstTarget(areas[current < 0 ? 0 : (current + (back ? areas.Length - 1 : 1)) % areas.Length])!.Focus(NavigationMethod.Directional);
+
+        static Control? FirstTarget(Control area) => area is ConfigurableTable { Rows: ListBox { ItemCount: > 0 } list }
+            ? list.ContainerFromIndex(Math.Max(list.SelectedIndex, 0)) ?? list
+            : area.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => area is OperationColumn && x.IsEffectivelyEnabled && x.IsEffectivelyVisible);
+    }
+
     private void WindowKeyDown(object? sender, KeyEventArgs e) => Run(async () =>
     {
         if (model.IsBusy) return;
         if (model.DiscardPrompt) { if (e.Key == Key.Escape) model.KeepEditing(); e.Handled = true; return; }
+        if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)) { e.Handled = NextArea(e.KeyModifiers == KeyModifiers.Shift); return; }
         if (model.IsNewContractorStart && e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); return; }
         if (model.IsPasswordPolicyScreen)
         {
@@ -704,7 +714,7 @@ public partial class MainWindow : Window
         { e.Handled = true; SearchInput.Focus(); }
         else if (model.CanBrowse && model.CanEditContractors && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N)
         { e.Handled = true; model.NewContractor(); NewContractorNumberInput.Focus(); }
-        else if (model.CanShowSelectedContractor && e.Key is Key.F2 or Key.Enter)
+        else if (model.CanShowSelectedContractor && (e.Key == Key.F2 || TableKeys.IsOpen(e)))
         { e.Handled = true; await model.ShowContractor(); }
     });
 }

@@ -52,12 +52,12 @@ public sealed partial class MainViewModel
         if (kpir != null) await kpir.Load();
     }
 
-    // ADR-079 §10: operacje w kolumnie po prawej — zależnie od widoku; „Odśwież”, „Kolumny…” i „Zamknij” zawsze na końcu.
+    // ADR-079 §10: operacje w kolumnie po prawej — zależnie od widoku; „Odśwież” i „Zamknij” zawsze na końcu.
     public WorkspaceOperation[] KpirOperations => kpir is not { } k ? [] : k.Inventory is { } inventory && k.IsInventoryView ? InventoryOperations(k, inventory) : [
         .. k.ShowInventories ? new[] {
             DocumentOperation("Nowy spis z natury", "KpirInventoryNew", () => Fire(k.NewInventory), () => k.CanEdit,
                 hint: "Spis z natury (remanent) — m.in. na 1 stycznia, na koniec roku podatkowego, na dzień rozpoczęcia i likwidacji działalności, utraty prawa do ryczałtu, zmiany wspólnika."),
-            DocumentOperation("Otwórz spis (Enter)", "KpirInventoryOpen", () => Fire(k.OpenInventory), () => k.CanOpenInventory),
+            DocumentOperation("Otwórz spis (Ctrl+O)", "KpirInventoryOpen", () => Fire(k.OpenInventory), () => k.CanOpenInventory),
             DocumentOperation(k.DeleteArmed ? "Potwierdź usunięcie spisu" : "Usuń spis", "KpirInventoryDelete", () => Fire(k.DeleteInventory), () => k.CanDeleteInventory, gap: true,
                 hint: "Usuwa spis zapisany omyłkowo — stan spisu zostaje w historii zmian. W zamkniętym okresie PIT usunięcie jest wstrzymane.") }
         : k.ShowPending ? new[] {
@@ -67,7 +67,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Odznacz", "KpirSelectNone", () => k.SelectAllPending(false), () => k.CanEdit),
             DocumentOperation("Pokaż dokument", "KpirPendingOpenDocument", () => OpenKpirDocument(k), () => k.CanOpenDocument, gap: true) }
         : new[] {
-            DocumentOperation("Pokaż dokument (Enter)", "KpirOpenDocument", () => OpenKpirDocument(k), () => k.CanOpenDocument),
+            DocumentOperation("Pokaż dokument (Ctrl+O)", "KpirOpenDocument", () => OpenKpirDocument(k), () => k.CanOpenDocument),
             DocumentOperation("Wycofaj z księgi", "KpirWithdraw", () => Fire(k.Withdraw), () => k.CanWithdraw,
                 hint: k.CanEdit ? "Usuwa wskazany wpis z księgi (dokument zostaje). Miesiąc, datę, opis, kwoty i uwagi poprawia się w komórce (F2)." : null),
             DocumentOperation("Drukuj księgę (HTML)", "KpirPrint", () => Fire(() => PrintKpirBook(k)), () => FileOpener != null && k.Period.From / 100 == k.Period.To / 100, gap: true,
@@ -75,7 +75,6 @@ public sealed partial class MainViewModel
                     ? "Księga wybranych miesięcy według wzoru roku: strona tytułowa, sumy stron, przeniesienia i podsumowania miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\KPiR. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku.") },
         DocumentOperation("Odśwież", "KpirRefresh", () => Fire(k.Refresh), () => true, gap: true),
-        ColumnsOperation(k.CurrentTableId, "KpirColumnsOperation", () => true),
         CloseOperation("KpirClose", CloseDocumentArea)
     ];
 
@@ -89,7 +88,6 @@ public sealed partial class MainViewModel
             hint: "Koszty uboczne zakupu / zakup towarów i materiałów z księgi od początku roku (objaśnienia do wzoru księgi, pkt 21)."),
         DocumentOperation("Drukuj spis (HTML)", "KpirInventoryPrint", () => Fire(() => PrintInventory(inventory)), () => FileOpener != null && inventory.Date is not null,
             hint: "Arkusz spisu do podpisu: pozycje, łączna wartość, klauzula „Spis zakończono na pozycji …” i miejsce na podpisy. Plik w Dokumenty\\[Firma]\\Raporty\\Spisy z natury."),
-        ColumnsOperation(KpirInventoryEditor.ItemsTableId, "KpirInventoryColumnsOperation", () => true),
         CloseOperation("KpirInventoryClose", () => CloseInventory(k), "Zamknij spis")
     ];
 

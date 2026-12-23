@@ -6,7 +6,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
-// ADR-087: DOKUMENTY → Środki trwałe. Operacje ekranu są w kolumnie po prawej (MainViewModel.AssetOperations); tu zostają Enter na wierszu,
+// ADR-087: DOKUMENTY → Środki trwałe. Operacje ekranu są w kolumnie po prawej (MainViewModel.AssetOperations); tu zostają Ctrl+O na wierszu,
 // wybór miesiąca odpisów, stawki z Wykazu i przyciski paneli jednego zdarzenia albo korekty.
 public partial class AssetsView : UserControl
 {
@@ -20,7 +20,7 @@ public partial class AssetsView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen is not { IsCard: false } screen) return;
+        if (!TableKeys.IsOpen(e) || Screen is not { IsCard: false } screen) return;
         e.Handled = true;
         Run(screen.Enter);
     }

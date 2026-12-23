@@ -59,13 +59,12 @@ public sealed partial class MainViewModel
         DocumentOperation("Przelicz", "JpkLedgerCalculate", () => Fire(t.Calculate), () => true, hint: "Liczy plik z danych programu i sprawdza go schematem Ministerstwa Finansów. Niczego nie zapisuje."),
         DocumentOperation("Wytwórz plik", "JpkLedgerGenerate", () => Fire(t.Generate), () => t.CanGenerate,
             hint: t.GenerateHint ?? "Zapisuje plik w tabeli deklaracji i w katalogu Dokumenty\\[Firma]\\Raporty\\JPK."),
-        DocumentOperation(t.Target?.AssetId is not null ? "Pokaż kartę środka (Enter)" : "Otwórz wpis (Enter)", "JpkLedgerOpen", () => Fire(() => OpenJpkLedgerTarget(t)), () => t.Target is not null, gap: true,
+        DocumentOperation(t.Target?.AssetId is not null ? "Pokaż kartę środka (Ctrl+O)" : "Otwórz wpis (Ctrl+O)", "JpkLedgerOpen", () => Fire(() => OpenJpkLedgerTarget(t)), () => t.Target is not null, gap: true,
             hint: "Miejsce, w którym poprawia się dane z zaznaczonej uwagi. „Zamknij” wraca do pliku."),
         DocumentOperation("Uzupełnij kontrahentów…", "JpkLedgerFill", () => Fire(t.FillCounterparties), () => t.CanFill && AdministrationPrompts != null,
             hint: "Wpisuje z kartoteki brakujący kraj, nazwę i adres kontrahenta we wpisach tego okresu."),
         DocumentOperation("Drukuj podsumowanie", "JpkLedgerPrint", () => Fire(() => PrintJpkLedger(t)), () => FileOpener != null && t.PrintRequest is not null, gap: true),
         DocumentOperation("Deklaracje", "JpkLedgerDeclarations", () => Fire(OpenDeclarations), () => true, hint: "Tabela wytworzonych plików: wysyłka do MF, status i UPO."),
-        ColumnsOperation(t.TableId, "JpkLedgerColumnsOperation", () => true),
         CloseOperation("JpkLedgerClose", CloseDocumentArea)
     ];
 

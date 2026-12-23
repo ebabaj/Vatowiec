@@ -38,7 +38,7 @@ Jeżeli za ten sam okres jest już niewysłany plik, program zapyta, czy go zast
 
 ## 3. Poprawianie uwag
 
-Zaznacz uwagę i naciśnij Enter. Otworzy się wpis księgi, wpis ewidencji przychodów albo karta środka. Po zamknięciu wrócisz do tego samego pliku.
+Zaznacz uwagę i naciśnij Ctrl+O. Otworzy się wpis księgi, wpis ewidencji przychodów albo karta środka. Po zamknięciu wrócisz do tego samego pliku.
 
 **Uzupełnij kontrahentów…** wpisuje z kartoteki brakujący kraj, nazwę i adres we wszystkich wpisach okresu, według danych na dzień dokumentu.
 Pól już wypełnionych nie zmienia, a zamknięte miesiące pomija.

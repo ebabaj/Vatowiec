@@ -179,7 +179,7 @@ public sealed partial class ContractorCardViewModel
             catch (ApiException ex) when (ex.Code == "validation_failed" && ex.Errors is not null)
             { return string.Join(" ", ex.Errors.Values.SelectMany(x => x)); }
             catch (ApiException ex) when (ex.Code == "bank_warning")
-            { return "Zapis wymaga potwierdzenia ostrzeżenia rachunku — otwórz pozycję (Enter) i zapisz w formularzu."; }
+            { return "Zapis wymaga potwierdzenia ostrzeżenia rachunku — otwórz pozycję (Ctrl+O) i zapisz w formularzu."; }
         }
         return "Pozycja zmienia się w tej chwili. Odśwież listę i spróbuj ponownie.";
     }

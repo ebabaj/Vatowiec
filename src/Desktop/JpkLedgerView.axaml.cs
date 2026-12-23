@@ -5,7 +5,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-088: RAPORTY → „Pliki JPK: księga, ryczałt, środki trwałe”. Operacje są w kolumnie po prawej (MainViewModel.JpkLedgerOperations);
-// Enter i podwójne kliknięcie uwagi otwierają wpis albo kartę środka.
+// Ctrl+O i podwójne kliknięcie uwagi otwierają wpis albo kartę środka.
 public partial class JpkLedgerView : UserControl
 {
     public JpkLedgerView() => InitializeComponent();
@@ -15,7 +15,7 @@ public partial class JpkLedgerView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
+        if (!TableKeys.IsOpen(e)) return;
         e.Handled = true;
         Model.OpenJpkLedgerTarget();
     }

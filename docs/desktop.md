@@ -4,7 +4,7 @@
 
 Menu, podgląd i konfigurację kolumn opisuje [interfejs i widoki tabel](table-views.md).
 Poniższe wcześniejsze opisy i wyniki zachowujemy jako historię; aktualne skróty
-F2/Enter/dwuklik otwierają podgląd, Edytuj jest jawną operacją.
+Ctrl+O i „Pokaż” otwierają podgląd ([klawisze tabel](table-views.md#klawiatura)), Edytuj jest jawną operacją.
 
 Klienta można zainstalować bez SDK: [Windows 0.1.0-preview](windows-release.md).
 Na drugim stanowisku wymagany jest rzeczywisty adres HTTPS serwera;

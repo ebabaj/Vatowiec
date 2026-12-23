@@ -331,7 +331,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 
 | Krok (§8) | Stan |
 |---|---|
-| 1. Klawiatura jak w Excelu, bez „Kolumny…” | do zrobienia |
+| 1. Klawiatura jak w Excelu, bez „Kolumny…” | wdrożone 2026-12-23: `ConfigurableTable`, `TableCells`, `TableKeys` (Ctrl+Z i dopisywanie pozycji — krok 3, Ctrl+Enter dla wielu — krok 4) |
 | 2. Serwer: zapis pola i ewidencja | do zrobienia |
 | 3. Ekran Dokumenty | do zrobienia |
 | 4. Hurtowe przypisywanie | do zrobienia |

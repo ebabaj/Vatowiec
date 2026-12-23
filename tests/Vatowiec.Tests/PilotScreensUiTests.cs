@@ -295,8 +295,11 @@ public sealed class PilotScreensUiTests
         await TableUi.Press(F2);
         await Until(() => Row(0).Editor is TextBox { IsFocused: true });
         await TableUi.Press(Tab);
-        await Until(() => table.CurrentColumn == "IssueDate" && Row(0).Editor is DockPanel);
+        // ADR-092 §3.5: następna komórka jest zaznaczona, a nie otwarta do edycji.
+        await Until(() => table.CurrentColumn == "IssueDate" && Row(0).Editor == null);
         Assert.Single(api.SavedDocuments);
+        await TableUi.Press(F2);
+        await Until(() => Row(0).Editor is DockPanel);
         // Zła data: Enter nie zapisuje, edytor zostaje z czerwoną ramką; Esc anuluje.
         var date = Row(0).Editor!.GetVisualDescendants().OfType<TextBox>().Single();
         await Until(() => date.IsFocused);
@@ -419,12 +422,8 @@ public sealed class PilotScreensUiTests
     {
         await model.OpenDocuments(); await Task.Delay(200);
         var table = TableUi.Table(window, "DocumentRows");
-        // „Kolumny…” z kolumny operacji otwiera menu nagłówka z rozwiniętą listą kolumn (bez osobnego okna). Prawdziwe
-        // kliknięcie myszą: wciśnięcie przycisku zabiera fokus tabeli i zmienia stan ekranu — kolumna operacji zachowuje
-        // przyciski, więc kliknięcie nie ginie.
-        var columnsOperation = Find<Button>(window, "DocumentColumnsOperation");
-        Assert.True(columnsOperation.IsEffectivelyEnabled);
-        await TableUi.Click(columnsOperation);
+        // ADR-092: osobnego przycisku „Kolumny…” nie ma — to samo menu otwierają prawy przycisk nagłówka i klawisz menu na wierszu.
+        table.OpenHeaderMenu(showColumns: true);
         await Until(() => table.OpenedHeaderMenu?.IsOpen == true);
         var menu = table.OpenedHeaderMenu!;
         await Until(() => TableUi.ColumnsSubmenu(menu, table).IsSubMenuOpen);

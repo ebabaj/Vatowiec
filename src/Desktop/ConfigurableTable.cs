@@ -188,6 +188,13 @@ public sealed class ConfigurableTable : Grid
         // ADR-061: klawiatura w wierszach — ←/→ zmienia aktywną komórkę, F2 i pisanie zaczynają jej edycję.
         AddHandler(KeyDownEvent, RowsKeyDown, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, RowsTextInput, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, _) => tabOrigin = null, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // ADR-092 §3.3: klawisz menu i Shift+F10 na wierszu otwierają menu kolumn (nagłówek nie przyjmuje fokusu).
+        AddHandler(ContextRequestedEvent, (_, e) =>
+        {
+            if (e.TryGetPosition(this, out Point _) || RowsList(e) is null) return;
+            e.Handled = true; OpenHeaderMenu(showColumns: true);
+        });
         body.ScrollChanged += (_, _) => heading.Offset = new Vector(body.Offset.X, 0);
         heading.ScrollChanged += (_, _) =>
         {
@@ -301,12 +308,26 @@ public sealed class ConfigurableTable : Grid
         else if (left + width > body.Offset.X + body.Viewport.Width) body.Offset = new Vector(left + width - body.Viewport.Width, 0);
     }
 
+    // ADR-092 §3.5: klawiatura jak w Excelu. Enter / Shift+Enter — wiersz niżej / wyżej (po serii Tabów w kolumnie, od której ją
+    // zaczęto), Tab / Shift+Tab — następna / poprzednia komórka edytowalna, także w sąsiednim wierszu. Rekord otwiera Ctrl+O (TableKeys).
+    private string? tabOrigin;
+
     private void RowsKeyDown(object? sender, KeyEventArgs e)
     {
         if (RowsList(e) is not { } list) return;
+        if ((e.Key is Key.Enter or Key.Tab) && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            var back = e.KeyModifiers == KeyModifiers.Shift;
+            Go(list, Plan(SelectedCells(list), e.Key == Key.Enter ? back ? TableCells.Move.EnterBack : TableCells.Move.Enter
+                : back ? TableCells.Move.Previous : TableCells.Move.Next));
+            return;
+        }
         if (e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right) tabOrigin = null;
         if (e.Key is Key.Left or Key.Right) { MoveCurrent(e.Key == Key.Left ? -1 : 1); e.Handled = true; }
         else if (e.Key == Key.F2 && Current() is { } column && SelectedCells(list)?.BeginEdit(column) == true) e.Handled = true;
+        else if (e.Key == Key.Delete && Current() is { } cleared && SelectedCells(list)?.Clear(cleared) == true) e.Handled = true;
     }
 
     private void RowsTextInput(object? sender, TextInputEventArgs e)
@@ -315,38 +336,70 @@ public sealed class ConfigurableTable : Grid
         if (SelectedCells(list)?.BeginEdit(column, e.Text) == true) e.Handled = true;
     }
 
-    // Po zatwierdzeniu komórki z klawiatury: kursor na ten sam albo sąsiedni wiersz / kolumnę.
-    // ADR-079: Tab / Shift+Tab przechodzi do następnej / poprzedniej komórki edytowalnej tego wiersza (pomija
-    // kolumny tylko do odczytu i zablokowane) i od razu ją edytuje — kolejne pola wpisuje się bez myszy.
-    internal void AfterCellEdit(TableCells cells, TableCells.Move move)
+    // Cel przejścia wyznaczony przed zapisem: wiersz (rekord, a gdy zniknie z listy — miejsce) i kolumna. Zapis może zmienić
+    // kolejność albo treść listy, a kursor ma trafić do wiersza, który użytkownik widział jako następny.
+    internal readonly record struct CellTarget(object? Row, int Index, string? Column);
+
+    internal CellTarget Plan(TableCells? cells, TableCells.Move move)
     {
-        if (body.Content is not ListBox list) return;
-        string? nextEditable = null;
-        if (move is TableCells.Move.Left or TableCells.Move.Right)
+        if (body.Content is not ListBox list || Columns is not { Length: > 0 } columns) return default;
+        var row = list.SelectedIndex; var column = Array.FindIndex(columns, c => c.Id == Current());
+        switch (move)
         {
-            var step = move == TableCells.Move.Left ? -1 : 1;
-            nextEditable = NextEditable(cells, step);
-            if (nextEditable == null) MoveCurrent(step);
-            else MoveCurrent(Array.FindIndex(Columns!, c => c.Id == nextEditable) - Array.FindIndex(Columns!, c => c.Id == Current()));
+            case TableCells.Move.Enter or TableCells.Move.EnterBack:
+                var next = row + (move == TableCells.Move.Enter ? 1 : -1);
+                if (next >= 0 && next < list.ItemCount)
+                {
+                    row = next;
+                    if (tabOrigin is { } origin && Array.FindIndex(columns, c => c.Id == origin) is var start and >= 0) column = start;
+                }
+                tabOrigin = null;
+                break;
+            case TableCells.Move.Next or TableCells.Move.Previous:
+                tabOrigin ??= columns[column].Id;
+                if (NextCell(list, cells, columns, Math.Max(row, 0), column, move == TableCells.Move.Next ? 1 : -1) is { } found) (row, column) = found;
+                break;
+            case TableCells.Move.Up when row > 0: row--; tabOrigin = null; break;
+            case TableCells.Move.Down when row < list.ItemCount - 1: row++; tabOrigin = null; break;
+            case TableCells.Move.Left when column > 0: column--; tabOrigin = null; break;
+            case TableCells.Move.Right when column < columns.Length - 1: column++; tabOrigin = null; break;
         }
-        var index = list.SelectedIndex;
-        if (move == TableCells.Move.Up && index > 0) list.SelectedIndex = index - 1;
-        if (move == TableCells.Move.Down && index >= 0 && index < list.ItemCount - 1) list.SelectedIndex = index + 1;
+        return new(row >= 0 && row < list.ItemCount ? list.Items[row] : null, row, columns[column].Id);
+    }
+
+    // Tab pomija komórki tylko do odczytu i zablokowane; w tabeli bez kolumn edytowalnych przechodzi po wszystkich.
+    private static (int Row, int Column)? NextCell(ListBox list, TableCells? cells, TableColumn[] columns, int row, int column, int step)
+    {
+        var editable = cells?.EditableColumns is { Length: > 0 } ids ? ids.ToHashSet(StringComparer.Ordinal) : null;
+        if (editable != null && !columns.Any(c => editable.Contains(c.Id))) editable = null;
+        while (true)
+        {
+            column += step;
+            if (column < 0 || column >= columns.Length) { row += step; column = step > 0 ? 0 : columns.Length - 1; }
+            if (row < 0 || row >= list.ItemCount) return null;
+            if (editable == null || editable.Contains(columns[column].Id) && list.Items[row] is { } item && cells!.CellLock?.Invoke(item, columns[column].Id) == null)
+                return (row, column);
+        }
+    }
+
+    // Po zatwierdzeniu komórki albo przejściu klawiszem: zaznaczony wiersz, aktywna kolumna i fokus na wierszu. Kolejna komórka
+    // jest zaznaczona, a nie otwarta do edycji — pisanie od razu zastępuje jej treść (jak w Excelu).
+    internal void Go(TableCells? cells, CellTarget target) { if (body.Content is ListBox list) Go(list, target, cells); }
+    private void Go(ListBox list, CellTarget target, TableCells? cells = null)
+    {
+        if (target.Column != null && Columns is { } columns)
+            MoveCurrent(Array.FindIndex(columns, c => c.Id == target.Column) - Array.FindIndex(columns, c => c.Id == Current()));
+        if (list.ItemCount > 0 && target.Index >= 0)
+        {
+            var index = target.Row == null ? -1 : list.Items.IndexOf(target.Row);
+            list.SelectedIndex = index >= 0 ? index : Math.Min(target.Index, list.ItemCount - 1);
+        }
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
             if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
-            else cells.Focus();
-            if (nextEditable != null) SelectedCells(list)?.BeginEdit(nextEditable);
+            else cells?.Focus();
         });
-    }
-
-    private string? NextEditable(TableCells cells, int step)
-    {
-        if (Columns is not { Length: > 0 } columns || cells.Value is not { } row || cells.EditableColumns is not { Length: > 0 } editable) return null;
-        for (var i = Array.FindIndex(columns, c => c.Id == Current()) + step; i >= 0 && i < columns.Length; i += step)
-            if (editable.Contains(columns[i].Id, StringComparer.Ordinal) && cells.CellLock?.Invoke(row, columns[i].Id) == null) return columns[i].Id;
-        return null;
     }
 
     // ADR-079: lokalne stany walidacji komórek (wartość, której nie dało się wysłać do zapisu) — klucz MainViewModel.CellKey.

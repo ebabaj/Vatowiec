@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Threading;
 using Vatowiec.Desktop;
 using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
 using static Vatowiec.Tests.InstallationSecurityUiTests;
 
 namespace Vatowiec.Tests;
@@ -60,6 +61,7 @@ public sealed class DesktopStartupSmokeTests
                             await model.Logout(); await Settle();
                             Assert.True(model.IsLogin);
                             await MarksManyRows();
+                            await TableKeyboardLikeSpreadsheet();
                             finished.TrySetResult();
                         }
                         catch (Exception e) { finished.TrySetException(e); }
@@ -126,6 +128,89 @@ public sealed class DesktopStartupSmokeTests
             Assert.Equal(["X"], rows.Marked);
             window.KeyPress(Avalonia.Input.Key.A, Avalonia.Input.RawInputModifiers.Control, Avalonia.Input.PhysicalKey.A, "a"); await Settle();
             Assert.Equal(3, rows.Marked.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    private sealed class KeyRow(int id) : ITableRowValues
+    {
+        public Dictionary<string, string?> Values { get; } = new() { ["Id"] = $"W{id}", ["Name"] = $"n{id}", ["Kind"] = "A", ["Note"] = $"u{id}" };
+        public object? Cell(string column) => Values.GetValueOrDefault(column);
+    }
+
+    // ADR-092 §3.5: Enter, Tab, strzałki, F2, Delete i lista wyboru — prawdziwą drogą klawiszy okna, na wspólnej tabeli.
+    private static async Task TableKeyboardLikeSpreadsheet()
+    {
+        KeyRow[] rows = [.. Enumerable.Range(0, 4).Select(i => new KeyRow(i))];
+        TableColumn[] columns = [new("Id", "Nr", "Text", 0), new("Name", "Nazwa", "Text", 1), new("Kind", "Rodzaj", "Text", 2), new("Note", "Uwagi", "Text", 3)];
+        var edits = new List<(string Row, string Column, string? Text)>();
+        var list = new ListBox
+        {
+            ItemsSource = rows,
+            ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<KeyRow>((row, _) => new TableCells
+            {
+                Value = row,
+                Columns = columns,
+                EditableColumns = ["Name", "Kind", "Note"],
+                CellLock = (r, column) => r == rows[2] && column == "Name" ? "zablokowane" : null,
+                CellEditor = (_, column) => column.Id == "Kind" ? new CellEditorSpec(CellEditorKinds.Choice, [new(null, "(brak)"), new("A", "Alfa"), new("B", "Beta"), new("G", "Gamma beta")]) : null
+            })
+        };
+        var table = new ConfigurableTable { TableId = "Keys", Columns = columns, Rows = list };
+        table.AddHandler(TableCells.CellCommittedEvent, (_, e) =>
+        {
+            var row = (KeyRow)e.Row;
+            if ((string?)row.Cell(e.Column.Id) == e.Text) return;
+            row.Values[e.Column.Id] = e.Text; edits.Add(($"{row.Cell("Id")}", e.Column.Id, e.Text));
+        });
+        var opened = 0;
+        list.KeyDown += (_, e) => { if (TableKeys.IsOpen(e)) opened++; };
+        var window = new Window { Width = 800, Height = 400, Content = table };
+        window.Show(); await Settle();
+        TableCells Cells(int index) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(list.ContainerFromIndex(index)!).OfType<TableCells>().Single();
+        async Task Press(Avalonia.Input.Key key, Avalonia.Input.RawInputModifiers modifiers = Avalonia.Input.RawInputModifiers.None)
+        {
+            window.KeyPress(key, modifiers, Avalonia.Input.PhysicalKey.None, null); window.KeyRelease(key, modifiers, Avalonia.Input.PhysicalKey.None, null); await Settle();
+        }
+        async Task Type(string text) { foreach (var x in text) { window.KeyTextInput(x.ToString()); await Settle(); } }
+        void At(int row, string column) => Assert.Equal((row, column, true), (list.SelectedIndex, table.CurrentColumn, list.IsKeyboardFocusWithin));
+        async Task Start(int row, string column) { list.SelectedIndex = row; table.CurrentColumn = column; list.ContainerFromIndex(row)!.Focus(); await Settle(); }
+        const Avalonia.Input.RawInputModifiers shift = Avalonia.Input.RawInputModifiers.Shift;
+        try
+        {
+            await Start(0, "Id");
+            await Press(Avalonia.Input.Key.Enter); At(1, "Id");
+            await Press(Avalonia.Input.Key.Enter, shift); At(0, "Id");
+            await Press(Avalonia.Input.Key.Enter, shift); At(0, "Id"); // pierwszy wiersz
+            // Tab pomija kolumnę tylko do odczytu, a po ostatniej komórce przechodzi do następnego wiersza; Enter wraca do kolumny startu.
+            await Press(Avalonia.Input.Key.Tab); At(0, "Name"); Assert.Null(Cells(0).Editor);
+            await Press(Avalonia.Input.Key.Tab); await Press(Avalonia.Input.Key.Tab); At(0, "Note");
+            await Press(Avalonia.Input.Key.Tab); At(1, "Name");
+            await Press(Avalonia.Input.Key.Tab, shift); At(0, "Note");
+            await Press(Avalonia.Input.Key.Enter); At(1, "Id");
+            // Zablokowana komórka wiersza 2 jest pomijana.
+            await Start(1, "Note"); await Press(Avalonia.Input.Key.Tab); At(2, "Kind");
+            // Pisanie zastępuje treść; Enter i Tab zapisują i przechodzą.
+            await Start(0, "Name"); await Type("ab"); await Press(Avalonia.Input.Key.Tab); At(0, "Kind"); Assert.Equal("ab", rows[0].Cell("Name")); Assert.Null(Cells(0).Editor);
+            await Start(0, "Note"); await Type("x"); await Press(Avalonia.Input.Key.Enter); At(1, "Note"); Assert.Equal("x", rows[0].Cell("Note"));
+            await Type("y"); await Press(Avalonia.Input.Key.Enter, shift); At(0, "Note"); Assert.Equal("y", rows[1].Cell("Note"));
+            // Strzałki: po pisaniu zapisują i przechodzą, po F2 należą do tekstu.
+            await Type("q"); await Press(Avalonia.Input.Key.Left); At(0, "Kind"); Assert.Equal("q", rows[0].Cell("Note"));
+            await Start(0, "Name"); await Press(Avalonia.Input.Key.F2); await Press(Avalonia.Input.Key.Left);
+            Assert.IsType<TextBox>(Cells(0).Editor); await Press(Avalonia.Input.Key.Down); Assert.IsType<TextBox>(Cells(0).Editor);
+            await Press(Avalonia.Input.Key.F2); await Press(Avalonia.Input.Key.Down); At(1, "Name");
+            var before = edits.Count;
+            await Type("nie"); await Press(Avalonia.Input.Key.Escape); At(1, "Name"); Assert.Equal((before, "n1"), (edits.Count, rows[1].Cell("Name")));
+            await Press(Avalonia.Input.Key.Delete); At(1, "Name"); Assert.Null(rows[1].Cell("Name"));
+            // Lista: pisanie zawęża, strzałka wybiera, Tab i Enter zapisują; Esc nie zapisuje.
+            await Start(1, "Kind"); await Type("be");
+            var combo = Assert.IsType<ComboBox>(Cells(1).Editor); Assert.Equal(["Beta", "Gamma beta"], combo.Items.OfType<CellChoice>().Select(x => x.Label));
+            await Press(Avalonia.Input.Key.Down); await Press(Avalonia.Input.Key.Tab); await Settle(); At(1, "Note"); Assert.Equal("G", rows[1].Cell("Kind"));
+            await Start(0, "Kind"); await Type("b"); await Press(Avalonia.Input.Key.Enter); await Settle(); At(1, "Kind"); Assert.Equal("B", rows[0].Cell("Kind"));
+            await Type("a"); await Press(Avalonia.Input.Key.Escape); await Settle(); At(1, "Kind"); Assert.Equal("G", rows[1].Cell("Kind"));
+            await Press(Avalonia.Input.Key.Delete); Assert.Null(rows[1].Cell("Kind"));
+            // Rekord otwiera Ctrl+O, Enter nie.
+            Assert.Equal(0, opened); await Press(Avalonia.Input.Key.O, Avalonia.Input.RawInputModifiers.Control); Assert.Equal(1, opened);
         }
         finally { window.Close(); }
     }

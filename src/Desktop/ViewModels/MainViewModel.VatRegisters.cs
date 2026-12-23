@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
     }
 
     // ADR-079 §10: operacje Rejestrów VAT w kolumnie po prawej — zależnie od widoku (ewidencja, dokumenty do ujęcia,
-    // złe długi); „Odśwież”, „Kolumny…” i „Zamknij” zawsze na końcu.
+    // złe długi); „Odśwież” i „Zamknij” zawsze na końcu.
     public WorkspaceOperation[] VatRegisterOperations => vatRegisters is not { } v ? [] : [
         .. v.ShowPending ? new[] {
             DocumentOperation("Do ewidencji (zaznaczone)", "VatPendingRegister", () => Fire(v.RegisterSelected), () => v.CanRegisterSelected,
@@ -64,7 +64,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Odznacz", "VatBadDebtSelectNone", () => v.SelectAllBadDebts(false), () => v.CanEdit),
             DocumentOperation("Pokaż dokument", "VatBadDebtOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument, gap: true) }
         : new[] {
-            DocumentOperation("Pokaż dokument (Enter)", "VatRegisterOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument),
+            DocumentOperation("Pokaż dokument (Ctrl+O)", "VatRegisterOpenDocument", () => OpenVatRegisterDocument(v), () => v.CanOpenDocument),
             DocumentOperation("Wycofaj z ewidencji", "VatRegisterWithdraw", () => Fire(v.Withdraw), () => v.CanWithdraw,
                 hint: v.CanEdit ? "Usuwa wskazany wiersz z ewidencji (dokument zostaje). Miesiąc, kwoty i uwagi wiersza poprawia się w komórce (F2)." : null),
             DocumentOperation("Drukuj ewidencję VAT (HTML)", "VatRecordsPrint", () => Fire(() => PrintVatRecords(v)), () => FileOpener != null, gap: true,
@@ -72,8 +72,6 @@ public sealed partial class MainViewModel
             DocumentOperation("Drukuj rejestr (HTML)", "VatRegisterPrint", () => Fire(() => PrintVatRegister(v)), () => FileOpener != null,
                 hint: "Ewidencja z ekranu — rejestr, miesiące, „tylko do JPK”, filtry i kolejność tabeli — z sumą strony, przeniesieniem i podsumowaniem miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki.") },
         DocumentOperation("Odśwież", "VatRegisterShow", () => Fire(v.Show), () => true, gap: true),
-        ColumnsOperation(v.ShowPending ? VatRegistersViewModel.PendingTableId : v.ShowBadDebts ? VatRegistersViewModel.BadDebtTableId : v.TableId,
-            "VatRegisterColumnsOperation", () => true),
         CloseOperation("VatRegisterClose", CloseDocumentArea)
     ];
 

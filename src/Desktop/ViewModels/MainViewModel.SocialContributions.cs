@@ -41,7 +41,6 @@ public sealed partial class MainViewModel
             hint: s.CanEdit ? "Zapłacona składka na ubezpieczenia społeczne albo zdrowotna właściciela" : "Dodawanie i zmiany wymagają prawa do edycji dokumentów."),
         DocumentOperation("Usuń", "SocialContributionDelete", () => Fire(s.Delete), () => s.CanDelete),
         DocumentOperation("Odśwież", "SocialContributionRefresh", () => Fire(s.Refresh), () => true, gap: true),
-        ColumnsOperation(SocialContributionsViewModel.TableId, "SocialContributionColumnsOperation", () => true),
         CloseOperation("SocialContributionsClose", CloseDocumentArea)
     ];
 }

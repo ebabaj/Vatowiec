@@ -112,6 +112,22 @@ public sealed class TableCells : StackPanel
         return true;
     }
 
+    // Delete na zaznaczonej komórce: wartość pusta idzie tą samą drogą co wpisana — o tym, czy pole może być puste, decyduje zapis
+    // ekranu. Pola Tak/Nie i listy bez pozycji pustej nie mają czego czyścić.
+    public bool Clear(string columnId)
+    {
+        if (editing || Value is not { } row || Columns?.FirstOrDefault(c => c.Id == columnId) is not { } column ||
+            EditableColumns?.Contains(columnId, StringComparer.Ordinal) != true) return false;
+        if (CellLock?.Invoke(row, columnId) is { } locked) { RaiseEvent(new TableCellLockedEventArgs(row, column, locked)); return true; }
+        var spec = EditorFor(column);
+        var empty = spec.Kind == CellEditorKinds.Choice ? spec.Choices?.FirstOrDefault(x => string.IsNullOrEmpty(x.Value)) : null;
+        if (spec.Kind == CellEditorKinds.Boolean || spec.Kind == CellEditorKinds.Choice && empty == null) return true;
+        this.FindAncestorOfType<ConfigurableTable>()?.SetLocalCellState(MainViewModel.CellKey(row, columnId), null);
+        Rebuild();
+        RaiseEvent(new TableCellEditEventArgs(row, column, empty?.Value, empty));
+        return true;
+    }
+
     internal void Refresh() { if (!editing) Rebuild(); }
 
     private void Rebuild()
@@ -307,6 +323,7 @@ public sealed class TableCells : StackPanel
     {
         if (editing || Value == null) return;
         editing = true;
+        entering = initialText != null;
         this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, column.Id);
         var spec = EditorFor(column);
         var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : TableFilters.Canonical(Cell(Value, column.Id));
@@ -322,16 +339,22 @@ public sealed class TableCells : StackPanel
         cell.Child = editor; Editor = editor;
     }
 
-    // Klawisze wspólne edytorów: Enter zatwierdza i zostaje w komórce, Tab / Shift+Tab — zatwierdza i przechodzi do
-    // następnej / poprzedniej komórki edytowalnej, ↑/↓ (tylko pola tekstowe) — wiersz wyżej / niżej.
-    private static Move? EditKey(KeyEventArgs e, bool arrows) => e.Key switch
+    // ADR-092 §3.5: klawisze wspólne edytorów. Enter / Tab zatwierdzają i przechodzą (z Shift wstecz), Ctrl+Enter zatwierdza i zostaje.
+    // Po rozpoczęciu wpisywania strzałki zatwierdzają i przechodzą; po F2 albo dwukliku należą do tekstu, a F2 to przełącza.
+    private bool entering;
+    private Move? EditKey(KeyEventArgs e, bool arrows) => e.Key switch
     {
-        Key.Enter => Move.Stay,
-        Key.Up when arrows => Move.Up,
-        Key.Down when arrows => Move.Down,
-        Key.Tab => e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.Left : Move.Right,
+        Key.Enter => e.KeyModifiers.HasFlag(KeyModifiers.Control) ? Move.Stay : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.EnterBack : Move.Enter,
+        Key.Tab => e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.Previous : Move.Next,
+        Key.Up when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Up,
+        Key.Down when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Down,
+        Key.Left when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Left,
+        Key.Right when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Right,
         _ => null
     };
+
+    // Strzałka, której pole tekstowe nie użyło (↑/↓, koniec tekstu), nie wychodzi do listy — inaczej zmieniłaby wiersz i zakończyła edycję.
+    private static void KeepArrows(TextBox box) => box.KeyDown += (_, e) => { if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right) e.Handled = true; };
 
     private void Focus(Control editor, Action? after = null) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
@@ -344,11 +367,13 @@ public sealed class TableCells : StackPanel
         var box = new TextBox { Text = initialText ?? CellValues.EditText(kind, current), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
         box.Classes.Add("tableCellEditor");
         if (kind is CellEditorKinds.Decimal or CellEditorKinds.Integer) box.TextAlignment = TextAlignment.Right;
-        box.KeyDown += (_, e) =>
+        box.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (EditKey(e, true) is { } move) { e.Handled = true; TryCommit(column, kind, box, box.Text, move); }
+            else if (e.Key == Key.F2) { e.Handled = true; entering = !entering; }
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
-        };
+        }, RoutingStrategies.Tunnel);
+        KeepArrows(box);
         box.LostFocus += (_, _) => CommitOrKeepInvalid(column, kind, box.Text);
         Focus(box, () => { if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0; });
         return box;
@@ -384,12 +409,14 @@ public sealed class TableCells : StackPanel
             TryCommit(column, CellEditorKinds.Date, box, box.Text, Move.Stay);
         };
         flyout.Closed += (_, _) => { if (editing && !picked) Focus(box); };
-        box.KeyDown += (_, e) =>
+        box.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.F4 || e.Key == Key.Down && e.KeyModifiers.HasFlag(KeyModifiers.Alt)) { e.Handled = true; Open(); return; }
             if (EditKey(e, true) is { } move) { e.Handled = true; TryCommit(column, CellEditorKinds.Date, box, box.Text, move); }
+            else if (e.Key == Key.F2) { e.Handled = true; entering = !entering; }
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
-        };
+        }, RoutingStrategies.Tunnel);
+        KeepArrows(box);
         // Przejście do kalendarza nie kończy edycji; opuszczenie komórki — tak.
         box.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -417,30 +444,54 @@ public sealed class TableCells : StackPanel
         return box;
     }
 
-    // Słownik: wyłącznie pozycja z listy (wartość pozycji, nie wpisany tekst). Lista otwiera się od razu; pisanie
-    // zaznacza pierwszą pozycję zaczynającą się od wpisanego tekstu.
+    // Słownik: wyłącznie pozycja z listy (wartość pozycji, nie wpisany tekst). Lista otwiera się od razu; pisanie zawęża ją do pozycji
+    // zawierających wpisany tekst (Backspace cofa), ↑/↓ wybierają, Enter i Tab zapisują i przechodzą dalej.
     private ComboBox ChoiceEditor(TableColumn column, CellEditorSpec spec, string? current, string? initialText)
     {
         var choices = spec.Choices ?? [];
         var initial = choices.FirstOrDefault(c => string.Equals(c.Value, current, StringComparison.Ordinal)) ??
             choices.FirstOrDefault(c => string.Equals(c.Label, current, StringComparison.OrdinalIgnoreCase));
-        var combo = new ComboBox { ItemsSource = choices, SelectedItem = initial, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        var combo = new ComboBox { ItemsSource = choices, SelectedItem = initial, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, IsTextSearchEnabled = false };
         combo.Classes.Add("tableCellChoice");
-        if (!string.IsNullOrEmpty(initialText) &&
-            choices.FirstOrDefault(c => c.Label.StartsWith(initialText, StringComparison.CurrentCultureIgnoreCase)) is { } typed) combo.SelectedItem = typed;
+        var typed = "";
+        void Narrow(string text)
+        {
+            var found = choices.Where(c => c.Label.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            if (found.Length == 0) return; // znak, po którym nic by nie zostało, jest pomijany
+            typed = text;
+            // Zaczynające się od wpisanego tekstu mają pierwszeństwo wyboru; kolejność listy zostaje.
+            var pick = text.Length == 0 ? initial : found.FirstOrDefault(c => c.Label.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)) ?? found[0];
+            combo.ItemsSource = found; combo.SelectedItem = pick;
+        }
+        if (!string.IsNullOrWhiteSpace(initialText)) Narrow(initialText);
+        Move? closing = null;
         void Finish(Move move)
         {
             if (combo.SelectedItem is CellChoice chosen && !ReferenceEquals(chosen, initial)) Commit(column, chosen.Value, move, chosen);
-            else if (move is Move.Left or Move.Right) Commit(column, initial?.Value ?? current, move, initial);
+            else if (move != Move.Stay) Commit(column, initial?.Value ?? current, move, initial);
             else Cancel(true);
         }
-        combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (editing && Editor == combo) Finish(Move.Stay); });
-        combo.KeyDown += (_, e) =>
+        combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (editing && Editor == combo) Finish(closing ?? Move.Stay); });
+        combo.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (combo.IsDropDownOpen) return;
-            if (EditKey(e, false) is { } move) { e.Handled = true; Finish(move); }
-            else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
-        };
+            if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); combo.IsDropDownOpen = false; }
+            else if (EditKey(e, false) is { } move)
+            {
+                e.Handled = true;
+                if (combo.IsDropDownOpen) { closing = move; combo.IsDropDownOpen = false; } else Finish(move);
+            }
+            else if (e.Key is Key.Up or Key.Down && e.KeyModifiers == KeyModifiers.None)
+            {
+                e.Handled = true;
+                if (combo.ItemCount > 0) combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, combo.ItemCount - 1);
+            }
+            else if (e.Key == Key.Back && typed.Length > 0) { e.Handled = true; Narrow(typed[..^1]); }
+        }, RoutingStrategies.Tunnel);
+        combo.AddHandler(TextInputEvent, (_, e) =>
+        {
+            if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
+            e.Handled = true; Narrow(typed + e.Text);
+        }, RoutingStrategies.Tunnel);
         combo.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (editing && Editor == combo && !combo.IsDropDownOpen && !combo.IsKeyboardFocusWithin) Finish(Move.Stay);
@@ -462,21 +513,30 @@ public sealed class TableCells : StackPanel
         };
         box.Classes.Add("tableCellLookup");
         if (spec.Search is { } search) box.AsyncPopulator = async (text, token) => (await search(text ?? "", token)).Cast<object>();
+        Move? closing = null;
         void Finish(Move move)
         {
             var text = box.Text?.Trim() ?? "";
             if (box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Commit(column, chosen.Value, move, chosen);
-            else if (text == (current ?? "")) { if (move is Move.Left or Move.Right) Commit(column, current, move); else Cancel(true); }
+            else if (text == (current ?? "")) { if (move != Move.Stay) Commit(column, current, move); else Cancel(true); }
             else if (text.Length == 0) Commit(column, null, move);
             else Invalid(box, "Wybierz pozycję z listy podpowiedzi (wpisz co najmniej 2 znaki). Esc — rezygnacja.");
         }
         box.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (editing && Editor == box && box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Finish(Move.Stay);
+            var move = closing; closing = null;
+            if (!editing || Editor != box) return;
+            if (move != null || box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Finish(move ?? Move.Stay);
         });
         box.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (box.IsDropDownOpen) return;
+            if (box.IsDropDownOpen)
+            {
+                // Lista podpowiedzi otwarta: Enter wybiera pozycję (AutoCompleteBox), Tab przyjmuje wskazaną; potem przejście jak bez listy.
+                closing = EditKey(e, false);
+                if (e.Key == Key.Tab) { e.Handled = true; box.IsDropDownOpen = false; }
+                return;
+            }
             if (EditKey(e, false) is { } move) { e.Handled = true; Finish(move); }
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
         }, RoutingStrategies.Tunnel);
@@ -526,7 +586,9 @@ public sealed class TableCells : StackPanel
         Rebuild();
     }
 
-    public enum Move { Stay, Up, Down, Left, Right }
+    // Enter, EnterBack — wiersz niżej / wyżej z powrotem do kolumny, od której zaczęto Tab; Next, Previous — komórka edytowalna (Tab);
+    // Up, Down, Left, Right — sąsiednia komórka (strzałki).
+    public enum Move { Stay, Up, Down, Left, Right, Enter, EnterBack, Next, Previous }
 
     // Zatwierdzenie: model zapisuje komórkę (pomija wartość bez zmian); wiersz z chwili zatwierdzenia.
     // Po zatwierdzeniu z klawiatury kursor wraca na wiersz (albo sąsiedni) — można iść dalej strzałkami.
@@ -537,10 +599,11 @@ public sealed class TableCells : StackPanel
         editing = false; Editor = null;
         var row = Value;
         var table = this.FindAncestorOfType<ConfigurableTable>();
+        var target = move is { } step ? table?.Plan(this, step) : null;
         if (row != null) table?.SetLocalCellState(MainViewModel.CellKey(row, column.Id), null);
         Rebuild();
         if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text, choice));
-        if (move is { } m) table?.AfterCellEdit(this, m);
+        if (target is { } next) table!.Go(this, next);
     }
 
     public void Cancel() => Cancel(false);
@@ -553,7 +616,7 @@ public sealed class TableCells : StackPanel
         if (refocus && Value != null && ConfigurableTable.GetCurrentColumn(this) is { } current)
             table?.SetLocalCellState(MainViewModel.CellKey(Value, current), null);
         Rebuild();
-        if (refocus) table?.AfterCellEdit(this, Move.Stay);
+        if (refocus) table?.Go(this, table.Plan(this, Move.Stay));
     }
     public static object? Cell(object value, string id)
     {

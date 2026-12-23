@@ -84,7 +84,7 @@ public sealed class WorkspaceUiTests
                         await Until(() => list.IsKeyboardFocusWithin);
                         var menu = Find<Menu>(window, "ApplicationMenu"); menu.Open(); await Task.Delay(50); menu.Close();
                         await Until(() => list.IsKeyboardFocusWithin && !menu.IsOpen);
-                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.Enter); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
+                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.O, KeyModifiers.Control); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
                         list.SelectedIndex = 0; window.Activate(); await Task.Delay(100);
                         var row = (Control)list.ContainerFromIndex(0)!; Assert.NotNull(row);
@@ -93,7 +93,7 @@ public sealed class WorkspaceUiTests
                         await Task.Delay(50);
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
                         // ADR-057 krok 4: podwójne kliknięcie edytowalnej komórki edytuje ją w miejscu;
-                        // szczegóły otwiera Enter (wyżej) albo „Pokaż”.
+                        // szczegóły otwiera Ctrl+O (wyżej) albo „Pokaż”.
                         var rowCells = row.GetVisualDescendants().OfType<TableCells>().Single();
                         await Until(() => rowCells.Editor is TextBox); Assert.False(model.IsEditing);
                         rowCells.Cancel(); Assert.Null(rowCells.Editor); Assert.Equal(0, api.Writes);
@@ -101,7 +101,7 @@ public sealed class WorkspaceUiTests
                         rowCells.SetCurrentValue(TableCells.CellLockProperty, (object _, string column) => column == "Name" ? "Komórka zablokowana (test)." : null);
                         Assert.True(rowCells.BeginEdit("Name")); Assert.Null(rowCells.Editor); Assert.Equal("Komórka zablokowana (test).", model.Message);
                         rowCells.SetCurrentValue(TableCells.CellLockProperty, model.ContractorCellLock);
-                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.Enter); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
+                        list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.O, KeyModifiers.Control); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         await model.StartContractorEdit(); Assert.False(Find<TextBox>(window, "ContractorName").IsReadOnly);
                         Assert.True(Find<TextBox>(window, "ParentSearch").IsEffectivelyVisible);
                         await Task.Delay(100); Screenshot(window, "contractor-card-edit.png");
@@ -109,7 +109,7 @@ public sealed class WorkspaceUiTests
                         // W edycji dane z GUS od razu w formularzu (nazwa, REGON, nowy adres) — bez zapisu.
                         await model.Card!.VerifyRegistry("Gus"); Assert.Equal("Fikcyjna Alfa sp. z o.o.", model.Card!.Editor!.Name); Assert.True(model.Card!.HasRegistryAddressNote);
                         Assert.Equal(0, api.Writes); await Task.Delay(100); Screenshot(window, "contractor-card-edit-gus.png");
-                        // ADR-060: zakładka Adresy — tabela pozycji (edytowalne komórki), kursor na wierszu; Enter otwiera
+                        // ADR-060: zakładka Adresy — tabela pozycji (edytowalne komórki), kursor na wierszu; Ctrl+O otwiera
                         // zwarty formularz pod tabelą (wąskie pola numerów), Esc zamyka pozycję.
                         model.Card!.DiscardRegistryAddress(); model.Card!.SelectedTab = 1; await Until(() => model.Card!.DetailTableRows.Length == 2 && !model.IsBusy);
                         var details = Find<ListBox>(window, "DetailRows");
@@ -135,7 +135,7 @@ public sealed class WorkspaceUiTests
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(50);
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
                         await Until(() => detailCells.Editor is TextBox { Text: "12A" }); detailCells.Cancel(); Assert.False(model.Card!.IsDetailEditing);
-                        details.SelectedIndex = 0; details.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter }); await Until(() => model.Card!.IsDetailEditing && !model.IsBusy);
+                        details.SelectedIndex = 0; details.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.O, KeyModifiers = KeyModifiers.Control }); await Until(() => model.Card!.IsDetailEditing && !model.IsBusy);
                         var building = Find<TextBox>(window, "DetailBuildingNo"); Assert.Equal("12A", building.Text);
                         Assert.True(building.Bounds.Width < 100);
                         await Until(() => Find<TextBox>(window, "DetailStreet").IsKeyboardFocusWithin);

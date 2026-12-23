@@ -63,7 +63,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Usuń użytkownika…", "ArchiveUser", () => Fire(() => ArchiveUser(u)), () => u.CanArchiveUser && AdministrationPrompts != null),
         DocumentOperation("Odśwież listę", "SearchUsers", () => Fire(u.SearchAdminUsers), () => true, gap: true),
         DocumentOperation("Odśwież szczegóły", "RefreshUser", () => Fire(u.RefreshAdminUser), () => u.HasAdminUser),
-        ColumnsOperation("Users", "UserColumnsOperation", () => true),
         CloseOperation("CloseUsers", CloseUsersSettings)
     ];
 

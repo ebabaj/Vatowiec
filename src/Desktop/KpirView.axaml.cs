@@ -5,7 +5,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-082 §5: DOKUMENTY → Księga przychodów i rozchodów. Operacje są w kolumnie po prawej (MainViewModel.KpirOperations);
-// tu zostaje tylko otwieranie dokumentu z wiersza — dwukrotne kliknięcie albo Enter.
+// tu zostaje tylko otwieranie dokumentu z wiersza — dwukrotne kliknięcie albo Ctrl+O.
 public partial class KpirView : UserControl
 {
     public KpirView() => InitializeComponent();
@@ -17,17 +17,17 @@ public partial class KpirView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen?.DocumentToOpen is null) return;
+        if (!TableKeys.IsOpen(e) || Screen?.DocumentToOpen is null) return;
         e.Handled = true;
         OpenDocument();
     }
 
-    // ADR-082 §8: spis z natury z listy — dwukrotne kliknięcie albo Enter.
+    // ADR-082 §8: spis z natury z listy — dwukrotne kliknięcie albo Ctrl+O.
     private void InventoryDoubleTapped(object? s, TappedEventArgs e) { if (Screen is { CanOpenInventory: true } k) Run(k.OpenInventory); }
 
     private void InventoryKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen is not { CanOpenInventory: true } k) return;
+        if (!TableKeys.IsOpen(e) || Screen is not { CanOpenInventory: true } k) return;
         e.Handled = true;
         Run(k.OpenInventory);
     }

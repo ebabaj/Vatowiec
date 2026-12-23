@@ -77,9 +77,8 @@ public sealed partial class MainViewModel
     }
     private void ResetTableViews() { DiscardPendingTableLayouts(); tableViews.Clear(); confirmedTableViews.Clear(); }
     // ADR-079 §9 (uwaga właściciela 2026-12-12: „oddzielne okno kolumn nie jest potrzebne”): kolumny wybiera się ptaszkami
-    // w menu nagłówka tabeli (ChangeColumnVisibility — zapis od razu). „Kolumny…” w kolumnie operacji otwiera to samo menu
-    // — robi to okno (ColumnMenuOpener), bo menu należy do kontrolki tabeli.
-    public Action<string>? ColumnMenuOpener { get; set; }
+    // w menu nagłówka tabeli (ChangeColumnVisibility — zapis od razu). Osobnej operacji „Kolumny…” nie ma
+    // (ADR-092 §3.3, uwaga właściciela 2026-12-23).
 
     // „Przywróć domyślny układ” (mój układ) oraz — administrator instalacji — układ domyślny dla wszystkich.
     public async Task SaveTableLayoutAs(string tableId, bool installation, bool reset)
@@ -129,26 +128,22 @@ public sealed partial class MainViewModel
         autoFilterOff = loginPreferences.Find(target)?.AutoFilterOff?.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToArray() ?? [];
         Changed(nameof(AutoFilterOffTables));
     }
-    // ADR-079: operacje ekranu w kolumnie po prawej — „Kolumny…” otwiera menu kolumn tabeli ekranu,
-    // „Zamknij” zawsze ostatnie i wraca tam, skąd użytkownik przyszedł.
+    // ADR-079: operacje ekranu w kolumnie po prawej — „Zamknij” zawsze ostatnie i wraca tam, skąd użytkownik przyszedł.
     public WorkspaceOperation[] WorkspaceOperations => IsBrowsingWorkspace ? [
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
         Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse),
-        ColumnsOperation("Contractors", "ContractorColumnsOperation", () => CanBrowse),
         CloseOperation("CloseContractors", CloseContractors)] : card is { } open ? ContractorCardOperations(open) : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
         Operation("Odśwież", () => _ = c.RefreshCurrencies(), () => !c.CurrencyActivityPrompt),
         Operation("Aktywuj", () => c.BeginCurrencyActivity(true), () => c.CanStartCurrencyActivity),
         Operation("Dezaktywuj", () => c.BeginCurrencyActivity(false), () => c.CanStartCurrencyActivity),
         new WorkspaceOperation("Kursy walut NBP", new WorkspaceCommand(() => c.ShowCurrencySettings(false), () => CanInteract && CanViewRates && !c.CurrencyActivityPrompt), "RatesTab", Gap: true),
-        ColumnsOperation("Currencies", "CurrencyColumnsOperation", () => !c.CurrencyActivityPrompt),
         CloseOperation("CloseCurrencies", CloseCurrencies)
         } : new[] {
         Operation("Odśwież", () => _ = c.LoadRates(), () => CanViewRates),
         new WorkspaceOperation("Waluty firmy…", new WorkspaceCommand(() => c.ShowCurrencySettings(true), () => CanInteract && CanViewRates), "CurrencySettingsTab",
             Hint: "Aktywne waluty firmy (listy wyboru) i historia zmian"),
-        ColumnsOperation("CurrencyRates", "RateColumnsOperation", () => CanViewRates),
         CloseOperation("CloseCurrencies", CloseCurrencies)
         }) : [];
 
@@ -156,11 +151,6 @@ public sealed partial class MainViewModel
     private TableCountResponse? contractorCount;
     private CountView ContractorCount => new(TableCounts.Text("Kontrahenci", contractorCount, contractors.Count, hasNextPage),
         TableCounts.Hint("Kontrahenci", ShowOutsideContractors ? "w bazie firmy" : "w kartotece", "szukanie, status, autofiltr", contractorCount, hasNextPage));
-    // ADR-079 §9: menu kolumn tabeli z kolumny operacji (to samo, co prawy przycisk na nagłówku tabeli).
-    private WorkspaceOperation ColumnsOperation(string tableId, string automationId, Func<bool> enabled) =>
-        new("Kolumny…", new WorkspaceCommand(() => ColumnMenuOpener?.Invoke(tableId), () => CanInteract && ColumnMenuOpener != null && enabled()), automationId, Gap: true,
-            Hint: "Widoczne kolumny tabeli — ptaszki (także prawy przycisk na nagłówku)");
-
     private WorkspaceOperation CloseOperation(string automationId, Action close, string label = "Zamknij") =>
         new(label, new WorkspaceCommand(close, () => CanInteract), automationId, Gap: true, IsClose: true);
 
@@ -198,7 +188,7 @@ public sealed partial class MainViewModel
             var canAdd = card.CanEditDetails || card.CanStartContractorEdit;
             if (canAdd) list.Add(Op(card.Tab switch { 1 => "Dodaj adres (Ctrl+N)", 2 => "Dodaj kontakt (Ctrl+N)", _ => "Dodaj rachunek (Ctrl+N)" },
                 "NewDetail", () => _ = card.AddDetail(), () => true, gap: first));
-            list.Add(Op("Szczegóły (Enter)", "EditDetail", () => _ = card.EditDetail(), () => card.SelectedDetail is not null, gap: first && !canAdd));
+            list.Add(Op("Szczegóły (Ctrl+O)", "EditDetail", () => _ = card.EditDetail(), () => card.SelectedDetail is not null, gap: first && !canAdd));
             list.Add(Op("Odśwież", "RefreshDetails", () => _ = card.LoadDetails(), () => true));
             if (card.IsBankTab) list.Add(Op("Rachunek w wykazie VAT (MF)", "VerifyMfAccount", () => _ = card.VerifyRegistry("MfAccount"),
                 () => card.CanVerify && card.SelectedDetail is not null));

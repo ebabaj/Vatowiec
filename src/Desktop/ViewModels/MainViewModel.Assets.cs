@@ -57,12 +57,12 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] AssetOperations => assets is not { } t ? [] : t.Card is { } card ? AssetCardOperations(t, card) : t.IsProposal ? [
         DocumentOperation("Zatwierdź odpisy", "AssetsApprove", () => Fire(t.Approve), () => t.CanApprove, hint: t.ApproveHint),
-        DocumentOperation("Pokaż kartę (Enter)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard, gap: true),
+        DocumentOperation("Pokaż kartę (Ctrl+O)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard, gap: true),
         DocumentOperation("Zestawienia odpisów", "AssetsStatements", () => Fire(t.OpenStatements), () => true),
         .. AssetTableOperations(t), CloseOperation("AssetsBack", () => Fire(t.Back), "Wróć do listy środków (Esc)")
     ] : !t.IsList ? [
-        .. t.IsStatements ? new[] { DocumentOperation("Pokaż pozycje (Enter)", "AssetsStatementRows", t.OpenStatement, () => t.CurrentStatement is not null) }
-            : new[] { DocumentOperation("Pokaż kartę (Enter)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard) },
+        .. t.IsStatements ? new[] { DocumentOperation("Pokaż pozycje (Ctrl+O)", "AssetsStatementRows", t.OpenStatement, () => t.CurrentStatement is not null) }
+            : new[] { DocumentOperation("Pokaż kartę (Ctrl+O)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard) },
         DocumentOperation("Wycofaj…", "AssetsWithdraw", () => Fire(t.Withdraw), () => t.CanEdit && t.CurrentStatement is not null && AdministrationPrompts != null,
             hint: "Usuwa odpisy zestawienia, jego dokument i wpis w księdze. Wycofuje się od ostatniego miesiąca."),
         DocumentOperation("Pokaż dokument", "AssetsStatementDocument", () => OpenAssetDocument(t), () => t.DocumentToOpen is not null),
@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
             () => FileOpener != null && t.CurrentStatement is not null, gap: true),
         .. AssetTableOperations(t), CloseOperation("AssetsBack", () => Fire(t.Back), t.IsStatements ? "Wróć do listy środków (Esc)" : "Wróć do zestawień (Esc)")
     ] : [
-        DocumentOperation("Pokaż kartę (Enter)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard),
+        DocumentOperation("Pokaż kartę (Ctrl+O)", "AssetsOpen", () => Fire(t.OpenCard), () => t.CanOpenCard),
         DocumentOperation("Nowa karta", "AssetsNew", () => Fire(() => t.NewCard()), () => t.CanEdit, hint: "Środek trwały, wartość niematerialna albo wyposażenie."),
         DocumentOperation("Odpisy miesiąca", "AssetsProposal", () => Fire(t.OpenProposal), () => true, gap: true,
             hint: "Lista odpisów do sprawdzenia i zatwierdzenia — od najwcześniejszego niezatwierdzonego miesiąca."),
@@ -85,8 +85,7 @@ public sealed partial class MainViewModel
     ];
 
     private WorkspaceOperation[] AssetTableOperations(AssetsViewModel t) => [
-        DocumentOperation("Odśwież", "AssetsRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "AssetColumnsOperation", () => true)
+        DocumentOperation("Odśwież", "AssetsRefresh", () => Fire(t.Refresh), () => true, gap: true)
     ];
 
     private WorkspaceOperation[] AssetCardOperations(AssetsViewModel t, AssetEditor card) => [
@@ -109,7 +108,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Usuń kartę…", "AssetDelete", () => Fire(t.DeleteCard), () => card.CanDelete && AdministrationPrompts != null, gap: true,
             hint: card.IsLocked ? "Karta ma zatwierdzone odpisy — zakończenie używania zapisuje się zdarzeniem." : null),
         DocumentOperation("Odśwież", "AssetsRefresh", () => Fire(t.Refresh), () => !card.IsUnsaved && !card.IsDirty),
-        .. card.IsTable ? new[] { ColumnsOperation(t.TableId, "AssetColumnsOperation", () => true) } : [],
         CloseOperation("AssetBack", CloseAssetCard, t.SourceDocument is not null ? "Wróć do dokumentu (Esc)" : "Wróć do listy (Esc)")
     ];
 

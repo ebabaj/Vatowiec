@@ -42,7 +42,6 @@ public sealed partial class MainViewModel
             gap: true, hint: "Zaznaczone faktury (najwyżej 20 naraz), a bez zaznaczenia — wskazany wiersz"),
         DocumentOperation("Oryginał XML", "KsefXmlShow", () => Fire(() => k.ShowXml()), () => k.CanShowXml),
         DocumentOperation("Odśwież", "KsefShow", () => Fire(k.Show), () => true, gap: true),
-        ColumnsOperation("KsefInvoices", "KsefColumnsOperation", () => true),
         CloseOperation("KsefClose", CloseDocumentArea)
     ];
 }

@@ -95,7 +95,7 @@ lista, pod nią szczegóły zaznaczonego dokumentu; pasek stanu z powiększaniem
 Kategorię VAT i kategorię księgową wybiera się bezpośrednio w tabeli, a **wybór rejestru VAT w tabeli od razu wpisuje dokument do
 ewidencji** („Niewysłana ewidencja może się zmieniać co sekundę”). Uwagi właściciela 2026-12-23: operacje **zostają
 w kolumnie po prawej**; „Kolumny” wyłącznie pod prawym przyciskiem nagłówka, **bez osobnego przycisku**; komórki mają być edytowalne
-(„na tym bardzo mi zależy”), a **Enter i Tab działają podobnie jak w Excelu** (szczegóły w ADR-092 §3.5). Wybór kategorii
+(„na tym bardzo mi zależy”), a **Enter i Tab działają podobnie jak w Excelu** (szczegóły w ADR-092 §3.5; rekord otwiera Ctrl+O przez `TableKeys.IsOpen` — nowy ekran nie obsługuje Entera na wierszu sam). Wybór kategorii
 księgowej też **od razu wpisuje do księgi** albo ewidencji przychodów. Zmiana ewidencji miesiąca z wysłanym JPK **pyta o zgodę, nigdy nie
 blokuje** (może być potrzebna korekta); przyszłe przypomnienia o JPK mają taki miesiąc pokazać jako wymagający korekty albo niewysłany. Kategorie VAT i księgowe
 mają dać się przypisywać **hurtowo** (zaznaczone dokumenty i domyślne z kartoteki towarów i usług, ADR-092 §4.7); podpowiadanie kategorii VAT **według

@@ -173,29 +173,29 @@ public sealed class ScreenToolbarTests
     {
         var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments", "ViewExchangeRates"] };
         using var model = await TableViewTests.Open(api);
-        static void Check(WorkspaceOperation[] operations, string columns)
+        static void Check(WorkspaceOperation[] operations)
         {
             Assert.True(operations[^1].IsClose, "„Zamknij” nie jest ostatni");
             Assert.Single(operations, x => x.IsClose);
-            Assert.Contains(operations, x => x.AutomationId == columns);
+            Assert.DoesNotContain(operations, x => x.Label.StartsWith("Kolumny", StringComparison.Ordinal)); // ADR-092: tylko prawy przycisk nagłówka
             Assert.Equal(operations.Length, operations.Select(x => x.AutomationId).Distinct().Count());
         }
 
         await model.OpenKsef();
-        Check(model.KsefOperations, "KsefColumnsOperation");
+        Check(model.KsefOperations);
         Assert.Empty(model.WindowOperations);
         Assert.StartsWith("Faktury: ", model.StatusCountText);
         model.CloseDocumentArea();
 
         await model.OpenVatImport();
-        Check(model.VatImportOperations, "VatImportColumnsOperation");
+        Check(model.VatImportOperations);
         Assert.Empty(model.WindowOperations);
         Assert.Equal($"Importy: {api.VatImportList.Count}", model.StatusCountText);
         Assert.False(model.VatImportOperations.Single(x => x.AutomationId == "VatImportRun").Command.CanExecute(null)); // bez pliku
         model.CloseDocumentArea();
 
         await model.OpenDocumentDictionaries();
-        Check(model.DictionaryOperations, "DictionaryColumnsOperation");
+        Check(model.DictionaryOperations);
         Assert.Empty(model.WindowOperations);
         Assert.StartsWith("Wpisy: ", model.StatusCountText);
         Assert.DoesNotContain(model.DictionaryOperations, x => x.AutomationId == "SaveDictionaryEntry");
@@ -205,13 +205,13 @@ public sealed class ScreenToolbarTests
         model.CloseDocumentArea();
 
         await model.OpenVatRegisters();
-        Check(model.VatRegisterOperations, "VatRegisterColumnsOperation");
+        Check(model.VatRegisterOperations);
         Assert.Empty(model.WindowOperations);
         Assert.Equal("Wiersze ewidencji: 0", model.StatusCountText);
         model.CloseDocumentArea();
 
         await model.OpenDeclarations();
-        Check(model.DeclarationOperations, "DeclarationColumnsOperation");
+        Check(model.DeclarationOperations);
         Assert.Empty(model.WindowOperations);
         Assert.Equal(("Deklaracje: 0", "Brak deklaracji."), (model.StatusCountText, model.Declarations!.Status));
         Assert.False(model.DeclarationOperations.Single(x => x.AutomationId == "DeclarationAdd").Command.CanExecute(null)); // bez okna — brak wyboru pliku

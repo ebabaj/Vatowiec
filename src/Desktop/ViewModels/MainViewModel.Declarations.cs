@@ -53,7 +53,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Usuń niewysłaną", "DeclarationDelete", () => Fire(d.Delete), () => d.CanDelete),
         DocumentOperation("Otwórz folder", "DeclarationFolder", d.OpenFolder, () => true, gap: true, hint: d.Folder),
         DocumentOperation("Odśwież", "DeclarationRefresh", () => Fire(d.Refresh), () => true),
-        ColumnsOperation(DeclarationsViewModel.TableId, "DeclarationColumnsOperation", () => true),
         CloseOperation("DeclarationsClose", CloseDocumentArea)
     ];
 

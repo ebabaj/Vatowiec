@@ -70,7 +70,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Drukuj (HTML)", "IncomeTaxPrint", () => Fire(() => PrintIncomeTax(t)), () => t.Rows.Length > 0 && t.Problem.Length == 0,
             hint: "Rozliczenie całego roku wybranego właściciela według szablonu instalacji — otwiera się w przeglądarce."),
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxClose", CloseDocumentArea)
     ] : t.IsUnpaid ? [
         DocumentOperation("Dodaj korekty (zaznaczone)", "IncomeTaxUnpaidApply", () => Fire(t.ApplyUnpaid), () => t.CanApplyUnpaid,
@@ -78,7 +77,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Zaznacz wszystkie", "IncomeTaxUnpaidSelectAll", () => t.SelectAllUnpaid(true), () => t.CanEditView, gap: true),
         DocumentOperation("Odznacz", "IncomeTaxUnpaidSelectNone", () => t.SelectAllUnpaid(false), () => t.CanEditView),
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ] : [
         .. t.View == TaxYearViewModel.OwnData ? new[] { DocumentOperation("Usuń wartość", "IncomeTaxOwnDelete", () => Fire(t.Delete), () => t.CanDelete,
@@ -91,7 +89,6 @@ public sealed partial class MainViewModel
         .. t.View == IncomeTaxViewModel.Adjustments ? new[] { DocumentOperation("Zapłacono…", "IncomeTaxSettle", t.StartSettlement, () => t.CanSettle,
             hint: "Cofa wskazaną korektę za niezapłaconą fakturę od miesiąca zapłaty.") } : [],
         DocumentOperation("Odśwież", "IncomeTaxRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "IncomeTaxColumnsOperation", () => true),
         CloseOperation("IncomeTaxBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ];
 

@@ -138,10 +138,9 @@ public sealed partial class MainViewModel
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
-        DocumentOperation("Pokaż / edytuj (Enter)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),
+        DocumentOperation("Pokaż / edytuj (Ctrl+O)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true, gap: true),
-        ColumnsOperation("Documents", "DocumentColumnsOperation", () => true),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];
 
@@ -174,7 +173,6 @@ public sealed partial class MainViewModel
             hint: "Konflikty z wierszami ewidencji z Vatowca — zastąp wierszami z pliku"),
         DocumentOperation("Wznów uzupełnianie z GUS", "VatImportResumeGus", () => Fire(v.ResumeGus), () => v.CanResumeGus, gap: true),
         DocumentOperation("Odśwież", "VatImportRefresh", () => Fire(v.Refresh), () => true),
-        ColumnsOperation("VatImports", "VatImportColumnsOperation", () => true),
         CloseOperation("VatImportClose", CloseDocumentArea)
     ];
 
@@ -198,9 +196,8 @@ public sealed partial class MainViewModel
             DocumentOperation("Anuluj wpis", "CancelDictionaryEntry", CancelDictionaryEntry, () => true) } : [],
         DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
             hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
-        DocumentOperation("Otwórz (Enter)", "OpenDictionaryEntry", s.Open, () => s.CanOpen),
+        DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen),
         DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),
-        ColumnsOperation(DictionaryTableId, "DictionaryColumnsOperation", () => s.Definition != null),
         CloseOperation("CloseDictionaries", CloseDocumentArea)
     ];
 }

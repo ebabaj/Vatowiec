@@ -5,7 +5,7 @@ using Vatowiec.Desktop.ViewModels;
 namespace Vatowiec.Desktop;
 
 // ADR-089 §4: Ustawienia instalacji → Pliki JPK. Operacje są w kolumnie po prawej (MainViewModel.JpkDefinitionOperations); tu zostaje otwieranie
-// definicji z wiersza (dwukrotne kliknięcie albo Enter).
+// definicji z wiersza (dwukrotne kliknięcie albo Ctrl+O).
 public partial class JpkDefinitionsView : UserControl
 {
     public JpkDefinitionsView() => InitializeComponent();
@@ -15,7 +15,7 @@ public partial class JpkDefinitionsView : UserControl
 
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Model.JpkDefinitions is not { IsFileList: true }) return;
+        if (!TableKeys.IsOpen(e) || Model.JpkDefinitions is not { IsFileList: true }) return;
         e.Handled = true;
         Open();
     }

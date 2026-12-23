@@ -20,10 +20,10 @@ public partial class DocumentDictionariesView : UserControl
         Run(() => Screen?.Search() ?? Task.CompletedTask);
     }
     private void RowDoubleTapped(object? s, TappedEventArgs e) => Screen?.Open();
-    // ADR-057: Enter na wierszu otwiera wpis.
+    // ADR-057: Ctrl+O na wierszu otwiera wpis.
     private void RowsKeyDown(object? s, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Screen?.CanOpen != true) return;
+        if (!TableKeys.IsOpen(e) || Screen?.CanOpen != true) return;
         e.Handled = true;
         Screen.Open();
     }

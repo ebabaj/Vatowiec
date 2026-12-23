@@ -41,12 +41,11 @@ public sealed partial class MainViewModel
     }
 
     public WorkspaceOperation[] TaxRuleOperations => taxRules is not { } t ? [] : t.IsList ? [
-        DocumentOperation("Pokaż zestaw (Enter)", "TaxRulesOpen", () => Fire(t.Open), () => t.HasChosen),
+        DocumentOperation("Pokaż zestaw (Ctrl+O)", "TaxRulesOpen", () => Fire(t.Open), () => t.HasChosen),
         .. TaxRuleCopies(t),
         DocumentOperation(t.DeleteLabel, "TaxRulesDelete", () => Fire(() => ConfirmTaxRules(t.DeleteQuestion, t.Delete)), () => t.CanDelete && AdministrationPrompts != null, gap: true,
             hint: "Usuwa własny zestaw. Reguł programu nie da się usunąć."),
         DocumentOperation("Odśwież", "TaxRulesRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "TaxRulesColumnsOperation", () => true),
         CloseOperation("TaxRulesClose", CloseTaxRules)
     ] : [
         .. t.IsDraft ? new[] {
@@ -61,7 +60,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Próbne przeliczenie", "TaxRulesTrial", () => t.SelectedSection = TaxRulesViewModel.Sections[^1], () => !t.IsTrial, hint: t.TrialHint),
         .. t.IsOwn ? new[] { DocumentOperation(t.DeleteLabel, "TaxRulesDelete", () => Fire(() => ConfirmTaxRules(t.DeleteQuestion, t.Delete)), () => t.CanDelete && AdministrationPrompts != null, gap: true) } : [],
         DocumentOperation("Odśwież", "TaxRulesRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "TaxRulesColumnsOperation", () => true),
         CloseOperation("TaxRulesBack", () => Fire(t.Back), "Wróć do listy zestawów")
     ];
 

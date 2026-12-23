@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Odznacz", "RevenueSelectNone", () => r.SelectAllPending(false), () => r.CanEdit),
             DocumentOperation("Pokaż dokument", "RevenuePendingOpenDocument", () => OpenRevenueDocument(r), () => r.DocumentToOpen is not null, gap: true) }
         : new[] {
-            DocumentOperation("Pokaż dokument (Enter)", "RevenueOpenDocument", () => OpenRevenueDocument(r), () => r.DocumentToOpen is not null),
+            DocumentOperation("Pokaż dokument (Ctrl+O)", "RevenueOpenDocument", () => OpenRevenueDocument(r), () => r.DocumentToOpen is not null),
             DocumentOperation("Dodaj wpis bez dokumentu", "RevenueAdd", r.StartAdding, () => r.CanEdit && !r.IsAdding,
                 hint: "Np. raport miesięczny kasy albo dowód wewnętrzny — kwoty według stawek wpisujesz sam."),
             DocumentOperation("Wycofaj z ewidencji", "RevenueWithdraw", () => Fire(r.Withdraw), () => r.CanWithdraw,
@@ -60,7 +60,6 @@ public sealed partial class MainViewModel
                     ? "Ewidencja wybranych miesięcy według wzoru: strona tytułowa, podsumowania stron i sumy od początku miesiąca. Plik w Dokumenty\\[Firma]\\Raporty\\Ewidencja przychodów. Wygląd ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres.") },
         DocumentOperation("Odśwież", "RevenueRefresh", () => Fire(r.Refresh), () => true, gap: true),
-        ColumnsOperation(r.CurrentTableId, "RevenueColumnsOperation", () => true),
         CloseOperation("RevenueClose", CloseDocumentArea)
     ];
 
@@ -178,7 +177,6 @@ public sealed partial class MainViewModel
         DocumentOperation("Drukuj (HTML)", "LumpSumPrint", () => Fire(() => PrintLumpSum(t)), () => FileOpener != null && t.HasYearSummary && t.Problem.Length == 0,
             hint: "Rozliczenie roku wybranego właściciela z zestawieniem według stawek do PIT-28 — otwiera się w przeglądarce."),
         DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "LumpSumColumnsOperation", () => true),
         CloseOperation("LumpSumClose", CloseDocumentArea)
     ] : [
         .. t.AddsAdjustment || t.AddsPayment || t.AddsRent ? new[] {
@@ -187,7 +185,6 @@ public sealed partial class MainViewModel
         .. t.View == TaxYearViewModel.OwnData ? new[] { DocumentOperation("Usuń wartość", "LumpSumOwnDelete", () => Fire(t.Delete), () => t.CanDelete,
             hint: "Wartość wpisuje się w komórce (F2). Gdy nic nie przysługuje, wpisz 0 — brak wartości wstrzymuje wynik.") } : [],
         DocumentOperation("Odśwież", "LumpSumRefresh", () => Fire(t.Refresh), () => true, gap: true),
-        ColumnsOperation(t.TableId, "LumpSumColumnsOperation", () => true),
         CloseOperation("LumpSumBack", () => Fire(t.Back), "Wróć do rozliczenia")
     ];
 
