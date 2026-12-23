@@ -227,6 +227,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
     Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => throw new NotSupportedException();
     Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => throw new NotSupportedException();
+    // ADR-092 §4.7 B: pozycje i propozycje powiązań z kartoteką; wartości domyślne towaru.
+    Task<DocumentCatalogLine[]> DocumentCatalog(Guid companyId, DocumentCatalogRequest value) => throw new NotSupportedException();
+    Task<ProductDefaults> DocumentProduct(Guid companyId, int productId) => throw new NotSupportedException();
     Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
@@ -344,6 +347,8 @@ public sealed class ApiException(int statusCode, string message) : Exception(mes
     public int StatusCode { get; } = statusCode;
     public string? Code { get; init; }
     public ContractorResponse? Current { get; init; }
+    // ADR-092 §4.7 B: wpis słownika zapisany przez inną osobę (409 dictionary_conflict).
+    public DocumentDictionaryRow? DictionaryCurrent { get; init; }
     public DetailResponse? DetailCurrent { get; init; }
     public string? WarningHash { get; init; }
     public BankAccountValidationResponse? BankValidation { get; init; }
@@ -512,6 +517,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
     public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Get<DocumentListItem>($"api/v1/companies/{companyId}/documents/{documentId}/row");
     public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/documents/months", value);
+    public Task<DocumentCatalogLine[]> DocumentCatalog(Guid companyId, DocumentCatalogRequest value) => Post<DocumentCatalogLine[]>($"api/v1/companies/{companyId}/documents/catalog", value);
+    public Task<ProductDefaults> DocumentProduct(Guid companyId, int productId) => Get<ProductDefaults>($"api/v1/companies/{companyId}/documents/products/{productId}");
     public Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => Post<DocumentBatchResult[]>($"api/v1/companies/{companyId}/documents/fields/batch", value);
     public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
     {
@@ -1165,7 +1172,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         throw new ApiException((int)response.StatusCode, message)
         {
             Code = error?.Code,
-            Current = error?.Current,
+            Current = error?.Code == DictionaryConflict ? null : Current<ContractorResponse>(error),
+            DictionaryCurrent = error?.Code == DictionaryConflict ? Current<DocumentDictionaryRow>(error) : null,
             DetailCurrent = error?.DetailCurrent,
             WarningHash = error?.WarningHash,
             BankValidation = error?.BankValidation,
@@ -1208,9 +1216,18 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         "validation_failed", "verification_stale", "verification_history_failed", "key_protection_unavailable", "pesel_permission_denied"
     };
 
+    // „current” w odpowiedzi 409 to rekord, którego dotyczył zapis — jego postać wynika z kodu błędu.
+    private const string DictionaryConflict = "dictionary_conflict";
+    private static T? Current<T>(ApiError? error) where T : class
+    {
+        if (error?.Current is not { ValueKind: System.Text.Json.JsonValueKind.Object } json) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<T>(json, System.Text.Json.JsonSerializerOptions.Web); }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     private static string Shorten(string text) => text.Length <= 2000 ? text : text[..2000] + "…";
 
-    private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, ContractorResponse? Current,
+    private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, System.Text.Json.JsonElement? Current,
         DetailResponse? DetailCurrent, string? WarningHash, string? Message, BankAccountValidationResponse? BankValidation, FinanceConflictResponse? FinanceCurrent,
         ContractorFieldConflictResponse? FieldConflict = null, DocumentConfirmation? Confirmation = null);
 

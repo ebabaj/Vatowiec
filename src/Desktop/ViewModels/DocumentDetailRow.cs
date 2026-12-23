@@ -35,7 +35,8 @@ public sealed class DocumentDetailRow(bool summary, int documentId, int place) :
     private bool IsCategory(string column) => !IsSummary && DocumentFields.Lines.Contains(column);
     public string Field(string column) => IsCategory(column) ? column : (IsSummary ? DocumentRowFields.SummaryPrefix : DocumentRowFields.LinePrefix) + column;
 
-    public string? Lock(string column) => inKsef && !IsCategory(column) ? DocumentCellWriter.KsefLockMessage
+    // Powiązanie z towarem to klasyfikacja w VATowcu, nie treść faktury.
+    public string? Lock(string column) => inKsef && !IsCategory(column) && (IsSummary || column != ProductSearch.Column) ? DocumentCellWriter.KsefLockMessage
         : !IsNew ? null
         : IsSummary ? column == "VatCategory" ? null : "Najpierw wybierz kategorię VAT nowego wiersza."
         : IsCategory(column) ? "Najpierw wpisz nazwę albo kwotę nowej pozycji." : null;

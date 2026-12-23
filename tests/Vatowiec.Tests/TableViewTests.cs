@@ -421,7 +421,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
     {
         var index = Array.FindIndex(DocumentList, x => x.Id == documentId);
-        var (saved, response) = DocumentPatchFake.Apply(Document(companyId, documentId).Result, DocumentList[index], value);
+        var (saved, response) = DocumentPatchFake.Apply(Document(companyId, documentId).Result, DocumentList[index], value, CatalogProducts);
         DocumentPatches.Add(value); DocumentList[index] = response.Item;
         if (DocumentContents.ContainsKey(documentId)) DocumentContents[documentId] = saved; else OpenedDocument = saved;
         return Task.FromResult(response);
@@ -443,7 +443,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
             var index = Array.FindIndex(DocumentList, x => x.Id == item.DocumentId);
             try
             {
-                var (saved, response) = DocumentPatchFake.Apply(await Document(companyId, item.DocumentId), DocumentList[index], item.Request);
+                var (saved, response) = DocumentPatchFake.Apply(await Document(companyId, item.DocumentId), DocumentList[index], item.Request, CatalogProducts);
                 results.Add(new(item.DocumentId, response));
                 if (value.Preview) continue;
                 DocumentContents[item.DocumentId] = saved; DocumentList[index] = response.Item; batchSaved[item.Request.OperationId] = results[^1];
@@ -453,6 +453,13 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         if (LoseBatchResponse && !value.Preview) { LoseBatchResponse = false; throw new HttpRequestException("fikcyjny brak odpowiedzi"); }
         return [.. results];
     }
+    // ADR-092 §4.7 B: kartoteka towarów — powiązane pozycje i te o tej samej nazwie.
+    public ProductDefaults[] CatalogProducts = [];
+    public Task<ProductDefaults> DocumentProduct(Guid companyId, int productId) => Task.FromResult(CatalogProducts.Single(x => x.Id == productId));
+    public Task<DocumentCatalogLine[]> DocumentCatalog(Guid companyId, DocumentCatalogRequest value) => Task.FromResult<DocumentCatalogLine[]>([.. value.DocumentIds.SelectMany(id =>
+        (DocumentContents[id].Data.Lines ?? []).Select((x, i) => (Line: x, Place: i + 1, Product: CatalogProducts.FirstOrDefault(p => x.ProductId is null ? p.Name == x.Name : p.Id == x.ProductId)))
+            .Where(x => x.Product is not null).Select(x => new DocumentCatalogLine(id, DocumentContents[id].RowVersion, x.Place, x.Line.Name, x.Product!.Id, x.Product.Label, x.Line.ProductId is null ? ProductMatches.Name : null,
+                x.Line.VatRateId is { } r && x.Product.VatRateId is { } e && r != e ? "23%" : null, x.Line.VatRateId is { } r2 && x.Product.VatRateId is { } e2 && r2 != e2 ? "8%" : null)))]);
     public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Task.FromResult(DocumentList.Single(x => x.Id == documentId));
     public DocumentDictionaryRow[] MoreRegisters = [];
     public List<DocumentMonthsRequest> MonthRequests = [];
@@ -505,7 +512,11 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<TableColumnValuesResponse> DocumentDictionaryColumnValues(Guid companyId, string name, DocumentDictionaryColumnValuesRequest value) =>
         Task.FromResult(new TableColumnValuesResponse(value.Column, [new("Aktywny", 1)], false));
     public Task<DocumentDictionaryRow> SaveDocumentDictionaryRow(Guid companyId, string name, int? id, DocumentDictionaryWriteRequest value)
-    { SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI=")); }
+    {
+        if (DictionaryConflict?.Invoke(id, value) is { } current) throw new ApiException(409, "Inna osoba zmieniła wpis.") { Code = "dictionary_conflict", DictionaryCurrent = current };
+        SavedDictionaryRows.Add(value); return Task.FromResult(new DocumentDictionaryRow(id ?? 2, value.Values, "AAAAAAAAAAI="));
+    }
+    public Func<int?, DocumentDictionaryWriteRequest, DocumentDictionaryRow?>? DictionaryConflict;
     // ADR-051: import rejestru VAT (VatImportDesktopTests).
     public List<VatImportRequest> VatImportRequests = [];
     public List<VatImportItem> VatImportList = [];

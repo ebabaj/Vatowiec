@@ -144,15 +144,15 @@ public sealed class DocumentChoices
 public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues
 {
     private string lineNumber = "", name = "", unit = "", quantity = "", priceNet = "", priceGross = "", net = "", vat = "", gross = "";
-    private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "", product = "";
-    private Choice category = DocumentChoices.None, rate = DocumentChoices.None, accounting = DocumentChoices.None, gtu = DocumentChoices.None, procedure = DocumentChoices.None;
+    private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "";
+    private Choice category = DocumentChoices.None, rate = DocumentChoices.None, accounting = DocumentChoices.None, gtu = DocumentChoices.None, procedure = DocumentChoices.None, product = DocumentChoices.None;
     private DateTime? saleDate; private bool annex15, before;
     public DocumentChoices Choices { get; } = choices;
     public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
     public string Name { get => name; set { Set(ref name, value); Notify(nameof(CanSaveAsProduct)); } }
     public string Unit { get => unit; set => Set(ref unit, value); }
     // ADR-052: pozycja trafia do kartoteki towarów tylko jawnie, przyciskiem przy pozycji.
-    public bool CanSaveAsProduct => string.IsNullOrWhiteSpace(product) && !string.IsNullOrWhiteSpace(name);
+    public bool CanSaveAsProduct => product.Id is null && !string.IsNullOrWhiteSpace(name);
     public string Quantity { get => quantity; set => Set(ref quantity, value); }
     public string UnitPriceNet { get => priceNet; set => Set(ref priceNet, value); }
     public string UnitPriceGross { get => priceGross; set => Set(ref priceGross, value); }
@@ -164,7 +164,9 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     public Choice AccountingCategory { get => accounting; set => Set(ref accounting, value ?? DocumentChoices.None); }
     public Choice GtuCode { get => gtu; set => Set(ref gtu, value ?? DocumentChoices.None); }
     public Choice ProcedureCode { get => procedure; set => Set(ref procedure, value ?? DocumentChoices.None); }
-    public string ProductId { get => product; set { Set(ref product, value); Notify(nameof(CanSaveAsProduct)); } }
+    // ADR-092 §4.7 B: towar z kartoteki — wybierany z wyszukiwaniem, w bazie jego numer.
+    public Choice Product { get => product; set { Set(ref product, value ?? DocumentChoices.None); Notify(nameof(ProductText)); Notify(nameof(CanSaveAsProduct)); } }
+    public string ProductText => Label(product) ?? "";
     public string LineUid { get => uid; set => Set(ref uid, value); }
     public DateTime? LineSaleDate { get => saleDate; set => Set(ref saleDate, value); }
     public string ProductIndex { get => index; set => Set(ref index, value); }
@@ -212,7 +214,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
         "Annex15" => Annex15,
         "IsBeforeCorrection" => IsBeforeCorrection,
         "LineUid" => Blank(LineUid),
-        "ProductId" => int.TryParse(ProductId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var p) ? p : Blank(ProductId),
+        "ProductId" => Label(Product),
         _ => null
     };
     private static string? Blank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -222,7 +224,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     // Id — identyfikator pozycji w bazie (pasek stanu); zapis dokumentu tworzy pozycje od nowa, więc po zapisie jest nowy.
     public int? Id { get; init; }
 
-    public static LineRow From(DocumentChoices c, DocumentLineData x, int? id = null) => new(c)
+    public static LineRow From(DocumentChoices c, DocumentLineData x, int? id = null, DocumentProductView[]? products = null) => new(c)
     {
         Id = id,
         LineNumber = x.LineNumber?.ToString(CultureInfo.InvariantCulture) ?? "",
@@ -239,7 +241,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
         AccountingCategory = c.Find(c.AccountingCategories, x.AccountingCategoryId),
         GtuCode = c.Find(c.GtuCodes, x.GtuCodeId),
         ProcedureCode = c.Find(c.ProcedureCodes, x.ProcedureCodeId),
-        ProductId = x.ProductId?.ToString(CultureInfo.InvariantCulture) ?? "",
+        Product = x.ProductId is { } p ? new Choice(p, products?.FirstOrDefault(v => v.Id == p)?.Label ?? $"Nr {p}") : DocumentChoices.None,
         LineUid = x.LineUid ?? "",
         LineSaleDate = DocumentText.Date(x.LineSaleDate),
         ProductIndex = x.ProductIndex ?? "",
@@ -257,7 +259,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     public DocumentLineData Data(int row)
     {
         var p = $"Pozycja {row + 1}, ";
-        return new(DocumentText.Int(LineNumber, p + "numer"), DocumentText.Int(ProductId, p + "towar"), DocumentText.Text(Name), DocumentText.Text(Unit),
+        return new(DocumentText.Int(LineNumber, p + "numer"), Product.Id, DocumentText.Text(Name), DocumentText.Text(Unit),
             DocumentText.Decimal(Quantity, p + "ilość"), DocumentText.Decimal(UnitPriceNet, p + "cena netto"), DocumentText.Decimal(UnitPriceGross, p + "cena brutto"),
             VatCategory.Id, VatRate.Id, AccountingCategory.Id, DocumentText.Decimal(NetAmount, p + "wartość netto"), DocumentText.Decimal(VatAmount, p + "kwota VAT"),
             DocumentText.Decimal(GrossAmount, p + "wartość brutto"), DocumentText.Text(LineUid), DocumentText.Date(LineSaleDate), DocumentText.Text(ProductIndex),
@@ -482,7 +484,7 @@ public sealed class DocumentEditor : EditorRow
         var data = response?.Data ?? new DocumentData(new DocumentHeaderData(defaultKindId ?? 0));
         var h = data.Header;
         var lineIds = response?.LineIds ?? [];
-        foreach (var (line, i) in (data.Lines ?? []).Select((x, i) => (x, i))) Lines.Add(LineRow.From(choices, line, i < lineIds.Length ? lineIds[i] : null));
+        foreach (var (line, i) in (data.Lines ?? []).Select((x, i) => (x, i))) Lines.Add(LineRow.From(choices, line, i < lineIds.Length ? lineIds[i] : null, response?.Products));
         RefreshLineChoices();
         foreach (var payment in data.Payments ?? []) Payments.Add(PaymentRow.From(choices, payment));
         RefreshPaymentChoices();
@@ -681,7 +683,8 @@ public sealed class DocumentEditor : EditorRow
 
     // Edytory komórek: słowniki (stawka, kategorie, GTU, procedura) — wyłącznie pozycja z listy.
     private Func<object, TableColumn, CellEditorSpec?>? lineCellEditor;
-    public Func<object, TableColumn, CellEditorSpec?> LineCellEditor => lineCellEditor ??= (_, column) => LineChoiceList(column.Id) is { } list
+    public Func<object, TableColumn, CellEditorSpec?> LineCellEditor => lineCellEditor ??= (_, column) => column.Id == ProductSearch.Column && searchProducts is { } search
+        ? new CellEditorSpec(CellEditorKinds.Lookup, Search: search) : LineChoiceList(column.Id) is { } list
         ? new CellEditorSpec(CellEditorKinds.Choice, [.. list.Select(x => new CellChoice(x.Id?.ToString(CultureInfo.InvariantCulture), x.Label))])
         : null;
     private Choice[]? LineChoiceList(string column) => column switch
@@ -694,9 +697,34 @@ public sealed class DocumentEditor : EditorRow
         _ => null
     };
 
+    // ADR-092 §4.7 B: wybór towaru uzupełnia puste pola pozycji według tej samej reguły co serwer (ProductFill). Pozycja dokumentu, który
+    // ma kategorie tylko w podsumowaniu VAT, nie dostaje własnej.
+    private Func<string, CancellationToken, Task<IReadOnlyList<CellChoice>>>? searchProducts;
+    private Func<int, Task<ProductDefaults?>>? loadProduct;
+    public Func<string, CancellationToken, Task<IReadOnlyList<CellChoice>>>? ProductLookup => searchProducts;
+    public Task ProductLoading { get; private set; } = Task.CompletedTask;
+    public void UseProducts(Func<string, CancellationToken, Task<IReadOnlyList<CellChoice>>> search, Func<int, Task<ProductDefaults?>> load) { searchProducts = search; loadProduct = load; }
+
+    private async Task FillFromProduct(LineRow row, int id)
+    {
+        if (loadProduct is null || await loadProduct(id) is not { } product || row.Product.Id != id || !Lines.Contains(row)) return;
+        DocumentLineData line;
+        // Kwota, której nie da się odczytać: pola zostają puste, a „Zapisz” wskaże ten błąd.
+        try { line = row.Data(Lines.IndexOf(row)); }
+        catch (ArgumentException) { return; }
+        var direction = Choices.Lookups.Kinds.FirstOrDefault(x => x.Id == Kind?.Id)?.Direction;
+        var filled = ProductFill.Line(line, product, direction, KsefNumber.Length > 0, VatSummaries.Count == 0);
+        var onlySummary = VatSummaries.Count > 0 && Lines.All(x => x.VatCategory.Id is null);
+        if (!onlySummary) filled = filled with { VatCategoryId = filled.VatCategoryId ?? product.VatCategoryId };
+        foreach (var column in DocumentRowFields.LineColumns.Where(x => x != ProductSearch.Column))
+            if (DocumentRowFields.Get(filled, column) is { } value && value != DocumentRowFields.Get(line, column)) SetLineCell(row, column, value);
+        if (filled.VatCategoryId != line.VatCategoryId) row.VatCategory = Choices.Find(Choices.VatCategories, filled.VatCategoryId);
+        if (filled.AccountingCategoryId != line.AccountingCategoryId) row.AccountingCategory = Choices.Find(Choices.AccountingCategories, filled.AccountingCategoryId);
+    }
+
     // Wartość zatwierdzona w komórce (postać kanoniczna: data yyyy-MM-dd, liczba z kropką, słownik — Id pozycji) trafia do
     // szkicu dokumentu jak wpis w formularzu; zapis w bazie — „Zapisz” dokumentu.
-    public void SetLineCell(LineRow row, string column, string? text)
+    public void SetLineCell(LineRow row, string column, string? text, CellChoice? choice = null)
     {
         if (!Lines.Contains(row)) return;
         decimal? Number() => text is null ? null : decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
@@ -735,7 +763,14 @@ public sealed class DocumentEditor : EditorRow
             case "Cn": row.Cn = text ?? ""; break;
             case "Pkob": row.Pkob = text ?? ""; break;
             case "LineUid": row.LineUid = text ?? ""; break;
-            case "ProductId": row.ProductId = text ?? ""; break;
+            case ProductSearch.Column:
+                if (text is null) row.Product = DocumentChoices.None;
+                else if (choice is not null && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var product))
+                {
+                    row.Product = new Choice(product, choice.Label);
+                    ProductLoading = FillFromProduct(row, product);
+                }
+                break;
             case "Annex15": row.Annex15 = text == "true"; break;
             case "IsBeforeCorrection": row.IsBeforeCorrection = text == "true"; break;
         }

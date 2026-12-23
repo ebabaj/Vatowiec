@@ -90,10 +90,11 @@
               </ListBox.ItemTemplate>
             </ListBox>
           </desktop:ConfigurableTable>
-          <!-- Jeden dokument — szczegóły; kilka zaznaczonych — „Przypisz kategorie” (ADR-092 §4.7). -->
+          <!-- Jeden dokument — szczegóły; kilka zaznaczonych — „Przypisz kategorie”; na polecenie „Uzupełnij z kartoteki” (ADR-092 §4.7). -->
           <Panel Grid.Row="2">
-            <desktop:DocumentDetailsView Name="DocumentDetails" DataContext="{Binding Details}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsOne}"/>
-            <desktop:DocumentAssignmentView Name="DocumentAssignment" DataContext="{Binding Assignment}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsMany}"/>
+            <desktop:DocumentDetailsView Name="DocumentDetails" DataContext="{Binding Details}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).ShowsDetails}"/>
+            <desktop:DocumentAssignmentView Name="DocumentAssignment" DataContext="{Binding Assignment}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).ShowsAssignment}"/>
+            <desktop:DocumentCatalogView Name="DocumentCatalog" DataContext="{Binding Catalog}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsCatalog}"/>
           </Panel>
         </desktop:ListDetailsGrid>
       </DockPanel>
@@ -187,7 +188,9 @@
                       <StackPanel Classes="field"><TextBlock Text="Kategoria księgowa"/><ComboBox ItemsSource="{Binding Choices.AccountingCategories}" SelectedItem="{Binding AccountingCategory, Mode=TwoWay}"/></StackPanel>
                       <StackPanel Classes="field" Width="120"><TextBlock Text="GTU"/><ComboBox ItemsSource="{Binding Choices.GtuCodes}" SelectedItem="{Binding GtuCode, Mode=TwoWay}"/></StackPanel>
                       <StackPanel Classes="field" Width="160"><TextBlock Text="Procedura"/><ComboBox ItemsSource="{Binding Choices.ProcedureCodes}" SelectedItem="{Binding ProcedureCode, Mode=TwoWay}"/></StackPanel>
-                      <StackPanel Classes="field" Width="110"><TextBlock Text="Towar (nr w kartotece)"/><TextBox Text="{Binding ProductId, Mode=TwoWay}"/></StackPanel>
+                      <StackPanel Classes="field" Width="240" ToolTip.Tip="Wpisz co najmniej 2 znaki nazwy albo symbolu i wybierz z listy; wybór uzupełnia puste pola pozycji."><TextBlock Text="Towar z kartoteki"/>
+                        <AutoCompleteBox Text="{Binding ProductText, Mode=OneWay}" AsyncPopulator="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.ProductPopulator}"
+                                         MinimumPrefixLength="2" MinimumPopulateDelay="0:0:0.25" FilterMode="None" DropDownClosed="ProductPicked" LostFocus="ProductLeft" AutomationProperties.AutomationId="LineProduct"/></StackPanel>
                       <StackPanel Classes="field" ToolTip.Tip="Unikalny identyfikator pozycji (pole UU_ID wzoru FA(3))"><TextBlock Text="Identyfikator pozycji"/><TextBox Text="{Binding LineUid, Mode=TwoWay}" MaxLength="50"/></StackPanel>
                       <StackPanel Classes="field"><TextBlock Text="Indeks"/><TextBox Text="{Binding ProductIndex, Mode=TwoWay}" MaxLength="50"/></StackPanel>
                       <StackPanel Classes="field" Width="150"><TextBlock Text="GTIN"/><TextBox Text="{Binding Gtin, Mode=TwoWay}" MaxLength="20"/></StackPanel>

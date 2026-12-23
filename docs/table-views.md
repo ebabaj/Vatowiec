@@ -51,7 +51,7 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **Tab / Shift+Tab** zapisuje i przechodzi do następnej / poprzedniej komórki, którą można edytować.
 - **Pisanie** zastępuje treść komórki, **F2** ją poprawia, **Delete** czyści, **Esc** porzuca zmianę.
 - **Ctrl+O** otwiera rekord z zaznaczonego wiersza.
-- **Shift+↓ / Shift+↑**, Shift+klik i Ctrl+klik zaznaczają kilka wierszy (lista dokumentów i ich pozycje).
+- **Shift+↓ / Shift+↑**, Shift+klik i Ctrl+klik zaznaczają kilka wierszy (lista dokumentów, ich pozycje i słowniki).
 - **Ctrl+Enter** wpisuje edytowaną wartość do wszystkich zaznaczonych wierszy.
 - **F6** przechodzi między tabelami i kolumną operacji.
 - Kolumny: prawy przycisk na nagłówku albo klawisz menu na wierszu.
@@ -65,6 +65,10 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **Kilka dokumentów naraz:** zaznacz je (**Ctrl+A** — wszystkie z filtra, najwyżej 5000). Zamiast szczegółów pojawia się „Przypisz kategorie”:
   kategoria VAT, rejestr i kategoria księgowa, osobno dla sprzedaży i zakupu. „Sprawdź” pokazuje skutki bez zapisu. Program uzupełnia tylko puste
   pola, chyba że zaznaczysz zastępowanie. Pominięte dokumenty zostają zaznaczone, z powodem. Cofnij cofa całość.
+- **Uzupełnij z kartoteki** (kolumna po prawej) wpisuje puste pola pozycji z kartoteki towarów i usług: kategorie, stawkę, GTU. Pozycje bez
+  towaru program proponuje powiązać, gdy zgadza się GTIN albo cała nazwa — zaznacz właściwe propozycje. Innej stawki niż w kartotece nie zmienia, tylko ją pokazuje.
+- W pozycji towar wybierasz z listy: włącz kolumnę „Towar z kartoteki” (prawy przycisk na nagłówku pozycji) i wpisz początek symbolu albo nazwy. W KARTOTEKI → Towary i usługi komórki zmienia się w tabeli,
+  a Ctrl+Enter wpisuje wartość do wszystkich zaznaczonych.
 - Komórki szczegółów zapisują się od razu. **Pusty ostatni wiersz** dopisuje nową pozycję. W fakturze z KSeF zmienia się tylko kategorie.
 - **Cofnij (Ctrl+Z)** cofa kolejne zmiany zrobione w tabelach od otwarcia ekranu (najwyżej 50).
 - Pod listą są **miesiące**. Liczba w nawiasie to dokumenty do uzupełnienia; „Tylko do uzupełnienia” pokazuje same takie dokumenty.

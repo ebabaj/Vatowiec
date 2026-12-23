@@ -20,6 +20,9 @@ public sealed record ProductDefaults(int Id, string? Code, string Name, string? 
 // Uzupełnianie pozycji z kartoteki — wspólne dla serwera i formularza dokumentu. Wypełnionych pól nigdy nie zastępuje.
 public static class ProductFill
 {
+    // Początek wyjaśnienia serwera, dlaczego czegoś z kartoteki nie wpisano („Pozycja 2: …”).
+    public const string NotePrefix = "Pozycja ";
+
     // Kategorię VAT wpisuje wywołujący, bo zmienia ona też podsumowanie VAT. locked — faktura z KSeF (treść jest w KSeF): tylko kategoria księgowa.
     // rateOpen — dokument nie ma jeszcze podsumowania VAT; stawkę podaje kartoteka tylko pozycji bez kwoty VAT (z kwotą — wynika z faktury).
     public static DocumentLineData Line(DocumentLineData line, ProductDefaults product, string? direction, bool locked, bool rateOpen)

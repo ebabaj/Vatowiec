@@ -32,11 +32,14 @@
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="DictionaryColumns" SettingsLabel="Konfiguracja kolumn słownika">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
+        <ListBox ItemsSource="{Binding Rows}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="True" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
                  AutomationProperties.AutomationId="DictionaryRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DictionaryTableRow">
-              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"/>
+              <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DictionaryColumns}"
+                                  EditableColumns="{Binding $parent[desktop:WorkScreen].((vm:DocumentDictionariesViewModel)DataContext).EditableColumns}"
+                                  CellStates="{Binding $parent[desktop:WorkScreen].((vm:DocumentDictionariesViewModel)DataContext).CellStates}"
+                                  CellEditor="{Binding $parent[desktop:WorkScreen].((vm:DocumentDictionariesViewModel)DataContext).CellEditor}"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

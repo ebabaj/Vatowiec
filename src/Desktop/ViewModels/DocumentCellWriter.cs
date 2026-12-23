@@ -12,7 +12,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     Func<DocumentChoices?>? choices = null, Func<string, Task<bool>>? confirm = null)
 {
     public const string Counterparty = DocumentFields.Counterparty;
-    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, rejestr i miesiąc VAT, opis i uwagi. Błąd wystawcy poprawia korekta.";
+    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, towar z kartoteki, rejestr i miesiąc VAT, opis i uwagi. Błąd wystawcy poprawia korekta.";
     public const string NoRegisterMessage = "Dokument jest poza ewidencją VAT — najpierw wybierz rejestr VAT.";
     public const string NotAgreed = "Nie zapisano zmiany — wartość w komórce została bez zmian.";
     public const string OutsideRegister = "poza ewidencją";
@@ -96,6 +96,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
 
     private CellEditorSpec? LineEditor(DocumentDetailRow row, string column) => (column, choices?.Invoke()?.Lookups) switch
     {
+        (ProductSearch.Column, _) => new(CellEditorKinds.Lookup, Search: SearchProducts),
         ("VatRate", { } x) => List(x.VatRates.Select(r => (Text(r.Id), r.Name is { Length: > 0 } n ? n : r.Code, r.IsActive)), row.Seen(column)),
         ("VatCategory", { } x) => List(Items(x.VatCategories), row.Seen(column), !row.IsSummary),
         ("AccountingCategory", { } x) => List(Items(x.AccountingCategories), row.Seen(column)),
@@ -144,6 +145,24 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
 
     public void Stop() { lifetime.Cancel(); queue.Reset(); }
 
+    public async Task<IReadOnlyList<CellChoice>> SearchProducts(string text, CancellationToken token)
+    {
+        try { return await ProductSearch.Find(api, companyId, text, token); }
+        catch (Exception error) when (!token.IsCancellationRequested && (error is ApiException || CellWriteQueue.IsUnknownOutcome(error)))
+        {
+            report("Nie wyszukano towarów: " + (error is ApiException refused ? refused.Message : "brak odpowiedzi serwera."));
+            return [];
+        }
+    }
+
+    // Tekst wpisany bez wybrania towaru z listy nie jest powiązaniem; bez zmiany tekstu nic się nie dzieje.
+    private bool NotPicked(DocumentDetailRow row, string column, string? text, CellChoice? choice)
+    {
+        if (row.IsSummary || column != ProductSearch.Column || choice is not null || string.IsNullOrWhiteSpace(text)) return false;
+        Set(row.Key(column), text == row.Cell(column) as string ? null : new("Validation", text, ProductSearch.PickMessage));
+        return true;
+    }
+
     private async Task<IReadOnlyList<CellChoice>> SearchContractors(string text, CancellationToken token)
     {
         if (!canSearchContractors || text.Trim().Length < 2) return [];
@@ -186,7 +205,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     // Komórka pozycji albo podsumowania VAT pod listą: miejsce wiersza jest ważne tylko z wersją dokumentu, z której pochodzi.
     public Task Write(DocumentDetailRow row, string column, string? text, CellChoice? choice, DocumentListItem document, Func<string?> version, Func<DocumentListItem?> current)
     {
-        if (!canEdit || row.DocumentId != document.Id) return Task.CompletedTask;
+        if (!canEdit || row.DocumentId != document.Id || NotPicked(row, column, text, choice)) return Task.CompletedTask;
         var key = row.Key(column);
         var type = (row.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(key, row.Lock(column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
@@ -196,7 +215,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     // Ctrl+Enter dla kilku pozycji (§4.7): jedna wartość i jeden zapis. Pozycje, które mają już inną wartość, zmienia się tylko za zgodą.
     public async Task Fill(IReadOnlyList<DocumentDetailRow> rows, DocumentDetailRow edited, string column, string? text, CellChoice? choice, DocumentListItem document, Func<string?> version, Func<DocumentListItem?> current)
     {
-        if (!canEdit) return;
+        if (!canEdit || NotPicked(edited, column, text, choice)) return;
         var type = (edited.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(edited.Key(column), edited.Lock(column), Kind(column, type), text) is not { } entered) return;
         var open = rows.Where(x => x.DocumentId == document.Id && !x.IsNew && x.Lock(column) is null && x.Seen(column) != entered.Value).ToArray();

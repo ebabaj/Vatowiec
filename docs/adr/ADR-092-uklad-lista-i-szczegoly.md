@@ -334,7 +334,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 1. Klawiatura jak w Excelu, bez „Kolumny…” | wdrożone 2026-12-23: `ConfigurableTable`, `TableCells`, `TableKeys` (Ctrl+Z i dopisywanie pozycji — krok 3, Ctrl+Enter dla wielu — krok 4) |
 | 2. Serwer: zapis pola i ewidencja | wdrożone 2026-12-23, opis w §11.1; formularz dokumentu już zadaje pytania z §4.3–4.4 |
 | 3. Ekran Dokumenty | wdrożone 2026-12-23, opis w §11.2 |
-| 4. Hurtowe przypisywanie | zaznaczone dokumenty (§4.7 A) wdrożone 2026-12-23, opis w §11.3; kartoteka towarów i usług (§4.7 B) do zrobienia |
+| 4. Hurtowe przypisywanie | wdrożone 2026-12-23: zaznaczone dokumenty (§4.7 A) — §11.3, kartoteka towarów i usług (§4.7 B) — §11.4 |
 | 5. Menu po lewej | do zrobienia |
 | 6. Pozostałe ekrany z miesiącami | do zrobienia |
 | 7. Kartoteki i reszta | do zrobienia |
@@ -382,3 +382,19 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 - „Cofnij” cofa całą operację, dokument po dokumencie; dokument zmieniony później zostaje, z wyjaśnieniem.
 - W pozycjach dokumentu obie kategorie są domyślnie widoczne, zaraz za nazwą. Układ zapisany wcześniej, w którym te kolumny są ukryte, zostaje
   bez zmian — włącza się je prawym przyciskiem na nagłówku.
+
+### 11.4 Krok 4 B — kartoteka towarów i usług
+
+- Baza firmy (migracja `ProductCategoriesAdr092`): towar i grupa mają kategorię księgową „przy sprzedaży” i „przy zakupie” zamiast jednej.
+- Wartości dla pozycji podaje `ProductCatalog` (towar, grupa, grupy nadrzędne; wpisy wyłączone w słownikach pomija), a co wolno wpisać —
+  wyłącznie `ProductFill.Line` (SharedContracts), wspólne dla serwera i formularza. Dokument wewnętrzny nie ma strony, więc dostaje kategorię
+  księgową tylko wtedy, gdy obie są takie same. Faktura z KSeF — tylko kategorie.
+- Serwer: pole `Line.ProductId` i polecenie `FromCatalog` w tym samym zapisie co inne pola (pojedynczo i hurtowo), więc skutki w ewidencji
+  i księdze, pytania i „Cofnij” działają tak samo. `POST …/documents/catalog` (najwyżej 50 dokumentów) zwraca pozycje powiązane, propozycje
+  i różnice stawek, bez zapisu. Dopasowanie (`ProductMatching`) tylko jednoznaczne: ten sam GTIN albo cała nazwa.
+- Klient: „Uzupełnij z kartoteki” (`DocumentCatalogViewModel`) zajmuje miejsce szczegółów, także dla jednego dokumentu. Propozycje są grupowane
+  po nazwie i niezaznaczone; „Sprawdź” i „Zapisz” to ten sam przebieg co w §11.3 (`DocumentBatchViewModel`).
+- Towar w pozycji wybiera się z listy podpowiedzi po symbolu albo nazwie (`ProductSearch`), w szczegółach i w formularzu. Sam wpisany tekst
+  nie jest wyborem.
+- Kartoteka: komórki towarów i grup zmienia się w tabeli, także dla zaznaczonych wpisów przez Ctrl+Enter (`DictionaryCellWriter`). Pozostałe słowniki
+  mają skutki podatkowe i zostają w formularzu.

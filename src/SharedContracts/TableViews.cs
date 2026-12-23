@@ -859,7 +859,7 @@ public static class TableCatalog
         new("Annex15", "Załącznik nr 15", "Boolean", 23, Format: "YesNo", Width: 110, Hint: "Towar lub usługa z załącznika nr 15 do ustawy (pole P_12_Zal_15 wzoru FA(3))"),
         new("IsBeforeCorrection", "Stan przed korektą", "Boolean", 24, Format: "YesNo", Width: 120, Hint: "Pole StanPrzed wzoru FA(3)"),
         new("LineUid", "Identyfikator pozycji", "Text", 25, Width: 150, Hint: "Unikalny identyfikator pozycji (pole UU_ID wzoru FA(3))"),
-        new("ProductId", "Towar (nr w kartotece)", "Integer", 26, Width: 110)]);
+        new("ProductId", "Towar z kartoteki", "Text", 26, Width: 180, Hint: "Towar albo usługa z kartoteki — wybór uzupełnia puste pola pozycji")]);
 
     // ADR-092 §3.2: podsumowanie VAT zaznaczonego dokumentu pod listą (w pamięci).
     public static readonly TableDefinition DocumentVatSummaries = new("DocumentVatSummaries", "ViewDocuments", [

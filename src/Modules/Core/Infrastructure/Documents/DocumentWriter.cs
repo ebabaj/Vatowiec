@@ -243,7 +243,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             try { return DocumentFieldEdits.Apply(data, DocumentFields.VatCategory, category.ToString(CultureInfo.InvariantCulture), place, null); }
             catch (DocumentFieldException error) when (error.Code == "vat_summary_split")
             {
-                notes.Add($"Pozycja {place}: kategorii VAT z kartoteki nie wpisano. {error.Message}");
+                notes.Add($"{ProductFill.NotePrefix}{place}: kategorii VAT z kartoteki nie wpisano. {error.Message}");
                 return data;
             }
         };

@@ -50,6 +50,7 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
 {
     public DocumentDictionaryRow Row { get; } = row;
     public int Id => Row.Id;
+    public string Key(string column) => DictionaryCellWriter.Key(definition.Name, Id, column);
 
     public object? Cell(string column)
     {
@@ -77,12 +78,14 @@ public sealed class DictionaryTableRow(DocumentDictionaryDefinition definition, 
 // sortowanie i autofiltr z nagłówka (MainViewModel), porcje przy przewijaniu.
 public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit,
     Func<Func<Task>, Task> run, Action<string> report, Func<string, Task>? tableSelected = null,
-    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, Func<bool>? refuseChange = null) : INotifyPropertyChanged, ICountedTable
+    Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, Func<bool>? refuseChange = null,
+    Func<string, Task<bool>>? confirm = null) : INotifyPropertyChanged, ICountedTable
 {
     public const int Chunk = MainViewModel.TableChunk;
     private DocumentDictionaryDefinition[] definitions = [];
     private DocumentDictionaryDefinition? definition;
-    private DictionaryTableRow? selected;
+    private IReadOnlyList<object> marked = [];
+    private bool replacing;
     private DictionaryField[]? fields;
     private DocumentDictionaryRow? editing;
     private Guid operationId = Guid.NewGuid();
@@ -90,6 +93,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private string? loadedKey;
     private bool hasMore;
     private TableCountResponse? count;
+    private readonly HashSet<(string Dictionary, int Id)> inactive = [];
     private readonly Dictionary<string, Choice[]> references = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<int, string?>> referenceLabels = new(StringComparer.Ordinal);
 
@@ -109,10 +113,71 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     // Identyfikator tabeli bieżącego słownika (widok kolumn, sortowanie, filtry).
     public string? TableId => definition is null ? null : TableCatalog.DictionaryId(definition.Name);
     public System.Collections.ObjectModel.ObservableCollection<DictionaryTableRow> Rows { get; } = [];
-    public DictionaryTableRow? Selected { get => selected; set { selected = value; Changed(); Changed(nameof(CanOpen)); } }
+    public DictionaryTableRow? Selected { get => marked is [DictionaryTableRow row] ? row : null; set => Mark(value is null ? [] : [value]); }
+    // ADR-092 §4.7 B: zaznaczone wpisy (RowSelection) — Ctrl+Enter w komórce wpisuje wartość do wszystkich.
+    public IReadOnlyList<object> Marked { get => marked; set { if (!replacing) Mark(value ?? []); } }
+    private void Mark(IReadOnlyList<object> rows) { marked = rows; Changed(nameof(Marked)); Changed(nameof(Selected)); Changed(nameof(CanOpen)); }
     public DictionaryField[]? Fields => fields;
     public bool IsEditing => fields != null;
-    public bool CanOpen => selected != null;
+    public bool CanOpen => Selected != null;
+
+    // Komórki: tylko kartoteka towarów i grup, i nie w trakcie edycji wpisu w formularzu.
+    private DictionaryCellWriter? cells;
+    private DictionaryCellWriter Cells
+    {
+        get
+        {
+            if (cells is not null) return cells;
+            cells = new(api, companyId, report, confirm ?? (_ => Task.FromResult(false)));
+            cells.StatesChanged += () => Changed(nameof(CellStates));
+            cells.Saved += Replace;
+            return cells;
+        }
+    }
+    private string[] editable = [];
+    public string[] EditableColumns
+    {
+        get
+        {
+            string[] next = CanEdit && fields is null && definition is { } d && DictionaryCellWriter.Editable.Contains(d.Name) ? [.. d.Columns.Select(x => x.Name)] : [];
+            if (!next.SequenceEqual(editable)) editable = next;
+            return editable;
+        }
+    }
+    public string? CellHint => EditableColumns.Length == 0 ? null : "Wartości zmienisz też wprost w tabeli; Ctrl+Enter wpisuje wartość do wszystkich zaznaczonych wierszy.";
+    public IReadOnlyDictionary<string, TableCellState> CellStates => Cells.States;
+    public bool HasPendingCells => cells?.HasPending == true;
+    public void StopCellWrites() => cells?.Stop();
+
+    private Func<object, TableColumn, CellEditorSpec?>? editor;
+    public Func<object, TableColumn, CellEditorSpec?> CellEditor => editor ??= (row, column) =>
+    {
+        if (row is not DictionaryTableRow entry || definition?.Columns.FirstOrDefault(x => x.Name == column.Id) is not { Type: "ref" or "choice" } c) return null;
+        var current = entry.Row.Values.GetValueOrDefault(c.Name);
+        var items = c.Type == "choice" ? (c.Choices ?? []).Select(x => new CellChoice(x, DocumentDictionaries.ChoiceLabel(x) ?? x))
+            : references.GetValueOrDefault(c.Reference!, []).Where(x => x.Id is { } id && !(c.Reference == definition.Name && id == entry.Id) && (!inactive.Contains((c.Reference!, id)) || Text(id) == current))
+                .Select(x => new CellChoice(Text(x.Id!.Value), x.Label));
+        return new(CellEditorKinds.Choice, [.. c.Required ? [] : new[] { new CellChoice(null, "(brak)") }, .. items], Selected: current);
+    };
+    private static string Text(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public Task WriteCell(DictionaryTableRow row, string column, string? text, CellChoice? choice, bool toMarked)
+    {
+        if (definition?.Columns.FirstOrDefault(x => x.Name == column) is not { } c || !EditableColumns.Contains(column) || !Rows.Contains(row)) return Task.CompletedTask;
+        var rows = toMarked && marked.Contains(row) ? marked.OfType<DictionaryTableRow>().ToArray() : [row];
+        return Cells.Write(definition.Name, c, row, rows, text, choice?.Label);
+    }
+
+    // Zapisany wpis w miejscu dawnego — zaznaczenie i kolejność zostają.
+    private void Replace(string name, DocumentDictionaryRow saved)
+    {
+        if (definition?.Name != name || Rows.FirstOrDefault(x => x.Id == saved.Id) is not { } old) return;
+        var fresh = new DictionaryTableRow(definition, saved, referenceLabels);
+        replacing = true;
+        try { Rows[Rows.IndexOf(old)] = fresh; }
+        finally { replacing = false; }
+        if (marked.Contains(old)) Mark([.. marked.Select(x => ReferenceEquals(x, old) ? fresh : x)]);
+    }
     public bool HasMore => hasMore;
     public string Filter { get => filter; set { filter = value; Changed(); } }
     public string EditorTitle => editing is null ? "Nowy wpis" : $"Wpis nr {editing.Id}";
@@ -133,12 +198,13 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         var changedTable = definition?.Name != value.Name;
         definition = value; fields = null; editing = null;
         if (changedTable) filter = "";
-        references.Clear(); referenceLabels.Clear();
+        references.Clear(); referenceLabels.Clear(); inactive.Clear();
         foreach (var reference in value.Columns.Where(x => x.Reference != null).Select(x => x.Reference!).Distinct())
         {
             var target = definitions.First(x => x.Name == reference);
             var list = await api.DocumentDictionaryRows(companyId, reference);
             references[reference] = [DocumentChoices.None, .. list.Select(x => new Choice(x.Id, Summary(target, x)))];
+            foreach (var row in list.Where(x => x.Values.GetValueOrDefault("IsActive") == "false")) inactive.Add((reference, row.Id));
             var code = DocumentDictionaries.CodeColumn(target);
             referenceLabels[reference] = list.ToDictionary(x => x.Id, x => DocumentDictionaries.ReferenceLabel(code is null ? null : x.Values.GetValueOrDefault(code), x.Values.GetValueOrDefault("Name")));
         }
@@ -165,8 +231,15 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         var key = definition!.Name + System.Text.Json.JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchDocumentDictionary(companyId, definition.Name, request with { Offset = start, Limit = Chunk + 1 });
-        if (start == 0) { Rows.Clear(); selected = null; }
-        foreach (var row in found.Take(Chunk)) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
+        var kept = marked.OfType<DictionaryTableRow>().Select(x => x.Key("")).ToHashSet();
+        replacing = start == 0;
+        try
+        {
+            if (start == 0) { Rows.Clear(); cells?.Reloaded(); }
+            foreach (var row in found.Take(Chunk)) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
+        }
+        finally { replacing = false; }
+        if (start == 0) marked = [.. Rows.Where(x => kept.Contains(x.Key("")))];
         hasMore = found.Length > Chunk; loadedKey = key;
         if (start == 0) count = await TableCounts.Read(() => api.CountDocumentDictionary(companyId, definition.Name, request with { Offset = 0, Limit = 1 }));
         ChangedAll();
@@ -183,6 +256,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     private bool KeepDraft()
     {
         if (refuseChange?.Invoke() == true) return true;
+        if (cells?.HasSaving == true) { report("Trwa zapis komórki — spróbuj ponownie za chwilę."); return true; }
         if (!IsDirty) return false;
         report("Słownik zawiera niezapisane zmiany. Zapisz wpis lub anuluj edycję.");
         return true;
@@ -197,7 +271,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
 
     public void Open()
     {
-        if (definition is null || selected is null || KeepDraft()) return;
+        if (definition is null || Selected is not { } selected || KeepDraft()) return;
         editing = selected.Row;
         Build(editing.Values);
     }
@@ -223,7 +297,7 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
         fields = null; editing = null;
         // Wpis mógł być wskazywany przez inne słowniki — odświeżamy też listy wyboru.
         await Select(definition);
-        selected = Rows.FirstOrDefault(x => x.Row.Id == saved.Id);
+        marked = Rows.Where(x => x.Row.Id == saved.Id).ToArray();
         ChangedAll();
     });
 

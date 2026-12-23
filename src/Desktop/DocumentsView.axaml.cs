@@ -53,6 +53,20 @@ public partial class DocumentsView : UserControl
     private void RemoveLineClick(object? s, RoutedEventArgs e) { if (Row<LineRow>(s) is { } row) Editor?.RemoveLine(row); }
     private void SaveLineAsProductClick(object? s, RoutedEventArgs e) =>
         Run(() => Row<LineRow>(s) is { } row && Screen is { } screen ? screen.SaveLineAsProduct(row) : Task.CompletedTask);
+    // ADR-092 §4.7 B: towar pozycji — tylko wybrany z podpowiedzi; inny tekst wraca do zapisanego, puste pole usuwa powiązanie.
+    private void ProductPicked(object? s, EventArgs e) => TakeProduct(s as AutoCompleteBox);
+    private void ProductLeft(object? s, RoutedEventArgs e)
+    {
+        if (s is not AutoCompleteBox { IsDropDownOpen: false, IsKeyboardFocusWithin: false } box || Row<LineRow>(box) is not { } row) return;
+        if (string.IsNullOrWhiteSpace(box.Text)) Editor?.SetLineCell(row, ProductSearch.Column, null);
+        else TakeProduct(box);
+        if (box.Text != row.ProductText) box.SetCurrentValue(AutoCompleteBox.TextProperty, row.ProductText);
+    }
+    private void TakeProduct(AutoCompleteBox? box)
+    {
+        if (box is { SelectedItem: CellChoice { Value: { } id } chosen } && chosen.Label == box.Text && Row<LineRow>(box) is { } row && row.Product.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) != id)
+            Editor?.SetLineCell(row, ProductSearch.Column, id, chosen);
+    }
     private void CreateAssetClick(object? s, RoutedEventArgs e) => Run(() => Row<LineRow>(s) is { } row ? Model.CreateAssetFromLine(row) : Task.CompletedTask); // ADR-087
     private void AddPaymentClick(object? s, RoutedEventArgs e) => Editor?.AddPayment();
     private void RemovePaymentClick(object? s, RoutedEventArgs e) { if (Row<PaymentRow>(s) is { } row) Editor?.RemovePayment(row); }

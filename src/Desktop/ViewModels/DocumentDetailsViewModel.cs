@@ -129,7 +129,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         Fill(lines, false, (data.Lines ?? []).Length, response.Id, ksef, (row, i) =>
         {
             var line = data.Lines![i];
-            row.Show(LineRow.From(list, line).Cell, column => column switch
+            row.Show(LineRow.From(list, line, products: response.Products).Cell, column => column switch
             {
                 DocumentFields.VatCategory => line.VatCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 DocumentFields.AccountingCategory => line.AccountingCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),

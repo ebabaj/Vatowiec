@@ -66,7 +66,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         documentDictionaries = new DocumentDictionariesViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report,
-            ReadTableView, SortOf, FiltersOf, RefuseBusyChange);
+            ReadTableView, SortOf, FiltersOf, RefuseBusyChange, text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false));
         var opened = documentDictionaries;
         WatchScreen(opened, () => documentDictionaries == opened, nameof(DictionaryOperations));
         ChangedAll();
@@ -96,10 +96,10 @@ public sealed partial class MainViewModel
         if (HasDocumentChanges) RequestDiscard(Close); else Close();
     }
 
-    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true ||
+    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || assets?.IsDirty == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -155,6 +155,8 @@ public sealed partial class MainViewModel
             hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),
         // ADR-092 §4.7: kilka zaznaczonych dokumentów.
         DocumentOperation("Przypisz kategorie…", "AssignDocumentCategories", d.Assign, () => d.CanAssign, gap: true, hint: d.AssignHint),
+        DocumentOperation("Uzupełnij z kartoteki", "FillDocumentsFromCatalog", () => Fire(d.FillFromCatalog), () => d.CanFillFromCatalog,
+            hint: "Puste pola pozycji zaznaczonych dokumentów z kartoteki towarów i usług; wypełnionych nie zastępuje. Najpierw pokazuje, co się zmieni."),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];
 
@@ -210,7 +212,7 @@ public sealed partial class MainViewModel
             DocumentOperation("Anuluj wpis", "CancelDictionaryEntry", CancelDictionaryEntry, () => true) } : [],
         DocumentOperation("Nowy wpis", "NewDictionaryEntry", s.New, () => s.CanEdit && s.Definition != null, gap: s.IsEditing,
             hint: s.CanEdit ? null : "Zmiany słowników wymagają prawa do edycji dokumentów."),
-        DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen),
+        DocumentOperation("Otwórz (Ctrl+O)", "OpenDictionaryEntry", s.Open, () => s.CanOpen, hint: s.CellHint),
         DocumentOperation("Odśwież", "SearchDictionary", () => Fire(s.Search), () => s.Definition != null, gap: true),
         CloseOperation("CloseDictionaries", CloseDocumentArea)
     ];

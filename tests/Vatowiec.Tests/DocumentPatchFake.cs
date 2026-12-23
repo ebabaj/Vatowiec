@@ -12,13 +12,18 @@ internal static class DocumentPatchFake
     // Treść sprzed zmiany: serwer cofa ją po numerze zmiany z historii (RestoreChangeId), a w Changes cofnięcia są tylko pola ewidencji.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DocumentData> Before = new();
 
-    public static (DocumentResponse Document, DocumentFieldsResponse Response) Apply(DocumentResponse current, DocumentListItem row, DocumentFieldsRequest request)
+    public static (DocumentResponse Document, DocumentFieldsResponse Response) Apply(DocumentResponse current, DocumentListItem row, DocumentFieldsRequest request, ProductDefaults[]? products = null)
     {
         var before = row;
         var data = request.RestoreChangeId is { } restored ? Before[restored] : current.Data;
         foreach (var change in request.Changes)
         {
             if (change.Line is not null && request.RowVersion != current.RowVersion) throw new ApiException(409, "Dokument zmienił się.") { Code = "document_field_conflict" };
+            if (change.Field == DocumentFields.FromCatalog)
+            {
+                data = data with { Lines = [.. (data.Lines ?? []).Select(x => Filled(x))] };
+                continue;
+            }
             // Tylko puste (§4.7): wypełnione zostaje bez zmian i bez konfliktu.
             if (request.OnlyEmpty)
             {
@@ -33,14 +38,22 @@ internal static class DocumentPatchFake
             }
             var now = DocumentFieldEdits.Current(data, change.Field, change.Line, BuyerRole);
             if (now != change.Seen) throw new ApiException(409, $"Na serwerze jest teraz „{now}”.") { Code = "document_field_conflict" };
-            try { data = DocumentFieldEdits.Apply(data, change.Field, change.Value, change.Line, BuyerRole); }
+            try
+            {
+                data = DocumentFieldEdits.Apply(data, change.Field, change.Value, change.Line, BuyerRole);
+                if (change.Field == DocumentFields.Product) data = data with { Lines = [.. data.Lines!.Select((x, i) => i == change.Line - 1 ? Filled(x) : x)] };
+            }
             catch (DocumentFieldException ex) { throw new ApiException(400, ex.Message) { Code = ex.Code }; }
         }
+        DocumentLineData Filled(DocumentLineData line) => products?.FirstOrDefault(x => x.Id == line.ProductId) is not { } product ? line
+            : ProductFill.Line(line, product, row.Direction, false, data.VatSummaries is not { Length: > 0 }) with { VatCategoryId = line.VatCategoryId ?? product.VatCategoryId };
+        if (request.Changes.Any(x => x.Field == DocumentFields.FromCatalog) && System.Text.Json.JsonSerializer.Serialize(data) == System.Text.Json.JsonSerializer.Serialize(current.Data))
+            return (current, new(row, [], null));
         if (request.OnlyEmpty && System.Text.Json.JsonSerializer.Serialize(data) == System.Text.Json.JsonSerializer.Serialize(current.Data) && row.VatRegisterIds == before.VatRegisterIds)
             return (current, new(row, [], null));
         var version = Convert.FromBase64String(current.RowVersion);
         version[^1]++;
-        var saved = current with { Data = data, RowVersion = Convert.ToBase64String(version) };
+        var saved = current with { Data = data, RowVersion = Convert.ToBase64String(version), Products = [.. current.Products.UnionBy((products ?? []).Select(x => new DocumentProductView(x.Id, x.Code, x.Name)), x => x.Id)] };
         var changeId = Guid.NewGuid();
         Before[changeId] = current.Data;
         return (saved, new(Row(saved, row), [], new(changeId, [.. request.Changes.Where(x => DocumentFields.Register.Contains(x.Field) && (!request.OnlyEmpty || row.VatRegisterIds != before.VatRegisterIds)).Select(x => new DocumentFieldChange(x.Field, x.Seen, x.Value))])));

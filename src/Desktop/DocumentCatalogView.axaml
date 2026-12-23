@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.DocumentCatalogView" x:DataType="vm:DocumentCatalogViewModel"
+             AutomationProperties.AutomationId="DocumentCatalog">
+  <!-- ADR-092 §4.7 B: puste pola pozycji z kartoteki towarów i usług; propozycje powiązań zatwierdza użytkownik. „Sprawdź” niczego nie zapisuje. -->
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="CatalogTitle"/>
+    <WrapPanel DockPanel.Dock="Top">
+      <Button Name="CheckButton" Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Pokazuje, ile dokumentów się zmieni i co zostanie pominięte. Niczego nie zapisuje." AutomationProperties.AutomationId="CatalogCheck"/>
+      <Button Name="SaveButton" Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" Margin="0,0,8,4" AutomationProperties.AutomationId="CatalogSave"/>
+      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; niezapisane propozycje przepadają." AutomationProperties.AutomationId="CatalogClose"/>
+      <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="CatalogStatus"/>
+    </WrapPanel>
+    <CheckBox DockPanel.Dock="Top" Content="Powiąż wszystkie proponowane" IsChecked="{Binding AllAccepted, Mode=TwoWay}" IsVisible="{Binding HasProposals}" IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="CatalogAcceptAll"/>
+    <ScrollViewer>
+      <StackPanel Spacing="4">
+        <ItemsControl ItemsSource="{Binding Proposals}" AutomationProperties.AutomationId="CatalogProposals">
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:CatalogProposal"><CheckBox IsChecked="{Binding IsAccepted, Mode=TwoWay}" Margin="16,0,0,0"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></CheckBox></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="CatalogNotes">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="#B35C00" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Inna stawka VAT niż w kartotece (program jej nie zmienia):" IsVisible="{Binding HasDifferences}" Opacity="0.75" FontSize="12"/>
+        <ItemsControl ItemsSource="{Binding Differences}" AutomationProperties.AutomationId="CatalogDifferences">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="#B35C00" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Pominięte:" IsVisible="{Binding HasReasons}" Opacity="0.75" FontSize="12"/>
+        <ItemsControl ItemsSource="{Binding Reasons}" AutomationProperties.AutomationId="CatalogReasons">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

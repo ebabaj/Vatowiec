@@ -83,7 +83,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool IsMany => marked.Count > 1;
     public bool IsOne => !IsMany;
     // Nowa lista to nowy obiekt — tabela zaznacza wiersze ponownie także wtedy, gdy podmieniono tylko ich treść.
-    private void ShowMarked(IReadOnlyList<object> rows) { marked = rows; Changed(nameof(Marked)); Changed(nameof(IsMany)); Changed(nameof(IsOne)); }
+    private void ShowMarked(IReadOnlyList<object> rows) { marked = rows; KeepCatalog(); Changed(nameof(Marked)); Changed(nameof(IsMany)); Changed(nameof(IsOne)); ChangedPanel(); }
     private void Mark(IEnumerable<int> ids)
     {
         var wanted = ids.ToHashSet();
@@ -104,11 +104,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         report(hasMore ? $"Zaznaczono pierwsze {DocumentAssignmentViewModel.Documents(Rows.Count)} — więcej naraz się nie da. Zawęź listę filtrem albo miesiącem." : $"Zaznaczono: {DocumentAssignmentViewModel.Documents(Rows.Count)}.");
     });
 
+    private void Saved(DocumentListItem fresh) { if (Rows.FirstOrDefault(r => r.Id == fresh.Id) is { } old) Replace(old, fresh); }
     private DocumentAssignmentViewModel? assignment;
     public DocumentAssignmentViewModel Assignment => assignment ??= new(api, companyId, CanEdit, (column, side) => Cells.Active(column, side), run, report,
         text => Confirm?.Invoke(text) ?? Task.FromResult(false), () => cells?.HasSaving == true)
     {
-        Saved = fresh => { if (Rows.FirstOrDefault(r => r.Id == fresh.Id) is { } old) Replace(old, fresh); },
+        Saved = Saved,
         Finished = (entries, skipped) =>
         {
             Remember(entries);
@@ -116,10 +117,53 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             CountMonths();
         }
     };
+    // §4.7 B: „Uzupełnij z kartoteki” dla jednego albo wielu zaznaczonych; panel zajmuje miejsce szczegółów do zmiany zaznaczenia.
+    private DocumentCatalogViewModel? catalog;
+    private bool catalogOpen;
+    public DocumentCatalogViewModel Catalog => catalog ??= new(api, companyId, CanEdit, run, report, text => Confirm?.Invoke(text) ?? Task.FromResult(false), () => cells?.HasSaving == true)
+    {
+        Saved = Saved,
+        Finished = (entries, _) =>
+        {
+            Remember(entries);
+            if (selected is { } shown) CatalogRefreshing = Details.Refresh(shown.Id);
+            CountMonths();
+        }
+    };
+    public Task CatalogRefreshing { get; private set; } = Task.CompletedTask;
+    public bool IsCatalog => catalogOpen;
+    public bool ShowsDetails => IsOne && !catalogOpen;
+    public bool ShowsAssignment => IsMany && !catalogOpen;
+    public string PanelLabel => catalogOpen ? DocumentCatalogViewModel.TabLabel : IsMany ? DocumentAssignmentViewModel.TabLabel : Details.TabLabel;
+    public bool CanFillFromCatalog => CanEdit && marked.Count > 0;
+    public Task FillFromCatalog()
+    {
+        if (!CanFillFromCatalog) return Task.CompletedTask;
+        if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = FillFromCatalog(); }); return Task.CompletedTask; }
+        Catalog.Show(marked.OfType<DocumentListItem>());
+        ShowCatalog(true);
+        return Catalog.Load();
+    }
+    public void CloseCatalog() => ShowCatalog(false);
+    private void ShowCatalog(bool open)
+    {
+        if (catalogOpen == open) return;
+        catalogOpen = open;
+        ChangedPanel();
+    }
+    private void ChangedPanel() { foreach (var name in new[] { nameof(IsCatalog), nameof(ShowsDetails), nameof(ShowsAssignment), nameof(CanFillFromCatalog) }) Changed(name); }
+    // Otwarty panel kartoteki dotyczy konkretnych dokumentów: te same tylko się odświeżają, inne go zamykają.
+    private void KeepCatalog()
+    {
+        if (!catalogOpen) return;
+        var rows = marked.OfType<DocumentListItem>().ToArray();
+        if (rows.Select(x => x.Id).ToHashSet().SetEquals(Catalog.Rows.Select(x => x.Id))) Catalog.Show(rows); else catalogOpen = false;
+    }
+
     public bool CanAssign => CanEdit && IsMany;
     public string AssignHint => IsMany ? "Kategoria VAT, rejestr i kategoria księgowa dla wszystkich zaznaczonych dokumentów."
         : "Zaznacz co najmniej dwa dokumenty: Shift+strzałki, Ctrl+kliknięcie albo Ctrl+A (wszystkie z listy).";
-    public void Assign() { if (CanAssign) Assignment.Focus(); }
+    public void Assign() { if (!CanAssign) return; ShowCatalog(false); Assignment.Focus(); }
 
     private void Select(DocumentListItem? value, DocumentListItem[]? many = null)
     {
@@ -298,10 +342,23 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     // ADR-079 §13: sortowanie i autofiltr tabeli pozycji formularza (stan tabeli trzyma okno, jak dla innych tabel).
     public Func<TableSort[]>? LineSort { get; init; }
     public Func<TableFilter[]>? LineFilters { get; init; }
+    private async Task<ProductDefaults?> LoadProduct(int id)
+    {
+        try { return await api.DocumentProduct(companyId, id); }
+        catch (NotSupportedException) { return null; }
+        catch (Exception error) when (error is ApiException or JsonException || CellWriteQueue.IsUnknownOutcome(error))
+        {
+            report("Nie odczytano wartości towaru z kartoteki — puste pola pozycji uzupełnij ręcznie.");
+            return null;
+        }
+    }
+    private Func<string?, CancellationToken, Task<IEnumerable<object>>>? productPopulator;
+    public Func<string?, CancellationToken, Task<IEnumerable<object>>> ProductPopulator => productPopulator ??= async (text, token) => await Cells.SearchProducts(text ?? "", token);
     private DocumentEditor Edit(DocumentEditor value)
     {
         value.UsePartyLoader(request => api.DocumentPartyViews(companyId, request));
         if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
+        value.UseProducts(Cells.SearchProducts, LoadProduct);
         value.UseLineTable(LineSort ?? (() => []), LineFilters ?? (() => []));
         return value;
     }
@@ -367,6 +424,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (column is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister))
         { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT i kategorię księgową. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
         if (text is not { Length: > 0 } value) { report("Kategorię i rejestr czyści się w pojedynczych dokumentach."); return Task.CompletedTask; }
+        ShowCatalog(false);
         return Assignment.Fill(column, DocumentAssignmentViewModel.Side(row), value);
     }
     public void StopCellWrites() => cells?.Stop();
@@ -603,7 +661,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             ["IsActive"] = "true"
         };
         var saved = await api.SaveDocumentDictionaryRow(companyId, "Products", null, new DocumentDictionaryWriteRequest(values, OperationId: Guid.NewGuid()));
-        line.ProductId = saved.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        line.Product = new Choice(saved.Id, ProductDefaults.Text(saved.Values.GetValueOrDefault("Code"), line.Name.Trim()));
         report($"Zapisano „{line.Name.Trim()}” w kartotece towarów i usług (nr {saved.Id}). Zapisz dokument, żeby zachować powiązanie pozycji.");
     });
 

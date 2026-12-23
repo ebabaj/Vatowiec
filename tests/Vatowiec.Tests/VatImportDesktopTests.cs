@@ -108,7 +108,7 @@ public sealed class VatImportDesktopTests
         await model.Documents.SaveLineAsProduct(line);
         var saved = Assert.Single(api.SavedDictionaryRows);
         Assert.Equal(("Usługa", "true"), (saved.Values["Name"], saved.Values["IsActive"]));
-        Assert.Equal("2", line.ProductId); Assert.False(line.CanSaveAsProduct);
+        Assert.Equal(2, line.Product?.Id); Assert.False(line.CanSaveAsProduct);
         Assert.True(model.Documents.IsDirty); Assert.Contains("kartotece towarów", model.Message);
     }
 
