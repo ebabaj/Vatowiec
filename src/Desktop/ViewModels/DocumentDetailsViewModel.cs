@@ -27,14 +27,18 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     private CancellationTokenSource? wait;
     private string status = "";
     private int tab;
-    private DocumentDetailRow? selectedLine, selectedSummary;
+    private IReadOnlyList<object> markedLines = [], markedSummaries = [];
     private (int DocumentId, DocumentVatRegisterViewModel? Vat, DocumentKpirViewModel? Kpir, DocumentRevenueViewModel? Revenue)? panels;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<DocumentDetailRow> Lines { get; } = [];
     public ObservableCollection<DocumentDetailRow> Summaries { get; } = [];
-    public DocumentDetailRow? SelectedLine { get => selectedLine; set { selectedLine = value; Changed(); } }
-    public DocumentDetailRow? SelectedSummary { get => selectedSummary; set { selectedSummary = value; Changed(); } }
+    // Zaznaczone wiersze (RowSelection); Ctrl+Enter wpisuje wartość komórki do wszystkich.
+    public IReadOnlyList<object> MarkedLines { get => markedLines; set { markedLines = value ?? []; Changed(); Changed(nameof(SelectedLine)); } }
+    public IReadOnlyList<object> MarkedSummaries { get => markedSummaries; set { markedSummaries = value ?? []; Changed(); Changed(nameof(SelectedSummary)); } }
+    public DocumentDetailRow? SelectedLine => markedLines.FirstOrDefault() as DocumentDetailRow;
+    public DocumentDetailRow? SelectedSummary => markedSummaries.FirstOrDefault() as DocumentDetailRow;
+    public IReadOnlyList<DocumentDetailRow> Marked(DocumentDetailRow row) => [.. (row.IsSummary ? markedSummaries : markedLines).OfType<DocumentDetailRow>()];
     public Task Loading { get; private set; } = Task.CompletedTask;
     public Task PanelsLoading { get; private set; } = Task.CompletedTask;
 

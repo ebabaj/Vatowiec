@@ -69,6 +69,17 @@ internal static class TableUi
         await Task.Delay(120);
     }
 
+    // Klawisz z przytrzymanym Shift albo Ctrl; strzałki jako klawisze rozszerzone (inaczej Num Lock zwalnia Shift).
+    public static async Task Press(byte virtualKey, byte modifier)
+    {
+        await EnsureForeground();
+        uint extended = virtualKey is >= 0x25 and <= 0x28 ? 1u : 0u;
+        keybd_event(modifier, 0, 0, UIntPtr.Zero);
+        try { keybd_event(virtualKey, 0, extended, UIntPtr.Zero); keybd_event(virtualKey, 0, extended | 2, UIntPtr.Zero); }
+        finally { keybd_event(modifier, 0, 2, UIntPtr.Zero); }
+        await Task.Delay(120);
+    }
+
     // Windows nie oddaje pierwszego planu procesowi, który nie dostał ostatniego wejścia (np. gdy w tym czasie
     // użytkownik pisze w innym programie) — Activate() wtedy nie wystarcza i klawisze trafiają do innego okna.
     // Okno główne testu przejmuje pierwszy plan tylko wtedy, gdy ma go obcy proces (menu i okienka testu zostają).

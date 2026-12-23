@@ -334,7 +334,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 1. Klawiatura jak w Excelu, bez „Kolumny…” | wdrożone 2026-12-23: `ConfigurableTable`, `TableCells`, `TableKeys` (Ctrl+Z i dopisywanie pozycji — krok 3, Ctrl+Enter dla wielu — krok 4) |
 | 2. Serwer: zapis pola i ewidencja | wdrożone 2026-12-23, opis w §11.1; formularz dokumentu już zadaje pytania z §4.3–4.4 |
 | 3. Ekran Dokumenty | wdrożone 2026-12-23, opis w §11.2 |
-| 4. Hurtowe przypisywanie | do zrobienia |
+| 4. Hurtowe przypisywanie | zaznaczone dokumenty (§4.7 A) wdrożone 2026-12-23, opis w §11.3; kartoteka towarów i usług (§4.7 B) do zrobienia |
 | 5. Menu po lewej | do zrobienia |
 | 6. Pozostałe ekrany z miesiącami | do zrobienia |
 | 7. Kartoteki i reszta | do zrobienia |
@@ -370,3 +370,15 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
   1400 px. Układ zapisany wcześniej zachowuje kolejność i szerokości, a nowe kolumny pokazuje na końcu (`TableLayouts.Effective`: kolumny,
   której zapisany układ nie zna, nikt nie ukrył). Dotyczy to wszystkich tabel.
 - Sprawdzone: testy SQL dokumentów, testy bez bazy, natywne okno 1280×720, 1440×900 i 1920×1080 (uzupełnienie dokumentu samą klawiaturą).
+
+### 11.3 Krok 4 A — zaznaczone dokumenty
+
+- Serwer: `POST …/documents/fields/batch`, najwyżej 50 dokumentów w żądaniu, wynik dla każdego osobno. `Preview` liczy skutki bez zapisu,
+  `OnlyEmpty` pomija pola wypełnione. Zapis każdego dokumentu to ten sam `DocumentWriter`, z własnym kluczem operacji.
+- Klient: przy kilku zaznaczonych wierszach miejsce szczegółów zajmuje „Przypisz kategorie” (`DocumentAssignmentViewModel`). Zapis czeka
+  na sprawdzenie; pytania wszystkich dokumentów są jednym pytaniem. Po braku odpowiedzi ponowienie używa tych samych kluczy operacji.
+- Ctrl+Enter w komórce listy robi to samo dla jednego pola; w pozycjach dokumentu wpisuje wartość do zaznaczonych pozycji jednym zapisem.
+- Zaznaczanie wielu wierszy wyłącznie przez `RowSelection`. Ctrl+A zaznacza wszystkie przefiltrowane, najwyżej 5000.
+- „Cofnij” cofa całą operację, dokument po dokumencie; dokument zmieniony później zostaje, z wyjaśnieniem.
+- W pozycjach dokumentu obie kategorie są domyślnie widoczne, zaraz za nazwą. Układ zapisany wcześniej, w którym te kolumny są ukryte, zostaje
+  bez zmian — włącza się je prawym przyciskiem na nagłówku.

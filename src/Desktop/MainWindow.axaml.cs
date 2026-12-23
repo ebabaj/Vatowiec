@@ -49,8 +49,8 @@ public partial class MainWindow : Window
             else if (e.Row is JpkDefinitionRow jpkDefinition) Run(() => model.JpkDefinitions?.WriteCell(jpkDefinition, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-089
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
-            else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
-            else if (e.Row is DocumentDetailRow detailRow) Run(() => model.Documents?.WriteDetail(detailRow, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-092
+            else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-079
+            else if (e.Row is DocumentDetailRow detailRow) Run(() => model.Documents?.WriteDetail(detailRow, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-092
             else if (e.Row is LineRow line) model.Documents?.Editor?.SetLineCell(line, e.Column.Id, e.Text); // ADR-079 §13: pozycja dokumentu — zmiana w szkicu, zapis przyciskiem „Zapisz”
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.

@@ -41,6 +41,8 @@ public sealed class RowSelection
         if (list.ItemsSource is null || list.ItemCount == 0 || list.GetValue(IsApplyingProperty)) return;
         var wanted = (GetRows(list) ?? []).ToHashSet(ReferenceEqualityComparer.Instance);
         if (wanted.SetEquals(Selected(list))) return;
+        // Wiersz, od którego liczy się zaznaczanie z Shift, zostaje (podmiana treści wierszy, odświeżenie).
+        var anchor = list.Selection.AnchorIndex;
         list.SetValue(IsApplyingProperty, true);
         list.Selection.BeginBatchUpdate();
         try
@@ -56,6 +58,7 @@ public sealed class RowSelection
         finally
         {
             list.Selection.EndBatchUpdate();
+            if (wanted.Count > 1 && anchor >= 0 && list.Selection.IsSelected(anchor)) list.Selection.AnchorIndex = anchor;
             list.SetValue(IsApplyingProperty, false);
         }
     }

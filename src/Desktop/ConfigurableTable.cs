@@ -293,7 +293,14 @@ public sealed class ConfigurableTable : Grid
         e.Source is Visual source && body.Content is ListBox list && list.IsVisualAncestorOf(source) &&
         !source.GetSelfAndVisualAncestors().TakeWhile(v => v != list).Any(v => v is TextBox or ComboBox) ? list : null;
 
-    private TableCells? SelectedCells(ListBox list) => list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row
+    // Bieżący wiersz: z fokusem (przy kilku zaznaczonych to ostatnio wskazany), inaczej pierwszy zaznaczony.
+    private static int CurrentRow(ListBox list, TableCells? cells = null)
+    {
+        var row = cells?.FindAncestorOfType<ListBoxItem>() ?? list.GetRealizedContainers().FirstOrDefault(x => x.IsKeyboardFocusWithin);
+        var index = row is null ? -1 : list.IndexFromContainer(row);
+        return index >= 0 && list.Selection.IsSelected(index) ? index : list.SelectedIndex;
+    }
+    private TableCells? SelectedCells(ListBox list) => CurrentRow(list) is >= 0 and var index && list.ContainerFromIndex(index) is { } row
         ? row.GetVisualDescendants().OfType<TableCells>().FirstOrDefault() : null;
 
     private string? Current() => Columns is { Length: > 0 } columns
@@ -340,12 +347,12 @@ public sealed class ConfigurableTable : Grid
 
     // Cel przejścia wyznaczony przed zapisem: wiersz (rekord, a gdy zniknie z listy — miejsce) i kolumna. Zapis może zmienić
     // kolejność albo treść listy, a kursor ma trafić do wiersza, który użytkownik widział jako następny.
-    internal readonly record struct CellTarget(object? Row, int Index, string? Column);
+    internal readonly record struct CellTarget(object? Row, int Index, string? Column, bool Stays = false);
 
     internal CellTarget Plan(TableCells? cells, TableCells.Move move)
     {
         if (body.Content is not ListBox list || Columns is not { Length: > 0 } columns) return default;
-        var row = list.SelectedIndex; var column = Array.FindIndex(columns, c => c.Id == Current());
+        var row = CurrentRow(list, cells); var column = Array.FindIndex(columns, c => c.Id == Current());
         switch (move)
         {
             case TableCells.Move.Enter or TableCells.Move.EnterBack:
@@ -366,7 +373,7 @@ public sealed class ConfigurableTable : Grid
             case TableCells.Move.Left when column > 0: column--; tabOrigin = null; break;
             case TableCells.Move.Right when column < columns.Length - 1: column++; tabOrigin = null; break;
         }
-        return new(row >= 0 && row < list.ItemCount ? list.Items[row] : null, row, columns[column].Id);
+        return new(row >= 0 && row < list.ItemCount ? list.Items[row] : null, row, columns[column].Id, move is TableCells.Move.Stay or TableCells.Move.Fill);
     }
 
     // Tab pomija komórki tylko do odczytu i zablokowane; w tabeli bez kolumn edytowalnych przechodzi po wszystkich.
@@ -391,15 +398,19 @@ public sealed class ConfigurableTable : Grid
     {
         if (target.Column != null && Columns is { } columns)
             MoveCurrent(Array.FindIndex(columns, c => c.Id == target.Column) - Array.FindIndex(columns, c => c.Id == Current()));
+        var place = -1;
         if (list.ItemCount > 0 && target.Index >= 0)
         {
-            var index = target.Row == null ? -1 : list.Items.IndexOf(target.Row);
-            list.SelectedIndex = index >= 0 ? index : Math.Min(target.Index, list.ItemCount - 1);
+            place = target.Row == null ? -1 : list.Items.IndexOf(target.Row);
+            if (place < 0) place = Math.Min(target.Index, list.ItemCount - 1);
+            // Ta sama komórka nie zwija zaznaczenia kilku wierszy.
+            if (!target.Stays || !list.Selection.IsSelected(place)) list.SelectedIndex = place;
         }
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (list.SelectedIndex >= 0) list.ScrollIntoView(list.SelectedIndex);
-            if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is { } row) row.Focus(NavigationMethod.Directional);
+            var index = target.Stays && place >= 0 && list.Selection.IsSelected(place) ? place : list.SelectedIndex;
+            if (index >= 0) list.ScrollIntoView(index);
+            if (index >= 0 && list.ContainerFromIndex(index) is { } row) row.Focus(NavigationMethod.Directional);
             else cells?.Focus();
         });
     }

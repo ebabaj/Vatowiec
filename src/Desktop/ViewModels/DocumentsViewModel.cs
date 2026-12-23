@@ -52,12 +52,80 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
                 return;
             }
             Select(value);
-            async Task Restore() { await Task.Yield(); Changed(nameof(Selected)); }
+            async Task Restore() { await Task.Yield(); Changed(nameof(Selected)); ShowMarked([.. marked]); }
         }
     }
-    private void Select(DocumentListItem? value)
+    // ADR-092 §4.7: zaznaczone wiersze (RowSelection). Jeden — szczegóły dokumentu; kilka — panel „Przypisz kategorie”, a operacje
+    // jednego dokumentu są niedostępne.
+    private IReadOnlyList<object> marked = [];
+    public IReadOnlyList<object> Marked
+    {
+        get => marked;
+        set
+        {
+            if (replacing) return;
+            var rows = (value ?? []).OfType<DocumentListItem>().ToArray();
+            if (rows.Length <= 1 && !IsMany)
+            {
+                if (rows.FirstOrDefault()?.Id != selected?.Id) Selected = rows.FirstOrDefault();
+                return;
+            }
+            if (selected is not null && HasDetailsDraft)
+            {
+                Discard?.Invoke(() => { DropDetailsDraft(); Mark(rows.Select(x => x.Id)); });
+                _ = Restore();
+                return;
+            }
+            Mark(rows.Select(x => x.Id));
+            async Task Restore() { await Task.Yield(); ShowMarked([.. marked]); }
+        }
+    }
+    public bool IsMany => marked.Count > 1;
+    public bool IsOne => !IsMany;
+    // Nowa lista to nowy obiekt — tabela zaznacza wiersze ponownie także wtedy, gdy podmieniono tylko ich treść.
+    private void ShowMarked(IReadOnlyList<object> rows) { marked = rows; Changed(nameof(Marked)); Changed(nameof(IsMany)); Changed(nameof(IsOne)); }
+    private void Mark(IEnumerable<int> ids)
+    {
+        var wanted = ids.ToHashSet();
+        var rows = Rows.Where(x => wanted.Contains(x.Id)).ToArray();
+        if (rows.Length <= 1) { Select(rows.FirstOrDefault()); return; }
+        // Bez pustego zaznaczenia po drodze: tabela straciłaby wiersz, od którego liczy się Shift.
+        Select(null, rows);
+        Assignment.Show(rows);
+    }
+
+    // Ctrl+A: wszystkie dokumenty listy z bieżącymi filtrami, także jeszcze niewczytane.
+    public const int MarkLimit = 5000;
+    public Task MarkAll() => run(async () =>
+    {
+        while (hasMore && Rows.Count < MarkLimit) await ReadRows(Rows.Count);
+        if (HasDetailsDraft) { report("Najpierw dokończ albo porzuć niezapisaną wartość w szczegółach dokumentu."); return; }
+        Mark(Rows.Select(x => x.Id));
+        report(hasMore ? $"Zaznaczono pierwsze {DocumentAssignmentViewModel.Documents(Rows.Count)} — więcej naraz się nie da. Zawęź listę filtrem albo miesiącem." : $"Zaznaczono: {DocumentAssignmentViewModel.Documents(Rows.Count)}.");
+    });
+
+    private DocumentAssignmentViewModel? assignment;
+    public DocumentAssignmentViewModel Assignment => assignment ??= new(api, companyId, CanEdit, (column, side) => Cells.Active(column, side), run, report,
+        text => Confirm?.Invoke(text) ?? Task.FromResult(false), () => cells?.HasSaving == true)
+    {
+        Saved = fresh => { if (Rows.FirstOrDefault(r => r.Id == fresh.Id) is { } old) Replace(old, fresh); },
+        Finished = (entries, skipped) =>
+        {
+            Remember(entries);
+            if (skipped.Length > 0) Mark(skipped);
+            CountMonths();
+        }
+    };
+    public bool CanAssign => CanEdit && IsMany;
+    public string AssignHint => IsMany ? "Kategoria VAT, rejestr i kategoria księgowa dla wszystkich zaznaczonych dokumentów."
+        : "Zaznacz co najmniej dwa dokumenty: Shift+strzałki, Ctrl+kliknięcie albo Ctrl+A (wszystkie z listy).";
+    public void Assign() { if (CanAssign) Assignment.Focus(); }
+
+    private void Select(DocumentListItem? value, DocumentListItem[]? many = null)
     {
         selected = value; confirmDelete = false;
+        ShowMarked(many ?? (value is null ? [] : [value]));
+        Changed(nameof(CanAssign)); Changed(nameof(AssignHint));
         Changed(nameof(Selected)); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete));
         Details.Show(value);
         PdfTargetChanged();
@@ -78,10 +146,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])));
     public Func<TableSort[]>? SummarySort { get; init; }
     public Func<TableFilter[]>? SummaryFilters { get; init; }
-    public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice) =>
-        Details.Document is { } document && document.Id == row.DocumentId
-            ? Cells.Write(row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId))
-            : Task.CompletedTask;
+    // toMarked — Ctrl+Enter: wartość dla wszystkich zaznaczonych wierszy.
+    public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice, bool toMarked = false) =>
+        Details.Document is not { } document || document.Id != row.DocumentId ? Task.CompletedTask
+            : toMarked && Details.Marked(row) is { Count: > 1 } rows && rows.Contains(row)
+            ? Cells.Fill(rows, row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId))
+            : Cells.Write(row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId));
 
     // Zmiana dokumentu poza komórkami listy (ewidencja w szczegółach, formularz): wiersz listy, szczegóły i liczby przy miesiącach.
     private async Task RefreshDocument(int id)
@@ -101,9 +171,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var index = Rows.IndexOf(old);
         if (index < 0) return;
         var wasSelected = selected?.Id == old.Id;
+        var wasMarked = marked.Contains(old);
         replacing = true;
         try { Rows[index] = fresh; }
         finally { replacing = false; }
+        if (wasMarked) ShowMarked([.. marked.Select(x => ReferenceEquals(x, old) ? fresh : x)]);
+        if (wasMarked && IsMany) Assignment.Show(marked.OfType<DocumentListItem>());
         if (!wasSelected) return;
         selected = fresh;
         Changed(nameof(Selected));
@@ -133,17 +206,87 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     // ADR-092 §4.6: „Cofnij” — ostatnie zmiany z komórek, od najnowszej.
     private const int UndoLimit = 50;
-    private readonly List<DocumentUndoEntry> undo = [];
+    // Operacja na wielu dokumentach (§4.7) to jeden wpis — cofa się w całości.
+    private readonly List<DocumentUndoEntry[]> undo = [];
     private bool undoing;
     public bool CanUndo => undo.Count > 0 && !undoing;
-    public string? UndoHint => undo.Count == 0 ? "Cofa zmiany zrobione w tabelach tego ekranu." : $"Cofnie ostatnią zmianę dokumentu {undo[^1].Number ?? $"nr {undo[^1].DocumentId}"}.";
+    public string? UndoHint => undo.Count == 0 ? "Cofa zmiany zrobione w tabelach tego ekranu." : undo[^1] is [var last] ? $"Cofnie ostatnią zmianę dokumentu {last.Number ?? $"nr {last.DocumentId}"}."
+        : $"Cofnie ostatnią operację: {DocumentAssignmentViewModel.Documents(undo[^1].Length)}.";
+    private void Remember(DocumentUndoEntry[] entries)
+    {
+        if (entries.Length == 0) return;
+        undo.Add(entries);
+        if (undo.Count > UndoLimit) undo.RemoveAt(0);
+        Changed(nameof(CanUndo)); Changed(nameof(UndoHint));
+    }
     public async Task Undo()
     {
         if (!CanUndo) return;
-        var entry = undo[^1];
+        var entries = undo[^1];
         undoing = true; Changed(nameof(CanUndo));
-        try { if (await Cells.Undo(entry, () => Rows.FirstOrDefault(r => r.Id == entry.DocumentId))) undo.Remove(entry); }
-        finally { undoing = false; Changed(nameof(CanUndo)); }
+        try
+        {
+            if (entries is not [var entry]) await run(() => UndoMany(entries));
+            else if (await Cells.Undo(entry, () => Rows.FirstOrDefault(r => r.Id == entry.DocumentId))) undo.Remove(entries);
+        }
+        finally { undoing = false; Changed(nameof(CanUndo)); Changed(nameof(UndoHint)); }
+    }
+
+    // Cofnięcie całej operacji: dokument po dokumencie, z jednym pytaniem o skutki. Dokument zmieniony później przez kogoś zostaje bez
+    // zmian; te, o których serwer nie odpowiedział albo na które nie ma zgody, można cofnąć ponownie (ten sam klucz operacji).
+    private async Task UndoMany(DocumentUndoEntry[] entries)
+    {
+        List<DocumentUndoEntry> again = [];
+        List<(DocumentUndoEntry Entry, DocumentConfirmation Question)> asked = [];
+        List<string> refused = [];
+        var done = 0;
+        var left = new Queue<(DocumentUndoEntry Entry, string? Agreement)>(entries.Select(x => (x, (string?)null)));
+        try
+        {
+            while (left.Count > 0 || asked.Count > 0)
+            {
+                if (left.Count == 0)
+                {
+                    var messages = asked.SelectMany(x => x.Question.Questions).Select(x => x.Message).Distinct().ToArray();
+                    if (await (Confirm?.Invoke(string.Join(Environment.NewLine + Environment.NewLine, [$"Cofnięcie zmieni jeszcze: {DocumentAssignmentViewModel.Documents(asked.Count)}.", .. messages.Take(8)])) ?? Task.FromResult(false)))
+                        foreach (var (entry, question) in asked) left.Enqueue((entry, question.Token));
+                    else again.AddRange(asked.Select(x => x.Entry));
+                    asked.Clear();
+                    continue;
+                }
+                var part = left.Take(DocumentBatchRequest.MaxItems).ToArray();
+                var results = (await api.BatchDocuments(companyId, new([.. part.Select(x => new DocumentBatchItem(x.Entry.DocumentId,
+                    new(x.Entry.OperationId, x.Entry.Undo.Changes, x.Agreement, x.Entry.Undo.RestoreChangeId)))]))).ToDictionary(x => x.DocumentId);
+                foreach (var (entry, _) in part)
+                {
+                    left.Dequeue();
+                    switch (results.GetValueOrDefault(entry.DocumentId))
+                    {
+                        case { Saved: { } saved }:
+                            done++;
+                            if (Rows.FirstOrDefault(r => r.Id == entry.DocumentId) is { } old) Replace(old, saved.Item);
+                            break;
+                        case { Questions: { } question }: asked.Add((entry, question)); break;
+                        case { } failure: refused.Add($"{entry.Number ?? $"nr {entry.DocumentId}"} — {failure.Message}"); break;
+                        default: again.Add(entry); break;
+                    }
+                }
+            }
+            report($"Cofnięto: {DocumentAssignmentViewModel.Documents(done)}." + (refused.Count > 0 ? $" Bez zmian zostało: {refused.Count} ({string.Join("; ", refused.Take(3))}{(refused.Count > 3 ? "; …" : "")})." : "") +
+                (again.Count > 0 ? $" Nie cofnięto: {DocumentAssignmentViewModel.Documents(again.Count)} — użyj „Cofnij” ponownie." : ""));
+        }
+        catch (Exception error) when (CellWriteQueue.IsUnknownOutcome(error) || error is ApiException { StatusCode: >= 500 })
+        {
+            report($"Cofnięto na pewno: {DocumentAssignmentViewModel.Documents(done)}. O pozostałych serwer nie odpowiedział — użyj „Cofnij” ponownie, żeby dokończyć.");
+        }
+        finally
+        {
+            again.AddRange(asked.Select(x => x.Entry)); again.AddRange(left.Select(x => x.Entry));
+            var place = undo.IndexOf(entries);
+            if (place >= 0) { if (again.Count == 0) undo.RemoveAt(place); else undo[place] = [.. again]; }
+            CountMonths();
+        }
+        if (selected is { } shown && entries.Any(x => x.DocumentId == shown.Id)) await Details.Refresh(shown.Id);
     }
 
     // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
@@ -205,12 +348,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             };
             cells.StatesChanged += () => Changed(nameof(CellStates));
             cells.RowReplaced += Replace;
-            cells.Undoable += entry =>
-            {
-                undo.Add(entry);
-                if (undo.Count > UndoLimit) undo.RemoveAt(0);
-                Changed(nameof(CanUndo));
-            };
+            cells.Undoable += entry => Remember([entry]);
             return cells;
         }
     }
@@ -222,8 +360,15 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Func<object, TableColumn, CellEditorSpec?> CellEditor => Cells.CellEditor;
     // Zapis w toku albo wartość odrzucona w komórce — wyjście z ekranu pyta o porzucenie.
     public bool HasPendingCells => cells?.States.Values.Any(s => s.Kind != "Saved") == true;
-    public Task WriteCell(DocumentListItem row, string column, string? text, CellChoice? choice) =>
-        Cells.Write(row, column, text, choice, () => Rows.FirstOrDefault(r => r.Id == row.Id));
+    // toMarked — Ctrl+Enter: kategoria albo rejestr dla wszystkich zaznaczonych, po sprawdzeniu skutków w panelu.
+    public Task WriteCell(DocumentListItem row, string column, string? text, CellChoice? choice, bool toMarked = false)
+    {
+        if (!toMarked || !IsMany) return Cells.Write(row, column, text, choice, () => Rows.FirstOrDefault(r => r.Id == row.Id));
+        if (column is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister))
+        { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT i kategorię księgową. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
+        if (text is not { Length: > 0 } value) { report("Kategorię i rejestr czyści się w pojedynczych dokumentach."); return Task.CompletedTask; }
+        return Assignment.Fill(column, DocumentAssignmentViewModel.Side(row), value);
+    }
     public void StopCellWrites() => cells?.Stop();
 
     public Task Load() => run(async () =>
@@ -263,7 +408,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
-        var kept = selected?.Id;
+        var kept = marked.OfType<DocumentListItem>().Select(x => x.Id).ToHashSet();
         replacing = start == 0;
         try
         {
@@ -275,7 +420,10 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (start == 0)
         {
             // Zaznaczony dokument zostaje zaznaczony, jeśli nadal jest na liście.
-            selected = kept is { } id ? Rows.FirstOrDefault(r => r.Id == id) : null;
+            var still = Rows.Where(r => kept.Contains(r.Id)).ToArray();
+            selected = still is [var one] ? one : null;
+            ShowMarked(still);
+            if (IsMany) Assignment.Show(still);
             Details.Show(selected);
             count = await Count(request);
         }

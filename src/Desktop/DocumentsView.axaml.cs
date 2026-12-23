@@ -9,7 +9,17 @@ namespace Vatowiec.Desktop;
 // ADR-049: DOKUMENTY → lista i formularz dokumentu.
 public partial class DocumentsView : UserControl
 {
-    public DocumentsView() => InitializeComponent();
+    public DocumentsView()
+    {
+        InitializeComponent();
+        // Ctrl+A zaznacza całą listę, także niewczytane porcje (ListBox zna tylko wczytane); w edytorze komórki należy do tekstu.
+        DocumentRowsList.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.A || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox) return;
+            e.Handled = true;
+            Run(() => Screen?.MarkAll() ?? Task.CompletedTask);
+        }, RoutingStrategies.Tunnel);
+    }
     private MainViewModel Model => (MainViewModel)DataContext!;
     private DocumentsViewModel? Screen => Model.Documents;
     private DocumentEditor? Editor => Screen?.Editor;

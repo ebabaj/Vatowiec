@@ -153,6 +153,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Rozlicz VAT ręcznie…", "SettleDocumentVat", () => Fire(d.Details.SettleVat), () => d.CanEdit && d.CanOpen,
             hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),
+        // ADR-092 §4.7: kilka zaznaczonych dokumentów.
+        DocumentOperation("Przypisz kategorie…", "AssignDocumentCategories", d.Assign, () => d.CanAssign, gap: true, hint: d.AssignHint),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];
 

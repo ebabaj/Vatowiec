@@ -28,7 +28,7 @@
                                    Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineFilters}"
                                    Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                    SettingsId="DocumentDetailLineColumns" SettingsLabel="Konfiguracja kolumn pozycji dokumentu">
-          <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentDetailLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox ItemsSource="{Binding Lines}" desktop:RowSelection.Rows="{Binding MarkedLines, Mode=TwoWay}" desktop:RowSelection.IsMany="True" AutomationProperties.AutomationId="DocumentDetailLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DocumentDetailRow">
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}" Classes.before="{Binding IsBeforeCorrection}"
@@ -51,7 +51,7 @@
                                    Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryFilters}"
                                    Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                    SettingsId="DocumentDetailSummaryColumns" SettingsLabel="Konfiguracja kolumn podsumowania VAT">
-          <ListBox ItemsSource="{Binding Summaries}" SelectedItem="{Binding SelectedSummary, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentDetailSummaries" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox ItemsSource="{Binding Summaries}" desktop:RowSelection.Rows="{Binding MarkedSummaries, Mode=TwoWay}" desktop:RowSelection.IsMany="True" AutomationProperties.AutomationId="DocumentDetailSummaries" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DocumentDetailRow">
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryColumns}" Classes.before="{Binding IsBeforeCorrection}"

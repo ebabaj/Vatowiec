@@ -39,7 +39,7 @@ public sealed class DocumentUiTests
                         window.Show(); await Task.Delay(150);
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
                         await model.OpenDocuments(); await Task.Delay(200);
-                        Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.Name is null && x.ItemCount == 1 && x.IsVisible && x.DataContext is DocumentsViewModel);
+                        Assert.Contains(window.GetVisualDescendants().OfType<ListBox>(), x => x.Name == "DocumentRowsList" && x.ItemCount == 1 && x.IsVisible && x.DataContext is DocumentsViewModel);
                         // ADR-057 krok 5: wspólna tabela z kolumnami katalogu i okres „◀ miesiąc ▶”.
                         var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "Documents" && x.IsEffectivelyVisible);
                         Assert.Equal(model.DocumentColumns.Select(c => c.Label), table.HeaderCells.Children.OfType<Border>().Select(b => b.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tableColumnTitle")).Text));

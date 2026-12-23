@@ -344,12 +344,13 @@ public sealed class TableCells : StackPanel
         cell.Child = editor; Editor = editor;
     }
 
-    // ADR-092 §3.5: klawisze wspólne edytorów. Enter / Tab zatwierdzają i przechodzą (z Shift wstecz), Ctrl+Enter zatwierdza i zostaje.
+    // ADR-092 §3.5: klawisze wspólne edytorów. Enter / Tab zatwierdzają i przechodzą (z Shift wstecz), Ctrl+Enter zatwierdza i zostaje,
+    // a przy kilku zaznaczonych wierszach wpisuje wartość do wszystkich (o ile ekran to obsługuje — TableCellEditEventArgs.ToMarked).
     // Po rozpoczęciu wpisywania strzałki zatwierdzają i przechodzą; po F2 albo dwukliku należą do tekstu, a F2 to przełącza.
     private bool entering;
     private Move? EditKey(KeyEventArgs e, bool arrows) => e.Key switch
     {
-        Key.Enter => e.KeyModifiers.HasFlag(KeyModifiers.Control) ? Move.Stay : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.EnterBack : Move.Enter,
+        Key.Enter => e.KeyModifiers.HasFlag(KeyModifiers.Control) ? Move.Fill : e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.EnterBack : Move.Enter,
         Key.Tab => e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Move.Previous : Move.Next,
         Key.Up when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Up,
         Key.Down when arrows && entering && e.KeyModifiers == KeyModifiers.None => Move.Down,
@@ -591,9 +592,9 @@ public sealed class TableCells : StackPanel
         Rebuild();
     }
 
-    // Enter, EnterBack — wiersz niżej / wyżej z powrotem do kolumny, od której zaczęto Tab; Next, Previous — komórka edytowalna (Tab);
+    // Stay, Fill — ta sama komórka (Fill to Ctrl+Enter); Enter, EnterBack — wiersz niżej / wyżej z powrotem do kolumny, od której zaczęto Tab; Next, Previous — komórka edytowalna (Tab);
     // Up, Down, Left, Right — sąsiednia komórka (strzałki).
-    public enum Move { Stay, Up, Down, Left, Right, Enter, EnterBack, Next, Previous }
+    public enum Move { Stay, Fill, Up, Down, Left, Right, Enter, EnterBack, Next, Previous }
 
     // Zatwierdzenie: model zapisuje komórkę (pomija wartość bez zmian); wiersz z chwili zatwierdzenia.
     // Po zatwierdzeniu z klawiatury kursor wraca na wiersz (albo sąsiedni) — można iść dalej strzałkami.
@@ -607,7 +608,7 @@ public sealed class TableCells : StackPanel
         var target = move is { } step ? table?.Plan(this, step) : null;
         if (row != null) table?.SetLocalCellState(MainViewModel.CellKey(row, column.Id), null);
         Rebuild();
-        if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text, choice));
+        if (row != null) RaiseEvent(new TableCellEditEventArgs(row, column, text, choice, move == Move.Fill));
         if (target is { } next) table!.Go(this, next);
     }
 
@@ -646,9 +647,11 @@ public sealed class TableCells : StackPanel
 
 // Text — wartość w postaci kanonicznej (data yyyy-MM-dd, liczba z kropką, "true"/"false", wartość pozycji słownika);
 // Choice — wybrana pozycja słownika lub odwołania (null przy wartości wpisanej).
-public sealed class TableCellEditEventArgs(object row, TableColumn column, string? text, CellChoice? choice = null) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellCommittedEvent)
+public sealed class TableCellEditEventArgs(object row, TableColumn column, string? text, CellChoice? choice = null, bool toMarked = false) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellCommittedEvent)
 {
     public CellChoice? Choice { get; } = choice;
+    // Ctrl+Enter: wartość dla wszystkich zaznaczonych wierszy.
+    public bool ToMarked { get; } = toMarked;
     public object Row { get; } = row;
     public TableColumn Column { get; } = column;
     public string? Text { get; } = text;

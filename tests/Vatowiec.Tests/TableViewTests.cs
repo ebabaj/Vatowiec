@@ -385,7 +385,8 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         [new(1, "FS", "Faktura sprzedaży", "Sale", "VAT", null, null, true)],
         [new(1, "Seller", "Sprzedawca", true), new(2, "Buyer", "Nabywca", true)], [new(1, "COR", "Korekta", true)],
         [new(1, "DESC", "Dodatkowy opis", true)], [new(4, "LINE", "Kurs dla pozycji", true)], [new(1, "23", 23m, "23%", true)],
-        [new(1, "KR", "Transakcja krajowa", true)], [], [], [], [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
+        [new(1, "KR", "Transakcja krajowa", true)], [], [], AccountingCategoryList, [], [new("TRANSFER", "Przelew", 6, true)], ["PLN", "EUR"]));
+    public DocumentLookupItem[] AccountingCategoryList = [];
     public List<DocumentSearchRequest> DocumentSearches = [];
     public List<DocumentColumnValuesRequest> DocumentValueRequests = [];
     public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value)
@@ -404,7 +405,9 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     }
     // Dokument zwracany przy otwarciu (null — domyślny).
     public DocumentResponse? OpenedDocument;
-    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(OpenedDocument ?? new DocumentResponse(documentId, companyId,
+    // Osobna treść dokumentów, gdy test używa kilku naraz.
+    public Dictionary<int, DocumentResponse> DocumentContents = [];
+    public Task<DocumentResponse> Document(Guid companyId, int documentId) => Task.FromResult(DocumentContents.GetValueOrDefault(documentId) ?? OpenedDocument ?? new DocumentResponse(documentId, companyId,
         new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026"), Lines: [new(1, Name: "Usługa", NetAmount: 100m)]), "FV1/2026",
         DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAE="));
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value)
@@ -419,10 +422,39 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     {
         var index = Array.FindIndex(DocumentList, x => x.Id == documentId);
         var (saved, response) = DocumentPatchFake.Apply(Document(companyId, documentId).Result, DocumentList[index], value);
-        DocumentPatches.Add(value); OpenedDocument = saved; DocumentList[index] = response.Item;
+        DocumentPatches.Add(value); DocumentList[index] = response.Item;
+        if (DocumentContents.ContainsKey(documentId)) DocumentContents[documentId] = saved; else OpenedDocument = saved;
         return Task.FromResult(response);
     }
+    // ADR-092 §4.7: zapis hurtowy na DocumentContents; BatchAnswer — odpowiedź zamiast zapisu, LoseBatchResponse — zapisano, ale odpowiedź przepadła.
+    public List<DocumentBatchRequest> DocumentBatches = [];
+    public Func<DocumentBatchItem, DocumentBatchResult?>? BatchAnswer;
+    public bool LoseBatchResponse;
+    private readonly Dictionary<Guid, DocumentBatchResult> batchSaved = [];
+    public async Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value)
+    {
+        Assert.InRange(value.Items.Length, 1, DocumentBatchRequest.MaxItems);
+        DocumentBatches.Add(value);
+        List<DocumentBatchResult> results = [];
+        foreach (var item in value.Items)
+        {
+            if (batchSaved.TryGetValue(item.Request.OperationId, out var replay)) { results.Add(replay); continue; }
+            if (BatchAnswer?.Invoke(item) is { } answer) { results.Add(answer); continue; }
+            var index = Array.FindIndex(DocumentList, x => x.Id == item.DocumentId);
+            try
+            {
+                var (saved, response) = DocumentPatchFake.Apply(await Document(companyId, item.DocumentId), DocumentList[index], item.Request);
+                results.Add(new(item.DocumentId, response));
+                if (value.Preview) continue;
+                DocumentContents[item.DocumentId] = saved; DocumentList[index] = response.Item; batchSaved[item.Request.OperationId] = results[^1];
+            }
+            catch (ApiException error) { results.Add(new(item.DocumentId, Code: error.Code, Message: error.Message)); }
+        }
+        if (LoseBatchResponse && !value.Preview) { LoseBatchResponse = false; throw new HttpRequestException("fikcyjny brak odpowiedzi"); }
+        return [.. results];
+    }
     public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Task.FromResult(DocumentList.Single(x => x.Id == documentId));
+    public DocumentDictionaryRow[] MoreRegisters = [];
     public List<DocumentMonthsRequest> MonthRequests = [];
     public DocumentMonthCount[] MonthCounts = [];
     public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) { MonthRequests.Add(value); return Task.FromResult(MonthCounts); }
@@ -445,7 +477,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         {
             "VatRates" => [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
             "ProductGroups" => [new(4, new() { ["Code"] = "USL", ["Name"] = "Usługi", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
-            "VatRegisters" => [new(1, new() { ["Code"] = "SPRZEDAZ", ["Name"] = "Sprzedaż", ["Kind"] = "Sale", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],
+            "VatRegisters" => [new(1, new() { ["Code"] = "SPRZEDAZ", ["Name"] = "Sprzedaż", ["Kind"] = "Sale", ["IsActive"] = "true" }, "AAAAAAAAAAE="), .. MoreRegisters],
             "Products" => [.. Enumerable.Range(1, ProductCount).Select(i => new DocumentDictionaryRow(i, new()
             {
                 ["Code"] = $"T{i}", ["Name"] = $"Towar {i}", ["ProductType"] = "Service", ["ProductGroupId"] = i == 1 ? "4" : null, ["IsActive"] = "true"

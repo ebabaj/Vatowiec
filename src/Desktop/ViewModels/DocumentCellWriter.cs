@@ -110,14 +110,21 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     private static CellEditorSpec List(IEnumerable<(string? Value, string Label, bool Active)> items, string? selected, bool empty = true, string none = "(brak)") =>
         new(CellEditorKinds.Choice, [.. empty ? new[] { new CellChoice(null, none) } : [], .. items.Where(x => x.Active || x.Value == selected).Select(x => new CellChoice(x.Value, x.Label))], Selected: selected);
 
-    // Rejestry strony dokumentu: zakup — rejestry zakupu, sprzedaż i dokumenty wewnętrzne — rejestry sprzedaży.
-    private CellEditorSpec Registry(DocumentListItem row)
+    // Pozycje do wyboru dla wielu dokumentów naraz (§4.7) — tylko aktywne, bez pustej.
+    public CellChoice[] Active(string column, string side) => (column switch
     {
-        var side = row.Direction == VatRegisterSides.Purchase ? VatRegisterSides.Purchase : VatRegisterSides.Sale;
-        return List(Registers.Where(x => x.Values.GetValueOrDefault("Kind") == side).Select(x => (Text(x.Id),
+        DocumentFields.VatRegister => RegistersOf(side, null),
+        DocumentFields.VatCategory when choices?.Invoke()?.Lookups is { } x => List(Items(x.VatCategories), null),
+        DocumentFields.AccountingCategory when choices?.Invoke()?.Lookups is { } x => List(Items(x.AccountingCategories), null),
+        _ => null
+    })?.Choices?.Where(x => x.Value is not null).ToArray() ?? [];
+
+    // Rejestry strony dokumentu: zakup — rejestry zakupu, sprzedaż i dokumenty wewnętrzne — rejestry sprzedaży.
+    private CellEditorSpec Registry(DocumentListItem row) => RegistersOf(DocumentAssignmentViewModel.Side(row), row.VatRegisterIds);
+    private CellEditorSpec RegistersOf(string side, string? selected) =>
+        List(Registers.Where(x => x.Values.GetValueOrDefault("Kind") == side).Select(x => (Text(x.Id),
             x.Values.GetValueOrDefault("Name") is { Length: > 0 } name ? name : x.Values.GetValueOrDefault("Code") ?? $"Nr {x.Id}", x.Values.GetValueOrDefault("IsActive") != "false")),
-            row.VatRegisterIds, none: OutsideRegister);
-    }
+            selected, none: OutsideRegister);
 
     public static string Key(DocumentListItem row, string column) => Key(row.Id, column);
     public static string Key(int documentId, string column) => $"Doc:{documentId}|{column}";
@@ -132,6 +139,8 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         var kept = states.Where(which).ToDictionary(s => s.Key, s => s.Value);
         if (kept.Count != states.Count) { states = kept; StatesChanged?.Invoke(); }
     }
+
+    public bool HasSaving => states.Values.Any(s => s.Kind == "Saving");
 
     public void Stop() { lifetime.Cancel(); queue.Reset(); }
 
@@ -182,6 +191,43 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         var type = (row.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(key, row.Lock(column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
         return Send(key, document, row.Field(column), row.Place, entered.Value, row.Seen(column), choice, version, current);
+    }
+
+    // Ctrl+Enter dla kilku pozycji (§4.7): jedna wartość i jeden zapis. Pozycje, które mają już inną wartość, zmienia się tylko za zgodą.
+    public async Task Fill(IReadOnlyList<DocumentDetailRow> rows, DocumentDetailRow edited, string column, string? text, CellChoice? choice, DocumentListItem document, Func<string?> version, Func<DocumentListItem?> current)
+    {
+        if (!canEdit) return;
+        var type = (edited.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
+        if (Value(edited.Key(column), edited.Lock(column), Kind(column, type), text) is not { } entered) return;
+        var open = rows.Where(x => x.DocumentId == document.Id && !x.IsNew && x.Lock(column) is null && x.Seen(column) != entered.Value).ToArray();
+        var filled = open.Where(x => x != edited && x.Seen(column) is not null).ToArray();
+        if (filled.Length > 0 && !(confirm is not null && await confirm($"Inną wartość w tym polu ma już {filled.Length} z zaznaczonych pozycji. Zastąpić? „Anuluj” zostawi je bez zmian i uzupełni tylko puste.")))
+            open = [.. open.Except(filled)];
+        if (open.Length == 0) return;
+        var saving = new TableCellState("Saving", choice?.Label ?? entered.Value, "Zapisywanie…");
+        var changes = open.Select(x => new DocumentFieldChange(x.Field(column), entered.Value, x.Seen(column), x.Place)).ToArray();
+        var keys = open.Select(x => x.Key(column)).ToArray();
+        foreach (var key in keys) Set(key, saving);
+        var operation = Guid.NewGuid();
+        await Queue(document.Id, async () =>
+        {
+            void All(TableCellState? state) { foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, state); }
+            try
+            {
+                if (await Ask(document.Id, new(operation, changes, RowVersion: version() ?? written.GetValueOrDefault(document.Id))) is not { } saved) { All(null); report(NotAgreed); return; }
+                await Accept(document, saved, current);
+                if (saved.Undo is { } undo) Undoable?.Invoke(new(document.Id, saved.Item.Number, undo));
+                foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
+            }
+            catch (ApiException failure)
+            {
+                var conflict = failure.StatusCode == 409 && failure.Code == "document_field_conflict";
+                All(new(conflict ? "Conflict" : "Error", saving.Text, failure.Message));
+                if (conflict) await Refresh(document, current);
+            }
+            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { All(new("Unknown", saving.Text, CellWriteQueue.UnknownMessage)); }
+            catch (NotSupportedException) { All(new("Error", saving.Text, "Ta wersja serwera nie pozwala zmienić dokumentu w tabeli — użyj formularza dokumentu.")); }
+        });
     }
 
     // Wartość w postaci kanonicznej; null — nie nadaje się do zapisu, wyjaśnienie jest w stanie komórki.

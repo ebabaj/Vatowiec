@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.DocumentAssignmentView" x:DataType="vm:DocumentAssignmentViewModel"
+             AutomationProperties.AutomationId="DocumentAssignment">
+  <!-- ADR-092 §4.7 A: kategorie i rejestr dla kilku zaznaczonych dokumentów; „Sprawdź” niczego nie zapisuje. -->
+  <UserControl.Styles>
+    <StyleInclude Source="/DocumentPanelStyles.axaml"/>
+    <Style Selector="StackPanel.field"><Setter Property="Width" Value="200"/><Setter Property="Margin" Value="0,0,8,6"/></Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="AssignmentTitle"/>
+    <WrapPanel DockPanel.Dock="Top" IsEnabled="{Binding CanEdit}">
+      <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox Name="FirstField" ItemsSource="{Binding VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}" AutomationProperties.AutomationId="AssignVatCategory"/></StackPanel>
+      <StackPanel Classes="field" IsVisible="{Binding HasSale}"><TextBlock Text="Rejestr VAT — sprzedaż"/><ComboBox ItemsSource="{Binding SaleRegisters}" SelectedItem="{Binding SaleRegister, Mode=TwoWay}" AutomationProperties.AutomationId="AssignSaleRegister"/></StackPanel>
+      <StackPanel Classes="field" IsVisible="{Binding HasSale}"><TextBlock Text="Kategoria księgowa — sprzedaż"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding SaleAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignSaleAccounting"/></StackPanel>
+      <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Rejestr VAT — zakup"/><ComboBox ItemsSource="{Binding PurchaseRegisters}" SelectedItem="{Binding PurchaseRegister, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseRegister"/></StackPanel>
+      <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Kategoria księgowa — zakup"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding PurchaseAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseAccounting"/></StackPanel>
+    </WrapPanel>
+    <WrapPanel DockPanel.Dock="Top">
+      <CheckBox Content="Zastąp też wypełnione" IsChecked="{Binding Replace, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Margin="0,0,16,4" ToolTip.Tip="Bez zaznaczenia program uzupełnia tylko puste pola." AutomationProperties.AutomationId="AssignReplace"/>
+      <Button Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Pokazuje, ile dokumentów się zmieni i co zostanie pominięte. Niczego nie zapisuje." AutomationProperties.AutomationId="AssignCheck"/>
+      <Button Name="SaveButton" Content="Zapisz" Click="SaveClick" IsEnabled="{Binding CanSave}" Margin="0,0,16,4" AutomationProperties.AutomationId="AssignSave"/>
+      <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="AssignStatus"/>
+    </WrapPanel>
+    <ScrollViewer>
+      <StackPanel Spacing="4">
+        <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="AssignNotes">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="#B35C00" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Pominięte:" IsVisible="{Binding HasReasons}" Opacity="0.75" FontSize="12"/>
+        <ItemsControl ItemsSource="{Binding Reasons}" AutomationProperties.AutomationId="AssignReasons">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

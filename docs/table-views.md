@@ -51,6 +51,8 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **Tab / Shift+Tab** zapisuje i przechodzi do następnej / poprzedniej komórki, którą można edytować.
 - **Pisanie** zastępuje treść komórki, **F2** ją poprawia, **Delete** czyści, **Esc** porzuca zmianę.
 - **Ctrl+O** otwiera rekord z zaznaczonego wiersza.
+- **Shift+↓ / Shift+↑**, Shift+klik i Ctrl+klik zaznaczają kilka wierszy (lista dokumentów i ich pozycje).
+- **Ctrl+Enter** wpisuje edytowaną wartość do wszystkich zaznaczonych wierszy.
 - **F6** przechodzi między tabelami i kolumną operacji.
 - Kolumny: prawy przycisk na nagłówku albo klawisz menu na wierszu.
 
@@ -60,6 +62,9 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
   można przeciągnąć; program ją pamięta na tym komputerze.
 - Kategorię VAT, rejestr, miesiąc VAT i kategorię księgową wybiera się **prosto na liście**. Wybór rejestru od razu wpisuje
   dokument do ewidencji VAT, a kategorii księgowej — do księgi. Żółte tło oznacza brak.
+- **Kilka dokumentów naraz:** zaznacz je (**Ctrl+A** — wszystkie z filtra, najwyżej 5000). Zamiast szczegółów pojawia się „Przypisz kategorie”:
+  kategoria VAT, rejestr i kategoria księgowa, osobno dla sprzedaży i zakupu. „Sprawdź” pokazuje skutki bez zapisu. Program uzupełnia tylko puste
+  pola, chyba że zaznaczysz zastępowanie. Pominięte dokumenty zostają zaznaczone, z powodem. Cofnij cofa całość.
 - Komórki szczegółów zapisują się od razu. **Pusty ostatni wiersz** dopisuje nową pozycję. W fakturze z KSeF zmienia się tylko kategorie.
 - **Cofnij (Ctrl+Z)** cofa kolejne zmiany zrobione w tabelach od otwarcia ekranu (najwyżej 50).
 - Pod listą są **miesiące**. Liczba w nawiasie to dokumenty do uzupełnienia; „Tylko do uzupełnienia” pokazuje same takie dokumenty.

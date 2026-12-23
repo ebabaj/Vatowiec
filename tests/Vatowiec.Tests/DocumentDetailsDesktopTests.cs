@@ -127,7 +127,7 @@ public sealed class DocumentDetailsDesktopTests
     {
         var (model, _, _) = await Open();
         using var _m = model;
-        Assert.Equal(["NewDocument", "UndoDocumentChange", "SearchDocuments", "OpenDocument", "DocumentPdfShow", "SettleDocumentVat", "CloseDocuments"],
+        Assert.Equal(["NewDocument", "UndoDocumentChange", "SearchDocuments", "OpenDocument", "DocumentPdfShow", "SettleDocumentVat", "AssignDocumentCategories", "CloseDocuments"],
             model.DocumentOperations.Select(x => x.AutomationId));
         Assert.True(model.DocumentOperations[3].Gap);
     }

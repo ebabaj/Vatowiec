@@ -75,7 +75,7 @@
                                      Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentFilters}"
                                      Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                      SettingsId="DocumentColumns" SettingsLabel="Konfiguracja kolumn dokumentów">
-            <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
+            <ListBox Name="DocumentRowsList" ItemsSource="{Binding Rows}" desktop:RowSelection.Rows="{Binding Marked, Mode=TwoWay}" desktop:RowSelection.IsMany="True" DoubleTapped="RowDoubleTapped" KeyDown="RowsKeyDown"
                      AutomationProperties.AutomationId="DocumentRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="contracts:DocumentListItem">
@@ -90,7 +90,11 @@
               </ListBox.ItemTemplate>
             </ListBox>
           </desktop:ConfigurableTable>
-          <desktop:DocumentDetailsView Grid.Row="2" Name="DocumentDetails" DataContext="{Binding Details}"/>
+          <!-- Jeden dokument — szczegóły; kilka zaznaczonych — „Przypisz kategorie” (ADR-092 §4.7). -->
+          <Panel Grid.Row="2">
+            <desktop:DocumentDetailsView Name="DocumentDetails" DataContext="{Binding Details}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsOne}"/>
+            <desktop:DocumentAssignmentView Name="DocumentAssignment" DataContext="{Binding Assignment}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).IsMany}"/>
+          </Panel>
         </desktop:ListDetailsGrid>
       </DockPanel>
     </desktop:WorkScreen>
