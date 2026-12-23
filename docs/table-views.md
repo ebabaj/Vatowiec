@@ -55,6 +55,8 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **Ctrl+Enter** wpisuje edytowaną wartość do wszystkich zaznaczonych wierszy.
 - **F6** przechodzi między tabelami i kolumną operacji.
 - Kolumny: prawy przycisk na nagłówku albo klawisz menu na wierszu.
+- **Alt** (lewy) otwiera menu po lewej, Alt+podkreślona litera — jego grupę. Strzałki wybierają pozycję, Enter ją otwiera, Esc wraca do tabeli.
+  Pinezka u góry menu przypina je na stałe albo chowa do wąskiego paska; program pamięta wybór na tym komputerze.
 
 ## Ekran Dokumenty — lista i szczegóły
 

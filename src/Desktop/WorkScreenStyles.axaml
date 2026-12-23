@@ -52,4 +52,36 @@
     <Setter Property="Background" Value="#CBDDF3"/>
     <Setter Property="BorderBrush" Value="#2F5F9E"/>
   </Style>
+  <!-- ADR-092 §3.1: menu po lewej. Podczas krótkiej operacji programu całe menu jest wyłączone — nie szarzeje, żeby nie migało;
+       szare są tylko pozycje niedostępne dla użytkownika (własne IsEnabled). -->
+  <Style Selector="desktop|SideMenu Border.menuPanel"><Setter Property="Background" Value="#F3F6FA"/><Setter Property="BorderBrush" Value="#D5DEE8"/><Setter Property="BorderThickness" Value="0,0,1,0"/></Style>
+  <Style Selector="desktop|SideMenu Border.menuPanel.floating"><Setter Property="BoxShadow" Value="4 0 12 0 #40000000"/></Style>
+  <Style Selector="desktop|SideMenu DockPanel.menuHeader"><Setter Property="Margin" Value="14,8,6,4"/></Style>
+  <Style Selector="desktop|SideMenu TextBlock.menuTitle"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="desktop|SideMenu ToggleButton.menuPin">
+    <Setter Property="Padding" Value="7,5"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/><Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="desktop|SideMenu ToggleButton.menuPin Path"><Setter Property="Fill" Value="#5B6B7D"/><Setter Property="RenderTransform" Value="rotate(45deg)"/></Style>
+  <Style Selector="desktop|SideMenu ToggleButton.menuPin:checked Path"><Setter Property="Fill" Value="#2F5F9E"/><Setter Property="RenderTransform" Value="none"/></Style>
+  <Style Selector="desktop|SideMenu ToggleButton.menuPin:checked /template/ ContentPresenter"><Setter Property="Background" Value="#DCE8F7"/></Style>
+  <Style Selector="desktop|SideMenu Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="CornerRadius" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="19,4,8,4"/><Setter Property="FontSize" Value="13"/>
+  </Style>
+  <Style Selector="desktop|SideMenu Button /template/ ContentPresenter"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style Selector="desktop|SideMenu Button:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource ButtonForeground}"/>
+  </Style>
+  <Style Selector="desktop|SideMenu Button[IsEnabled=False] /template/ ContentPresenter, desktop|SideMenuGroup[IsEnabled=False] Button /template/ ContentPresenter"><Setter Property="Foreground" Value="#9AA5B1"/></Style>
+  <Style Selector="desktop|SideMenu Button.menuGroup"><Setter Property="Padding" Value="11,7,8,5"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+  <Style Selector="desktop|SideMenu TextBlock.menuArrow"><Setter Property="Opacity" Value="0.6"/></Style>
+  <Style Selector="desktop|SideMenu Button.current /template/ ContentPresenter">
+    <Setter Property="Background" Value="#DCE8F7"/><Setter Property="BorderBrush" Value="#2F5F9E"/><Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="desktop|SideMenu Button.menuRail">
+    <Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Top"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="Padding" Value="0,10"/><Setter Property="Background" Value="#F3F6FA"/><Setter Property="BorderThickness" Value="0,0,1,0"/><Setter Property="BorderBrush" Value="#D5DEE8"/><Setter Property="FontSize" Value="15"/>
+  </Style>
+  <Style Selector="desktop|SideMenu Separator"><Setter Property="Margin" Value="19,3,8,3"/></Style>
 </Styles>

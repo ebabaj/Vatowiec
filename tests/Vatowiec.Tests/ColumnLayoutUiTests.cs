@@ -38,7 +38,7 @@ public sealed class ColumnLayoutUiTests
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
                         foreach (var scenario in new[] { "900", "1200", "maximized" })
                         {
-                            window.WindowState = WindowState.Normal; window.Width = scenario == "900" ? 900 : 1200; window.Height = 820;
+                            model.IsMenuPinned = false; window.WindowState = WindowState.Normal; window.Width = scenario == "900" ? 900 : 1200; window.Height = 820;
                             if (scenario == "maximized") window.WindowState = WindowState.Maximized;
                             await model.NavigateContractors();
                             await Task.Delay(150);

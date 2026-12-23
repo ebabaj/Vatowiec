@@ -72,7 +72,7 @@ public sealed class TableAppearanceUiTests
                         await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors();
                         foreach (var width in new[] { 900, 1200 })
                         {
-                            window.Width = width; await model.NavigateContractors(); await Task.Delay(120);
+                            window.Width = width; model.IsMenuPinned = false; await model.NavigateContractors(); await Task.Delay(120);
                             await CheckTable(window, model, "Contractors", "Contractors", output, width);
                             await model.OpenCurrencies(true); await Task.Delay(120);
                             await CheckTable(window, model, "Currencies", "CurrencyList", output, width);

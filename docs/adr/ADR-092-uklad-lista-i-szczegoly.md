@@ -335,7 +335,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 2. Serwer: zapis pola i ewidencja | wdrożone 2026-12-23, opis w §11.1; formularz dokumentu już zadaje pytania z §4.3–4.4 |
 | 3. Ekran Dokumenty | wdrożone 2026-12-23, opis w §11.2 |
 | 4. Hurtowe przypisywanie | wdrożone 2026-12-23: zaznaczone dokumenty (§4.7 A) — §11.3, kartoteka towarów i usług (§4.7 B) — §11.4 |
-| 5. Menu po lewej | do zrobienia |
+| 5. Menu po lewej | wdrożone 2026-12-23, opis w §11.5; menu górne usunięte |
 | 6. Pozostałe ekrany z miesiącami | do zrobienia |
 | 7. Kartoteki i reszta | do zrobienia |
 
@@ -398,3 +398,14 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
   nie jest wyborem.
 - Kartoteka: komórki towarów i grup zmienia się w tabeli, także dla zaznaczonych wpisów przez Ctrl+Enter (`DictionaryCellWriter`). Pozostałe słowniki
   mają skutki podatkowe i zostają w formularzu.
+
+### 11.5 Krok 5 — menu po lewej
+
+- `SideMenu` (z `SideMenuGroup`) w `MainWindow.axaml`: te same pozycje, prawa i obsługa co w menu górnym. Grupy zwija się i rozwija; grupa
+  otwartego ekranu rozwija się sama, a jego pozycja jest wyróżniona (`SideMenu.Screen` = klucz ekranu, `MainViewModel.MenuScreen`).
+- Domyślnie menu jest przypięte. Po odpięciu zostaje wąski pasek „☰”, a menu wysuwa się nad ekran, bez zmiany jego szerokości.
+  Pinezka: `LoginProfilePreferences.MenuPinned`, lokalnie dla adresu API i loginu.
+- Klawiatura: lewy Alt otwiera i zamyka menu, Alt+podkreślona litera otwiera grupę, strzałki chodzą po pozycjach, ←/→ zwijają i rozwijają grupę.
+  Prawy Alt służy polskim literom i menu nie otwiera. Najechanie myszą nie zabiera kursora z tabeli.
+- Podczas krótkiej operacji programu całe menu jest wyłączone, ale nie szarzeje, żeby nie migało przy każdym wczytaniu.
+- Przyciski powiększania i pomniejszania były już na pasku stanu (`TableZoomBar`).

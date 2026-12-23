@@ -112,7 +112,9 @@ Krok 4 A (hurtowo dla zaznaczonych dokumentów) wdrożony 2026-12-23 (§11.3): `
 `Preview` bez zapisu, `OnlyEmpty` domyślnie); Ctrl+Enter przekazuje komórka jako `ToMarked`, a zaznaczenie wielu wierszy — wyłącznie `RowSelection`.
 Krok 4 B (kartoteka towarów i usług) wdrożony 2026-12-23 (§11.4): wartości towaru podaje wyłącznie `ProductCatalog`, a co wpisać w pozycję — `ProductFill`
 (tylko puste pola; stawki i nazwy z dokumentu nie zmieniaj); powiązania program tylko proponuje (GTIN albo cała nazwa). Nowy panel hurtowy dziedziczy po
-`DocumentBatchViewModel`. W komórkach edytuje się towary i grupy (`DictionaryCellWriter`), słowniki o skutkach podatkowych — w formularzu. W zakresie
+`DocumentBatchViewModel`. W komórkach edytuje się towary i grupy (`DictionaryCellWriter`), słowniki o skutkach podatkowych — w formularzu.
+Krok 5 (menu po lewej z pinezką) wdrożony 2026-12-23 (§11.5): menu to wyłącznie `SideMenu` w `MainWindow.axaml`; nowy ekran dodaje pozycję z `SideMenu.Screen`
+(klucz jak w `ReportPlaces`). W zakresie
 ADR-092 agent sam robi commity (tytuł `ADR-092: …`, po buildzie, testach i `dotnet format`) **i push** („Wdrażaj, commituj i rób pushe”).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

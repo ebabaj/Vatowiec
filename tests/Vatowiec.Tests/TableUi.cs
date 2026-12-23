@@ -49,6 +49,12 @@ internal static class TableUi
         await Task.Delay(120);
     }
 
+    public static async Task Hover(Control control)
+    {
+        var point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));
+        Assert.True(SetCursorPos(point.X, point.Y)); await Task.Delay(60);
+    }
+
     public static async Task DoubleClick(Control control)
     {
         if (TopLevel.GetTopLevel(control) is Window window) { window.Activate(); await Task.Delay(80); }
@@ -56,7 +62,7 @@ internal static class TableUi
         var point = control.PointToScreen(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2));
         Assert.True(SetCursorPos(point.X, point.Y));
         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-        await Task.Delay(40);
+        await Task.Delay(120); // jak człowiek: po pierwszym kliknięciu wiersz zaznacza się i rysuje od nowa
         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
         await Task.Delay(120);
     }

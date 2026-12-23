@@ -50,7 +50,7 @@ public sealed class WorkspaceUiTests
                         Find<TextBox>(window, "Login").Text = "fixture"; Find<TextBox>(window, "Password").Text = "memory-only";
                         Click(window, "LoginButton"); await Until(() => model.IsCompanySelection && !model.IsBusy);
                         model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
-                        Assert.Equal(8, Find<Menu>(window, "ApplicationMenu").Items.Count); // z RAPORTY (ADR-056, 2026-12-11)
+                        Assert.Equal(8, Find<SideMenu>(window, "ApplicationMenu").Groups.Count); // z RAPORTY (ADR-056), po lewej (ADR-092)
                         Assert.Contains("fixture", Find<TextBlock>(window, "CurrentUser").Text);
                         Assert.Contains("Firma A", Find<TextBlock>(window, "CurrentCompany").Text);
                         // ADR-058: „Nowy” zaczyna się od NIP — panel nad listą; Escape go zamyka.
@@ -82,7 +82,7 @@ public sealed class WorkspaceUiTests
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
                         // ADR-059: po zamknięciu karty i po zamknięciu menu kursor jest na wierszu listy — strzałki nie otwierają menu.
                         await Until(() => list.IsKeyboardFocusWithin);
-                        var menu = Find<Menu>(window, "ApplicationMenu"); menu.Open(); await Task.Delay(50); menu.Close();
+                        var menu = Find<SideMenu>(window, "ApplicationMenu"); menu.Open(focus: true); await Until(() => menu.IsKeyboardFocusWithin); menu.Close();
                         await Until(() => list.IsKeyboardFocusWithin && !menu.IsOpen);
                         list.SelectedIndex = 0; Key(window, Avalonia.Input.Key.O, KeyModifiers.Control); await Until(() => model.IsContractorReadOnly && !model.IsBusy);
                         Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsEditing);
@@ -90,7 +90,7 @@ public sealed class WorkspaceUiTests
                         var row = (Control)list.ContainerFromIndex(0)!; Assert.NotNull(row);
                         var position = row.PointToScreen(new Point(50, 15)); SetCursorPos(position.X, position.Y);
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-                        await Task.Delay(50);
+                        await Task.Delay(120);
                         mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
                         // ADR-057 krok 4: podwójne kliknięcie edytowalnej komórki edytuje ją w miejscu;
                         // szczegóły otwiera Ctrl+O (wyżej) albo „Pokaż”.

@@ -1,0 +1,137 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Vatowiec.Desktop;
+using Vatowiec.Desktop.ViewModels;
+using static Vatowiec.Tests.InstallationSecurityUiTests;
+
+namespace Vatowiec.Tests;
+
+// ADR-092 §3.1: menu po lewej z pinezką w prawdziwym oknie. Zrzuty: %LOCALAPPDATA%\Vatowiec\Verification\ADR-092.
+[Collection("LocalSql")]
+public sealed class SideMenuUiTests
+{
+    private const byte Enter = 0x0D, Down = 0x28, Escape = 0x1B, Alt = 0xA4, S = 0x53;
+
+    [RealSecurityUiFact]
+    public async Task Menu_IsPinnedOrHidden_AndWorksFromKeyboard()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                AppBuilder.Configure<SecurityTestApp>().UsePlatformDetect().AfterSetup(_ => Dispatcher.UIThread.Post(async () =>
+                {
+                    var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+                    var api = DocumentCatalogDesktopTests.Api();
+                    using var model = new MainViewModel(_ => api) { UserName = "fixture" };
+                    var window = new MainWindow(model) { Width = 1280, Height = 720 }; lifetime.MainWindow = window;
+                    var output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Verification", "ADR-092");
+                    Directory.CreateDirectory(output);
+                    try
+                    {
+                        window.Show(); await Task.Delay(150);
+                        await model.Login("memory-only"); model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await Task.Delay(100);
+                        await model.OpenDocuments(); await Task.Delay(200);
+                        await Steps(window, model, api, output);
+                        completion.TrySetResult();
+                    }
+                    catch (Exception ex) { Save(window, Path.Combine(output, "menu-failure.png")); completion.TrySetException(ex); }
+                    finally { window.Close(); lifetime.Shutdown(); }
+                })).StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+            }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        thread.Join(TimeSpan.FromSeconds(10));
+    }
+
+    private static async Task Steps(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        var menu = window.GetVisualDescendants().OfType<SideMenu>().Single();
+        T Part<T>(string id) where T : Control => window.GetVisualDescendants().OfType<T>().Single(x => AutomationProperties.GetAutomationId(x) == id);
+        var rows = Part<ListBox>("DocumentRows");
+        var table = TableUi.Table(window, "DocumentRows");
+        window.Activate(); await Task.Delay(80);
+
+        // Wszystkie pozycje dawnego menu górnego są w menu po lewej; otwarty ekran jest wyróżniony.
+        string[] ids = [.. menu.Groups.OfType<SideMenuGroup>().SelectMany(x => x.Entries.OfType<Button>()).Select(x => AutomationProperties.GetAutomationId(x)!)];
+        Assert.Equal(["MenuContractors", "MenuProducts", "MenuDocuments", "MenuKsef", "MenuVatRegisters", "MenuKpir", "MenuRevenue", "MenuAssets", "MenuIncomeTax", "MenuLumpSum", "MenuSocialContributions",
+            "MenuDeclarations", "MenuJpkV7", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
+            "CompanySettings", "CompanyBackups", "ChangeCompany", "MenuReportBug", "MenuAbout", "MenuLicenses", "OwnPassword", "ForgetLoginSignedIn", "InstallationSettings", "LogoutWorkspace"], ids);
+        Assert.True(menu.IsPinned); Assert.Equal(WorkScreenMetrics.MenuWidth, menu.Bounds.Width);
+        Assert.Contains("current", Part<Button>("MenuDocuments").Classes);
+        Assert.Equal(model.IsInstallationAdministrator, Part<Button>("InstallationSettings").IsVisible);
+        Save(window, Path.Combine(output, "menu-pinned-1280x720.png"));
+
+        // Alt przenosi kursor na otwarty ekran, Esc oddaje go tabeli.
+        await Until(() => rows.IsKeyboardFocusWithin);
+        await TableUi.Press(Alt);
+        await Until(() => Part<Button>("MenuDocuments").IsFocused);
+        await TableUi.Press(Down);
+        Assert.True(Part<Button>("MenuKsef").IsFocused);
+        await TableUi.Press(Escape);
+        await Until(() => rows.IsKeyboardFocusWithin);
+
+        // Odpięte: zostaje pasek, a ekran zyskuje szerokość. Wybór jest zapamiętany.
+        var width = table.Bounds.Width;
+        await TableUi.Click(Part<Avalonia.Controls.Primitives.ToggleButton>("MenuPin"));
+        Assert.False(model.IsMenuPinned);
+        await TableUi.Click(rows);
+        await Until(() => !menu.IsOpen && menu.Bounds.Width == WorkScreenMetrics.MenuRailWidth);
+        await Task.Delay(100);
+        Assert.True(table.Bounds.Width > width + 150);
+        Save(window, Path.Combine(output, "menu-hidden-1280x720.png"));
+
+        // Alt wysuwa menu nad ekran, Esc je chowa; szerokość ekranu się nie zmienia.
+        width = table.Bounds.Width;
+        await TableUi.Press(Alt);
+        await Until(() => menu.IsOpen && Part<Button>("MenuDocuments").IsFocused);
+        await Task.Delay(100);
+        Assert.Equal(width, table.Bounds.Width);
+        Save(window, Path.Combine(output, "menu-open-1280x720.png"));
+        await TableUi.Press(Escape);
+        await Until(() => !menu.IsOpen && rows.IsKeyboardFocusWithin);
+
+        // Kliknięcie „Menu” i kliknięcie poza menu.
+        await TableUi.Click(Part<Button>("MenuRail"));
+        await Until(() => menu.IsOpen);
+        await TableUi.Click(Part<TextBlock>("SessionExpiry"));
+        await Until(() => !menu.IsOpen);
+
+        // Alt+S rozwija SŁOWNIKI, wybór pozycji otwiera ekran i chowa menu.
+        await TableUi.Press(S, Alt);
+        await Until(() => menu.IsOpen && Part<Button>("MenuCurrencies").IsFocused || Part<Button>("MenuDocumentDictionaries").IsFocused);
+        Part<Button>("MenuDocumentDictionaries").Focus();
+        await TableUi.Press(Enter);
+        await Until(() => model.DocumentDictionaries is not null && !model.IsBusy && !menu.IsOpen);
+        await Until(() => Part<Button>("MenuDocumentDictionaries").Classes.Contains("current"));
+
+        // Najechanie na lewą krawędź wysuwa menu bez zabierania kursora, odjechanie je chowa.
+        var focused = window.FocusManager!.GetFocusedElement();
+        await TableUi.Hover(Part<Button>("MenuRail"));
+        await Until(() => menu.IsOpen);
+        Assert.Same(focused, window.FocusManager!.GetFocusedElement());
+        await TableUi.Hover(Part<TextBlock>("SessionExpiry"));
+        await Until(() => !menu.IsOpen);
+
+        // Pinezka z powrotem.
+        await TableUi.Click(Part<Button>("MenuRail"));
+        await TableUi.Click(Part<Avalonia.Controls.Primitives.ToggleButton>("MenuPin"));
+        await Until(() => menu.Bounds.Width == WorkScreenMetrics.MenuWidth);
+        Assert.True(model.IsMenuPinned);
+    }
+
+    private static void Save(Window window, string path)
+    {
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height));
+        bitmap.Render(window); bitmap.Save(path, PngBitmapEncoderOptions.Default);
+    }
+}

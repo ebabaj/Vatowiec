@@ -29,6 +29,9 @@ public static class WorkScreenMetrics
     // ADR-092 §3.2: lista i szczegóły — uchwyt granicy i najmniejsza wysokość każdej części.
     public const double DetailsSplitterHeight = 8;
     public const double DetailsMinHeight = 110;
+    // ADR-092 §3.1: menu po lewej — przypięte (albo wysunięte) i pasek po odpięciu.
+    public const double MenuWidth = 216;
+    public const double MenuRailWidth = 34;
 }
 
 // ADR-079: pionowa kolumna operacji — przyciski jednakowej szerokości, dłuższy opis w kilku wierszach,

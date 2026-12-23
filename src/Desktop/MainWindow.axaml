@@ -7,7 +7,7 @@
         xmlns:desktop="using:Vatowiec.Desktop"
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle}"
-        Width="1180" Height="860"
+        Width="1400" Height="860"
         MinWidth="900" MinHeight="500"
         KeyDown="WindowKeyDown"
         desktop:ConfigurableTable.AutoFilterOff="{Binding AutoFilterOffTables}"
@@ -15,64 +15,8 @@
         WindowStartupLocation="CenterScreen">
   <Window.Resources><converters:FinanceCurrencyLabelConverter x:Key="FinanceCurrencyLabel"/></Window.Resources>
   <Window.Styles><StyleInclude Source="/TableStyles.axaml"/><StyleInclude Source="/CardStyles.axaml"/><StyleInclude Source="/WorkScreenStyles.axaml"/></Window.Styles>
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16" RowSpacing="8">
-    <Menu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" AutomationProperties.AutomationId="ApplicationMenu">
-      <Menu.ItemsPanel><ItemsPanelTemplate><desktop:ApplicationMenuPanel/></ItemsPanelTemplate></Menu.ItemsPanel>
-      <Menu.Styles>
-        <Style Selector="MenuItem.account /template/ Popup#PART_Popup">
-          <Setter Property="Placement" Value="BottomEdgeAlignedRight"/>
-        </Style>
-      </Menu.Styles>
-      <MenuItem Header="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}">
-        <MenuItem Header="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors"/>
-        <MenuItem Header="Towary i usługi" Click="ProductsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuProducts"/>
-      </MenuItem>
-      <MenuItem Header="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}">
-        <MenuItem Header="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments"/>
-        <MenuItem Header="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef"/>
-        <MenuItem Header="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters"/>
-        <MenuItem Header="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir"/>
-        <MenuItem Header="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue"/>
-        <MenuItem Header="Środki trwałe i wyposażenie" Click="AssetsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuAssets"/>
-        <MenuItem Header="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax"/>
-        <MenuItem Header="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum"/>
-        <MenuItem Header="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions"/>
-      </MenuItem>
-      <MenuItem Header="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
-        <MenuItem Header="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations"/>
-        <MenuItem Header="Plik JPK_VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7"/>
-        <MenuItem Header="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger"/>
-        <Separator/>
-        <MenuItem Header="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>
-      </MenuItem>
-      <MenuItem Header="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
-        <MenuItem Header="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport"/>
-        <MenuItem Header="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl"/>
-        <MenuItem Header="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport"/>
-      </MenuItem>
-      <MenuItem Header="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
-        <MenuItem Header="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies"/>
-        <MenuItem Header="Kursy walut" Click="CurrenciesClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuRates"/>
-        <MenuItem Header="Słowniki dokumentów" Click="DocumentDictionariesClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocumentDictionaries"/>
-      </MenuItem>
-      <MenuItem Header="_FIRMA" IsEnabled="{Binding CanUseCompanyMenu}">
-        <MenuItem Header="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings"/>
-        <MenuItem Header="Kopie zapasowe" Click="CompanyBackupsClick" AutomationProperties.AutomationId="CompanyBackups"/>
-        <MenuItem Header="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany"/>
-      </MenuItem>
-      <MenuItem Header="_POMOC" AutomationProperties.AutomationId="HelpMenu">
-        <MenuItem Header="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="MenuReportBug"/>
-        <MenuItem Header="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout"/>
-        <MenuItem Header="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses"/>
-      </MenuItem>
-      <MenuItem Header="K_ONTO" Classes="account" AutomationProperties.AutomationId="AccountMenu">
-        <MenuItem Header="Zmień własne hasło" Click="OwnPasswordClick" IsEnabled="{Binding CanOpenOwnPasswordChange}" AutomationProperties.AutomationId="OwnPassword"/>
-        <MenuItem Header="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLoginSignedIn"/>
-        <MenuItem Header="Ustawienia instalacji" Click="GusSettingsClick" IsVisible="{Binding IsInstallationAdministrator}" IsEnabled="{Binding CanOpenGusSettings}" AutomationProperties.AutomationId="InstallationSettings"/>
-        <Separator/>
-        <MenuItem Header="Wyloguj" Click="LogoutClick" AutomationProperties.AutomationId="LogoutWorkspace"/>
-      </MenuItem>
-    </Menu>
+  <Grid ColumnDefinitions="Auto,*">
+  <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" Margin="16,8,16,16" RowSpacing="8">
 
     <Grid Grid.Row="1" IsEnabled="{Binding CanUseForm}" ColumnDefinitions="*,Auto">
       <!-- ADR-079: kolumna operacji ekranów, które nie mają jeszcze wspólnego szablonu (np. karta kontrahenta). -->
@@ -1132,4 +1076,58 @@
     <Border Grid.RowSpan="4" IsVisible="{Binding DiscardPrompt}" Background="#EEFFFFFF" BorderBrush="#B77816" BorderThickness="2" Padding="30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
       <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany, których nie zapisano — w formularzu albo w komórkach tabeli (zapis w toku, błąd, konflikt) — zostaną utracone. Dane zapisane wcześniej pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
     </Border>  </Grid>
+    <!-- ADR-092 §3.1: menu programu po lewej; ostatnie w kolejności, bo odpięte wysuwa się nad ekran. -->
+    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}"
+                      Current="{Binding MenuScreen}" AutomationProperties.AutomationId="ApplicationMenu">
+      <desktop:SideMenuGroup Label="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
+        <Button Content="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors" desktop:SideMenu.Screen="Contractors"/>
+        <Button Content="Towary i usługi" Click="ProductsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuProducts" desktop:SideMenu.Screen="Products"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
+        <Button Content="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments" desktop:SideMenu.Screen="Documents"/>
+        <Button Content="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef" desktop:SideMenu.Screen="Ksef"/>
+        <Button Content="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters" desktop:SideMenu.Screen="VatRegisters"/>
+        <Button Content="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir" desktop:SideMenu.Screen="Kpir"/>
+        <Button Content="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue" desktop:SideMenu.Screen="Revenue"/>
+        <Button Content="Środki trwałe i wyposażenie" Click="AssetsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuAssets" desktop:SideMenu.Screen="Assets"/>
+        <Button Content="Zaliczki na podatek dochodowy" Click="IncomeTaxClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuIncomeTax" desktop:SideMenu.Screen="IncomeTax"/>
+        <Button Content="Ryczałt" Click="LumpSumClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuLumpSum" desktop:SideMenu.Screen="LumpSum"/>
+        <Button Content="Składki ZUS" Click="SocialContributionsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuSocialContributions" desktop:SideMenu.Screen="SocialContributions"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_RAPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ReportsMenu">
+        <Button Content="Deklaracje" Click="DeclarationsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDeclarations" desktop:SideMenu.Screen="Declarations"/>
+        <Button Content="Plik JPK_VAT" Click="JpkVatClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkV7" desktop:SideMenu.Screen="JpkVat"/>
+        <Button Content="Pliki JPK: księga, ryczałt, środki trwałe" Click="JpkLedgerClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuJpkLedger" desktop:SideMenu.Screen="JpkLedger"/>
+        <Separator/>
+        <Button Content="Otwórz folder raportów" Click="OpenReportsFolderClick" AutomationProperties.AutomationId="MenuReportsFolder"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_IMPORTY" IsEnabled="{Binding CanUseCompanyMenu}" AutomationProperties.AutomationId="ImportsMenu">
+        <Button Content="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport" desktop:SideMenu.Screen="VatImport"/>
+        <Button Content="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl" desktop:SideMenu.Screen="FakturaXl"/>
+        <Button Content="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport" desktop:SideMenu.Screen="LegacyImport"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
+        <Button Content="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies" desktop:SideMenu.Screen="CurrencySettings"/>
+        <Button Content="Kursy walut" Click="CurrenciesClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuRates" desktop:SideMenu.Screen="CurrencyRates"/>
+        <Button Content="Słowniki dokumentów" Click="DocumentDictionariesClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocumentDictionaries" desktop:SideMenu.Screen="Dictionaries"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_FIRMA" IsEnabled="{Binding CanUseCompanyMenu}">
+        <Button Content="Ustawienia firmy" Click="DataPortSettingsClick" AutomationProperties.AutomationId="CompanySettings" desktop:SideMenu.Screen="CompanySettings"/>
+        <Button Content="Kopie zapasowe" Click="CompanyBackupsClick" AutomationProperties.AutomationId="CompanyBackups" desktop:SideMenu.Screen="CompanyBackups"/>
+        <Button Content="Zmień firmę" Click="ChangeCompanyClick" AutomationProperties.AutomationId="ChangeCompany"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="_POMOC" AutomationProperties.AutomationId="HelpMenu">
+        <Button Content="Zgłoś błąd" Click="ReportBugClick" AutomationProperties.AutomationId="MenuReportBug"/>
+        <Button Content="O programie" Click="AboutClick" AutomationProperties.AutomationId="MenuAbout"/>
+        <Button Content="Licencje" Click="LicensesClick" AutomationProperties.AutomationId="MenuLicenses"/>
+      </desktop:SideMenuGroup>
+      <desktop:SideMenuGroup Label="K_ONTO" AutomationProperties.AutomationId="AccountMenu">
+        <Button Content="Zmień własne hasło" Click="OwnPasswordClick" IsEnabled="{Binding CanOpenOwnPasswordChange}" AutomationProperties.AutomationId="OwnPassword" desktop:SideMenu.Screen="OwnPassword"/>
+        <Button Content="Zapomnij dane logowania" Click="ForgetLoginClick" AutomationProperties.AutomationId="ForgetLoginSignedIn"/>
+        <Button Content="Ustawienia instalacji" Click="GusSettingsClick" IsVisible="{Binding IsInstallationAdministrator}" IsEnabled="{Binding CanOpenGusSettings}" AutomationProperties.AutomationId="InstallationSettings" desktop:SideMenu.Screen="InstallationSettings"/>
+        <Separator/>
+        <Button Content="Wyloguj" Click="LogoutClick" AutomationProperties.AutomationId="LogoutWorkspace"/>
+      </desktop:SideMenuGroup>
+    </desktop:SideMenu>
+  </Grid>
 </Window>

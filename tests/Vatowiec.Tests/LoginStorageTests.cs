@@ -61,10 +61,10 @@ public sealed class LoginStorageTests
             store.Save(value); var json = File.ReadAllText(file);
             using var document = JsonDocument.Parse(json);
             var fields = document.RootElement.GetProperty("profiles")[0].EnumerateObject().Select(x => x.Name).Order().ToArray();
-            Assert.Equal(new[] { "apiAddress", "autoFilterOff", "automaticLogin", "defaultCompanyId", "detailsShares", "documentDateKind", "ksefDateKind", "rememberCredentials", "tableZoom", "userId", "userName", "vatRegisterChoice" }, fields);
+            Assert.Equal(new[] { "apiAddress", "autoFilterOff", "automaticLogin", "defaultCompanyId", "detailsShares", "documentDateKind", "ksefDateKind", "menuPinned", "rememberCredentials", "tableZoom", "userId", "userName", "vatRegisterChoice" }, fields);
             Assert.Equal(value.Find(target), store.Load().Find(target));
-            var zoomed = value.WithProfile(value.Find(target)! with { TableZoom = 125 });
-            store.Save(zoomed); Assert.Equal(125, store.Load().Find(target)!.TableZoom);
+            var zoomed = value.WithProfile(value.Find(target)! with { TableZoom = 125, MenuPinned = false });
+            store.Save(zoomed); Assert.Equal(125, store.Load().Find(target)!.TableZoom); Assert.False(store.Load().Find(target)!.MenuPinned);
             Assert.Throws<LocalLoginStorageException>(() => store.Save(value.WithProfile(value.Find(target)! with { TableZoom = 123 })));
             Assert.Throws<LocalLoginStorageException>(() => store.Save(value.WithProfile(value.Find(target)! with { DocumentDateKind = "Paid" })));
             foreach (var bad in new[] { "broken", "{\"version\":999}", "{\"profiles\":[null]}", "{\"profiles\":[{\"apiAddress\":null,\"userName\":\"fixture\"}]}",
