@@ -31,6 +31,27 @@ public sealed class DocumentFieldEditsTests
         Assert.Equal("7", Current(Apply(split, DocumentFields.VatCategory, "7"), DocumentFields.VatCategory));
     }
 
+    // §4.7: „tylko puste” nie zastępuje żadnej wypełnionej kategorii, także pojedynczej pozycji.
+    [Fact]
+    public void Fill_CompletesOnlyEmptyCategories()
+    {
+        static DocumentData Fill(DocumentData data, string field, string value) => DocumentFieldEdits.Fill(data, field, value);
+        var data = Data(Line(1, 100, 23), Line(2, 50, 11.50m));
+        Assert.Equal(data, Fill(data, DocumentFields.VatCategory, "7"));
+        var partly = data with { Lines = [data.Lines![0] with { AccountingCategoryId = 4 }, data.Lines[1]] };
+        Assert.Equal([4, 9], Fill(partly, DocumentFields.AccountingCategory, "9").Lines!.Select(x => x.AccountingCategoryId!.Value));
+        // Pozycja bez kategorii: podsumowanie zostaje, jeśli ma już jej grupę; innej grupy program nie wymyśla.
+        var open = data with { Lines = [data.Lines[0], data.Lines[1] with { VatCategoryId = null }] };
+        var filled = Fill(open, DocumentFields.VatCategory, "1");
+        Assert.Equal((1, data.VatSummaries), (filled.Lines![1].VatCategoryId, filled.VatSummaries));
+        Assert.Equal("vat_summary_split", Refused(() => Fill(open, DocumentFields.VatCategory, "7")));
+        // Kategoria tylko w podsumowaniu to dokument wypełniony; bez żadnej kategorii uzupełniają się wszystkie pozycje.
+        var bare = data with { Lines = [.. data.Lines.Select(x => x with { VatCategoryId = null })] };
+        Assert.Equal(bare, Fill(bare, DocumentFields.VatCategory, "7"));
+        Assert.Equal("7", Current(Fill(bare with { VatSummaries = null }, DocumentFields.VatCategory, "7"), DocumentFields.VatCategory));
+        Assert.Equal("document_without_lines", Refused(() => Fill(Data(), DocumentFields.AccountingCategory, "9")));
+    }
+
     [Fact]
     public void RowFields_ChangeOneCell_AppendAtTheEnd_AndRejectWrongValues()
     {

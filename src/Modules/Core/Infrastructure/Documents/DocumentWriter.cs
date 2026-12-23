@@ -31,7 +31,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "Document", FieldOperationKind = "DocumentField", ConsentRecord = "DocumentConsent";
-    public const int MaxChanges = 20;
+    public const int MaxChanges = 500;
     private const string InAssets = "To zestawienie odpisów amortyzacyjnych — zmienia się je i wycofuje na ekranie „Środki trwałe”.";
 
     private readonly VatEntryService _vat = new(db, clock);
@@ -50,6 +50,9 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
         await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
     }
+
+    // Zapis hurtowy: encje poprzedniego dokumentu (także z wycofanej transakcji) nie mogą trafić do zapisu następnego.
+    public void Forget() => db.ChangeTracker.Clear();
 
     private Task<IdempotentOperation?> Previous(string kind, Guid operationId, VatEntryActor actor, CancellationToken ct) =>
         db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
@@ -114,10 +117,11 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     }
 
     // Pola z tabeli (§4.1): wartość widziana przez użytkownika musi nadal obowiązywać, inne pola dokumentu zostają nietknięte.
-    public async Task<DocumentFieldsResponse> Patch(int documentId, DocumentFieldsRequest? request, VatEntryActor actor, CancellationToken ct)
+    // preview — te same sprawdzenia, skutki i pytania, a na końcu wycofanie transakcji zamiast zapisu.
+    public async Task<DocumentFieldsResponse> Patch(int documentId, DocumentFieldsRequest? request, VatEntryActor actor, CancellationToken ct, bool preview = false)
     {
         Check(request);
-        var hash = Hash(new { documentId, request!.Changes, request.RestoreChangeId, request.RowVersion });
+        var hash = Hash(new { documentId, request!.Changes, request.RestoreChangeId, request.RowVersion, request.OnlyEmpty });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
         if (await Previous(FieldOperationKind, request.OperationId, actor, ct) is { } previous) return Replay<DocumentFieldsResponse>(previous, hash);
@@ -130,9 +134,9 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var old = loaded.Data;
         var questions = new List<DocumentQuestion>();
         var data = request.RestoreChangeId is { } changeId ? await Restored(documentId, changeId, old, actor, ct) : old;
-        data = await Edited(data, request.Changes, questions, ct);
+        data = await Edited(data, request.Changes, request.OnlyEmpty, questions, ct);
         var (register, period) = VatEntryService.Shown(state.Vat);
-        var choice = await Choice(request.Changes, register, period, ct);
+        var choice = await Choice(request.Changes, request.OnlyEmpty, register, period, ct);
         var changed = JsonSerializer.Serialize(data, Json) != JsonSerializer.Serialize(old, Json);
         Guid? change = null;
         if (changed)
@@ -153,6 +157,11 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (choice.SetRegister && register != newRegister) undo.Add(new(DocumentFields.VatRegister, register, newRegister));
         if (period != newPeriod && period is not null && (choice.SetPeriod || newRegister is null)) undo.Add(new(DocumentFields.VatPeriod, period, newPeriod));
         var response = new DocumentFieldsResponse(await Item(documentId, ct), [.. messages], change is null && undo.Count == 0 ? null : new(change, [.. undo]));
+        if (preview)
+        {
+            await transaction.RollbackAsync(ct);
+            return response;
+        }
         db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(response, Json), FieldOperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -164,6 +173,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request is null || request.OperationId == Guid.Empty) throw Invalid("OperationId", "Brak klucza operacji.");
         if (request.Changes is null || request.Changes.Length > MaxChanges || request.Changes.Length == 0 && request.RestoreChangeId is null)
             throw Invalid("Changes", $"Podaj od 1 do {MaxChanges} zmian.");
+        if (request.OnlyEmpty && request.Changes.Any(x => x is null || x.Line is not null || string.IsNullOrWhiteSpace(x.Value) || x.Field is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister)))
+            throw Invalid("Changes", "Tylko puste pola uzupełnia się kategorią VAT, kategorią księgową albo rejestrem VAT.");
         foreach (var change in request.Changes)
             if (change?.Field is null || (DocumentRowFields.Is(change.Field) ? change.Line is null
                 : !DocumentFields.All.Contains(change.Field) || change.Line is not null && !DocumentFields.Lines.Contains(change.Field)))
@@ -171,7 +182,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request.Changes.GroupBy(x => (x.Field, x.Line)).Any(x => x.Count() > 1)) throw Invalid("Changes", "To samo pole podano dwa razy.");
     }
 
-    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, List<DocumentQuestion> questions, CancellationToken ct)
+    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, List<DocumentQuestion> questions, CancellationToken ct)
     {
         var fields = changes.Where(x => !DocumentFields.Register.Contains(x.Field)).ToList();
         if (fields.Count == 0) return data;
@@ -186,6 +197,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             try
             {
                 var value = Blank(change.Value);
+                if (onlyEmpty) { data = DocumentFieldEdits.Fill(data, change.Field, value); continue; }
                 var current = DocumentFieldEdits.Current(data, change.Field, change.Line, role);
                 if (Blank(current) == value) continue;
                 if (Blank(current) != Blank(change.Seen)) throw Changed(await Display(change.Field, current, data.Header.IssueDate, ct));
@@ -229,13 +241,13 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     }
 
     // Wybór w komórkach „Rejestr VAT” i „Miesiąc VAT”: ta sama wartość co obecna niczego nie zmienia, inna niż widziana — konflikt.
-    private async Task<VatEntryService.DocumentChoice> Choice(DocumentFieldChange[] changes, string? register, string? period, CancellationToken ct)
+    private async Task<VatEntryService.DocumentChoice> Choice(DocumentFieldChange[] changes, bool onlyEmpty, string? register, string? period, CancellationToken ct)
     {
         var choice = new VatEntryService.DocumentChoice();
         foreach (var change in changes.Where(x => DocumentFields.Register.Contains(x.Field)))
         {
             var (value, current) = (Blank(change.Value), change.Field == DocumentFields.VatRegister ? register : period);
-            if (value == current) continue;
+            if (value == current || onlyEmpty && current is not null) continue;
             if (current != Blank(change.Seen)) throw Changed(await Display(change.Field, current, null, ct));
             int? number;
             try { number = DocumentFieldEdits.Id(value); }

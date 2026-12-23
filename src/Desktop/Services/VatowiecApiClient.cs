@@ -225,6 +225,7 @@ public interface IVatowiecApiClient : IDisposable
     Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
     // ADR-092: pola dokumentu z tabeli razem z ewidencją VAT i księgą; liczby przy zakładkach miesięcy.
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
+    Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => throw new NotSupportedException();
     Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => throw new NotSupportedException();
     Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
@@ -511,6 +512,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
     public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Get<DocumentListItem>($"api/v1/companies/{companyId}/documents/{documentId}/row");
     public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/documents/months", value);
+    public Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => Post<DocumentBatchResult[]>($"api/v1/companies/{companyId}/documents/fields/batch", value);
     public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");

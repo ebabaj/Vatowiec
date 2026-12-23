@@ -39,6 +39,8 @@ public static class DocumentEndpoints
             Write(companyId, documentId, value, http, s));
         root.MapPatch("/documents/{documentId:int}/fields", (Guid companyId, int documentId, DocumentFieldsRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Save(companyId, http, s, async (writer, actor, ct) => Results.Json(await writer.Patch(documentId, value, actor, ct), Json)));
+        root.MapPost("/documents/fields/batch", (Guid companyId, DocumentBatchRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Save(companyId, http, s, (writer, actor, ct) => Batch(writer, value, actor, ct)));
         root.MapDelete("/documents/{documentId:int}", Delete);
         DocumentPdfEndpoints.Map(root);
     }
@@ -188,16 +190,40 @@ public static class DocumentEndpoints
         {
             return error.Errors is { } errors ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status) : Error(error.Status, error.Code, error.Message);
         }
-        catch (DbUpdateConcurrencyException) { return Error(409, "document_conflict", "Zapis przerwany przez równoczesną zmianę. Odśwież dokument."); }
-        catch (DbUpdateException error) when (error.InnerException is SqlException sql) { return Database(sql); }
-        catch (SqlException sql) { return Database(sql); }
+        catch (Exception error) when (Failure(error) is { } failure) { return Error(failure.Status, failure.Code, failure.Message); }
     }
 
-    private static IResult Database(SqlException sql) => sql.Number switch
+    // ADR-092 §4.7: każdy dokument w osobnej transakcji; odmowa albo pytanie jednego nie zatrzymuje pozostałych.
+    private static async Task<IResult> Batch(DocumentWriter writer, DocumentBatchRequest? value, VatEntryActor actor, CancellationToken ct)
     {
-        2601 or 2627 => Error(409, "document_key_exists", "Dokument o tym numerze KSeF już istnieje w tej firmie."),
-        547 => Error(400, "document_reference_invalid", "Dokument wskazuje nieistniejący rodzaj, słownik, kontrahenta, towar, rachunek albo dokument powiązany."),
-        _ => Error(503, "document_save_failed", "Nie zapisano dokumentu ani historii zmian. Spróbuj ponownie.")
+        if (value?.Items is not { Length: > 0 and <= DocumentBatchRequest.MaxItems } items || items.Any(x => x?.Request is null) || items.DistinctBy(x => x.DocumentId).Count() != items.Length)
+            return Error(400, "document_batch_invalid", $"Podaj od 1 do {DocumentBatchRequest.MaxItems} różnych dokumentów.");
+        var results = new List<DocumentBatchResult>(items.Length);
+        foreach (var item in items)
+        {
+            writer.Forget();
+            try { results.Add(new(item.DocumentId, await writer.Patch(item.DocumentId, item.Request, actor, ct, value.Preview))); }
+            catch (DocumentConfirmationException question) { results.Add(new(item.DocumentId, Questions: question.Confirmation)); }
+            catch (VatEntryException error) { results.Add(new(item.DocumentId, Code: error.Code, Message: error.Message)); }
+            catch (Exception error) when (Failure(error) is { } failure) { results.Add(new(item.DocumentId, Code: failure.Code, Message: failure.Message)); }
+        }
+        return Results.Json(results, Json);
+    }
+
+    // Błędy zapisu, które mają opis dla użytkownika; pozostałych nie zamieniamy na odmowę.
+    private static (int Status, string Code, string Message)? Failure(Exception error) => error switch
+    {
+        DbUpdateConcurrencyException => (409, "document_conflict", "Zapis przerwany przez równoczesną zmianę. Odśwież dokument."),
+        DbUpdateException { InnerException: SqlException sql } => Database(sql),
+        SqlException sql => Database(sql),
+        _ => null
+    };
+
+    private static (int, string, string) Database(SqlException sql) => sql.Number switch
+    {
+        2601 or 2627 => (409, "document_key_exists", "Dokument o tym numerze KSeF już istnieje w tej firmie."),
+        547 => (400, "document_reference_invalid", "Dokument wskazuje nieistniejący rodzaj, słownik, kontrahenta, towar, rachunek albo dokument powiązany."),
+        _ => (503, "document_save_failed", "Nie zapisano dokumentu ani historii zmian. Spróbuj ponownie.")
     };
 
     private static async Task<IResult> Delete(Guid companyId, int documentId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
@@ -271,7 +297,8 @@ public static class DocumentEndpoints
         catch (DbUpdateException error) when (error.InnerException is SqlException sql)
         {
             await transaction.RollbackAsync(CancellationToken.None);
-            return Database(sql);
+            var (status, code, message) = Database(sql);
+            return Error(status, code, message);
         }
     }
 }

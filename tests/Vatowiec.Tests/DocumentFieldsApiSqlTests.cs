@@ -451,4 +451,60 @@ public sealed class DocumentFieldsApiSqlTests
             Assert.NotEmpty(values.Values);
         }
     }
+
+    // §4.7: zapis hurtowy — podgląd bez zapisu, te same skutki co pojedynczo, odmowa jednego dokumentu nie zatrzymuje pozostałych.
+    [PreservedVatSqlFact]
+    public async Task Batch_PreviewsAndSavesEachDocumentSeparately()
+    {
+        await using var f = await Fixture.Open();
+        await f.Form(2099, IncomeTaxForms.Scale);
+        Task<DocumentBatchResult[]> Send(bool preview, params DocumentBatchItem[] items) => Ok<DocumentBatchResult[]>(f.Edit.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest(items, preview), Web));
+        DocumentBatchItem Item(int id, params DocumentFieldChange[] changes) => new(id, new(Guid.NewGuid(), changes, OnlyEmpty: true));
+        DocumentFieldChange[] sale = [new(DocumentFields.VatRegister, "1", null), new(DocumentFields.AccountingCategory, f.SalesBook.ToString(), null)];
+
+        var open = await f.Create(f.Data(f.Sale, new(2099, 5, 5)));
+        var twin = await f.Create(f.Data(f.Sale, new(2099, 5, 5)));
+        var entered = await f.Create(f.Data(f.Sale, new(2099, 5, 6), null, f.Line(1, 100, 23) with { AccountingCategoryId = f.SalesBook }));
+        await f.Patch(entered.Id, DocumentFields.VatRegister, 1, null);
+        var purchase = await f.Create(f.Data(f.Purchase, new(2099, 5, 7)));
+        var ksef = await f.Create(f.Data(f.Sale, new(2099, 6, 8), "5555555555-20990608-0123456789AB-01"));
+        var issuer = await f.Db.DocumentChanges.AsNoTracking().Where(x => x.ActorId == f.Owner.Id).Select(x => x.ActorIssuerId).FirstAsync();
+        f.Db.Declarations.Add(new Declaration { FormCode = "JPK_V7M", Period = 209906, Status = DeclarationStatus.Accepted, ActorId = f.Owner.Id, ActorIssuerId = issuer, ActorName = "Fikcyjny" });
+        await f.Db.SaveChangesAsync();
+
+        DocumentBatchItem[] items = [Item(open.Id, sale), Item(entered.Id, sale), Item(purchase.Id, sale), Item(ksef.Id, sale), Item(int.MaxValue, sale)];
+        var preview = await Send(true, items);
+        Assert.Equal(items.Select(x => x.DocumentId), preview.Select(x => x.DocumentId));
+        Assert.Equal(("1", "209905"), (preview[0].Saved!.Item.VatRegisterIds, preview[0].Saved!.Item.VatPeriods));
+        Assert.NotNull(preview[0].Saved!.Undo);
+        Assert.Null(preview[1].Saved!.Undo); // wypełniony — nic się nie zmienia
+        Assert.Equal("validation_failed", preview[2].Code); // rejestr sprzedaży na dokumencie zakupu
+        Assert.Contains("vat_sent", preview[3].Questions!.Questions.Select(x => x.Code));
+        Assert.Equal("document_not_found", preview[4].Code);
+        Assert.Empty(await f.Entries(open.Id)); Assert.Empty(await f.Entries(ksef.Id));
+        Assert.Equal(open.RowVersion, await f.Version(open.Id));
+        Assert.False(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == open.Id));
+
+        items[3] = items[3] with { Request = items[3].Request with { Agreement = preview[3].Questions!.Token } };
+        var saved = await Send(false, items);
+        Assert.Equal([true, true, false, true, false], saved.Select(x => x.Saved is not null));
+        Assert.Equal("209906", saved[3].Saved!.Item.VatPeriods);
+        Assert.Empty(await f.Entries(purchase.Id));
+        // Te same skutki co wybór pojedynczo; ponowienie żądania nie tworzy drugiego wiersza.
+        await f.Patch(twin.Id, DocumentFields.VatRegister, 1, null);
+        await f.Patch(twin.Id, DocumentFields.AccountingCategory, f.SalesBook, null);
+        Assert.Equal(await f.Amounts(twin.Id), await f.Amounts(open.Id));
+        Assert.Equal(1, await f.Db.KpirEntries.CountAsync(x => x.DocumentId == open.Id));
+        await Send(false, items[0]);
+        Assert.Single(await f.Entries(open.Id));
+
+        var undone = await Send(false, new DocumentBatchItem(open.Id, new(Guid.NewGuid(), saved[0].Saved!.Undo!.Changes, RestoreChangeId: saved[0].Saved!.Undo!.RestoreChangeId)));
+        Assert.Null(undone[0].Saved!.Item.VatRegisterIds); Assert.Null(undone[0].Saved!.Item.AccountingCategoryIds);
+        Assert.Empty(await f.Entries(open.Id));
+
+        // Tryb „tylko puste” nie czyści i nie zmienia innych pól; za dużo dokumentów i brak prawa — odmowa całości.
+        await Refused(f.Send(open.Id, new(Guid.NewGuid(), [new(DocumentFields.Description, "x", null)], OnlyEmpty: true)), "validation_failed", HttpStatusCode.BadRequest);
+        await Refused(f.Edit.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([.. Enumerable.Range(1, 51).Select(x => Item(x, sale))]), Web), "document_batch_invalid", HttpStatusCode.BadRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.Read.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([items[0]]), Web)).StatusCode);
+    }
 }

@@ -102,6 +102,24 @@ public static class DocumentFieldEdits
         }
     }
 
+    // „Uzupełnij tylko puste” (§4.7): kategoria w pozycjach, które jej nie mają. Dokument z kategorią w samym podsumowaniu jest wypełniony.
+    public static DocumentData Fill(DocumentData data, string field, string? value)
+    {
+        if (Id(value) is not { } target) return data;
+        var lines = data.Lines ?? [];
+        var place = Enumerable.Range(1, lines.Length);
+        switch (field)
+        {
+            case DocumentFields.AccountingCategory:
+                return lines.Length == 0 ? AccountingCategory(data, target, null) : data with { Lines = [.. lines.Select(x => x.AccountingCategoryId is null ? x with { AccountingCategoryId = target } : x)] };
+            case DocumentFields.VatCategory:
+                return Current(data, field, null, null) is null ? VatCategory(data, target, null)
+                    : lines.All(x => x.VatCategoryId is null) ? data
+                    : place.Where(i => lines[i - 1].VatCategoryId is null).Aggregate(data, (x, i) => VatCategory(x, target, i));
+            default: throw Invalid("Tylko kategorie i rejestr VAT można uzupełnić w pustych polach.");
+        }
+    }
+
     // Pole wiersza; miejsce o jeden za ostatnim dopisuje wiersz (Lp. — kolejna po największej). Kwot pozycji i podsumowania program nie przelicza.
     private static DocumentData Row(DocumentData data, string field, string? value, int place)
     {

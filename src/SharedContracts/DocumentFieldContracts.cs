@@ -27,12 +27,24 @@ public sealed record DocumentFieldChange(string Field, string? Value, string? Se
 // Agreement — zgoda na pokazane pytania (Token z odpowiedzi 409 confirmation_required). RestoreChangeId — „Cofnij” (§4.6):
 // dokument wraca do treści sprzed wskazanej zmiany, o ile nikt go później nie zmienił. RowVersion — wersja dokumentu widziana przez
 // użytkownika; wymagana przy polach wiersza (Line), bo po cudzej zmianie to samo miejsce może wskazywać inną pozycję.
-public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null, string? RowVersion = null);
+// OnlyEmpty (§4.7) — uzupełnij tylko puste: wypełniona kategoria (także pojedynczej pozycji) i rejestr zostają bez zmian, bez konfliktu.
+public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null, string? RowVersion = null, bool OnlyEmpty = false);
 
 // Undo — gotowe żądanie cofnięcia tej zmiany (bez klucza operacji); null — nic się nie zmieniło.
 public sealed record DocumentFieldsResponse(DocumentListItem Item, string[] Messages, DocumentUndo? Undo);
 
 public sealed record DocumentUndo(Guid? RestoreChangeId, DocumentFieldChange[] Changes);
+
+// Zapis hurtowy (§4.7): dokument po dokumencie, każdy tak jak pojedynczy zapis pól i z własnym kluczem operacji — problem jednego nie
+// zatrzymuje pozostałych. Preview liczy te same skutki bez zapisu; na pytania z podglądu odpowiada Request.Agreement przy zapisie.
+public sealed record DocumentBatchItem(int DocumentId, DocumentFieldsRequest Request);
+public sealed record DocumentBatchRequest(DocumentBatchItem[] Items, bool Preview = false)
+{
+    public const int MaxItems = 50;
+}
+
+// Saved z Undo null — nic się nie zmieniło. Questions — nie zapisano, wymaga zgody. Code i Message — nie zapisano, z powodem.
+public sealed record DocumentBatchResult(int DocumentId, DocumentFieldsResponse? Saved = null, DocumentConfirmation? Questions = null, string? Code = null, string? Message = null);
 
 // Pytanie przed zapisem (§4.3–4.4). Code: vat_sent (miesiąc wysłany), vat_period (inny miesiąc), vat_left (ewidencja zostaje
 // bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values.
