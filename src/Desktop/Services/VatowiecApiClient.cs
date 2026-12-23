@@ -223,6 +223,9 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentResponse> Document(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) => throw new NotSupportedException();
     Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => throw new NotSupportedException();
+    // ADR-092: pola dokumentu z tabeli razem z ewidencją VAT i księgą; liczby przy zakładkach miesięcy.
+    Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => throw new NotSupportedException();
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
@@ -345,6 +348,8 @@ public sealed class ApiException(int statusCode, string message) : Exception(mes
     public FinanceConflictResponse? FinanceCurrent { get; init; }
     public ContractorFieldConflictResponse? FieldConflict { get; init; }
     public Dictionary<string, string[]>? Errors { get; init; }
+    // ADR-092: pytania przed zapisem dokumentu — ponów to samo żądanie z Agreement = Token.
+    public DocumentConfirmation? Confirmation { get; init; }
     // ADR-090: identyfikator żądania i wzorzec trasy z nagłówków odpowiedzi — do zgłoszenia błędu.
     public string? CorrelationId { get; init; }
     public string? Operation { get; init; }
@@ -503,6 +508,14 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) =>
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
+    public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/documents/months", value);
+    public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
+    {
+        var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"api/v1/companies/{companyId}/documents/{documentId}/fields") { Content = JsonContent.Create(value) };
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        return await Send<DocumentFieldsResponse>(request);
+    }
     public async Task DeleteDocument(Guid companyId, int documentId, string rowVersion)
     {
         var csrf = await Get<CsrfResponse>("api/v1/auth/csrf");
@@ -1155,6 +1168,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
             Errors = error?.Errors,
             FinanceCurrent = error?.FinanceCurrent,
             FieldConflict = error?.FieldConflict,
+            Confirmation = error?.Confirmation,
             CorrelationId = Header(response, ApiDiagnosticHeaders.CorrelationId),
             Operation = Header(response, ApiDiagnosticHeaders.Operation)
         };
@@ -1194,7 +1208,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
 
     private sealed record ApiError(string? Code, Dictionary<string, string[]>? Errors, ContractorResponse? Current,
         DetailResponse? DetailCurrent, string? WarningHash, string? Message, BankAccountValidationResponse? BankValidation, FinanceConflictResponse? FinanceCurrent,
-        ContractorFieldConflictResponse? FieldConflict = null);
+        ContractorFieldConflictResponse? FieldConflict = null, DocumentConfirmation? Confirmation = null);
 
     public void Dispose() => http.Dispose();
 }

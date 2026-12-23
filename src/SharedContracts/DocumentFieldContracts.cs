@@ -1,0 +1,48 @@
+namespace Vatowiec.SharedContracts;
+
+// ADR-092 §5: zapis pojedynczych pól dokumentu z tabeli (PATCH …/documents/{id}/fields) — zmiana dokumentu, ewidencji VAT
+// i księgi w jednej transakcji. Wartości są tekstem w postaci kanonicznej: data RRRR-MM-DD, miesiąc RRRRMM, słownik — Id;
+// kilka różnych wartości w jednym dokumencie — Id rosnąco po przecinku („3,5”), puste — null.
+public static class DocumentFields
+{
+    public const string Number = "Number", IssueDate = "IssueDate", SaleDate = "SaleDate", ReceivedDate = "ReceivedDate", IssuePlace = "IssuePlace",
+        Description = "Description", Notes = "Notes", Attention = "Attention", Counterparty = "CounterpartyName", Kind = "KindSymbol",
+        Currency = "CurrencyCode", PaymentMethod = "PaymentMethodName", PaymentDue = "PaymentDueDate", VatCategory = "VatCategory",
+        AccountingCategory = "AccountingCategory", VatRegister = "VatRegister", VatPeriod = "VatPeriod";
+
+    // Treść faktury: przy numerze KSeF jej nie zmieniamy (ADR-092 §4.1).
+    public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue];
+    // Klasyfikacja w VATowcu — także na fakturze z KSeF.
+    public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention];
+    public static readonly string[] All = [.. Content, .. Classification];
+    // Pola, które można zmienić w jednej pozycji (Line — miejsce pozycji od 1).
+    public static readonly string[] Lines = [VatCategory, AccountingCategory];
+    // Pola ewidencji — nie są danymi dokumentu.
+    public static readonly string[] Register = [VatRegister, VatPeriod];
+}
+
+// Seen — wartość, którą widział użytkownik; inna na serwerze oznacza konflikt i niczego nie nadpisuje.
+public sealed record DocumentFieldChange(string Field, string? Value, string? Seen, int? Line = null);
+
+// Agreement — zgoda na pokazane pytania (Token z odpowiedzi 409 confirmation_required). RestoreChangeId — „Cofnij” (§4.6):
+// dokument wraca do treści sprzed wskazanej zmiany, o ile nikt go później nie zmienił.
+public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null);
+
+// Undo — gotowe żądanie cofnięcia tej zmiany (bez klucza operacji); null — nic się nie zmieniło.
+public sealed record DocumentFieldsResponse(DocumentListItem Item, string[] Messages, DocumentUndo? Undo);
+
+public sealed record DocumentUndo(Guid? RestoreChangeId, DocumentFieldChange[] Changes);
+
+// Pytanie przed zapisem (§4.3–4.4). Code: vat_sent (miesiąc wysłany), vat_period (inny miesiąc), vat_left (ewidencja zostaje
+// bez zmian), vat_out (dokument wypada z ewidencji), vat_recalculated, ledger_period, ledger_left, ledger_out, mixed_values.
+public sealed record DocumentQuestion(string Code, string Message);
+
+// Treść odpowiedzi 409 confirmation_required; ponów to samo żądanie z Agreement = Token.
+public sealed record DocumentConfirmation(string Token, DocumentQuestion[] Questions)
+{
+    public const string Code = "confirmation_required";
+}
+
+// Liczby przy zakładkach miesięcy (§3.4): wszystkie i „do uzupełnienia” (§4.5); Period null — dokumenty bez daty.
+public sealed record DocumentMonthsRequest(string DateKind, int From, int To);
+public sealed record DocumentMonthCount(int? Period, int Total, int Incomplete);

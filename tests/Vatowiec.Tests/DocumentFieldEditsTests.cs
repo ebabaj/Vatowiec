@@ -1,0 +1,80 @@
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.Desktop.Services;
+using Vatowiec.Desktop.ViewModels;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Tests;
+
+// ADR-092 §4.1–4.3: zmiana jednego pola dokumentu bez bazy — reszta treści zostaje, suma stopki VAT się nie zmienia.
+public sealed class DocumentFieldEditsTests
+{
+    private const int Buyer = 2;
+
+    private static DocumentData Data(params DocumentLineData[] lines) => new(new DocumentHeaderData(1, Number: "F/1"), Lines: lines,
+        VatSummaries: [.. lines.GroupBy(x => (x.VatCategoryId, x.VatRateId)).Select(g => new DocumentVatSummaryData(g.Key.VatCategoryId!.Value, g.Key.VatRateId, g.Sum(x => x.NetAmount), g.Sum(x => x.VatAmount)))]);
+    private static DocumentLineData Line(int number, decimal net, decimal vat, int? category = 1, int? rate = 5) =>
+        new(LineNumber: number, VatCategoryId: category, VatRateId: rate, NetAmount: net, VatAmount: vat);
+    private static string? Current(DocumentData data, string field, int? line = null) => DocumentFieldEdits.Current(data, field, line, Buyer);
+    private static DocumentData Apply(DocumentData data, string field, string? value, int? line = null) => DocumentFieldEdits.Apply(data, field, value, line, Buyer);
+    private static string Refused(Action action) => Assert.Throws<DocumentFieldException>(action).Code;
+
+    [Fact]
+    public void LineCategory_SplitsSummaryExactly_AndMergesBack()
+    {
+        var data = Data(Line(1, 100, 23), Line(2, 50, 11.50m));
+        var split = Apply(data, DocumentFields.VatCategory, "7", 2);
+        Assert.Equal("1,7", Current(split, DocumentFields.VatCategory));
+        Assert.Equal([(1, 100m, 23m), (7, 50m, 11.50m)], split.VatSummaries!.Select(x => (x.VatCategoryId, x.NetAmount!.Value, x.VatAmount!.Value)));
+        var merged = Apply(split, DocumentFields.VatCategory, "1", 2);
+        Assert.Equal((1, 150m, 34.50m), (merged.VatSummaries!.Single().VatCategoryId, merged.VatSummaries!.Single().NetAmount, merged.VatSummaries!.Single().VatAmount));
+        Assert.Equal("7", Current(Apply(split, DocumentFields.VatCategory, "7"), DocumentFields.VatCategory));
+    }
+
+    [Fact]
+    public void LineCategory_WhenSummaryDoesNotMatchLines_IsRefused()
+    {
+        // Faktura z błędem wystawcy: 100 + 22 — program kwot sam nie rozkłada, ale całą grupę przenosi.
+        var data = Data(Line(1, 100, 23), Line(2, 50, 11.50m)) with { VatSummaries = [new(1, 5, 150, 34)] };
+        Assert.Equal("vat_summary_split", Refused(() => Apply(data, DocumentFields.VatCategory, "7", 2)));
+        Assert.Equal((7, 34m), (Apply(data, DocumentFields.VatCategory, "7").VatSummaries!.Single().VatCategoryId, Apply(data, DocumentFields.VatCategory, "7").VatSummaries!.Single().VatAmount));
+    }
+
+    [Fact]
+    public void PaymentAndCounterparty_ChangeOnlyTheirRow()
+    {
+        var data = Data(Line(1, 100, 23)) with
+        {
+            Parties = [new(1, 0), new(Buyer, 10)],
+            Payments = [new(DocumentPaymentKind.Due, PaymentMethodCode: "TRANSFER")]
+        };
+        var due = Apply(data, DocumentFields.PaymentDue, "2026-12-24");
+        Assert.Equal(("TRANSFER", new DateOnly(2026, 12, 24)), (due.Payments!.Single().PaymentMethodCode, due.Payments!.Single().Date!.Value));
+        Assert.Equal([0, 11], Apply(data, DocumentFields.Counterparty, "11").Parties!.Select(x => x.ContractorId));
+        Assert.Equal("document_field_form", Refused(() => Apply(data with { Parties = [.. data.Parties!, new(Buyer, 12)] }, DocumentFields.Counterparty, "11")));
+        Assert.Equal("document_field_form", Refused(() => Apply(data with { Payments = [new(DocumentPaymentKind.Due), new(DocumentPaymentKind.Due)] }, DocumentFields.PaymentDue, "2026-12-24")));
+        Assert.Equal("validation_failed", Refused(() => Apply(data, DocumentFields.IssueDate, "24.12.2026")));
+        Assert.Equal("document_line_not_found", Refused(() => Current(data, DocumentFields.VatCategory, 2)));
+        Assert.Equal("document_without_lines", Refused(() => Apply(data with { Lines = null }, DocumentFields.AccountingCategory, "3")));
+    }
+
+    [Fact]
+    public async Task Questions_RepeatRequestWithToken_AndStopWithoutConsent()
+    {
+        var tokens = new List<string?>();
+        Task<string> Save(string? token)
+        {
+            tokens.Add(token);
+            return tokens.Count > 2 ? Task.FromResult("zapisano") : throw new ApiException(409, "Pytanie")
+            {
+                Code = DocumentConfirmation.Code,
+                Confirmation = new("t" + tokens.Count, [new("vat_sent", "Zmienić?")])
+            };
+        }
+        Assert.Equal("zapisano", await DocumentQuestions.Ask(Save, _ => Task.FromResult(true)));
+        Assert.Equal([null, "t1", "t2"], tokens);
+        tokens.Clear();
+        Assert.Null(await DocumentQuestions.Ask(Save, _ => Task.FromResult(false)));
+        Assert.Null(await DocumentQuestions.Ask(Save, null));
+    }
+}

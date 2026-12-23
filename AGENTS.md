@@ -100,7 +100,11 @@ księgowej też **od razu wpisuje do księgi** albo ewidencji przychodów. Zmian
 blokuje** (może być potrzebna korekta); przyszłe przypomnienia o JPK mają taki miesiąc pokazać jako wymagający korekty albo niewysłany. Kategorie VAT i księgowe
 mają dać się przypisywać **hurtowo** (zaznaczone dokumenty i domyślne z kartoteki towarów i usług, ADR-092 §4.7); podpowiadanie kategorii VAT **według
 kontrahenta odłożone** do osobnego omówienia — nie dodawaj go przy okazji. Kategoria księgowa
-w kartotece towarów i grup ma dwa pola: przy sprzedaży i przy zakupie. Ekrany jeszcze nieprzeniesione działają według ADR-079. W zakresie
+w kartotece towarów i grup ma dwa pola: przy sprzedaży i przy zakupie. Ekrany jeszcze nieprzeniesione działają według ADR-079.
+Krok 2 (serwer) wdrożony 2026-12-23: dokument zapisuje wyłącznie `DocumentWriter` (formularz i `PATCH …/documents/{id}/fields`), razem z ewidencją
+VAT (`VatEntryService.Follow`) i księgą (`DocumentLedger.Follow`) w jednej transakcji; blokady zawsze `DocumentCreate` → `VatRegister` → `Kpir`. Pytania
+to 409 `confirmation_required` ponawiane z `Agreement` (klient: `DocumentQuestions.Ask`) — nie zapisuj skutków bez zgody. Braki „do uzupełnienia” liczy
+wyłącznie `DocumentTableQuery.Gaps`, a „różni się” ma tę samą regułę co `VatEntryService.Differs` — zmieniaj obie razem. W zakresie
 ADR-092 agent sam robi commity (tytuł `ADR-092: …`, po buildzie, testach i `dotnet format`) **i push** („Wdrażaj, commituj i rób pushe”).
 **Commity i push (polecenie właściciela 2026-12-12 przy etapie 4.1–4.2: „wykonuj commity i pushe”):** w ramach tego
 etapu agent sam wykonuje commity (po buildzie, testach, `dotnet format --verify-no-changes`), z tytułem `ADR-079: …`,

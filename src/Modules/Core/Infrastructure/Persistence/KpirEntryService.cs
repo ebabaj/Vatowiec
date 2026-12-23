@@ -119,6 +119,14 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         return entry;
     }
 
+    // Wpis w postaci, w jakiej zostałby zapisany (porównanie z zapisanym — DocumentLedger).
+    internal static KpirEntry Unsaved(KpirEntryDraft draft)
+    {
+        var entry = new KpirEntry();
+        Apply(entry, draft);
+        return entry;
+    }
+
     private static void Apply(KpirEntry entry, KpirEntryDraft draft)
     {
         static string? T(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -261,6 +269,19 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             db.DocumentChanges.Add(new DocumentChange(OperationKind, entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, Snapshot(entry), null));
             db.KpirEntries.Remove(entry);
         }
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ADR-092: przeliczenie jedynego wpisu dokumentu po jego zmianie (pod blokadą i w transakcji wywołującego); uwagi zostają.
+    internal async Task Overwrite(int documentId, KpirEntryDraft draft, VatEntryActor actor, CancellationToken ct)
+    {
+        await EnsureNotStatement(documentId, ct);
+        var entry = await db.KpirEntries.AsTracking().SingleAsync(x => x.DocumentId == documentId, ct);
+        await EnsureWritable([entry.Period, draft.Period], ct);
+        var before = Snapshot(entry);
+        Apply(entry, draft with { Notes = entry.Notes });
+        db.Entry(entry).Property(x => x.UpdatedAtUtc).IsModified = true;
+        db.DocumentChanges.Add(new DocumentChange(OperationKind, entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(entry)));
         await db.SaveChangesAsync(ct);
     }
 

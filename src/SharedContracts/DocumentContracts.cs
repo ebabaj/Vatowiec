@@ -71,7 +71,8 @@ public sealed record DocumentData(
     DocumentSettlementData[]? Settlements = null,
     DocumentExchangeRateData[]? ExchangeRates = null);
 
-public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null);
+// Agreement — ADR-092 §4.3–4.4: zgoda na pytania z odpowiedzi 409 confirmation_required (DocumentConfirmation.Token).
+public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null, string? Agreement = null);
 
 // ADR-050: dane strony (i autora) na dzień wystawienia dokumentu, z historii kartoteki — tylko do odczytu.
 public sealed record DocumentPartyView(int ContractorId, string? Name, string? Address, string? CorrespondenceAddress)
@@ -120,11 +121,15 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
     // ADR-079 §13: identyfikatory pozycji w bazie (w kolejności Data.Lines) — pasek stanu pokazuje Id zaznaczonej pozycji.
     public int[] LineIds { get; init; } = [];
+    // ADR-092: skutki zapisu w ewidencji VAT i w księdze („Przeliczono ewidencję VAT za 12.2026.”) — tylko w odpowiedzi na zapis.
+    public string[]? Messages { get; init; }
 }
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,
     DateOnly? IssueDateFrom = null, DateOnly? IssueDateTo = null, int Offset = 0, int Limit = 50,
-    TablePeriod? Period = null, TableSort[]? Sort = null, TableFilter[]? Filters = null)
+    TablePeriod? Period = null, TableSort[]? Sort = null, TableFilter[]? Filters = null,
+    // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
+    bool OnlyIncomplete = false)
 {
     public override string ToString() => "DocumentSearchRequest (filtry chronione)";
 }
@@ -171,6 +176,28 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public DateTimeOffset? CreatedAtUtc { get; init; }
     public DateTimeOffset? UpdatedAtUtc { get; init; }
     public string? Attention { get; init; }
+    // ADR-092 §4.1: pola edytowane na liście. …Ids i VatPeriods — postać kanoniczna (DocumentFields): wartość widziana przez użytkownika.
+    public string? VatCategory { get; init; }
+    public string? VatCategoryIds { get; init; }
+    public string? VatRegister { get; init; }
+    public string? VatRegisterIds { get; init; }
+    public int? VatPeriod { get; init; }
+    public string? VatPeriods { get; init; }
+    public string? AccountingCategory { get; init; }
+    public string? AccountingCategoryIds { get; init; }
+    public string? PaymentMethodName { get; init; }
+    public string? PaymentMethodCode { get; init; }
+    public DateOnly? PaymentDueDate { get; init; }
+    // Dlaczego rejestru i miesiąca VAT nie zmienia się w tabeli; null — można.
+    public string? VatLock { get; init; }
+    public string[] Gaps { get; init; } = [];
+}
+
+// ADR-092 §4.5: braki, przez które dokument jest „do uzupełnienia”.
+public static class DocumentGaps
+{
+    public const string VatCategory = "VatCategory", VatRegister = "VatRegister", AccountingCategory = "AccountingCategory", Attention = "Attention",
+        VatDiffers = "VatDiffers";
 }
 
 public sealed record DocumentKindItem(int Id, string Symbol, string? Name, string Direction, string? InvoiceKind,

@@ -36,10 +36,18 @@ public sealed class DocumentTableRow
     public decimal? FirstLineUnitPriceGross { get; init; }
     public decimal? FirstLineNetAmount { get; init; }
     public string? FirstLineVatRate { get; init; }
+    // ADR-092 §4.1: kategorie, rejestr i miesiąc ewidencji (kilka wartości — „różne”, miesiąc najwcześniejszy), forma i termin płatności.
+    public string? VatCategory { get; init; }
+    public string? VatRegister { get; init; }
+    public int? VatPeriod { get; init; }
+    public string? AccountingCategory { get; init; }
+    public string? PaymentMethodCode { get; init; }
+    public string? PaymentMethodName { get; init; }
+    public DateOnly? PaymentDueDate { get; init; }
 }
 
 // ADR-057 krok 5: tabela dokumentów — klucze kolumn TableCatalog.Documents i podział na miesiące.
-public static class DocumentTableQuery
+public static partial class DocumentTableQuery
 {
     // Kontrahent na liście: nabywca dla sprzedaży, sprzedawca dla zakupu; nazwa i adres rejestrowy na dzień wystawienia
     // (ADR-050; dokument bez daty — na dziś), wybór adresu jak ContractorHistory.AddressOn.
@@ -65,6 +73,16 @@ public static class DocumentTableQuery
                    .FirstOrDefault()
                let line = db.DocumentLines.AsNoTracking().Where(l => l.DocumentId == d.Id && !l.IsBeforeCorrection)
                    .OrderBy(l => l.LineNumber == null ? 1 : 0).ThenBy(l => l.LineNumber).ThenBy(l => l.Id).FirstOrDefault()
+               let vatFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => (int?)s.VatCategoryId)
+               let vatLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => (int?)s.VatCategoryId)
+               let bookFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.AccountingCategoryId)
+               let bookLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.AccountingCategoryId)
+               // Strona ewidencji pokazywana na liście — jak VatEntryService.MainSide.
+               let side = k.Direction == "Purchase" || k.Direction == "Internal" && !db.VatRegisterEntries.Any(o => o.DocumentId == d.Id && o.Register == "Sale") ? "Purchase" : "Sale"
+               let registerFirst = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.VatRegisterId)
+               let registerLast = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Max(e => (int?)e.VatRegisterId)
+               let method = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentMethodCode != null)
+                   .OrderBy(p => p.PaymentKind == DocumentPaymentKind.Due ? 0 : 1).ThenBy(p => p.Id).Select(p => p.PaymentMethodCode).FirstOrDefault()
                select new DocumentTableRow
                {
                    Document = d,
@@ -94,7 +112,15 @@ public static class DocumentTableQuery
                    FirstLineUnitPriceNet = line.UnitPriceNet,
                    FirstLineUnitPriceGross = line.UnitPriceGross,
                    FirstLineNetAmount = line.NetAmount,
-                   FirstLineVatRate = db.VatRates.Where(v => v.Id == line.VatRateId).Select(v => v.Code).FirstOrDefault()
+                   FirstLineVatRate = db.VatRates.Where(v => v.Id == line.VatRateId).Select(v => v.Code).FirstOrDefault(),
+                   VatCategory = vatFirst != vatLast ? Various : db.VatCategories.Where(c => c.Id == vatFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   VatRegister = registerFirst != registerLast ? Various : db.VatRegisters.Where(r => r.Id == registerFirst).Select(r => r.Name ?? EF.Functions.Collate(r.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   VatPeriod = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.Period),
+                   AccountingCategory = bookFirst != bookLast ? Various : db.AccountingCategories.Where(c => c.Id == bookFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
+                   PaymentMethodCode = method,
+                   PaymentMethodName = db.PaymentMethods.Where(m => m.Code == method).Select(m => m.Name).FirstOrDefault(),
+                   PaymentDueDate = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentKind == DocumentPaymentKind.Due)
+                       .OrderBy(p => p.Id).Select(p => p.Date).FirstOrDefault()
                };
     }
 
@@ -169,6 +195,12 @@ public static class DocumentTableQuery
         "CreatedAtUtc" => Key(x => x.Document.CreatedAtUtc),
         "UpdatedAtUtc" => Key(x => x.Document.UpdatedAtUtc),
         "Attention" => Key(x => x.Document.Attention),
+        DocumentFields.VatCategory => Key(x => x.VatCategory),
+        DocumentFields.VatRegister => Key(x => x.VatRegister),
+        DocumentFields.VatPeriod => Key(x => x.VatPeriod),
+        DocumentFields.AccountingCategory => Key(x => x.AccountingCategory),
+        DocumentFields.PaymentMethod => Key(x => x.PaymentMethodName),
+        DocumentFields.PaymentDue => Key(x => x.PaymentDueDate),
         _ => throw new ArgumentException("Nieznana kolumna tabeli dokumentów.")
     };
     public static readonly LambdaExpression UniqueKey = Key(x => x.Document.Id);

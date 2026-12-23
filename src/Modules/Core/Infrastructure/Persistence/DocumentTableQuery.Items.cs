@@ -1,0 +1,208 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Vatowiec.Core.Application;
+using Vatowiec.Core.Domain;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Core.Infrastructure.Persistence;
+
+// Braki dokumentu „do uzupełnienia” (ADR-092 §4.5).
+public sealed class DocumentGapRow
+{
+    public int Id { get; init; }
+    public bool VatCategory { get; init; }
+    public bool VatRegister { get; init; }
+    public bool AccountingCategory { get; init; }
+    public bool Attention { get; init; }
+    public bool Differs { get; init; }
+}
+
+// Miesiące, w których firma nie rozlicza VAT albo nie prowadzi księgi, i kategorie VAT poza JPK (OSS, ryczałt taksówkowy).
+public sealed record DocumentGapSetup(int[] ExemptMonths, int[] LumpSumMonths, int[] NoLedgerMonths, int[] OutsideCategories);
+
+public static partial class DocumentTableQuery
+{
+    public static async Task<DocumentGapSetup> GapSetup(CompanyDbContext db, CancellationToken ct)
+    {
+        var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToListAsync(ct))
+            .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToList();
+        int[] months = [];
+        if (years.Count > 0)
+        {
+            var (first, last) = (years.Min(x => x.Period), (DateTime.Today.Year + 1) * 100 + 12);
+            if (last >= first) months = [.. Enumerable.Range(0, TablePeriods.Months(first, last)).Select(x => TablePeriods.Shift(first, x))];
+        }
+        string? Form(int month) => TaxYearSettingRules.EffectiveFor(years, x => x.Period, month)?.IncomeTaxForm;
+        var map = await db.VatFaMappings.AsNoTracking().Where(x => x.SchemaVersion == JpkV7Fields.SchemaVersion).Select(x => new { x.VatCategoryId, x.OutsideJpk }).ToListAsync(ct);
+        return new([.. months.Where(m => TaxYearSettingRules.EffectiveFor(years.Where(x => x.VatStatus is not null), x => x.Period, m)?.VatStatus == VatStatuses.Exempt)],
+            [.. months.Where(m => Form(m) == IncomeTaxForms.LumpSum)],
+            [.. months.Where(m => Form(m) is IncomeTaxForms.TaxCard or IncomeTaxForms.Accounts or IncomeTaxForms.None)],
+            [.. map.GroupBy(x => x.VatCategoryId).Where(x => x.All(r => r.OutsideJpk)).Select(x => x.Key)]);
+    }
+
+    // Jedyna reguła „do uzupełnienia” — filtr listy, żółte komórki i liczby przy miesiącach. Nie liczą się: dokument wewnętrzny bez
+    // domyślnego rejestru sprzedaży, miesiąc zwolniony z VAT, kwoty poza JPK, decyzja „rozpatrzono w całości” i dokument już w księdze.
+    // Differs — ta sama reguła co VatEntryService.Differs.
+    public static IQueryable<DocumentGapRow> Gaps(CompanyDbContext db, DocumentGapSetup setup)
+    {
+        var (exempt, lumpSum, noLedger, outside) = (setup.ExemptMonths, setup.LumpSumMonths, setup.NoLedgerMonths, setup.OutsideCategories);
+        return from d in db.Documents.AsNoTracking()
+               join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+               let date = d.IssueDate ?? d.SaleDate ?? d.ReceivedDate
+               let month = date == null ? 0 : date.Value.Year * 100 + date.Value.Month
+               let side = k.Direction == DocumentDirection.Purchase ? VatRegisterKind.Purchase : VatRegisterKind.Sale
+               let vat = (k.Direction != DocumentDirection.Internal || k.DefaultSaleVatRegisterId != null) && !exempt.Contains(month)
+               select new DocumentGapRow
+               {
+                   Id = d.Id,
+                   VatCategory = vat && (db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId != null) ? db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId == null) : !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id)),
+                   VatRegister = vat && !db.VatRegisterEntries.Any(e => e.DocumentId == d.Id && e.Register == side) &&
+                       !db.VatRegisterCoverage.Any(c => c.DocumentId == d.Id && c.Register == side) &&
+                       (d.Attention != null || side == VatRegisterKind.Purchase || !(db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) || db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId != null)) ||
+                        db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && !outside.Contains(s.VatCategoryId)) ||
+                        !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) && db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId != null && !outside.Contains(l.VatCategoryId.Value))),
+                   AccountingCategory = !noLedger.Contains(month) && !(lumpSum.Contains(month) && k.Direction == DocumentDirection.Purchase) &&
+                       !db.KpirEntries.Any(e => e.DocumentId == d.Id) && !db.RevenueEntries.Any(e => e.DocumentId == d.Id) &&
+                       (!db.DocumentLines.Any(l => l.DocumentId == d.Id) || db.DocumentLines.Any(l => l.DocumentId == d.Id && l.AccountingCategoryId == null)),
+                   Attention = d.Attention != null,
+                   Differs = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id && e.ImportId == null &&
+                       (e.EventKind == VatEntryEventKind.Regular || e.EventKind == VatEntryEventKind.Correction) &&
+                       (e.ExclusionReason == null || e.ExclusionReason != VatEntryExclusion.Archive) &&
+                       (e.IssueDate != d.IssueDate || e.ReceivedDate != d.ReceivedDate ||
+                        db.VatRegisterEntryBases.Any(b => b.EntryId == e.Id && (db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId)
+                            ? !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId && s.NetAmount == null) &&
+                              db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId).Sum(s => s.NetAmount) !=
+                                (from o in db.VatRegisterEntries
+                                 join p in db.VatRegisterEntryBases on o.Id equals p.EntryId
+                                 where o.DocumentId == d.Id && o.Register == e.Register && o.ImportId == null &&
+                                     (o.EventKind == VatEntryEventKind.Regular || o.EventKind == VatEntryEventKind.Correction) &&
+                                     (o.ExclusionReason == null || o.ExclusionReason != VatEntryExclusion.Archive) &&
+                                     p.VatCategoryId == b.VatCategoryId && p.VatRateId == b.VatRateId
+                                 select p.NetAmount).Sum() ||
+                              !db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId && s.VatAmount == null) &&
+                              db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id && s.VatCategoryId == b.VatCategoryId && s.VatRateId == b.VatRateId).Sum(s => s.VatAmount) !=
+                                (from o in db.VatRegisterEntries
+                                 join p in db.VatRegisterEntryBases on o.Id equals p.EntryId
+                                 where o.DocumentId == d.Id && o.Register == e.Register && o.ImportId == null &&
+                                     (o.EventKind == VatEntryEventKind.Regular || o.EventKind == VatEntryEventKind.Correction) &&
+                                     (o.ExclusionReason == null || o.ExclusionReason != VatEntryExclusion.Archive) &&
+                                     p.VatCategoryId == b.VatCategoryId && p.VatRateId == b.VatRateId
+                                 select p.VatAmount).Sum()
+                            : !db.DocumentLines.Any(l => l.DocumentId == d.Id && l.VatCategoryId == b.VatCategoryId && l.VatRateId == b.VatRateId)))))
+               };
+    }
+
+    public static IQueryable<int> Incomplete(CompanyDbContext db, DocumentGapSetup setup) =>
+        Gaps(db, setup).Where(x => x.VatCategory || x.VatRegister || x.AccountingCategory || x.Attention || x.Differs).Select(x => x.Id);
+
+    // Kryteria listy z ograniczeniem „do uzupełnienia”; null — złe kryteria.
+    public static async Task<(IQueryable<DocumentTableRow> Rows, LambdaExpression[] Leading)?> Search(CompanyDbContext db, DocumentSearchRequest value,
+        string? skipFilter, CancellationToken ct)
+    {
+        if (Search(db, value, skipFilter) is not { } table) return null;
+        if (!value.OnlyIncomplete) return table;
+        var incomplete = Incomplete(db, await GapSetup(db, ct));
+        return (table.Rows.Where(x => incomplete.Contains(x.Document.Id)), table.Leading);
+    }
+
+    // Liczby przy zakładkach miesięcy (§3.4) według daty podziału listy; dokumenty bez tej daty — Period null.
+    public static async Task<DocumentMonthCount[]?> Months(CompanyDbContext db, DocumentMonthsRequest? request, CancellationToken ct)
+    {
+        if (request is null || !TablePeriods.Valid(new TablePeriod(request.DateKind, request.From, request.To))) return null;
+        var (first, next) = (TablePeriods.First(request.From), TablePeriods.Next(request.To));
+        var documents = db.Documents.AsNoTracking();
+        var dated = request.DateKind switch
+        {
+            TablePeriods.Issue => documents.Select(x => new { x.Id, Date = x.IssueDate }),
+            TablePeriods.Received => documents.Select(x => new { x.Id, Date = x.ReceivedDate }),
+            _ => documents.Select(x => new { x.Id, Date = x.SaleDate ?? x.IssueDate })
+        };
+        var range = dated.Where(x => x.Date == null || x.Date >= first && x.Date < next);
+        var incomplete = Incomplete(db, await GapSetup(db, ct));
+        var all = await range.GroupBy(x => x.Date == null ? 0 : x.Date.Value.Year * 100 + x.Date.Value.Month).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(ct);
+        var open = await range.Where(x => incomplete.Contains(x.Id)).GroupBy(x => x.Date == null ? 0 : x.Date.Value.Year * 100 + x.Date.Value.Month)
+            .Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return [.. all.OrderBy(x => x.Key).Select(x => new DocumentMonthCount(x.Key == 0 ? null : x.Key, x.Count, open.GetValueOrDefault(x.Key)))];
+    }
+
+    // Wiersze listy: dane z zapytania, a dla pokazywanej porcji także identyfikatory wartości, powód blokady ewidencji i braki.
+    public static async Task<DocumentListItem[]> Items(CompanyDbContext db, IQueryable<DocumentTableRow> query, CancellationToken ct)
+    {
+        var rows = await query.ToListAsync(ct);
+        if (rows.Count == 0) return [];
+        var ids = rows.Select(x => x.Document.Id).ToList();
+        var lines = (await db.DocumentLines.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
+            .Select(x => new { x.DocumentId, x.VatCategoryId, x.AccountingCategoryId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId);
+        var summaries = (await db.DocumentVatSummaries.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
+            .Select(x => new { x.DocumentId, x.VatCategoryId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId, x => (int?)x.VatCategoryId);
+        var entries = (await db.VatRegisterEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).ToListAsync(ct)).ToLookup(x => x.DocumentId);
+        var gaps = await Gaps(db, await GapSetup(db, ct)).Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        return [.. rows.Select(x =>
+        {
+            var d = x.Document;
+            var own = lines[d.Id].ToList();
+            var categories = DocumentFieldEdits.Join(own.Any(l => l.VatCategoryId is not null) ? own.Select(l => l.VatCategoryId) : summaries[d.Id]);
+            var accounting = DocumentFieldEdits.Join(own.Select(l => l.AccountingCategoryId));
+            var stored = entries[d.Id].ToList();
+            var side = VatEntryService.MainSide(x.Direction, stored);
+            var main = stored.Where(e => e.Register == side).ToList();
+            var gap = gaps.GetValueOrDefault(d.Id);
+            return new DocumentListItem(d.Id, d.DocumentKindId, x.Symbol, x.Direction, d.Number, d.InternalNumber, d.IssueDate, d.ReceivedDate, d.CurrencyCode,
+                d.TotalAmount, d.KsefNumber, d.Description, x.CounterpartyId, x.CounterpartyName, Convert.ToBase64String(d.RowVersion), d.SaleDate)
+            {
+                KindName = x.KindName,
+                DirectionName = x.DirectionName,
+                IssuePlace = d.IssuePlace,
+                PeriodFrom = d.PeriodFrom,
+                PeriodTo = d.PeriodTo,
+                KsefAssignedAt = d.KsefAssignedAt,
+                Notes = d.Notes,
+                NetTotal = x.NetTotal,
+                VatTotal = x.VatTotal,
+                VatTotalPln = x.VatTotalPln,
+                InVatRegister = x.InVatRegister,
+                CounterpartyCode = x.CounterpartyCode,
+                CounterpartyTaxId = x.CounterpartyTaxId,
+                CounterpartyCountry = x.CounterpartyCountry,
+                CounterpartyStreet = x.CounterpartyStreet,
+                CounterpartyBuildingNo = x.CounterpartyBuildingNo,
+                CounterpartyApartmentNo = x.CounterpartyApartmentNo,
+                CounterpartyPostalCode = x.CounterpartyPostalCode,
+                CounterpartyCity = x.CounterpartyCity,
+                LineCount = x.LineCount,
+                FirstLineName = x.FirstLineName,
+                FirstLineQuantity = x.FirstLineQuantity,
+                FirstLineUnit = x.FirstLineUnit,
+                FirstLineUnitPriceNet = x.FirstLineUnitPriceNet,
+                FirstLineUnitPriceGross = x.FirstLineUnitPriceGross,
+                FirstLineNetAmount = x.FirstLineNetAmount,
+                FirstLineVatRate = x.FirstLineVatRate,
+                CreatedAtUtc = d.CreatedAtUtc,
+                UpdatedAtUtc = d.UpdatedAtUtc,
+                Attention = d.Attention,
+                VatCategory = Text(x.VatCategory, categories),
+                VatCategoryIds = categories,
+                VatRegister = Text(x.VatRegister, DocumentFieldEdits.Join(main.Select(e => (int?)e.VatRegisterId))),
+                VatRegisterIds = DocumentFieldEdits.Join(main.Select(e => (int?)e.VatRegisterId)),
+                VatPeriod = x.VatPeriod,
+                VatPeriods = DocumentFieldEdits.Join(main.Select(e => (int?)e.Period)),
+                AccountingCategory = Text(x.AccountingCategory, accounting),
+                AccountingCategoryIds = accounting,
+                PaymentMethodName = x.PaymentMethodName,
+                PaymentMethodCode = x.PaymentMethodCode,
+                PaymentDueDate = x.PaymentDueDate,
+                VatLock = VatEntryService.LockReason(stored, side),
+                Gaps = gap is null ? [] : [.. new[]
+                {
+                    gap.VatCategory ? DocumentGaps.VatCategory : null, gap.VatRegister ? DocumentGaps.VatRegister : null,
+                    gap.AccountingCategory ? DocumentGaps.AccountingCategory : null, gap.Attention ? DocumentGaps.Attention : null,
+                    gap.Differs ? DocumentGaps.VatDiffers : null
+                }.OfType<string>()]
+            };
+        })];
+    }
+
+    // „różne (2)” zamiast samego „różne”, po którym lista sortuje i filtruje.
+    private static string? Text(string? name, string? ids) => ids?.Contains(',') == true ? $"{Various} ({ids.Split(',').Length})" : name;
+    public const string Various = "różne";
+}

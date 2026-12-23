@@ -22,7 +22,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
 
     private static VatEntryException Invalid(string message, string field) => new(400, "validation_failed", message, new() { [field] = [message] });
 
-    private async Task<RevenueContext> Context(CancellationToken ct)
+    internal async Task<RevenueContext> Context(CancellationToken ct)
     {
         var context = await _ledger.Context(ct);
         var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.LumpSumRate }).ToListAsync(ct))
@@ -158,7 +158,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     }
 
     // Wspólny zapis wpisów dokumentu (pod blokadą i w transakcji wywołującego): wersja dokumentu, okres, forma, bez drugiego zwykłego wpisu.
-    private async Task Insert(int documentId, string? documentRowVersion, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
+    internal async Task Insert(int documentId, string? documentRowVersion, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)
     {
         var version = await db.Documents.AsNoTracking().Where(x => x.Id == documentId).Select(x => x.RowVersion).SingleOrDefaultAsync(ct)
             ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
@@ -168,6 +168,33 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
             throw registered;
         await EnsureWritable(entries.Select(x => x.Period), entries, ct);
         await Add(documentId, entries, actor, ct);
+    }
+
+    // ADR-092: przeliczenie wpisów dokumentu po jego zmianie (pod blokadą i w transakcji wywołującego): wpis tej samej daty zostaje z uwagami
+    // i datą wpisu, nadmiarowe są wycofane, brakujące dodane. Puste drafts — wycofanie wszystkich.
+    internal async Task Replace(int documentId, RevenueEntryDraft[] drafts, VatEntryActor actor, CancellationToken ct)
+    {
+        var entries = await db.RevenueEntries.AsTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.RevenueDate).ThenBy(x => x.Id).ToListAsync(ct);
+        await EnsureWritable(entries.Select(x => x.Period).Concat(drafts.Select(x => x.Period)), drafts, ct);
+        var open = drafts.ToList();
+        var pairs = new List<(RevenueEntry Entry, RevenueEntryDraft? Draft)>();
+        foreach (var entry in entries)
+        {
+            var draft = open.FirstOrDefault(x => x.RevenueDate == entry.RevenueDate) ?? (entries.Count == 1 && open.Count == 1 ? open[0] : null);
+            if (draft is not null) open.Remove(draft);
+            pairs.Add((entry, draft));
+        }
+        foreach (var (entry, draft) in pairs)
+        {
+            var before = Snapshot(entry);
+            if (draft is null) { _store.Audit(OperationKind, entry.Id, actor, before, null); db.RevenueEntries.Remove(entry); continue; }
+            Apply(entry, draft with { Notes = entry.Notes, EntryDate = entry.EntryDate });
+            if (Snapshot(entry) is var after && after == before) continue;
+            db.Entry(entry).Property(x => x.UpdatedAtUtc).IsModified = true;
+            _store.Audit(OperationKind, entry.Id, actor, before, after);
+        }
+        await db.SaveChangesAsync(ct);
+        if (open.Count > 0) await Add(documentId, [.. open], actor, ct);
     }
 
     private async Task<List<RevenueEntry>> Add(int? documentId, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)

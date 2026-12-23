@@ -20,7 +20,7 @@ public sealed class VatEntryException(int status, string code, string message, D
 // ADR-069 §7.1: „Do ewidencji”, zmiana miesiąca/rejestru/kwot, wycofanie i decyzja „rozpatrzono w całości”.
 // Każdy zapis: blokada ewidencji firmy (sp_getapplock), wersja wiersza, audyt audit.DocumentChanges (RecordType
 // VatRegisterEntry / VatRegisterCoverage) i — przy wpisie — trwały wynik operacji (OperationKind VatEntry), atomowo.
-public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
+public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string OperationKind = "VatEntry";
@@ -91,7 +91,7 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         await db.VatRegisters.AsNoTracking().ToDictionaryAsync(x => x.Id, x => new VatRegisterSetup(x.Id, x.Name ?? x.Code, x.Kind, x.DeductionPercent,
             x.FixedAssets, x.ApplyProportion, x.ReduceNetAmount, x.MarginPurchases), ct);
 
-    private sealed record StoredEntry(VatRegisterEntry Entry, List<VatRegisterAmount> Amounts, List<string> Markers, List<VatRegisterEntryBase> Bases,
+    internal sealed record StoredEntry(VatRegisterEntry Entry, List<VatRegisterAmount> Amounts, List<string> Markers, List<VatRegisterEntryBase> Bases,
         List<VatRegisterEntryLine> Lines);
 
     private async Task<List<StoredEntry>> Stored(int documentId, CancellationToken ct)
@@ -306,12 +306,31 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
                     throw Error(409, "document_changed", "Pozycje dokumentu zmieniły się po przygotowaniu propozycji — przygotuj ją ponownie.");
             }
         }
+        var created = await Insert(source, request.Entries, ct);
+        var result = await Read(source, ct);
+        AuditCreated(created, result, actor);
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (result, false);
+    }
+
+    private void AuditCreated(IEnumerable<VatRegisterEntry> created, VatDocumentRegister result, VatEntryActor actor)
+    {
+        foreach (var entry in created)
+            db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
+                null, Snapshot(result.Entries.Single(x => x.Id == entry.Id))));
+    }
+
+    // Nowe wiersze ewidencji (pod blokadą i w transakcji wywołującego, po sprawdzeniu okresów i pozycji).
+    private async Task<List<VatRegisterEntry>> Insert(VatEntrySource source, VatEntryDraft[] drafts, CancellationToken ct)
+    {
         var created = new List<VatRegisterEntry>();
-        foreach (var draft in request.Entries)
+        foreach (var draft in drafts)
         {
             var entry = new VatRegisterEntry
             {
-                DocumentId = documentId,
+                DocumentId = source.DocumentId,
                 Register = draft.Register,
                 Period = draft.Period,
                 VatRegisterId = draft.VatRegisterId,
@@ -337,16 +356,9 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
             created.Add(entry);
         }
         await db.SaveChangesAsync(ct);
-        for (var i = 0; i < created.Count; i++) AddChildren(created[i].Id, request.Entries[i].Amounts, request.Entries[i].Markers, request.Entries[i].Bases, request.Entries[i].Lines);
+        for (var i = 0; i < created.Count; i++) AddChildren(created[i].Id, drafts[i].Amounts, drafts[i].Markers, drafts[i].Bases, drafts[i].Lines);
         await db.SaveChangesAsync(ct);
-        var result = await Read(source, ct);
-        foreach (var entry in created)
-            db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
-                null, Snapshot(result.Entries.Single(x => x.Id == entry.Id))));
-        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return (result, false);
+        return created;
     }
 
     private void AddChildren(int entryId, VatRegisterAmountItem[]? amounts, string[]? markers, VatEntryBaseItem[]? bases, VatEntryLineItem[]? lines)
@@ -446,17 +458,27 @@ public sealed class VatEntryService(CompanyDbContext db, TimeProvider clock)
         if (await db.VatRegisterEntries.AnyAsync(x => x.RelatedEntryId == entryId, ct))
             throw Error(409, "vat_entry_related", "Z tym wierszem są powiązane późniejsze wiersze (np. zwiększenie po zapłacie) — najpierw wycofaj je.");
         await EnsureOpen([entry.Period], ct);
+        await Remove(entry, before, actor, ct);
+        await transaction.CommitAsync(ct);
+        return await Read(source, ct);
+    }
+
+    private async Task Remove(VatRegisterEntry entry, VatRegisterEntryItem before, VatEntryActor actor, CancellationToken ct)
+    {
+        await DeleteCalculated(entry.Id, ct);
+        await db.VatRegisterEntryMarginSources.Where(x => x.EntryId == entry.Id).ExecuteDeleteAsync(ct);
+        db.VatRegisterEntries.Remove(entry);
+        db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entry.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
+            Snapshot(before), null));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task DeleteCalculated(int entryId, CancellationToken ct)
+    {
         await db.VatRegisterAmounts.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
         await db.VatRegisterMarkers.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
         await db.VatRegisterEntryBases.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
         await db.VatRegisterEntryLines.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
-        await db.VatRegisterEntryMarginSources.Where(x => x.EntryId == entryId).ExecuteDeleteAsync(ct);
-        db.VatRegisterEntries.Remove(entry);
-        db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
-            Snapshot(before), null));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return await Read(source, ct);
     }
 
     // Decyzja „rozpatrzono w całości” (§7.1, §9 pkt 16): nowa (RowVersion null) albo zmiana uwagi; Remove — wycofanie decyzji.

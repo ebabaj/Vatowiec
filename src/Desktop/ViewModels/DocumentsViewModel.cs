@@ -39,6 +39,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
     public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); PdfTargetChanged(); } }
     public DocumentEditor? Editor => editor;
+    // ADR-092 §4.3–4.4: pytanie przed zapisem, który zmienia wysłany miesiąc albo ewidencję; bez okna — zapis nie dochodzi do skutku.
+    public Func<string, Task<bool>>? Confirm { get; set; }
     // ADR-079 §13: sortowanie i autofiltr tabeli pozycji formularza (stan tabeli trzyma okno, jak dla innych tabel).
     public Func<TableSort[]>? LineSort { get; init; }
     public Func<TableFilter[]>? LineFilters { get; init; }
@@ -303,12 +305,16 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         if (editor is null || !CanEdit) return;
         var data = editor.Data();
-        var saved = editor.IsNew
-            ? await api.SaveDocument(companyId, null, new DocumentWriteRequest(data, OperationId: editor.OperationId))
-            : await api.SaveDocument(companyId, editor.Response!.Id, new DocumentWriteRequest(data, editor.Response.RowVersion));
+        var id = editor.Response?.Id;
+        var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId) : new DocumentWriteRequest(data, editor.Response!.RowVersion);
+        if (await DocumentQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x }), Confirm) is not { } saved)
+        {
+            report("Nie zapisano dokumentu — zmiany zostały w formularzu.");
+            return;
+        }
         editor = Edit(new DocumentEditor(choices!, saved));
         pdf = null;
-        report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : "."));
+        report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : ".") + string.Concat((saved.Messages ?? []).Select(x => " " + x)));
         await ReadRows(0);
         ChangedAll();
         await LoadVatRegister(editor, saved.Id);

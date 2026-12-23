@@ -97,7 +97,14 @@ public static class TableCatalog
         new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 38, Format: "dd.MM.yyyy HH:mm", Width: 140),
         new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 39, Format: "dd.MM.yyyy HH:mm", Width: 140),
         // ADR-055 §10: widoczna od razu — dokumenty z błędem wystawcy albo niepełnym importem (znak ⚠ jest też przy numerze).
-        new("Attention", "Wymaga uwagi", "Text", 40, true, Width: 260)]);
+        new("Attention", "Wymaga uwagi", "Text", 40, true, Width: 260),
+        // ADR-092 §4.1: klasyfikacja dokumentu i płatność.
+        new(DocumentFields.VatCategory, "Kategoria VAT", "Text", 41, Width: 170),
+        new(DocumentFields.VatRegister, "Rejestr VAT", "Text", 42, Width: 140, Hint: "Rejestr, w którym dokument jest ujęty w ewidencji VAT; puste — poza ewidencją."),
+        new(DocumentFields.VatPeriod, "Miesiąc VAT", "Integer", 43, Format: "0000-00", Width: 95, Hint: "Miesiąc, w którym dokument jest w ewidencji VAT."),
+        new(DocumentFields.AccountingCategory, "Kategoria księgowa", "Text", 44, Width: 190),
+        new(DocumentFields.PaymentMethod, "Forma płatności", "Text", 45, Width: 120),
+        new(DocumentFields.PaymentDue, "Termin płatności", "Date", 46, Format: "dd.MM.yyyy", Width: 120)]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

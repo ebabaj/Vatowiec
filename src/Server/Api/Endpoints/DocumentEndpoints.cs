@@ -21,7 +21,6 @@ namespace Vatowiec.Api.Endpoints;
 public static class DocumentEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const string OperationKind = "Document";
 
     public static void MapDocuments(this RouteGroupBuilder companies)
     {
@@ -30,14 +29,15 @@ public static class DocumentEndpoints
         root.MapPost("/documents/search", Search);
         root.MapPost("/documents/column-values", ColumnValues);
         root.MapPost("/documents/count", Count);
+        root.MapPost("/documents/months", Months);
         root.MapGet("/documents/{documentId:int}", Get);
         root.MapPost("/documents/party-views", PartyViewsFor);
-        root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, CompanyDatabaseResolver resolver,
-            IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
-            Write(companyId, null, value, http, resolver, env, csrf, system, clock));
-        root.MapPut("/documents/{documentId:int}", (Guid companyId, int documentId, DocumentWriteRequest value, HttpContext http,
-            CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock) =>
-            Write(companyId, documentId, value, http, resolver, env, csrf, system, clock));
+        root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, null, value, http, s));
+        root.MapPut("/documents/{documentId:int}", (Guid companyId, int documentId, DocumentWriteRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Write(companyId, documentId, value, http, s));
+        root.MapPatch("/documents/{documentId:int}/fields", (Guid companyId, int documentId, DocumentFieldsRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Save(companyId, http, s, async (writer, actor, ct) => Results.Json(await writer.Patch(documentId, value, actor, ct), Json)));
         root.MapDelete("/documents/{documentId:int}", Delete);
         DocumentPdfEndpoints.Map(root);
     }
@@ -79,49 +79,23 @@ public static class DocumentEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        if (DocumentTableQuery.Search(access.Context, value, null) is not { } table)
+        if (await DocumentTableQuery.Search(access.Context, value, null, http.RequestAborted) is not { } table)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         var ordered = value.Period is null && (value.Sort ?? []).Length == 0
             ? table.Rows.OrderByDescending(x => x.Document.IssueDate).ThenByDescending(x => x.Document.Id)
             : TableSorting.Apply(table.Rows, value.Sort ?? [], DocumentTableQuery.SortKey, DocumentTableQuery.UniqueKey,
                 table.Leading);
-        var rows = await ordered.Skip(value.Offset).Take(value.Limit).ToArrayAsync(http.RequestAborted);
-        return Results.Ok(rows.Select(x => new DocumentListItem(x.Document.Id, x.Document.DocumentKindId, x.Symbol, x.Direction, x.Document.Number,
-            x.Document.InternalNumber, x.Document.IssueDate, x.Document.ReceivedDate, x.Document.CurrencyCode, x.Document.TotalAmount,
-            x.Document.KsefNumber, x.Document.Description, x.CounterpartyId, x.CounterpartyName, Convert.ToBase64String(x.Document.RowVersion),
-            x.Document.SaleDate)
-        {
-            KindName = x.KindName,
-            DirectionName = x.DirectionName,
-            IssuePlace = x.Document.IssuePlace,
-            PeriodFrom = x.Document.PeriodFrom,
-            PeriodTo = x.Document.PeriodTo,
-            KsefAssignedAt = x.Document.KsefAssignedAt,
-            Notes = x.Document.Notes,
-            NetTotal = x.NetTotal,
-            VatTotal = x.VatTotal,
-            VatTotalPln = x.VatTotalPln,
-            InVatRegister = x.InVatRegister,
-            CounterpartyCode = x.CounterpartyCode,
-            CounterpartyTaxId = x.CounterpartyTaxId,
-            CounterpartyCountry = x.CounterpartyCountry,
-            CounterpartyStreet = x.CounterpartyStreet,
-            CounterpartyBuildingNo = x.CounterpartyBuildingNo,
-            CounterpartyApartmentNo = x.CounterpartyApartmentNo,
-            CounterpartyPostalCode = x.CounterpartyPostalCode,
-            CounterpartyCity = x.CounterpartyCity,
-            LineCount = x.LineCount,
-            FirstLineName = x.FirstLineName,
-            FirstLineQuantity = x.FirstLineQuantity,
-            FirstLineUnit = x.FirstLineUnit,
-            FirstLineUnitPriceNet = x.FirstLineUnitPriceNet,
-            FirstLineUnitPriceGross = x.FirstLineUnitPriceGross,
-            FirstLineNetAmount = x.FirstLineNetAmount,
-            FirstLineVatRate = x.FirstLineVatRate,
-            CreatedAtUtc = x.Document.CreatedAtUtc,
-            UpdatedAtUtc = x.Document.UpdatedAtUtc,
-            Attention = x.Document.Attention
-        }).ToArray());
+        return Results.Ok(await DocumentTableQuery.Items(access.Context, ordered.Skip(value.Offset).Take(value.Limit), http.RequestAborted));
+    }
+
+    // ADR-092 §3.4: liczby przy zakładkach miesięcy — wszystkie dokumenty i „do uzupełnienia”.
+    private static async Task<IResult> Months(Guid companyId, DocumentMonthsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        return await DocumentTableQuery.Months(access.Context, value, http.RequestAborted) is { } months ? Results.Ok(months)
+            : Error(400, "document_search_invalid", "Nieprawidłowy rodzaj daty albo miesiące.");
     }
 
     // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie
@@ -132,7 +106,7 @@ public static class DocumentEndpoints
         await using var access = await Resolve(companyId, http, resolver, env, false);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var criteria = value with { Offset = 0, Limit = 1 };
-        if (DocumentTableQuery.Search(access.Context, criteria, null) is not { } matching ||
+        if (await DocumentTableQuery.Search(access.Context, criteria, null, http.RequestAborted) is not { } matching ||
             DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period), null) is not { } all)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         return Results.Ok(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
@@ -145,7 +119,7 @@ public static class DocumentEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var column = TableCatalog.Documents.Columns.FirstOrDefault(c => c.Id == value.Column);
         if (column == null || !TableFilters.HasValueList(column) || value.Search?.Length > 200 ||
-            DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column) is not { } table)
+            await DocumentTableQuery.Search(access.Context, value.Table with { Offset = 0, Limit = 1 }, value.Column, http.RequestAborted) is not { } table)
             return Error(400, "document_search_invalid", "Nieprawidłowa kolumna albo kryteria listy wartości.");
         return Results.Ok(await TableFiltering.Values(table.Rows, value.Column, DocumentTableQuery.SortKey(value.Column), value.Search, http.RequestAborted));
     }
@@ -174,93 +148,41 @@ public static class DocumentEndpoints
         documentCurrent = current
     }, statusCode: 409);
 
-    private static async Task<IResult> Write(Guid companyId, int? documentId, DocumentWriteRequest value, HttpContext http,
-        CompanyDatabaseResolver resolver, IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
+    private static Task<IResult> Write(Guid companyId, int? documentId, DocumentWriteRequest value, HttpContext http, IncomeTaxRequestServices s) =>
+        Save(companyId, http, s, async (writer, actor, ct) =>
+        {
+            var (document, created) = await writer.Save(documentId, value, actor, ct);
+            return Results.Json(document, Json, statusCode: created ? 201 : 200);
+        });
+
+    // Zapis dokumentu przez DocumentWriter: prawa, CSRF, wykonawca i odpowiedzi HTTP na błędy.
+    private static async Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action)
     {
-        await using var access = await Resolve(companyId, http, resolver, env, true);
-        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
-        var errors = DocumentValidation.Validate(value?.Data);
-        var create = documentId is null;
-        var version = EndpointResults.RowVersion(value?.RowVersion);
-        if (create ? value?.RowVersion is not null || value?.OperationId is null || value.OperationId == Guid.Empty : version.Length != 8 || value!.OperationId.HasValue)
-            errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież dokument."];
-        if (errors.Count > 0) return Invalid(errors);
-        var data = value!.Data;
+        await using var access = await Resolve(companyId, http, s.Resolver, s.Env, true);
+        if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        if (await http.AuditActor(s.System) is not { } actor) return NoAuditActor();
         var db = access.Context; var ct = http.RequestAborted;
-        var issuer = await system.InstallationIssuer(ct);
-        var actorName = http.User.Identity?.Name;
-        if (issuer == Guid.Empty || string.IsNullOrWhiteSpace(actorName))
-            return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji. Zapis jest zablokowany.");
-        var actor = http.UserId();
-        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { documentId, data }, Json));
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
-            if (create)
-            {
-                var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
-                    x.ActorId == actor && x.ActorIssuerId == issuer && x.OperationKind == OperationKind && x.OperationId == value.OperationId, ct);
-                if (previous is not null)
-                    return previous.RequestHash == hash ? Results.Content(previous.ResponseJson, "application/json", statusCode: 200)
-                        : Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
-            }
-            Document document;
-            string? before = null;
-            if (create) { document = new Document(); db.Documents.Add(document); }
-            else
-            {
-                var found = await db.Documents.SingleOrDefaultAsync(x => x.Id == documentId, ct);
-                if (found is null) return Missing();
-                if (!found.RowVersion.SequenceEqual(version)) return Conflict(await Load(db, companyId, found.Id, ct));
-                if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) return Error(409, "document_in_assets", InAssets);
-                document = found;
-                before = JsonSerializer.Serialize((await Load(db, companyId, found.Id, ct))!.Data, Json);
-                db.Entry(document).Property(x => x.RowVersion).OriginalValue = version;
-            }
-            var h = data.Header;
-            document.DocumentKindId = h.DocumentKindId; document.KsefNumber = Blank(h.KsefNumber); document.CurrencyCode = Blank(h.CurrencyCode);
-            document.AuthorContractorId = h.AuthorContractorId; document.IssueDate = h.IssueDate; document.IssuePlace = Blank(h.IssuePlace);
-            document.Number = Blank(h.Number); document.SaleDate = h.SaleDate; document.PeriodFrom = h.PeriodFrom; document.PeriodTo = h.PeriodTo;
-            document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt; document.ReceivedDate = h.ReceivedDate;
-            document.Notes = Blank(h.Notes); document.Description = Blank(h.Description); document.InternalNumber = Blank(h.InternalNumber);
-            document.Attention = Blank(h.Attention);
-            if (document.InternalNumber is null && await NextInternalNumber(db, document, clock, ct) is { } number) document.InternalNumber = number;
-            // Każda zmiana tabel zależnych zmienia wersję nagłówka (ADR-049 pkt 4).
-            if (!create) db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
-            await db.SaveChangesAsync(ct);
-            if (!create) await DeleteChildren(db, document.Id, ct);
-            await AddChildren(db, document.Id, await RelatedPartyMarker.Apply(db, data, ct), ct);
-            var response = (await Load(db, companyId, document.Id, ct))!;
-            var after = JsonSerializer.Serialize(response.Data, Json);
-            if (before == after)
-            {
-                // Bez zmian: nie zmieniamy wersji ani historii.
-                await transaction.RollbackAsync(ct); db.ChangeTracker.Clear();
-                return Results.Json(await Load(db, companyId, document.Id, ct), Json);
-            }
-            db.DocumentChanges.Add(new DocumentChange("Document", document.Id, actor, issuer, actorName, clock.GetUtcNow(), http.TraceIdentifier, before, after));
-            if (create) db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor, issuer, hash, null,
-                JsonSerializer.Serialize(response, Json), OperationKind));
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return Results.Json(response, Json, statusCode: create ? 201 : 200);
+            return await action(new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DocumentConflictException conflict) { return Conflict(conflict.Current); }
+        catch (DocumentConfirmationException question)
         {
-            await transaction.RollbackAsync(ct); db.ChangeTracker.Clear();
-            return documentId is { } id ? Conflict(await Load(db, companyId, id, ct)) : Error(409, "document_conflict", "Zapis przerwany przez równoczesną zmianę.");
+            return Results.Json(new
+            {
+                code = DocumentConfirmation.Code,
+                message = string.Join(Environment.NewLine, question.Confirmation.Questions.Select(x => x.Message)),
+                confirmation = question.Confirmation
+            }, Json, statusCode: 409);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException sql)
+        catch (VatEntryException error)
         {
-            await transaction.RollbackAsync(CancellationToken.None);
-            return Database(sql);
+            return error.Errors is { } errors ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status) : Error(error.Status, error.Code, error.Message);
         }
-        catch (SqlException sql)
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            return Database(sql);
-        }
+        catch (DbUpdateConcurrencyException) { return Error(409, "document_conflict", "Zapis przerwany przez równoczesną zmianę. Odśwież dokument."); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException sql) { return Database(sql); }
+        catch (SqlException sql) { return Database(sql); }
     }
 
     private static IResult Database(SqlException sql) => sql.Number switch
@@ -269,29 +191,6 @@ public static class DocumentEndpoints
         547 => Error(400, "document_reference_invalid", "Dokument wskazuje nieistniejący rodzaj, słownik, kontrahenta, towar, rachunek albo dokument powiązany."),
         _ => Error(503, "document_save_failed", "Nie zapisano dokumentu ani historii zmian. Spróbuj ponownie.")
     };
-
-    private static async Task<string?> NextInternalNumber(CompanyDbContext db, Document document, TimeProvider clock, CancellationToken ct)
-    {
-        var kind = await db.DocumentKinds.AsNoTracking().Where(x => x.Id == document.DocumentKindId)
-            .Select(x => new { x.Symbol, x.NumberingSeriesId }).SingleOrDefaultAsync(ct);
-        if (kind?.NumberingSeriesId is not { } seriesId) return null;
-        var series = await db.NumberingSeries.AsNoTracking().SingleAsync(x => x.Id == seriesId, ct);
-        if (!series.IsActive) return null;
-        var date = series.DateSource switch
-        {
-            "ReceivedDate" => document.ReceivedDate,
-            "SaleDate" => document.SaleDate,
-            _ => document.IssueDate
-        } ?? DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var period = DocumentNumbering.PeriodKey(series.ResetPeriod, date);
-        // Licznik serii zwiększany w transakcji zapisu dokumentu; blokada chroni przed
-        // nadaniem tego samego numeru na dwóch stanowiskach (DOC-005).
-        await CompanyWriteLock.Acquire(db, "DocumentNumbering:" + seriesId, ct);
-        var counter = await db.NumberingCounters.SingleOrDefaultAsync(x => x.NumberingSeriesId == seriesId && x.PeriodKey == period, ct);
-        if (counter is null) { counter = new NumberingCounter { NumberingSeriesId = seriesId, PeriodKey = period }; db.NumberingCounters.Add(counter); }
-        counter.LastNumber++;
-        return DocumentNumbering.Format(series.Pattern, counter.LastNumber, date, kind.Symbol);
-    }
 
     private static async Task<IResult> Delete(Guid companyId, int documentId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)

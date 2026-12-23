@@ -332,9 +332,25 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | Krok (§8) | Stan |
 |---|---|
 | 1. Klawiatura jak w Excelu, bez „Kolumny…” | wdrożone 2026-12-23: `ConfigurableTable`, `TableCells`, `TableKeys` (Ctrl+Z i dopisywanie pozycji — krok 3, Ctrl+Enter dla wielu — krok 4) |
-| 2. Serwer: zapis pola i ewidencja | do zrobienia |
+| 2. Serwer: zapis pola i ewidencja | wdrożone 2026-12-23, opis w §11.1; formularz dokumentu już zadaje pytania z §4.3–4.4 |
 | 3. Ekran Dokumenty | do zrobienia |
 | 4. Hurtowe przypisywanie | do zrobienia |
 | 5. Menu po lewej | do zrobienia |
 | 6. Pozostałe ekrany z miesiącami | do zrobienia |
 | 7. Kartoteki i reszta | do zrobienia |
+
+### 11.1 Krok 2 — serwer
+
+- `DocumentWriter` (Core.Infrastructure/Documents) jest jedynym zapisem dokumentu przez użytkownika: cały formularz (`POST`/`PUT`) i pola
+  z tabeli (`PATCH …/documents/{id}/fields`). Dokument, ewidencja VAT i księga zapisują się w jednej transakcji, z blokadami w kolejności
+  `DocumentCreate` → `VatRegister` → `Kpir`. Zmianę treści jednego pola liczy `DocumentFieldEdits` (bez bazy).
+- Ewidencja nadąża za dokumentem w `VatEntryService` (`State`, `Follow`), księga i ewidencja przychodów — w `DocumentLedger`. Wyliczenia
+  robią istniejące kalkulatory. Wiersze poprawione przez użytkownika albo z importu zostają bez zmian.
+- Pytania: odpowiedź 409 `confirmation_required` z listą pytań i skrótem skutków; klient ponawia to samo żądanie z `Agreement`. Inny skutek
+  = nowe pytanie. Zgodę zapisuje historia (`DocumentConsent`). Zamknięty okres nadal jest odmową.
+- „Cofnij”: odpowiedź `PATCH` niesie gotowe żądanie cofnięcia; cofnąć można tylko własną zmianę i tylko, gdy dokument się potem nie zmienił.
+- Braki (§4.5) liczy wyłącznie `DocumentTableQuery.Gaps`; korzystają z niego filtr „do uzupełnienia”, `DocumentListItem.Gaps` i liczby przy
+  miesiącach (`POST …/documents/months`). Reguła „ewidencja różni się od dokumentu” jest ta sama co `VatEntryService.Differs`. Dokument
+  z miesiąca bez księgi, zwolnionego z VAT albo z samymi kwotami poza JPK nie jest brakiem.
+- Nowe kolumny tabeli dokumentów są na razie domyślnie ukryte; pokaże je krok 3.
+- Pomiar na 5000 dokumentów (20 000 pozycji): lista 100 wierszy ok. 0,4 s, liczby przy miesiącach ok. 0,2 s.

@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
-        { LineSort = () => DocumentLineSort, LineFilters = () => DocumentLineFilters };
+        { LineSort = () => DocumentLineSort, LineFilters = () => DocumentLineFilters, Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         SharePeriod(documents.Period);
         WatchDocuments(documents);
         ChangedAll();
