@@ -121,8 +121,15 @@ public sealed record DocumentResponse(int Id, Guid CompanyId, DocumentData Data,
     public DocumentBankAccountView[] BankAccountViews { get; init; } = [];
     // ADR-079 §13: identyfikatory pozycji w bazie (w kolejności Data.Lines) — pasek stanu pokazuje Id zaznaczonej pozycji.
     public int[] LineIds { get; init; } = [];
+    // ADR-092 §4.7 B: symbole i nazwy towarów z kartoteki, z którymi powiązane są pozycje.
+    public DocumentProductView[] Products { get; init; } = [];
     // ADR-092: skutki zapisu w ewidencji VAT i w księdze („Przeliczono ewidencję VAT za 12.2026.”) — tylko w odpowiedzi na zapis.
     public string[]? Messages { get; init; }
+}
+
+public sealed record DocumentProductView(int Id, string? Code, string Name)
+{
+    public string Label => ProductDefaults.Text(Code, Name);
 }
 
 public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKindId = null, string? Direction = null,
@@ -416,14 +423,16 @@ public static class DocumentDictionaries
         [
             Text("Code", "Symbol", 16, true), Text("Name", "Nazwa", 100), Ref("ParentId", "Grupa nadrzędna", "ProductGroups"),
             Ref("VatRateId", "Stawka VAT", "VatRates"), Ref("VatCategoryId", "Kategoria VAT", "VatCategories"),
-            Ref("AccountingCategoryId", "Kategoria księgowa", "AccountingCategories"), Ref("GtuCodeId", "GTU", "GtuCodes"), Active
+            Ref("SaleAccountingCategoryId", "Kategoria księgowa przy sprzedaży", "AccountingCategories"), Ref("PurchaseAccountingCategoryId", "Kategoria księgowa przy zakupie", "AccountingCategories"),
+            Ref("GtuCodeId", "GTU", "GtuCodes"), Active
         ]),
         new("Products", "Towary i usługi",
         [
             Text("Code", "Symbol", 64), Text("Name", "Nazwa", 512, true), Ref("ProductGroupId", "Grupa", "ProductGroups"),
             Choice("ProductType", "Towar albo usługa", false, "Goods", "Service"), Text("Unit", "Jednostka", 256),
             Ref("VatRateId", "Stawka VAT", "VatRates"), Ref("VatCategoryId", "Kategoria VAT", "VatCategories"),
-            Ref("AccountingCategoryId", "Kategoria księgowa", "AccountingCategories"), Text("Gtin", "GTIN", 20),
+            Ref("SaleAccountingCategoryId", "Kategoria księgowa przy sprzedaży", "AccountingCategories"), Ref("PurchaseAccountingCategoryId", "Kategoria księgowa przy zakupie", "AccountingCategories"),
+            Text("Gtin", "GTIN", 20),
             Text("Pkwiu", "PKWiU", 50), Text("Cn", "CN", 50), Text("Pkob", "PKOB", 50), Ref("GtuCodeId", "GTU", "GtuCodes"), Active
         ]),
     ];

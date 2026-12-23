@@ -359,7 +359,9 @@ public sealed class Product : ITrackedEntity
     public string? Unit { get; set; }
     public int? VatRateId { get; set; }
     public int? VatCategoryId { get; set; }
-    public int? AccountingCategoryId { get; set; }
+    // ADR-092 §4.7 B: kategoria księgowa zależy od strony — ten sam towar kupiony jest kosztem, a sprzedany przychodem.
+    public int? SaleAccountingCategoryId { get; set; }
+    public int? PurchaseAccountingCategoryId { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Gtin { get; set; }
     public string? Pkwiu { get; set; }
@@ -379,7 +381,8 @@ public sealed class ProductGroup : ITrackedEntity
     public int? ParentId { get; set; }
     public int? VatRateId { get; set; }
     public int? VatCategoryId { get; set; }
-    public int? AccountingCategoryId { get; set; }
+    public int? SaleAccountingCategoryId { get; set; }
+    public int? PurchaseAccountingCategoryId { get; set; }
     public bool IsActive { get; set; } = true;
     public int? GtuCodeId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }

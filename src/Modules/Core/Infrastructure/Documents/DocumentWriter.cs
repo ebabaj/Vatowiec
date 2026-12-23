@@ -134,7 +134,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var old = loaded.Data;
         var questions = new List<DocumentQuestion>();
         var data = request.RestoreChangeId is { } changeId ? await Restored(documentId, changeId, old, actor, ct) : old;
-        data = await Edited(data, request.Changes, request.OnlyEmpty, questions, ct);
+        var notes = new List<string>();
+        data = await Edited(data, request.Changes, request.OnlyEmpty, questions, notes, ct);
         var (register, period) = VatEntryService.Shown(state.Vat);
         var choice = await Choice(request.Changes, request.OnlyEmpty, register, period, ct);
         var changed = JsonSerializer.Serialize(data, Json) != JsonSerializer.Serialize(old, Json);
@@ -145,7 +146,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
             (data, change) = await Store(documentId, old, data, actor, ct);
         }
-        if (!changed && !choice.SetRegister && !choice.SetPeriod) return new(await Item(documentId, ct), [], null);
+        if (!changed && !choice.SetRegister && !choice.SetPeriod) return new(await Item(documentId, ct), [.. notes], null);
         var categories = !(old.Lines ?? []).Select(x => x.AccountingCategoryId).SequenceEqual((data.Lines ?? []).Select(x => x.AccountingCategoryId));
         var cleared = (old.Lines ?? []).Count(x => x.AccountingCategoryId is null) < (data.Lines ?? []).Count(x => x.AccountingCategoryId is null);
         var ledger = new DocumentLedger.LedgerChoice(categories || choice.RegisterId is not null && state.Vat.Entries.Count == 0, cleared,
@@ -156,7 +157,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var undo = new List<DocumentFieldChange>();
         if (choice.SetRegister && register != newRegister) undo.Add(new(DocumentFields.VatRegister, register, newRegister));
         if (period != newPeriod && period is not null && (choice.SetPeriod || newRegister is null)) undo.Add(new(DocumentFields.VatPeriod, period, newPeriod));
-        var response = new DocumentFieldsResponse(await Item(documentId, ct), [.. messages], change is null && undo.Count == 0 ? null : new(change, [.. undo]));
+        var response = new DocumentFieldsResponse(await Item(documentId, ct), [.. notes, .. messages], change is null && undo.Count == 0 ? null : new(change, [.. undo]));
         if (preview)
         {
             await transaction.RollbackAsync(ct);
@@ -176,13 +177,14 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request.OnlyEmpty && request.Changes.Any(x => x is null || x.Line is not null || string.IsNullOrWhiteSpace(x.Value) || x.Field is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister)))
             throw Invalid("Changes", "Tylko puste pola uzupełnia się kategorią VAT, kategorią księgową albo rejestrem VAT.");
         foreach (var change in request.Changes)
-            if (change?.Field is null || (DocumentRowFields.Is(change.Field) ? change.Line is null
+            if (change?.Field is null || change.Field == DocumentFields.FromCatalog && (change.Line is not null || !string.IsNullOrWhiteSpace(change.Value))
+                || change.Field != DocumentFields.FromCatalog && (DocumentRowFields.Is(change.Field) ? change.Line is null
                 : !DocumentFields.All.Contains(change.Field) || change.Line is not null && !DocumentFields.Lines.Contains(change.Field)))
                 throw Invalid("Changes", "Tego pola nie zmienia się w tabeli.");
         if (request.Changes.GroupBy(x => (x.Field, x.Line)).Any(x => x.Count() > 1)) throw Invalid("Changes", "To samo pole podano dwa razy.");
     }
 
-    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, List<DocumentQuestion> questions, CancellationToken ct)
+    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, List<DocumentQuestion> questions, List<string> notes, CancellationToken ct)
     {
         var fields = changes.Where(x => !DocumentFields.Register.Contains(x.Field)).ToList();
         if (fields.Count == 0) return data;
@@ -190,13 +192,15 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var code = direction switch { DocumentDirection.Sale => "Buyer", DocumentDirection.Purchase => "Seller", _ => null };
         var role = code is null ? null : await db.DocumentPartyRoles.AsNoTracking().Where(x => x.Code == code).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct);
         var ksef = data.Header.KsefNumber is { Length: > 0 };
+        var fill = await Filler(data, fields, direction, ksef, notes, ct);
         foreach (var change in fields)
         {
-            if (ksef && (DocumentFields.Content.Contains(change.Field) || DocumentRowFields.Is(change.Field)))
+            if (ksef && (DocumentFields.Content.Contains(change.Field) || DocumentRowFields.Is(change.Field) && change.Field != DocumentFields.Product))
                 throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — jej treść jest w KSeF i nie zmienia się jej w VATowcu. Błąd wystawcy poprawia korekta.");
             try
             {
                 var value = Blank(change.Value);
+                if (change.Field == DocumentFields.FromCatalog) { data = Enumerable.Range(1, (data.Lines ?? []).Length).Aggregate(data, fill); continue; }
                 if (onlyEmpty) { data = DocumentFieldEdits.Fill(data, change.Field, value); continue; }
                 var current = DocumentFieldEdits.Current(data, change.Field, change.Line, role);
                 if (Blank(current) == value) continue;
@@ -204,6 +208,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
                 if (change.Line is null && value is not null && DocumentFields.Lines.Contains(change.Field) && current?.Contains(',') == true)
                     questions.Add(new("mixed_values", $"Pozycje dokumentu mają różne kategorie {(change.Field == DocumentFields.VatCategory ? "VAT" : "księgowe")} ({current.Split(',').Length}). Zastąpić wszystkie jedną?"));
                 data = DocumentFieldEdits.Apply(data, change.Field, value, change.Line, role);
+                if (change.Field == DocumentFields.Product && value is not null) data = fill(data, change.Line!.Value);
             }
             catch (DocumentFieldException error)
             {
@@ -213,6 +218,35 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (fields.Any(x => x.Field == DocumentFields.Kind) && await Direction(data.Header.DocumentKindId, ct) != direction)
             throw Error(409, "document_field_form", "Ten rodzaj zmienia kierunek dokumentu (sprzedaż, zakup), a z nim strony — zmień go w formularzu dokumentu.");
         return data;
+    }
+
+    // §4.7 B: puste pola pozycji z kartoteki towarów i usług. Kategorii VAT nie dostaje pozycja dokumentu, który ma ją w samym podsumowaniu
+    // (jest wypełniony), ani taka, której kwot program nie umie przenieść w podsumowaniu — wtedy zostaje wyjaśnienie.
+    private async Task<Func<DocumentData, int, DocumentData>> Filler(DocumentData original, List<DocumentFieldChange> changes, string direction, bool ksef, List<string> notes, CancellationToken ct)
+    {
+        List<int> wanted = [];
+        foreach (var change in changes.Where(x => x.Field == DocumentFields.Product && Blank(x.Value) is not null))
+            wanted.Add(int.TryParse(change.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : throw Invalid(change.Field, "Wybierz towar z listy."));
+        if (changes.Any(x => x.Field == DocumentFields.FromCatalog)) wanted.AddRange((original.Lines ?? []).Select(x => x.ProductId).OfType<int>());
+        var products = await ProductCatalog.Load(db, [.. wanted.Distinct()], ct);
+        if (wanted.Any(x => !products.ContainsKey(x))) throw Invalid(DocumentFields.Product, "Nie ma takiego towaru w kartotece.");
+        var rateOpen = original.VatSummaries is not { Length: > 0 };
+        var onlySummary = !rateOpen && (original.Lines ?? []).All(x => x.VatCategoryId is null);
+        return (data, place) =>
+        {
+            if (data.Lines![place - 1].ProductId is not { } id || !products.TryGetValue(id, out var product)) return data;
+            data = data with { Lines = [.. data.Lines.Select((x, i) => i == place - 1 ? ProductFill.Line(x, product, direction, ksef, rateOpen) : x)] };
+            if (onlySummary || product.VatCategoryId is not { } category || data.Lines[place - 1].VatCategoryId is not null) return data;
+            // Pozycja bez kwot (dopiero dopisana) nie ma czego przenosić w podsumowaniu VAT.
+            if (data.Lines[place - 1] is { NetAmount: null, VatAmount: null, GrossAmount: null })
+                return data with { Lines = [.. data.Lines.Select((x, i) => i == place - 1 ? x with { VatCategoryId = category } : x)] };
+            try { return DocumentFieldEdits.Apply(data, DocumentFields.VatCategory, category.ToString(CultureInfo.InvariantCulture), place, null); }
+            catch (DocumentFieldException error) when (error.Code == "vat_summary_split")
+            {
+                notes.Add($"Pozycja {place}: kategorii VAT z kartoteki nie wpisano. {error.Message}");
+                return data;
+            }
+        };
     }
 
     private async Task<string> Direction(int kindId, CancellationToken ct) =>
@@ -269,7 +303,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             throw Error(409, "document_undo_conflict", "Dokument zmienił się po tej zmianie, więc program jej nie cofa. Popraw wartość ręcznie.");
         var restored = JsonSerializer.Deserialize<DocumentData>(before, Json)!;
         if (current.Header.KsefNumber is { Length: > 0 } && Content(current) != Content(restored))
-            throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — cofnąć można tylko zmianę kategorii, opisu i uwag.");
+            throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — cofnąć można tylko zmianę kategorii, powiązania z towarem, opisu i uwag.");
         return restored;
     }
 
@@ -279,7 +313,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         Data = data with
         {
             Header = data.Header with { Description = null, Notes = null, Attention = null },
-            Lines = data.Lines is null ? null : [.. data.Lines.Select(x => x with { VatCategoryId = null, AccountingCategoryId = null })],
+            Lines = data.Lines is null ? null : [.. data.Lines.Select(x => x with { VatCategoryId = null, AccountingCategoryId = null, ProductId = null })],
             VatSummaries = null
         },
         Net = (data.VatSummaries ?? []).Sum(x => x.NetAmount ?? 0),

@@ -19,6 +19,10 @@ public static class DocumentFields
     public static readonly string[] Lines = [VatCategory, AccountingCategory];
     // Pola ewidencji — nie są danymi dokumentu.
     public static readonly string[] Register = [VatRegister, VatPeriod];
+    // §4.7 B: „Uzupełnij z kartoteki” — puste pola wszystkich pozycji powiązanych z towarem (bez wartości i bez miejsca pozycji).
+    public const string FromCatalog = "FromCatalog";
+    // Powiązanie pozycji z towarem: klasyfikacja w VATowcu, dozwolona także na fakturze z KSeF; wybór towaru uzupełnia puste pola pozycji.
+    public const string Product = DocumentRowFields.LinePrefix + "ProductId";
 }
 
 // Seen — wartość, którą widział użytkownik; inna na serwerze oznacza konflikt i niczego nie nadpisuje.

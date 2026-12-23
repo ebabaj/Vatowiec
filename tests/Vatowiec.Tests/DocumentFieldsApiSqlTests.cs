@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -506,5 +507,102 @@ public sealed class DocumentFieldsApiSqlTests
         await Refused(f.Send(open.Id, new(Guid.NewGuid(), [new(DocumentFields.Description, "x", null)], OnlyEmpty: true)), "validation_failed", HttpStatusCode.BadRequest);
         await Refused(f.Edit.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([.. Enumerable.Range(1, 51).Select(x => Item(x, sale))]), Web), "document_batch_invalid", HttpStatusCode.BadRequest);
         Assert.Equal(HttpStatusCode.Forbidden, (await f.Read.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([items[0]]), Web)).StatusCode);
+    }
+
+    // §4.7 B: wybór towaru i „Uzupełnij z kartoteki” — puste pola z towaru i grup, bez zastępowania i bez zmiany treści faktury z KSeF.
+    [PreservedVatSqlFact]
+    public async Task Catalog_FillsEmptyFieldsFromProductAndGroups()
+    {
+        await using var f = await Fixture.Open();
+        await f.Form(2099, IncomeTaxForms.Scale);
+        var np = await f.Category("WDT"); // inna kategoria niż na dokumencie
+        var low = (await f.Db.VatRates.AsNoTracking().SingleAsync(x => x.Code == "8")).Id;
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        var top = new ProductGroup { Code = "FT" + mark, SaleAccountingCategoryId = f.SalesBook, PurchaseAccountingCategoryId = f.CostBook, VatCategoryId = np };
+        f.Db.ProductGroups.Add(top); await f.Db.SaveChangesAsync();
+        var group = new ProductGroup { Code = "FG" + mark, ParentId = top.Id, VatCategoryId = f.Kr };
+        f.Db.ProductGroups.Add(group); await f.Db.SaveChangesAsync();
+        var product = new Product { Name = "Towar fikcyjny " + mark, Code = "T" + mark, ProductGroupId = group.Id, VatRateId = low, Unit = "szt." };
+        var twin = new Product { Name = "Dubel " + mark }; var twin2 = new Product { Name = "Dubel " + mark };
+        f.Db.Products.AddRange(product, twin, twin2); await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        string id = product.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // Grupa bliższa ma pierwszeństwo, brakujące pola daje grupa nadrzędna.
+        var defaults = await Ok<ProductDefaults>(f.Read.GetAsync(Root + $"/documents/products/{product.Id}"));
+        Assert.Equal((f.Kr, f.SalesBook, f.CostBook, low), (defaults.VatCategoryId, defaults.SaleAccountingCategoryId, defaults.PurchaseAccountingCategoryId, defaults.VatRateId));
+
+        // Wybór towaru w pozycji: kategoria księgowa sprzedaży, wpis do księgi, nazwa i stawka z dokumentu zostają.
+        var sale = await f.Create(f.Data(f.Sale, new(2099, 7, 1), null, f.Line(1, 100, 23), f.Line(2, 50, 11.5m)));
+        var chosen = await f.Patch(sale.Id, DocumentFields.Product, id, null, 1);
+        var data = (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{sale.Id}")));
+        Assert.Equal((product.Id, f.SalesBook, "Pozycja fikcyjna 1", f.Rate), (data.Data.Lines![0].ProductId, data.Data.Lines[0].AccountingCategoryId, data.Data.Lines[0].Name, data.Data.Lines[0].VatRateId));
+        Assert.Null(data.Data.Lines[1].AccountingCategoryId);
+        Assert.Equal(defaults.Label, Assert.Single(data.Products).Label);
+        var undone = await f.Undo(sale.Id, chosen.Undo!);
+        Assert.Null(undone.Item.AccountingCategoryIds);
+
+        // Nowa pozycja z towaru dostaje też nazwę, jednostkę i kategorię VAT; stawki nie, bo dokument ma już podsumowanie VAT.
+        await f.Patch(sale.Id, DocumentFields.Product, id, null, 3);
+        var added = (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{sale.Id}"))).Data.Lines![2];
+        Assert.Equal((product.Name, "szt.", null, f.Kr), (added.Name, added.Unit, added.VatRateId, added.VatCategoryId));
+
+        // Faktura z KSeF: powiązanie i kategorie wolno, treści nie; cofnięcie działa.
+        var ksef = await f.Create(f.Data(f.Purchase, new(2099, 7, 2), "5555555555-20990702-0123456789AB-02"));
+        var linked = await f.Patch(ksef.Id, DocumentFields.Product, id, null, 1);
+        Assert.Equal(f.CostBook.ToString(), linked.Item.AccountingCategoryIds);
+        var stored = (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{ksef.Id}"))).Data.Lines![0];
+        Assert.Equal((f.Rate, null, "Pozycja fikcyjna 1"), (stored.VatRateId, stored.Unit, stored.Name));
+        Assert.Null((await f.Undo(ksef.Id, linked.Undo!)).Item.AccountingCategoryIds);
+        await Refused(f.Send(ksef.Id, new(Guid.NewGuid(), [new("Line.Name", "Inna", "Pozycja fikcyjna 1", 1)], RowVersion: await f.Version(ksef.Id))), "document_in_ksef");
+        await Refused(f.Send(sale.Id, new(Guid.NewGuid(), [new(DocumentFields.Product, "2147483647", null, 1)], RowVersion: await f.Version(sale.Id))), "validation_failed", HttpStatusCode.BadRequest);
+
+        // Raport: pozycja powiązana (różna stawka tylko pokazana), propozycja po całej nazwie, dwa towary o tej samej nazwie — bez propozycji.
+        var mixed = await f.Create(f.Data(f.Sale, new(2099, 7, 3), null, f.Line(1, 100, 23) with { ProductId = product.Id, AccountingCategoryId = null },
+            f.Line(2, 10, 2.3m) with { Name = " " + product.Name.ToUpperInvariant() }, f.Line(3, 10, 2.3m) with { Name = twin.Name }));
+        var report = await Ok<DocumentCatalogLine[]>(f.Read.PostAsJsonAsync(Root + "/documents/catalog", new DocumentCatalogRequest([mixed.Id]), Web));
+        Assert.Equal([(1, null), (2, ProductMatches.Name)], report.Select(x => (x.Line, x.Match)));
+        Assert.All(report, x => { Assert.Equal(product.Id, x.ProductId); Assert.NotNull(x.Rate); Assert.NotEqual(x.Rate, x.ProductRate); });
+        Assert.Equal(mixed.RowVersion, report[0].RowVersion);
+
+        // „Uzupełnij z kartoteki”: tylko pozycje powiązane i tylko puste pola; drugi raz nic się nie zmienia.
+        var filled = await f.Patch(mixed.Id, DocumentFields.FromCatalog, null, null);
+        var lines = (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{mixed.Id}"))).Data.Lines!;
+        Assert.Equal([f.SalesBook, null, null], lines.Select(x => x.AccountingCategoryId));
+        Assert.All(lines, x => Assert.Equal(f.Rate, x.VatRateId));
+        Assert.NotNull(filled.Undo);
+        Assert.Null((await f.Patch(mixed.Id, DocumentFields.FromCatalog, null, null)).Undo);
+
+        // Kategoria VAT tylko w podsumowaniu: dokument jest wypełniony, kartoteka jej nie rusza.
+        var summary = await f.Create(f.Data(f.Sale, new(2099, 7, 4), null, f.Line(1, 100, 23) with { VatCategoryId = null, ProductId = product.Id }));
+        await f.Patch(summary.Id, DocumentFields.FromCatalog, null, null);
+        var kept = (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{summary.Id}"))).Data;
+        Assert.Null(kept.Lines![0].VatCategoryId); Assert.Equal(f.SalesBook, kept.Lines[0].AccountingCategoryId);
+        await Refused(f.Read.PostAsJsonAsync(Root + "/documents/catalog", new DocumentCatalogRequest([]), Web), "document_catalog_invalid", HttpStatusCode.BadRequest);
+    }
+
+    // Migracja dwóch pól kategorii (§9 pkt 3) na danych użytkownika: strona według pola księgi i stawki ryczałtu, bez wskazania — obie.
+    [PreservedVatSqlFact]
+    public async Task ProductCategoriesMigration_MovesCategoryToItsSide()
+    {
+        await using var f = await Fixture.Open();
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        var outside = new AccountingCategory { Code = "FX" + mark, Name = "Poza księgą (fikcyjna)" };
+        var lump = new AccountingCategory { Code = "FR" + mark, Name = "Ryczałt (fikcyjna)", LumpSumRate = 8.5m };
+        f.Db.AccountingCategories.AddRange(outside, lump);
+        await f.Db.SaveChangesAsync();
+        var migration = new Vatowiec.Core.Infrastructure.Persistence.Migrations.Company.ProductCategoriesAdr092();
+        async Task Run(IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation> operations)
+        {
+            foreach (var command in f.Db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator>().Generate(operations))
+                await f.Db.Database.ExecuteSqlRawAsync(command.CommandText.Replace("{", "{{").Replace("}", "}}"));
+        }
+        await Run(migration.DownOperations);
+        foreach (var (name, category) in new[] { ("S", f.SalesBook), ("K", f.CostBook), ("X", outside.Id), ("R", lump.Id) })
+            await f.Db.Database.ExecuteSqlAsync($"INSERT [core].[Products] ([Name], [AccountingCategoryId], [IsActive], [CreatedAtUtc], [UpdatedAtUtc]) VALUES ({mark + name}, {category}, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET())");
+        await Run(migration.UpOperations);
+        var moved = await f.Db.Products.AsNoTracking().Where(x => x.Name.StartsWith(mark)).ToDictionaryAsync(x => x.Name[mark.Length..], x => (x.SaleAccountingCategoryId, x.PurchaseAccountingCategoryId));
+        Assert.Equal((f.SalesBook, null), moved["S"]); Assert.Equal((null, f.CostBook), moved["K"]);
+        Assert.Equal((outside.Id, outside.Id), moved["X"]); Assert.Equal((lump.Id, null), moved["R"]);
     }
 }

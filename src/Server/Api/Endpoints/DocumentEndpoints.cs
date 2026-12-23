@@ -33,6 +33,8 @@ public static class DocumentEndpoints
         root.MapGet("/documents/{documentId:int}", Get);
         root.MapGet("/documents/{documentId:int}/row", Row);
         root.MapPost("/documents/party-views", PartyViewsFor);
+        root.MapPost("/documents/catalog", Catalog);
+        root.MapGet("/documents/products/{productId:int}", Product);
         root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Write(companyId, null, value, http, s));
         root.MapPut("/documents/{documentId:int}", (Guid companyId, int documentId, DocumentWriteRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
@@ -99,6 +101,23 @@ public static class DocumentEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         return await DocumentTableQuery.Months(access.Context, value, http.RequestAborted) is { } months ? Results.Ok(months)
             : Error(400, "document_search_invalid", "Nieprawidłowy rodzaj daty albo miesiące.");
+    }
+
+    // ADR-092 §4.7 B: pozycje powiązane z kartoteką i propozycje powiązań dla zaznaczonych dokumentów — sam odczyt.
+    private static async Task<IResult> Catalog(Guid companyId, DocumentCatalogRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
+        return value?.DocumentIds is { Length: > 0 and <= DocumentCatalogRequest.MaxDocuments } ids ? Results.Ok(await ProductCatalog.Report(access.Context, ids, http.RequestAborted))
+            : Error(400, "document_catalog_invalid", $"Podaj od 1 do {DocumentCatalogRequest.MaxDocuments} dokumentów.");
+    }
+
+    private static async Task<IResult> Product(Guid companyId, int productId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return (await ProductCatalog.Load(access.Context, [productId], http.RequestAborted)).TryGetValue(productId, out var product) ? Results.Ok(product)
+            : Error(404, "product_not_found", "Nie ma takiego towaru w kartotece.");
     }
 
     // ADR-092 §3.2: wiersz listy po zmianie ewidencji VAT albo księgi w szczegółach dokumentu.

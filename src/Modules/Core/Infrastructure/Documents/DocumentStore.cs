@@ -46,7 +46,8 @@ public static class DocumentStore
         {
             PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
             BankAccountViews = await BankAccountViews(db, data.BankAccounts ?? [], ct),
-            LineIds = [.. lines.Select(x => x.Id)]
+            LineIds = [.. lines.Select(x => x.Id)],
+            Products = await ProductCatalog.Views(db, lines.Select(x => x.ProductId), ct)
         };
     }
 

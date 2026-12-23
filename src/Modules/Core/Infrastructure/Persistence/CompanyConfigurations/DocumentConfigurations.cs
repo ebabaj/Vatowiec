@@ -474,7 +474,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.HasOne<ProductGroup>().WithMany().HasForeignKey(x => x.ProductGroupId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatRate>().WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatCategory>().WithMany().HasForeignKey(x => x.VatCategoryId).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.AccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.SaleAccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.PurchaseAccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<GtuCode>().WithMany().HasForeignKey(x => x.GtuCodeId).OnDelete(DeleteBehavior.NoAction);
     }
 }
@@ -496,7 +497,8 @@ internal sealed class ProductGroupConfiguration : IEntityTypeConfiguration<Produ
         b.HasOne<ProductGroup>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatRate>().WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<VatCategory>().WithMany().HasForeignKey(x => x.VatCategoryId).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.AccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.SaleAccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<AccountingCategory>().WithMany().HasForeignKey(x => x.PurchaseAccountingCategoryId).OnDelete(DeleteBehavior.NoAction);
         b.HasOne<GtuCode>().WithMany().HasForeignKey(x => x.GtuCodeId).OnDelete(DeleteBehavior.NoAction);
     }
 }
