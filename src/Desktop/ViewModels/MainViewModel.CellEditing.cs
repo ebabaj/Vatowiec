@@ -51,6 +51,7 @@ public sealed partial class MainViewModel
     {
         ContractorResponse c => $"{c.Id}|{column}",
         DocumentListItem d => DocumentCellWriter.Key(d, column),
+        DocumentDetailRow r => r.Key(column),
         VatEntryTableRowView v => $"VAT:{v.Item.Id}|{column}",
         DeclarationRow r => $"Declaration:{r.Item.Id}|{column}",
         SocialContributionRow s => $"SocialContribution:{s.Item.Id}|{column}",

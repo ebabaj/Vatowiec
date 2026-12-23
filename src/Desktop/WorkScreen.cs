@@ -26,6 +26,9 @@ public static class WorkScreenMetrics
     public static readonly Thickness OperationMargin = new(0, 0, 0, OperationSpacing);
     public static readonly Thickness OperationGapMargin = new(0, OperationGroupGap, 0, OperationSpacing);
     public const double TitleFontSize = 22;
+    // ADR-092 §3.2: lista i szczegóły — uchwyt granicy i najmniejsza wysokość każdej części.
+    public const double DetailsSplitterHeight = 8;
+    public const double DetailsMinHeight = 110;
 }
 
 // ADR-079: pionowa kolumna operacji — przyciski jednakowej szerokości, dłuższy opis w kilku wierszach,

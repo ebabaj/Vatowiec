@@ -48,6 +48,10 @@ public sealed class TableCells : StackPanel
     public static readonly StyledProperty<Func<object, string, string?>?> CellWarningProperty =
         AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellWarning));
     public Func<object, string, string?>? CellWarning { get => GetValue(CellWarningProperty); set => SetValue(CellWarningProperty, value); }
+    // ADR-092 §4.1: wartość do uzupełnienia (np. dokument bez kategorii VAT) — żółte tło i dymek z objaśnieniem.
+    public static readonly StyledProperty<Func<object, string, string?>?> CellMissingProperty =
+        AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellMissing));
+    public Func<object, string, string?>? CellMissing { get => GetValue(CellMissingProperty); set => SetValue(CellMissingProperty, value); }
     public static readonly RoutedEvent<TableCellLockedEventArgs> CellLockedEvent =
         RoutedEvent.Register<TableCells, TableCellLockedEventArgs>(nameof(CellLocked), RoutingStrategies.Bubble);
     public event EventHandler<TableCellLockedEventArgs>? CellLocked { add => AddHandler(CellLockedEvent, value); remove => RemoveHandler(CellLockedEvent, value); }
@@ -74,7 +78,7 @@ public sealed class TableCells : StackPanel
         if (change.Property == ValueProperty) Watch(Value);
         if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty &&
             change.Property != EditableColumnsProperty && change.Property != CellStatesProperty &&
-            change.Property != CellLockProperty && change.Property != CellWarningProperty) return;
+            change.Property != CellLockProperty && change.Property != CellWarningProperty && change.Property != CellMissingProperty) return;
         // Stany innych wierszy nie przebudowują tego wiersza (edycja w innej komórce trwa dalej).
         if (change.Property == CellStatesProperty && !RowStatesChanged(change.GetOldValue<IReadOnlyDictionary<string, TableCellState>?>())) return;
         if (editing) return; // po zakończeniu edycji Commit/Cancel przebudowuje wiersz z bieżących danych
@@ -221,6 +225,7 @@ public sealed class TableCells : StackPanel
                 panel.Children.Add(mark); panel.Children.Add(label); cell.Child = panel;
             }
             else cell.Child = label;
+            if (!header && state == null && CellMissing?.Invoke(value!, column.Id) is { } missing) { cell.Classes.Add("tableCellMissing"); ToolTip.SetTip(cell, missing); }
             if (state is { Kind: "Saving" }) { label.Classes.Add("tableCellSaving"); ToolTip.SetTip(cell, state.Message); }
             if (state is { Kind: "Saved" }) { cell.Classes.Add("tableCellSaved"); ToolTip.SetTip(cell, state.Message); }
             if (Failed(state))
@@ -326,7 +331,7 @@ public sealed class TableCells : StackPanel
         entering = initialText != null;
         this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, column.Id);
         var spec = EditorFor(column);
-        var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : TableFilters.Canonical(Cell(Value, column.Id));
+        var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : spec.Selected ?? TableFilters.Canonical(Cell(Value, column.Id));
         Control editor = spec.Kind switch
         {
             CellEditorKinds.Boolean => BooleanEditor(column, current, initialText),

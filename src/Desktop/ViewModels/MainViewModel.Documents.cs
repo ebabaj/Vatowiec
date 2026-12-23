@@ -1,3 +1,4 @@
+using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
@@ -44,7 +45,14 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
-        { LineSort = () => DocumentLineSort, LineFilters = () => DocumentLineFilters, Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
+        {
+            LineSort = () => DocumentLineSort,
+            LineFilters = () => DocumentLineFilters,
+            SummarySort = () => DocumentSummarySort,
+            SummaryFilters = () => DocumentSummaryFilters,
+            Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false),
+            Discard = RequestDiscard
+        };
         SharePeriod(documents.Period);
         WatchDocuments(documents);
         ChangedAll();
@@ -88,7 +96,7 @@ public sealed partial class MainViewModel
         if (HasDocumentChanges) RequestDiscard(Close); else Close();
     }
 
-    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documentDictionaries?.IsDirty == true ||
+    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || assets?.IsDirty == true;
     private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
@@ -138,9 +146,13 @@ public sealed partial class MainViewModel
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
-        DocumentOperation("Pokaż / edytuj (Ctrl+O)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen),
+        DocumentOperation("Cofnij (Ctrl+Z)", "UndoDocumentChange", () => Fire(d.Undo), () => d.CanUndo, hint: d.UndoHint),
+        DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true),
+        // ADR-092 §3.3: druga grupa — zaznaczony dokument.
+        DocumentOperation("Otwórz (Ctrl+O)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen, gap: true),
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
-        DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true, gap: true),
+        DocumentOperation("Rozlicz VAT ręcznie…", "SettleDocumentVat", () => Fire(d.Details.SettleVat), () => d.CanEdit && d.CanOpen,
+            hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];
 
@@ -233,7 +245,39 @@ public sealed partial class MainViewModel
 
     private Task ArrangeDocumentLines()
     {
-        documents?.Editor?.ArrangeLines();
+        if (documents?.Editor is { } editor) editor.ArrangeLines(); else documents?.Details.ArrangeLines();
         return Task.CompletedTask;
+    }
+
+    // ADR-092 §3.2: podsumowanie VAT zaznaczonego dokumentu pod listą.
+    public static string DocumentSummariesTableId => TableCatalog.DocumentVatSummaries.Id;
+    public TableViewResponse DocumentSummaryTable => View(DocumentSummariesTableId);
+    public TableColumn[] DocumentSummaryColumns => Visible(DocumentSummaryTable);
+    public TableSort[] DocumentSummarySort => SortOf(DocumentSummariesTableId);
+    public TableFilter[] DocumentSummaryFilters => FiltersOf(DocumentSummariesTableId);
+    private Task ArrangeDocumentSummaries()
+    {
+        documents?.Details.ArrangeSummaries();
+        return Task.CompletedTask;
+    }
+
+    // ADR-092 §3.2: jaką część ekranu zajmują szczegóły pod listą — zapamiętane lokalnie dla API/loginu, osobno dla ekranu.
+    private const string DocumentsShareKey = "Documents";
+    private int? documentDetailsShare;
+    public int DocumentDetailsShare
+    {
+        get => documentDetailsShare ??= signedInLoginTarget is { } target && loginPreferences.Find(target)?.DetailsShares?.TryGetValue(DocumentsShareKey, out var saved) == true
+            ? saved : DetailsShare.Default;
+        set
+        {
+            var share = DetailsShare.Normalize(value);
+            if (share == DocumentDetailsShare) return;
+            documentDetailsShare = share; Changed(nameof(DocumentDetailsShare));
+            if (signedInLoginTarget is not { } target || session == null) return;
+            var profile = ProfileFor(target);
+            var shares = new Dictionary<string, int>(profile.DetailsShares ?? [], StringComparer.Ordinal) { [DocumentsShareKey] = share };
+            try { SaveLoginProfile(profile with { DetailsShares = shares }); }
+            catch (LocalLoginStorageException) { /* Podział działa do końca sesji okna. */ }
+        }
     }
 }

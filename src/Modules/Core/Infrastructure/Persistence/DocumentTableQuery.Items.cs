@@ -126,6 +126,10 @@ public static partial class DocumentTableQuery
     }
 
     // Wiersze listy: dane z zapytania, a dla pokazywanej porcji także identyfikatory wartości, powód blokady ewidencji i braki.
+    // Jeden wiersz listy (po zmianie dokumentu, jego ewidencji albo księgi); null — nie ma takiego dokumentu.
+    public static async Task<DocumentListItem?> Item(CompanyDbContext db, int documentId, CancellationToken ct) =>
+        (await Items(db, Rows(db).Where(x => x.Document.Id == documentId), ct)).SingleOrDefault();
+
     public static async Task<DocumentListItem[]> Items(CompanyDbContext db, IQueryable<DocumentTableRow> query, CancellationToken ct)
     {
         var rows = await query.ToListAsync(ct);

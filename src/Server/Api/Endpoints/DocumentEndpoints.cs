@@ -31,6 +31,7 @@ public static class DocumentEndpoints
         root.MapPost("/documents/count", Count);
         root.MapPost("/documents/months", Months);
         root.MapGet("/documents/{documentId:int}", Get);
+        root.MapGet("/documents/{documentId:int}/row", Row);
         root.MapPost("/documents/party-views", PartyViewsFor);
         root.MapPost("/documents", (Guid companyId, DocumentWriteRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Write(companyId, null, value, http, s));
@@ -96,6 +97,13 @@ public static class DocumentEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         return await DocumentTableQuery.Months(access.Context, value, http.RequestAborted) is { } months ? Results.Ok(months)
             : Error(400, "document_search_invalid", "Nieprawidłowy rodzaj daty albo miesiące.");
+    }
+
+    // ADR-092 §3.2: wiersz listy po zmianie ewidencji VAT albo księgi w szczegółach dokumentu.
+    private static async Task<IResult> Row(Guid companyId, int documentId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await DocumentTableQuery.Item(access.Context, documentId, http.RequestAborted) is { } row ? Results.Ok(row) : Missing();
     }
 
     // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie

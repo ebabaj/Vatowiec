@@ -44,6 +44,8 @@ public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, 
 public sealed class ConfigurableTable : Grid
 {
     public const double RowHeight = 28;
+    // ADR-092 §3.2: tabela szczegółów pod listą — zmiana jej zawartości nie zabiera kursora z listy (przechodzi się do niej F6).
+    public bool IsDetails { get; set; }
 
     public static readonly StyledProperty<TableColumn[]?> ColumnsProperty =
         AvaloniaProperty.Register<ConfigurableTable, TableColumn[]?>(nameof(Columns));

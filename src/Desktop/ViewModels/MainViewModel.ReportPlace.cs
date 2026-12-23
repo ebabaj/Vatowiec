@@ -95,6 +95,7 @@ public sealed partial class MainViewModel
         "LegacyImport" => legacyImport?.Tab,
         nameof(ActiveScreen.TaxRules) => taxRules?.PartLabel,
         nameof(ActiveScreen.JpkDefinitions) => jpkDefinitions?.SelectedSection?.Label,
+        "Documents" => documents?.Details.TabLabel,
         _ => reportTabs.GetValueOrDefault(key)
     };
 }

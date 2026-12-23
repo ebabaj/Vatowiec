@@ -333,7 +333,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 |---|---|
 | 1. Klawiatura jak w Excelu, bez „Kolumny…” | wdrożone 2026-12-23: `ConfigurableTable`, `TableCells`, `TableKeys` (Ctrl+Z i dopisywanie pozycji — krok 3, Ctrl+Enter dla wielu — krok 4) |
 | 2. Serwer: zapis pola i ewidencja | wdrożone 2026-12-23, opis w §11.1; formularz dokumentu już zadaje pytania z §4.3–4.4 |
-| 3. Ekran Dokumenty | do zrobienia |
+| 3. Ekran Dokumenty | wdrożone 2026-12-23, opis w §11.2 |
 | 4. Hurtowe przypisywanie | do zrobienia |
 | 5. Menu po lewej | do zrobienia |
 | 6. Pozostałe ekrany z miesiącami | do zrobienia |
@@ -352,5 +352,21 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 - Braki (§4.5) liczy wyłącznie `DocumentTableQuery.Gaps`; korzystają z niego filtr „do uzupełnienia”, `DocumentListItem.Gaps` i liczby przy
   miesiącach (`POST …/documents/months`). Reguła „ewidencja różni się od dokumentu” jest ta sama co `VatEntryService.Differs`. Dokument
   z miesiąca bez księgi, zwolnionego z VAT albo z samymi kwotami poza JPK nie jest brakiem.
-- Nowe kolumny tabeli dokumentów są na razie domyślnie ukryte; pokaże je krok 3.
 - Pomiar na 5000 dokumentów (20 000 pozycji): lista 100 wierszy ok. 0,4 s, liczby przy miesiącach ok. 0,2 s.
+
+### 11.2 Krok 3 — ekran Dokumenty
+
+- Układ: `ListDetailsGrid` (lista, granica, szczegóły; położenie granicy lokalnie, osobno dla ekranu) i `MonthTabs` (miesiące z liczbą
+  „do uzupełnienia”, okres to nadal `TablePeriodState`). Kolejne ekrany z miesiącami (krok 6) mają użyć tych samych kontrolek.
+- Szczegóły ma `DocumentDetailsViewModel`: wczytują się po 300 ms postoju na wierszu, a po zapisie komórki wiersze zostają na miejscach.
+  Zakładki „Rejestr VAT” i „Księga” to te same panele co w formularzu (`DocumentPanels`).
+- Pola wierszy mają nazwy `Line.<kolumna>` i `VatSummary.<kolumna>` (`DocumentRowFields`) i wymagają numeru wiersza oraz `RowVersion`
+  dokumentu: wiersze nie mają trwałego klucza, więc po cudzej zmianie program odmawia (409 `document_field_conflict`), zamiast trafić w inny
+  wiersz. Pola nagłówka nadal porównują tylko widzianą wartość.
+- Zmiana kategorii VAT jednej pozycji zmienia podsumowanie VAT tylko wtedy, gdy kwoty pozycji dokładnie mu odpowiadają. Inaczej program
+  odmawia (`vat_summary_split`), bo sam kwot nie rozkłada.
+- `GET …/documents/{id}/row` zwraca jeden wiersz listy — do odświeżenia po zapisie, konflikcie i cofnięciu.
+- Domyślnie widoczne są kategoria VAT, rejestr, miesiąc i kategoria księgowa, zaraz po kwocie i walucie; do nich włącznie lista mieści się w oknie
+  1400 px. Układ zapisany wcześniej zachowuje kolejność i szerokości, a nowe kolumny pokazuje na końcu (`TableLayouts.Effective`: kolumny,
+  której zapisany układ nie zna, nikt nie ukrył). Dotyczy to wszystkich tabel.
+- Sprawdzone: testy SQL dokumentów, testy bez bazy, natywne okno 1280×720, 1440×900 i 1920×1080 (uzupełnienie dokumentu samą klawiaturą).

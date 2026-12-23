@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             xmlns:desktop="using:Vatowiec.Desktop"
+             x:Class="Vatowiec.Desktop.DocumentDetailsView" x:DataType="vm:DocumentDetailsViewModel"
+             AutomationProperties.AutomationId="DocumentDetails">
+  <!-- ADR-092 §3.2: szczegóły dokumentu zaznaczonego na liście. Komórki zapisują się od razu (jak na liście), ostatni wiersz dopisuje
+       nowy; pozostałe dane dokumentu są w formularzu („Otwórz”). -->
+  <UserControl.Styles>
+    <StyleInclude Source="/DocumentPanelStyles.axaml"/>
+    <Style Selector="desktop|TableCells.before"><Setter Property="Background" Value="#FFF8E1"/></Style>
+    <Style Selector="TabControl.docTabs TabItem"><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="10,2"/></Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="DocumentDetailsTitle"/>
+    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Foreground="#B35C00" TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentDetailsStatus"/>
+    <TabControl Classes="docTabs" SelectedIndex="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasDocument}" Padding="0" AutomationProperties.AutomationId="DocumentDetailsTabs">
+      <TabItem Header="Pozycje">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Bottom" Margin="0,2,0,0">
+            <TextBlock Text="{Binding TotalsText}" Margin="0,0,16,0" ToolTip.Tip="Suma kwot pozycji; przy korekcie stan przed korektą liczy się ze znakiem minus." AutomationProperties.AutomationId="DocumentDetailsTotals"/>
+            <TextBlock Text="{Binding DifferenceText}" IsVisible="{Binding HasDifference}" Foreground="#B35C00" AutomationProperties.AutomationId="DocumentDetailsDifference"/>
+          </WrapPanel>
+        <desktop:ConfigurableTable Name="DetailLineTable" TableId="DocumentLines" IsDetails="True"
+                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}"
+                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineSort}"
+                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineFilters}"
+                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                   SettingsId="DocumentDetailLineColumns" SettingsLabel="Konfiguracja kolumn pozycji dokumentu">
+          <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentDetailLines" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentDetailRow">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}" Classes.before="{Binding IsBeforeCorrection}"
+                                    EditableColumns="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).LineColumns}"
+                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
+                                    CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
+                                    CellMissing="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellMissing}"
+                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </desktop:ConfigurableTable>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Podsumowanie VAT">
+        <desktop:ConfigurableTable Name="DetailSummaryTable" TableId="DocumentVatSummaries" IsDetails="True"
+                                   Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryColumns}"
+                                   View="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryTable}"
+                                   Sort="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummarySort}"
+                                   Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryFilters}"
+                                   Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
+                                   SettingsId="DocumentDetailSummaryColumns" SettingsLabel="Konfiguracja kolumn podsumowania VAT">
+          <ListBox ItemsSource="{Binding Summaries}" SelectedItem="{Binding SelectedSummary, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentDetailSummaries" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DocumentDetailRow">
+                <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryColumns}" Classes.before="{Binding IsBeforeCorrection}"
+                                    EditableColumns="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).SummaryColumns}"
+                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
+                                    CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
+                                    CellMissing="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellMissing}"
+                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </desktop:ConfigurableTable>
+      </TabItem>
+      <TabItem Header="Rejestr VAT" AutomationProperties.AutomationId="DocumentDetailVatTab">
+        <ScrollViewer><desktop:DocumentVatRegisterView DataContext="{Binding VatPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasVatPanel}"/></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Księga" AutomationProperties.AutomationId="DocumentDetailLedgerTab">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <desktop:DocumentLedgerView DataContext="{Binding KpirPanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasKpirPanel}"/>
+            <desktop:DocumentLedgerView DataContext="{Binding RevenuePanel}" IsVisible="{Binding $parent[TabItem].((vm:DocumentDetailsViewModel)DataContext).HasRevenuePanel}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,245 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Vatowiec.Desktop.Services;
+using Vatowiec.SharedContracts;
+
+namespace Vatowiec.Desktop.ViewModels;
+
+// Sortowanie i autofiltr tabeli szczegółów (stan tabeli trzyma okno).
+public sealed record TableArrangement(Func<TableSort[]> Sort, Func<TableFilter[]> Filters)
+{
+    public static readonly TableArrangement None = new(() => [], () => []);
+}
+
+// ADR-092 §3.2: szczegóły zaznaczonego dokumentu pod listą — pozycje, podsumowanie VAT, rejestr VAT i księga. Wczytują się po krótkim
+// zatrzymaniu na wierszu; odpowiedź dla wiersza, który nie jest już zaznaczony, jest pomijana. Odczyt nie zajmuje okna (bez run),
+// więc nie przeszkadza w chodzeniu po liście. changed — działanie na zakładce ewidencji: lista odświeża wiersz dokumentu.
+public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<DocumentChoices?> choices,
+    Func<Func<Task>, Task> run, Action<string> report, Func<int, Task> changed, TableArrangement lineTable, TableArrangement summaryTable) : INotifyPropertyChanged
+{
+    public const int LinesTab = 0, SummaryTab = 1, VatTab = 2, LedgerTab = 3;
+    public static TimeSpan Delay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    private readonly List<DocumentDetailRow> lines = [], summaries = [];
+    private DocumentListItem? document;
+    private DocumentResponse? loaded;
+    private CancellationTokenSource? wait;
+    private string status = "";
+    private int tab;
+    private DocumentDetailRow? selectedLine, selectedSummary;
+    private (int DocumentId, DocumentVatRegisterViewModel? Vat, DocumentKpirViewModel? Kpir, DocumentRevenueViewModel? Revenue)? panels;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public ObservableCollection<DocumentDetailRow> Lines { get; } = [];
+    public ObservableCollection<DocumentDetailRow> Summaries { get; } = [];
+    public DocumentDetailRow? SelectedLine { get => selectedLine; set { selectedLine = value; Changed(); } }
+    public DocumentDetailRow? SelectedSummary { get => selectedSummary; set { selectedSummary = value; Changed(); } }
+    public Task Loading { get; private set; } = Task.CompletedTask;
+    public Task PanelsLoading { get; private set; } = Task.CompletedTask;
+
+    public DocumentListItem? Document => document;
+    public bool HasDocument => document is not null;
+    public string Title => document is not { } d ? "Zaznacz dokument na liście — tutaj zobaczysz jego pozycje i ewidencję."
+        : string.Join("  ·  ", new[] { d.Number ?? "Dokument bez numeru", d.CounterpartyName, d.TotalAmount is { } total ? $"{DocumentText.Amount(total)} {d.CurrencyCode}".Trim() : null }.OfType<string>());
+    public string Status { get => status; private set { status = value; Changed(); Changed(nameof(HasStatus)); } }
+    public bool HasStatus => status.Length > 0;
+
+    public string[] LineColumns { get; } = canEdit ? [.. DocumentRowFields.LineColumns, .. DocumentFields.Lines] : [];
+    public string[] SummaryColumns { get; } = canEdit ? DocumentRowFields.SummaryColumns : [];
+
+    public int Tab { get => tab; set { if (tab == value || value < 0) return; tab = value; Changed(); ShowPanels(); } }
+    // Nazwy zakładek są też miejscem w zgłoszeniu błędu (ADR-090) — bez danych dokumentu.
+    public static readonly string[] Tabs = ["Pozycje", "Podsumowanie VAT", "Rejestr VAT", "Księga"];
+    public string TabLabel => Tabs[tab];
+    public DocumentVatRegisterViewModel? VatPanel => Shown?.Vat;
+    public DocumentKpirViewModel? KpirPanel => Shown?.Kpir;
+    public DocumentRevenueViewModel? RevenuePanel => Shown?.Revenue;
+    public bool HasVatPanel => VatPanel is not null;
+    public bool HasKpirPanel => KpirPanel is { } panel && (panel.HasEntries || RevenuePanel is not { KeepsRecords: true });
+    public bool HasRevenuePanel => RevenuePanel is { } panel && (panel.KeepsRecords || panel.HasEntries);
+    private (int DocumentId, DocumentVatRegisterViewModel? Vat, DocumentKpirViewModel? Kpir, DocumentRevenueViewModel? Revenue)? Shown =>
+        panels is { } x && x.DocumentId == document?.Id ? x : null;
+    // Propozycja wpisu otwarta na zakładce, jeszcze niezapisana.
+    public bool HasProposal => VatPanel?.HasProposal == true || KpirPanel?.HasProposal == true || RevenuePanel?.HasProposal == true;
+
+    // Wersja dokumentu, z której pochodzą wiersze szczegółów.
+    public string? Version(int documentId) => loaded?.Id == documentId ? loaded.RowVersion : null;
+
+    // Zaznaczenie na liście. Ten sam dokument (np. po zapisie komórki) zmienia tylko nagłówek i braki.
+    public void Show(DocumentListItem? row)
+    {
+        var same = row is not null && row.Id == document?.Id;
+        document = row;
+        if (same) { if (loaded is not null) Apply(loaded, false); ChangedAll(); return; }
+        wait?.Cancel();
+        loaded = null; panels = null; lines.Clear(); summaries.Clear(); Lines.Clear(); Summaries.Clear(); status = "";
+        ChangedAll();
+        if (row is null) return;
+        var next = wait = new CancellationTokenSource();
+        Loading = Load(row.Id, next.Token);
+    }
+
+    private async Task Load(int id, CancellationToken token)
+    {
+        try { await Task.Delay(Delay, token); }
+        catch (OperationCanceledException) { return; }
+        await Read(id, true);
+        if (!token.IsCancellationRequested) { ShowPanels(); await PanelsLoading; }
+    }
+
+    // Po zapisie: treść i wersja z serwera, wiersze w miejscu; zakładki ewidencji — gdy były otwarte i nie ma na nich propozycji.
+    public async Task Refresh(int id)
+    {
+        if (document?.Id != id || loaded is null) return;
+        await Read(id, false);
+        if (HasProposal) return;
+        if (panels is null) return;
+        if (tab is not (VatTab or LedgerTab)) { panels = null; ChangedPanels(); return; }
+        await (PanelsLoading = LoadPanels(id));
+    }
+
+    private async Task Read(int id, bool arrange)
+    {
+        try
+        {
+            var response = await api.Document(companyId, id);
+            if (document?.Id != id) return;
+            Apply(response, arrange);
+            Status = "";
+        }
+        catch (Exception error) when (error is ApiException or NotSupportedException or System.Text.Json.JsonException || CellWriteQueue.IsUnknownOutcome(error))
+        {
+            if (document?.Id == id) Status = "Nie wczytano szczegółów dokumentu: " + (error is ApiException refused ? refused.Message : "brak odpowiedzi serwera. Wybierz dokument ponownie.");
+        }
+        Changed(nameof(TotalsText)); Changed(nameof(DifferenceText)); Changed(nameof(HasDifference));
+    }
+
+    private void Apply(DocumentResponse response, bool arrange)
+    {
+        if (choices() is not { } list) return;
+        loaded = response;
+        var data = response.Data;
+        var ksef = data.Header.KsefNumber is { Length: > 0 };
+        var gaps = document?.Gaps ?? [];
+        Fill(lines, false, (data.Lines ?? []).Length, response.Id, ksef, (row, i) =>
+        {
+            var line = data.Lines![i];
+            row.Show(LineRow.From(list, line).Cell, column => column switch
+            {
+                DocumentFields.VatCategory => line.VatCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                DocumentFields.AccountingCategory => line.AccountingCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => DocumentRowFields.Get(line, column)
+            }, i < response.LineIds.Length ? response.LineIds[i] : null, line.IsBeforeCorrection, ksef, gaps);
+        });
+        Fill(summaries, true, (data.VatSummaries ?? []).Length, response.Id, ksef, (row, i) =>
+        {
+            var summary = data.VatSummaries![i];
+            row.Show(column => column switch
+            {
+                "VatCategory" => list.Find(list.VatCategories, summary.VatCategoryId).Label,
+                "VatRate" => summary.VatRateId is null ? null : list.Find(list.VatRates, summary.VatRateId).Label,
+                "NetAmount" => summary.NetAmount,
+                "VatAmount" => summary.VatAmount,
+                "VatAmountPLN" => summary.VatAmountPLN,
+                _ => null
+            }, column => DocumentRowFields.Get(summary, column), null, false, ksef, gaps);
+        });
+        Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, arrange);
+        Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, arrange);
+    }
+
+    private void Fill(List<DocumentDetailRow> rows, bool summary, int count, int documentId, bool ksef, Action<DocumentDetailRow, int> show)
+    {
+        // Ostatni wiersz jest pusty i dopisuje nowy — z prawem edycji i bez numeru KSeF.
+        var all = count + (canEdit && !ksef ? 1 : 0);
+        if (rows.Count > all) rows.RemoveRange(all, rows.Count - all);
+        while (rows.Count < all) rows.Add(new DocumentDetailRow(summary, documentId, rows.Count + 1));
+        for (var i = 0; i < count; i++) show(rows[i], i);
+        if (all > count) rows[count].Show(null, null, null, false, ksef, []);
+    }
+
+    // full — kolejność według sortowania i filtru; po zapisie komórki wiersze zostają na miejscach (nie uciekają spod kursora).
+    private static void Arrange(List<DocumentDetailRow> rows, ObservableCollection<DocumentDetailRow> shown, TableDefinition table, TableArrangement by, bool full)
+    {
+        if (!full)
+        {
+            foreach (var gone in shown.Except(rows).ToArray()) shown.Remove(gone);
+            var hidden = rows.Where(x => !x.IsNew && !shown.Contains(x)).ToHashSet();
+            // Wiersz ukryty filtrem pozostaje ukryty; pokazujemy tylko nowy pusty na końcu.
+            foreach (var added in rows.Except(shown).Where(x => !hidden.Contains(x)).ToArray()) shown.Add(added);
+            return;
+        }
+        DocumentDetailRow[] ordered = [.. LocalTable.Apply(rows.Where(x => !x.IsNew), table, by.Sort(), by.Filters(), (row, column) => row.Cell(column)), .. rows.Where(x => x.IsNew)];
+        if (ordered.SequenceEqual(shown)) return;
+        shown.Clear();
+        foreach (var row in ordered) shown.Add(row);
+    }
+
+    public void ArrangeLines() => Arrange(lines, Lines, TableCatalog.DocumentLines, lineTable, true);
+    public void ArrangeSummaries() => Arrange(summaries, Summaries, TableCatalog.DocumentVatSummaries, summaryTable, true);
+    public TableColumnValuesResponse LineValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(lines.Where(x => !x.IsNew), TableCatalog.DocumentLines, column, others, search, (row, id) => row.Cell(id));
+    public TableColumnValuesResponse SummaryValues(string column, string? search, TableFilter[] others) =>
+        LocalTable.Values(summaries.Where(x => !x.IsNew), TableCatalog.DocumentVatSummaries, column, others, search, (row, id) => row.Cell(id));
+
+    // Pod pozycjami: sumy i informacja, że różnią się od podsumowania VAT. Program niczego nie poprawia (dokument jak wystawiony).
+    public string TotalsText => loaded?.Data.Lines is not { Length: > 0 } rows ? "" :
+        $"Razem pozycje: netto {Sum(rows, x => x.NetAmount)}   VAT {Sum(rows, x => x.VatAmount)}   brutto {Sum(rows, x => x.GrossAmount)}";
+    private static string Sum(DocumentLineData[] rows, Func<DocumentLineData, decimal?> amount) =>
+        rows.Any(x => amount(x) is not null) ? DocumentText.Amount(Total(rows, amount)) : "—";
+    private static decimal Total(DocumentLineData[] rows, Func<DocumentLineData, decimal?> amount) => rows.Sum(x => (x.IsBeforeCorrection ? -1 : 1) * (amount(x) ?? 0));
+
+    public bool HasDifference => DifferenceText.Length > 0;
+    public string DifferenceText
+    {
+        get
+        {
+            if (loaded?.Data is not { Lines: { Length: > 0 } rows, VatSummaries: { Length: > 0 } totals }) return "";
+            // Porównujemy tylko kwoty podane w każdej pozycji; różnica zaokrągleń do grosza na pozycję nie jest uwagą.
+            bool Differs(Func<DocumentLineData, decimal?> line, Func<DocumentVatSummaryData, decimal?> total) =>
+                rows.All(x => line(x) is not null) && Math.Abs(Total(rows, line) - totals.Sum(x => total(x) ?? 0)) > 0.01m * rows.Length;
+            return Differs(x => x.NetAmount, x => x.NetAmount) || Differs(x => x.VatAmount, x => x.VatAmount)
+                ? $"Podsumowanie VAT ma inne kwoty: netto {DocumentText.Amount(totals.Sum(x => x.NetAmount ?? 0))}, VAT {DocumentText.Amount(totals.Sum(x => x.VatAmount ?? 0))}." : "";
+        }
+    }
+
+    private void ShowPanels()
+    {
+        if (tab is not (VatTab or LedgerTab) || document is not { } row || loaded is null || Shown is not null) return;
+        PanelsLoading = LoadPanels(row.Id);
+    }
+
+    private async Task LoadPanels(int id)
+    {
+        var source = new DocumentPanels(api, companyId, canEdit, work => run(async () => { await work(); await changed(id); }), report);
+        try
+        {
+            var issued = loaded?.Data.Header.IssueDate;
+            var (vat, kpir, revenue) = (await source.Vat(id), await source.Kpir(id, issued), await source.Revenue(id, issued));
+            if (document?.Id != id) return;
+            panels = (id, vat, kpir, revenue);
+            if (vat is null) Status = "Nie wczytano ewidencji VAT dokumentu.";
+        }
+        catch (Exception error) when (CellWriteQueue.IsUnknownOutcome(error)) { if (document?.Id == id) Status = "Nie wczytano ewidencji dokumentu: brak odpowiedzi serwera."; }
+        ChangedPanels();
+    }
+
+    // „Rozlicz VAT ręcznie…”: zakładka „Rejestr VAT” z propozycją, w której zmienia się rejestry, miesiące i daty pozycji.
+    public async Task SettleVat()
+    {
+        await Loading;
+        Tab = VatTab;
+        await PanelsLoading;
+        if (VatPanel is { HasProposal: false } panel) await panel.Propose();
+    }
+
+    public void DropProposals() { VatPanel?.CancelProposal(); KpirPanel?.CancelProposal(); RevenuePanel?.CancelProposal(); }
+
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void ChangedAll() => Changed(string.Empty);
+    private void ChangedPanels()
+    {
+        foreach (var name in new[] { nameof(VatPanel), nameof(HasVatPanel), nameof(KpirPanel), nameof(HasKpirPanel), nameof(RevenuePanel), nameof(HasRevenuePanel) }) Changed(name);
+    }
+}

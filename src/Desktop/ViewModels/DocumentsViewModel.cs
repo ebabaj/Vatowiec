@@ -37,7 +37,118 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Choice[] KindFilters => kindFilters ??= choices is null ? [AllKinds] : [AllKinds, .. choices.KindsWithNames];
     public TablePeriodState Period => period ??= new TablePeriodState(TablePeriods.DateKinds, dateKind, Search, k => dateKindChosen?.Invoke(k));
     public ObservableCollection<DocumentListItem> Rows { get; } = [];
-    public DocumentListItem? Selected { get => selected; set { selected = value; confirmDelete = false; Changed(); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete)); PdfTargetChanged(); } }
+    public DocumentListItem? Selected
+    {
+        get => selected;
+        set
+        {
+            // Podmiana wierszy listy (odświeżenie, zapis komórki) nie zmienia zaznaczonego dokumentu.
+            if (replacing) return;
+            if (selected is { } left && value?.Id != left.Id && HasDetailsDraft)
+            {
+                // ADR-092 §3.2: niezapisana wartość albo propozycja w szczegółach — najpierw pytanie, zaznaczenie zostaje.
+                Discard?.Invoke(() => { DropDetailsDraft(); Selected = value is null ? null : Rows.FirstOrDefault(r => r.Id == value.Id); });
+                _ = Restore();
+                return;
+            }
+            Select(value);
+            async Task Restore() { await Task.Yield(); Changed(nameof(Selected)); }
+        }
+    }
+    private void Select(DocumentListItem? value)
+    {
+        selected = value; confirmDelete = false;
+        Changed(nameof(Selected)); Changed(nameof(CanOpen)); Changed(nameof(ConfirmDelete));
+        Details.Show(value);
+        PdfTargetChanged();
+    }
+    private bool replacing;
+    // Pytanie o porzucenie zmian przed działaniem — podaje okno (MainViewModel.RequestDiscard).
+    public Action<Action>? Discard { get; init; }
+    public bool HasDetailsDraft => details is { Document: { } shown } d && (d.HasProposal || cells?.HasFailedDetails(shown.Id) == true);
+    private void DropDetailsDraft()
+    {
+        if (details is not { Document: { } shown } d) return;
+        d.DropProposals(); cells?.DropDetails(shown.Id);
+    }
+
+    // ADR-092 §3.2: szczegóły zaznaczonego dokumentu pod listą.
+    private DocumentDetailsViewModel? details;
+    public DocumentDetailsViewModel Details => details ??= new(api, companyId, CanEdit, () => choices, run, report, RefreshDocument,
+        new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])));
+    public Func<TableSort[]>? SummarySort { get; init; }
+    public Func<TableFilter[]>? SummaryFilters { get; init; }
+    public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice) =>
+        Details.Document is { } document && document.Id == row.DocumentId
+            ? Cells.Write(row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId))
+            : Task.CompletedTask;
+
+    // Zmiana dokumentu poza komórkami listy (ewidencja w szczegółach, formularz): wiersz listy, szczegóły i liczby przy miesiącach.
+    private async Task RefreshDocument(int id)
+    {
+        try
+        {
+            var fresh = await api.DocumentRow(companyId, id);
+            if (Rows.FirstOrDefault(r => r.Id == id) is { } old) Replace(old, fresh);
+        }
+        catch (Exception error) when (error is ApiException or NotSupportedException || CellWriteQueue.IsUnknownOutcome(error)) { }
+        await Details.Refresh(id);
+        CountMonths();
+    }
+
+    private void Replace(DocumentListItem old, DocumentListItem fresh)
+    {
+        var index = Rows.IndexOf(old);
+        if (index < 0) return;
+        var wasSelected = selected?.Id == old.Id;
+        replacing = true;
+        try { Rows[index] = fresh; }
+        finally { replacing = false; }
+        if (!wasSelected) return;
+        selected = fresh;
+        Changed(nameof(Selected));
+        Details.Show(fresh);
+    }
+
+    // ADR-092 §3.4: liczba dokumentów „do uzupełnienia” w miesiącach pokazanego roku — w tle, bez blokowania pracy.
+    public DocumentMonthCount[] MonthCounts { get; private set; } = [];
+    public Task MonthCounting { get; private set; } = Task.CompletedTask;
+    private bool countAgain;
+    private void CountMonths()
+    {
+        if (!MonthCounting.IsCompleted) { countAgain = true; return; }
+        MonthCounting = Read();
+        async Task Read()
+        {
+            do
+            {
+                countAgain = false;
+                var year = Period.From / 100 * 100;
+                try { MonthCounts = await api.DocumentMonths(companyId, new(Period.Value.DateKind, year + 1, year + 12)); }
+                catch (Exception error) when (error is ApiException or NotSupportedException or JsonException || CellWriteQueue.IsUnknownOutcome(error)) { MonthCounts = []; }
+                Changed(nameof(MonthCounts));
+            } while (countAgain);
+        }
+    }
+
+    // ADR-092 §4.6: „Cofnij” — ostatnie zmiany z komórek, od najnowszej.
+    private const int UndoLimit = 50;
+    private readonly List<DocumentUndoEntry> undo = [];
+    private bool undoing;
+    public bool CanUndo => undo.Count > 0 && !undoing;
+    public string? UndoHint => undo.Count == 0 ? "Cofa zmiany zrobione w tabelach tego ekranu." : $"Cofnie ostatnią zmianę dokumentu {undo[^1].Number ?? $"nr {undo[^1].DocumentId}"}.";
+    public async Task Undo()
+    {
+        if (!CanUndo) return;
+        var entry = undo[^1];
+        undoing = true; Changed(nameof(CanUndo));
+        try { if (await Cells.Undo(entry, () => Rows.FirstOrDefault(r => r.Id == entry.DocumentId))) undo.Remove(entry); }
+        finally { undoing = false; Changed(nameof(CanUndo)); }
+    }
+
+    // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
+    private bool onlyIncomplete;
+    public bool OnlyIncomplete { get => onlyIncomplete; set { if (onlyIncomplete == value) return; onlyIncomplete = value; Changed(); _ = Search(); } }
     public DocumentEditor? Editor => editor;
     // ADR-092 §4.3–4.4: pytanie przed zapisem, który zmienia wysłany miesiąc albo ewidencję; bez okna — zapis nie dochodzi do skutku.
     public Func<string, Task<bool>>? Confirm { get; set; }
@@ -81,20 +192,24 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
     private DocumentCellWriter? cells;
+    private DocumentDictionaryRow[] registers = [];
     private DocumentCellWriter Cells
     {
         get
         {
             if (cells != null) return cells;
-            cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report);
-            cells.StatesChanged += () => Changed(nameof(CellStates));
-            cells.RowReplaced += (old, fresh) =>
+            cells = new DocumentCellWriter(api, companyId, CanEdit, CanSearchContractors, report, () => choices, text => Confirm?.Invoke(text) ?? Task.FromResult(false))
             {
-                var index = Rows.IndexOf(old);
-                if (index < 0) return;
-                var wasSelected = ReferenceEquals(selected, old);
-                Rows[index] = fresh;
-                if (wasSelected) { selected = fresh; Changed(nameof(Selected)); }
+                Registers = registers,
+                AfterWrite = async id => { await Details.Refresh(id); CountMonths(); }
+            };
+            cells.StatesChanged += () => Changed(nameof(CellStates));
+            cells.RowReplaced += Replace;
+            cells.Undoable += entry =>
+            {
+                undo.Add(entry);
+                if (undo.Count > UndoLimit) undo.RemoveAt(0);
+                Changed(nameof(CanUndo));
             };
             return cells;
         }
@@ -103,6 +218,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public IReadOnlyDictionary<string, TableCellState> CellStates => Cells.States;
     public Func<object, string, string?> CellLock => Cells.CellLock;
     public Func<object, string, string?> CellWarning => Cells.CellWarning;
+    public Func<object, string, string?> CellMissing => Cells.CellMissing;
     public Func<object, TableColumn, CellEditorSpec?> CellEditor => Cells.CellEditor;
     // Zapis w toku albo wartość odrzucona w komórce — wyjście z ekranu pyta o porzucenie.
     public bool HasPendingCells => cells?.States.Values.Any(s => s.Kind != "Saved") == true;
@@ -116,6 +232,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         // ADR-079 §13: ustawienia dokumentów firmy; bez nich (starsze API) — wartości domyślne.
         try { choices.Display = DocumentDisplaySettings.From(await api.DocumentSettings(companyId)); }
         catch (ApiException ex) when (ex.StatusCode is 403 or 404 or 405) { }
+        catch (NotSupportedException) { }
+        try { registers = await api.DocumentDictionaryRows(companyId, "VatRegisters"); Cells.Registers = registers; }
+        catch (ApiException ex) { report("Nie wczytano listy rejestrów VAT — wybór rejestru w tabeli jest niedostępny: " + ex.Message); }
         catch (NotSupportedException) { }
         await LoadContractors(null);
         await ReadRows(0);
@@ -131,7 +250,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var columnFilters = forValues ? others : filters?.Invoke();
         var order = sort?.Invoke();
         return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: Period.Value,
-            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null);
+            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null, OnlyIncomplete: onlyIncomplete);
     }
 
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
@@ -144,12 +263,27 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
-        if (start == 0) { Rows.Clear(); selected = null; pdf = null; cells?.KeepFailed(); }
-        foreach (var row in found.Take(Chunk)) Rows.Add(row);
+        var kept = selected?.Id;
+        replacing = start == 0;
+        try
+        {
+            if (start == 0) { Rows.Clear(); selected = null; pdf = null; cells?.KeepFailed(); }
+            foreach (var row in found.Take(Chunk)) Rows.Add(row);
+        }
+        finally { replacing = false; }
         hasMore = found.Length > Chunk; loadedKey = key;
-        if (start == 0) count = await Count(request);
+        if (start == 0)
+        {
+            // Zaznaczony dokument zostaje zaznaczony, jeśli nadal jest na liście.
+            selected = kept is { } id ? Rows.FirstOrDefault(r => r.Id == id) : null;
+            Details.Show(selected);
+            count = await Count(request);
+        }
         ChangedAll();
         PdfTargetChanged();
+        if (start != 0) return;
+        CountMonths();
+        if (selected is { } same) await Details.Refresh(same.Id);
     }
 
     private Task<TableCountResponse?> Count(DocumentSearchRequest request) => TableCounts.Read(() => api.CountDocuments(companyId, request));
@@ -247,56 +381,25 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         confirmDelete = false;
         ChangedAll();
         pdf = null; PdfTargetChanged();
-        await LoadVatRegister(editor, id);
-        await LoadKpir(editor, id);
-        await LoadRevenue(editor, id);
+        await LoadPanels(editor, id);
     });
 
-    // ADR-051/069: wiersze rejestru VAT z działaniami ewidencji; brak odpowiedzi nie blokuje formularza dokumentu.
-    private async Task LoadVatRegister(DocumentEditor target, int id)
+    // ADR-051/069/082/085: zakładki ewidencji dokumentu; brak odpowiedzi nie blokuje formularza dokumentu.
+    private DocumentPanels Panels => new(api, companyId, CanEdit, run, report);
+    private async Task LoadPanels(DocumentEditor target, int id)
     {
-        try
+        var issued = target.Response?.Data.Header.IssueDate;
+        if (await Panels.Vat(id, x => target.SetVatRegister(x.Entries)) is { } vat) target.VatPanel = vat;
+        else
         {
-            var state = await api.VatEntryState(companyId, id);
-            var panel = new DocumentVatRegisterViewModel(api, companyId, id, CanEdit, run, report, x => target.SetVatRegister(x.Entries));
-            panel.Apply(state);
-            target.VatPanel = panel;
-            await panel.LoadRegisters();
-            return;
+            // Starsze API bez działań ewidencji — sam odczyt wierszy. Stabilizacja 2 (przegląd §3.1 A17): odmowa albo błąd odczytu
+            // nie może wyglądać jak „brak wierszy ewidencji”.
+            try { target.SetVatRegister(await api.DocumentVatRegister(companyId, id)); }
+            catch (ApiException ex) { report("Nie wczytano zakładki „Rejestr VAT”: " + ex.Message); }
+            catch (NotSupportedException) { }
         }
-        catch (ApiException) { } // starsze API bez działań ewidencji — niżej sam odczyt wierszy
-        catch (NotSupportedException) { }
-        // Stabilizacja 2 (przegląd §3.1 A17): odmowa albo błąd odczytu nie może wyglądać jak „brak wierszy ewidencji”.
-        try { target.SetVatRegister(await api.DocumentVatRegister(companyId, id)); }
-        catch (ApiException ex) { report("Nie wczytano zakładki „Rejestr VAT”: " + ex.Message); }
-        catch (NotSupportedException) { }
-    }
-
-    // ADR-082 §4: zakładka „Księga”; brak odpowiedzi nie blokuje formularza dokumentu, odmowa i błąd są zgłaszane.
-    private async Task LoadKpir(DocumentEditor target, int id)
-    {
-        try
-        {
-            var state = await api.KpirState(companyId, id);
-            var panel = new DocumentKpirViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
-            await panel.Apply(state);
-            target.KpirPanel = panel;
-        }
-        catch (ApiException ex) { report("Nie wczytano zakładki „Księga”: " + ex.Message); }
-        catch (NotSupportedException) { }
-    }
-
-    // ADR-085 §3.2: zakładka „Ewidencja przychodów” — na tych samych zasadach.
-    private async Task LoadRevenue(DocumentEditor target, int id)
-    {
-        try
-        {
-            var panel = new DocumentRevenueViewModel(api, companyId, id, CanEdit, run, report, target.Response?.Data.Header.IssueDate);
-            await panel.Apply(await api.RevenueState(companyId, id));
-            target.RevenuePanel = panel;
-        }
-        catch (ApiException ex) { report("Nie wczytano zakładki „Ewidencja przychodów”: " + ex.Message); }
-        catch (NotSupportedException) { }
+        if (await Panels.Kpir(id, issued) is { } kpir) target.KpirPanel = kpir;
+        if (await Panels.Revenue(id, issued) is { } revenue) target.RevenuePanel = revenue;
     }
 
     public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
@@ -317,9 +420,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : ".") + string.Concat((saved.Messages ?? []).Select(x => " " + x)));
         await ReadRows(0);
         ChangedAll();
-        await LoadVatRegister(editor, saved.Id);
-        await LoadKpir(editor, saved.Id);
-        await LoadRevenue(editor, saved.Id);
+        await LoadPanels(editor, saved.Id);
     });
 
     public Task Delete() => run(async () =>
@@ -331,7 +432,14 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         await ReadRows(0);
     });
 
-    public void Close() { editor = null; confirmDelete = false; ChangedAll(); PdfTargetChanged(); }
+    public void Close()
+    {
+        var edited = editor?.Response?.Id;
+        editor = null; confirmDelete = false; ChangedAll(); PdfTargetChanged();
+        // Ewidencję zmienioną na zakładkach formularza widać od razu na liście i w szczegółach.
+        if (edited is { } id && Rows.Any(r => r.Id == id)) Closing = RefreshDocument(id);
+    }
+    public Task Closing { get; private set; } = Task.CompletedTask;
 
     // ADR-052: jawne zapisanie pozycji w kartotece towarów i usług (nazwa, jednostka, stawka, kategoria VAT);
     // pozycja dostaje powiązanie z nowym towarem. Dokument trzeba potem zapisać zwykłym „Zapisz”.

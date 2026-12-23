@@ -13,7 +13,7 @@ public sealed class TableLayoutTests
         var result = TableLayouts.Effective(TableCatalog.Contractors, [], legacy, null);
         Assert.Equal(new[] { "Code", "Name" }, result.VisibleColumns);
         Assert.Equal("Code", result.ColumnOrder![0]); Assert.Equal(266, result.ColumnWidths!["Name"]);
-        var stored = new TableLayout(["Name", "Pesel", "Removed"], ["Pesel", "Removed", "Name", "Code"], new() { ["Name"] = 327.5, ["Pesel"] = 400 });
+        var stored = new TableLayout(["Name", "Pesel", "Removed"], [.. new[] { "Pesel", "Removed", "Name", "Code" }.Union(TableCatalog.Contractors.Columns.Select(c => c.Id))], new() { ["Name"] = 327.5, ["Pesel"] = 400 });
         var read = TableViewLayoutJson.Read(TableViewLayoutJson.Write(stored));
         result = TableLayouts.Effective(TableCatalog.Contractors, [], read, null);
         Assert.Equal(new[] { "Name" }, result.VisibleColumns); Assert.Equal("Name", result.ColumnOrder![0]);
@@ -26,7 +26,7 @@ public sealed class TableLayoutTests
     public void WholeLayoutHierarchyAndHiddenColumns_AreStableWhenCatalogGrows()
     {
         var global = new TableLayout(["Code"], ["Name", "Code"], new() { ["Name"] = 410 });
-        var own = new TableLayout(["Code"], ["TaxId", "Name", "Code"], new() { ["Name"] = 333 });
+        var own = new TableLayout(["Code"], [.. new[] { "TaxId", "Name", "Code" }.Union(TableCatalog.Contractors.Columns.Select(c => c.Id))], new() { ["Name"] = 333 });
         var result = TableLayouts.Effective(TableCatalog.Contractors, [], own, global);
         Assert.Equal(new[] { "TaxId", "Name", "Code" }, result.ColumnOrder![..3]); Assert.Equal(333, result.ColumnWidths!["Name"]);
         Assert.Equal(410, TableLayouts.Effective(TableCatalog.Contractors, [], null, global).ColumnWidths!["Name"]);
@@ -35,6 +35,19 @@ public sealed class TableLayoutTests
         var future = TableLayouts.Effective(grown, [], own, global);
         Assert.Equal("Future", future.ColumnOrder![^1]); Assert.Equal(166, future.ColumnWidths!["Future"]);
         Assert.DoesNotContain("Future", future.VisibleColumns);
+        // ADR-092: nowa kolumna domyślnie widoczna pokazuje się w zapisanym układzie; ukryte wcześniej zostają ukryte.
+        var shown = grown with { Columns = [.. grown.Columns, new("Shown", "Nowa kolumna", "Text", 1000, true)] };
+        Assert.Equal(["Code", "Shown"], TableLayouts.Effective(shown, [], own, global).VisibleColumns.Order());
+    }
+
+    // Serwer odrzuca układ dłuższy niż 4096 znaków — najszersza tabela musi się w nim zmieścić ze wszystkimi kolumnami.
+    [Fact]
+    public void WidestTable_FitsStoredLayoutLimit()
+    {
+        var columns = TableCatalog.Documents.Columns;
+        string[] ids = [.. columns.Select(c => c.Id)];
+        var json = TableViewLayoutJson.Write(new TableLayout(ids, ids, ids.ToDictionary(x => x, _ => 1199.75)));
+        Assert.True(json.Length <= 4096, $"Układ tabeli dokumentów ma {json.Length} znaków.");
     }
     [Fact]
     public async Task RapidGestures_AreSerializedAndCoalesced_DoNotReloadRows_AndRestoreAcrossCompaniesAndClients()

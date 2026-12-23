@@ -58,6 +58,7 @@ public sealed class PilotScreensUiTests
                         await Layouts(window, model, output, log);
                         await DocumentToolbar(window, model, api, output);
                         await DocumentCells(window, model, api);
+                        await DocumentDetails(window, model, api, output);
                         await ContractorCells(window, model, api, output);
                         await RatesReadOnly(window, model);
                         await ColumnWindow(window, model, api, output);
@@ -229,8 +230,13 @@ public sealed class PilotScreensUiTests
         var line = Middle(window, search);
         foreach (var id in new[] { "DocumentDirection", "DocumentKindFilter", "DocumentPeriodKind" })
             Assert.Equal(line, Middle(window, Find<ComboBox>(window, id)), 3.0);
-        Assert.Equal(line, Middle(window, Find<Button>(window, "DocumentPeriodFrom")), 3.0);
-        Assert.Equal(model.Documents!.Period.ShortLabel, Find<Button>(window, "DocumentPeriodFrom").Content);
+        // ADR-092 §3.4: okres wybiera się zakładkami miesięcy pod listą, w jednej linii także przy 1280×720.
+        var bar = window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible);
+        Assert.Equal("Zakres…", Find<Button>(window, "DocumentPeriodFrom").Content);
+        Assert.All(bar.Months, x => Assert.Equal(Middle(window, bar.Months[0]), Middle(window, x), 1.0));
+        var end = Find<Button>(window, "DocumentPeriodFrom");
+        Assert.True(end.TranslatePoint(new Point(end.Bounds.Width, 0), window)!.Value.X <= bar.TranslatePoint(new Point(bar.Bounds.Width, 0), window)!.Value.X + 1);
+        Assert.True(Middle(window, end) > line);
         // Kierunek zawęża listę od razu, bez osobnego „Szukaj”.
         var searches = api.DocumentSearches.Count;
         Find<ComboBox>(window, "DocumentDirection").SelectedItem = DocumentsViewModel.Directions.Single(x => x.Code == "Purchase");
@@ -245,12 +251,11 @@ public sealed class PilotScreensUiTests
         Assert.Equal("", Find<TextBlock>(window, "DocumentStatus").Text);
         api.DocumentCount = null;
         // Zakres: kliknięcie okresu otwiera dwa kalendarze miesięcy; wybór od–do i „Zastosuj”.
-        var bar = window.GetVisualDescendants().OfType<TablePeriodBar>().Single(x => x.IsEffectivelyVisible);
         Click(window, "DocumentPeriodFrom");
         await Until(() => bar.RangePicker.IsEffectivelyVisible && TopLevel.GetTopLevel(bar.RangePicker) is not null);
         await Task.Delay(150);
         Control Picker(string id) => bar.RangePicker.GetVisualDescendants().OfType<Control>().Single(x => AutomationProperties.GetAutomationId(x) == id);
-        var year = model.Documents.Period.From / 100;
+        var year = model.Documents!.Period.From / 100;
         Picker("DocumentPeriodStart01").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Picker("DocumentPeriodEnd03").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(100);
@@ -260,6 +265,8 @@ public sealed class PilotScreensUiTests
         Picker("DocumentPeriodApply").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Until(() => api.DocumentSearches[^1].Period is { } p && p.From == year * 100 + 1 && p.To == year * 100 + 3 && !model.IsBusy);
         Assert.Equal($"01–03.{year}", model.Documents.Period.ShortLabel);
+        Assert.Equal($"Zakres: 01–03.{year}", Find<Button>(window, "DocumentPeriodFrom").Content);
+        Assert.Equal(3, bar.Months.Count(x => x.Classes.Contains("selected")));
         await Task.Delay(150);
         Save(window, Path.Combine(output, "documents-toolbar-1280x720.png"), 1);
         await model.Documents.Period.SetRange(model.Documents.Period.From, model.Documents.Period.From);
@@ -285,10 +292,10 @@ public sealed class PilotScreensUiTests
         Assert.Equal("z", editor.Text, ignoreCase: true);
         editor.Text = "zmieniony opis";
         await TableUi.Press(Enter);
-        await Until(() => api.SavedDocuments.Count == 1 && documents.Rows[0].Description == "zmieniony opis");
-        Assert.Equal("zmieniony opis", api.SavedDocuments[0].Data.Header.Description);
-        Assert.Equal("FV 1/2026", api.SavedDocuments[0].Data.Header.Number); // pozostałe pola bez zmian
-        Assert.Equal("AAAAAAAAAAE=", api.SavedDocuments[0].RowVersion);
+        await Until(() => api.DocumentPatches.Count == 1 && documents.Rows[0].Description == "zmieniony opis");
+        // ADR-092 §4.1: wysyłane jest tylko zmienione pole, razem z wartością widzianą przez użytkownika.
+        Assert.Equal(new DocumentFieldChange(DocumentFields.Description, "zmieniony opis", "Usługa"), Assert.Single(api.DocumentPatches[0].Changes));
+        Assert.Empty(api.SavedDocuments);
 
         // F2 na numerze, Tab bez zmiany — brak zapisu i przejście do następnej edytowalnej komórki (data, pomija nr ewid.).
         await SelectRow(window, "DocumentRows", 0, table, "Number");
@@ -297,7 +304,7 @@ public sealed class PilotScreensUiTests
         await TableUi.Press(Tab);
         // ADR-092 §3.5: następna komórka jest zaznaczona, a nie otwarta do edycji.
         await Until(() => table.CurrentColumn == "IssueDate" && Row(0).Editor == null);
-        Assert.Single(api.SavedDocuments);
+        Assert.Single(api.DocumentPatches);
         await TableUi.Press(F2);
         await Until(() => Row(0).Editor is DockPanel);
         // Zła data: Enter nie zapisuje, edytor zostaje z czerwoną ramką; Esc anuluje.
@@ -306,7 +313,7 @@ public sealed class PilotScreensUiTests
         date.Text = "32.13.2026";
         await TableUi.Press(Enter);
         Assert.Contains("tableCellInvalid", date.Classes);
-        Assert.Single(api.SavedDocuments);
+        Assert.Single(api.DocumentPatches);
         await TableUi.Press(Escape);
         await Until(() => Row(0).Editor == null);
         Assert.Equal(new DateOnly(2026, 11, 2), documents.Rows[0].IssueDate);
@@ -317,8 +324,8 @@ public sealed class PilotScreensUiTests
         await Until(() => date.IsFocused);
         date.Text = "5.11.2026";
         await TableUi.Press(Enter);
-        await Until(() => api.SavedDocuments.Count == 2 && documents.Rows[0].IssueDate == new DateOnly(2026, 11, 5));
-        Assert.Equal(new DateOnly(2026, 11, 5), api.SavedDocuments[1].Data.Header.IssueDate);
+        await Until(() => api.DocumentPatches.Count == 2 && documents.Rows[0].IssueDate == new DateOnly(2026, 11, 5));
+        Assert.Equal((DocumentFields.IssueDate, "2026-11-05"), (api.DocumentPatches[1].Changes[0].Field, api.DocumentPatches[1].Changes[0].Value));
 
         // Konflikt: ktoś inny zmienił numer — nic nie nadpisujemy, komórka pokazuje konflikt i zostaje po odświeżeniu.
         api.OpenedDocument = Document("FV 1/2026 (zmieniony przez inną osobę)");
@@ -328,7 +335,7 @@ public sealed class PilotScreensUiTests
         ((TextBox)Row(0).Editor!).Text = "FV 1/2026/B";
         await TableUi.Press(Enter);
         await Until(() => StateOf("Number") == "Conflict");
-        Assert.Equal(2, api.SavedDocuments.Count);
+        Assert.Equal(2, api.DocumentPatches.Count);
         await documents.Search(); await Task.Delay(150);
         Assert.Equal("Conflict", StateOf("Number"));
         Assert.Contains(Row(0).GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("tableCellConflict"));
@@ -343,6 +350,71 @@ public sealed class PilotScreensUiTests
         // Wartość odrzucona (konflikt) nie znika po cichu: zamknięcie ekranu pyta o porzucenie.
         model.CloseDocumentArea(); await Until(() => model.DiscardPrompt);
         Click(window, "DiscardChanges"); await Until(() => !model.DiscardPrompt && !model.IsDocumentsScreen);
+    }
+
+    // --- ADR-092: lista i szczegóły — uzupełnienie dokumentu samą klawiaturą, bez formularza ---------------------------------
+
+    private static async Task DocumentDetails(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        api.OpenedDocument = Document("FV 1/2026") with
+        {
+            Data = new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026", IssueDate: new(2026, 11, 2), CurrencyCode: "PLN"),
+                Lines: [new(1, Name: "Usługa przykładowa", Quantity: 1, NetAmount: 100m, VatAmount: 23m, VatRateId: 1), new(2, Name: "Druga usługa", Quantity: 2, NetAmount: 50m, VatAmount: 11.5m, VatRateId: 1)],
+                Parties: [new(2, 1)], VatSummaries: [new(1, 1, 150m, 34.5m)]),
+            LineIds = [71, 72]
+        };
+        var month = DateOnly.FromDateTime(DateTime.Today);
+        api.MonthCounts = [new(month.Year * 100 + 1, 12, 3), new(month.Year * 100 + month.Month, 2, 1)];
+        await Resize(window, 1440, 900);
+        await model.OpenDocuments(); await Task.Delay(200);
+        var documents = model.Documents!;
+        var patches = api.DocumentPatches.Count;
+        var list = TableUi.Table(window, "DocumentRows");
+        await SelectRow(window, "DocumentRows", 0, list, "Description");
+        await Until(() => documents.Details.Lines.Count == 3);
+        await documents.MonthCounting; await Task.Delay(150);
+        Assert.Contains(window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible).Months, x => (x.Content as string)?.EndsWith("(3)", StringComparison.Ordinal) == true);
+        // Szczegóły nie zabierają kursora z listy.
+        Assert.False(TableUi.Table(window, "DocumentDetailLines").IsKeyboardFocusWithin);
+
+        var lines = TableUi.Table(window, "DocumentDetailLines");
+        TableCells Line(int index) => Cells(window, "DocumentDetailLines", index);
+        await SelectRow(window, "DocumentDetailLines", 0, lines, "Name");
+        await TableUi.Press(F2);
+        await Until(() => Line(0).Editor is TextBox { IsFocused: true });
+        ((TextBox)Line(0).Editor!).Text = "Usługa poprawiona";
+        await TableUi.Press(Enter);
+        await Until(() => api.DocumentPatches.Count == patches + 1);
+        // Enter przechodzi w dół; ostatni, pusty wiersz dopisuje pozycję.
+        await Until(() => ReferenceEquals(documents.Details.SelectedLine, documents.Details.Lines[1]) && Line(0).Editor == null);
+        await TableUi.Press(Enter);
+        await Until(() => ReferenceEquals(documents.Details.SelectedLine, documents.Details.Lines[2]));
+        await TableUi.Press(LetterZ);
+        await Until(() => Line(2).Editor is TextBox { IsFocused: true });
+        ((TextBox)Line(2).Editor!).Text = "Trzecia usługa";
+        await TableUi.Press(Enter);
+        await Until(() => api.DocumentPatches.Count == patches + 2 && documents.Details.Lines.Count == 4);
+        Assert.Equal(["Usługa poprawiona", "Druga usługa", "Trzecia usługa", null], documents.Details.Lines.Select(x => x.Cell("Name")));
+        Assert.Contains("Trzecia usługa", api.OpenedDocument!.Data.Lines!.Select(x => x.Name));
+        await Task.Delay(150);
+        foreach (var (width, height) in new[] { (1280, 720), (1440, 900), (1920, 1080) })
+        {
+            await Resize(window, width, height);
+            Assert.True(lines.Bounds.Height > 60, $"{width}×{height}: szczegóły mają tylko {lines.Bounds.Height:0} px");
+            Assert.True(list.Bounds.Height > 120, $"{width}×{height}: lista ma tylko {list.Bounds.Height:0} px");
+            Save(window, Path.Combine(output, $"documents-details-{width}x{height}.png"), 1);
+        }
+        await Resize(window, 1440, 900);
+        documents.Details.Tab = 1; await Task.Delay(200);
+        Save(window, Path.Combine(output, "documents-details-summary.png"), 1);
+        documents.Details.Tab = 2; await documents.Details.PanelsLoading; await Task.Delay(200);
+        Save(window, Path.Combine(output, "documents-details-vat.png"), 1);
+        documents.Details.Tab = 0; await Task.Delay(100);
+        // Kliknięcie zakładki miesiąca zmienia okres listy.
+        Click(window, "DocumentMonth01");
+        await Until(() => documents.Period.From % 100 == 1 && documents.Period.To == documents.Period.From && !model.IsBusy);
+        api.MonthCounts = [];
+        model.CloseDocumentArea(); await Until(() => !model.IsDocumentsScreen);
     }
 
     // --- Edycja komórek: Kontrahenci (pole wyboru i słownik) -----------------------------------------------------------

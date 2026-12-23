@@ -50,6 +50,7 @@ public partial class MainWindow : Window
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-079
+            else if (e.Row is DocumentDetailRow detailRow) Run(() => model.Documents?.WriteDetail(detailRow, e.Column.Id, e.Text, e.Choice) ?? Task.CompletedTask); // ADR-092
             else if (e.Row is LineRow line) model.Documents?.Editor?.SetLineCell(line, e.Column.Id, e.Text); // ADR-079 §13: pozycja dokumentu — zmiana w szkicu, zapis przyciskiem „Zapisz”
         });
         // ADR-062: próba edycji zablokowanej komórki (np. NIP kontrahenta z dokumentami) — komunikat, co zrobić.
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
         WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable); WireTable(VatRegistersScreen.BadDebtTable);
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
+        WireTable(DocumentsScreen.DocumentDetails.DetailLineTable); WireTable(DocumentsScreen.DocumentDetails.DetailSummaryTable); // ADR-092 §3.2: szczegóły pod listą
         WireTable(DocumentsScreen.LineTable); // ADR-079 §13: tabela pozycji formularza dokumentu
         WireTable(JpkVatScreen.SupplierTable); // status VAT dostawców (RAPORTY → Plik JPK_VAT)
         WireTable(SocialContributionsScreen.SocialContributionTable); // ADR-081
@@ -149,7 +151,7 @@ public partial class MainWindow : Window
         contentFocusPending = false;
         var force = contentFocusForced; contentFocusForced = false;
         if (ApplicationMenu.IsOpen || model.DiscardPrompt) return;
-        var lists = this.GetVisualDescendants().OfType<ConfigurableTable>().Where(t => t.IsEffectivelyVisible)
+        var lists = this.GetVisualDescendants().OfType<ConfigurableTable>().Where(t => t.IsEffectivelyVisible && !t.IsDetails)
             .Select(t => t.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.IsEffectivelyVisible)).OfType<ListBox>().ToList();
         var draft = model.Card?.DetailEditor is { } open ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(open) : 0;
         var key = $"{model.IsEditing}|{model.IsContractorReadOnly}|{model.Card?.Editor?.Id}|{model.Card?.SelectedTab}|{draft}|{string.Join(",", lists.Select(l => l.Name ?? l.GetHashCode().ToString()))}|{lists.FirstOrDefault()?.ItemCount > 0}";
@@ -682,6 +684,9 @@ public partial class MainWindow : Window
             else if (e.Key == Key.Escape) { e.Handled = true; model.CloseDocumentEditor(); }
             return;
         }
+        // ADR-092 §4.6: Ctrl+Z cofa ostatnią zmianę z tabeli; w trakcie pisania cofa samo pisanie (obsługuje pole tekstowe).
+        if (model.IsDocumentsScreen && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z && FocusManager?.GetFocusedElement() is not TextBox && model.Documents is { } list)
+        { e.Handled = true; await list.Undo(); return; }
         // ADR-087: środki trwałe — Ctrl+S zapisuje kartę, Esc wraca o krok.
         if (model.IsAssetsScreen && model.Assets is { } assets)
         {

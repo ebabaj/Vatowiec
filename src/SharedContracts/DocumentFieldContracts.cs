@@ -25,8 +25,9 @@ public static class DocumentFields
 public sealed record DocumentFieldChange(string Field, string? Value, string? Seen, int? Line = null);
 
 // Agreement — zgoda na pokazane pytania (Token z odpowiedzi 409 confirmation_required). RestoreChangeId — „Cofnij” (§4.6):
-// dokument wraca do treści sprzed wskazanej zmiany, o ile nikt go później nie zmienił.
-public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null);
+// dokument wraca do treści sprzed wskazanej zmiany, o ile nikt go później nie zmienił. RowVersion — wersja dokumentu widziana przez
+// użytkownika; wymagana przy polach wiersza (Line), bo po cudzej zmianie to samo miejsce może wskazywać inną pozycję.
+public sealed record DocumentFieldsRequest(Guid OperationId, DocumentFieldChange[] Changes, string? Agreement = null, Guid? RestoreChangeId = null, string? RowVersion = null);
 
 // Undo — gotowe żądanie cofnięcia tej zmiany (bez klucza operacji); null — nic się nie zmieniło.
 public sealed record DocumentFieldsResponse(DocumentListItem Item, string[] Messages, DocumentUndo? Undo);

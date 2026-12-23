@@ -54,6 +54,17 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - **F6** przechodzi między tabelami i kolumną operacji.
 - Kolumny: prawy przycisk na nagłówku albo klawisz menu na wierszu.
 
+## Ekran Dokumenty — lista i szczegóły
+
+- U góry lista, pod nią **szczegóły zaznaczonego dokumentu**: Pozycje, Podsumowanie VAT, Rejestr VAT i Księga. Granicę między nimi
+  można przeciągnąć; program ją pamięta na tym komputerze.
+- Kategorię VAT, rejestr, miesiąc VAT i kategorię księgową wybiera się **prosto na liście**. Wybór rejestru od razu wpisuje
+  dokument do ewidencji VAT, a kategorii księgowej — do księgi. Żółte tło oznacza brak.
+- Komórki szczegółów zapisują się od razu. **Pusty ostatni wiersz** dopisuje nową pozycję. W fakturze z KSeF zmienia się tylko kategorie.
+- **Cofnij (Ctrl+Z)** cofa kolejne zmiany zrobione w tabelach od otwarcia ekranu (najwyżej 50).
+- Pod listą są **miesiące**. Liczba w nawiasie to dokumenty do uzupełnienia; „Tylko do uzupełnienia” pokazuje same takie dokumenty.
+  Kwartał, rok albo dowolny zakres wybiera się w „Zakres…”.
+
 ## Kolumny i hierarchia
 
 Koło zębate w wierszu nagłówków kontrahentów, walut i kursów otwiera wspólny

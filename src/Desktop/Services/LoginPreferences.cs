@@ -31,9 +31,18 @@ public sealed record LoginProfilePreferences(string ApiAddress, string UserName,
     bool AutomaticLogin = false, Guid? DefaultCompanyId = null, Guid? UserId = null, int? TableZoom = null,
     string? DocumentDateKind = null, string? KsefDateKind = null, string? VatRegisterChoice = null,
     // ADR-079 §9: tabele z wyłączonym autofiltrem (lejki w nagłówku) — wybór z menu nagłówka, zapamiętany lokalnie.
-    string[]? AutoFilterOff = null)
+    string[]? AutoFilterOff = null,
+    // ADR-092 §3.2: udział szczegółów pod listą w wysokości ekranu (w procentach), osobno dla ekranu.
+    Dictionary<string, int>? DetailsShares = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
+}
+
+public static class DetailsShare
+{
+    public const int Minimum = 15, Maximum = 80, Default = 40;
+    public static int Normalize(double value) => double.IsFinite(value) ? Math.Clamp((int)Math.Round(value), Minimum, Maximum) : Default;
+    public static bool Valid(int value) => value is >= Minimum and <= Maximum;
 }
 
 // ADR-057: powiększenie tabel 60–150% w krokach co 5, zapamiętane dla API/loginu.
@@ -104,6 +113,7 @@ public sealed class FileLoginPreferencesStore(string? filePath = null) : ILoginP
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length ||
             (value.Profiles ?? []).Any(x => x.AutomaticLogin && !x.RememberCredentials) ||
             (value.Profiles ?? []).Any(x => x.TableZoom is { } zoom && !TableZoomLevels.Valid(zoom)) ||
+            (value.Profiles ?? []).Any(x => x.DetailsShares is { } shares && (shares.Count > 50 || shares.Any(s => s.Key.Length is 0 or > 64 || !DetailsShare.Valid(s.Value)))) ||
             (value.Profiles ?? []).Any(x => !ValidDateKind(x.DocumentDateKind) || !ValidDateKind(x.KsefDateKind)) ||
             // ADR-069 §8: wybór na ekranie Rejestry VAT („Sale”, „Purchase” albo „Code:<kod rejestru>”).
             (value.Profiles ?? []).Any(x => x.VatRegisterChoice?.Length > 128)) throw new JsonException();

@@ -77,37 +77,76 @@ public sealed class CellEditingStandardTests
         { PartyViews = [new(0, "Firma testowa", null, null), new(5, "Kontrahent testowy", null, null), new(7, "Nowy kontrahent", null, null)] };
 
     [Fact]
-    public async Task DocumentCell_ReadsFreshDocument_ChangesOneField_SavesWithItsVersion()
+    public async Task DocumentCell_SendsOneFieldWithSeenValue_AndReplacesRow()
     {
-        var api = new DocumentCellApi { Current = Document("AAAAAAAAAAI=") };
+        var api = new DocumentCellApi();
         var writer = new DocumentCellWriter(api, Company, canEdit: true, canSearchContractors: true, _ => { });
         DocumentListItem? replaced = null;
         writer.RowReplaced += (_, fresh) => replaced = fresh;
+        var undo = new List<DocumentUndoEntry>();
+        writer.Undoable += undo.Add;
         await writer.Write(Row(), "Number", " FV/1/2026/K ", null, () => null);
-        var sent = Assert.Single(api.Saves);
-        Assert.Equal("AAAAAAAAAAI=", sent.RowVersion); // wersja odczytana z serwera w chwili zapisu
-        Assert.Equal("FV/1/2026/K", sent.Data.Header.Number);
-        // Reszta dokumentu dokładnie taka, jak na serwerze — bez pól zbudowanych w kliencie.
-        Assert.Equal(api.Current.Data with { Header = api.Current.Data.Header with { Number = "FV/1/2026/K" } }, sent.Data with { Lines = api.Current.Data.Lines, Parties = api.Current.Data.Parties });
-        Assert.Same(api.Current.Data.Lines, sent.Data.Lines);
+        Assert.Equal(new DocumentFieldChange("Number", "FV/1/2026/K", "FV/1/2026"), Assert.Single(Assert.Single(api.Patches).Changes));
+        Assert.Null(api.Patches[0].RowVersion); // pole dokumentu: o konflikcie decyduje widziana wartość, nie wersja
         Assert.Equal("FV/1/2026/K", replaced!.Number);
         Assert.Equal("Saved", writer.States[DocumentCellWriter.Key(Row(), "Number")].Kind);
 
-        // Ta sama wartość co na liście — bez żądań.
-        api.Reads = 0;
+        // Ta sama wartość co na liście, także nazwa kontrahenta bez wyboru z listy — bez żądań.
         await writer.Write(Row(), "Description", "Opis", null, () => null);
-        Assert.Equal(0, api.Reads);
+        await writer.Write(Row(), DocumentCellWriter.Counterparty, "Kontrahent testowy", null, () => null);
+        Assert.Single(api.Patches);
 
-        // Data: wpisana po polsku, zapisana jako data.
+        // Data: wpisana po polsku, wysłana w postaci kanonicznej.
         await writer.Write(Row(), "IssueDate", "07.12.2026", null, () => null);
-        Assert.Equal(new DateOnly(2026, 12, 7), api.Saves[^1].Data.Header.IssueDate);
+        Assert.Equal(new DocumentFieldChange("IssueDate", "2026-12-07", "2026-12-01"), api.Patches[^1].Changes[0]);
 
-        // Kontrahent: tylko pozycja z listy podpowiedzi; strona dokumentu dostaje innego kontrahenta, rola zostaje.
-        await writer.Write(Row(), DocumentCellWriter.Counterparty, "7", new CellChoice("7", "Nowy kontrahent · 1234563218"), () => null);
-        Assert.Equal([new DocumentPartyData(1, 0), new DocumentPartyData(2, 7)], api.Saves[^1].Data.Parties!);
+        // Kontrahent: tylko pozycja z listy podpowiedzi.
+        await writer.Write(Row(), DocumentCellWriter.Counterparty, "7", new CellChoice("7", "Nowy kontrahent"), () => null);
         Assert.Equal((7, "Nowy kontrahent"), (replaced.CounterpartyId, replaced.CounterpartyName));
         await writer.Write(Row(), DocumentCellWriter.Counterparty, "Ktoś wpisany ręcznie", null, () => null);
         Assert.Equal("Validation", writer.States[DocumentCellWriter.Key(Row(), DocumentCellWriter.Counterparty)].Kind);
+
+        // Miesiąc VAT wpisuje się jak data miesiąca; dokument poza ewidencją nie ma miesiąca.
+        await writer.Write(Row() with { VatRegisterIds = "1", VatPeriods = "202612" }, DocumentFields.VatPeriod, "11.2026", null, () => null);
+        Assert.Equal(new DocumentFieldChange(DocumentFields.VatPeriod, "202611", "202612"), api.Patches[^1].Changes[0]);
+        Assert.Equal(DocumentCellWriter.NoRegisterMessage, writer.CellLock(Row(), DocumentFields.VatPeriod));
+
+        // „Cofnij” wysyła gotowe żądanie z odpowiedzi serwera.
+        Assert.True(await writer.Undo(undo[0], () => replaced));
+        Assert.Equal(undo[0].Undo.RestoreChangeId, api.Patches[^1].RestoreChangeId);
+        Assert.Empty(api.Patches[^1].Changes); // treść cofa serwer według historii
+        Assert.Equal("FV/1/2026", replaced.Number);
+    }
+
+    [Fact]
+    public async Task DocumentCell_SecondChangeOfSameCell_SeesFirstOne()
+    {
+        var api = new DocumentCellApi { Gate = new TaskCompletionSource() };
+        var writer = new DocumentCellWriter(api, Company, true, true, _ => { });
+        var first = writer.Write(Row(), "Description", "pierwszy", null, () => null);
+        var second = writer.Write(Row(), "Description", "drugi", null, () => null);
+        api.Gate.SetResult();
+        await Task.WhenAll(first, second);
+        Assert.Equal(["Opis", "pierwszy"], api.Patches.Select(x => x.Changes[0].Seen));
+        Assert.Equal("drugi", api.Current.Data.Header.Description);
+        Assert.Equal("Saved", writer.States[DocumentCellWriter.Key(Row(), "Description")].Kind);
+    }
+
+    [Fact]
+    public async Task DocumentCell_QuestionNeedsAgreement_RefusalLeavesOldValue()
+    {
+        var api = new DocumentCellApi { Question = new("zgoda-1", [new("vat_sent", "JPK za 12.2026 jest wysłany. Zmienić ewidencję?")]) };
+        var asked = new List<string>();
+        var agree = false;
+        var messages = new List<string>();
+        var writer = new DocumentCellWriter(api, Company, true, true, messages.Add, confirm: text => { asked.Add(text); return Task.FromResult(agree); });
+        await writer.Write(Row(), "IssueDate", "07.12.2026", null, () => null);
+        Assert.Equal("JPK za 12.2026 jest wysłany. Zmienić ewidencję?", Assert.Single(asked));
+        Assert.Empty(api.Patches); Assert.Empty(writer.States);
+        Assert.Equal(DocumentCellWriter.NotAgreed, messages[^1]);
+        agree = true;
+        await writer.Write(Row(), "IssueDate", "07.12.2026", null, () => null);
+        Assert.Equal("zgoda-1", Assert.Single(api.Patches).Agreement);
     }
 
     [Fact]
@@ -116,35 +155,28 @@ public sealed class CellEditingStandardTests
         var api = new DocumentCellApi { Current = Document(number: "FV/INNY") };
         var messages = new List<string>();
         var writer = new DocumentCellWriter(api, Company, canEdit: true, canSearchContractors: false, messages.Add);
+        DocumentListItem? replaced = null;
+        writer.RowReplaced += (_, fresh) => replaced = fresh;
         string Key(string column) => DocumentCellWriter.Key(Row(), column);
 
-        // Inna osoba zmieniła to pole — nic nie nadpisujemy.
+        // Inna osoba zmieniła to pole — nic nie nadpisujemy, a lista pokazuje obecną wartość.
         await writer.Write(Row(), "Number", "FV/MOJ", null, () => null);
-        Assert.Empty(api.Saves);
+        Assert.Empty(api.Patches);
         Assert.Equal(("Conflict", "FV/MOJ"), (writer.States[Key("Number")].Kind, writer.States[Key("Number")].Text));
         Assert.Contains("FV/INNY", writer.States[Key("Number")].Message);
+        Assert.Equal("FV/INNY", replaced!.Number);
 
-        // 409: ktoś zapisał dokument (inne pole) — jedno ponowienie na świeżej wersji.
-        api.Current = Document();
-        api.FailFirstSave = new ApiException(409, "Dokument zmienił się.");
-        await writer.Write(Row(), "Description", "Nowy opis", null, () => null);
-        Assert.Equal(2, api.SaveAttempts);
-        Assert.Equal("Nowy opis", Assert.Single(api.Saves).Data.Header.Description);
+        // Numer KSeF: treść faktury zablokowana (komunikat), klasyfikacja i opis — można.
+        var ksef = Row("1234563218-20261201-0102030405-0A");
+        foreach (var field in DocumentFields.Content) Assert.Equal(DocumentCellWriter.KsefLockMessage, writer.CellLock(ksef, field));
+        foreach (var field in new[] { "Description", DocumentFields.VatCategory, DocumentFields.VatRegister, DocumentFields.AccountingCategory }) Assert.Null(writer.CellLock(ksef, field));
 
-        // Numer KSeF: daty, numer i kontrahent zablokowane (komunikat), opis — można.
-        Assert.Equal(DocumentCellWriter.KsefLockMessage, writer.CellLock(Row("1234563218-20261201-0102030405-0A"), "IssueDate"));
-        Assert.Null(writer.CellLock(Row("1234563218-20261201-0102030405-0A"), "Description"));
-
-        // ADR-055 §10: znak ⚠ przy numerze dokumentu, który wymaga uwagi.
+        // ADR-055 §10: znak ⚠ przy numerze dokumentu, który wymaga uwagi. ADR-092 §4.5: braki na żółto.
         Assert.Null(writer.CellWarning(Row(), "Number"));
         Assert.Equal("Wymaga uwagi: Sprawdź stawkę.", writer.CellWarning(Row() with { Attention = "Sprawdź stawkę." }, "Number"));
         Assert.Null(writer.CellWarning(Row() with { Attention = "Sprawdź stawkę." }, "Description"));
-
-        // Dokument w ewidencji VAT: zmiana daty wstrzymana z wyjaśnieniem.
-        api.InRegister = true;
-        await writer.Write(Row(), "SaleDate", "02.12.2026", null, () => null);
-        Assert.Equal(DocumentCellWriter.RegisterMessage, writer.States[Key("SaleDate")].Message);
-        api.InRegister = false;
+        Assert.NotNull(writer.CellMissing(Row() with { Gaps = [DocumentGaps.VatRegister] }, DocumentFields.VatRegister));
+        Assert.Null(writer.CellMissing(Row() with { Gaps = [DocumentGaps.VatRegister] }, DocumentFields.VatCategory));
 
         // Brak odpowiedzi — wynik nieustalony, wartość zostaje w komórce.
         api.Throw = new TaskCanceledException();
@@ -158,9 +190,9 @@ public sealed class CellEditingStandardTests
         Assert.Contains("Brak uprawnień do edycji dokumentów.", messages);
 
         // Niepoprawna data — błąd walidacji bez żądania; odświeżenie listy zostawia wartości odrzucone.
-        api.Throw = null; var reads = api.Reads;
+        api.Throw = null;
         await writer.Write(Row(), "IssueDate", "32.12.2026", null, () => null);
-        Assert.Equal(reads, api.Reads);
+        Assert.Empty(api.Patches);
         writer.KeepFailed();
         Assert.Equal("Validation", writer.States[Key("IssueDate")].Kind);
         Assert.Equal("Unknown", writer.States[Key("ReceivedDate")].Kind);
@@ -172,10 +204,9 @@ public sealed class CellEditingStandardTests
         Assert.Empty(new DocumentCellWriter(new DocumentCellApi(), Company, false, true, _ => { }).EditableColumns);
         Assert.DoesNotContain(DocumentCellWriter.Counterparty, new DocumentCellWriter(new DocumentCellApi(), Company, true, false, _ => { }).EditableColumns);
         var columns = new DocumentCellWriter(new DocumentCellApi(), Company, true, true, _ => { }).EditableColumns;
-        Assert.Equal(["Number", "IssueDate", "SaleDate", "ReceivedDate", DocumentCellWriter.Counterparty, "Description", "IssuePlace", "Notes", "Attention"], columns);
-        // Pola o skutkach do decyzji właściciela — tylko w formularzu.
-        Assert.DoesNotContain("TotalAmount", columns); Assert.DoesNotContain("CurrencyCode", columns);
-        Assert.DoesNotContain("KindSymbol", columns); Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
+        // ADR-092 §4.1: wszystko, co da się zmienić w formularzu i jest jedną wartością; sumy i numery nadawane przez program — nie.
+        Assert.Equal(DocumentFields.All, columns);
+        Assert.DoesNotContain("TotalAmount", columns); Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
     }
 
     [Fact]
@@ -189,29 +220,21 @@ public sealed class CellEditingStandardTests
     private sealed class DocumentCellApi : IVatowiecApiClient
     {
         public DocumentResponse Current = CellEditingStandardTests.Document();
-        public List<DocumentWriteRequest> Saves = [];
-        public int Reads, SaveAttempts;
-        public bool InRegister;
-        public Exception? Throw, FailFirstSave;
+        public List<DocumentFieldsRequest> Patches = [];
+        public Exception? Throw;
+        public DocumentConfirmation? Question;
+        public TaskCompletionSource? Gate;
 
-        public Task<DocumentResponse> Document(Guid companyId, int documentId)
+        public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
         {
-            Reads++;
+            if (Gate is { } gate) await gate.Task;
             if (Throw != null) throw Throw;
-            return Task.FromResult(Current);
+            if (Question is { } question && value.Agreement != question.Token) throw new ApiException(409, "Potwierdź zmianę.") { Code = DocumentConfirmation.Code, Confirmation = question };
+            var (saved, response) = DocumentPatchFake.Apply(Current, Row(), value);
+            Patches.Add(value); Current = saved;
+            return response;
         }
-
-        public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value)
-        {
-            SaveAttempts++;
-            if (FailFirstSave is { } fail) { FailFirstSave = null; throw fail; }
-            Saves.Add(value);
-            Current = Current with { Data = value.Data, RowVersion = "AAAAAAAAAA" + (char)('A' + Saves.Count) + "=" };
-            return Task.FromResult(Current);
-        }
-
-        public Task<VatDocumentRegister> VatEntryState(Guid companyId, int documentId) =>
-            Task.FromResult(new VatDocumentRegister(InRegister ? [null!] : [], []));
+        public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Task.FromResult(DocumentPatchFake.Row(Current, Row()));
 
         public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
         public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();

@@ -226,6 +226,7 @@ public interface IVatowiecApiClient : IDisposable
     // ADR-092: pola dokumentu z tabeli razem z ewidencją VAT i księgą; liczby przy zakładkach miesięcy.
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
     Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => throw new NotSupportedException();
+    Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) => throw new NotSupportedException();
     Task<DocumentDictionaryRow[]> SearchDocumentDictionary(Guid companyId, string name, DocumentDictionarySearchRequest value) => throw new NotSupportedException();
@@ -508,6 +509,7 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) =>
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
+    public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Get<DocumentListItem>($"api/v1/companies/{companyId}/documents/{documentId}/row");
     public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/documents/months", value);
     public async Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
     {

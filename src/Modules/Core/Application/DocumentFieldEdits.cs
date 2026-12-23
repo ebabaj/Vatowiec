@@ -31,6 +31,15 @@ public static class DocumentFieldEdits
     {
         var h = data.Header;
         var lines = data.Lines ?? [];
+        if (DocumentRowFields.Is(field))
+        {
+            var place = line ?? 0;
+            var count = DocumentRowFields.IsSummary(field) ? (data.VatSummaries ?? []).Length : lines.Length;
+            if (place < 1 || place > count + 1) throw new DocumentFieldException("document_line_not_found", "Nie ma już tego wiersza — odśwież dokument.");
+            if (place > count) return null;
+            return DocumentRowFields.IsSummary(field) ? DocumentRowFields.Get(data.VatSummaries![place - 1], field[DocumentRowFields.SummaryPrefix.Length..])
+                : DocumentRowFields.Get(lines[place - 1], field[DocumentRowFields.LinePrefix.Length..]);
+        }
         if (line is { } ordinal)
         {
             if (ordinal < 1 || ordinal > lines.Length) throw new DocumentFieldException("document_line_not_found", "Nie ma już tej pozycji — odśwież dokument.");
@@ -71,6 +80,7 @@ public static class DocumentFieldEdits
         value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         var h = data.Header;
         DocumentData With(DocumentHeaderData header) => data with { Header = header };
+        if (DocumentRowFields.Is(field)) return Row(data, field, value, line!.Value);
         switch (field)
         {
             case DocumentFields.Number: return With(h with { Number = value });
@@ -90,6 +100,33 @@ public static class DocumentFieldEdits
             case DocumentFields.AccountingCategory: return AccountingCategory(data, Id(value), line);
             default: throw Invalid("Tego pola nie zmienia się w tabeli.");
         }
+    }
+
+    // Pole wiersza; miejsce o jeden za ostatnim dopisuje wiersz (Lp. — kolejna po największej). Kwot pozycji i podsumowania program nie przelicza.
+    private static DocumentData Row(DocumentData data, string field, string? value, int place)
+    {
+        try
+        {
+            if (DocumentRowFields.IsSummary(field))
+            {
+                var column = field[DocumentRowFields.SummaryPrefix.Length..];
+                var rows = data.VatSummaries ?? [];
+                if (place > rows.Length && column != "VatCategory") throw Invalid("Najpierw wybierz kategorię VAT nowego wiersza.");
+                return data with
+                {
+                    VatSummaries = place > rows.Length ? [.. rows, DocumentRowFields.Set(new DocumentVatSummaryData(0), column, value)]
+                    : [.. rows.Select((x, i) => i == place - 1 ? DocumentRowFields.Set(x, column, value) : x)]
+                };
+            }
+            var name = field[DocumentRowFields.LinePrefix.Length..];
+            var lines = data.Lines ?? [];
+            return data with
+            {
+                Lines = place > lines.Length ? [.. lines, DocumentRowFields.Set(new DocumentLineData((lines.Max(x => x.LineNumber) ?? 0) + 1), name, value)]
+                : [.. lines.Select((x, i) => i == place - 1 ? DocumentRowFields.Set(x, name, value) : x)]
+            };
+        }
+        catch (FormatException error) { throw Invalid(error.Message); }
     }
 
     public static int? Id(string? value) => value is null ? null

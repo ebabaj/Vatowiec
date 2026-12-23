@@ -29,15 +29,14 @@ public sealed class TablePeriodBar : StackPanel
         FontWeight = Avalonia.Media.FontWeight.SemiBold
     };
     private readonly ComboBox kind = new() { Width = 170, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly MonthGrid first = new("Od"), last = new("Do");
-    private readonly Button apply = new() { Content = "Zastosuj" }, cancel = new() { Content = "Anuluj" };
-    private readonly Button oneMonth = new() { Content = "Jeden miesiąc" }, quarter = new() { Content = "Kwartał" }, year = new() { Content = "Cały rok" };
-    private readonly Flyout flyout = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
+    private readonly TablePeriodPicker picker = new();
 
     public string AutomationPrefix { get => GetValue(AutomationPrefixProperty); set => SetValue(AutomationPrefixProperty, value); }
     public TablePeriodState? State => DataContext as TablePeriodState;
     // Okienko zakresu (dwa kalendarze miesięcy) — dla testów natywnych.
-    public Control RangePicker => (Control)flyout.Content!;
+    public Control RangePicker => picker.Content;
+    // ADR-092 §3.4: ekran z zakładkami miesięcy (MonthTabs) pokazuje tu tylko rodzaj daty.
+    public bool ShowsPeriod { get => period.IsVisible; set { previous.IsVisible = period.IsVisible = next.IsVisible = value; Identify(); } }
 
     public TablePeriodBar()
     {
@@ -51,38 +50,11 @@ public sealed class TablePeriodBar : StackPanel
         kind.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(TablePeriodState.Kind)) { Mode = BindingMode.TwoWay });
         ToolTip.SetTip(kind, "Data, według której lista dzieli się na miesiące");
 
-        var calendars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
-        calendars.Children.Add(first); calendars.Children.Add(last);
-        var shortcuts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        shortcuts.Children.Add(oneMonth); shortcuts.Children.Add(quarter); shortcuts.Children.Add(year);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(apply); actions.Children.Add(cancel);
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(calendars); content.Children.Add(shortcuts); content.Children.Add(actions);
-        flyout.Content = content;
-
         previous.Click += (_, _) => Act(s => s.Previous());
         next.Click += (_, _) => Act(s => s.Next());
-        period.Click += (_, _) => Open();
-        // Skróty ustawiają oba kalendarze od miesiąca „Od”; zapis — „Zastosuj”.
-        oneMonth.Click += (_, _) => last.Selected = first.Selected;
-        quarter.Click += (_, _) =>
-        {
-            var start = first.Selected / 100 * 100 + (first.Selected % 100 - 1) / 3 * 3 + 1;
-            first.Selected = start; last.Selected = start + 2;
-        };
-        year.Click += (_, _) => { first.Selected = first.Selected / 100 * 100 + 1; last.Selected = first.Selected / 100 * 100 + 12; };
-        apply.Click += (_, _) => { flyout.Hide(); Act(s => s.SetRange(first.Selected, last.Selected)); };
-        cancel.Click += (_, _) => flyout.Hide();
+        period.Click += (_, _) => { if (State is { } state) picker.Open(state, period); };
         AutomationProperties.SetName(kind, "Data podziału na miesiące");
         AutomationProperties.SetName(period, "Okres listy");
-    }
-
-    private void Open()
-    {
-        if (State is not { } state) return;
-        first.Selected = state.From; last.Selected = state.To;
-        flyout.ShowAt(period);
     }
 
     private void Act(Func<TablePeriodState, Task> action)
@@ -93,14 +65,19 @@ public sealed class TablePeriodBar : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != AutomationPrefixProperty) return;
+        if (change.Property == AutomationPrefixProperty) Identify();
+    }
+
+    // Ukryty okres nie ma identyfikatorów — noszą je zakładki miesięcy tego samego ekranu.
+    private void Identify()
+    {
         var prefix = AutomationPrefix;
-        AutomationProperties.SetAutomationId(previous, prefix + "PeriodPrevious");
-        AutomationProperties.SetAutomationId(next, prefix + "PeriodNext");
-        AutomationProperties.SetAutomationId(period, prefix + "PeriodFrom");
+        string? Id(string name) => ShowsPeriod ? prefix + name : null;
+        AutomationProperties.SetAutomationId(previous, Id("PeriodPrevious"));
+        AutomationProperties.SetAutomationId(next, Id("PeriodNext"));
+        AutomationProperties.SetAutomationId(period, Id("PeriodFrom"));
         AutomationProperties.SetAutomationId(kind, prefix + "PeriodKind");
-        AutomationProperties.SetAutomationId(apply, prefix + "PeriodApply");
-        first.AutomationPrefix = prefix + "PeriodStart"; last.AutomationPrefix = prefix + "PeriodEnd";
+        picker.AutomationPrefix = prefix;
     }
 
     private static Button Arrow(string text, string name)
@@ -108,6 +85,61 @@ public sealed class TablePeriodBar : StackPanel
         var button = new Button { Content = text, Width = 32, Padding = new Thickness(0, 2), VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center };
         AutomationProperties.SetName(button, name);
         return button;
+    }
+}
+
+// Okienko zakresu: dwa kalendarze miesięcy (od – do) i skróty — wspólne dla paska okresu i zakładek miesięcy.
+public sealed class TablePeriodPicker
+{
+    private readonly MonthGrid first = new("Od"), last = new("Do");
+    private readonly Button apply = new() { Content = "Zastosuj" };
+    private readonly Flyout flyout = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
+    private TablePeriodState? state;
+    public Control Content => (Control)flyout.Content!;
+
+    public TablePeriodPicker()
+    {
+        var cancel = new Button { Content = "Anuluj" };
+        Button oneMonth = new() { Content = "Jeden miesiąc" }, quarter = new() { Content = "Kwartał" }, year = new() { Content = "Cały rok" };
+        var calendars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        calendars.Children.Add(first); calendars.Children.Add(last);
+        var shortcuts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        shortcuts.Children.Add(oneMonth); shortcuts.Children.Add(quarter); shortcuts.Children.Add(year);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(apply); actions.Children.Add(cancel);
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(calendars); content.Children.Add(shortcuts); content.Children.Add(actions);
+        flyout.Content = content;
+        // Skróty ustawiają oba kalendarze od miesiąca „Od”; zapis — „Zastosuj”.
+        oneMonth.Click += (_, _) => last.Selected = first.Selected;
+        quarter.Click += (_, _) =>
+        {
+            var start = first.Selected / 100 * 100 + (first.Selected % 100 - 1) / 3 * 3 + 1;
+            first.Selected = start; last.Selected = start + 2;
+        };
+        year.Click += (_, _) => { first.Selected = first.Selected / 100 * 100 + 1; last.Selected = first.Selected / 100 * 100 + 12; };
+        apply.Click += (_, _) =>
+        {
+            flyout.Hide();
+            if (state is { } chosen) UiActions.Run(() => chosen.SetRange(first.Selected, last.Selected), _ => { });
+        };
+        cancel.Click += (_, _) => flyout.Hide();
+    }
+
+    public string AutomationPrefix
+    {
+        set
+        {
+            AutomationProperties.SetAutomationId(apply, value + "PeriodApply");
+            first.AutomationPrefix = value + "PeriodStart"; last.AutomationPrefix = value + "PeriodEnd";
+        }
+    }
+
+    public void Open(TablePeriodState period, Control anchor)
+    {
+        state = period;
+        first.Selected = period.From; last.Selected = period.To;
+        flyout.ShowAt(anchor);
     }
 }
 

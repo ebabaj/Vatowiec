@@ -32,6 +32,28 @@ public sealed class DocumentFieldEditsTests
     }
 
     [Fact]
+    public void RowFields_ChangeOneCell_AppendAtTheEnd_AndRejectWrongValues()
+    {
+        const string net = DocumentRowFields.LinePrefix + "NetAmount", summary = DocumentRowFields.SummaryPrefix;
+        var data = Data(Line(1, 100, 23), Line(5, 50, 11.50m));
+        var changed = Apply(data, net, "120.5", 1);
+        Assert.Equal("120.5", Current(changed, net, 1));
+        Assert.Equal(data.Lines![0] with { NetAmount = 120.5m }, changed.Lines![0]);
+        Assert.Same(data.Lines[1], changed.Lines[1]);
+        Assert.Same(data.VatSummaries, changed.VatSummaries); // kwot podsumowania program nie przelicza
+        Assert.Null(Current(data, net, 3));
+        Assert.Equal((6, 7m), (Apply(data, net, "7", 3).Lines![2].LineNumber, Apply(data, net, "7", 3).Lines![2].NetAmount));
+        Assert.Equal("document_line_not_found", Refused(() => Current(data, net, 4)));
+        Assert.Equal("validation_failed", Refused(() => Apply(data, net, "sto", 1)));
+        Assert.Equal("validation_failed", Refused(() => Apply(data, summary + "NetAmount", "1", 2)));
+        Assert.Equal(7, Apply(data, summary + "VatCategory", "7", 2).VatSummaries![1].VatCategoryId);
+        Assert.Equal("validation_failed", Refused(() => Apply(data, summary + "VatCategory", null, 1)));
+        // Każda kolumna tabel pod listą ma swoje pole; kategorie pozycji idą osobnymi polami, bo zmieniają też podsumowanie i księgę.
+        Assert.Equal(TableCatalog.DocumentLines.Columns.Select(x => x.Id).Except(DocumentFields.Lines).Order(), DocumentRowFields.LineColumns.Order());
+        Assert.Equal(TableCatalog.DocumentVatSummaries.Columns.Select(x => x.Id).Order(), DocumentRowFields.SummaryColumns.Order());
+    }
+
+    [Fact]
     public void LineCategory_WhenSummaryDoesNotMatchLines_IsRefused()
     {
         // Faktura z błędem wystawcy: 100 + 22 — program kwot sam nie rozkłada, ale całą grupę przenosi.

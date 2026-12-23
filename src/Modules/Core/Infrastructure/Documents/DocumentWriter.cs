@@ -117,13 +117,15 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     public async Task<DocumentFieldsResponse> Patch(int documentId, DocumentFieldsRequest? request, VatEntryActor actor, CancellationToken ct)
     {
         Check(request);
-        var hash = Hash(new { documentId, request!.Changes, request.RestoreChangeId });
+        var hash = Hash(new { documentId, request!.Changes, request.RestoreChangeId, request.RowVersion });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
         if (await Previous(FieldOperationKind, request.OperationId, actor, ct) is { } previous) return Replay<DocumentFieldsResponse>(previous, hash);
         await Lock(ct);
         var loaded = await Load(db, companyId, documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
         if (await db.AssetStatements.AnyAsync(x => x.DocumentId == documentId, ct)) throw Error(409, "document_in_assets", InAssets);
+        if (request.Changes.Any(x => x.Line is not null) && request.RowVersion != loaded.RowVersion)
+            throw Error(409, "document_field_conflict", "Dokument zmienił się od wczytania jego pozycji, więc program nie zapisał tej wartości. Sprawdź pozycje i wpisz ją ponownie.");
         var state = await State(documentId, ct);
         var old = loaded.Data;
         var questions = new List<DocumentQuestion>();
@@ -163,7 +165,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request.Changes is null || request.Changes.Length > MaxChanges || request.Changes.Length == 0 && request.RestoreChangeId is null)
             throw Invalid("Changes", $"Podaj od 1 do {MaxChanges} zmian.");
         foreach (var change in request.Changes)
-            if (change is null || !DocumentFields.All.Contains(change.Field) || change.Line is not null && !DocumentFields.Lines.Contains(change.Field))
+            if (change?.Field is null || (DocumentRowFields.Is(change.Field) ? change.Line is null
+                : !DocumentFields.All.Contains(change.Field) || change.Line is not null && !DocumentFields.Lines.Contains(change.Field)))
                 throw Invalid("Changes", "Tego pola nie zmienia się w tabeli.");
         if (request.Changes.GroupBy(x => (x.Field, x.Line)).Any(x => x.Count() > 1)) throw Invalid("Changes", "To samo pole podano dwa razy.");
     }
@@ -178,7 +181,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var ksef = data.Header.KsefNumber is { Length: > 0 };
         foreach (var change in fields)
         {
-            if (ksef && DocumentFields.Content.Contains(change.Field))
+            if (ksef && (DocumentFields.Content.Contains(change.Field) || DocumentRowFields.Is(change.Field)))
                 throw Error(409, "document_in_ksef", "Faktura ma numer KSeF — jej treść jest w KSeF i nie zmienia się jej w VATowcu. Błąd wystawcy poprawia korekta.");
             try
             {
@@ -326,8 +329,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     private DocumentChange Change(string record, int id, VatEntryActor actor, string? before, string? after) =>
         new(record, id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, after);
 
-    private async Task<DocumentListItem> Item(int documentId, CancellationToken ct) =>
-        (await DocumentTableQuery.Items(db, DocumentTableQuery.Rows(db).Where(x => x.Document.Id == documentId), ct)).Single();
+    private async Task<DocumentListItem> Item(int documentId, CancellationToken ct) => (await DocumentTableQuery.Item(db, documentId, ct))!;
 
     private static byte[] Version(string? base64)
     {

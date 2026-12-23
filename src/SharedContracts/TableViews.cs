@@ -54,55 +54,56 @@ public static class TableCatalog
         new("Ask", "Sprzedaży", "Decimal", 7, true, Format: "0.0000########")]);
     // ADR-057 krok 5: dokumenty i skrzynka KSeF — wspólna tabela z podziałem na miesiące.
     public static readonly TableDefinition Documents = new("Documents", "ViewDocuments", [
-        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 90), new("Number", "Numer", "Text", 1, true),
-        new("InternalNumber", "Nr ewidencyjny", "Text", 2, true),
-        new("IssueDate", "Data wystawienia", "Date", 3, true, Format: "dd.MM.yyyy", Width: 120),
-        new("SaleDate", "Data operacji", "Date", 4, Format: "dd.MM.yyyy", Width: 120),
-        new("ReceivedDate", "Data otrzymania", "Date", 5, true, Format: "dd.MM.yyyy", Width: 120),
-        new("CounterpartyName", "Kontrahent", "Text", 6, true, Width: 260),
-        new("TotalAmount", "Kwota ogółem", "Decimal", 7, true, Format: "N2", Width: 130),
-        new("CurrencyCode", "Waluta", "Text", 8, true, Width: 80),
-        new("KsefNumber", "Numer KSeF", "Text", 9),
-        new("Description", "Opis", "Text", 10, true, Width: 260),
+        new("KindSymbol", "Rodzaj", "Text", 0, true, Width: 80), new("Number", "Numer", "Text", 1, true, Width: 140),
+        new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 110),
+        new("CounterpartyName", "Kontrahent", "Text", 3, true, Width: 190),
+        new("TotalAmount", "Kwota ogółem", "Decimal", 4, true, Format: "N2", Width: 110),
+        new("CurrencyCode", "Waluta", "Text", 5, true, Width: 78),
+        // ADR-092 §4.1: klasyfikacja dokumentu, wybierana bezpośrednio na liście; brak ma żółte tło. Kolumny do tego miejsca
+        // mieszczą się razem w oknie o szerokości 1400 px.
+        new(DocumentFields.VatCategory, "Kategoria VAT", "Text", 6, true, Width: 130),
+        new(DocumentFields.VatRegister, "Rejestr VAT", "Text", 7, true, Width: 110, Hint: "Rejestr, w którym dokument jest ujęty w ewidencji VAT; wybór od razu wpisuje dokument do ewidencji. Puste — poza ewidencją."),
+        new(DocumentFields.VatPeriod, "Miesiąc VAT", "Integer", 8, true, Format: "0000-00", Width: 90, Hint: "Miesiąc, w którym dokument jest w ewidencji VAT."),
+        new(DocumentFields.AccountingCategory, "Kategoria księgowa", "Text", 9, true, Width: 135),
+        new("ReceivedDate", "Data otrzymania", "Date", 10, true, Format: "dd.MM.yyyy", Width: 110),
+        new("InternalNumber", "Nr ewidencyjny", "Text", 11, true, Width: 130),
+        new("SaleDate", "Data operacji", "Date", 12, Format: "dd.MM.yyyy", Width: 120),
+        new("KsefNumber", "Numer KSeF", "Text", 13),
+        new("Description", "Opis", "Text", 14, true, Width: 260),
         // ADR-079 §9 (uwaga właściciela 2026-12-12: „wszystkie pola dokumentu”): kolumny do wyboru, domyślnie ukryte.
         // Kontrahent jak w kolumnie „Kontrahent” (nabywca sprzedaży, sprzedawca zakupu), adres rejestrowy na dzień wystawienia;
         // „Pozycja 1” — pierwsza pozycja dokumentu (bez pozycji „stan przed” korekty).
-        new("KindName", "Rodzaj — nazwa", "Text", 11, Width: 180),
-        new("DirectionName", "Kierunek", "Text", 12, Width: 100),
-        new("IssuePlace", "Miejsce wystawienia", "Text", 13),
-        new("PeriodFrom", "Okres od", "Date", 14, Format: "dd.MM.yyyy", Width: 110),
-        new("PeriodTo", "Okres do", "Date", 15, Format: "dd.MM.yyyy", Width: 110),
-        new("KsefAssignedAt", "Nadanie numeru KSeF", "DateTime", 16, Format: "dd.MM.yyyy HH:mm", Width: 140),
-        new("Notes", "Uwagi", "Text", 17, Width: 260),
-        new("NetTotal", "Netto (stopka VAT)", "Decimal", 18, Format: "N2", Width: 130),
-        new("VatTotal", "VAT (stopka VAT)", "Decimal", 19, Format: "N2", Width: 130),
-        new("VatTotalPln", "VAT w PLN", "Decimal", 20, Format: "N2", Width: 120),
-        new("InVatRegister", "W ewidencji VAT", "Boolean", 21, Format: "YesNo", Width: 110),
-        new("CounterpartyCode", "Kontrahent — kod", "Text", 22, Width: 130),
-        new("CounterpartyTaxId", "Kontrahent — NIP", "Text", 23, Width: 130),
-        new("CounterpartyCountry", "Kontrahent — kraj", "Text", 24, Width: 90),
-        new("CounterpartyStreet", "Kontrahent — ulica", "Text", 25),
-        new("CounterpartyBuildingNo", "Kontrahent — nr domu", "Text", 26, Width: 110),
-        new("CounterpartyApartmentNo", "Kontrahent — nr lokalu", "Text", 27, Width: 110),
-        new("CounterpartyPostalCode", "Kontrahent — kod pocztowy", "Text", 28, Width: 110),
-        new("CounterpartyCity", "Kontrahent — miejscowość", "Text", 29),
-        new("LineCount", "Liczba pozycji", "Integer", 30, Width: 100),
-        new("FirstLineName", "Pozycja 1 — nazwa", "Text", 31, Width: 260),
-        new("FirstLineQuantity", "Pozycja 1 — ilość", "Decimal", 32, Format: "#,##0.######", Width: 110),
-        new("FirstLineUnit", "Pozycja 1 — jednostka", "Text", 33, Width: 100),
-        new("FirstLineUnitPriceNet", "Pozycja 1 — cena netto", "Decimal", 34, Format: "#,##0.00######", Width: 130),
-        new("FirstLineUnitPriceGross", "Pozycja 1 — cena brutto", "Decimal", 35, Format: "#,##0.00######", Width: 130),
-        new("FirstLineNetAmount", "Pozycja 1 — wartość netto", "Decimal", 36, Format: "N2", Width: 130),
-        new("FirstLineVatRate", "Pozycja 1 — stawka VAT", "Text", 37, Width: 110),
-        new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 38, Format: "dd.MM.yyyy HH:mm", Width: 140),
-        new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 39, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("KindName", "Rodzaj — nazwa", "Text", 15, Width: 180),
+        new("DirectionName", "Kierunek", "Text", 16, Width: 100),
+        new("IssuePlace", "Miejsce wystawienia", "Text", 17),
+        new("PeriodFrom", "Okres od", "Date", 18, Format: "dd.MM.yyyy", Width: 110),
+        new("PeriodTo", "Okres do", "Date", 19, Format: "dd.MM.yyyy", Width: 110),
+        new("KsefAssignedAt", "Nadanie numeru KSeF", "DateTime", 20, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("Notes", "Uwagi", "Text", 21, Width: 260),
+        new("NetTotal", "Netto (stopka VAT)", "Decimal", 22, Format: "N2", Width: 130),
+        new("VatTotal", "VAT (stopka VAT)", "Decimal", 23, Format: "N2", Width: 130),
+        new("VatTotalPln", "VAT w PLN", "Decimal", 24, Format: "N2", Width: 120),
+        new("InVatRegister", "W ewidencji VAT", "Boolean", 25, Format: "YesNo", Width: 110),
+        new("CounterpartyCode", "Kontrahent — kod", "Text", 26, Width: 130),
+        new("CounterpartyTaxId", "Kontrahent — NIP", "Text", 27, Width: 130),
+        new("CounterpartyCountry", "Kontrahent — kraj", "Text", 28, Width: 90),
+        new("CounterpartyStreet", "Kontrahent — ulica", "Text", 29),
+        new("CounterpartyBuildingNo", "Kontrahent — nr domu", "Text", 30, Width: 110),
+        new("CounterpartyApartmentNo", "Kontrahent — nr lokalu", "Text", 31, Width: 110),
+        new("CounterpartyPostalCode", "Kontrahent — kod pocztowy", "Text", 32, Width: 110),
+        new("CounterpartyCity", "Kontrahent — miejscowość", "Text", 33),
+        new("LineCount", "Liczba pozycji", "Integer", 34, Width: 100),
+        new("FirstLineName", "Pozycja 1 — nazwa", "Text", 35, Width: 260),
+        new("FirstLineQuantity", "Pozycja 1 — ilość", "Decimal", 36, Format: "#,##0.######", Width: 110),
+        new("FirstLineUnit", "Pozycja 1 — jednostka", "Text", 37, Width: 100),
+        new("FirstLineUnitPriceNet", "Pozycja 1 — cena netto", "Decimal", 38, Format: "#,##0.00######", Width: 130),
+        new("FirstLineUnitPriceGross", "Pozycja 1 — cena brutto", "Decimal", 39, Format: "#,##0.00######", Width: 130),
+        new("FirstLineNetAmount", "Pozycja 1 — wartość netto", "Decimal", 40, Format: "N2", Width: 130),
+        new("FirstLineVatRate", "Pozycja 1 — stawka VAT", "Text", 41, Width: 110),
+        new("CreatedAtUtc", "Utworzono (UTC)", "DateTime", 42, Format: "dd.MM.yyyy HH:mm", Width: 140),
+        new("UpdatedAtUtc", "Zmieniono (UTC)", "DateTime", 43, Format: "dd.MM.yyyy HH:mm", Width: 140),
         // ADR-055 §10: widoczna od razu — dokumenty z błędem wystawcy albo niepełnym importem (znak ⚠ jest też przy numerze).
-        new("Attention", "Wymaga uwagi", "Text", 40, true, Width: 260),
-        // ADR-092 §4.1: klasyfikacja dokumentu i płatność.
-        new(DocumentFields.VatCategory, "Kategoria VAT", "Text", 41, Width: 170),
-        new(DocumentFields.VatRegister, "Rejestr VAT", "Text", 42, Width: 140, Hint: "Rejestr, w którym dokument jest ujęty w ewidencji VAT; puste — poza ewidencją."),
-        new(DocumentFields.VatPeriod, "Miesiąc VAT", "Integer", 43, Format: "0000-00", Width: 95, Hint: "Miesiąc, w którym dokument jest w ewidencji VAT."),
-        new(DocumentFields.AccountingCategory, "Kategoria księgowa", "Text", 44, Width: 190),
+        new("Attention", "Wymaga uwagi", "Text", 44, true, Width: 260),
         new(DocumentFields.PaymentMethod, "Forma płatności", "Text", 45, Width: 120),
         new(DocumentFields.PaymentDue, "Termin płatności", "Date", 46, Format: "dd.MM.yyyy", Width: 120)]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
@@ -858,6 +859,14 @@ public static class TableCatalog
         new("IsBeforeCorrection", "Stan przed korektą", "Boolean", 24, Format: "YesNo", Width: 120, Hint: "Pole StanPrzed wzoru FA(3)"),
         new("LineUid", "Identyfikator pozycji", "Text", 25, Width: 150, Hint: "Unikalny identyfikator pozycji (pole UU_ID wzoru FA(3))"),
         new("ProductId", "Towar (nr w kartotece)", "Integer", 26, Width: 110)]);
+
+    // ADR-092 §3.2: podsumowanie VAT zaznaczonego dokumentu pod listą (w pamięci).
+    public static readonly TableDefinition DocumentVatSummaries = new("DocumentVatSummaries", "ViewDocuments", [
+        new("VatCategory", "Kategoria VAT", "Text", 0, true, CanHide: false, Width: 300),
+        new("VatRate", "Stawka VAT", "Text", 1, true, Width: 110),
+        new("NetAmount", "Netto", "Decimal", 2, true, Format: "#,##0.00######", Width: 130, Hint: "Przy marży — wartość sprzedaży"),
+        new("VatAmount", "VAT", "Decimal", 3, true, Format: "#,##0.00######", Width: 130),
+        new("VatAmountPLN", "VAT w zł", "Decimal", 4, true, Format: "#,##0.00######", Width: 130, Hint: "Dla dokumentu w walucie obcej")]);
     public static TableDefinition ContractorDetails(string kind) => kind switch
     {
         "addresses" => ContractorAddresses,
@@ -982,6 +991,7 @@ public static class TableCatalog
         "ContractorContacts" => ContractorContacts,
         "ContractorBankAccounts" => ContractorBankAccounts,
         "DocumentLines" => DocumentLines,
+        "DocumentVatSummaries" => DocumentVatSummaries,
         _ => null
     };
 

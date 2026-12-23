@@ -64,6 +64,10 @@
     <Setter Property="BorderThickness" Value="2"/>
     <Setter Property="Background" Value="#FFFFFF"/>
   </Style>
+  <!-- ADR-092 §4.1: wartość do uzupełnienia. -->
+  <Style Selector="Border.tableGridCell.tableCellMissing">
+    <Setter Property="Background" Value="#FFF1C9"/>
+  </Style>
   <Style Selector="Border.tableGridCell.tableCellError">
     <Setter Property="BorderBrush" Value="#D13438"/>
     <Setter Property="BorderThickness" Value="2"/>

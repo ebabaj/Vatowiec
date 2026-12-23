@@ -44,7 +44,9 @@ public sealed class DocumentUiTests
                         var table = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "Documents" && x.IsEffectivelyVisible);
                         Assert.Equal(model.DocumentColumns.Select(c => c.Label), table.HeaderCells.Children.OfType<Border>().Select(b => b.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tableColumnTitle")).Text));
                         Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FV 1/2026" && x.IsEffectivelyVisible);
-                        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == model.Documents!.Period.ShortLabel && x.IsEffectivelyVisible);
+                        // ADR-092 §3.4: miesiące jako zakładki pod listą — wybrany miesiąc okresu jest podświetlony.
+                        var months = window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible);
+                        Assert.Same(months.Months[model.Documents!.Period.From % 100 - 1], months.Months.Single(x => x.Classes.Contains("selected")));
                         // ADR-055 §10: faktura wymagająca uwagi — znak przy numerze, opis w dokumencie i operacja usuwająca oznaczenie.
                         Assert.Contains(table.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text?.Contains('⚠') == true);
                         Save(window, Path.Combine(output, "documents-list.png"));

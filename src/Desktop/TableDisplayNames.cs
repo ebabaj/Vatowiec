@@ -9,6 +9,8 @@ public static class TableDisplayNames
         "Currencies" => "Waluty",
         "CurrencyRates" => "Kursy walut",
         "Documents" => "Dokumenty",
+        "DocumentLines" => "Pozycje dokumentu",
+        "DocumentVatSummaries" => "Podsumowanie VAT dokumentu",
         "KsefInvoices" => "Faktury z KSeF",
         "Users" => "Użytkownicy",
         "VatImports" => "Importy JPK",

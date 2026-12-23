@@ -33,4 +33,23 @@
     <Setter Property="Opacity" Value="0.85"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
+  <!-- ADR-092 §3.4: zakładki miesięcy pod listą. -->
+  <Style Selector="desktop|MonthTabs"><Setter Property="Margin" Value="0,4,0,0"/></Style>
+  <Style Selector="Button.monthTab">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0,3,0,0"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Padding" Value="9,4"/>
+    <Setter Property="MinHeight" Value="30"/>
+  </Style>
+  <Style Selector="Button.monthTab.selected">
+    <Setter Property="Background" Value="#DCE8F7"/>
+    <Setter Property="BorderBrush" Value="#2F5F9E"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.monthTab.selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#CBDDF3"/>
+    <Setter Property="BorderBrush" Value="#2F5F9E"/>
+  </Style>
 </Styles>

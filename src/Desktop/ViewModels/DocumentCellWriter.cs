@@ -4,56 +4,132 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop.ViewModels;
 
-// ADR-079: edycja komórek tabeli dokumentów. API dokumentów ma tylko zapis całego dokumentu z wersją (PUT), więc zapis
-// pola przebiega tak: odczyt aktualnego dokumentu z serwera → porównanie pola z wartością widzianą na liście (inna —
-// konflikt, nic nie nadpisujemy) → zmiana tylko tego pola w odczytanym dokumencie → PUT z jego wersją. Gdy w międzyczasie
-// ktoś zapisał dokument (409), zapis powtarza się raz na świeżej wersji, jeśli to pole nadal ma widzianą wartość.
-// Serwer nie zmienia wersji ani historii, gdy dokument się nie zmienił.
-//
-// Granice (macierz edytowalności, raport etapu 4.1–4.2): opis, uwagi i „Wymaga uwagi” — zawsze (bez skutków podatkowych); miejsce
-// wystawienia — bez numeru KSeF (ADR-079 §9); numer, daty
-// i kontrahent — tylko dokumenty bez numeru KSeF (treść faktury z KSeF jest ostateczna, błąd wystawcy poprawia korekta)
-// i bez wierszy ewidencji VAT (wiersz ewidencji ma własne dane — zmiana przez formularz i zakładkę „Rejestr VAT”).
-// Rodzaj, waluta, kwota ogółem, numer ewidencyjny i numer KSeF — tylko w formularzu (do decyzji właściciela).
-public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors, Action<string> report)
+// ADR-092 §4: edycja komórek dokumentu — na liście i w szczegółach pod nią. Zapis pojedynczego pola (PATCH …/documents/{id}/fields)
+// zmienia w jednej transakcji dokument, ewidencję VAT i księgę; konflikty, blokady i skutki rozstrzyga serwer. Klient wysyła wartość
+// widzianą przez użytkownika (inna na serwerze — konflikt, nic nie nadpisujemy), a na pytania serwera odpowiada użytkownik.
+// Zapisy jednego dokumentu idą po kolei; odrzucona wartość zostaje w komórce z wyjaśnieniem.
+public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, bool canEdit, bool canSearchContractors, Action<string> report,
+    Func<DocumentChoices?>? choices = null, Func<string, Task<bool>>? confirm = null)
 {
-    public const string Counterparty = "CounterpartyName";
-    private static readonly string[] TaxColumns = ["Number", "IssueDate", "SaleDate", "ReceivedDate", Counterparty];
-    // Treść faktury bez skutku w ewidencji VAT — blokuje ją tylko numer KSeF (ADR-079 §9: miejsce wystawienia).
-    private static readonly string[] KsefColumns = [.. TaxColumns, "IssuePlace"];
-    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF i tu zmienić można tylko krótki opis i uwagi. Błąd wystawcy poprawia korekta.";
-    public const string RegisterMessage = "Dokument jest w ewidencji VAT — numer, daty i kontrahenta zmień w formularzu dokumentu (zakładka „Rejestr VAT” pokaże skutki dla ewidencji).";
+    public const string Counterparty = DocumentFields.Counterparty;
+    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, rejestr i miesiąc VAT, opis i uwagi. Błąd wystawcy poprawia korekta.";
+    public const string NoRegisterMessage = "Dokument jest poza ewidencją VAT — najpierw wybierz rejestr VAT.";
+    public const string NotAgreed = "Nie zapisano zmiany — wartość w komórce została bez zmian.";
+    public const string OutsideRegister = "poza ewidencją";
+
+    // Zapis w toku: kolejna zmiana tej samej komórki widziała już jego wartość.
+    private sealed class Pending(string? value, Func<string?> seen)
+    {
+        public bool Saved { get; set; }
+        public string? Result => Saved ? value : seen();
+    }
 
     private readonly CellWriteQueue queue = new();
+    private readonly Dictionary<string, Pending> pending = new(StringComparer.Ordinal);
+    // Wersje dokumentów po własnych zapisach — dla zapisu, który czekał w kolejce, gdy zaznaczono już inny dokument.
+    private readonly Dictionary<int, string> written = [];
     private IReadOnlyDictionary<string, TableCellState> states = new Dictionary<string, TableCellState>();
     private readonly CancellationTokenSource lifetime = new();
+    private readonly SemaphoreSlim asking = new(1, 1);
 
     public event Action? StatesChanged;
     public event Action<DocumentListItem, DocumentListItem>? RowReplaced;
+    // Po zapisie albo konflikcie, jeszcze w kolejce dokumentu — szczegóły odczytują treść i wersję przed następnym zapisem.
+    public Func<int, Task>? AfterWrite { get; set; }
+    public event Action<DocumentUndoEntry>? Undoable;
 
-    public string[] EditableColumns { get; } = canEdit
-        ? canSearchContractors ? ["Number", "IssueDate", "SaleDate", "ReceivedDate", Counterparty, "Description", "IssuePlace", "Notes", "Attention"]
-            : ["Number", "IssueDate", "SaleDate", "ReceivedDate", "Description", "IssuePlace", "Notes", "Attention"]
-        : [];
+    public string[] EditableColumns { get; } = canEdit ? [.. DocumentFields.All.Where(x => canSearchContractors || x != Counterparty)] : [];
     public IReadOnlyDictionary<string, TableCellState> States => states;
+    // Rejestry VAT (słownik firmy) — wczytuje ekran dokumentów.
+    public DocumentDictionaryRow[] Registers { get; set; } = [];
 
-    public Func<object, string, string?> CellLock { get; } = static (row, column) =>
-        row is DocumentListItem { KsefNumber.Length: > 0 } && KsefColumns.Contains(column, StringComparer.Ordinal) ? KsefLockMessage : null;
+    public Func<object, string, string?> CellLock { get; } = static (row, column) => row switch
+    {
+        DocumentDetailRow detail => detail.Lock(column),
+        DocumentListItem { KsefNumber.Length: > 0 } when DocumentFields.Content.Contains(column) => KsefLockMessage,
+        DocumentListItem { VatLock: { } locked } when DocumentFields.Register.Contains(column) => locked,
+        DocumentListItem { VatRegisterIds: null } when column == DocumentFields.VatPeriod => NoRegisterMessage,
+        _ => null
+    };
 
     // ADR-055 §10: znak ⚠ przy numerze dokumentu, który wymaga uwagi (widoczny także przy ukrytej kolumnie „Wymaga uwagi”).
-    public Func<object, string, string?> CellWarning { get; } = static (row, column) =>
-        column == "Number" && row is DocumentListItem { Attention.Length: > 0 } d ? "Wymaga uwagi: " + d.Attention : null;
+    // ADR-092 §4.3: ⚠ przy rejestrze VAT, gdy wiersze ewidencji różnią się od dokumentu.
+    public Func<object, string, string?> CellWarning { get; } = static (row, column) => row is not DocumentListItem d ? null
+        : column == DocumentFields.Number && d.Attention is { Length: > 0 } attention ? "Wymaga uwagi: " + attention
+        : column == DocumentFields.VatRegister && d.Gaps.Contains(DocumentGaps.VatDiffers) ? "Ewidencja VAT różni się od dokumentu — sprawdź zakładkę „Rejestr VAT”." : null;
 
-    public Func<object, TableColumn, CellEditorSpec?> CellEditor => editor ??= (_, column) => column.Id == Counterparty
-        ? new CellEditorSpec(CellEditorKinds.Lookup, Search: SearchContractors) : null;
+    // ADR-092 §4.1, §4.5: braki dokumentu „do uzupełnienia”; regułę ma wyłącznie serwer.
+    public Func<object, string, string?> CellMissing { get; } = static (row, column) => row switch
+    {
+        DocumentDetailRow detail => detail.Missing(column),
+        DocumentListItem d => Missing(d.Gaps, column),
+        _ => null
+    };
+    internal static string? Missing(string[] gaps, string column) => column switch
+    {
+        DocumentFields.VatCategory when gaps.Contains(DocumentGaps.VatCategory) => "Do uzupełnienia: kategoria VAT.",
+        DocumentFields.VatRegister when gaps.Contains(DocumentGaps.VatRegister) => "Do uzupełnienia: dokument jest poza ewidencją VAT. Wybór rejestru od razu go wpisze.",
+        DocumentFields.AccountingCategory when gaps.Contains(DocumentGaps.AccountingCategory) => "Do uzupełnienia: kategoria księgowa.",
+        _ => null
+    };
+
     private Func<object, TableColumn, CellEditorSpec?>? editor;
+    public Func<object, TableColumn, CellEditorSpec?> CellEditor => editor ??= (row, column) => row switch
+    {
+        DocumentListItem d => ListEditor(d, column.Id),
+        DocumentDetailRow { } r => LineEditor(r, column.Id),
+        _ => null
+    };
 
-    public static string Key(DocumentListItem row, string column) => $"Doc:{row.Id}|{column}";
+    private CellEditorSpec? ListEditor(DocumentListItem row, string column) => (column, choices?.Invoke()?.Lookups) switch
+    {
+        (Counterparty, _) => new(CellEditorKinds.Lookup, Search: SearchContractors),
+        (DocumentFields.VatPeriod, _) => new(CellEditorKinds.Month),
+        (DocumentFields.VatRegister, _) => Registry(row),
+        (DocumentFields.Kind, { } x) => List(x.Kinds.Select(k => (Text(k.Id), k.Name is { Length: > 0 } n ? $"{k.Symbol} — {n}" : k.Symbol, k.IsActive)), Text(row.DocumentKindId), false),
+        (DocumentFields.Currency, { } x) => List(x.Currencies.Select(c => ((string?)c, c, true)), row.CurrencyCode),
+        (DocumentFields.PaymentMethod, { } x) => List(x.PaymentMethods.Select(m => ((string?)m.Code, m.Name, m.IsActive)), row.PaymentMethodCode),
+        (DocumentFields.VatCategory, { } x) => List(Items(x.VatCategories), row.VatCategoryIds),
+        (DocumentFields.AccountingCategory, { } x) => List(Items(x.AccountingCategories), row.AccountingCategoryIds),
+        _ => null
+    };
+
+    private CellEditorSpec? LineEditor(DocumentDetailRow row, string column) => (column, choices?.Invoke()?.Lookups) switch
+    {
+        ("VatRate", { } x) => List(x.VatRates.Select(r => (Text(r.Id), r.Name is { Length: > 0 } n ? n : r.Code, r.IsActive)), row.Seen(column)),
+        ("VatCategory", { } x) => List(Items(x.VatCategories), row.Seen(column), !row.IsSummary),
+        ("AccountingCategory", { } x) => List(Items(x.AccountingCategories), row.Seen(column)),
+        ("GtuCode", { } x) => List(x.GtuCodes.Select(g => (Text(g.Id), g.Code, g.IsActive)), row.Seen(column)),
+        ("ProcedureCode", { } x) => List(x.ProcedureCodes.Select(p => (Text(p.Id), p.Code, p.IsActive)), row.Seen(column)),
+        _ => null
+    };
+
+    private static string? Text(int id) => id.ToString(CultureInfo.InvariantCulture);
+    private static IEnumerable<(string?, string, bool)> Items(DocumentLookupItem[] list) => list.Select(x => (Text(x.Id), x.Name is { Length: > 0 } n ? $"{x.Code} — {n}" : x.Code, x.IsActive));
+    // Pozycje aktywne i ta, która jest zapisana.
+    private static CellEditorSpec List(IEnumerable<(string? Value, string Label, bool Active)> items, string? selected, bool empty = true, string none = "(brak)") =>
+        new(CellEditorKinds.Choice, [.. empty ? new[] { new CellChoice(null, none) } : [], .. items.Where(x => x.Active || x.Value == selected).Select(x => new CellChoice(x.Value, x.Label))], Selected: selected);
+
+    // Rejestry strony dokumentu: zakup — rejestry zakupu, sprzedaż i dokumenty wewnętrzne — rejestry sprzedaży.
+    private CellEditorSpec Registry(DocumentListItem row)
+    {
+        var side = row.Direction == VatRegisterSides.Purchase ? VatRegisterSides.Purchase : VatRegisterSides.Sale;
+        return List(Registers.Where(x => x.Values.GetValueOrDefault("Kind") == side).Select(x => (Text(x.Id),
+            x.Values.GetValueOrDefault("Name") is { Length: > 0 } name ? name : x.Values.GetValueOrDefault("Code") ?? $"Nr {x.Id}", x.Values.GetValueOrDefault("IsActive") != "false")),
+            row.VatRegisterIds, none: OutsideRegister);
+    }
+
+    public static string Key(DocumentListItem row, string column) => Key(row.Id, column);
+    public static string Key(int documentId, string column) => $"Doc:{documentId}|{column}";
 
     // Odświeżenie listy: wartości odrzucone zostają w komórkach (klucz to dokument i kolumna), stany przejściowe znikają.
-    public void KeepFailed()
+    public void KeepFailed() => Keep(s => TableCells.Failed(s.Value));
+    // Rezygnacja z wartości odrzuconych w szczegółach dokumentu.
+    public void DropDetails(int documentId) => Keep(s => !s.Key.StartsWith(DocumentDetailRow.KeyPrefix(documentId), StringComparison.Ordinal));
+    public bool HasFailedDetails(int documentId) => states.Any(s => TableCells.Failed(s.Value) && s.Key.StartsWith(DocumentDetailRow.KeyPrefix(documentId), StringComparison.Ordinal));
+    private void Keep(Func<KeyValuePair<string, TableCellState>, bool> which)
     {
-        var kept = states.Where(s => TableCells.Failed(s.Value)).ToDictionary(s => s.Key, s => s.Value);
+        var kept = states.Where(which).ToDictionary(s => s.Key, s => s.Value);
         if (kept.Count != states.Count) { states = kept; StatesChanged?.Invoke(); }
     }
 
@@ -68,150 +144,142 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             c.Name + (c.TaxId is { Length: > 0 } nip ? " · " + nip : "") + (c.Code is { Length: > 0 } code ? " · " + code : ""))).ToArray();
     }
 
-    // Wartość pola na liście (to, co widział użytkownik) w postaci kanonicznej.
+    // Wartość pola na liście (to, co widział użytkownik) w postaci kanonicznej (DocumentFields).
     private static string? Seen(DocumentListItem row, string column) => column switch
     {
         Counterparty => row.CounterpartyId?.ToString(CultureInfo.InvariantCulture),
+        DocumentFields.Kind => Text(row.DocumentKindId),
+        DocumentFields.PaymentMethod => row.PaymentMethodCode,
+        DocumentFields.VatCategory => row.VatCategoryIds,
+        DocumentFields.VatRegister => row.VatRegisterIds,
+        DocumentFields.VatPeriod => row.VatPeriods,
+        DocumentFields.AccountingCategory => row.AccountingCategoryIds,
         _ => TableFilters.Canonical(TableCells.Cell(row, column))
     };
 
-    private static string? Server(DocumentResponse document, DocumentListItem row, string column)
-    {
-        var h = document.Data.Header;
-        return column switch
-        {
-            "Number" => h.Number,
-            "IssueDate" => Date(h.IssueDate),
-            "SaleDate" => Date(h.SaleDate),
-            "ReceivedDate" => Date(h.ReceivedDate),
-            "Description" => h.Description,
-            "IssuePlace" => h.IssuePlace,
-            "Notes" => h.Notes,
-            "Attention" => h.Attention,
-            Counterparty => (document.Data.Parties ?? []).Any(p => p.ContractorId == row.CounterpartyId) ? row.CounterpartyId?.ToString(CultureInfo.InvariantCulture) : null,
-            _ => throw new ArgumentOutOfRangeException(nameof(column))
-        };
-    }
-
-    private static string? Date(DateOnly? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static DateOnly? ParseDate(string? value) => value == null ? null : DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Kind(string column, string? type) => column == DocumentFields.VatPeriod ? CellEditorKinds.Month
+        : type is "Date" or "Decimal" or "Integer" or "Boolean" ? type : CellEditorKinds.Text;
 
     public Task Write(DocumentListItem row, string column, string? text, CellChoice? choice, Func<DocumentListItem?> current)
     {
         if (!EditableColumns.Contains(column, StringComparer.Ordinal)) return Task.CompletedTask;
+        if (column == Counterparty && choice == null && text == row.CounterpartyName) return Task.CompletedTask;
         var key = Key(row, column);
-        if (CellLock(row, column) is { } locked) { Set(key, new("Error", text, locked)); return Task.CompletedTask; }
-        var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-        if (column is "IssueDate" or "SaleDate" or "ReceivedDate")
-        {
-            var (normalized, error) = CellValues.Normalize(CellEditorKinds.Date, value);
-            if (error != null) { Set(key, new("Validation", value, error)); return Task.CompletedTask; }
-            value = normalized;
-        }
-        if (column == Counterparty && value != null && choice == null) { Set(key, new("Validation", value, "Wybierz kontrahenta z listy podpowiedzi.")); return Task.CompletedTask; }
-        if (column == Counterparty && value == null) { Set(key, new("Validation", null, "Dokument musi zachować kontrahenta — wybierz innego z listy podpowiedzi albo zmień strony w formularzu.")); return Task.CompletedTask; }
-        var seen = Seen(row, column);
-        if (value == seen) { if (states.ContainsKey(key)) Set(key, null); return Task.CompletedTask; }
-        var shown = column == Counterparty ? choice?.Label : value;
+        // Miesiąc jest pusty także wtedy, gdy dokument ma ich kilka — pusta wartość niczego nie zmienia.
+        if (column == DocumentFields.VatPeriod && string.IsNullOrWhiteSpace(text)) { Set(key, null); return Task.CompletedTask; }
+        var type = TableCatalog.Documents.Columns.FirstOrDefault(x => x.Id == column)?.DataType;
+        if (Value(key, CellLock(row, column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
+        if (column == Counterparty && entered.Value != null && choice == null) { Set(key, new("Validation", entered.Value, "Wybierz kontrahenta z listy podpowiedzi.")); return Task.CompletedTask; }
+        if (column == Counterparty && entered.Value == null) { Set(key, new("Validation", null, "Dokument musi zachować kontrahenta — wybierz innego z listy podpowiedzi albo zmień strony w formularzu.")); return Task.CompletedTask; }
+        return Send(key, row, column, null, entered.Value, Seen(row, column), choice, null, current);
+    }
+
+    // Komórka pozycji albo podsumowania VAT pod listą: miejsce wiersza jest ważne tylko z wersją dokumentu, z której pochodzi.
+    public Task Write(DocumentDetailRow row, string column, string? text, CellChoice? choice, DocumentListItem document, Func<string?> version, Func<DocumentListItem?> current)
+    {
+        if (!canEdit || row.DocumentId != document.Id) return Task.CompletedTask;
+        var key = row.Key(column);
+        var type = (row.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
+        if (Value(key, row.Lock(column), Kind(column, type), text) is not { } entered) return Task.CompletedTask;
+        return Send(key, document, row.Field(column), row.Place, entered.Value, row.Seen(column), choice, version, current);
+    }
+
+    // Wartość w postaci kanonicznej; null — nie nadaje się do zapisu, wyjaśnienie jest w stanie komórki.
+    private (string? Value, bool Ok)? Value(string key, string? locked, string kind, string? text)
+    {
+        if (locked is not null) { Set(key, new("Error", text, locked)); return null; }
+        var (value, error) = CellValues.Normalize(kind, text);
+        if (error is not null) { Set(key, new("Validation", value, error)); return null; }
+        if (kind == CellEditorKinds.Decimal && value is not null) value = decimal.Parse(value, TableFilters.NumberStyle, CultureInfo.InvariantCulture).ToString("0.#############################", CultureInfo.InvariantCulture);
+        return (value, true);
+    }
+
+    private Task Send(string key, DocumentListItem row, string field, int? line, string? value, string? shownBefore, CellChoice? choice, Func<string?>? version, Func<DocumentListItem?> current)
+    {
+        var previous = pending.GetValueOrDefault(key);
+        if (value == shownBefore && previous is null) { if (states.ContainsKey(key)) Set(key, null); return Task.CompletedTask; }
+        string? Seen() => previous is null ? shownBefore : previous.Result;
+        var mine = pending[key] = new Pending(value, Seen);
+        var shown = choice?.Label ?? value;
         var saving = new TableCellState("Saving", shown, "Zapisywanie…");
         Set(key, saving);
-        return queue.Enqueue($"{companyId}|{row.Id}", async () =>
+        var operation = Guid.NewGuid();
+        return Queue(row.Id, async () =>
         {
             try
             {
-                for (var attempt = 0; ; attempt++)
+                var request = new DocumentFieldsRequest(operation, [new(field, value, Seen(), line)], RowVersion: version is null ? null : version() ?? written.GetValueOrDefault(row.Id));
+                if (await Ask(row.Id, request) is not { } saved)
                 {
-                    var fresh = await api.Document(companyId, row.Id);
-                    var server = Server(fresh, row, column);
-                    if (server != seen)
-                    {
-                        if (server == value) { Done(key, saving, fresh, row, column, value, choice, current); return; }
-                        Set(key, new("Conflict", shown, $"Inna osoba zmieniła to pole (teraz: {Display(column, server, fresh)}). Odśwież listę i wpisz wartość ponownie, jeśli nadal jest potrzebna."));
-                        return;
-                    }
-                    if (KsefColumns.Contains(column, StringComparer.Ordinal) && fresh.Data.Header.KsefNumber is { Length: > 0 }) { Set(key, new("Error", shown, KsefLockMessage)); return; }
-                    if (TaxColumns.Contains(column, StringComparer.Ordinal))
-                    {
-                        if ((await api.VatEntryState(companyId, row.Id)).Entries.Length > 0) { Set(key, new("Error", shown, RegisterMessage)); return; }
-                    }
-                    if (Change(fresh.Data, row, column, value) is not { } data)
-                    {
-                        Set(key, new("Error", shown, "Kontrahent występuje na dokumencie w kilku rolach albo nie ma go na dokumencie — zmień strony w formularzu dokumentu."));
-                        return;
-                    }
-                    try
-                    {
-                        var saved = await api.SaveDocument(companyId, row.Id, new DocumentWriteRequest(data, fresh.RowVersion));
-                        Done(key, saving, saved, row, column, value, choice, current);
-                        return;
-                    }
-                    catch (ApiException conflict) when (conflict.StatusCode == 409 && attempt == 0) { /* ktoś zapisał dokument — jeszcze raz na świeżej wersji */ }
+                    if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, null);
+                    report(NotAgreed);
+                    return;
                 }
+                mine.Saved = true;
+                await Accept(row, saved, current);
+                if (saved.Undo is { } undo) Undoable?.Invoke(new(row.Id, saved.Item.Number, undo));
+                if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
             }
             catch (ApiException failure)
             {
-                Set(key, new(failure.StatusCode == 409 ? "Conflict" : "Error", shown, failure.Message));
+                var conflict = failure.StatusCode == 409 && failure.Code == "document_field_conflict";
+                Set(key, new(conflict ? "Conflict" : "Error", shown, failure.Message));
+                // Po konflikcie lista pokazuje obecną wartość z serwera (odrzucona zostaje w komórce) — następna zmiana może się zapisać.
+                if (conflict) await Refresh(row, current);
             }
-            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure))
-            {
-                Set(key, new("Unknown", shown, CellWriteQueue.UnknownMessage));
-            }
-            catch (NotSupportedException)
-            {
-                Set(key, new("Error", shown, "Ta wersja serwera nie pozwala zmienić dokumentu w tabeli — użyj formularza dokumentu."));
-            }
+            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { Set(key, new("Unknown", shown, CellWriteQueue.UnknownMessage)); }
+            catch (NotSupportedException) { Set(key, new("Error", shown, "Ta wersja serwera nie pozwala zmienić dokumentu w tabeli — użyj formularza dokumentu.")); }
+            finally { if (ReferenceEquals(pending.GetValueOrDefault(key), mine)) pending.Remove(key); }
         });
     }
 
-    // Zmiana jednego pola w dokumencie odczytanym z serwera; reszta dokumentu dokładnie taka, jak na serwerze.
-    private static DocumentData? Change(DocumentData data, DocumentListItem row, string column, string? value)
-    {
-        var h = data.Header;
-        switch (column)
+    private Task Queue(int documentId, Func<Task> write) => queue.Enqueue($"{companyId}|{documentId}", write);
+
+    // Pytania kilku zapisów pokazują się po kolei.
+    private Task<DocumentFieldsResponse?> Ask(int documentId, DocumentFieldsRequest request) =>
+        DocumentQuestions.Ask(agreement => api.PatchDocument(companyId, documentId, request with { Agreement = agreement }), confirm is null ? null : async text =>
         {
-            case "Number": return data with { Header = h with { Number = value } };
-            case "IssueDate": return data with { Header = h with { IssueDate = ParseDate(value) } };
-            case "SaleDate": return data with { Header = h with { SaleDate = ParseDate(value) } };
-            case "ReceivedDate": return data with { Header = h with { ReceivedDate = ParseDate(value) } };
-            case "Description": return data with { Header = h with { Description = value } };
-            case "IssuePlace": return data with { Header = h with { IssuePlace = value } };
-            case "Notes": return data with { Header = h with { Notes = value } };
-            case "Attention": return data with { Header = h with { Attention = value } };
-            case Counterparty:
-                var parties = data.Parties ?? [];
-                var matching = parties.Where(p => p.ContractorId == row.CounterpartyId).ToArray();
-                if (matching.Length != 1 || value == null) return null;
-                var contractor = int.Parse(value, CultureInfo.InvariantCulture);
-                return data with { Parties = parties.Select(p => ReferenceEquals(p, matching[0]) ? p with { ContractorId = contractor } : p).ToArray() };
-            default: return null;
-        }
+            await asking.WaitAsync(lifetime.Token);
+            try { return await confirm(text); }
+            finally { asking.Release(); }
+        });
+
+    private async Task Accept(DocumentListItem row, DocumentFieldsResponse saved, Func<DocumentListItem?> current)
+    {
+        written[row.Id] = saved.Item.RowVersion;
+        RowReplaced?.Invoke(current() ?? row, saved.Item);
+        if (saved.Messages.Length > 0) report(string.Join(" ", saved.Messages));
+        if (AfterWrite is { } after) await after(row.Id);
     }
 
-    private void Done(string key, TableCellState saving, DocumentResponse saved, DocumentListItem row, string column, string? value, CellChoice? choice,
-        Func<DocumentListItem?> current)
+    private async Task Refresh(DocumentListItem row, Func<DocumentListItem?> current)
     {
-        var latest = current() ?? row;
-        var h = saved.Data.Header;
-        var updated = latest with
+        try { RowReplaced?.Invoke(current() ?? row, await api.DocumentRow(companyId, row.Id)); }
+        catch (Exception error) when (error is ApiException or NotSupportedException || CellWriteQueue.IsUnknownOutcome(error)) { }
+        if (AfterWrite is { } after) await after(row.Id);
+    }
+
+    // „Cofnij” (§4.6): gotowe żądanie z odpowiedzi na zapis; ten sam klucz operacji przy ponowieniu. Zwraca false, gdy cofnięcie można powtórzyć.
+    public async Task<bool> Undo(DocumentUndoEntry entry, Func<DocumentListItem?> current)
+    {
+        var done = true;
+        await Queue(entry.DocumentId, async () =>
         {
-            Number = h.Number,
-            IssueDate = h.IssueDate,
-            SaleDate = h.SaleDate,
-            ReceivedDate = h.ReceivedDate,
-            Description = h.Description,
-            IssuePlace = h.IssuePlace,
-            Notes = h.Notes,
-            Attention = h.Attention,
-            UpdatedAtUtc = saved.UpdatedAtUtc,
-            RowVersion = saved.RowVersion
-        };
-        if (column == Counterparty && value != null)
-        {
-            var id = int.Parse(value, CultureInfo.InvariantCulture);
-            updated = updated with { CounterpartyId = id, CounterpartyName = saved.PartyViews.FirstOrDefault(p => p.ContractorId == id)?.Name ?? choice?.Label };
-        }
-        RowReplaced?.Invoke(latest, updated);
-        if (!ReferenceEquals(states.GetValueOrDefault(key), saving)) return;
+            try
+            {
+                var request = new DocumentFieldsRequest(entry.OperationId, entry.Undo.Changes, RestoreChangeId: entry.Undo.RestoreChangeId);
+                if (await Ask(entry.DocumentId, request) is not { } saved) { done = false; report("Nie cofnięto zmiany."); return; }
+                await Accept(saved.Item, saved with { Messages = [$"Cofnięto zmianę dokumentu {saved.Item.Number ?? $"nr {saved.Item.Id}"}.", .. saved.Messages] }, current);
+            }
+            catch (ApiException failure) { done = failure.StatusCode is 404 or 409; report("Nie cofnięto zmiany: " + failure.Message); }
+            catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { done = false; report("Brak odpowiedzi serwera — nie wiadomo, czy zmianę cofnięto. Użyj „Cofnij” ponownie, żeby to sprawdzić."); }
+            catch (NotSupportedException) { report("Ta wersja serwera nie pozwala cofnąć zmiany."); }
+        });
+        return done;
+    }
+
+    private void Show(string key)
+    {
         var done = new TableCellState("Saved", null, "Zapisano");
         Set(key, done);
         _ = Hide();
@@ -222,13 +290,6 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         }
     }
 
-    private static string Display(string column, string? value, DocumentResponse document) => value == null ? "(puste)" : column switch
-    {
-        "IssueDate" or "SaleDate" or "ReceivedDate" => CellValues.EditText(CellEditorKinds.Date, value),
-        Counterparty => document.PartyViews.FirstOrDefault(p => p.ContractorId.ToString(CultureInfo.InvariantCulture) == value)?.Name ?? value,
-        _ => value
-    };
-
     private void Set(string key, TableCellState? state)
     {
         var next = new Dictionary<string, TableCellState>(states);
@@ -237,4 +298,10 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         StatesChanged?.Invoke();
         if (state is { Kind: "Error" or "Conflict" or "Unknown" } && state.Message is { } message) report(message);
     }
+}
+
+// Zmiana, którą można cofnąć; OperationId — klucz cofnięcia (powtórzone żądanie nie cofa drugi raz).
+public sealed record DocumentUndoEntry(int DocumentId, string? Number, DocumentUndo Undo)
+{
+    public Guid OperationId { get; } = Guid.NewGuid();
 }

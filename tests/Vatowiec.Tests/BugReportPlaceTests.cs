@@ -41,7 +41,7 @@ public sealed class BugReportPlaceTests
             LegacyImportViewModel.FindingsTab, LegacyImportViewModel.YearsTab, LegacyImportViewModel.FilesTab, LegacyImportViewModel.MappingsTab, LegacyImportViewModel.ContractorsTab,
             LegacyImportViewModel.DocumentsTab, LegacyImportViewModel.VatCheckTab, LegacyImportViewModel.LedgerTab, LegacyImportViewModel.TaxCheckTab, LegacyImportViewModel.AssetsTab,
             LegacyImportViewModel.ClosingTab, JpkLedgerViewModel.RemarksTab, JpkLedgerViewModel.ChangesTab,
-            .. new[] { "DocumentsView.axaml", "PrintTemplatesView.axaml", "MainWindow.axaml" }
+            .. new[] { "DocumentsView.axaml", "DocumentDetailsView.axaml", "PrintTemplatesView.axaml", "MainWindow.axaml" }
                 .SelectMany(x => Regex.Matches(File.ReadAllText(Path.Combine(Desktop(), x)), "<TabItem Header=\"([^\"]+)\"").Select(m => m.Groups[1].Value))
         ];
         Assert.Contains("Historia nazwy", labels); Assert.Contains("Podsumowanie VAT", labels);

@@ -107,7 +107,13 @@ public sealed class DocumentFieldsApiSqlTests
         public Task<HttpResponseMessage> Send(int id, DocumentFieldsRequest value, HttpClient? client = null) => (client ?? Edit).PatchAsJsonAsync(Root + $"/documents/{id}/fields", value, Web);
 
         public Task<DocumentFieldsResponse> Patch(int id, string field, object? value, object? seen, int? line = null, string? agreement = null) =>
-            Ok<DocumentFieldsResponse>(Send(id, One(field, value, seen, line, agreement)));
+            Patched(id, One(field, value, seen, line, agreement));
+
+        // Zmiana wskazanego wiersza niesie wersję dokumentu widzianą przez użytkownika.
+        private async Task<DocumentFieldsResponse> Patched(int id, DocumentFieldsRequest request) =>
+            await Ok<DocumentFieldsResponse>(Send(id, request.Changes[0].Line is null ? request : request with { RowVersion = await Version(id) }));
+
+        public async Task<string> Version(int id) => (await Ok<DocumentResponse>(Read.GetAsync(Root + $"/documents/{id}"))).RowVersion;
 
         public Task<Refusal> Refused(int id, string code, string field, object? value, object? seen, int? line = null, HttpStatusCode status = HttpStatusCode.Conflict) =>
             DocumentFieldsApiSqlTests.Refused(Send(id, One(field, value, seen, line)), code, status);
@@ -297,6 +303,54 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.Equal("3", classified.Item.VatRegisterIds);
         await f.Undo(ksef.Id, (await f.Patch(ksef.Id, DocumentFields.Description, "Leasing", null)).Undo!);
         await f.Refused(ksef.Id + 1_000_000, "document_not_found", DocumentFields.Number, "X", null, status: HttpStatusCode.NotFound);
+    }
+
+    // ADR-092 §3.2, §4.1: pozycje i podsumowanie VAT z panelu pod listą — tym samym zapisem, z wersją dokumentu.
+    [PreservedVatSqlFact]
+    public async Task RowFields_ChangeOneCell_AppendRow_FollowRegister_AndUndo()
+    {
+        await using var f = await Fixture.Open();
+        var document = await f.Create(f.Data(f.Sale, new(2099, 8, 5)));
+        const string name = DocumentRowFields.LinePrefix + "Name", net = DocumentRowFields.LinePrefix + "NetAmount", summaryNet = DocumentRowFields.SummaryPrefix + "NetAmount";
+        async Task<DocumentData> Load() => (await Ok<DocumentResponse>(f.Read.GetAsync(Root + $"/documents/{document.Id}"))).Data;
+
+        // Bez wersji albo ze starą wersją program nie zgaduje, której pozycji dotyczy zmiana.
+        var version = await f.Version(document.Id);
+        var rename = new DocumentFieldsRequest(Guid.NewGuid(), [new(name, "Nowa nazwa", "Pozycja fikcyjna 1", 1)]);
+        await Refused(f.Send(document.Id, rename), "document_field_conflict");
+        await Ok<DocumentFieldsResponse>(f.Send(document.Id, rename with { RowVersion = version }));
+        await Refused(f.Send(document.Id, new(Guid.NewGuid(), [new(name, "Inna", "Nowa nazwa", 1)], RowVersion: version)), "document_field_conflict");
+        await Refused(f.Send(document.Id, new(Guid.NewGuid(), [new(name, "Inna", "Nowa nazwa")], RowVersion: await f.Version(document.Id))), "validation_failed", HttpStatusCode.BadRequest);
+        Assert.Equal("Nowa nazwa", Assert.Single((await Load()).Lines!).Name);
+
+        // Kwoty podsumowania VAT zmienia tylko użytkownik; „Cofnij” działa tak samo jak przy polach dokumentu.
+        var summary = await f.Patch(document.Id, summaryNet, "150.5", "100", 1);
+        Assert.Equal((150.5m, 100m), (Assert.Single((await Load()).VatSummaries!).NetAmount, (await Load()).Lines![0].NetAmount));
+        await f.Undo(document.Id, summary.Undo!);
+        Assert.Equal(100m, Assert.Single((await Load()).VatSummaries!).NetAmount);
+        await f.Patch(document.Id, DocumentFields.VatRegister, 1, null);
+        Assert.Equal("K_19=100.00 K_20=23.00", await f.Amounts(document.Id));
+
+        // Miejsce za ostatnią pozycją dopisuje nową. Dokument jest w ewidencji: kwota pozycji bez kategorii VAT wymaga zgody.
+        await f.Patch(document.Id, name, "Druga pozycja", null, 2);
+        var append = new DocumentFieldsRequest(Guid.NewGuid(), [new(net, "50.5", null, 2)], RowVersion: await f.Version(document.Id));
+        var asked = (await Refused(f.Send(document.Id, append), DocumentConfirmation.Code)).Confirmation!;
+        Assert.Equal("vat_left", Assert.Single(asked.Questions).Code);
+        await Ok<DocumentFieldsResponse>(f.Send(document.Id, append with { Agreement = asked.Token }));
+        var data = await Load();
+        Assert.Equal((2, "Druga pozycja", (decimal?)50.5m), (data.Lines![1].LineNumber, data.Lines[1].Name, data.Lines[1].NetAmount));
+        Assert.Equal(100m, Assert.Single(data.VatSummaries!).NetAmount);
+        await f.Refused(document.Id, "document_field_conflict", name, "Czwarta", null, 4);
+
+        // Wiersz listy po działaniu w szczegółach jest taki sam jak na liście; innej firmy ani brakującego dokumentu nie ma.
+        var row = await Ok<DocumentListItem>(f.Read.GetAsync(Root + $"/documents/{document.Id}/row"));
+        Assert.Equal(("1", 2), (row.VatRegisterIds, row.LineCount));
+        Assert.Equal(HttpStatusCode.NotFound, (await f.Read.GetAsync(Root + "/documents/2147483000/row")).StatusCode);
+
+        // Treść faktury z KSeF: pozycje i podsumowanie VAT bez zmian.
+        var ksef = await f.Create(f.Data(f.Sale, new(2099, 8, 6), "1234563218-20990806-ABCDEF123456-7A"));
+        await Refused(f.Send(ksef.Id, new(Guid.NewGuid(), [new(net, "1", "100", 1)], RowVersion: await f.Version(ksef.Id))), "document_in_ksef");
+        await Refused(f.Send(ksef.Id, new(Guid.NewGuid(), [new(summaryNet, "1", "100", 1)], RowVersion: await f.Version(ksef.Id))), "document_in_ksef");
     }
 
     [PreservedVatSqlFact]

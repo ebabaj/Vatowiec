@@ -106,7 +106,9 @@ public static class TableViewEndpoints
                 var basis = global ? TableLayouts.Effective(table, permissions, null, TableViewLayoutJson.Read(before)) : TableLayouts.From(current);
                 var mergedWidths = new Dictionary<string, double>(basis.ColumnWidths ?? [], StringComparer.Ordinal);
                 foreach (var pair in value.ColumnWidths ?? []) mergedWidths[pair.Key] = pair.Value;
-                var layout = new TableLayout(value.Columns ?? basis.VisibleColumns, value.ColumnOrder ?? basis.ColumnOrder, mergedWidths);
+                // Kolejność zapisujemy pełną: kolumna, której w niej nie ma, jest później uznana za nową i widoczna (TableLayouts.Effective).
+                var layout = new TableLayout(value.Columns ?? basis.VisibleColumns,
+                    [.. (value.ColumnOrder ?? []).Union(basis.ColumnOrder ?? [], StringComparer.Ordinal)], mergedWidths);
                 row.ColumnsJson = TableViewLayoutJson.Write(layout);
                 if (row.ColumnsJson.Length > 4096) return Error(400, "table_layout_invalid", "Układ tabeli jest zbyt duży.");
             }

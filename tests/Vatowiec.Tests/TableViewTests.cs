@@ -413,6 +413,19 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(new DocumentResponse(documentId ?? 8, companyId, value.Data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAI="));
     }
     public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => Task.CompletedTask;
+    // ADR-092: zapis pojedynczych pól z tabeli i liczby przy miesiącach.
+    public List<DocumentFieldsRequest> DocumentPatches = [];
+    public Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)
+    {
+        var index = Array.FindIndex(DocumentList, x => x.Id == documentId);
+        var (saved, response) = DocumentPatchFake.Apply(Document(companyId, documentId).Result, DocumentList[index], value);
+        DocumentPatches.Add(value); OpenedDocument = saved; DocumentList[index] = response.Item;
+        return Task.FromResult(response);
+    }
+    public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Task.FromResult(DocumentList.Single(x => x.Id == documentId));
+    public List<DocumentMonthsRequest> MonthRequests = [];
+    public DocumentMonthCount[] MonthCounts = [];
+    public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) { MonthRequests.Add(value); return Task.FromResult(MonthCounts); }
     // ADR-079: stan ewidencji VAT dokumentu dla edycji komórek (null — jak starsze API: brak tej metody).
     public VatDocumentRegister? VatState;
     public Task<VatDocumentRegister> VatEntryState(Guid companyId, int documentId) => VatState is { } state ? Task.FromResult(state) : throw new NotSupportedException();
