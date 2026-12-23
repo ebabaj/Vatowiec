@@ -27,6 +27,8 @@ public static class RevenueEndpoints
             Read(companyId, http, s, (db, rules, ct) => Box(new RevenueEntryService(db, s.Clock, rules).Month(period, to, ct)))); // ?to=RRRRMM — zakres miesięcy
         root.MapGet("/revenue-entries/{period:int}/pending", (Guid companyId, int period, int? to, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Read(companyId, http, s, (db, rules, ct) => Box(new RevenueEntryService(db, s.Clock, rules).Pending(period, to, ct))));
+        root.MapGet("/revenue-entries/{period:int}/pending/months", (Guid companyId, int period, int? to, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+            Read(companyId, http, s, (db, rules, ct) => Box(new RevenueEntryService(db, s.Clock, rules).PendingMonths(period, to, ct)))); // liczby przy zakładkach miesięcy
         root.MapGet("/revenue-entries/print", (Guid companyId, int from, int? to, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
             Print(companyId, http, s, PrintKindCodes.RevenueRecords, (db, rules, ct) => new RevenuePrintService(db, s.Clock, rules).Records(from, to ?? from, ct)));
         root.MapPost("/revenue-entries", (Guid companyId, RevenueCreateRequest? value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>

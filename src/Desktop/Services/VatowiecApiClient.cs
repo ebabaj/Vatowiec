@@ -227,6 +227,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value) => throw new NotSupportedException();
     Task<DocumentBatchResult[]> BatchDocuments(Guid companyId, DocumentBatchRequest value) => throw new NotSupportedException();
     Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> KsefInvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> VatPendingMonths(Guid companyId, VatPendingRequest value) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> KpirPendingMonths(Guid companyId, int from, int to) => throw new NotSupportedException();
+    Task<DocumentMonthCount[]> RevenuePendingMonths(Guid companyId, int from, int to) => throw new NotSupportedException();
     // ADR-092 §4.7 B: pozycje i propozycje powiązań z kartoteką; wartości domyślne towaru.
     Task<DocumentCatalogLine[]> DocumentCatalog(Guid companyId, DocumentCatalogRequest value) => throw new NotSupportedException();
     Task<ProductDefaults> DocumentProduct(Guid companyId, int productId) => throw new NotSupportedException();
@@ -515,6 +519,10 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<DocumentResponse> Document(Guid companyId, int documentId) => Get<DocumentResponse>($"api/v1/companies/{companyId}/documents/{documentId}");
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value) =>
         Write<DocumentResponse>($"api/v1/companies/{companyId}/documents" + (documentId is { } id ? $"/{id}" : ""), value, documentId.HasValue);
+    public Task<DocumentMonthCount[]> KsefInvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/ksef/invoices/months", value);
+    public Task<DocumentMonthCount[]> VatPendingMonths(Guid companyId, VatPendingRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/vat-register/pending/months", value);
+    public Task<DocumentMonthCount[]> KpirPendingMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/kpir/{from}/pending/months?to={to}");
+    public Task<DocumentMonthCount[]> RevenuePendingMonths(Guid companyId, int from, int to) => Get<DocumentMonthCount[]>($"api/v1/companies/{companyId}/revenue-entries/{from}/pending/months?to={to}");
     public Task<DocumentListItem> DocumentRow(Guid companyId, int documentId) => Get<DocumentListItem>($"api/v1/companies/{companyId}/documents/{documentId}/row");
     public Task<DocumentMonthCount[]> DocumentMonths(Guid companyId, DocumentMonthsRequest value) => Post<DocumentMonthCount[]>($"api/v1/companies/{companyId}/documents/months", value);
     public Task<DocumentCatalogLine[]> DocumentCatalog(Guid companyId, DocumentCatalogRequest value) => Post<DocumentCatalogLine[]>($"api/v1/companies/{companyId}/documents/catalog", value);

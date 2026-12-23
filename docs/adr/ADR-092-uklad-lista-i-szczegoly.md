@@ -336,7 +336,7 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
 | 3. Ekran Dokumenty | wdrożone 2026-12-23, opis w §11.2 |
 | 4. Hurtowe przypisywanie | wdrożone 2026-12-23: zaznaczone dokumenty (§4.7 A) — §11.3, kartoteka towarów i usług (§4.7 B) — §11.4 |
 | 5. Menu po lewej | wdrożone 2026-12-23, opis w §11.5; menu górne usunięte |
-| 6. Pozostałe ekrany z miesiącami | do zrobienia |
+| 6. Pozostałe ekrany z miesiącami | wdrożone 2026-12-23, opis w §11.6 |
 | 7. Kartoteki i reszta | do zrobienia |
 
 ### 11.1 Krok 2 — serwer
@@ -409,3 +409,16 @@ Pozostałe rozwiązania z §3–§5 przyjęto razem z ADR, w tym Ctrl+O zamiast 
   Prawy Alt służy polskim literom i menu nie otwiera. Najechanie myszą nie zabiera kursora z tabeli.
 - Podczas krótkiej operacji programu całe menu jest wyłączone, ale nie szarzeje, żeby nie migało przy każdym wczytaniu.
 - Przyciski powiększania i pomniejszania były już na pasku stanu (`TableZoomBar`).
+
+### 11.6 Krok 6 — Faktury z KSeF, Rejestry VAT, księga, ewidencja przychodów
+
+- Cztery ekrany mają ten sam układ co Dokumenty: lista, pod nią szczegóły dokumentu z zaznaczonego wiersza, na dole miesiące, operacje po prawej.
+  Komórki szczegółów zapisuje ten sam `DocumentCellWriter`, z tymi samymi pytaniami i „Cofnij”.
+- Dokument wskazany przez wiersz obsługuje wyłącznie `LinkedDocumentViewModel`. Po zmianie w szczegółach ekran odświeża swoją listę w tle,
+  bez utraty położenia. Dokument, który przez tę zmianę zniknął z listy, zostaje otwarty w szczegółach do wyboru innego wiersza.
+- Liczby przy miesiącach (`MonthCounter`): w KSeF faktury, których nie ma w dokumentach, w ewidencjach — dokumenty do ujęcia. Liczy je serwer
+  (adresy `…/months`) tymi samymi regułami co listy.
+- Faktura z KSeF spoza dokumentów i wpis przychodu bez dokumentu mają w miejscu szczegółów opis zamiast pozycji. Dokument otwarty
+  z Faktur z KSeF wraca do tego ekranu w tym samym stanie.
+- Podgląd dodawania i oryginał XML w KSeF oraz „Nowy wpis bez dokumentu” w ewidencji przychodów zajmują miejsce szczegółów.
+- Wysokość szczegółów program pamięta osobno dla każdego ekranu, na tym komputerze.

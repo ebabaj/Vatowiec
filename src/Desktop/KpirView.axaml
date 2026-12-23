@@ -9,7 +9,6 @@
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirOperations}">
     <desktop:WorkScreen.Toolbar>
       <WrapPanel>
-        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Kpir" Margin="0,0,12,4"/>
         <ComboBox ItemsSource="{x:Static vm:KpirViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
                   ToolTip.Tip="Księga — wpisy według miesiąca księgi. Dokumenty do ujęcia — dokumenty z okresu bez wpisu w księdze (przychód według daty sprzedaży albo wystawienia, koszt według daty wpływu albo wystawienia). Spisy z natury — remanenty z lat okresu."
                   AutomationProperties.AutomationId="KpirView"/>
@@ -34,7 +33,11 @@
         </Panel>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid>
+    <DockPanel>
+      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Kpir" CountLabel="do ujęcia"
+                         Counts="{Binding $parent[desktop:WorkScreen].((vm:KpirViewModel)DataContext).MonthCounts}"/>
+      <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirDetailsShare, Mode=TwoWay}" ShowsDetails="{Binding ShowsDetails}">
+      <Grid>
       <desktop:ConfigurableTable Name="KpirTable" TableId="KpirEntries" IsVisible="{Binding ShowEntries}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KpirTable}"
@@ -142,6 +145,9 @@
           </ListBox>
         </desktop:ConfigurableTable>
       </DockPanel>
-    </Grid>
+      </Grid>
+        <Panel Grid.Row="2" IsVisible="{Binding ShowsDetails}"><desktop:DocumentDetailsView Name="KpirDetails" DataContext="{Binding Linked.Details}"/></Panel>
+      </desktop:ListDetailsGrid>
+    </DockPanel>
   </desktop:WorkScreen>
 </UserControl>

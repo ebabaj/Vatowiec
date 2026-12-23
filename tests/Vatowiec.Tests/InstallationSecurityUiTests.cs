@@ -140,8 +140,12 @@ public sealed class InstallationSecurityUiTests
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("VATOWIEC_PERSONAL_SETUP_TESTS") == "1" ? 240 : 40));
         Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
     }
-    internal static T Find<T>(Window window, string id) where T : Control => window.GetVisualDescendants().OfType<T>()
-        .Single(x => AutomationProperties.GetAutomationId(x) == id);
+    // Szczegóły dokumentu ma kilka ekranów (ADR-092) — z kontrolek o tym samym identyfikatorze liczy się widoczna.
+    internal static T Find<T>(Window window, string id) where T : Control
+    {
+        var found = window.GetVisualDescendants().OfType<T>().Where(x => AutomationProperties.GetAutomationId(x) == id).ToArray();
+        return found.Length > 1 ? found.Single(x => x.IsEffectivelyVisible) : found.Single();
+    }
     internal static void Click(Window window, string id)
     {
         var button = Find<Button>(window, id); Assert.True(button.IsEffectivelyEnabled);

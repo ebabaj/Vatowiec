@@ -11,7 +11,6 @@
       <WrapPanel>
         <ComboBox ItemsSource="{Binding Registers}" SelectedItem="{Binding Register, Mode=TwoWay}" Width="200" Margin="0,0,8,4"
                   ToolTip.Tip="Rejestr VAT (słownik rejestrów) albo cała sprzedaż / cały zakup" AutomationProperties.AutomationId="VatRegisterChoice"/>
-        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="VatRegister" Margin="0,0,12,4"/>
         <ComboBox ItemsSource="{x:Static vm:VatRegistersViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
                   ToolTip.Tip="Ewidencja VAT według miesięcy (wiersz trafia do ewidencji tylko po „Do ewidencji”; Lp. JPK — numer wiersza w pliku JPK za miesiąc). Dokumenty do ujęcia — poza ewidencją, ujęte częściowo, „nie ustalono” (import) i „do sprawdzenia”. Złe długi — faktury z 90. dniem od terminu płatności w wybranych miesiącach."
                   AutomationProperties.AutomationId="VatRegisterView"/>
@@ -28,7 +27,11 @@
         <TextBlock Classes="screenFooter" Text="{Binding BadDebtStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowBadDebts}" AutomationProperties.AutomationId="VatBadDebtStatus"/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid>
+    <DockPanel>
+      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="VatRegister" CountLabel="do ujęcia"
+                         Counts="{Binding $parent[desktop:WorkScreen].((vm:VatRegistersViewModel)DataContext).MonthCounts}"/>
+      <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatRegisterDetailsShare, Mode=TwoWay}">
+      <Grid>
       <!-- Wiersze ewidencji: miesiąc, kwoty i uwagi edytowalne w komórce. -->
       <desktop:ConfigurableTable Name="EntryTable" TableId="{Binding TableId}" IsVisible="{Binding ShowEntries}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).VatEntryColumns}"
@@ -92,6 +95,9 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-    </Grid>
+      </Grid>
+        <Panel Grid.Row="2"><desktop:DocumentDetailsView Name="VatRegisterDetails" DataContext="{Binding Linked.Details}"/></Panel>
+      </desktop:ListDetailsGrid>
+    </DockPanel>
   </desktop:WorkScreen>
 </UserControl>

@@ -20,6 +20,9 @@ public sealed class MonthTabs : StackPanel
     // Liczby miesięcy pokazanego roku; miesiąc bez liczby — nie wiadomo albo nic do uzupełnienia.
     public DocumentMonthCount[]? Counts { get => GetValue(CountsProperty); set => SetValue(CountsProperty, value); }
 
+    public static readonly StyledProperty<string> CountLabelProperty = AvaloniaProperty.Register<MonthTabs, string>(nameof(CountLabel), "do uzupełnienia");
+    public string CountLabel { get => GetValue(CountLabelProperty); set => SetValue(CountLabelProperty, value); }
+
     private readonly Button previous = Tab("◀", "Poprzedni rok"), next = Tab("▶", "Następny rok"), range = Tab("Zakres…", "Zakres miesięcy (od – do)");
     private readonly TextBlock year = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(4, 0) };
     private readonly Button[] months = new Button[12];
@@ -75,7 +78,7 @@ public sealed class MonthTabs : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == CountsProperty) Show();
+        if (change.Property == CountsProperty || change.Property == CountLabelProperty) Show();
         if (change.Property != AutomationPrefixProperty) return;
         var prefix = AutomationPrefix;
         AutomationProperties.SetAutomationId(previous, prefix + "PeriodPrevious");
@@ -100,7 +103,7 @@ public sealed class MonthTabs : StackPanel
             var selected = month >= state.From && month <= state.To;
             months[i].Content = open > 0 ? $"{Polish.AbbreviatedMonthGenitiveNames[i]} ({open})" : Polish.AbbreviatedMonthGenitiveNames[i];
             months[i].Classes.Set("selected", selected);
-            var name = $"{Polish.MonthNames[i]} {shown}" + (open > 0 ? $" — do uzupełnienia: {open}" : "");
+            var name = $"{Polish.MonthNames[i]} {shown}" + (open > 0 ? $" — {CountLabel}: {open}" : "");
             ToolTip.SetTip(months[i], name);
             AutomationProperties.SetName(months[i], name + (selected ? ", wybrany" : ""));
         }

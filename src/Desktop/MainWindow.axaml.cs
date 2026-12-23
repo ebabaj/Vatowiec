@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             else if (e.Row is KpirEntryRow kpirEntry) Run(() => model.Kpir?.WriteCell(kpirEntry, e.Column.Id, e.Text) ?? Task.CompletedTask); // ADR-082
             else if (e.Row is KpirInventoryItemRow inventoryItem) model.Kpir?.Inventory?.SetCell(inventoryItem, e.Column.Id, e.Text); // ADR-082 §8: pozycja spisu — szkic, zapis „Zapisz spis”
             else if (e.Row is DocumentListItem document) Run(() => model.Documents?.WriteCell(document, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-079
-            else if (e.Row is DocumentDetailRow detailRow) Run(() => model.Documents?.WriteDetail(detailRow, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-092
+            else if (e.Row is DocumentDetailRow detailRow) Run(() => model.ActiveDetails?.Write(detailRow, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-092
             else if (e.Row is DictionaryTableRow dictionaryRow) Run(() => model.DocumentDictionaries?.WriteCell(dictionaryRow, e.Column.Id, e.Text, e.Choice, e.ToMarked) ?? Task.CompletedTask); // ADR-092 §4.7 B
             else if (e.Row is LineRow line) model.Documents?.Editor?.SetLineCell(line, e.Column.Id, e.Text, e.Choice); // ADR-079 §13: pozycja dokumentu — zmiana w szkicu, zapis przyciskiem „Zapisz”
         });
@@ -64,7 +64,8 @@ public partial class MainWindow : Window
         WireTable(VatImportScreen.ImportTable); WireTable(UsersScreen.UserTable);
         WireTable(VatRegistersScreen.EntryTable); WireTable(VatRegistersScreen.PendingTable); WireTable(VatRegistersScreen.BadDebtTable);
         WireTable(DeclarationsScreen.DeclarationTable); // ADR-072
-        WireTable(DocumentsScreen.DocumentDetails.DetailLineTable); WireTable(DocumentsScreen.DocumentDetails.DetailSummaryTable); // ADR-092 §3.2: szczegóły pod listą
+        foreach (var details in new[] { DocumentsScreen.DocumentDetails, KsefScreen.KsefDetails, VatRegistersScreen.VatRegisterDetails, KpirScreen.KpirDetails, RevenueScreen.RevenueDetails })
+        { WireTable(details.DetailLineTable); WireTable(details.DetailSummaryTable); } // ADR-092 §3.2: szczegóły pod listą
         WireTable(DocumentsScreen.LineTable); // ADR-079 §13: tabela pozycji formularza dokumentu
         WireTable(JpkVatScreen.SupplierTable); // status VAT dostawców (RAPORTY → Plik JPK_VAT)
         WireTable(SocialContributionsScreen.SocialContributionTable); // ADR-081
@@ -688,6 +689,8 @@ public partial class MainWindow : Window
         // ADR-092 §4.6: Ctrl+Z cofa ostatnią zmianę z tabeli; w trakcie pisania cofa samo pisanie (obsługuje pole tekstowe).
         if (model.IsDocumentsScreen && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z && FocusManager?.GetFocusedElement() is not TextBox && model.Documents is { } list)
         { e.Handled = true; await list.Undo(); return; }
+        if (model.CanUndoLinked && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z && FocusManager?.GetFocusedElement() is not TextBox)
+        { e.Handled = true; await model.UndoLinked(); return; }
         // ADR-087: środki trwałe — Ctrl+S zapisuje kartę, Esc wraca o krok.
         if (model.IsAssetsScreen && model.Assets is { } assets)
         {

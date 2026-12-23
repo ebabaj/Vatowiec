@@ -342,26 +342,17 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     // (te trzeba przypisać); dokumenty, których wszystkie pozycje mają kategorię bez kolumny księgi (np. NKUP), pomijamy.
     public async Task<KpirPendingDocument[]> Pending(int from, int? to, CancellationToken ct)
     {
-        var start = TablePeriods.First(from);
-        var end = TablePeriods.Next(Range(from, to));
-        var bookCategories = await db.AccountingCategories.AsNoTracking().Where(x => x.KpirField != null).Select(x => x.Id).ToListAsync(ct);
-        var rows = await (from d in db.Documents.AsNoTracking()
-                          join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-                          let date = k.Direction == DocumentDirection.Purchase ? (d.ReceivedDate ?? d.IssueDate)
-                              : k.Direction == DocumentDirection.Sale ? (d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate)
-                              : d.IssueDate
-                          where date >= start && date < end
-                              && !db.KpirEntries.Any(e => e.DocumentId == d.Id) && !db.RevenueEntries.Any(e => e.DocumentId == d.Id)
-                              && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
-                                  || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || bookCategories.Contains(l.AccountingCategoryId.Value))))
-                          orderby date, d.Id
+        var rows = await (from x in await Waiting(@from, to, ct)
+                          let d = x.Document
+                          let k = x.Kind
+                          orderby x.Date, d.Id
                           select new
                           {
                               d.Id,
                               k.Symbol,
                               d.Number,
                               d.IssueDate,
-                              Date = date,
+                              x.Date,
                               k.Direction,
                               d.AuthorContractorId,
                               Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
@@ -379,6 +370,27 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         return [.. rows.Select(x => new KpirPendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, x.Direction, names.GetValueOrDefault(x.Id),
             x.Net, x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0)))];
     }
+
+    private async Task<IQueryable<PendingDocument>> Waiting(int from, int? to, CancellationToken ct)
+    {
+        var start = TablePeriods.First(from);
+        var end = TablePeriods.Next(Range(from, to));
+        var bookCategories = await db.AccountingCategories.AsNoTracking().Where(x => x.KpirField != null).Select(x => x.Id).ToListAsync(ct);
+        return from d in db.Documents.AsNoTracking()
+               join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+               let date = k.Direction == DocumentDirection.Purchase ? (d.ReceivedDate ?? d.IssueDate)
+                   : k.Direction == DocumentDirection.Sale ? (d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate)
+                   : d.IssueDate
+               where date >= start && date < end
+                   && !db.KpirEntries.Any(e => e.DocumentId == d.Id) && !db.RevenueEntries.Any(e => e.DocumentId == d.Id)
+                   && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
+                       || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || bookCategories.Contains(l.AccountingCategoryId.Value))))
+               select new PendingDocument { Document = d, Kind = k, Date = date };
+    }
+
+    // ADR-092 §3.4: liczba dokumentów do ujęcia w każdym miesiącu zakresu (zakładki miesięcy) — całość, bez ograniczenia listy.
+    public async Task<DocumentMonthCount[]> PendingMonths(int from, int? to, CancellationToken ct) => PendingMonth.Counts(
+        await (await Waiting(from, to, ct)).GroupBy(x => x.Date!.Value.Year * 100 + x.Date!.Value.Month).Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct));
 
     // Wpis zbiorczy (§5): każdy dokument osobno — propozycja i zapis bez uwag wstrzymujących; reszta pominięta z powodem.
     // Dokument już w księdze jest pomijany, więc ponowienie nie tworzy drugiego wpisu.
@@ -413,4 +425,18 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         }
         return new(saved, [.. skipped]);
     }
+}
+
+// Dokument bez wpisu w księdze albo ewidencji przychodów, z datą, według której trafia do miesiąca listy „do ujęcia”.
+internal sealed class PendingDocument
+{
+    public Document Document { get; init; } = null!;
+    public DocumentKind Kind { get; init; } = null!;
+    public bool Correction { get; init; }
+    public DateOnly? Date { get; init; }
+}
+
+internal static class PendingMonth
+{
+    public static DocumentMonthCount[] Counts(IEnumerable<KeyValuePair<int, int>> months) => [.. months.OrderBy(x => x.Key).Select(x => new DocumentMonthCount(x.Key == 0 ? null : x.Key, x.Value, x.Value))];
 }

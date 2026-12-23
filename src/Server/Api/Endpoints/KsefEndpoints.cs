@@ -36,6 +36,7 @@ public static class KsefEndpoints
         root.MapGet("/ksef/invoices", Invoices);
         root.MapPost("/ksef/invoices/search", SearchInvoices);
         root.MapPost("/ksef/invoices/count", CountInvoices);
+        root.MapPost("/ksef/invoices/months", InvoiceMonths);
         root.MapPost("/ksef/invoices/column-values", InvoiceColumnValues);
         root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
         root.MapGet("/ksef/invoices/{invoiceId:int}/pdf", Pdf);
@@ -227,6 +228,16 @@ public static class KsefEndpoints
             return Error(400, "ksef_search_invalid", "Nieprawidłowy okres, rola, sortowanie, filtr lub porcja listy faktur.");
         return Results.Json(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)), Json);
     }
+    // ADR-092 §3.4: liczby przy zakładkach miesięcy.
+    private static async Task<IResult> InvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
+        IWebHostEnvironment env, IAntiforgery csrf)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        if (!await csrf.IsValidRequest(http)) return EndpointResults.CsrfInvalid();
+        return await KsefTableQuery.Months(access.Context, value, http.RequestAborted) is { } months ? Results.Json(months, Json)
+            : Error(400, "ksef_search_invalid", "Nieprawidłowy okres albo rola listy faktur.");
+    }
+
     private static async Task<IResult> InvoiceColumnValues(Guid companyId, KsefColumnValuesRequest value, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf)
     {

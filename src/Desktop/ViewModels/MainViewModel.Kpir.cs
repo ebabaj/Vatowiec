@@ -34,7 +34,8 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenKpir(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        kpir = new KpirViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf);
+        kpir = new KpirViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Linked = NewLinkedDocument(nameof(KpirOperations)) };
+        kpir.Linked!.ListChanged = kpir.DocumentChanged;
         SharePeriod(kpir.Period);
         var opened = kpir;
         WatchScreen(opened, () => kpir == opened, nameof(KpirOperations));
@@ -74,6 +75,7 @@ public sealed partial class MainViewModel
                 hint: k.Period.From / 100 == k.Period.To / 100
                     ? "Księga wybranych miesięcy według wzoru roku: strona tytułowa, sumy stron, przeniesienia i podsumowania miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\KPiR. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku.") },
+        .. k.ShowsDetails ? UndoOperation(k.Linked, "KpirUndoDocument") : [],
         DocumentOperation("Odśwież", "KpirRefresh", () => Fire(k.Refresh), () => true, gap: true),
         CloseOperation("KpirClose", CloseDocumentArea)
     ];

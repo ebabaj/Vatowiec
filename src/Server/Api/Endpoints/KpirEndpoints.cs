@@ -24,6 +24,7 @@ public static class KpirEndpoints
         root.MapDelete("/kpir/entries/{entryId:int}", Withdraw);
         root.MapGet("/kpir/{period:int}", Month); // ?to=RRRRMM — zakres miesięcy
         root.MapGet("/kpir/{period:int}/pending", Pending);
+        root.MapGet("/kpir/{period:int}/pending/months", PendingMonths); // ?to=RRRRMM — liczby przy zakładkach miesięcy
         root.MapPost("/kpir/batch", Batch);
         // ADR-082 §8: spis z natury.
         root.MapGet("/kpir/inventories", Inventories); // ?from=RRRR&to=RRRR
@@ -119,6 +120,12 @@ public static class KpirEndpoints
     {
         await using var access = await Resolve(companyId, http, resolver, env, false);
         return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).Pending(period, to, http.RequestAborted)));
+    }
+
+    private static async Task<IResult> PendingMonths(Guid companyId, int period, int? to, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, TimeProvider clock)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, false);
+        return await Run(async () => Results.Ok(await new KpirEntryService(access.Context, clock).PendingMonths(period, to, http.RequestAborted)));
     }
 
     private static async Task<IResult> Batch(Guid companyId, KpirBatchRequest? value, HttpContext http, CompanyDatabaseResolver resolver,

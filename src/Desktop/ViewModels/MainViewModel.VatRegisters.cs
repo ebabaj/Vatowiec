@@ -32,7 +32,9 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, VatRegisterPreference(), SaveVatRegisterChoice,
-            SortOf, FiltersOf, refuseChange: RefuseBusyChange);
+            SortOf, FiltersOf, refuseChange: RefuseBusyChange)
+        { Linked = NewLinkedDocument(nameof(VatRegisterOperations)) };
+        vatRegisters.Linked!.ListChanged = vatRegisters.DocumentChanged;
         vatRegisters.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(VatRegistersViewModel.TableId) or "")
@@ -71,6 +73,7 @@ public sealed partial class MainViewModel
                 hint: "Cała ewidencja VAT wybranych miesięcy: sprzedaż i zakup ze wszystkich rejestrów w kolejności pliku JPK (bez filtrów tabeli) i podsumowanie pól deklaracji JPK_V7 w pełnych złotych. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."),
             DocumentOperation("Drukuj rejestr (HTML)", "VatRegisterPrint", () => Fire(() => PrintVatRegister(v)), () => FileOpener != null,
                 hint: "Ewidencja z ekranu — rejestr, miesiące, „tylko do JPK”, filtry i kolejność tabeli — z sumą strony, przeniesieniem i podsumowaniem miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki.") },
+        .. UndoOperation(v.Linked, "VatRegisterUndoDocument"),
         DocumentOperation("Odśwież", "VatRegisterShow", () => Fire(v.Show), () => true, gap: true),
         CloseOperation("VatRegisterClose", CloseDocumentArea)
     ];

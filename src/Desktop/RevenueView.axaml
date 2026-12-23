@@ -9,7 +9,6 @@
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueOperations}">
     <desktop:WorkScreen.Toolbar>
       <WrapPanel>
-        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Revenue" Margin="0,0,12,4"/>
         <ComboBox ItemsSource="{x:Static vm:RevenueViewModel.Views}" SelectedItem="{Binding View, Mode=TwoWay}" Width="190" Margin="0,0,12,4"
                   ToolTip.Tip="Ewidencja — wpisy według miesiąca ewidencji. Dokumenty do ujęcia — dokumenty sprzedaży z okresu bez wpisu, ze stawkami, które program zaproponuje."
                   AutomationProperties.AutomationId="RevenueView"/>
@@ -24,7 +23,11 @@
         <TextBlock Classes="screenFooter" Text="{Binding PendingStatus}" TextWrapping="Wrap" IsVisible="{Binding ShowPending}" AutomationProperties.AutomationId="RevenuePendingStatus"/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid RowDefinitions="*,Auto" RowSpacing="8">
+    <DockPanel>
+      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Revenue" CountLabel="do ujęcia"
+                         Counts="{Binding $parent[desktop:WorkScreen].((vm:RevenueViewModel)DataContext).MonthCounts}"/>
+      <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueDetailsShare, Mode=TwoWay}">
+      <Grid>
       <desktop:ConfigurableTable Name="RevenueTable" TableId="RevenueEntries" IsVisible="{Binding ShowEntries}"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).RevenueTable}"
@@ -65,7 +68,11 @@
         </ListBox>
       </desktop:ConfigurableTable>
 
-      <Border Grid.Row="1" Classes="detailForm" IsVisible="{Binding IsAdding}" MaxHeight="380" AutomationProperties.AutomationId="RevenueAddPanel">
+      </Grid>
+        <!-- Pod listą: dokument zaznaczonego wiersza albo nowy wpis bez dokumentu. -->
+        <Panel Grid.Row="2">
+          <desktop:DocumentDetailsView Name="RevenueDetails" DataContext="{Binding Linked.Details}" IsVisible="{Binding !$parent[desktop:WorkScreen].((vm:RevenueViewModel)DataContext).IsAdding}"/>
+      <Border Classes="detailForm" IsVisible="{Binding IsAdding}" AutomationProperties.AutomationId="RevenueAddPanel">
         <ScrollViewer>
           <StackPanel Spacing="8">
             <TextBlock Text="Nowy wpis bez dokumentu" Classes="cardSection"/>
@@ -89,6 +96,8 @@
           </StackPanel>
         </ScrollViewer>
       </Border>
-    </Grid>
+        </Panel>
+      </desktop:ListDetailsGrid>
+    </DockPanel>
   </desktop:WorkScreen>
 </UserControl>

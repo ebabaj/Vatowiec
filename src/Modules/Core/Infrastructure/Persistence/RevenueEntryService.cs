@@ -286,32 +286,24 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     // kategorii. Stawki i przeszkody podaje ten sam silnik co „Do ewidencji”.
     public async Task<RevenuePendingDocument[]> Pending(int from, int? to, CancellationToken ct)
     {
-        var start = TablePeriods.First(Math.Max(from, RevenueRecordRules.FirstPeriod));
-        var end = TablePeriods.Next(KpirEntryService.Range(from, to));
         var context = await Context(ct);
-        var revenue = context.Categories.Values.Where(RevenueEntryCalculator.IsRevenue).Select(x => x.Id).ToList();
-        var rows = await (from d in db.Documents.AsNoTracking()
-                          join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
-                          let correction = k.InvoiceKind != null && k.InvoiceKind.StartsWith("KOR")
-                          let date = !correction && d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate
-                          where k.Direction != DocumentDirection.Purchase && date >= start && date < end
-                              && !db.RevenueEntries.Any(e => e.DocumentId == d.Id) && !db.KpirEntries.Any(e => e.DocumentId == d.Id)
-                              && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
-                                  || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || revenue.Contains(l.AccountingCategoryId.Value))))
-                          orderby date, d.Id
+        var rows = await (from x in Waiting(@from, to, context)
+                          let d = x.Document
+                          let k = x.Kind
+                          orderby x.Date, d.Id
                           select new
                           {
                               d.Id,
                               k.Symbol,
                               k.Direction,
                               k.InvoiceKind,
-                              Correction = correction,
+                              x.Correction,
                               d.Number,
                               d.IssueDate,
                               d.SaleDate,
                               d.CurrencyCode,
                               d.Attention,
-                              Date = date,
+                              x.Date,
                               Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
                               Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
                               Counterparty = (from p in db.DocumentParties
@@ -338,6 +330,26 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                 [.. proposal.Entries.SelectMany(e => e.Amounts!).Select(a => a.Rate).Distinct().OrderDescending()], proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault());
         })];
     }
+
+    private IQueryable<PendingDocument> Waiting(int from, int? to, RevenueContext context)
+    {
+        var start = TablePeriods.First(Math.Max(from, RevenueRecordRules.FirstPeriod));
+        var end = TablePeriods.Next(KpirEntryService.Range(from, to));
+        var revenue = context.Categories.Values.Where(RevenueEntryCalculator.IsRevenue).Select(x => x.Id).ToList();
+        return from d in db.Documents.AsNoTracking()
+               join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
+               let correction = k.InvoiceKind != null && k.InvoiceKind.StartsWith("KOR")
+               let date = !correction && d.SaleDate != null && (d.IssueDate == null || d.SaleDate < d.IssueDate) ? d.SaleDate : d.IssueDate
+               where k.Direction != DocumentDirection.Purchase && date >= start && date < end
+                   && !db.RevenueEntries.Any(e => e.DocumentId == d.Id) && !db.KpirEntries.Any(e => e.DocumentId == d.Id)
+                   && (!db.DocumentLines.Any(l => l.DocumentId == d.Id)
+                       || db.DocumentLines.Any(l => l.DocumentId == d.Id && (l.AccountingCategoryId == null || revenue.Contains(l.AccountingCategoryId.Value))))
+               select new PendingDocument { Document = d, Kind = k, Correction = correction, Date = date };
+    }
+
+    // ADR-092 §3.4: liczba dokumentów do ujęcia w każdym miesiącu zakresu (zakładki miesięcy) — całość, bez ograniczenia listy.
+    public async Task<DocumentMonthCount[]> PendingMonths(int from, int? to, CancellationToken ct) => PendingMonth.Counts(
+        await Waiting(from, to, await Context(ct)).GroupBy(x => x.Date!.Value.Year * 100 + x.Date!.Value.Month).Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct));
 
     // Wpis zbiorczy: każdy dokument osobno — propozycja i zapis bez uwag wstrzymujących; reszta pominięta z powodem.
     public async Task<RevenueBatchResponse> Batch(RevenueBatchRequest? request, VatEntryActor actor, CancellationToken ct)

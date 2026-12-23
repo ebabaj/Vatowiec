@@ -19,7 +19,8 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         ksef = new KsefViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report,
-            DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost);
+            DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost)
+        { Linked = NewLinkedDocument(nameof(KsefOperations)) };
         SharePeriod(ksef.Period);
         var opened = ksef;
         WatchScreen(opened, () => ksef == opened, nameof(KsefOperations));
@@ -38,10 +39,48 @@ public sealed partial class MainViewModel
                 hint: "Co się stanie po „Dodaj do dokumentów” — bez zapisu"),
             DocumentOperation("Dodaj do dokumentów", "KsefAdd", () => Fire(k.Add), () => k.CanAdd,
                 hint: "Zaznaczone faktury trafiają do dokumentów (treść z KSeF zastępuje dokument, chyba że poprawiono go ręcznie)") } : [],
+        DocumentOperation("Pokaż dokument (Ctrl+O)", "KsefOpenDocument", () => OpenKsefDocument(k), () => k.DocumentToOpen is not null, gap: true,
+            hint: "Formularz dokumentu utworzonego z tej faktury."),
+        .. UndoOperation(k.Linked, "KsefUndoDocument"),
         DocumentOperation(k.PdfLabel, "KsefPdfShow", () => Fire(() => FileOpener is { } open ? k.ShowPdf(open) : Task.CompletedTask), () => k.CanShowPdf && FileOpener != null,
             gap: true, hint: "Zaznaczone faktury (najwyżej 20 naraz), a bez zaznaczenia — wskazany wiersz"),
         DocumentOperation("Oryginał XML", "KsefXmlShow", () => Fire(() => k.ShowXml()), () => k.CanShowXml),
         DocumentOperation("Odśwież", "KsefShow", () => Fire(k.Show), () => true, gap: true),
         CloseOperation("KsefClose", CloseDocumentArea)
     ];
+
+    private void OpenKsefDocument(KsefViewModel screen)
+    {
+        if (screen.DocumentToOpen is { } id) Fire(() => OpenDocumentFromKsef(id));
+    }
+
+    // Jak z Rejestrów VAT: skrzynka zostaje w pamięci, a zamknięcie dokumentu wraca do niej w tym samym stanie.
+    private KsefViewModel? parkedKsef;
+    public bool IsDocumentFromKsef => parkedKsef != null;
+
+    public async Task OpenDocumentFromKsef(int documentId)
+    {
+        if (busy) { Report("Trwa inna operacja — otwórz dokument po jej zakończeniu."); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocumentFromKsef(documentId); }); return; }
+        var screen = ksef;
+        await OpenDocuments();
+        if (documents == null) { Report("Nie otwarto dokumentu — ekran dokumentów wymaga prawa do odczytu dokumentów w tej firmie."); return; }
+        parkedKsef = screen;
+        await documents.OpenId(documentId);
+        if (documents?.IsEditing != true) ReturnToKsef();
+        else ChangedAll();
+    }
+
+    private bool ReturnToKsef()
+    {
+        if (parkedKsef is not { } screen) return false;
+        parkedKsef = null;
+        documents?.StopCellWrites(); documents = null;
+        ksef = screen;
+        while (returns.Count > 0 && returns[^1].Key == "Ksef") returns.RemoveAt(returns.Count - 1);
+        Show(ActiveScreen.DocumentArea);
+        ChangedAll();
+        Fire(screen.Refresh);
+        return true;
+    }
 }

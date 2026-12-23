@@ -500,6 +500,18 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         VatEntrySearches.Add(value);
         return Task.FromResult(VatEntryRows);
     }
+    // ADR-092 krok 6: listy do ujęcia, księga i liczby przy miesiącach.
+    public VatPendingDocument[] VatPendingRows = [];
+    public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) => Task.FromResult(VatPendingRows);
+    public KpirEntryItem[] KpirRows = [];
+    public Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to) => Task.FromResult(new KpirMonthResponse(from, KpirRows, KpirTotals.Of(KpirRows.Select(x => x.Entry)), KpirTotals.Of(KpirRows.Select(x => x.Entry)), null, null, to));
+    public RevenueEntryItem[] RevenueRows = [];
+    public Task<RevenueMonthResponse> RevenueMonth(Guid companyId, int from, int to) => Task.FromResult(new RevenueMonthResponse(from, RevenueRows, [], [], null, null, to, null));
+    public DocumentMonthCount[] PendingMonths = [];
+    public Task<DocumentMonthCount[]> VatPendingMonths(Guid companyId, VatPendingRequest value) => Task.FromResult(PendingMonths);
+    public Task<DocumentMonthCount[]> KpirPendingMonths(Guid companyId, int from, int to) => Task.FromResult(PendingMonths);
+    public Task<DocumentMonthCount[]> RevenuePendingMonths(Guid companyId, int from, int to) => Task.FromResult(PendingMonths);
+    public Task<DocumentMonthCount[]> KsefInvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value) => Task.FromResult(PendingMonths);
     public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
     public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult<DeclarationResponse[]>([]);
     // ADR-057 krok 6: tabela słownika (porcje, sortowanie, filtr z nagłówka).

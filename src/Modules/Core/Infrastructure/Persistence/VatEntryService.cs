@@ -516,7 +516,13 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
     // stronie, z tą samą regułą kompletności co zakładka dokumentu (VatEntryRules.Coverage), liczone zbiorczo.
     // Miesiąc dokumentu: sprzedaż — data sprzedaży (bez niej wystawienia), zakup — data wpływu (bez niej wystawienia);
     // dokumenty bez dat — w każdym miesiącu.
-    public async Task<VatPendingDocument[]> Pending(VatPendingRequest? request, CancellationToken ct)
+    public Task<VatPendingDocument[]> Pending(VatPendingRequest? request, CancellationToken ct) => Pending(request, true, 5000, ct);
+
+    // ADR-092 §3.4: liczba dokumentów do ujęcia w każdym miesiącu zakresu (zakładki miesięcy); dokumenty bez dat — Period null.
+    public async Task<DocumentMonthCount[]> PendingMonths(VatPendingRequest? request, CancellationToken ct) =>
+        PendingMonth.Counts((await Pending(request, false, 50_000, ct)).GroupBy(x => x.PeriodDate is { } date ? TablePeriods.Of(date) : 0).ToDictionary(x => x.Key, x => x.Count()));
+
+    private async Task<VatPendingDocument[]> Pending(VatPendingRequest? request, bool names, int limit, CancellationToken ct)
     {
         if (request is null || request.Register is not (VatRegisterKind.Sale or VatRegisterKind.Purchase) || !TablePeriods.ValidMonth(request.From) ||
             !TablePeriods.ValidMonth(request.To) || request.From > request.To || TablePeriods.Months(request.From, request.To) > TablePeriods.MaxMonths)
@@ -542,9 +548,9 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             x.Document.CurrencyCode,
             x.Document.TotalAmount,
             x.Document.Attention,
-            x.CounterpartyName
-        }).Take(5001).ToListAsync(ct);
-        if (docs.Count > 5000) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów w wybranych miesiącach — wybierz krótszy okres.");
+            CounterpartyName = names ? x.CounterpartyName : null
+        }).Take(limit + 1).ToListAsync(ct);
+        if (docs.Count > limit) throw Error(400, "vat_pending_too_many", "Za dużo dokumentów w wybranych miesiącach — wybierz krótszy okres.");
         var ids = docs.Select(x => x.Id).ToList();
         var kinds = await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Id, x => new { x.DefaultSaleVatRegisterId, x.DefaultPurchaseVatRegisterId }, ct);
         var summaries = (await db.DocumentVatSummaries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.Id)

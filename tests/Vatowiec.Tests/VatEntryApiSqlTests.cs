@@ -268,6 +268,15 @@ public sealed class VatEntryApiSqlTests
         Assert.Equal(2, pending.Length);
         Assert.All(pending, x => Assert.Equal(VatCoverageStates.None, x.State));
         Assert.Equal(90m, pending.Single(x => x.DocumentId == parts.Id).MissingNet);
+        // ADR-092 §3.4: liczby przy zakładkach miesięcy.
+        async Task<int> Waiting()
+        {
+            using var response = await readerClient.PostAsJsonAsync(root + "/vat-register/pending/months", new VatPendingRequest("Sale", 209901, 209912), Web);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<DocumentMonthCount[]>(Web))!.SingleOrDefault(x => x.Period == 209910)?.Incomplete ?? 0;
+        }
+        var waiting = await Waiting();
+        Assert.True(waiting >= 2);
         Assert.Equal(HttpStatusCode.BadRequest, (await ownerClient.PostAsJsonAsync(root + "/vat-register/pending", new VatPendingRequest("Sale", 209913, 209913), Web)).StatusCode);
 
         foreach (var document in new[] { single, parts })
@@ -278,6 +287,7 @@ public sealed class VatEntryApiSqlTests
             Assert.Equal(HttpStatusCode.Created, (await ownerClient.PostAsJsonAsync(register, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries), Web)).StatusCode);
         }
         Assert.Empty(await Pending(ownerClient));
+        Assert.Equal(waiting - 2, await Waiting());
 
         // Tabela: kolejność pliku JPK — części dokumentu B mają wspólną Lp. i miejsce według najpóźniejszej daty (25.10).
         var period = new TablePeriod(TablePeriods.VatPeriod, 209910, 209910);

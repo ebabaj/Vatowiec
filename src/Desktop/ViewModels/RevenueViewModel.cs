@@ -104,18 +104,34 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public RevenueEntryRow[] Rows => rows;
     public RevenuePendingRow[] PendingRows => pendingRows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
-    public RevenueEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public RevenueEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; ChangedAll(); } }
     // Wpis wskazany na innym ekranie (uwaga do pliku JPK, ADR-088).
     public void ShowEntry(int id)
     {
         if (rows.FirstOrDefault(x => x.Item.Id == id) is { } row) Current = row;
         else report("Nie widać tego wpisu — sprawdź miesiące i autofiltr tabeli.");
     }
-    public RevenuePendingRow? CurrentPending { get => currentPending; set { currentPending = value; ChangedAll(); } }
+    public RevenuePendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; ChangedAll(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public bool CanPrint => Period.From / 100 == Period.To / 100 && Period.From >= RevenueRecordRules.FirstPeriod;
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
+
+    // ADR-092 krok 6: pod listą dokument zaznaczonego wiersza (wpis bez dokumentu — opis).
+    public LinkedDocumentViewModel? Linked { get; init; }
+    private void Follow() => Linked?.Follow(ShowEntries ? current : currentPending, DocumentToOpen, $"{view.Code}|{Period.Value}", "Wpis bez dokumentu", "Wpis ewidencji nie jest powiązany z dokumentem — zmienisz go w tabeli.");
+    private bool Held(int? documentId, Action again, [CallerMemberName] string? name = null)
+    {
+        if (documentId is null || Linked?.Holds(documentId, again) != true) return false;
+        _ = LinkedDocumentViewModel.Later(() => Changed(name));
+        return true;
+    }
+
+    // Liczby przy miesiącach: dokumenty do ujęcia.
+    private MonthCounter? months;
+    private MonthCounter Months => months ??= new(() => Period, (from, to) => api.RevenuePendingMonths(companyId, from, to), () => Changed(nameof(MonthCounts)));
+    public DocumentMonthCount[] MonthCounts => Months.Items;
+    public Task MonthCounting => Months.Counting;
     public string[] EditableColumns => !canEdit ? [] : ["Period", "EntryDate", "RevenueDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "Notes", .. RevenueRecordRules.RateColumns.Keys, RevenueRecordRules.OtherRates, .. own.Columns];
     private TableDefinition Table => own.With(TableCatalog.RevenueEntries);
 
@@ -139,8 +155,38 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     public Task Refresh() => Reload();
     private Task Reload() => run(Read);
 
+    // Po zmianie dokumentu albo jego ewidencji w szczegółach: lista odświeża się w tle, a zaznaczenie, ptaszki i wyniki zostają.
+    // Odpowiedź dla listy, którą w tym czasie wczytano od nowa, jest pomijana.
+    private int reads;
+    public async Task DocumentChanged()
+    {
+        var read = ++reads;
+        try
+        {
+            if (ShowEntries)
+            {
+                var response = await api.RevenueMonth(companyId, Period.From, Period.To);
+                if (read != reads) return;
+                Accept(response);
+            }
+            else if (ShowPending)
+            {
+                var items = await api.RevenuePending(companyId, Period.From, Period.To);
+                if (read != reads) return;
+                var ticked = pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToHashSet();
+                AcceptPending(items, pendingAll.Where(x => x.Result is not null).ToDictionary(x => x.Item.DocumentId, x => x.Result!));
+                foreach (var row in pendingAll) if (ticked.Contains(row.Item.DocumentId)) row.Selected = true;
+            }
+        }
+        catch (Exception error) when (QuietRead.Failed(error)) { report("Zmianę zapisano, ale lista się nie odświeżyła — użyj „Odśwież”."); }
+        Months.Count();
+    }
+    // Lista wczytana od nowa albo zmieniona na tym ekranie.
+    private void Loaded() { Linked?.Refresh(); Months.Count(); }
+
     private async Task Read()
     {
+        reads++;
         if (ShowPending) AcceptPending(await api.RevenuePending(companyId, Period.From, Period.To), new Dictionary<int, string>());
         else
         {
@@ -148,6 +194,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
             await own.Read();
             Accept(response);
         }
+        Loaded();
     }
 
     private void Accept(RevenueMonthResponse response)
@@ -214,6 +261,7 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
             foreach (var skipped in response.Skipped) results[skipped.DocumentId] = "pominięty — " + skipped.Reason;
         }
         AcceptPending(await api.RevenuePending(companyId, Period.From, Period.To), results);
+        Loaded();
         report($"Do ewidencji: zapisano {saved} dok." + (withDefault > 0 ? $" (w tym {withDefault} ze stawką podstawową firmy)" : "")
             + (results.Count > 0 ? $", pominięto {results.Count} — powód w kolumnie „Stan”." : ""));
     });
@@ -303,5 +351,5 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     }
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() => Changed(string.Empty);
+    private void ChangedAll() { Changed(string.Empty); Follow(); }
 }

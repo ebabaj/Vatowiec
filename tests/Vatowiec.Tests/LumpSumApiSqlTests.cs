@@ -113,6 +113,8 @@ public sealed class LumpSumApiSqlTests
         var pending = Assert.Single(await Pending(), x => x.DocumentId == document.Id);
         Assert.Equal((true, (string?)null, new DateOnly(2027, 1, 10)), (pending.DefaultRate, pending.Problem, pending.Date!.Value));
         Assert.Equal([12m, 8.5m], pending.Rates);
+        // ADR-092 §3.4: liczby przy zakładkach miesięcy zgodne z listą „do ujęcia”.
+        Assert.Equal((await Pending()).Length, Assert.Single(await Ok<DocumentMonthCount[]>(read.GetAsync(root + "/revenue-entries/202701/pending/months?to=202712")), x => x.Period == 202701).Incomplete);
         var proposal = await Ok<RevenueProposal>(read.PostAsJsonAsync(entries + "/proposal", new { }, Web));
         Assert.Empty(proposal.Blocking);
         Assert.Equal(8.5m, proposal.DefaultRate);

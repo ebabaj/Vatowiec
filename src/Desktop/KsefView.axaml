@@ -11,7 +11,7 @@
       <WrapPanel>
         <ComboBox ItemsSource="{x:Static vm:KsefViewModel.Roles}" SelectedItem="{Binding Role, Mode=TwoWay}" Width="120" Margin="0,0,12,4"
                   ToolTip.Tip="Koszty (faktury, w których firma jest nabywcą) albo sprzedaż" AutomationProperties.AutomationId="KsefRole"/>
-        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Ksef" Margin="0,0,0,4"/>
+        <desktop:TablePeriodBar DataContext="{Binding Period}" AutomationPrefix="Ksef" ShowsPeriod="False" Margin="0,0,0,4"/>
       </WrapPanel>
     </desktop:WorkScreen.Toolbar>
     <desktop:WorkScreen.Footer>
@@ -21,7 +21,10 @@
         <TextBlock Classes="screenFooter" Text="{Binding DownloadStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefDownloadStatus"/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
-    <Grid RowDefinitions="*,Auto,Auto" RowSpacing="8">
+    <DockPanel>
+      <desktop:MonthTabs DockPanel.Dock="Bottom" DataContext="{Binding Period}" AutomationPrefix="Ksef" CountLabel="niedodane do dokumentów"
+                         Counts="{Binding $parent[desktop:WorkScreen].((vm:KsefViewModel)DataContext).MonthCounts}"/>
+      <desktop:ListDetailsGrid Share="{Binding $parent[Window].((vm:MainViewModel)DataContext).KsefDetailsShare, Mode=TwoWay}">
       <desktop:ConfigurableTable Name="InvoiceTable" TableId="KsefInvoices" HeaderInset="28"
                                  Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).KsefColumns}"
                                  View="{Binding $parent[Window].((vm:MainViewModel)DataContext).KsefTable}"
@@ -29,7 +32,7 @@
                                  Filters="{Binding $parent[Window].((vm:MainViewModel)DataContext).KsefFilters}"
                                  Zoom="{Binding $parent[Window].((vm:MainViewModel)DataContext).TableZoom}"
                                  SettingsId="KsefColumns" SettingsLabel="Konfiguracja kolumn faktur z KSeF">
-        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" AutomationProperties.AutomationId="KsefRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current, Mode=TwoWay}" DoubleTapped="RowsDoubleTapped" KeyDown="RowsKeyDown" AutomationProperties.AutomationId="KsefRows" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:KsefInvoiceRow">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -41,13 +44,17 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </desktop:ConfigurableTable>
-      <SelectableTextBlock Grid.Row="1" Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" MaxHeight="160" AutomationProperties.AutomationId="KsefPreviewText"/>
-      <HeaderedContentControl Grid.Row="2" Classes="tableSection" Header="Oryginał faktury (XML z KSeF)" IsVisible="{Binding HasXml}">
+        <DockPanel Grid.Row="2">
+      <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" MaxHeight="160" AutomationProperties.AutomationId="KsefPreviewText"/>
+      <HeaderedContentControl DockPanel.Dock="Top" Classes="tableSection" Header="Oryginał faktury (XML z KSeF)" IsVisible="{Binding HasXml}">
         <StackPanel Spacing="6">
           <Button Content="Zamknij podgląd" Click="HideXmlClick" AutomationProperties.AutomationId="KsefXmlHide"/>
           <TextBox Text="{Binding Xml}" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True" MaxHeight="300" FontFamily="Consolas,monospace" AutomationProperties.AutomationId="KsefXml"/>
         </StackPanel>
       </HeaderedContentControl>
-    </Grid>
+          <desktop:DocumentDetailsView Name="KsefDetails" DataContext="{Binding Linked.Details}" IsVisible="{Binding $parent[desktop:WorkScreen].((vm:KsefViewModel)DataContext).ShowsDocument}"/>
+        </DockPanel>
+      </desktop:ListDetailsGrid>
+    </DockPanel>
   </desktop:WorkScreen>
 </UserControl>

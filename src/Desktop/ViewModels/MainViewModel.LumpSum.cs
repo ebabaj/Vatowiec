@@ -27,7 +27,8 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenRevenue(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var opened = revenue = new RevenueViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf);
+        var opened = revenue = new RevenueViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Linked = NewLinkedDocument(nameof(RevenueOperations)) };
+        opened.Linked!.ListChanged = opened.DocumentChanged;
         SharePeriod(opened.Period);
         WatchScreen(opened, () => revenue == opened, nameof(RevenueOperations));
         ChangedAll();
@@ -59,6 +60,7 @@ public sealed partial class MainViewModel
                 hint: r.CanPrint
                     ? "Ewidencja wybranych miesięcy według wzoru: strona tytułowa, podsumowania stron i sumy od początku miesiąca. Plik w Dokumenty\\[Firma]\\Raporty\\Ewidencja przychodów. Wygląd ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
                     : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres.") },
+        .. UndoOperation(r.Linked, "RevenueUndoDocument"),
         DocumentOperation("Odśwież", "RevenueRefresh", () => Fire(r.Refresh), () => true, gap: true),
         CloseOperation("RevenueClose", CloseDocumentArea)
     ];

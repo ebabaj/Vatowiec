@@ -77,6 +77,7 @@ public sealed partial class MainViewModel
         ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
         ActiveScreen.DocumentArea when parkedVatRegisters != null => ("VatRegisters", OpenVatRegisters),
+        ActiveScreen.DocumentArea when parkedKsef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when parkedKpir != null => ("Kpir", OpenKpir),
         ActiveScreen.DocumentArea when parkedLegacyImport != null => ("LegacyImport", ReopenLegacyImport),
         ActiveScreen.DocumentArea when parkedRevenue != null => ("Revenue", OpenRevenue),

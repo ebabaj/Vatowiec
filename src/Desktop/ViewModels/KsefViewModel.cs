@@ -50,7 +50,46 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; if (refuseChange?.Invoke() == true) { Changed(); return; } role = value; Changed(); _ = Show(); } }
     public ObservableCollection<KsefInvoiceRow> Rows { get; } = [];
     // Wiersz wskazany w tabeli — dla „Oryginał XML”.
-    public KsefInvoiceRow? Current { get => current; set { current = value; Changed(); Changed(nameof(CanShowXml)); PdfChanged(); } }
+    public KsefInvoiceRow? Current
+    {
+        get => current;
+        set
+        {
+            if (value is not null && Linked?.Holds(value.Item.DocumentId, () => Current = Rows.FirstOrDefault(x => x.Item.Id == value.Item.Id)) == true)
+            { _ = LinkedDocumentViewModel.Later(() => Changed(nameof(Current))); return; }
+            // Oryginał XML zajmuje miejsce szczegółów — dotyczy wiersza, przy którym go otwarto.
+            if (value is not null && value.Item.Id != current?.Item.Id && HasXml) { xml = ""; Changed(nameof(Xml)); Changed(nameof(HasXml)); Changed(nameof(ShowsDocument)); }
+            current = value; Changed(); Changed(nameof(CanShowXml)); PdfChanged(); Follow();
+        }
+    }
+    // ADR-092 krok 6: pod listą dokument utworzony z faktury; faktura spoza dokumentów ma tylko opis.
+    public LinkedDocumentViewModel? Linked { get; init; }
+    public int? DocumentToOpen => current?.Item.DocumentId;
+    public bool ShowsDocument => !HasXml;
+    private void Follow() => Linked?.Follow(current, DocumentToOpen, $"{role.Code}|{Period.Value}", current?.Name ?? "", current is { } row ? Describe(row.Item) : "");
+    private static string Describe(KsefInvoiceItem x) => string.Join(Environment.NewLine, new[]
+    {
+        "Tej faktury nie ma jeszcze w dokumentach. Zaznacz ją i wybierz „Dodaj do dokumentów”.",
+        $"Numer KSeF: {x.KsefNumber}" + (x.IssueDate is { } date ? $"  ·  data wystawienia {DocumentText.Date(date, "")}" : ""),
+        x.SellerName is null && x.SellerNip is null ? null : "Sprzedawca: " + string.Join(", NIP ", new[] { x.SellerName, x.SellerNip }.OfType<string>()),
+        x.BuyerName is null && x.BuyerId is null ? null : "Nabywca: " + string.Join(", ", new[] { x.BuyerName, x.BuyerId }.OfType<string>()),
+        x.GrossAmount is null ? null : $"Netto {DocumentText.Amount(x.NetAmount ?? 0)}  ·  VAT {DocumentText.Amount(x.VatAmount ?? 0)}  ·  brutto {DocumentText.Amount(x.GrossAmount ?? 0)} {x.Currency}"
+    }.OfType<string>());
+
+    // Liczby przy miesiącach: faktury niedodane do dokumentów, według wybranej roli i rodzaju daty.
+    private MonthCounter? months;
+    private MonthCounter Months => months ??= new(() => Period, (from, to) => api.KsefInvoiceMonths(companyId, new(role.Code!, new(Period.Value.DateKind, from, to))), () => Changed(nameof(MonthCounts)));
+    public DocumentMonthCount[] MonthCounts => Months.Items;
+    public Task MonthCounting => Months.Counting;
+
+    // Powrót z dokumentu otwartego ze skrzynki: ten sam okres, wiersz i ptaszki.
+    public async Task Refresh()
+    {
+        closed = false;
+        var ticked = Rows.Where(x => x.Selected).Select(x => x.Item.Id).ToHashSet();
+        await Load();
+        foreach (var row in Rows) if (ticked.Contains(row.Item.Id)) row.Selected = true;
+    }
     public bool CanShowXml => current != null;
     // ADR-064: wizualizacja według zaznaczenia; bez zaznaczonych — wskazany wiersz.
     public const int MaxPdf = 20;
@@ -117,6 +156,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         if (key != loadedKey || start != Rows.Count) start = 0;
         var found = await api.SearchKsefInvoices(companyId, request with { Offset = start, Limit = Chunk + 1 });
         if (start == 0) count = await TableCounts.Read(() => api.CountKsefInvoices(companyId, request with { Offset = 0, Limit = 1 }));
+        var shown = current?.Item.Id;
         if (start == 0) { Rows.Clear(); current = null; preview = null; xml = ""; }
         foreach (var item in found.Take(Chunk))
         {
@@ -129,6 +169,10 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
             Rows.Add(row);
         }
         hasMore = found.Length > Chunk; loadedKey = key;
+        if (start > 0) return;
+        current = Rows.FirstOrDefault(x => x.Item.Id == shown);
+        Follow(); Linked?.Refresh();
+        Months.Count();
     }
 
     public Task RequestDownload() => !CanDownload ? Task.CompletedTask : run(async () =>

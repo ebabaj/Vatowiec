@@ -44,7 +44,12 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
 
     public DocumentListItem? Document => document;
     public bool HasDocument => document is not null;
-    public string Title => document is not { } d ? "Zaznacz dokument na liście — tutaj zobaczysz jego pozycje i ewidencję."
+    private string? emptyTitle;
+    // Wiersz listy bez dokumentu (np. faktura z KSeF jeszcze niedodana do dokumentów) — zamiast zakładek opis.
+    public string EmptyText { get; private set; } = "";
+    public bool HasEmptyText => document is null && EmptyText.Length > 0;
+    public void ShowEmpty(string? title, string text) { emptyTitle = title; EmptyText = text; Changed(nameof(Title)); Changed(nameof(EmptyText)); Changed(nameof(HasEmptyText)); }
+    public string Title => document is not { } d ? emptyTitle ?? "Zaznacz dokument na liście — tutaj zobaczysz jego pozycje i ewidencję."
         : string.Join("  ·  ", new[] { d.Number ?? "Dokument bez numeru", d.CounterpartyName, d.TotalAmount is { } total ? $"{DocumentText.Amount(total)} {d.CurrencyCode}".Trim() : null }.OfType<string>());
     public string Status { get => status; private set { status = value; Changed(); Changed(nameof(HasStatus)); } }
     public bool HasStatus => status.Length > 0;
@@ -67,11 +72,36 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     // Propozycja wpisu otwarta na zakładce, jeszcze niezapisana.
     public bool HasProposal => VatPanel?.HasProposal == true || KpirPanel?.HasProposal == true || RevenuePanel?.HasProposal == true;
 
+    public bool HasDraft => document is { } shown && (HasProposal || Cells?.HasFailedDetails(shown.Id) == true);
+    public void DropDraft() { DropProposals(); if (document is { } shown) Cells?.DropDetails(shown.Id); }
+
+    // Zapis komórek — jeden dla listy i szczegółów ekranu (podaje ekran).
+    public Func<DocumentCellWriter>? Writer { get; init; }
+    public Func<int, DocumentListItem?>? Current { get; init; }
+    private DocumentCellWriter? Cells => Writer?.Invoke();
+    public IReadOnlyDictionary<string, TableCellState>? CellStates => Cells?.States;
+    public Func<object, string, string?>? CellLock => Cells?.CellLock;
+    public Func<object, string, string?>? CellMissing => Cells?.CellMissing;
+    public Func<object, TableColumn, CellEditorSpec?>? CellEditor => Cells?.CellEditor;
+    public void ChangedCellStates() => Changed(nameof(CellStates));
+
+    // toMarked — Ctrl+Enter: wartość dla wszystkich zaznaczonych wierszy.
+    public Task Write(DocumentDetailRow row, string column, string? text, CellChoice? choice, bool toMarked = false)
+    {
+        if (document is not { } shown || shown.Id != row.DocumentId || Cells is not { } cells) return Task.CompletedTask;
+        string? Seen() => Version(row.DocumentId);
+        DocumentListItem? Now() => Current?.Invoke(row.DocumentId);
+        return toMarked && Marked(row) is { Count: > 1 } rows && rows.Contains(row)
+            ? cells.Fill(rows, row, column, text, choice, shown, Seen, Now)
+            : cells.Write(row, column, text, choice, shown, Seen, Now);
+    }
+
     // Wersja dokumentu, z której pochodzą wiersze szczegółów.
     public string? Version(int documentId) => loaded?.Id == documentId ? loaded.RowVersion : null;
 
     // Zaznaczenie na liście. Ten sam dokument (np. po zapisie komórki) zmienia tylko nagłówek i braki.
-    public void Show(DocumentListItem? row)
+    // now — wiersz podany już po postoju (LinkedDocumentViewModel).
+    public void Show(DocumentListItem? row, bool now = false)
     {
         var same = row is not null && row.Id == document?.Id;
         document = row;
@@ -81,12 +111,12 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         ChangedAll();
         if (row is null) return;
         var next = wait = new CancellationTokenSource();
-        Loading = Load(row.Id, next.Token);
+        Loading = Load(row.Id, now, next.Token);
     }
 
-    private async Task Load(int id, CancellationToken token)
+    private async Task Load(int id, bool now, CancellationToken token)
     {
-        try { await Task.Delay(Delay, token); }
+        try { if (!now) await Task.Delay(Delay, token); }
         catch (OperationCanceledException) { return; }
         await Read(id, true);
         if (!token.IsCancellationRequested) { ShowPanels(); await PanelsLoading; }

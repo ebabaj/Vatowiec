@@ -59,6 +59,7 @@ public sealed class PilotScreensUiTests
                         await DocumentToolbar(window, model, api, output);
                         await DocumentCells(window, model, api);
                         await DocumentDetails(window, model, api, output);
+                        await LinkedDetails(window, model, api, output);
                         await ContractorCells(window, model, api, output);
                         await RatesReadOnly(window, model);
                         await ColumnWindow(window, model, api, output);
@@ -415,6 +416,52 @@ public sealed class PilotScreensUiTests
         await Until(() => documents.Period.From % 100 == 1 && documents.Period.To == documents.Period.From && !model.IsBusy);
         api.MonthCounts = [];
         model.CloseDocumentArea(); await Until(() => !model.IsDocumentsScreen);
+    }
+
+    // --- ADR-092 krok 6: szczegóły dokumentu pod listą ekranów, których wiersz tylko wskazuje dokument ----------------------
+
+    private static async Task LinkedDetails(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        var year = DateTime.Today.Year;
+        api.PendingMonths = [new(year * 100 + 1, 5, 4)];
+        api.VatEntryRows = [LinkedDocumentDesktopTests.Entry(1, 7), LinkedDocumentDesktopTests.Entry(2, 8)];
+        api.KpirRows = [new(1, 7, new KpirEntryDraft(year * 100 + 11, new DateOnly(year, 11, 28), ProofNumber: "FV 1/2026", CounterpartyName: "Dane fikcyjne", Description: "Usługa"), "v1", 1, "FS")];
+        api.RevenueRows = [new(1, 7, new RevenueEntryDraft(year * 100 + 11, new DateOnly(year, 11, 28), [new(8.5m, 100)], new DateOnly(year, 12, 1), ProofNumber: "FV 1/2026"), "v1", 1, "FS")];
+        foreach (var (open, list, column, name, linked) in new (Func<Task>, string, string, string, Func<LinkedDocumentViewModel>)[]
+        {
+            (model.OpenKsef, "KsefRows", "InvoiceNumber", "ksef", () => model.Ksef!.Linked!),
+            (model.OpenVatRegisters, "VatRegisterRows", "DocumentNumber", "vat", () => model.VatRegisters!.Linked!),
+            (model.OpenKpir, "KpirRows", "ProofNumber", "kpir", () => model.Kpir!.Linked!),
+            (model.OpenRevenue, "RevenueRows", "ProofNumber", "revenue", () => model.Revenue!.Linked!)
+        })
+        {
+            await Resize(window, 1280, 720);
+            await open(); await Task.Delay(200);
+            var table = TableUi.Table(window, list);
+            var patches = api.DocumentPatches.Count;
+            await SelectRow(window, list, 0, table, column);
+            await Until(() => linked().Details.Lines.Count > 0);
+            await Task.Delay(150);
+            Assert.False(TableUi.Table(window, "DocumentDetailLines").IsKeyboardFocusWithin);
+            var tabs = window.GetVisualDescendants().OfType<MonthTabs>().Single(x => x.IsEffectivelyVisible);
+            Assert.EndsWith("(4)", tabs.Months[0].Content as string);
+            Assert.True(table.Bounds.Height > 90, $"{name}: lista ma tylko {table.Bounds.Height:0} px");
+            Save(window, Path.Combine(output, $"details-{name}-1280x720.png"), 1);
+            await Resize(window, 1440, 900);
+            var lines = TableUi.Table(window, "DocumentDetailLines");
+            await SelectRow(window, "DocumentDetailLines", 0, lines, "Name");
+            await TableUi.Press(F2);
+            await Until(() => Cells(window, "DocumentDetailLines", 0).Editor is TextBox { IsFocused: true });
+            ((TextBox)Cells(window, "DocumentDetailLines", 0).Editor!).Text = "Zmiana z ekranu " + name;
+            await TableUi.Press(Enter);
+            await Until(() => api.DocumentPatches.Count == patches + 1);
+            await Until(() => linked().Details.Lines[0].Cell("Name") as string == "Zmiana z ekranu " + name && linked().CanUndo);
+            await linked().ListRefreshing; await Task.Delay(100);
+            Assert.True(TableUi.Table(window, "DocumentDetailLines").IsKeyboardFocusWithin, $"{name}: odświeżenie listy zabrało kursor ze szczegółów");
+            Save(window, Path.Combine(output, $"details-{name}-1440x900.png"), 1);
+            model.CloseDocumentArea(); await Until(() => model.ActiveDetails is null);
+        }
+        (api.PendingMonths, api.VatEntryRows, api.KpirRows, api.RevenueRows) = ([], [], [], []);
     }
 
     // --- Edycja komórek: Kontrahenci (pole wyboru i słownik) -----------------------------------------------------------

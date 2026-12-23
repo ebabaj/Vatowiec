@@ -16,6 +16,10 @@ public sealed class ListDetailsGrid : Grid
         AvaloniaProperty.Register<ListDetailsGrid, int>(nameof(Share), DetailsShare.Default, defaultBindingMode: BindingMode.TwoWay, coerce: (_, x) => DetailsShare.Normalize(x));
     public int Share { get => GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
 
+    // Widok bez szczegółów (np. lista spisów z natury) — lista zajmuje cały ekran, a granica znika.
+    public static readonly StyledProperty<bool> ShowsDetailsProperty = AvaloniaProperty.Register<ListDetailsGrid, bool>(nameof(ShowsDetails), true);
+    public bool ShowsDetails { get => GetValue(ShowsDetailsProperty); set => SetValue(ShowsDetailsProperty, value); }
+
     private readonly GridSplitter splitter = new()
     {
         ResizeDirection = GridResizeDirection.Rows,
@@ -41,13 +45,15 @@ public sealed class ListDetailsGrid : Grid
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ShareProperty) Arrange();
+        if (change.Property == ShareProperty || change.Property == ShowsDetailsProperty) Arrange();
     }
 
     private void Arrange()
     {
+        splitter.IsVisible = ShowsDetails;
+        RowDefinitions[2].MinHeight = ShowsDetails ? WorkScreenMetrics.DetailsMinHeight : 0;
         RowDefinitions[0].Height = new GridLength(100 - Share, GridUnitType.Star);
-        RowDefinitions[2].Height = new GridLength(Share, GridUnitType.Star);
+        RowDefinitions[2].Height = ShowsDetails ? new GridLength(Share, GridUnitType.Star) : new GridLength(0);
     }
 
     private void Remember()

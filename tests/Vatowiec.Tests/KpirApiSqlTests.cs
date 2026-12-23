@@ -86,6 +86,11 @@ public sealed class KpirApiSqlTests
         Assert.Empty((await clerkClient.GetFromJsonAsync<KpirDocumentEntries>(kpir, Web))!.Entries);
         Assert.Contains((await clerkClient.GetFromJsonAsync<KpirPendingDocument[]>(root + "/kpir/209911/pending", Web))!, x => x.DocumentId == document.Id);
 
+        // ADR-092 §3.4: liczby przy zakładkach miesięcy zgodne z listą „do ujęcia”.
+        async Task<int> Waiting() => (await clerkClient.GetFromJsonAsync<DocumentMonthCount[]>(root + "/kpir/209901/pending/months?to=209912", Web))!.SingleOrDefault(x => x.Period == 209911)?.Incomplete ?? 0;
+        var waiting = await Waiting();
+        Assert.Equal((await clerkClient.GetFromJsonAsync<KpirPendingDocument[]>(root + "/kpir/209911/pending", Web))!.Length, waiting);
+
         // Propozycja: przychód ze sprzedaży = netto, miesiąc i data — wcześniejsza z dat sprzedaży i wystawienia.
         KpirProposal proposal;
         using (var proposed = await ownerClient.PostAsJsonAsync(kpir + "/proposal", new { }, Web))
@@ -128,6 +133,7 @@ public sealed class KpirApiSqlTests
         Assert.Equal((IncomeTaxForms.Scale, 100m), (month.IncomeTaxForm, month.Month.SalesRevenue));
         Assert.True(month.YearToDate.TotalRevenue >= 100m);
         Assert.DoesNotContain((await clerkClient.GetFromJsonAsync<KpirPendingDocument[]>(root + "/kpir/209911/pending", Web))!, x => x.DocumentId == document.Id);
+        Assert.Equal(waiting - 1, await Waiting());
         var range = (await clerkClient.GetFromJsonAsync<KpirMonthResponse>(root + "/kpir/209901?to=209912", Web))!;
         Assert.Contains(range.Entries, x => x.Id == entry.Id);
         Assert.Equal(209912, range.To);

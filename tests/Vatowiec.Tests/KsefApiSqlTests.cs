@@ -188,6 +188,10 @@ public sealed class KsefApiSqlTests
             using (var count = await client.PostAsJsonAsync(root + "/ksef/invoices/count", new KsefInvoiceSearchRequest(KsefRoles.Seller, new(TablePeriods.Issue, 209901, 209901),
                 Filters: [new("InvoiceNumber", ["FV 1/2099"])])))
                 Assert.Equal(new TableCountResponse(1, 2), await count.Content.ReadFromJsonAsync<TableCountResponse>(Web));
+            // ADR-092 §3.4: liczby przy zakładkach miesięcy — wszystkie faktury i niedodane do dokumentów; data wystawienia albo wpływu.
+            foreach (var (kind, period) in new[] { (TablePeriods.Issue, 209901), (TablePeriods.Received, 209902) })
+                using (var months = await client.PostAsJsonAsync(root + "/ksef/invoices/months", new KsefInvoiceSearchRequest(KsefRoles.Buyer, new(kind, 209901, 209912))))
+                    Assert.Equal([new DocumentMonthCount(period, 1, 1)], (await months.Content.ReadFromJsonAsync<DocumentMonthCount[]>(Web))!);
             Assert.StartsWith("<?xml", Encoding.UTF8.GetString(await client.GetByteArrayAsync($"{root}/ksef/invoices/{sale.Id}/xml")));
 
             // ADR-064: wizualizacja PDF — oryginał, numer KSeF i KOD I środowiska ustawionego w firmie (tu Test).

@@ -14,6 +14,7 @@
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="DocumentDetailsTitle"/>
     <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Foreground="#B35C00" TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentDetailsStatus"/>
+    <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" IsVisible="{Binding HasEmptyText}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.AutomationId="DocumentDetailsEmpty"/>
     <TabControl Classes="docTabs" SelectedIndex="{Binding Tab, Mode=TwoWay}" IsVisible="{Binding HasDocument}" Padding="0" AutomationProperties.AutomationId="DocumentDetailsTabs">
       <TabItem Header="Pozycje">
         <DockPanel>
@@ -33,10 +34,10 @@
               <DataTemplate x:DataType="vm:DocumentDetailRow">
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentLineColumns}" Classes.before="{Binding IsBeforeCorrection}"
                                     EditableColumns="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).LineColumns}"
-                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
-                                    CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
-                                    CellMissing="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellMissing}"
-                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
+                                    CellStates="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellStates}"
+                                    CellLock="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellLock}"
+                                    CellMissing="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellMissing}"
+                                    CellEditor="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellEditor}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
@@ -56,10 +57,10 @@
               <DataTemplate x:DataType="vm:DocumentDetailRow">
                 <desktop:TableCells Value="{Binding}" Columns="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentSummaryColumns}" Classes.before="{Binding IsBeforeCorrection}"
                                     EditableColumns="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).SummaryColumns}"
-                                    CellStates="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellStates}"
-                                    CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
-                                    CellMissing="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellMissing}"
-                                    CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
+                                    CellStates="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellStates}"
+                                    CellLock="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellLock}"
+                                    CellMissing="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellMissing}"
+                                    CellEditor="{Binding $parent[UserControl].((vm:DocumentDetailsViewModel)DataContext).CellEditor}"/>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>

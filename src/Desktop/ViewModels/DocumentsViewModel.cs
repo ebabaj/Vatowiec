@@ -177,25 +177,20 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     private bool replacing;
     // Pytanie o porzucenie zmian przed działaniem — podaje okno (MainViewModel.RequestDiscard).
     public Action<Action>? Discard { get; init; }
-    public bool HasDetailsDraft => details is { Document: { } shown } d && (d.HasProposal || cells?.HasFailedDetails(shown.Id) == true);
-    private void DropDetailsDraft()
-    {
-        if (details is not { Document: { } shown } d) return;
-        d.DropProposals(); cells?.DropDetails(shown.Id);
-    }
+    public bool HasDetailsDraft => details?.HasDraft == true;
+    private void DropDetailsDraft() => details?.DropDraft();
 
     // ADR-092 §3.2: szczegóły zaznaczonego dokumentu pod listą.
     private DocumentDetailsViewModel? details;
     public DocumentDetailsViewModel Details => details ??= new(api, companyId, CanEdit, () => choices, run, report, RefreshDocument,
-        new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])));
+        new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])))
+    {
+        Writer = () => Cells,
+        Current = id => Rows.FirstOrDefault(r => r.Id == id)
+    };
     public Func<TableSort[]>? SummarySort { get; init; }
     public Func<TableFilter[]>? SummaryFilters { get; init; }
-    // toMarked — Ctrl+Enter: wartość dla wszystkich zaznaczonych wierszy.
-    public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice, bool toMarked = false) =>
-        Details.Document is not { } document || document.Id != row.DocumentId ? Task.CompletedTask
-            : toMarked && Details.Marked(row) is { Count: > 1 } rows && rows.Contains(row)
-            ? Cells.Fill(rows, row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId))
-            : Cells.Write(row, column, text, choice, document, () => Details.Version(row.DocumentId), () => Rows.FirstOrDefault(r => r.Id == row.DocumentId));
+    public Task WriteDetail(DocumentDetailRow row, string column, string? text, CellChoice? choice, bool toMarked = false) => Details.Write(row, column, text, choice, toMarked);
 
     // Zmiana dokumentu poza komórkami listy (ewidencja w szczegółach, formularz): wiersz listy, szczegóły i liczby przy miesiącach.
     private async Task RefreshDocument(int id)
@@ -228,25 +223,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     }
 
     // ADR-092 §3.4: liczba dokumentów „do uzupełnienia” w miesiącach pokazanego roku — w tle, bez blokowania pracy.
-    public DocumentMonthCount[] MonthCounts { get; private set; } = [];
-    public Task MonthCounting { get; private set; } = Task.CompletedTask;
-    private bool countAgain;
-    private void CountMonths()
-    {
-        if (!MonthCounting.IsCompleted) { countAgain = true; return; }
-        MonthCounting = Read();
-        async Task Read()
-        {
-            do
-            {
-                countAgain = false;
-                var year = Period.From / 100 * 100;
-                try { MonthCounts = await api.DocumentMonths(companyId, new(Period.Value.DateKind, year + 1, year + 12)); }
-                catch (Exception error) when (error is ApiException or NotSupportedException or JsonException || CellWriteQueue.IsUnknownOutcome(error)) { MonthCounts = []; }
-                Changed(nameof(MonthCounts));
-            } while (countAgain);
-        }
-    }
+    private MonthCounter? months;
+    private MonthCounter Months => months ??= new(() => Period, (from, to) => api.DocumentMonths(companyId, new(Period.Value.DateKind, from, to)), () => Changed(nameof(MonthCounts)));
+    public DocumentMonthCount[] MonthCounts => Months.Items;
+    public Task MonthCounting => Months.Counting;
+    private void CountMonths() => Months.Count();
 
     // ADR-092 §4.6: „Cofnij” — ostatnie zmiany z komórek, od najnowszej.
     private const int UndoLimit = 50;
@@ -403,7 +384,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
                 Registers = registers,
                 AfterWrite = async id => { await Details.Refresh(id); CountMonths(); }
             };
-            cells.StatesChanged += () => Changed(nameof(CellStates));
+            cells.StatesChanged += () => { Changed(nameof(CellStates)); Details.ChangedCellStates(); };
             cells.RowReplaced += Replace;
             cells.Undoable += entry => Remember([entry]);
             return cells;

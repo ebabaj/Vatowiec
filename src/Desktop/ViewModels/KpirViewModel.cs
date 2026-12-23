@@ -139,17 +139,35 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     public KpirEntryRow[] Rows => rows;
     public KpirPendingRow[] PendingRows => pendingRows;
     // Lista po wymianie wierszy czyści swoje zaznaczenie — wiersz nadal widoczny zostaje wskazany.
-    public KpirEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } current = value; ChangedAll(); } }
+    public KpirEntryRow? Current { get => current; set { if (value is null && rows.Contains(current)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => Current = rows.FirstOrDefault(x => x.Item.Id == value!.Item.Id))) return; current = value; ChangedAll(); } }
     // Wpis wskazany na innym ekranie (uwaga do pliku JPK, ADR-088).
     public void ShowEntry(int id)
     {
         if (rows.FirstOrDefault(x => x.Item.Id == id) is { } row) Current = row;
         else report("Nie widać tego wpisu — sprawdź miesiące i autofiltr tabeli.");
     }
-    public KpirPendingRow? CurrentPending { get => currentPending; set { currentPending = value; ChangedAll(); } }
+    public KpirPendingRow? CurrentPending { get => currentPending; set { if (value is null && pendingRows.Contains(currentPending)) { Changed(); return; } if (Held(value?.Item.DocumentId, () => CurrentPending = pendingRows.FirstOrDefault(x => x.Item.DocumentId == value!.Item.DocumentId))) return; currentPending = value; ChangedAll(); } }
     public bool CanWithdraw => canEdit && ShowEntries && current is not null;
     public bool CanBook => canEdit && ShowPending && pendingAll.Any(x => x.Selected);
     public int? DocumentToOpen => ShowEntries ? current?.Item.DocumentId : currentPending?.Item.DocumentId;
+    // Spisy z natury nie mają dokumentów — lista zajmuje cały ekran.
+    public bool ShowsDetails => !IsInventoryView;
+
+    // ADR-092 krok 6: pod listą dokument zaznaczonego wiersza.
+    public LinkedDocumentViewModel? Linked { get; init; }
+    private void Follow() => Linked?.Follow(ShowEntries ? current : ShowPending ? currentPending : null, DocumentToOpen, $"{view.Code}|{Period.Value}");
+    private bool Held(int? documentId, Action again, [CallerMemberName] string? name = null)
+    {
+        if (documentId is null || Linked?.Holds(documentId, again) != true) return false;
+        _ = LinkedDocumentViewModel.Later(() => Changed(name));
+        return true;
+    }
+
+    // Liczby przy miesiącach: dokumenty do ujęcia.
+    private MonthCounter? months;
+    private MonthCounter Months => months ??= new(() => Period, (from, to) => api.KpirPendingMonths(companyId, from, to), () => Changed(nameof(MonthCounts)));
+    public DocumentMonthCount[] MonthCounts => Months.Items;
+    public Task MonthCounting => Months.Counting;
     public bool CanOpenDocument => DocumentToOpen is not null;
     public string[] EditableColumns => !canEdit ? [] :
         ["Period", "EventDate", "ProofNumber", "CounterpartyCountryCode", "CounterpartyTaxId", "CounterpartyName", "CounterpartyAddress", "Description", "FreeText",
@@ -215,8 +233,38 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 
     private Task Reload() => run(Read);
 
+    // Po zmianie dokumentu albo jego ewidencji w szczegółach: lista odświeża się w tle, a zaznaczenie, ptaszki i wyniki zostają.
+    // Odpowiedź dla listy, którą w tym czasie wczytano od nowa, jest pomijana.
+    private int reads;
+    public async Task DocumentChanged()
+    {
+        var read = ++reads;
+        try
+        {
+            if (ShowEntries)
+            {
+                var response = await api.KpirMonth(companyId, Period.From, Period.To);
+                if (read != reads) return;
+                Accept(response);
+            }
+            else if (ShowPending)
+            {
+                var items = await api.KpirPending(companyId, Period.From, Period.To);
+                if (read != reads) return;
+                var ticked = pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToHashSet();
+                AcceptPending(items, pendingAll.Where(x => x.Result is not null).ToDictionary(x => x.Item.DocumentId, x => x.Result!));
+                foreach (var row in pendingAll) if (ticked.Contains(row.Item.DocumentId)) row.Selected = true;
+            }
+        }
+        catch (Exception error) when (QuietRead.Failed(error)) { report("Zmianę zapisano, ale lista się nie odświeżyła — użyj „Odśwież”."); }
+        Months.Count();
+    }
+    // Lista wczytana od nowa albo zmieniona na tym ekranie.
+    private void Loaded() { Linked?.Refresh(); Months.Count(); }
+
     private async Task Read()
     {
+        reads++;
         if (ShowEntries)
         {
             var response = await api.KpirMonth(companyId, Period.From, Period.To);
@@ -228,6 +276,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         }
         else if (ShowPending) AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), new Dictionary<int, string>());
         else if (inventory is null) AcceptInventories(await api.KpirInventories(companyId, Period.From / 100, Period.To / 100));
+        Loaded();
     }
 
     private void AcceptInventories(IEnumerable<KpirInventorySummary> items)
@@ -387,6 +436,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
             foreach (var skipped in response.Skipped) results[skipped.DocumentId] = "pominięty — " + skipped.Reason;
         }
         AcceptPending(await api.KpirPending(companyId, Period.From, Period.To), results);
+        Loaded();
         report(results.Count == 0 ? $"Do księgi: zapisano {saved} dok."
             : $"Do księgi: zapisano {saved} dok., pominięto {results.Count} — powód w kolumnie „Stan”.");
     });
@@ -398,6 +448,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         await api.WithdrawKpirEntry(companyId, row.Item.Id, row.Item.RowVersion);
         current = null;
         Accept(await api.KpirMonth(companyId, Period.From, Period.To));
+        Loaded();
         report($"Wycofano z księgi: {row}. Dokument zostaje.");
     });
 
@@ -419,6 +470,7 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         }
         // Lp. i sumy zależą od całej księgi — odczyt zakresu od nowa.
         Accept(await api.KpirMonth(companyId, Period.From, Period.To));
+        Loaded();
         report(column == "Period" && !all.Any(x => x.Item.Id == row.Item.Id)
             ? $"Wpis przeniesiony do miesiąca {ClosedPeriodAreas.Month(entry.Period)}." : "Zapisano zmianę wpisu księgi.");
     });
@@ -458,5 +510,5 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
         DateOnly.TryParseExact((text ?? "").Trim(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    private void ChangedAll() => Changed(string.Empty);
+    private void ChangedAll() { Changed(string.Empty); Follow(); }
 }

@@ -77,7 +77,7 @@ public sealed partial class MainViewModel
     {
         if (busy || documents is null) return;
         var screen = documents;
-        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKpir() && !ReturnToRevenue() && !ReturnToLegacyImport()) ReturnToAssets(); }
+        void Close() { screen.Close(); if (!ReturnToVatRegisters() && !ReturnToKsef() && !ReturnToKpir() && !ReturnToRevenue() && !ReturnToLegacyImport()) ReturnToAssets(); }
         if (screen.IsDirty) RequestDiscard(Close); else Close();
     }
 
@@ -96,10 +96,33 @@ public sealed partial class MainViewModel
         if (HasDocumentChanges) RequestDiscard(Close); else Close();
     }
 
-    private bool HasDocumentChanges => documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
+    // ADR-092 krok 6: szczegóły dokumentu pod listą ekranu, którego wiersz tylko wskazuje dokument.
+    private LinkedDocumentViewModel? LinkedDocument => ksef?.Linked ?? vatRegisters?.Linked ?? kpir?.Linked ?? revenue?.Linked;
+    public DocumentDetailsViewModel? ActiveDetails => documents is { IsEditing: false } d ? d.Details : LinkedDocument?.Details;
+    public bool CanUndoLinked => LinkedDocument?.CanUndo == true;
+    public Task UndoLinked() => LinkedDocument?.Undo() ?? Task.CompletedTask;
+
+    private LinkedDocumentViewModel NewLinkedDocument(string operations)
+    {
+        var linked = new LinkedDocumentViewModel(new(api!, selectedCompany!.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
+            text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), RequestDiscard,
+            new(() => DocumentLineSort, () => DocumentLineFilters), new(() => DocumentSummarySort, () => DocumentSummaryFilters)));
+        linked.PropertyChanged += (_, e) =>
+        {
+            if (LinkedDocument != linked) return;
+            Changed(operations);
+            if (e.PropertyName == nameof(LinkedDocumentViewModel.Choices)) Changed(nameof(DocumentLineColumns));
+        };
+        return linked;
+    }
+
+    private WorkspaceOperation[] UndoOperation(LinkedDocumentViewModel? linked, string id) => linked is null || !CanEditDocuments ? [] :
+        [DocumentOperation("Cofnij (Ctrl+Z)", id, () => Fire(linked.Undo), () => linked.CanUndo, hint: linked.UndoHint)];
+
+    private bool HasDocumentChanges => LinkedDocument?.HasPending == true || documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || assets?.IsDirty == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -143,7 +166,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
-        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
+        CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
     ] : [
         DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
         DocumentOperation("Cofnij (Ctrl+Z)", "UndoDocumentChange", () => Fire(d.Undo), () => d.CanUndo, hint: d.UndoHint),
@@ -229,7 +252,7 @@ public sealed partial class MainViewModel
     {
         get
         {
-            var view = DocumentLineTable; var display = documents?.Choices?.Display ?? DocumentDisplaySettings.Default;
+            var view = DocumentLineTable; var display = (documents?.Choices ?? LinkedDocument?.Choices)?.Display ?? DocumentDisplaySettings.Default;
             if (documentLineColumns is { } cached && ReferenceEquals(cached.View, view) && cached.Display == display) return cached.Columns;
             TableColumn[] columns = [.. Visible(view).Select(c => c.Id switch
             {
@@ -249,7 +272,7 @@ public sealed partial class MainViewModel
 
     private Task ArrangeDocumentLines()
     {
-        if (documents?.Editor is { } editor) editor.ArrangeLines(); else documents?.Details.ArrangeLines();
+        if (documents?.Editor is { } editor) editor.ArrangeLines(); else ActiveDetails?.ArrangeLines();
         return Task.CompletedTask;
     }
 
@@ -261,27 +284,29 @@ public sealed partial class MainViewModel
     public TableFilter[] DocumentSummaryFilters => FiltersOf(DocumentSummariesTableId);
     private Task ArrangeDocumentSummaries()
     {
-        documents?.Details.ArrangeSummaries();
+        ActiveDetails?.ArrangeSummaries();
         return Task.CompletedTask;
     }
 
     // ADR-092 §3.2: jaką część ekranu zajmują szczegóły pod listą — zapamiętane lokalnie dla API/loginu, osobno dla ekranu.
-    private const string DocumentsShareKey = "Documents";
-    private int? documentDetailsShare;
-    public int DocumentDetailsShare
+    public int DocumentDetailsShare { get => ShareOf("Documents"); set => KeepShare("Documents", value); }
+    public int KsefDetailsShare { get => ShareOf("Ksef"); set => KeepShare("Ksef", value); }
+    public int VatRegisterDetailsShare { get => ShareOf("VatRegisters"); set => KeepShare("VatRegisters", value); }
+    public int KpirDetailsShare { get => ShareOf("Kpir"); set => KeepShare("Kpir", value); }
+    public int RevenueDetailsShare { get => ShareOf("Revenue"); set => KeepShare("Revenue", value); }
+
+    private readonly Dictionary<string, int> detailsShares = new(StringComparer.Ordinal);
+    private int ShareOf(string screen) => detailsShares.TryGetValue(screen, out var share) ? share
+        : detailsShares[screen] = signedInLoginTarget is { } target && loginPreferences.Find(target)?.DetailsShares?.TryGetValue(screen, out var saved) == true ? saved : DetailsShare.Default;
+    private void KeepShare(string screen, int value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
     {
-        get => documentDetailsShare ??= signedInLoginTarget is { } target && loginPreferences.Find(target)?.DetailsShares?.TryGetValue(DocumentsShareKey, out var saved) == true
-            ? saved : DetailsShare.Default;
-        set
-        {
-            var share = DetailsShare.Normalize(value);
-            if (share == DocumentDetailsShare) return;
-            documentDetailsShare = share; Changed(nameof(DocumentDetailsShare));
-            if (signedInLoginTarget is not { } target || session == null) return;
-            var profile = ProfileFor(target);
-            var shares = new Dictionary<string, int>(profile.DetailsShares ?? [], StringComparer.Ordinal) { [DocumentsShareKey] = share };
-            try { SaveLoginProfile(profile with { DetailsShares = shares }); }
-            catch (LocalLoginStorageException) { /* Podział działa do końca sesji okna. */ }
-        }
+        var share = DetailsShare.Normalize(value);
+        if (share == ShareOf(screen)) return;
+        detailsShares[screen] = share; Changed(name);
+        if (signedInLoginTarget is not { } target || session == null) return;
+        var profile = ProfileFor(target);
+        var shares = new Dictionary<string, int>(profile.DetailsShares ?? [], StringComparer.Ordinal) { [screen] = share };
+        try { SaveLoginProfile(profile with { DetailsShares = shares }); }
+        catch (LocalLoginStorageException) { /* Podział działa do końca sesji okna. */ }
     }
 }

@@ -76,6 +76,13 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - Pod listą są **miesiące**. Liczba w nawiasie to dokumenty do uzupełnienia; „Tylko do uzupełnienia” pokazuje same takie dokumenty.
   Kwartał, rok albo dowolny zakres wybiera się w „Zakres…”.
 
+## Faktury z KSeF, Rejestry VAT, księga i ewidencja przychodów
+
+- Układ jest taki sam jak na ekranie Dokumenty: pod listą są szczegóły dokumentu z zaznaczonego wiersza. Można je od razu poprawiać,
+  a **Cofnij (Ctrl+Z)** cofa te zmiany. **Ctrl+O** otwiera cały dokument; po zamknięciu wracasz na ten sam ekran.
+- Liczba przy miesiącu to faktury z KSeF, których nie ma jeszcze w dokumentach, a w ewidencjach — dokumenty do ujęcia.
+- Faktura z KSeF, której nie ma w dokumentach, nie ma szczegółów do edycji — najpierw „Dodaj do dokumentów”.
+
 ## Kolumny i hierarchia
 
 Koło zębate w wierszu nagłówków kontrahentów, walut i kursów otwiera wspólny

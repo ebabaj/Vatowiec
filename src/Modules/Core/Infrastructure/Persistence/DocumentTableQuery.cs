@@ -287,5 +287,15 @@ public static class KsefTableQuery
             Key(x => x.IssueDate == null ? 0 : 1), Key(x => x.IssueDate));
     }
 
+    // ADR-092 §3.4: faktury w miesiącach — wszystkie i jeszcze niedodane do dokumentów. Miesiąc wpływu według czasu polskiego, jak lista.
+    public static async Task<DocumentMonthCount[]?> Months(CompanyDbContext db, KsefInvoiceSearchRequest value, CancellationToken ct)
+    {
+        if (Search(db, new(value.Role, value.Period, Limit: 1), null) is not { } table) return null;
+        var received = value.Period.DateKind == TablePeriods.Received;
+        var rows = await table.Rows.Select(x => new { x.IssueDate, x.AcquisitionAtUtc, Missing = x.DocumentId == null }).ToListAsync(ct);
+        return [.. rows.GroupBy(x => (received ? x.AcquisitionAtUtc is { } at ? PolishTime.Date(at) : null : x.IssueDate) is { } date ? TablePeriods.Of(date) : (int?)null)
+            .OrderBy(x => x.Key).Select(x => new DocumentMonthCount(x.Key, x.Count(), x.Count(y => y.Missing)))];
+    }
+
     private static LambdaExpression Key<TKey>(Expression<Func<KsefInvoice, TKey>> key) => key;
 }
