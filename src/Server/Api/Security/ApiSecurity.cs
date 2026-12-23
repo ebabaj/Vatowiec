@@ -22,7 +22,7 @@ public static class ApiSecurity
     public const string SessionExpiresHeader = "X-Vatowiec-Session-Expires";
 
     // ADR-068: żądania bierne (odpytywanie w tle) nie przedłużają sesji — bezczynny program musi wygasnąć po czasie.
-    public static bool IsPassive(PathString path) => path.Equals(Endpoints.KsefLighthouseEndpoints.Path, StringComparison.OrdinalIgnoreCase);
+    public static bool IsPassive(PathString path) => path.Equals(Endpoints.KsefLighthouseEndpoints.Path, StringComparison.OrdinalIgnoreCase) || Endpoints.KsefEndpoints.IsPending(path);
 
     public static void AddApiSecurity(this IServiceCollection services, IConfiguration configuration)
     {

@@ -185,7 +185,10 @@ public static class DocumentEndpoints
         });
 
     // Zapis dokumentu przez DocumentWriter: prawa, CSRF, wykonawca i odpowiedzi HTTP na błędy.
-    private static async Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action)
+    private static Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action) =>
+        Save(companyId, http, s, (_, writer, actor, ct) => action(writer, actor, ct));
+
+    internal static async Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<CompanyDbContext, DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action)
     {
         await using var access = await Resolve(companyId, http, s.Resolver, s.Env, true);
         if (!await s.Csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
@@ -193,7 +196,7 @@ public static class DocumentEndpoints
         var db = access.Context; var ct = http.RequestAborted;
         try
         {
-            return await action(new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
+            return await action(db, new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
         }
         catch (DocumentConflictException conflict) { return Conflict(conflict.Current); }
         catch (DocumentConfirmationException question)
@@ -227,6 +230,16 @@ public static class DocumentEndpoints
             catch (Exception error) when (Failure(error) is { } failure) { results.Add(new(item.DocumentId, Code: failure.Code, Message: failure.Message)); }
         }
         return Results.Json(results, Json);
+    }
+
+    // Jeden dokument z wielu: odmowa albo pytanie zostaje przy nim, a pozostałe idą dalej.
+    internal static async Task<(string? Problem, DocumentConfirmation? Question)> Attempt(DocumentWriter writer, Func<Task> action)
+    {
+        writer.Forget();
+        try { await action(); return default; }
+        catch (DocumentConfirmationException question) { return (null, question.Confirmation); }
+        catch (VatEntryException error) { return (error.Message, null); }
+        catch (Exception error) when (Failure(error) is { } failure) { return (failure.Message, null); }
     }
 
     // Błędy zapisu, które mają opis dla użytkownika; pozostałych nie zamieniamy na odmowę.

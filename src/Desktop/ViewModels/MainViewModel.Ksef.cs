@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         ksef = new KsefViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report,
             DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost)
-        { Linked = NewLinkedDocument(nameof(KsefOperations)) };
+        { Linked = NewLinkedDocument(nameof(KsefOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), PendingRead = SetKsefPending };
         SharePeriod(ksef.Period);
         var opened = ksef;
         WatchScreen(opened, () => ksef == opened, nameof(KsefOperations));
@@ -39,6 +39,8 @@ public sealed partial class MainViewModel
                 hint: "Co się stanie po „Dodaj do dokumentów” — bez zapisu"),
             DocumentOperation("Dodaj do dokumentów", "KsefAdd", () => Fire(k.Add), () => k.CanAdd,
                 hint: "Zaznaczone faktury trafiają do dokumentów (treść z KSeF zastępuje dokument, chyba że poprawiono go ręcznie)") } : [],
+        .. k.CanImport ? new[] { DocumentOperation("Powiąż z dokumentami", "KsefLink", () => Fire(k.Link), () => k.CanLink,
+                hint: "Faktury, które są już w dokumentach, ale bez powiązania albo bez numeru KSeF: program pokaże listę i po zgodzie dopisze numer KSeF. Treść dokumentów i ewidencja się nie zmieniają.") } : [],
         DocumentOperation("Pokaż dokument (Ctrl+O)", "KsefOpenDocument", () => OpenKsefDocument(k), () => k.DocumentToOpen is not null, gap: true,
             hint: "Formularz dokumentu utworzonego z tej faktury."),
         .. UndoOperation(k.Linked, "KsefUndoDocument"),

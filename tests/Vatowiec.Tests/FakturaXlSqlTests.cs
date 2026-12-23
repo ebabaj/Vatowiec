@@ -228,13 +228,17 @@ public sealed class FakturaXlSqlTests
         await db.DocumentVatSummaries.Where(x => x.DocumentId == correction.Id).ExecuteDeleteAsync();
         // Dokument zapisany przed odczytem rachunku — ta sama treść dopisuje sam rachunek (rachunek z kartoteki, bez drugiego wpisu).
         await db.DocumentBankAccounts.Where(x => x.DocumentId == cost.Id).ExecuteDeleteAsync();
+        // ADR-055 §11: numer KSeF, którego FakturaXL nie podaje, zostaje w dokumencie po aktualizacji.
+        await db.Documents.Where(x => x.Id == sale101).ExecuteUpdateAsync(u => u.SetProperty(x => x.KsefNumber, "4444444444-20991001-AAAA1111BBBB-02"));
+        db.ChangeTracker.Clear();
         var fetch2 = await Fetch();
         var preview2 = (await client.GetFromJsonAsync<FakturaXlPreview>($"{root}/fakturaxl/fetches/{fetch2.Id}/preview", Web))!;
         Assert.Equal(("Update", "Edited", "Account", "Update"), (preview2.Rows.Single(x => x.ExternalId == 101).Action, preview2.Rows.Single(x => x.ExternalId == 102).Action,
             preview2.Rows.Single(x => x.ExternalId == 201).Action, preview2.Rows.Single(x => x.ExternalId == 202).Action));
         using var save2 = await client.PostAsync($"{root}/fakturaxl/fetches/{fetch2.Id}/save", null);
         Assert.Equal(HttpStatusCode.OK, save2.StatusCode);
-        Assert.Equal(246m, (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale101)).TotalAmount);
+        var updated101 = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == sale101);
+        Assert.Equal((246m, "4444444444-20991001-AAAA1111BBBB-02"), (updated101.TotalAmount!.Value, updated101.KsefNumber));
         Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == fromV7.Id)).Notes);
         Assert.Equal(supplierAccount.Id, (await db.DocumentBankAccounts.SingleAsync(x => x.DocumentId == cost.Id)).ContractorBankAccountId);
         Assert.Equal(1, await db.ContractorBankAccounts.CountAsync(x => x.ContractorId == supplier.Id));

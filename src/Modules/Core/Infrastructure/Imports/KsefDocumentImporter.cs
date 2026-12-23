@@ -134,7 +134,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         foreach (var item in plan.Items.Where(x => x.Action == "Replace" && x.Problem is null))
             if (await ReplacementConflict(db, [item.DocumentId!.Value], true, ct) is { } conflict)
                 item.Problem = "Faktura jest już w dokumentach — nie zmieniono jej. " +
-                    conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal); // numer faktury jest w wierszu
+                    conflict.Replace($"dokument {item.DocumentId} ", "dokument ", StringComparison.Ordinal) + // numer faktury jest w wierszu
+                    (item.Row.DocumentId is null ? " Numer KSeF bez zmiany treści dopisze „Powiąż z dokumentami”." : "");
 
         var lookups = await Lookups.Load(db, ct);
         foreach (var item in plan.Items.Where(x => x.Writes)) item.Issues.AddRange(Unclear(item, lookups));

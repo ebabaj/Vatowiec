@@ -437,6 +437,11 @@ chyba że poprawiony ręcznie. Importy znakują zmiany w historii dokumentu (`ks
 `vat-import-`, `jpk-`) — nowe importy też muszą. Testy automatyczne na atrapie MF; środowisko TEST MF
 (certyfikat samopodpisany, losowy NIP) — właściciel zgodził się 2026-11-30, ale uruchomienie
 programu próbnego zablokowały zabezpieczenia agenta.
+**Powiązanie dokumentu z fakturą z KSeF (właściciel 2026-12-23: „Do takiej sytuacji w ogóle nie powinno dojść”, „Pilnuj spójności danych”,
+ADR-055 §11):** faktura ze skrzynki i jej dokument mają być powiązane. Regułę ma wyłącznie `KsefDocumentLinks`: ten sam numer KSeF wiąże program sam
+(każda nowa ścieżka zapisu dokumentów musi wywołać `LinkByNumber`), a dokumentowi bez numeru dopisuje go tylko `DocumentWriter.AssignKsef` po zgodzie
+użytkownika („Powiąż z dokumentami”). Import bez numeru KSeF nigdy nie kasuje numeru, który dokument już ma. Żółta liczba w menu — `SideMenu.Badge`
+(ADR-092 §11.10); lista firm pokazuje tylko firmy z dostępem i prawem `ViewProfile`.
 
 **Poprawki interfejsu (2026-12-05):** właściciel podyktował zmiany w
 [docs/ui-poprawki-2026-12.md](docs/ui-poprawki-2026-12.md) (tytuł, menu, pulpit, tabele) i

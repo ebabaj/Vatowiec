@@ -333,6 +333,7 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             db.VatRegisterMarkers.AddRange(row.Markers.Distinct(StringComparer.Ordinal).Select(x => new VatRegisterMarker { EntryId = entry.Id, Code = Clip(x, 32)! }));
         }
         await db.SaveChangesAsync(ct);
+        await Documents.KsefDocumentLinks.LinkByNumber(db, ct);
         return import;
     }
 
@@ -446,14 +447,13 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             .Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct);
         if (registered is not null)
             return $"Konflikt importu — dokument {registered.DocumentId} jest w ewidencji VAT za {registered.Period}. Sprawdź dokument i wpis przed zastąpieniem treści.";
-        if (!fromKsef && await db.KsefInvoices.AnyAsync(x => x.DocumentId != null && ids.Contains(x.DocumentId.Value), ct))
-            return "Konflikt importu — nie można zastąpić dokumentu powiązanego ze skrzynką KSeF.";
         var history = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == "Document" && ids.Contains(x.RecordId))
             .Select(x => new { x.RecordId, x.CorrelationId }).ToListAsync(ct)).ToLookup(x => x.RecordId, x => x.CorrelationId);
         foreach (var id in ids)
         {
             if (!history[id].Any() || history[id].Any(x => !KsefDocumentImporter.IsImport(x)))
                 return $"Konflikt importu — dokument {id} zawiera dane ręczne lub nie można potwierdzić ich źródła.";
+            // Samo powiązanie ze skrzynką (ADR-055 §11) nie oznacza, że treść jest z KSeF — świadczy o tym historia dokumentu.
             if (!fromKsef && history[id].Any(x => x.StartsWith("ksef-", StringComparison.Ordinal)))
                 return $"Konflikt importu — dokument {id} pochodzi z KSeF.";
         }

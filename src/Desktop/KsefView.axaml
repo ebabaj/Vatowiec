@@ -21,6 +21,8 @@
       <StackPanel Spacing="2">
         <TextBlock Classes="screenFooter" Text="{Binding ListStatus}" IsVisible="{Binding ListStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                    AutomationProperties.AutomationId="KsefListStatus"/>
+        <TextBlock Classes="screenFooter" Text="{Binding LinkStatus}" TextWrapping="Wrap" IsVisible="{Binding LinkStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   AutomationProperties.AutomationId="KsefLinkStatus"/>
         <TextBlock Classes="screenFooter" Text="{Binding DownloadStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefDownloadStatus"/>
       </StackPanel>
     </desktop:WorkScreen.Footer>
@@ -47,6 +49,9 @@
       </desktop:ConfigurableTable>
         <DockPanel Grid.Row="2">
       <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" MaxHeight="160" AutomationProperties.AutomationId="KsefPreviewText"/>
+      <ScrollViewer DockPanel.Dock="Top" IsVisible="{Binding HasUnclear}" MaxHeight="160">
+        <SelectableTextBlock Text="{Binding UnclearText}" TextWrapping="Wrap" AutomationProperties.AutomationId="KsefUnclear"/>
+      </ScrollViewer>
       <HeaderedContentControl DockPanel.Dock="Top" Classes="tableSection" Header="Oryginał faktury (XML z KSeF)" IsVisible="{Binding HasXml}">
         <StackPanel Spacing="6">
           <Button Content="Zamknij podgląd" Click="HideXmlClick" AutomationProperties.AutomationId="KsefXmlHide"/>

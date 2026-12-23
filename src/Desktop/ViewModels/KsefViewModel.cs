@@ -76,6 +76,60 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         x.GrossAmount is null ? null : $"Netto {DocumentText.Amount(x.NetAmount ?? 0)}  ·  VAT {DocumentText.Amount(x.VatAmount ?? 0)}  ·  brutto {DocumentText.Amount(x.GrossAmount ?? 0)} {x.Currency}"
     }.OfType<string>());
 
+    // ADR-055 §11: faktury, które mają już swój dokument, ale skrzynka go nie wskazuje (np. dokument z FakturaXL albo wpisany ręcznie, ujęty w ewidencji).
+    private KsefPending pending = new(0, 0);
+    private KsefLinkRow[] unclear = [];
+    public Func<string, Task<bool>>? Confirm { get; init; }
+    public Action<KsefPending>? PendingRead { get; init; }
+    public bool CanLink => CanImport && pending.Known > 0;
+    public string LinkStatus => pending.Known == 0 ? "" : $"Faktury, które są już w dokumentach, ale bez powiązania (sprzedaż i koszty, wszystkie miesiące): {pending.Known}. Wybierz „Powiąż z dokumentami”.";
+    public bool HasUnclear => unclear.Length > 0;
+    public string UnclearText => "Do sprawdzenia — tych faktur program nie powiązał:" + string.Concat(unclear.Select(x => $"{Environment.NewLine}{x.Number ?? x.KsefNumber}: {x.Problem}"));
+
+    private async Task ReadPending()
+    {
+        try { pending = await api.KsefPending(companyId); PendingRead?.Invoke(pending); }
+        catch (Exception ex) when (ex is ApiException { StatusCode: not 401 } or HttpRequestException or JsonException or OperationCanceledException) { /* Zostaje poprzednia liczba. */ }
+    }
+
+    public Task Link() => !CanLink ? Task.CompletedTask : run(async () =>
+    {
+        var found = (await api.PreviewKsefLinks(companyId)).Rows;
+        unclear = [.. found.Where(x => x.Problem is not null)];
+        KsefLinkRow[] ready = [.. found.Where(x => x.Problem is null)];
+        ChangedAll();
+        if (ready.Length == 0) { report("Żadnej faktury program nie powiąże sam — powody są pod listą."); return; }
+        if (Confirm is null || !await Confirm(LinkQuestion(ready))) return;
+        var linked = 0; var skipped = new List<KsefLinkRow>();
+        foreach (var part in ready.Chunk(KsefLinkRequest.MaxNumbers))
+        {
+            var result = await api.LinkKsefDocuments(companyId, new([.. part.Select(x => new KsefLinkItem(x.InvoiceId, x.DocumentId, x.Agreement))]));
+            linked += result.Linked; skipped.AddRange(result.Rows);
+        }
+        var left = unclear.Concat(skipped).ToArray();
+        await ReadInvoices(0);
+        unclear = left;
+        report($"Powiązano faktury z KSeF z dokumentami: {linked}." + (left.Length > 0 ? $" Do sprawdzenia: {left.Length} — powody są pod listą." : ""));
+        ChangedAll();
+    });
+
+    // Zgoda dotyczy dokładnie tych dokumentów: numery wymienione, dopóki lista jest czytelna.
+    private static string LinkQuestion(KsefLinkRow[] ready)
+    {
+        KsefLinkRow[] adds = [.. ready.Where(x => x.AddsNumber)];
+        var text = new List<string>();
+        if (ready.Length > adds.Length) text.Add($"Mają ten sam numer KSeF i zostaną tylko powiązane: {ready.Length - adds.Length}.");
+        if (adds.Length > 0)
+        {
+            text.Add($"Dostaną numer KSeF (ten sam wystawca, numer, data i kwota): {adds.Length}");
+            text.AddRange(adds.Take(15).Select(x => $"• {x.Number}{(x.Counterparty is { } name ? $" — {name}" : "")}"));
+            if (adds.Length > 15) text.Add($"… i {adds.Length - 15} kolejnych");
+        }
+        text.AddRange(adds.SelectMany(x => x.Questions).Distinct());
+        text.Add("Treść dokumentów się nie zmieni. Powiązać?");
+        return string.Join(Environment.NewLine, text);
+    }
+
     // Liczby przy miesiącach: faktury niedodane do dokumentów, według wybranej roli i rodzaju daty.
     private MonthCounter? months;
     private MonthCounter Months => months ??= new(() => Period, (from, to) => api.KsefInvoiceMonths(companyId, new(role.Code!, new(Period.Value.DateKind, from, to))), () => Changed(nameof(MonthCounts)));
@@ -157,7 +211,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         var found = await api.SearchKsefInvoices(companyId, request with { Offset = start, Limit = Chunk + 1 });
         if (start == 0) count = await TableCounts.Read(() => api.CountKsefInvoices(companyId, request with { Offset = 0, Limit = 1 }));
         var shown = current?.Item.Id;
-        if (start == 0) { Rows.Clear(); current = null; preview = null; xml = ""; }
+        if (start == 0) { await ReadPending(); Rows.Clear(); current = null; preview = null; xml = ""; unclear = []; }
         foreach (var item in found.Take(Chunk))
         {
             var row = new KsefInvoiceRow(item);

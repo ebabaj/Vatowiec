@@ -35,6 +35,24 @@ public sealed record KsefColumnValuesRequest(KsefInvoiceSearchRequest Table, str
 
 public sealed record KsefDocumentsRequest(int[] InvoiceIds);
 
+// Żółta liczba w menu (ADR-055 §11). Missing — faktury ze skrzynki bez dokumentu; Known — te z nich, które dokument już mają, ale bez powiązania.
+public sealed record KsefPending(int Missing, int Known);
+
+// Powiązanie faktury ze skrzynki z istniejącym dokumentem. AddsNumber — dokument dostanie numer KSeF; Problem — wiersz do sprawdzenia przez
+// użytkownika, bez zapisu; Questions — skutki do zatwierdzenia, a Agreement to zgoda na dokładnie te skutki.
+public sealed record KsefLinkRow(int InvoiceId, int DocumentId, string KsefNumber, string? Number, string Role, string? Counterparty, bool AddsNumber, string? Problem)
+{
+    public string[] Questions { get; init; } = [];
+    public string? Agreement { get; init; }
+}
+public sealed record KsefLinkItem(int InvoiceId, int DocumentId, string? Agreement = null);
+public sealed record KsefLinkRequest(KsefLinkItem[] Items)
+{
+    public const int MaxNumbers = 200;
+}
+// Podgląd: Linked = 0 i wszystkie wiersze; zapis: liczba powiązanych i wiersze pominięte.
+public sealed record KsefLinkResult(int Linked, KsefLinkRow[] Rows);
+
 public sealed record KsefDocumentPreviewRow(int InvoiceId, string KsefNumber, string? Number, string Role, string? Counterparty, string Action,
     int? DocumentId, string? Problem)
 {

@@ -144,5 +144,10 @@ public sealed class KsefLighthouseTests
         Assert.True(ApiSecurity.IsPassive("/api/v1/ksef-lighthouse"));
         Assert.False(ApiSecurity.IsPassive("/api/v1/tax-offices"));
         Assert.False(ApiSecurity.IsPassive("/api/v1/companies"));
+        // ADR-092 §11.10: liczba faktur z KSeF w menu; pozostałe adresy firmy przedłużają sesję.
+        var company = $"/api/v1/companies/{Guid.NewGuid()}/ksef";
+        Assert.True(ApiSecurity.IsPassive(company + "/pending"));
+        Assert.False(ApiSecurity.IsPassive(company + "/invoices")); Assert.False(ApiSecurity.IsPassive(company + "/pending/x"));
+        Assert.False(ApiSecurity.IsPassive("/api/v1/companies/abc/ksef/pending"));
     }
 }

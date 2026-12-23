@@ -274,9 +274,9 @@ public sealed class KsefApiSqlTests
             var costAccount = await DocumentAccount(costDoc.Id);
             Assert.Equal(("73111111111111111111111111", costDoc.AuthorContractorId!.Value), (costAccount.Item2, costAccount.Item1));
 
-            // Dokument poprawiony ręcznie zostaje; faktura czeka w skrzynce bez powiązania.
+            // Dokument poprawiony ręcznie zostaje, ale faktura o tym samym numerze KSeF jest z nim powiązana (§11).
             Assert.Equal("poprawka ręczna", (await db.Documents.AsNoTracking().SingleAsync(x => x.Id == edited.Id)).Notes);
-            Assert.Null((await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == manual.Id)).DocumentId);
+            Assert.Equal(edited.Id, (await db.KsefInvoices.AsNoTracking().SingleAsync(x => x.Id == manual.Id)).DocumentId);
 
             // ADR-065: wizualizacja dokumentu. Powiązany ze skrzynką — oryginał z KSeF (numer i KOD I).
             pdf.Next = new("%PDF-fikcyjny"u8.ToArray()); pdf.Requests.Clear();
@@ -436,8 +436,79 @@ public sealed class KsefApiSqlTests
             using (var response = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([broken.Id])))
                 Assert.Equal("Edited", (await response.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Action);
             Assert.Null(await db.Documents.Where(x => x.Id == current.Id).Select(x => x.Attention).SingleAsync());
+
+            await Links(client, root, db, kinds["FS"], Faulty, Sale);
+
+            // Firma bez prawa odczytu (ViewProfile) nie jest na liście firm użytkownika.
+            async Task<bool> Listed() => (await client.GetFromJsonAsync<CompanyResponse[]>("/api/v1/companies", Web))!.Any(x => x.CompanyId == A);
+            Assert.True(await Listed());
+            await system.CompanyAccesses.Where(x => x.UserId == owner.Id && x.CompanyId == A).ExecuteUpdateAsync(u => u.SetProperty(x => x.Permissions, CompanyPermission.ViewDocuments));
+            Assert.False(await Listed());
         }
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
+    }
+
+    // ADR-055 §11: dokumenty, które są już w ewidencji VAT, dostają numer KSeF i powiązanie bez zmiany treści; niezgodne czekają na użytkownika.
+    private static async Task Links(HttpClient client, string root, CompanyDbContext db, int sale, Func<int, byte[]?, string, KsefInvoice> inbox, Func<string, string, byte[]> file)
+    {
+        async Task<KsefPending> Pending() => (await client.GetFromJsonAsync<KsefPending>(root + "/ksef/pending", Web))!;
+        async Task<KsefLinkResult> Post(string path, object body)
+        {
+            using var response = await client.PostAsJsonAsync(root + "/ksef/documents/links" + path, body);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<KsefLinkResult>(Web))!;
+        }
+        async Task<int?> Linked(KsefInvoice x) => await db.KsefInvoices.AsNoTracking().Where(i => i.Id == x.Id).Select(i => i.DocumentId).SingleAsync();
+        var start = await Pending();
+        Assert.Equal(0, start.Known);
+        Document Existing(string number, decimal total) => new() { DocumentKindId = sale, AuthorContractorId = Contractor.OwnCompanyId, Number = number, IssueDate = new(2099, 1, 8), TotalAmount = total };
+        var (same, other, exact) = (Existing("FV 21/2099", 123m), Existing("FV 22/2099", 124m), Existing("FV 23/2099", 999m));
+        exact.KsefNumber = "4444444444-20990108-0123456789AB-19";
+        db.Documents.AddRange(same, other, exact); await db.SaveChangesAsync();
+        db.VatRegisterEntries.Add(new() { DocumentId = same.Id, Register = VatRegisterKind.Sale, VatRegisterId = VatRegister.SaleId, Period = 209901, SaleDate = new(2099, 1, 8) });
+        var (missing, different, numbered, absent) = (inbox(6, file("FV 21/2099", ""), "FV 21/2099"), inbox(7, file("FV 22/2099", ""), "FV 22/2099"),
+            inbox(9, file("FV 23/2099", ""), "FV 23/2099"), inbox(8, file("FV 24/2099", ""), "FV 24/2099"));
+        db.KsefInvoices.AddRange(missing, different, numbered, absent); await db.SaveChangesAsync();
+        Assert.Equal(new KsefPending(start.Missing + 4, 3), await Pending());
+
+        // Podgląd niczego nie zapisuje; różnica kwoty jest opisana, a nie zgadywana.
+        var rows = (await Post("/preview", new { })).Rows;
+        Assert.Equal((true, null), (rows.Single(x => x.InvoiceId == missing.Id).AddsNumber, rows.Single(x => x.InvoiceId == missing.Id).Problem));
+        Assert.Equal((false, null), (rows.Single(x => x.InvoiceId == numbered.Id).AddsNumber, rows.Single(x => x.InvoiceId == numbered.Id).Problem));
+        Assert.Contains("kwota brutto", rows.Single(x => x.InvoiceId == different.Id).Problem);
+        Assert.Equal((3, (int?)null), (rows.Length, await Linked(missing)));
+
+        // „Dodaj do dokumentów” nie zastępuje treści dokumentu z ewidencji i mówi, co zrobić.
+        using (var refused = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([missing.Id])))
+            Assert.Contains("Powiąż z dokumentami", (await refused.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!.Rows.Single().Problem);
+        // Każdy zapis z KSeF wiąże też faktury o numerze, który dokument już ma.
+        Assert.Equal(exact.Id, await Linked(numbered));
+
+        var saved = await Post("", new KsefLinkRequest([new(missing.Id, same.Id), new(different.Id, other.Id)]));
+        Assert.Equal((1, other.Id), (saved.Linked, Assert.Single(saved.Rows).DocumentId));
+        var after = await db.Documents.AsNoTracking().SingleAsync(x => x.Id == same.Id);
+        Assert.Equal((missing.KsefNumber, missing.AcquisitionAtUtc, 123m), (after.KsefNumber, after.KsefAssignedAt, after.TotalAmount!.Value));
+        Assert.Equal((same.Id, (int?)null), (await Linked(missing), await Linked(different)));
+        Assert.True(await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == same.Id && x.Period == 209901));
+        Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "Document" && x.RecordId == same.Id && x.AfterJson!.Contains(missing.KsefNumber)));
+        Assert.Equal(new KsefPending(start.Missing + 2, 1), await Pending());
+
+        // Numer wpisany ręcznie w formularzu wiąże fakturę; usunięcie numeru pyta i dopiero po zgodzie rozwiązuje powiązanie.
+        async Task<HttpResponseMessage> Number(string? ksef, string? agreement = null)
+        {
+            var document = (await client.GetFromJsonAsync<DocumentResponse>($"{root}/documents/{other.Id}", Web))!;
+            return await client.PutAsJsonAsync($"{root}/documents/{other.Id}",
+                new DocumentWriteRequest(document.Data with { Header = document.Data.Header with { KsefNumber = ksef } }, document.RowVersion) { Agreement = agreement });
+        }
+        using (var typed = await Number(different.KsefNumber)) Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
+        Assert.Equal(other.Id, await Linked(different));
+        using var asked = await Number(null);
+        Assert.Equal(HttpStatusCode.Conflict, asked.StatusCode);
+        var confirmation = JsonDocument.Parse(await asked.Content.ReadAsStringAsync()).RootElement.GetProperty("confirmation").Deserialize<DocumentConfirmation>(Web)!;
+        Assert.Equal("ksef_link", Assert.Single(confirmation.Questions).Code);
+        Assert.Equal(other.Id, await Linked(different));
+        using (var agreed = await Number(null, confirmation.Token)) Assert.Equal(HttpStatusCode.OK, agreed.StatusCode);
+        Assert.Null(await Linked(different));
     }
 
     private sealed class FakePdf : IKsefPdfRenderer

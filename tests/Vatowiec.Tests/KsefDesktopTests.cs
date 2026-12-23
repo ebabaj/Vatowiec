@@ -138,6 +138,40 @@ public sealed class KsefScreenTests
         Assert.Null(model.Ksef);
     }
 
+    // ADR-092 §11.10 i ADR-055 §11: żółta liczba w menu i powiązanie faktur z dokumentami — dopiero po zgodzie użytkownika.
+    [Fact]
+    public async Task Ksef_BadgeCountsMissingAndLinkAsksFirst()
+    {
+        var api = new WorkspaceTestApi { AdditionalPermissions = ["ViewDocuments", "EditDocuments"], PendingKsef = new(4, 3) };
+        api.KsefLinkRows =
+        [
+            new(11, 71, "K-11", "FV 1/2099", "Seller", "Nabywca fikcyjny", true, null) { Questions = ["Ewidencja za 01-2099 została wysłana."], Agreement = "zgoda" },
+            new(12, 72, "K-12", "FZ 2/2099", "Buyer", "Dostawca fikcyjny", false, null),
+            new(13, 73, "K-13", "FZ 3/2099", "Buyer", "Dostawca fikcyjny", true, "Różni się kwota brutto.")
+        ];
+        var model = await TableViewTests.Open(api);
+        Assert.Equal("4", model.KsefBadge);
+        Assert.Contains("bez powiązania z istniejącym dokumentem: 3", model.KsefBadgeHint);
+        await model.OpenKsef();
+        var prompts = new List<string>(); var answer = false;
+        var screen = new KsefViewModel(api, Guid.NewGuid(), true, x => x(), _ => { }) { Confirm = text => { prompts.Add(text); return Task.FromResult(answer); } };
+        await screen.Show();
+        Assert.True(screen.CanLink); Assert.Contains("3", screen.LinkStatus);
+        await screen.Link();
+        Assert.Empty(api.KsefLinked);
+        Assert.Contains("FV 1/2099 — Nabywca fikcyjny", prompts[0]); Assert.Contains("została wysłana", prompts[0]); Assert.DoesNotContain("FZ 3/2099", prompts[0]);
+        Assert.Contains("FZ 3/2099: Różni się kwota brutto.", screen.UnclearText);
+        answer = true;
+        await screen.Link();
+        Assert.Equal([new(11, 71, "zgoda"), new(12, 72)], api.KsefLinked);
+        Assert.True(screen.HasUnclear); Assert.False(screen.CanLink);
+        await model.Ksef!.Show();
+        Assert.Equal("2", model.KsefBadge);
+        api.PendingKsef = new(0, 0);
+        await model.Ksef.Show();
+        Assert.Null(model.KsefBadge); Assert.Null(model.KsefBadgeHint);
+    }
+
     [Fact]
     public async Task Ksef_PdfFollowsSelectionThenCurrentRowAndReportsFailures()
     {

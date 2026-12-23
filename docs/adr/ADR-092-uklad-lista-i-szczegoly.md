@@ -485,3 +485,14 @@ jak na pierwszej wizualizacji. Bez migracji baz.
 - **Firma u góry menu** rozwija w miejscu listę firm użytkownika (strzałki, Enter, Esc; litera przenosi do firmy na tę literę). Wybór przełącza
   firmę bez ekranu wyboru: program pyta o niezapisane zmiany, dostęp sprawdza na świeżej liście z serwera i otwiera pulpit nowej firmy
   (`MainViewModel.SwitchCompany`). „Zmień firmę” w grupie FIRMA zostaje.
+
+### 11.10 Żółta liczba przy „Faktury z KSeF”
+
+Polecenie właściciela 2026-12-23: „Kółeczko ma powstać gdy w tabeli SQL KSeF są nowe dokumenty.” Bez migracji baz.
+
+- Liczba to faktury w `ksef.Invoices` bez dokumentu (`GET …/ksef/pending`), tak samo jak liczby przy miesiącach ekranu KSeF. Zero — bez kółka.
+- Program odczytuje ją po otwarciu firmy, po odświeżeniu ekranu KSeF i co 5 minut. Żądanie jest bierne (`ApiSecurity.IsPassive`), więc nie
+  przedłuża sesji, a błąd odczytu zostawia poprzednią liczbę bez komunikatu. API nie łączy się z KSeF — skrzynkę wypełnia usługa Operations.
+- Kółko pozycji menu ustawia właściwość `SideMenu.Badge`; dymek opisuje, co jest liczone (`MainViewModel.KsefPending.cs`).
+- Lista firm (wybór firmy i menu) zawiera tylko firmy, do których konto ma dostęp z prawem odczytu firmy (`ViewProfile`). Rola administratora
+  instalacji sama nie daje dostępu do firmy.

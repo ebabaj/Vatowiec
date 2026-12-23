@@ -151,6 +151,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         await ReadTableViews();
         // ADR-056: po otwarciu firmy pulpit; kartoteki użytkownik otwiera z menu.
         _ = companyBackups?.CheckBackupReminder();
+        _ = KsefPendingTick();
     }
 
     public Task OpenClickedCompany(CompanyResponse company)
@@ -406,6 +407,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearBackupState();
         ResetDocumentArea();
         DocumentTempFiles.Clear();
+        SetKsefPending(null);
     }
     private void ResetSession()
     {

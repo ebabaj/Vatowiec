@@ -32,8 +32,12 @@ public sealed class SideMenu : Panel
     public static readonly AttachedProperty<MenuIcon> IconProperty = AvaloniaProperty.RegisterAttached<SideMenu, Button, MenuIcon>("Icon");
     public static MenuIcon GetIcon(Button item) => item.GetValue(IconProperty);
     public static void SetIcon(Button item, MenuIcon value) => item.SetValue(IconProperty, value);
+    // Żółta liczba przy pozycji (np. nowe faktury z KSeF); pusta — bez kółka.
+    public static readonly AttachedProperty<string?> BadgeProperty = AvaloniaProperty.RegisterAttached<SideMenu, Button, string?>("Badge");
+    public static string? GetBadge(Button item) => item.GetValue(BadgeProperty);
+    public static void SetBadge(Button item, string? value) => item.SetValue(BadgeProperty, value);
     static SideMenu() => IconProperty.Changed.AddClassHandler<Button>((item, _) =>
-        item.ContentTemplate = GetIcon(item) == MenuIcon.None ? null : new FuncDataTemplate<string>((text, _) => MenuIcons.Row(GetIcon(item), text)));
+        item.ContentTemplate = GetIcon(item) == MenuIcon.None ? null : new FuncDataTemplate<string>((text, _) => MenuIcons.Row(GetIcon(item), text, item)));
 
     private static readonly TimeSpan ShowDelay = TimeSpan.FromMilliseconds(200), HideDelay = TimeSpan.FromMilliseconds(400);
     private static readonly Geometry PinShape = Geometry.Parse("M8,2 H16 V4 H15 V10 L17,13 V15 H13 V21 L12,23 L11,21 V15 H7 V13 L9,10 V4 H8 Z");

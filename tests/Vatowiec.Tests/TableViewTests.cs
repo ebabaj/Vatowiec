@@ -561,6 +561,17 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(item);
     }
     public Task<VatImportItem> ResumeVatImportGus(Guid companyId, int importId) { GusResumes++; return Task.FromResult(VatImportList.Single(x => x.Id == importId)); }
+    // ADR-055 §11: faktury bez dokumentu i powiązanie z dokumentami, które już są.
+    public KsefPending PendingKsef = new(0, 0);
+    public KsefLinkRow[] KsefLinkRows = [];
+    public List<KsefLinkItem> KsefLinked = [];
+    public Task<KsefPending> KsefPending(Guid companyId) => Task.FromResult(PendingKsef);
+    public Task<KsefLinkResult> PreviewKsefLinks(Guid companyId) => Task.FromResult(new KsefLinkResult(0, KsefLinkRows));
+    public Task<KsefLinkResult> LinkKsefDocuments(Guid companyId, KsefLinkRequest value)
+    {
+        KsefLinked.AddRange(value.Items); PendingKsef = new(PendingKsef.Missing - value.Items.Length, 0);
+        return Task.FromResult(new KsefLinkResult(value.Items.Length, []));
+    }
     // ADR-055: skrzynka KSeF (KsefScreenTests).
     public string? KsefRole;
     public int KsefRequests;

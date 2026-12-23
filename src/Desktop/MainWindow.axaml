@@ -1114,7 +1114,8 @@
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_DOKUMENTY" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
         <Button Content="Dokumenty" Click="DocumentsClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuDocuments" desktop:SideMenu.Screen="Documents" desktop:SideMenu.Icon="Document"/>
-        <Button Content="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef" desktop:SideMenu.Screen="Ksef" desktop:SideMenu.Icon="Inbox"/>
+        <Button Content="Faktury z KSeF" Click="KsefClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKsef" desktop:SideMenu.Screen="Ksef" desktop:SideMenu.Icon="Inbox"
+                desktop:SideMenu.Badge="{Binding KsefBadge}" ToolTip.Tip="{Binding KsefBadgeHint}" AutomationProperties.HelpText="{Binding KsefBadgeHint}"/>
         <Button Content="Rejestry VAT" Click="VatRegistersClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatRegisters" desktop:SideMenu.Screen="VatRegisters" desktop:SideMenu.Icon="List"/>
         <Button Content="Księga przychodów i rozchodów" Click="KpirClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuKpir" desktop:SideMenu.Screen="Kpir" desktop:SideMenu.Icon="Book"/>
         <Button Content="Ewidencja przychodów (ryczałt)" Click="RevenueClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuRevenue" desktop:SideMenu.Screen="Revenue" desktop:SideMenu.Icon="Chart"/>

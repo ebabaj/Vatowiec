@@ -15,7 +15,8 @@ public static class CompanyEndpoints
             var userId = context.UserId();
             var rows = await (from access in system.CompanyAccesses.AsNoTracking()
                               join company in system.Companies.AsNoTracking() on access.CompanyId equals company.Id
-                              where access.UserId == userId && company.IsActive
+                              // Bez prawa odczytu firmy (ViewProfile) serwer i tak jej nie otworzy — nie ma jej też na liście.
+                              where access.UserId == userId && company.IsActive && (access.Permissions & CompanyPermission.ViewProfile) != 0
                               orderby company.Name
                               select new { company.Id, company.Name, access.Permissions }).ToListAsync(context.RequestAborted);
             return Results.Ok(rows.Select(x => new { companyId = x.Id, name = x.Name, permissions = Permissions(x.Permissions) }));

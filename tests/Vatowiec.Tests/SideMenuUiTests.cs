@@ -29,7 +29,7 @@ public sealed class SideMenuUiTests
                 AppBuilder.Configure<SecurityTestApp>().UsePlatformDetect().AfterSetup(_ => Dispatcher.UIThread.Post(async () =>
                 {
                     var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-                    var api = DocumentCatalogDesktopTests.Api();
+                    var api = DocumentCatalogDesktopTests.Api(); api.PendingKsef = new(12, 3);
                     using var model = new MainViewModel(_ => api) { UserName = "fixture" };
                     var window = new MainWindow(model) { Width = 1280, Height = 720 }; lifetime.MainWindow = window;
                     var output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vatowiec", "Verification", "ADR-092");
@@ -69,6 +69,9 @@ public sealed class SideMenuUiTests
         Assert.True(menu.IsPinned); Assert.Equal(WorkScreenMetrics.MenuWidth, menu.Bounds.Width);
         Assert.Contains("current", Part<Button>("MenuDocuments").Classes);
         Assert.Equal(model.IsInstallationAdministrator, Part<Button>("InstallationSettings").IsVisible);
+        // ADR-092 §11.10: żółta liczba faktur z KSeF bez dokumentu.
+        var badge = Assert.Single(Part<Button>("MenuKsef").GetVisualDescendants().OfType<Border>(), x => x.Classes.Contains("menuBadge") && x.IsEffectivelyVisible);
+        Assert.Equal("12", ((TextBlock)badge.Child!).Text);
         Save(window, Path.Combine(output, "menu-pinned-1280x720.png"));
 
         // Alt przenosi kursor na otwarty ekran, Esc oddaje go tabeli.

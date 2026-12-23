@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Integrations;
 using Vatowiec.Core.Infrastructure.Persistence;
 
@@ -119,8 +120,26 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         download.FinishedAtUtc = finished;
         config.NextRunAtUtc = config.IsEnabled ? finished + TimeSpan.FromMinutes(config.IntervalMinutes) : null;
         await db.SaveChangesAsync(ct);
+        await LinkDocuments(db, registration.CompanyId, ct);
         var pending = await db.KsefDownloads.AnyAsync(x => x.Status == KsefDownloadStatus.Requested, ct);
         return pending ? finished : config.NextRunAtUtc;
+    }
+
+    // ADR-055 §11: faktury, których numer KSeF jest już w dokumentach (np. z FakturaXL), wiążą się same. Błąd nie zmienia wyniku pobrania — ponowi go następne.
+    private async Task LinkDocuments(CompanyDbContext db, Guid companyId, CancellationToken ct)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+            var linked = await KsefDocumentLinks.LinkByNumber(db, ct);
+            await transaction.CommitAsync(ct);
+            if (linked > 0) logger.LogInformation("KSeF: {Count} invoice(s) linked to existing documents of company {CompanyId}", linked, companyId);
+        }
+        catch (Exception error) when (error is Microsoft.Data.SqlClient.SqlException or DbUpdateException or InvalidOperationException)
+        {
+            logger.LogWarning("KSeF: documents of company {CompanyId} not linked ({ErrorType})", companyId, error.GetType().Name);
+        }
     }
 
     // Pobranie bez wyniku dłużej niż InterruptedAfter — przerwane (restart lub awaria usługi przed zapisem wyniku).

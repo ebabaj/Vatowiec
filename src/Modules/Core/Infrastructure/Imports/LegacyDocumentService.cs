@@ -237,6 +237,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
         }
         await Settlements(package, batch.Id, ct);
         await db.SaveChangesAsync(ct);
+        await KsefDocumentLinks.LinkByNumber(db, ct);
         var after = await Plan(package, batch.StartYear, ct);
         await transaction.CommitAsync(ct);
         return new(created.Length, With(LegacyDocumentActions.Link).Length, replaced.Length, after.Plans.Count(x => x.State == LegacyDocumentStates.Ready), Response(after));
@@ -244,7 +245,7 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
 
     private static void Header(Document x, DocumentHeaderData h)
     {
-        (x.DocumentKindId, x.KsefNumber, x.CurrencyCode, x.AuthorContractorId, x.Number, x.TotalAmount) = (h.DocumentKindId, h.KsefNumber, h.CurrencyCode, h.AuthorContractorId, h.Number, h.TotalAmount);
+        (x.DocumentKindId, x.KsefNumber, x.CurrencyCode, x.AuthorContractorId, x.Number, x.TotalAmount) = (h.DocumentKindId, h.KsefNumber ?? x.KsefNumber, h.CurrencyCode, h.AuthorContractorId, h.Number, h.TotalAmount);
         (x.IssueDate, x.SaleDate, x.ReceivedDate, x.Description, x.Notes) = (h.IssueDate, h.SaleDate, h.ReceivedDate, h.Description, h.Notes);
     }
 

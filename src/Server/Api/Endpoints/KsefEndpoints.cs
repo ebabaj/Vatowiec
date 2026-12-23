@@ -8,6 +8,7 @@ using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Integrations;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
@@ -40,6 +41,9 @@ public static class KsefEndpoints
         root.MapPost("/ksef/invoices/column-values", InvoiceColumnValues);
         root.MapGet("/ksef/invoices/{invoiceId:int}/xml", Xml);
         root.MapGet("/ksef/invoices/{invoiceId:int}/pdf", Pdf);
+        root.MapGet("/ksef/pending", Pending);
+        root.MapPost("/ksef/documents/links/preview", PreviewLinks);
+        root.MapPost("/ksef/documents/links", Link);
         root.MapPost("/ksef/documents/preview", PreviewDocuments);
         root.MapPost("/ksef/documents", AddDocuments);
     }
@@ -286,6 +290,56 @@ public static class KsefEndpoints
         return Results.File(result.Pdf, "application/pdf", row.KsefNumber + ".pdf");
     }
 
+    // Żółta liczba w menu: faktury bez dokumentu (jak liczby przy miesiącach). Żądanie bierne — program odpytuje je w tle (ApiSecurity.IsPassive).
+    public static bool IsPending(PathString path) => path.StartsWithSegments("/api/v1/companies", StringComparison.OrdinalIgnoreCase, out var rest) &&
+        rest.Value?.Split('/') is ["", var company, var area, var name] && Guid.TryParse(company, out _) &&
+        area.Equals("ksef", StringComparison.OrdinalIgnoreCase) && name.Equals("pending", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<IResult> Pending(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    {
+        await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        var missing = await access.Context.KsefInvoices.CountAsync(x => x.DocumentId == null, http.RequestAborted);
+        var known = missing == 0 ? 0 : (await KsefDocumentLinks.Find(access.Context, http.RequestAborted)).Select(x => x.InvoiceId).Distinct().Count();
+        return Results.Json(new KsefPending(missing, known), Json);
+    }
+
+    // §11: naprawa powiązań dokumentów z fakturami ze skrzynki — podgląd (z pytaniami o skutki), potem zapis zatwierdzonych wierszy.
+    private static Task<IResult> PreviewLinks(Guid companyId, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+        DocumentEndpoints.Save(companyId, http, s, async (db, writer, actor, ct) =>
+        {
+            var found = await KsefDocumentLinks.Find(db, ct);
+            var ids = found.Select(x => x.DocumentId).ToList();
+            var numbers = await db.Documents.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Number, ct);
+            var rows = new List<KsefLinkRow>();
+            foreach (var x in found.Where(x => x.Problem is not null || !x.AddsNumber).Concat(found.Where(x => x.Problem is null && x.AddsNumber).Take(KsefLinkRequest.MaxNumbers)))
+            {
+                var row = new KsefLinkRow(x.InvoiceId, x.DocumentId, x.KsefNumber, numbers.GetValueOrDefault(x.DocumentId) ?? x.Number, x.Role, x.Counterparty, x.AddsNumber, x.Problem);
+                if (x is { Problem: null, AddsNumber: true })
+                {
+                    var (problem, question) = await DocumentEndpoints.Attempt(writer, () => writer.AssignKsef(x.DocumentId, x.InvoiceId, null, actor, ct, preview: true));
+                    row = row with { Problem = problem, Agreement = question?.Token, Questions = [.. question?.Questions.Select(q => q.Message) ?? []] };
+                }
+                rows.Add(row);
+            }
+            return Results.Json(new KsefLinkResult(0, [.. rows]), Json);
+        });
+
+    private static Task<IResult> Link(Guid companyId, KsefLinkRequest value, HttpContext http, [AsParameters] IncomeTaxRequestServices s) =>
+        DocumentEndpoints.Save(companyId, http, s, async (db, writer, actor, ct) =>
+        {
+            if (value?.Items is not { Length: > 0 and <= KsefLinkRequest.MaxNumbers } items || items.DistinctBy(x => x.DocumentId).Count() != items.Length)
+                return Error(400, "ksef_links_invalid", $"Podaj od 1 do {KsefLinkRequest.MaxNumbers} różnych dokumentów.");
+            var skipped = new List<KsefLinkRow>();
+            foreach (var x in items)
+            {
+                var (problem, question) = await DocumentEndpoints.Attempt(writer, () => writer.AssignKsef(x.DocumentId, x.InvoiceId, x.Agreement, actor, ct));
+                if (problem is null && question is null) continue;
+                var number = await db.Documents.AsNoTracking().Where(d => d.Id == x.DocumentId).Select(d => d.Number).FirstOrDefaultAsync(ct);
+                skipped.Add(new(x.InvoiceId, x.DocumentId, "", number, "", null, true, problem ?? "Skutki zapisu zmieniły się od podglądu — sprawdź go ponownie."));
+            }
+            return Results.Json(new KsefLinkResult(items.Length - skipped.Count, [.. skipped]), Json);
+        });
+
     private static int[] Ids(KsefDocumentsRequest? value) => value?.InvoiceIds?.Distinct().Take(500).ToArray() ?? [];
 
     private static async Task<IResult> PreviewDocuments(Guid companyId, KsefDocumentsRequest value, HttpContext http, CompanyDatabaseResolver resolver,
@@ -314,6 +368,8 @@ public static class KsefEndpoints
             await CompanyWriteLock.Acquire(db, "ContractorHierarchy", ct);
             await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
             await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
+            // §11: dokument z tym samym numerem KSeF jest powiązany zawsze, także gdy jego treści nie wolno zastąpić.
+            await KsefDocumentLinks.LinkByNumber(db, ct);
             var importer = new KsefDocumentImporter(db, accounts);
             var (plan, error) = await importer.Analyze(Ids(value), ct);
             if (plan is null) return Error(400, "ksef_documents_invalid", error!);

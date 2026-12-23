@@ -329,6 +329,10 @@ public interface IVatowiecApiClient : IDisposable
     Task<byte[]> KsefInvoicePdf(Guid companyId, int invoiceId) => throw new NotSupportedException();
     Task<DocumentPdfCheck> DocumentPdfCheck(Guid companyId, int documentId) => throw new NotSupportedException();
     Task<DocumentPdfFile> DocumentPdf(Guid companyId, int documentId) => throw new NotSupportedException();
+    // ADR-055 §11: faktury bez dokumentu (żądanie bierne) i powiązanie ich z dokumentami, które już są.
+    Task<KsefPending> KsefPending(Guid companyId) => Task.FromResult(new KsefPending(0, 0));
+    Task<KsefLinkResult> PreviewKsefLinks(Guid companyId) => throw new NotSupportedException();
+    Task<KsefLinkResult> LinkKsefDocuments(Guid companyId, KsefLinkRequest value) => throw new NotSupportedException();
     Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) => throw new NotSupportedException();
     Task<FakturaXlConfigurationResponse> FakturaXlConfiguration(Guid companyId) => throw new NotSupportedException();
@@ -785,6 +789,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         await EnsureSuccess(response, false, request.RequestUri);
         return await response.Content.ReadAsByteArrayAsync();
     }
+    public Task<KsefPending> KsefPending(Guid companyId) => Get<KsefPending>($"api/v1/companies/{companyId}/ksef/pending");
+    public Task<KsefLinkResult> PreviewKsefLinks(Guid companyId) => Write<KsefLinkResult>($"api/v1/companies/{companyId}/ksef/documents/links/preview", new { }, false);
+    public Task<KsefLinkResult> LinkKsefDocuments(Guid companyId, KsefLinkRequest value) => Write<KsefLinkResult>($"api/v1/companies/{companyId}/ksef/documents/links", value, false);
     public Task<KsefDocumentsPreview> PreviewKsefDocuments(Guid companyId, KsefDocumentsRequest value) =>
         Write<KsefDocumentsPreview>($"api/v1/companies/{companyId}/ksef/documents/preview", value, false);
     public Task<KsefDocumentsResult> AddKsefDocuments(Guid companyId, KsefDocumentsRequest value) =>

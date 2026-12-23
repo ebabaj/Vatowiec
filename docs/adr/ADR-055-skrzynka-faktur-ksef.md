@@ -3,7 +3,7 @@
 Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela 2026-11-30** (wraz ze zgodą
 na próbę na publicznym środowisku TEST MF); wdrożony 2026-11-30 — tabele, usługa Operations, API
 i ekrany (pkt 8). Zadania właściciela — pkt 9. Faktury błędne — pkt 10
-(decyzja właściciela 2026-12-20, wdrożona tego samego dnia).
+(decyzja właściciela 2026-12-20, wdrożona tego samego dnia). Powiązania z dokumentami — pkt 11.
 
 Powiązane:
 
@@ -347,3 +347,40 @@ błędna faktura nie zostanie ujęta w ewidencji”.
    `VatEntryCalculatorTests.Attention_*`, `KpirEntryCalculatorTests`,
    `DocumentDesktopTests.Documents_AttentionStaysUntilUserClearsIt`,
    `KsefScreenTests`.
+
+## 11. Powiązanie dokumentów z fakturami ze skrzynki (2026-12-23)
+
+Polecenie właściciela 2026-12-23: „Są dokumenty, które są też w KSeF, a nie mają
+nr KSeF. Do takiej sytuacji w ogóle nie powinno dojść. […] Pilnuj spójności danych.”
+
+**Przyczyna.** Dokument mógł powstać z innego źródła niż KSeF (JPK_FA nie zawiera
+numeru KSeF, FakturaXL go podaje). „Dodaj do dokumentów” umiało tylko zastąpić całą
+treść, a dokument ujęty w ewidencji VAT albo poprawiony ręcznie odrzucało w całości —
+razem z numerem KSeF i powiązaniem. Aktualizacja z FakturaXL bez numeru KSeF
+kasowała numer, który dokument już miał.
+
+**Zasady.** Regułę dopasowania ma wyłącznie `KsefDocumentLinks`:
+
+| Faktura w skrzynce i dokument | Co robi program |
+| --- | --- |
+| ten sam numer KSeF, wystawca zgodny | wiąże sam; treści dokumentu nie zmienia |
+| dokument bez numeru KSeF; ten sam wystawca, numer, data wystawienia, kwota brutto i waluta | proponuje; numer dopisuje po zatwierdzeniu przez użytkownika |
+| ten sam wystawca i numer, ale inna data, kwota albo waluta; kilka możliwości; inny wystawca przy tym samym numerze KSeF | nie wiąże; podaje różnicę, rozstrzyga użytkownik |
+
+1. Powiązanie po numerze KSeF wykonuje każdy zapis dokumentu, każdy import
+   (FakturaXL, JPK, stary program) i usługa Operations po pobraniu z KSeF.
+2. **Naprawa**: DOKUMENTY → Faktury z KSeF → „Powiąż z dokumentami”. Program pokazuje,
+   co zrobi, wraz z pytaniami o skutki (np. miesiąc z wysłanym JPK), i zapisuje po
+   zgodzie. Numer dopisuje `DocumentWriter.AssignKsef` — z historią zmian i bez zmiany
+   reszty dokumentu. API: `POST …/ksef/documents/links/preview` i `…/links`.
+3. Zmiana albo usunięcie numeru KSeF w powiązanym dokumencie wymaga zgody
+   (pytanie `ksef_link`); powiązanie wtedy znika, a faktura wraca do niedodanych.
+4. FakturaXL i import ze starego programu nie kasują numeru KSeF. Inny numer
+   w FakturaXL niż w dokumencie to problem przy tym dokumencie, bez zapisu.
+5. Samo powiązanie nie oznacza, że treść dokumentu pochodzi z KSeF — o tym świadczy
+   historia (`ksef-`). Dlatego nie blokuje importu JPK.
+6. Program nie porównuje jeszcze kwoty i daty dokumentu z fakturą, gdy numer KSeF
+   jest ten sam: wiąże je i różnicy nie zgłasza.
+
+Testy: `KsefApiSqlTests`, `FakturaXlSqlTests`,
+`KsefDesktopTests.Ksef_BadgeCountsMissingAndLinkAsksFirst`.

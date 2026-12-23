@@ -112,6 +112,10 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             var messages = await Effects(document.Id, state, old!, response.Data, new(), new(), [], value.Agreement, actor, ct);
             if (messages.Count > 0) response = response with { Messages = [.. messages] };
         }
+        // ADR-055 §11: ta sama faktura w skrzynce KSeF — powiązanie po numerze KSeF, a bez numeru podpowiedź.
+        await KsefDocumentLinks.LinkByNumber(db, ct, document.Id);
+        if ((await KsefDocumentLinks.Find(db, ct, document.Id)).Any(x => x is { AddsNumber: true, Problem: null }))
+            response = response with { Messages = [.. response.Messages ?? [], "Ta faktura jest w skrzynce KSeF — aby dopisać jej numer, otwórz Faktury z KSeF i wybierz „Powiąż z dokumentami”."] };
         await transaction.CommitAsync(ct);
         return (response, create);
     }
@@ -344,6 +348,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     private async Task<List<string>> Effects(int documentId, Before before, DocumentData old, DocumentData data, VatEntryService.DocumentChoice vat,
         DocumentLedger.LedgerChoice ledger, List<DocumentQuestion> questions, string? agreement, VatEntryActor actor, CancellationToken ct)
     {
+        await FollowKsef(documentId, data.Header.KsefNumber, questions, ct);
         var outcome = await _vat.Follow(documentId, before.Vat, vat, actor, ct);
         questions.AddRange(outcome.Questions);
         await _ledger.Follow(documentId, before.Ledger, ledger, outcome.Messages, questions, actor, ct);
@@ -360,6 +365,37 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         db.DocumentChanges.Add(Change(ConsentRecord, documentId, actor, null, JsonSerializer.Serialize(new { Questions = questions, SentMonths = sent }, Json)));
         await db.SaveChangesAsync(ct);
         return outcome.Messages;
+    }
+
+    // ADR-055 §11: dokument powiązany ze skrzynką ma numer KSeF swojej faktury. Inny numer rozwiązuje powiązanie — po pytaniu, nigdy po cichu.
+    private async Task FollowKsef(int documentId, string? number, List<DocumentQuestion> questions, CancellationToken ct)
+    {
+        var linked = await db.KsefInvoices.AsNoTracking().Where(x => x.DocumentId == documentId).Select(x => new { x.Id, x.KsefNumber }).FirstOrDefaultAsync(ct);
+        if (linked is null || linked.KsefNumber == Blank(number)) return;
+        questions.Add(new("ksef_link", $"Dokument jest powiązany z fakturą z KSeF o numerze {linked.KsefNumber}. Z innym numerem KSeF albo bez niego powiązanie zniknie, " +
+            "a faktura wróci do niedodanych. Zmienić?"));
+        await db.KsefInvoices.Where(x => x.Id == linked.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null), ct);
+    }
+
+    // ADR-055 §11: zatwierdzona propozycja — dokument dostaje numer KSeF i powiązanie ze swoją fakturą w skrzynce; jego treść zostaje.
+    // Warunki sprawdzane są ponownie pod blokadą, a skutki (np. miesiąc z wysłanym JPK) pytają jak przy każdej zmianie numeru.
+    public async Task AssignKsef(int documentId, int invoiceId, string? agreement, VatEntryActor actor, CancellationToken ct, bool preview = false)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
+        await Lock(ct);
+        var match = (await KsefDocumentLinks.Find(db, ct, documentId)).SingleOrDefault(x => x.InvoiceId == invoiceId && x.Problem is null) ??
+            throw Error(409, "ksef_link_stale", "Dokument albo faktura zmieniły się od podglądu — odśwież listę i sprawdź je ponownie.");
+        if (match.AddsNumber)
+        {
+            var old = (await Load(db, companyId, documentId, ct))!.Data;
+            var state = await State(documentId, ct);
+            var (data, _) = await Store(documentId, old, old with { Header = old.Header with { KsefNumber = match.KsefNumber, KsefAssignedAt = match.AcquiredAt ?? old.Header.KsefAssignedAt } }, actor, ct);
+            await Effects(documentId, state, old, data, new(), new(), [], agreement, actor, ct);
+        }
+        await KsefDocumentLinks.Set(db, invoiceId, documentId, ct);
+        if (preview) await transaction.RollbackAsync(ct);
+        else await transaction.CommitAsync(ct);
     }
 
     // §4.4: o wysłaniu świadczy wyłącznie status w tabeli Deklaracje.

@@ -105,6 +105,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) })
             .ToListAsync(ct);
         var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
+        var linkedNumbers = await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && x.KsefNumber != null).ToDictionaryAsync(x => x.Id, x => x.KsefNumber!, ct);
         foreach (var item in plan.Items.Where(x => x.Problem is null))
         {
             if (links.TryGetValue(item.Staged.ExternalId, out var link))
@@ -112,6 +113,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
                 item.Link = link; item.DocumentId = link.DocumentId;
                 item.Action = link.ContentHash == item.Staged.Hash && !(item.Doc.Lines.Count > 0 && emptyDocs.Contains(link.DocumentId)) ? "Same"
                     : edits.TryGetValue(link.DocumentId, out var edited) && edited > link.UpdatedAtUtc ? "Edited" : "Update";
+                if (item.Action == "Update" && item.Doc.KsefNumber is { } newer && linkedNumbers.TryGetValue(link.DocumentId, out var older) && newer != older)
+                { item.Problem = $"Dokument ma w Vatowcu numer KSeF {older}, a w FakturaXL {newer} — nie zmieniono go, sprawdź, który jest właściwy."; continue; }
                 if (item.Action == "Same" && item.Account is not null && !withAccount.Contains(link.DocumentId)) item.Action = "Account";
                 continue;
             }
@@ -245,9 +248,10 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
                 db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             }
             var h = data.Header;
-            document.DocumentKindId = h.DocumentKindId; document.KsefNumber = h.KsefNumber; document.CurrencyCode = h.CurrencyCode;
+            // ADR-055 §11: brak numeru KSeF w FakturaXL nie kasuje numeru, który dokument już ma.
+            document.DocumentKindId = h.DocumentKindId; document.KsefNumber = h.KsefNumber ?? document.KsefNumber; document.CurrencyCode = h.CurrencyCode;
             document.AuthorContractorId = h.AuthorContractorId; document.IssueDate = h.IssueDate; document.IssuePlace = h.IssuePlace;
-            document.Number = h.Number; document.SaleDate = h.SaleDate; document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt;
+            document.Number = h.Number; document.SaleDate = h.SaleDate; document.TotalAmount = h.TotalAmount; document.KsefAssignedAt = h.KsefAssignedAt ?? document.KsefAssignedAt;
             document.ReceivedDate = h.ReceivedDate; document.Notes = h.Notes;
             await db.SaveChangesAsync(ct);
             if (item.Action != "New") await DocumentStore.DeleteChildren(db, document.Id, ct);
@@ -273,6 +277,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             item.DocumentId = document.Id;
             switch (item.Action) { case "New": created++; break; case "Fill": completed++; break; default: updated++; break; }
         }
+        await KsefDocumentLinks.LinkByNumber(db, ct);
         return (created, completed, updated);
     }
 

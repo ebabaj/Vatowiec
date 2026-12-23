@@ -108,7 +108,7 @@ public partial class MainWindow : Window
         ApplicationMenu.Closed += (_, _) => ScheduleContentFocus(true);
         expiryTimer.Tick += (_, _) => model.CheckExpiry();
         expiryTimer.Start();
-        lighthouseTimer.Tick += (_, _) => Run(model.KsefLighthouseTick);
+        lighthouseTimer.Tick += (_, _) => Run(async () => { await model.KsefLighthouseTick(); await model.KsefPendingTick(); });
         lighthouseTimer.Start();
         // Siatka bezpieczeństwa dla wyjątków spoza UiActions (np. obsługi w kontrolkach): komunikat
         // w oknie zamiast zamknięcia programu z utratą niezapisanego szkicu (ADR-046).

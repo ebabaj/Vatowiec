@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
@@ -58,13 +59,19 @@ public static class MenuIcons
         return path;
     }
 
-    // Treść pozycji menu: ikona i nazwa; podwójne podkreślenie w nazwie to zwykły znak „_”.
-    public static Control Row(MenuIcon icon, string? text)
+    // Treść pozycji menu: ikona, nazwa i liczba (SideMenu.Badge); podwójne podkreślenie w nazwie to zwykły znak „_”.
+    public static Control Row(MenuIcon icon, string? text, Button item)
     {
         var name = new AccessText { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         var shape = Shape(icon);
         shape.Margin = new(0, 0, 11, 0);
         DockPanel.SetDock(shape, Dock.Left);
-        return new DockPanel { Children = { shape, name } };
+        var count = new TextBlock();
+        count.Bind(TextBlock.TextProperty, item.GetObservable(SideMenu.BadgeProperty));
+        var badge = new Border { Child = count };
+        badge.Classes.Add("menuBadge");
+        badge.Bind(Visual.IsVisibleProperty, item.GetObservable(SideMenu.BadgeProperty, x => !string.IsNullOrEmpty(x)));
+        DockPanel.SetDock(badge, Dock.Right);
+        return new DockPanel { Children = { shape, badge, name } };
     }
 }
