@@ -156,6 +156,10 @@ z `PendingDocumentSeen.Of` pomijany; przed usunięciem baz firmy `EnsureFileStor
 odtworzenie kopii (`MergeFileStore`) i ponowne dodanie tego samego pliku (`CompanyFileStorage.Put`).
 Etap 3: podgląd HTML deklaracji tworzy przy każdym otwarciu `JpkViewerRunner.Render` — ani nazwa, ani czas zastanego pliku niczego nie potwierdzają; lista porcjami podaje
 `TableChunks<T>` identyfikator i wersję wiersza, a arkusz powstaje dopiero po `IsCurrent` (nowa lista porcjami musi tam trafić).
+Domknięcie (właściciel 2026-12-24: „wdrażaj, commituj, wysyłaj na main”): import JPK_V7 nie obniża podstawy poniżej ulgi pozostającej w ewidencji — regułę ma wyłącznie
+`VatImportReliefs` (`KeepRelief`); pozycja kosztowa z nieznanym VAT nigdy nie wchodzi do księgi z odliczeniem ani jako samo netto, gdy brutto jest większe; wznowione usuwanie firmy porównuje
+skrót manifestu archiwum (`ArchiveManifestSha256`); uszkodzony plik wstrzymuje odtworzenie także bez bazy plików firmy; podglądy HTML deklaracji i UPO zapisuje i usuwa wyłącznie
+`JpkPreviews` w `Raporty\JPK\Podglądy` — HTML obok XML należy do użytkownika; lista z osobnym odczytem sum sprawdza się przez `IsCurrent(…, always: true)`.
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze
@@ -795,7 +799,7 @@ wykonuje commity (po buildzie, testach i `dotnet format`), z tytułem `ADR-069: 
 zapisujemy na komputerze użytkownika w `Dokumenty\[Firma]\Raporty\…` — JPK w `…\Raporty\JPK` (`ReportFolders`
 w Desktop; nazwa katalogu = nazwa firmy z listy bez znaków niedozwolonych). Po wytworzeniu JPK od razu zapisujemy
 podgląd HTML programem właściciela **JpkViewer** (osobne repozytorium „Wizualizacja JPK”, MIT —
-`JpkViewer.exe /nie-otwieraj plik.xml`); repozytoriów nie łączymy.
+`JpkViewer.exe /nie-otwieraj plik.xml`, podglądy w `Raporty\JPK\Podglądy`); repozytoriów nie łączymy.
 Właściciel (2026-12-11): **osobna tabela wytworzonych deklaracji** — numer i skrót pliku, ścieżka, status (wysłany,
 przetwarzany, jest UPO), podstawowe dane z UPO; pliki XML i PDF UPO w katalogu deklaracji. Projekt:
 [ADR-072](docs/adr/ADR-072-rejestr-wytworzonych-deklaracji.md). Decyzje: do czasu

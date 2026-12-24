@@ -207,7 +207,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         operation ??= Guid.NewGuid();
         var request = new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted,
             operation, Environment.MachineName, replace, own, preview?.Fingerprint);
-        // Zastępowane niewysłane pliki tej formy za okres — po zapisie ich pliki XML i HTML znikają z dysku (jak przy usuwaniu).
+        // Zastępowane niewysłane pliki tej formy za okres — po zapisie ich pliki XML i podglądy HTML znikają z dysku (jak przy usuwaniu).
         var replaced = replace
             ? (await api.Declarations(companyId)).Where(x => x.Status == DeclarationStatuses.Created && x.Period == period && x.FormCode == preview?.Form).ToArray()
             : [];
@@ -233,7 +233,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         confirmReplace = false;
         var removedFiles = await GeneratedJpk.RemoveReplaced(api, companyId, companyName, replaced);
         var path = await GeneratedJpk.Save(companyName, result.FileName, result.ContentBase64);
-        htmlPath = await JpkViewerRunner.Render(path);
+        htmlPath = await JpkViewerRunner.Render(companyName, path);
         await GeneratedJpk.WritePath(api, companyId, result.Declaration, path, report);
         resultText = $"Wytworzono {result.Declaration.DocumentNumber}: {path}" + (htmlPath is null
             ? JpkViewerRunner.Executable() is null ? " (podglądu HTML nie utworzono: brak programu JpkViewer)." : " (podglądu HTML nie udało się utworzyć)."

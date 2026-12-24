@@ -758,6 +758,7 @@ Działania w programie (prawo `EditDocuments`, audyt jak każdy wiersz, §7.1):
   `vat_bad_debt_exceeded`), regułę ma wyłącznie `VatBadDebtCalculator.Exceeded`;
 - wierszy, z których wynika podstawa ulgi, nie zmienia się ani nie wycofuje tak, żeby ujęta ulga przekroczyła kwotę faktury
   (409 `vat_bad_debt_basis`, `VatBadDebtCalculator.BasisProblem`) — najpierw trzeba poprawić albo wycofać ulgę;
+  import pliku JPK_V7 przestrzega tej samej reguły (`KeepRelief`, §14.5);
 - **zwiększenie jest powiązane z wierszem zmniejszenia** (`RelatedEntryId`, §9 pkt 13) i ograniczone **pozostałą**
   kwotą: zmniejszenie 100 zł, zwiększenia 60 zł i 60 zł → drugie zwiększenie najwyżej 40 zł (program pokazuje
   przekroczenie 20 zł). Saldo liczy się według stawek;
@@ -1373,7 +1374,11 @@ DOKUMENTY → „Rejestry VAT” i działania w zakładce „Rejestr VAT” doku
   Działania grupy: `Replace` (tylko wiersze poprzedniego importu — usunięte, w ich miejsce wiersze pliku), `Conflict`
   (wiersze ręczne i wiersze pliku — decyzja użytkownika), `KeepManual` (wiersze ręczne, plik ich nie ma — zostają),
   `KeepLinked` (wiersz grupy wskazywany przez `RelatedEntryId` wiersza spoza grupy — zostaje bez pytania, wiersze pliku
-  pominięte; żeby przyjąć plik, najpierw wycofać powiązany wiersz).
+  pominięte; żeby przyjąć plik, najpierw wycofać powiązany wiersz), `KeepRelief` (od 2026-12-24 — kwoty z pliku byłyby niższe od
+  ulgi na złe długi albo korekty dłużnika, która zostaje w ewidencji: jak `KeepLinked`, żeby przyjąć plik, najpierw wycofać ulgę).
+- `KeepRelief` wyznacza `VatImportReliefs` z wierszy dokumentu ze wszystkich miesięcy, bo ulga jest zwykle w innym miesiącu niż faktura. Dotyczy
+  i konfliktów, i wierszy zastępowanych bez pytania. Ulga zastępowana razem z podstawą przez ten sam plik niczego nie wstrzymuje. Gdy zależy to od
+  decyzji przy kilku konfliktach jednej faktury, rozstrzyga wybór użytkownika: niezgodny odrzuca import (409 `vat_bad_debt_basis` z numerami faktur).
 - Wszystkie zastane wiersze, które zostają, są **odłączane od importu** (`ImportId` = NULL, wpis audytu
   `VatRegisterEntry` przed/po); usuwane wiersze ręczne (decyzja „zastąp”) mają wpis audytu z `AfterJson` = NULL.
   Usuwanie obejmuje kwoty, oznaczenia, podstawy, przypisane pozycje i źródła marży. Znacznik zmian `jpk-…` jak dotąd.

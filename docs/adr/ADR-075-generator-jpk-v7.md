@@ -199,7 +199,7 @@ Kroki §11 wdrożone w czterech commitach `ADR-075: …`.
    a utrwalone `DI` zmienia się na numer KSeF; `OFF`/`BFK` zostają.
 5. **Program** — RAPORTY → „Plik JPK_VAT” (`JpkVatFileView`/`JpkVatFileViewModel`): miesiąc (domyślnie poprzedni), cel,
    zakres korekty, pola wyliczone i wpisywane, pouczenia, blokady i uwagi; „Wytwórz plik” zapisuje plik
-   `JPK_V7M_RRRRMM_zlozenie|korekta_<data-czas>.xml` w `Dokumenty\[Firma]\Raporty\JPK`, tworzy podgląd HTML JpkViewer
+   `JPK_V7M_RRRRMM_zlozenie|korekta_<data-czas>.xml` w `Dokumenty\[Firma]\Raporty\JPK`, tworzy podgląd HTML JpkViewer (ADR-072 §2.2)
    i wpisuje ścieżkę w tabeli deklaracji; niewysłany plik za okres — pytanie „Zastąpić?”.
 6. **Porównanie z plikiem wzorcowym** (§10 pkt 3, 2026-12-11, tymczasowy test poza repozytorium, fikcyjna firma
    developerska usunięta po teście): import pliku właściciela za 10.2026 (3084 wiersze) → wytworzenie przez API →

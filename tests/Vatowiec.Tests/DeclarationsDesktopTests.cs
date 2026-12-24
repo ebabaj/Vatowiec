@@ -169,7 +169,8 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.True(screen.CanOpenUpo);
 
         await screen.OpenUpo();
-        var html = Path.Combine(folder, "UPO_abc.html");
+        var html = JpkPreviews.PathOf("Firma: Test", "UPO_abc.xml", Sha("<pobrany/>"));
+        Assert.Equal(Path.Combine(folder, "Podglądy"), Path.GetDirectoryName(html));
         Assert.Equal(html, opened[^1]);
         Assert.Equal("<html>UPO</html>", await File.ReadAllTextAsync(html));
         Assert.Equal("<pobrany/>", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc.xml"))); // UPO XML obok deklaracji
@@ -244,6 +245,8 @@ public sealed class DeclarationsDesktopTests : IDisposable
         var xml = Path.Combine(folder, "JPK_V7M_202611_zlozenie.xml");
         await File.WriteAllTextAsync(xml, "<JPK/>");
         await File.WriteAllTextAsync(Path.ChangeExtension(xml, ".html"), "<html/>");
+        var preview = await JpkPreviews.Save("Firma: Test", xml, "<JPK/>"u8.ToArray(), "<html/>"u8.ToArray());
+        var otherPreview = await JpkPreviews.Save("Firma: Test", xml, "<zmieniony/>"u8.ToArray(), "<html/>"u8.ToArray());
         var changed = Path.Combine(folder, "JPK_V7M_202611_inny.xml"); // plik o tej nazwie, ale innej treści niż deklaracja
         await File.WriteAllTextAsync(changed, "<zmieniony/>");
         await File.WriteAllTextAsync(Path.ChangeExtension(changed, ".html"), "<html/>");
@@ -254,8 +257,11 @@ public sealed class DeclarationsDesktopTests : IDisposable
         screen.Selected = screen.Rows.Single(x => x.Item.Id == 1);
         await screen.Delete();
         Assert.False(File.Exists(xml));
-        Assert.False(File.Exists(Path.ChangeExtension(xml, ".html")));
-        Assert.Contains("JPK_V7M_202611_zlozenie.xml, JPK_V7M_202611_zlozenie.html", messages[^1], StringComparison.Ordinal);
+        Assert.False(File.Exists(preview));
+        Assert.Contains($"JPK_V7M_202611_zlozenie.xml, {Path.GetFileName(preview)}", messages[^1], StringComparison.Ordinal);
+        // HTML obok XML mógł zapisać użytkownik, a drugi podgląd dotyczy innej treści.
+        Assert.True(File.Exists(Path.ChangeExtension(xml, ".html")));
+        Assert.True(File.Exists(otherPreview));
 
         screen.Selected = screen.Rows.Single(x => x.Item.Id == 2);
         await screen.Delete();
@@ -291,10 +297,11 @@ public sealed class DeclarationsDesktopTests : IDisposable
         api.Items.Add(FakeApi.Item(1, xml) with { FileSha256 = Sha("<JPK/>") });
         await screen.Load();
         screen.Selected = screen.Rows[0];
-        using (new FileStream(Path.ChangeExtension(xml, ".html"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        var preview = await JpkPreviews.Save("Firma: Test", xml, "<JPK/>"u8.ToArray(), "<html/>"u8.ToArray());
+        using (new FileStream(preview, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             await screen.Delete();
         Assert.False(File.Exists(xml));
-        Assert.Contains("Nie udało się usunąć pliku JPK.html", messages[^1], StringComparison.Ordinal);
+        Assert.Contains($"Nie udało się usunąć pliku {Path.GetFileName(preview)}", messages[^1], StringComparison.Ordinal);
     }
 
     internal sealed class FakeApi : IVatowiecApiClient
@@ -406,7 +413,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         await screen.Open(DeclarationFileKinds.Xml); // drugi raz — bez pobierania i bez kolejnej kopii
         Assert.Equal((own, 1, 2), (opened[^1], api.Downloads, Directory.GetFiles(folder).Length));
 
-        // Zastany podgląd HTML, także nowszy niż XML, może dotyczyć innego pliku: bez JpkViewer otwiera się XML, a z nim — nowy podgląd.
+        // HTML obok XML nie jest podglądem programu: nie otwiera się i nie znika ani przy udanym, ani przy nieudanym tworzeniu podglądu.
         var html = Path.ChangeExtension(own, ".html");
         await File.WriteAllTextAsync(html, "cudzy podgląd");
         File.SetLastWriteTimeUtc(html, File.GetLastWriteTimeUtc(own).AddMinutes(1));
@@ -420,16 +427,46 @@ public sealed class DeclarationsDesktopTests : IDisposable
         }
         Viewer("echo nowy> \"%~dpn2.html\"");
         await screen.Open(DeclarationFileKinds.Xml);
-        Assert.Equal((html, "nowy"), (opened[^1], (await File.ReadAllTextAsync(html)).Trim()));
-        // Program podglądu niczego nie zapisał — stary podgląd nie udaje nowego.
-        Viewer("exit /b 0");
-        await screen.Open(DeclarationFileKinds.Xml);
-        Assert.Equal(own, opened[^1]);
+        var preview = JpkPreviews.PathOf("Firma: Test", own, Sha("<pobrany/>"));
+        Assert.Equal((preview, "nowy"), (opened[^1], (await File.ReadAllTextAsync(preview)).Trim()));
+        Assert.Equal("cudzy podgląd", await File.ReadAllTextAsync(html));
+        // Program podglądu niczego nie zapisał albo zgłosił błąd — stary podgląd nie udaje nowego, ale nie znika.
+        foreach (var failure in new[] { "exit /b 0", "echo zly> \"%~dpn2.html\"\r\nexit /b 1" })
+        {
+            Viewer(failure);
+            await screen.Open(DeclarationFileKinds.Xml);
+            Assert.Equal(own, opened[^1]);
+            Assert.Equal(("nowy", "cudzy podgląd"), ((await File.ReadAllTextAsync(preview)).Trim(), await File.ReadAllTextAsync(html)));
+        }
+        Assert.Equal([preview], Directory.GetFiles(Path.GetDirectoryName(preview)!));
 
         await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc.xml"), "<cudze/>");
+        await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc (2).html"), "cudzy podgląd");
         await screen.OpenUpo();
-        Assert.Equal(Path.Combine(folder, "UPO_abc (2).html"), opened[^1]);
+        Assert.Equal(JpkPreviews.PathOf("Firma: Test", "UPO_abc (2).xml", Sha("<pobrany/>")), opened[^1]);
+        Assert.Equal("cudzy podgląd", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc (2).html")));
         Assert.Equal("<cudze/>", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc.xml")));
+    }
+
+    // Domknięcie przeglądu 98c977d, R22: podgląd deklaracji kwartalnej potrzebuje plików pozostałych miesięcy, a powstaje na kopii.
+    [Fact]
+    public async Task QuarterlyPreview_GetsOtherMonths_AndLeavesSourceFolderUntouched()
+    {
+        Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var xml = Path.Combine(folder, "V7K_202612.xml");
+        await File.WriteAllTextAsync(xml, "<JPK kod='JPK_V7K (3)' m='12'/>");
+        await File.WriteAllTextAsync(Path.Combine(folder, "V7K_202611.xml"), "<JPK kod='JPK_V7K (3)' m='11'/>");
+        await File.WriteAllTextAsync(Path.Combine(folder, "V7M_202611.xml"), "<JPK kod='JPK_V7M (3)'/>");
+        await File.WriteAllTextAsync(Path.Combine(folder, "V7K_202611.html"), "plik użytkownika");
+        var before = Directory.GetFiles(folder);
+        var viewer = Path.Combine(root, "JpkViewer.cmd");
+        await File.WriteAllTextAsync(viewer, "@echo off\r\ndir /b /on \"%~dp2*.xml\"> \"%~dpn2.html\"\r\n");
+        JpkViewerRunner.ExecutableForTests.Value = viewer;
+
+        var html = await JpkViewerRunner.Render("Firma: Test", xml);
+        Assert.Equal(["V7K_202611.xml", "V7K_202612.xml"], (await File.ReadAllLinesAsync(html!)).Select(x => x.Trim()));
+        Assert.Equal(before, Directory.GetFiles(folder));
     }
 
     [Fact]

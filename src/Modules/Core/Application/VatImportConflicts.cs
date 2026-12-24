@@ -21,10 +21,11 @@ public sealed record VatImportGroup(string Key, int DocumentId, int Period, stri
 // Replace — tylko wiersze poprzedniego importu: usunięte, w ich miejsce wiersze pliku;
 // Conflict — wiersze ręczne i wiersze pliku: decyduje użytkownik (zostaw wiersze Vatowca / zastąp wierszami pliku);
 // KeepManual — wiersze ręczne, plik ich nie ma: zostają, odłączone od importu;
-// KeepLinked — wiersz grupy jest wskazywany przez wiersz spoza niej (np. zapłata po uldze): zostaje, wiersze pliku pominięte.
+// KeepLinked — wiersz grupy jest wskazywany przez wiersz spoza niej (np. zapłata po uldze): zostaje, wiersze pliku pominięte;
+// KeepRelief — kwoty z pliku byłyby mniejsze od ulgi na złe długi policzonej od tej faktury: jak KeepLinked (VatImportReliefs).
 public static class VatImportConflicts
 {
-    public const string Replace = "Replace", Conflict = "Conflict", KeepManual = "KeepManual", KeepLinked = "KeepLinked";
+    public const string Replace = "Replace", Conflict = "Conflict", KeepManual = "KeepManual", KeepLinked = "KeepLinked", KeepRelief = "KeepRelief";
 
     public static string Kind(string eventKind) => eventKind == VatEntryEventKind.Correction ? VatEntryEventKind.Regular : eventKind;
 
@@ -53,7 +54,7 @@ public static class VatImportConflicts
 
     // Klucze grup, których wiersze pliku nie trafiają do ewidencji (zostaje wersja z Vatowca).
     public static IReadOnlySet<string> Skipped(IReadOnlyList<VatImportGroup> groups, IReadOnlyDictionary<string, bool> replace) =>
-        groups.Where(x => x.Action == KeepLinked || x.Action == Conflict && !replace.GetValueOrDefault(x.Key)).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        groups.Where(x => x.Action is KeepLinked or KeepRelief || x.Action == Conflict && !replace.GetValueOrDefault(x.Key)).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
 
     // Wiersze do usunięcia: grupy Replace i konflikty rozstrzygnięte „zastąp”. Pozostałe zastane wiersze zostają (odłączone).
     public static IReadOnlySet<int> Removed(IReadOnlyList<VatImportGroup> groups, IReadOnlyDictionary<string, bool> replace) =>
@@ -71,7 +72,7 @@ public static class VatImportConflicts
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    private static VatRegisterAmountItem[] Sum(IEnumerable<VatRegisterAmountItem> amounts) =>
+    internal static VatRegisterAmountItem[] Sum(IEnumerable<VatRegisterAmountItem> amounts) =>
         [.. amounts.GroupBy(x => x.Field).Select(x => new VatRegisterAmountItem(x.Key, x.Sum(y => y.Amount)))
             .Where(x => x.Amount != 0).OrderBy(x => JpkV7Fields.Order(x.Field))];
 }

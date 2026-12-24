@@ -313,7 +313,8 @@ public sealed record CompanyOperationRow(CompanyOperationResponse Value)
         "archive_file_missing" => "Plik kopii archiwalnej zniknął. Usuwanie firmy wstrzymano; sprawdź katalog archiwum i to, czy baza firmy jest jeszcze na serwerze SQL.",
         "file_store_backup_missing" => "W kopii brakuje bazy plików jednego z lat (JPK, UPO i inne pliki firmy). Danych firmy nie zmieniono. Sprawdź katalog kopii albo odtwórz inną kopię.",
         "archive_file_store_missing" => "W archiwum brakuje bazy plików jednego z lat (JPK, UPO i inne pliki firmy). Usuwanie wstrzymano, a bazy firmy zostały na serwerze. Sprawdź katalog archiwum.",
-        "file_store_damaged" => "Jeden z plików firmy (np. JPK albo UPO) jest uszkodzony i w kopii, i w bazie plików. Danych firmy nie zmieniono. Odtwórz inną kopię.",
+        "file_store_damaged" => "Jeden z plików firmy (np. JPK albo UPO) jest uszkodzony w kopii, a program nie znalazł jego dobrej wersji. Danych firmy nie zmieniono. Odtwórz inną kopię.",
+        "archive_manifest_changed" => "Opis archiwum (manifest) zmienił się po sprawdzeniu archiwum, więc nie wiadomo, czy archiwum jest kompletne. Usuwanie wstrzymano. Przywróć pierwotny plik opisu w katalogu archiwum i ponów operację.",
         "backup_manifest_missing" => "Obok pliku kopii brakuje jej opisu (manifestu), więc nie da się potwierdzić, że plik jest nienaruszony. Sprawdź katalog kopii.",
         "backup_manifest_invalid" => "Opis kopii (manifest) jest uszkodzony albo należy do innej operacji. Sprawdź katalog kopii.",
         "server_profile_missing" or "server_profile_invalid" or "server_profile_mismatch" or "server_profile_policy" =>

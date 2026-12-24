@@ -11,6 +11,7 @@ public static class ReportFolders
 
     public const string ReportsFolderName = "Raporty";
     public const string JpkFolderName = "JPK";
+    public const string JpkPreviewsFolderName = "Podglądy";
 
     public static string DocumentsRoot => DocumentsRootForTests.Value
         ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -27,6 +28,9 @@ public static class ReportFolders
     public static string Reports(string companyName) => Path.Combine(DocumentsRoot, CompanyFolderName(companyName), ReportsFolderName);
 
     public static string Jpk(string companyName) => Path.Combine(Reports(companyName), JpkFolderName);
+
+    /// <summary>Podglądy HTML deklaracji i UPO — katalog, w którym program sam nadpisuje i usuwa pliki.</summary>
+    public static string JpkPreviews(string companyName) => Path.Combine(Jpk(companyName), JpkPreviewsFolderName);
 
     /// <summary>Tworzy (gdy trzeba) i zwraca katalog raportów firmy.</summary>
     public static string EnsureReports(string companyName) => Directory.CreateDirectory(Reports(companyName)).FullName;

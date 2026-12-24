@@ -385,6 +385,13 @@ public sealed class CompanyRestoreSqlTests
 
         public Task Damage(byte[] sha) => Change("UPDATE files.Files SET Content = CONVERT(varbinary(max), 'x' + SUBSTRING(CONVERT(varchar(max), Content), 2, 8000))", sha);
 
+        // Wstrzymane odtworzenie blokuje następne zlecenie tej firmy, a programem nie da się go zakończyć — test robi to wprost w bazie.
+        public async Task Finish(Guid operation)
+        {
+            await using var db = s.Tx.Context();
+            Assert.Equal(1, await db.CompanyOperations.Where(x => x.Id == operation).ExecuteUpdateAsync(x => x.SetProperty(o => o.Status, CompanyOperationStatuses.Cancelled)));
+        }
+
         public async Task<CompanyOperation> Restore(long backup)
         {
             Guid id;
@@ -426,11 +433,30 @@ public sealed class CompanyRestoreSqlTests
         Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "file_store_damaged"), (refused.Status, refused.LastErrorCode));
         Assert.Equal(["PO"], await Codes(provisioned.DatabaseName, provisioned.CompanyId));
         Assert.Equal(("<jeden/>", "<nowszy/>"), (await files.Get(first), await files.Get(newer)));
+
+        // Domknięcie przeglądu 98c977d: bez bazy plików firmy uszkodzony plik jest tylko w kopii — też wstrzymuje odtworzenie.
+        await Drop(files.Store);
+        await files.Finish(refused.Id);
+        refused = await files.Restore(damaged);
+        Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "file_store_damaged"), (refused.Status, refused.LastErrorCode));
+        Assert.Equal(["PO"], await Codes(provisioned.DatabaseName, provisioned.CompanyId));
+        Assert.False(await DatabaseExists(files.Store));
+        await files.Finish(refused.Id);
+        s.Clock.Advance(TimeSpan.FromMinutes(2)); // Nazwa poprzedniej bazy ma czas z dokładnością do minuty.
+        restored = await files.Restore(backup);
+        Assert.Equal((CompanyOperationStatuses.Completed, (string?)null), (restored.Status, restored.LastErrorCode));
+        Assert.Equal(("<jeden/>", "<drugi/>"), (await files.Get(first), await files.Get(second)));
     }
 
     // Weryfikacja przeglądu 98c977d, R15: wznowione usuwanie nie usuwa baz, gdy w manifeście archiwum brakuje roku plików firmy.
     [ProvisioningSqlFact]
-    public async Task Delete_ResumedWithManifestMissingFileYear_StopsBeforeDrop()
+    public Task Delete_ResumedWithManifestMissingFileYear_StopsBeforeDrop() => DeleteWithChangedManifest(CompanyOperationStages.ArchiveVerified, "archive_file_store_missing");
+
+    // Domknięcie przeglądu 98c977d, R15: po usunięciu bazy firmy lat plików nie ma z czym porównać — zmianę manifestu pokazuje jego skrót.
+    [ProvisioningSqlFact]
+    public Task Delete_ResumedAfterDropWithChangedManifest_KeepsFileStoreAndCatalog() => DeleteWithChangedManifest(CompanyOperationStages.DatabaseDropped, "archive_manifest_changed");
+
+    private static async Task DeleteWithChangedManifest(string interrupted, string expected)
     {
         await using var s = await Start();
         var provisioned = await Provision(s, "Niepelne archiwum " + Guid.NewGuid().ToString("N")[..8]);
@@ -441,23 +467,37 @@ public sealed class CompanyRestoreSqlTests
         await using (var db = s.Tx.Context())
             id = (await new CompanyOperationRequests(db, s.Clock).RequestDelete(s.Requester, Guid.NewGuid(), provisioned.CompanyId, true, false, default)).Operation.Id;
         await using (var db = s.Tx.Context())
-            Assert.True(await s.Executor(db, stage => stage == CompanyOperationStages.ArchiveVerified ? throw new InvalidOperationException("injected") : Task.CompletedTask).RunNext(default));
+            Assert.True(await s.Executor(db, stage => stage == interrupted ? throw new InvalidOperationException("injected") : Task.CompletedTask).RunNext(default));
         await using (var db = s.Tx.Context())
         {
             var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
-            Assert.Equal(CompanyOperationStages.ArchiveVerified, state.Stage);
+            Assert.Equal(interrupted, state.Stage);
             manifest = BackupStorage.ManifestPath(Path.Combine(s.Root, state.BackupFileName!));
             s.Clock.Advance(state.NextAttemptAtUtc!.Value - s.Clock.GetUtcNow() + TimeSpan.FromMinutes(1));
         }
+        var original = await File.ReadAllBytesAsync(manifest);
         var incomplete = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifest))!;
         Assert.Single(incomplete["fileStores"]!.AsArray());
         incomplete["fileStores"] = new System.Text.Json.Nodes.JsonArray();
         await File.WriteAllTextAsync(manifest, incomplete.ToJsonString());
 
         var stopped = await Run(s, id);
-        Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "archive_file_store_missing"), (stopped.Status, stopped.LastErrorCode));
-        Assert.Contains(provisioned.DatabaseName, await Databases(provisioned.DatabaseName));
-        Assert.Equal("<plik/>", await files.Get(sha));
+        Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, expected), (stopped.Status, stopped.LastErrorCode));
+        Assert.True(await DatabaseExists(files.Store));
+        if (interrupted == CompanyOperationStages.ArchiveVerified) Assert.Equal("<plik/>", await files.Get(sha));
+        await using (var db = s.Tx.Context())
+        {
+            Assert.True(await db.Companies.AnyAsync(x => x.Id == provisioned.CompanyId));
+            Assert.False(await db.DeletedCompanies.AnyAsync(x => x.CompanyId == provisioned.CompanyId));
+            // Po przywróceniu pierwotnego manifestu ponowienie kończy usuwanie.
+            await File.WriteAllBytesAsync(manifest, original);
+            var operation = await db.CompanyOperations.SingleAsync(x => x.Id == id);
+            operation.Retry(s.Clock.GetUtcNow());
+            await db.SaveChangesAsync();
+        }
+        await using (var db = s.Tx.Context()) Assert.True(await s.Executor(db).RunNext(default));
+        await using (var db = s.Tx.Context()) Assert.True(await db.DeletedCompanies.AnyAsync(x => x.CompanyId == provisioned.CompanyId));
+        Assert.False(await DatabaseExists(files.Store));
     }
 
     // Przegląd 98c977d, R16: starsza baza plików tej samej firmy dostaje brakujące pliki z kopii i zachowuje swoje nowsze, a komplet bez

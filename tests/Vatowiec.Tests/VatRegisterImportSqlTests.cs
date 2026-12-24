@@ -262,6 +262,36 @@ public sealed class VatRegisterImportSqlTests
         Assert.Equal(1000m, await db.VatRegisterAmounts.Where(x => x.EntryId == replaced.Id && x.Field == "K_19").Select(x => x.Amount).SingleAsync());
         Assert.True(await db.DocumentChanges.AnyAsync(x => x.RecordType == "VatRegisterEntry" && x.RecordId == kept.Id && x.AfterJson == null));
 
+        // Ulga na złe długi w innym miesiącu, policzona od większej kwoty niż w pliku (ADR-069 §7.11): plik nie obniża podstawy.
+        await Correct(Assert.Single((await admin.GetFromJsonAsync<VatRegisterEntryItem[]>(documentRegister, Web))!), 2000, 460);
+        var relief = new VatRegisterEntry
+        {
+            DocumentId = sale.Id,
+            Register = VatRegisterKind.Sale,
+            VatRegisterId = VatRegister.SaleId,
+            Period = 210001,
+            EventKind = VatEntryEventKind.BadDebt,
+            PaymentDueDate = new(2099, 10, 20)
+        };
+        db.VatRegisterEntries.Add(relief);
+        await db.SaveChangesAsync();
+        db.VatRegisterAmounts.AddRange(new VatRegisterAmount { EntryId = relief.Id, Field = "K_19", Amount = -1500 }, new VatRegisterAmount { EntryId = relief.Id, Field = "K_20", Amount = -345 });
+        await db.SaveChangesAsync();
+        var held = await Preview();
+        var heldGroup = Assert.Single(held.Conflicts);
+        Assert.Equal((VatImportActions.KeepRelief, relief.Id, 5), (heldGroup.Action, heldGroup.LinkedEntryId!.Value, held.ReplacedEntries));
+        using (var heldImport = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = held.PlanToken, Decisions = [new(heldGroup.Key, true)] }))
+            Assert.True(heldImport.StatusCode == HttpStatusCode.Created, await heldImport.Content.ReadAsStringAsync());
+        Assert.Equal(2000m, await db.VatRegisterAmounts.Where(x => x.EntryId == replaced.Id && x.Field == "K_19").Select(x => x.Amount).SingleAsync());
+        Assert.Equal(6, await db.VatRegisterEntries.CountAsync(x => x.Period == 209910));
+        // Po wycofaniu ulgi ten sam plik znów pyta o decyzję; decyzja z podglądu sprzed wycofania nie jest stosowana.
+        held = await Preview();
+        await db.VatRegisterAmounts.Where(x => x.EntryId == relief.Id).ExecuteDeleteAsync();
+        await db.VatRegisterEntries.Where(x => x.Id == relief.Id).ExecuteDeleteAsync();
+        using (var outdated = await admin.PostAsJsonAsync(root, Request(xml) with { PlanToken = held.PlanToken }))
+            Assert.Equal(HttpStatusCode.Conflict, outdated.StatusCode);
+        Assert.Equal(VatImportActions.Conflict, Assert.Single((await Preview()).Conflicts).Action);
+
         // Wiersz z importu wskazywany przez wiersz z innego miesiąca (np. zapłata po uldze) — zostaje, bez decyzji.
         var payment = new VatRegisterEntry
         {

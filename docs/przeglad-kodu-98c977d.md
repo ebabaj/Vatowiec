@@ -101,3 +101,20 @@ Testy: `CompanyRestoreSqlTests`, `Review98c977dSqlTests`.
 | R33 | Zgodność reguły „różni się” nie była sprawdzana bez stopki VAT i dla korekt. | Sprawdza ją test. Dwa zapisy reguły zostają świadomie: jeden w SQL dla listy, drugi dla dokumentu. | ADR-092 §5 |
 
 Testy: `SheetExportTests`, `DeclarationsDesktopTests`, `PersonalFullProgramTests`, `PersonalSetupTests`, `Review98c977dSqlTests`.
+
+# Domknięcie (2026-12-24)
+
+Weryfikacja stanu `1f650e0` wskazała pięć niedomkniętych punktów, a przy poprawkach znalazł się szósty — import JPK. Właściciel zlecił
+poprawienie wszystkich.
+
+| | Czego brakowało | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| Import JPK_V7 | Plik mógł obniżyć kwoty faktury poniżej ulgi na złe długi ujętej w innym miesiącu, po wyborze „zastąp” i bez pytania. | Zostawia przy takiej fakturze wersję z Vatowca i wyjaśnia, którą ulgę wycofać, żeby przyjąć plik. | ADR-069 §7.11, §14.5 |
+| R04 | Gdy żadna pozycja nie miała kwoty VAT, odliczenie znikało bez uwagi. | Wstrzymuje wpis przy każdym odliczeniu z nieznanym VAT pozycji oraz gdy brutto pokazuje VAT, którego pozycja nie podaje. | ADR-082 §4 |
+| R15 | Po usunięciu bazy firmy zmiana listy lat w manifeście archiwum nie była widoczna. | Porównuje manifest ze skrótem zapisanym w zleceniu przed każdym dalszym usuwaniem. | ADR-045 |
+| R16 | Bez bazy plików firmy uszkodzony plik z kopii był odtwarzany bez sprawdzenia. | Sprawdza pliki przed przełączeniem i wstrzymuje odtworzenie. | ADR-073 §5 |
+| R22 | Tworzenie podglądu usuwało plik HTML użytkownika o tej samej nazwie. | Zapisuje podglądy w osobnym katalogu i tylko tam nadpisuje i usuwa pliki HTML. | ADR-072 §2.2 |
+| R24 | Wiersz zmieniony przed pierwszym odczytem sum dawał arkusz z niezgodną sumą. | Przed zapisem rejestru VAT czyta ponownie wiersze, a potem sumy. | ADR-094 |
+
+Testy: `VatImportConflictsTests`, `VatRegisterImportSqlTests`, `KpirEntryCalculatorTests`, `CompanyRestoreSqlTests`, `DeclarationsDesktopTests`,
+`SheetExportTests`. Migracja bazy System: `ArchiveManifestSha`.

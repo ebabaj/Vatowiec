@@ -200,6 +200,8 @@ public sealed class CompanyOperation : ITrackedEntity
     // ADR-045: numery usuwanej firmy do rejestru usuniętych — zapisane przed usunięciem jej bazy, bo potem nie ma ich skąd odczytać.
     public string? CompanyNip { get; private set; }
     public string? CompanyRegon { get; private set; }
+    // ADR-045: skrót manifestu archiwum z chwili jego sprawdzenia; przy wznowieniu usuwania potwierdza, że manifestu nie zmieniono.
+    public string? ArchiveManifestSha256 { get; private set; }
     public string RequestedByName { get; private set; } = null!;
     public Guid ActorIssuerId { get; private set; }
     public string RequestHash { get; private set; } = null!;
@@ -245,6 +247,13 @@ public sealed class CompanyOperation : ITrackedEntity
         RequireRunning();
         if (Kind != CompanyOperationKinds.Delete) throw new InvalidOperationException("Numery firmy zapisuje tylko jej usuwanie.");
         (CompanyNip, CompanyRegon) = (nip, regon);
+    }
+
+    public void RememberArchiveManifest(string sha256)
+    {
+        RequireRunning();
+        if (Kind != CompanyOperationKinds.Delete) throw new InvalidOperationException("Skrót manifestu archiwum zapisuje tylko usuwanie firmy.");
+        ArchiveManifestSha256 = EntityText.Required(sha256, 64, nameof(sha256));
     }
 
     // Etapy wyłącznie do przodu; ponowne potwierdzenie bieżącego etapu jest dozwolone (wznowienie).

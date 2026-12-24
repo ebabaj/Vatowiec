@@ -66,6 +66,8 @@ public sealed partial class CompanyOperationExecutor
             operation.DatabaseName, operation.Id, createdAt, operation.RequestedByName, operation.RequestedById is null, size, sha, migrations,
             typeof(CompanyOperationExecutor).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown", fileStores);
         await File.WriteAllTextAsync(BackupStorage.ManifestPath(path), JsonSerializer.Serialize(manifest, ManifestJson), ct);
+        // Skrót manifestu archiwum zapisuje ten sam checkpoint, od którego usuwanie firmy ufa archiwum.
+        if (operation.Kind == CompanyOperationKinds.Delete) operation.RememberArchiveManifest((await Hash(BackupStorage.ManifestPath(path), ct)).Sha);
         await Checkpoint(operation, verifiedStage, ct);
         return (size, sha, createdAt);
     }

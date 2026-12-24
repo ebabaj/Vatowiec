@@ -14,6 +14,7 @@ namespace Vatowiec.Operations;
 //   rotacja usuwa go w całości, a odtworzenie nie potrzebuje innych kopii.
 // - Odtworzenie: komplet musi mieć bazę plików każdego aktywnego roku odtwarzanej firmy. Istniejąca baza plików tej firmy zostaje,
 //   a pliki, których w niej nie ma albo których treść jest uszkodzona, bierzemy z kopii; brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy.
+//   W obu przypadkach plik o treści niezgodnej ze skrótem, którego dobrej wersji nigdzie nie ma, wstrzymuje odtworzenie przed przełączeniem.
 // - Usunięcie firmy usuwa jej bazy plików (także robocze z odtwarzania) po potwierdzeniu znacznika CompanyId.
 public sealed partial class CompanyOperationExecutor
 {
@@ -99,11 +100,27 @@ public sealed partial class CompanyOperationExecutor
                     throw new OperationFailure("file_store_name_taken", reconcile: true);
                 await MergeFileStore(operation, await RestoreFileStore(operation, source, entry, name, ct), name, ct);
             }
-            else await Rename(operation, await RestoreFileStore(operation, source, entry, name, ct), name, ct);
+            else
+            {
+                var work = await RestoreFileStore(operation, source, entry, name, ct);
+                await EnsureFilesIntact(operation, work, ct);
+                await Rename(operation, work, name, ct);
+            }
             await ExecuteOn(operation, working, $"""
                 UPDATE core.FileStores SET DatabaseName = N'{name}' WHERE [Year] = {entry.Year} AND DatabaseName <> N'{name}';
                 """, ct);
         }
+    }
+
+    // Bez bazy plików firmy jedyną treścią są pliki z kopii. CHECKSUM i CHECKDB sprawdzają strony bazy, a nie zgodność pliku z jego skrótem.
+    private async Task EnsureFilesIntact(CompanyOperation operation, string work, CancellationToken ct)
+    {
+        await Renew(operation, LongLease, ct);
+        await using var connection = new SqlConnection(connections.Database(operation, work));
+        await connection.OpenAsync(ct);
+        await using var command = new SqlCommand("SELECT COUNT(*) FROM files.Files WHERE HASHBYTES('SHA2_256', Content) <> Sha256", connection)
+        { CommandTimeout = (int)LongLease.TotalSeconds };
+        if ((int)(await command.ExecuteScalarAsync(ct))! > 0) throw new OperationFailure("file_store_damaged", reconcile: true);
     }
 
     // Pliki są niezmienne i rozpoznawane po skrócie: dopisujemy brakujące, uszkodzone zastępujemy sprawdzonymi z kopii, a nowsze od kopii

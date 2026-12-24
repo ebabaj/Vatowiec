@@ -115,19 +115,29 @@ public static class KpirEntryCalculator
         var totalVat = costVat + skippedVat.Sum();
         // Odliczenie w całości to VAT stopki (bez stopki — suma VAT pozycji) co do grosza: tolerancja nie może ukryć odliczenia części małej kwoty.
         // Kilka groszy ponad tę kwotę nie zmniejsza kosztu.
-        var withoutVat = source.SummaryVat is null ? source.Lines.Where(x => x.Vat is null).ToList() : [];
+        // Bez stopki pozycja z nieznanym VAT nie pozwala ustalić VAT dokumentu, więc nie wiadomo też, czy odliczono go w całości.
+        var withoutVat = source.SummaryVat is null ? source.Lines.Where(UnknownVat).ToList() : [];
         var invoiceVat = source.SummaryVat ?? totalVat;
-        var fullyDeducted = deducted != 0 && (deducted == invoiceVat || withoutVat.Count == 0 && Math.Sign(deducted) == Math.Sign(invoiceVat) &&
+        var fullyDeducted = deducted != 0 && withoutVat.Count == 0 && (deducted == invoiceVat || Math.Sign(deducted) == Math.Sign(invoiceVat) &&
             Math.Abs(deducted) > Math.Abs(invoiceVat) && Math.Abs(deducted - invoiceVat) <= source.VatTolerance);
+        // Koszt pozycji o nieznanym VAT byłby samym netto: gdy brutto albo stopka pokazują VAT, zniknąłby on z księgi po cichu.
+        var exemptGap = status == VatStatuses.Exempt && source.SummaryVat is { } exemptVat && Math.Abs(exemptVat - totalVat) > source.VatTolerance;
+        var lostVat = fullyDeducted ? [] : booked.Where(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && x.Line.Net is not null && UnknownVat(x.Line) &&
+            (x.Line.Gross is not null || exemptGap)).Select(x => x.Line).ToList();
         if (status != VatStatuses.Exempt && source.DeductedVat is not null && !fullyDeducted && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
         {
             if (source.SummaryVat is { } summary && Math.Abs(summary - totalVat) > source.VatTolerance)
                 blocking.Add(string.Create(Polish, $"VAT pozycji ({totalVat:N2}) różni się od VAT stopki dokumentu ({summary:N2}), a VAT nie jest odliczony w całości — program nie ustali kosztu. Wpisz kwoty ręcznie."));
-            else if (deducted != 0 && hasCostVat && withoutVat.Count > 0)
-                blocking.Add($"VAT odliczono tylko w części, a pozycje nie mają kwoty VAT ({Names(withoutVat)}) i dokument nie ma stopki VAT — uzupełnij VAT pozycji albo wpisz koszt ręcznie.");
+            else if (deducted != 0 && withoutVat.Count > 0)
+            {
+                blocking.Add($"Odliczono VAT, ale pozycje nie mają kwoty VAT ({Names(withoutVat)}) i dokument nie ma stopki VAT — program nie ustali, ile VAT jest kosztem. Uzupełnij VAT pozycji albo wpisz koszt ręcznie.");
+                lostVat = [];
+            }
             else if (deducted != 0 && skippedVat.Any(x => x != 0))
                 blocking.Add("VAT odliczono tylko w części, a dokument ma też pozycje spoza księgi — program nie wie, których pozycji dotyczy odliczenie. Sprawdź kwotę kosztu i wpisz ją ręcznie.");
         }
+        if (lostVat.Count > 0)
+            blocking.Add($"Pozycje nie mają kwoty VAT ({Names(lostVat)}), a dokument pokazuje, że VAT w nich jest — uzupełnij VAT pozycji albo wpisz koszt ręcznie.");
         // Nieodliczony VAT = stopka − odliczenie: różnicę zaokrągleń między pozycjami a stopką przejmuje ostatnia pozycja.
         var remaining = deducted + (status != VatStatuses.Exempt && source.SummaryVat is { } vatTotal && Math.Abs(vatTotal - totalVat) <= source.VatTolerance ? totalVat - vatTotal : 0m);
         // Ostatnia pozycja kosztowa przejmuje resztę, chyba że część odliczenia należy do pozycji pominiętych.
@@ -192,6 +202,9 @@ public static class KpirEntryCalculator
 
     // ADR-088 §4.2: kraj numeru podatkowego — tylko razem z numerem.
     public static string? Country(KpirCounterparty? party) => TaxId(party) is null ? null : CounterpartyCountries.Normalize(party!.CountryCode);
+
+    // Równe netto i brutto oznaczają pozycję bez VAT; każdy inny brak kwoty VAT to brak danych, a nie zero.
+    private static bool UnknownVat(KpirSourceLine line) => line.Vat is null && (line.Net is null || line.Gross != line.Net);
 
     private static int Sign(KpirSourceLine line) => line.IsBeforeCorrection ? -1 : 1;
 

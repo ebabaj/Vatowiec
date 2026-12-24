@@ -223,9 +223,37 @@ public sealed class KpirEntryCalculatorTests
         Assert.Equal(-0.43m, Cost(Purchase(-0.10m, one with { IsBeforeCorrection = true }) with { IsCorrection = true }));
         Assert.Equal(4.78m, Cost(Purchase(0.50m, three)));
 
-        // Pozycja bez kwoty VAT i bez stopki: odliczenia części nie da się rozdzielić, więc program nie podaje kosztu.
+        // Pozycja bez kwoty VAT i bez stopki: nie wiadomo, ile VAT ma dokument, więc program nie podaje kosztu — także gdy odliczenie
+        // równa się sumie znanych kwot VAT.
         var unknown = new KpirSourceLine("Bez VAT", 1.00m, null, null, 2, false);
         Assert.Contains(KpirEntryCalculator.Propose(Purchase(0.05m, one, unknown), Context()).Blocking, x => x.Contains("nie mają kwoty VAT (Bez VAT)"));
-        Assert.Equal(1.43m, Cost(Purchase(0.10m, one, unknown)));
+        Assert.Contains(KpirEntryCalculator.Propose(Purchase(0.10m, one, unknown), Context()).Blocking, x => x.Contains("nie mają kwoty VAT (Bez VAT)"));
+        // Brutto równe netto mówi, że pozycja nie ma VAT.
+        Assert.Equal(1.43m, Cost(Purchase(0.10m, one, unknown with { Gross = 1.00m })));
+    }
+
+    // Domknięcie przeglądu 98c977d, R04: żadna pozycja nie ma kwoty VAT i nie ma stopki — odliczenie nie może zniknąć bez uwagi.
+    [Theory]
+    [InlineData(0.43, null, 0.05, false)]
+    [InlineData(100, 123.0, 11.50, false)]
+    [InlineData(100, null, 23, false)]
+    [InlineData(0.43, null, -0.05, true)]
+    [InlineData(100, 123.0, 0, false)]
+    public void UnknownVatOfAllLines_StopsEntry(double net, double? gross, double deducted, bool correction)
+    {
+        var line = new KpirSourceLine("Usługa", (decimal)net, null, (decimal?)gross, 2, correction);
+        var blocking = KpirEntryCalculator.Propose(Purchase((decimal)deducted, line) with { IsCorrection = correction }, Context()).Blocking;
+        Assert.Contains("nie mają kwoty VAT (Usługa)", Assert.Single(blocking));
+    }
+
+    [Fact]
+    public void LineWithoutVat_AndWithoutDeduction_IsBooked()
+    {
+        foreach (var gross in new decimal?[] { null, 100m })
+        {
+            var result = KpirEntryCalculator.Propose(Purchase(0m, new KpirSourceLine("Usługa", 100m, null, gross, 2, false)), Context());
+            Assert.Empty(result.Blocking);
+            Assert.Equal(100m, Assert.Single(result.Entries).OtherExpenses);
+        }
     }
 }

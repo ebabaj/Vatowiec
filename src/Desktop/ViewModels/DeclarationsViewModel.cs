@@ -173,7 +173,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         var added = await GeneratedJpk.Pending(() => api.AddDeclaration(companyId, request), report);
         // JpkViewer zna tylko JPK_V7 — pozostałych plików nie próbujemy nim otwierać.
         var readable = !new DeclarationRow(added).IsLedger;
-        var html = readable ? await JpkViewerRunner.Render(path) : null;
+        var html = readable ? await JpkViewerRunner.Render(companyName, path) : null;
         await Read();
         selected = all.FirstOrDefault(x => x.Item.Id == added.Id);
         ChangedAll();
@@ -201,7 +201,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private async Task OpenFile(DeclarationRow row, string kind)
     {
         var local = await Ensure(row, kind);
-        Shell(kind == DeclarationFileKinds.Xml && !row.IsLedger && await JpkViewerRunner.Render(local) is { } html ? html : local);
+        Shell(kind == DeclarationFileKinds.Xml && !row.IsLedger && await JpkViewerRunner.Render(companyName, local) is { } html ? html : local);
     }
 
     // Plik deklaracji albo UPO na dysku: istniejący o treści zapisanej w bazie albo pobrany z bazy plików (bez otwierania).
@@ -224,7 +224,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     }
 
     // UPO do czytania: dołączony PDF, a bez niego wizualizacja HTML w układzie poświadczenia MF (tworzy ją API z UPO XML,
-    // zapisywana obok UPO i odświeżana przy każdym otwarciu). Plik, którego nie da się odczytać jako UPO — otwiera się XML.
+    // zapisywana w katalogu podglądów i odświeżana przy każdym otwarciu). Plik, którego nie da się odczytać jako UPO — otwiera się XML.
     // UPO XML (dowód z podpisem MF) zawsze trafia obok deklaracji, także gdy oglądamy PDF albo HTML.
     public Task OpenUpo()
     {
@@ -248,9 +248,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
                 await OpenFile(row, DeclarationFileKinds.UpoXml);
                 return;
             }
-            var html = Path.ChangeExtension(xml, ".html");
-            await File.WriteAllBytesAsync(html, Convert.FromBase64String(file.ContentBase64));
-            Shell(html);
+            Shell(await JpkPreviews.Save(companyName, xml, await File.ReadAllBytesAsync(xml), Convert.FromBase64String(file.ContentBase64)));
         });
     }
 
@@ -279,34 +277,30 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         (files.Removed.Count == 0 ? "" : $" Usunięto z dysku: {string.Join(", ", files.Removed.Select(Path.GetFileName))}.")
         + (files.Failed is { } failed ? $" Nie udało się usunąć pliku {failed} (może jest otwarty w innym programie)." : "");
 
-    // Usunięcie niewysłanej deklaracji kasuje jej plik XML i podgląd HTML (JpkViewer, ta sama nazwa) — wyłącznie
-    // w katalogu raportów firmy (Dokumenty\[Firma]\Raporty\JPK) i wyłącznie plik o skrócie SHA-256 tej deklaracji;
-    // plik spoza katalogu albo o innej treści zostaje. Kopia w bazie plików na serwerze jest niezmienna (ADR-073).
+    // Usunięcie niewysłanej deklaracji kasuje jej plik XML — wyłącznie w katalogu raportów firmy (Dokumenty\[Firma]\Raporty\JPK)
+    // i wyłącznie o skrócie SHA-256 tej deklaracji — oraz jej podgląd z katalogu podglądów (nazwa ze skrótem deklaracji).
+    // Plik spoza katalogu, o innej treści i każdy HTML obok XML zostaje. Kopia w bazie plików na serwerze jest niezmienna (ADR-073).
     public static LocalFilesRemoval RemoveLocalFiles(DeclarationResponse item, string companyName)
     {
         var folder = Path.GetFullPath(ReportFolders.Jpk(companyName)).TrimEnd('\\');
         var xml = Path.GetFullPath(item.FilePath ?? Path.Combine(folder, item.FileName ?? ""));
-        if (!string.Equals(Path.GetDirectoryName(xml)?.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(Path.GetExtension(xml), ".xml", StringComparison.OrdinalIgnoreCase))
-            return new([], null);
+        if (item.FileSha256 is not { } sha) return new([], null);
+        var own = string.Equals(Path.GetDirectoryName(xml)?.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetExtension(xml), ".xml", StringComparison.OrdinalIgnoreCase);
         var removed = new List<string>();
         var current = xml;
         try
         {
-            var exists = File.Exists(xml);
-            if (exists && item.FileSha256 is { } sha
-                && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(xml))), sha, StringComparison.OrdinalIgnoreCase))
+            if (own && File.Exists(xml) && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(xml))), sha, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(xml);
                 removed.Add(xml);
-                exists = false;
             }
-            // Podgląd HTML usuwamy razem z plikiem albo gdy pliku XML już nie ma; przy innym pliku o tej nazwie — zostaje.
-            current = Path.ChangeExtension(xml, ".html");
-            if (!exists && File.Exists(current))
+            foreach (var preview in JpkPreviews.Existing(companyName, sha))
             {
-                File.Delete(current);
-                removed.Add(current);
+                current = preview;
+                File.Delete(preview);
+                removed.Add(preview);
             }
             return new(removed, null);
         }

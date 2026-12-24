@@ -128,8 +128,8 @@ public sealed class CompanyModelTests
     {
         using var system = new SystemDbContextFactory().CreateDbContext([]);
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
-        Assert.Equal(33, system.Database.GetMigrations().Count());
-        Assert.EndsWith("_CompanyOperationIdentifiers", system.Database.GetMigrations().Last());
+        Assert.Equal(34, system.Database.GetMigrations().Count());
+        Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
         Assert.Equal(50, company.Database.GetMigrations().Count());
         Assert.EndsWith("_DeclarationUpoSource", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());

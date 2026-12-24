@@ -56,6 +56,9 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
         // ADR-069 §9: zastane wiersze, grupy (konflikty, wiersze zostawione), numery dokumentów grup i odcisk planu.
         public IReadOnlyList<VatImportExistingEntry> Existing { get; set; } = [];
         public IReadOnlyList<VatImportGroup> Groups { get; set; } = [];
+        // ADR-069 §7.11: dokumenty z ulgą na złe długi i wiersze pliku, z którymi porównujemy ich podstawę.
+        public IReadOnlyList<VatImportReliefDocument> Reliefs { get; set; } = [];
+        public IReadOnlyList<VatImportFileEntry> FileEntries { get; set; } = [];
         public Dictionary<int, string?> Numbers { get; set; } = [];
         public string Token { get; set; } = "";
         public IEnumerable<VatImportGroup> Conflicts => Groups.Where(x => x.Action == VatImportConflicts.Conflict);
@@ -177,11 +180,38 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             Convert.ToBase64String(x.RowVersion), [.. amounts[x.Id]], [.. referrers[x.Id]]))];
         var fileEntries = plan.Rows.Where(x => x.Document.ExistingId is not null)
             .Select(x => new VatImportFileEntry(x.Document.ExistingId!.Value, period, x.Row.Register, JpkVatMapping.EventKind(x.Row), x.Row.Amounts)).ToList();
-        plan.Groups = VatImportConflicts.Plan(plan.Existing, fileEntries);
+        plan.FileEntries = fileEntries;
+        plan.Reliefs = await Reliefs([.. found.Select(x => x.DocumentId).Concat(documents)], ct);
+        plan.Groups = VatImportReliefs.Protect(VatImportConflicts.Plan(plan.Existing, fileEntries), fileEntries, plan.Reliefs);
         plan.Token = VatImportConflicts.Token(plan.Hash, plan.Groups, plan.Existing);
         plan.ReplacedEntries = plan.Groups.Where(x => x.Action == VatImportConflicts.Replace).Sum(x => x.EntryIds.Length);
         var shown = plan.Groups.Where(x => x.Action != VatImportConflicts.Replace).Select(x => x.DocumentId).Distinct().ToList();
         plan.Numbers = await db.Documents.AsNoTracking().Where(x => shown.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Number, ct);
+    }
+
+    // Ulga bywa w innym miesiącu niż faktura, więc czytamy wszystkie wiersze dokumentu, który ją ma.
+    private async Task<IReadOnlyList<VatImportReliefDocument>> Reliefs(HashSet<int> documents, CancellationToken ct)
+    {
+        var ids = (await db.VatRegisterEntries.AsNoTracking().Where(x => x.EventKind == VatEntryEventKind.BadDebt || x.EventKind == VatEntryEventKind.DebtorCorr)
+            .Select(x => x.DocumentId).Distinct().ToListAsync(ct)).Where(documents.Contains).ToList();
+        if (ids.Count == 0) return [];
+        var entries = await db.VatRegisterEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.DocumentId, x.Register, x.EventKind, x.VatRegisterId, x.Period, x.RelatedEntryId }).ToListAsync(ct);
+        var amounts = (await db.VatRegisterAmounts.AsNoTracking().Where(x => db.VatRegisterEntries.Any(e => e.Id == x.EntryId && ids.Contains(e.DocumentId)))
+            .Select(x => new { x.EntryId, x.Field, x.Amount }).ToListAsync(ct)).ToLookup(x => x.EntryId, x => new VatRegisterAmountItem(x.Field, x.Amount));
+        var purchases = (await db.Documents.AsNoTracking().Where(x => ids.Contains(x.Id) &&
+            db.DocumentKinds.Any(k => k.Id == x.DocumentKindId && k.Direction == DocumentDirection.Purchase)).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        return [.. entries.GroupBy(x => x.DocumentId).Select(d => new VatImportReliefDocument(d.Key, purchases.Contains(d.Key),
+            [.. d.Select(x => new VatAdjustmentEntry(x.Id, x.Register, x.EventKind, x.VatRegisterId, x.Period, x.RelatedEntryId, [.. amounts[x.Id]],
+                x.Register == VatRegisterKind.Sale && purchases.Contains(d.Key)))]))];
+    }
+
+    // Decyzje „zastąp”, które razem obniżyłyby kwoty faktury poniżej ujętej od niej ulgi (numery dokumentów).
+    public async Task<string[]> ReliefProblems(Plan plan, IReadOnlyDictionary<string, bool> decisions, CancellationToken ct)
+    {
+        var ids = VatImportReliefs.Problems(plan.Groups, plan.FileEntries, plan.Reliefs, decisions);
+        return ids.Count == 0 ? [] : [.. (await db.Documents.AsNoTracking().Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.Number }).ToListAsync(ct))
+            .Select(x => x.Number ?? $"dokument nr {x.Id}")];
     }
 
     public static VatImportPreview Preview(Plan plan, VatImportItem[] previous, IReadOnlyList<string> warnings) => new(plan.File.Period,

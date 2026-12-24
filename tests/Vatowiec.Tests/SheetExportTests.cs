@@ -172,6 +172,26 @@ public sealed class SheetExportTests : IDisposable
         Assert.Contains("tabela zmieniła się w trakcie wczytywania", model.Message);
     }
 
+    // Domknięcie przeglądu 98c977d, R24: wiersz zmieniony między odczytem wierszy a pierwszym odczytem sum — sumy są już nowe i drugi raz
+    // takie same, więc rozjazd pokazują dopiero ponownie odczytane wiersze.
+    [Fact]
+    public async Task VatRegister_RowChangedBeforeFirstTotals_IsNotSaved()
+    {
+        var item = new VatEntryTableItem(1, 7, "Sale", 1, "Sprzedaż", 202611, 1, null, "FS", "FS 1", new(2026, 11, 2), new(2026, 11, 2), null, "Klient fikcyjny", null,
+            "Regular", true, null, false, null, "AAAAAAAAAAE=", [new("K_19", 100m), new("K_20", 23m)], [], 23m);
+        var changed = item with { Amounts = [new("K_19", 200m), new("K_20", 46m)], RowVersion = "AAAAAAAAAAI=" };
+        var api = new VatApi { VatEntryRows = [item], Sums = new(1, 1, [new("K_19", 200m), new("K_20", 46m)], 46m) };
+        api.BeforeTotals = () => api.VatEntryRows = [changed];
+        using var model = await Open(api);
+        await model.OpenVatRegisters();
+        await model.SaveTableToSheet(model.VatEntryTableId, model.VatEntryColumns, () => model.VatRegisters!.Rows);
+        Assert.Empty(opened);
+        Assert.Contains("tabela zmieniła się w trakcie wczytywania", model.Message);
+        await model.VatRegisters!.Load();
+        await model.SaveTableToSheet(model.VatEntryTableId, model.VatEntryColumns, () => model.VatRegisters!.Rows);
+        Assert.Single(opened);
+    }
+
     [Fact]
     public async Task VatRegister_TotalComesFromServer_AndNamesReceiptInvoices()
     {
@@ -207,7 +227,8 @@ public sealed class SheetExportTests : IDisposable
     private sealed class VatApi : WorkspaceTestApi
     {
         public VatEntryTotals Sums = new(0, 0, [], 0);
-        public override Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(Sums);
+        public Action? BeforeTotals;
+        public override Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) { BeforeTotals?.Invoke(); return Task.FromResult(Sums); }
     }
 
     private sealed class ChangingApi : WorkspaceTestApi;

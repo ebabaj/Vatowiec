@@ -39,4 +39,6 @@ programu przenoszą rejestry do arkusza i tam je sprawdzają, sumują i porównu
 - Lista zmieniona w trakcie wczytywania porcji (`TableChunks.Shifted`) nie trafia do arkusza. Program prosi o odświeżenie. Nowa lista
   porcjami musi używać `TableChunks<T>` i być w `IsShifted` oraz `IsCurrent` (2026-12-24).
 - Lista z kilku porcji jest przed zapisem czytana drugi raz: kolejność i wersje wierszy muszą być takie same jak na ekranie (`IsCurrent`).
+- Rejestr VAT ma sumy z osobnego zapytania, więc przed zapisem program czyta ponownie najpierw wiersze (także jedną porcję), a potem sumy
+  (`always`). Same zgodne sumy nie wystarczą: wiersz mógł się zmienić, zanim sumy odczytano pierwszy raz.
   Przy ewidencji VAT porównuje się też sumy.

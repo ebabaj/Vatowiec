@@ -73,8 +73,8 @@ w PDF). Arkusz `upo.xsl` z repozytorium wlodekf/wjpk nie ma licencji — nie kop
 3. Strona porównuje `SkrotDokumentu` ze skrótem pliku deklaracji („zgodny”/„NIEZGODNY”) i mówi wprost, że podpisu nie
    sprawdza — dowodem pozostaje plik XML UPO.
 4. HTML tworzy API na żądanie (`GET …/declarations/{id}/files/UpoHtml`, prawa jak pobranie pliku), nic nie zapisuje
-   w bazie. „Pokaż UPO” (RAPORTY → Deklaracje): PDF dołączony przez użytkownika, inaczej ta wizualizacja zapisana obok
-   UPO (`…_UPO.html` / `UPO_….html`, odświeżana przy każdym otwarciu); UPO nieczytelne jako poświadczenie — otwiera XML.
+   w bazie. „Pokaż UPO” (RAPORTY → Deklaracje): PDF dołączony przez użytkownika, inaczej ta wizualizacja zapisana
+   w podkatalogu `Podglądy` (ADR-072 §2.2, odświeżana przy każdym otwarciu); UPO nieczytelne jako poświadczenie — otwiera XML.
 
 ## 6. UPO dołączone ręcznie (2026-12-24)
 

@@ -132,6 +132,9 @@ public static class VatRegisterEndpoints
                     if (conflicts.Count(x => !decisions.ContainsKey(x.Key)) is var undecided and > 0)
                         return Error(400, "vat_import_decisions_required",
                             $"Rozstrzygnij konflikty z wierszami z Vatowca ({undecided}): zostaw wiersz z Vatowca albo zastąp wierszem z pliku.");
+                    if (await new VatRegisterImporter(db).ReliefProblems(plan, decisions, ct) is { Length: > 0 } reliefs)
+                        return Error(409, "vat_bad_debt_basis", $"Od faktur {string.Join(", ", reliefs.Take(10))}{(reliefs.Length > 10 ? "…" : "")} policzono ulgę na złe długi albo korektę za niezapłaconą fakturę, " +
+                            "która po zastąpieniu wierszami z pliku przekraczałaby ich kwoty. Zostaw przy nich wiersze z Vatowca albo najpierw wycofaj ulgę.");
                     // ADR-081 §2.2: import ewidencji do zamkniętego okresu VAT jest wstrzymany.
                     if (await ClosedPeriodGuard.Problem(db, ClosedPeriodAreas.Vat, [plan.File.Period], ct) is { } closed)
                         return Error(409, ClosedPeriodGuard.Code, closed);

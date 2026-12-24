@@ -54,7 +54,10 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
    były w profilu), data usunięcia i kto usunął. `CompanyId` jest zablokowany — nie może
    zostać użyty ponownie poza **przywróceniem tej samej firmy z kopii archiwalnej**. Usługa zapisuje NIP
    i REGON przy zleceniu, zanim usunie bazę firmy, więc awaria w trakcie ich nie gubi (przegląd `98c977d`, R17;
-   migracja System `CompanyOperationIdentifiers`).
+   migracja System `CompanyOperationIdentifiers`). Od sprawdzenia archiwum zlecenie pamięta też skrót SHA-256 jego manifestu
+   (`ArchiveManifestSha256`, migracja System `ArchiveManifestSha`). Każde wznowienie porównuje go z plikiem, zanim usunie bazę, bazy
+   plików albo dane firmy z katalogu. Zmieniony manifest wstrzymuje usuwanie (`archive_manifest_changed`): po usunięciu bazy firmy nie ma już z czym
+   porównać listy lat plików.
 6. Nazwa firmy i nazwa bazy są po usunięciu ponownie dostępne.
 7. Administrator instalacji może przywrócić usuniętą firmę z kopii archiwalnej pod tym samym
    `CompanyId`, z weryfikacją kopii. Przywracający dostaje pełne prawa (jak twórca); inni

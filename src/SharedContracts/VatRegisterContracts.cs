@@ -17,7 +17,7 @@ public sealed record VatImportConflict(string Key, int DocumentId, string? Docum
 
 public static class VatImportActions
 {
-    public const string Conflict = "Conflict", KeepManual = "KeepManual", KeepLinked = "KeepLinked";
+    public const string Conflict = "Conflict", KeepManual = "KeepManual", KeepLinked = "KeepLinked", KeepRelief = "KeepRelief";
 }
 
 public sealed record VatImportPreview(int Period, string FormCode, byte? Purpose, string? SystemName, int SaleRows, int PurchaseRows,

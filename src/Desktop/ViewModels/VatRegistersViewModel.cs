@@ -419,8 +419,9 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     private readonly TableChunks<VatEntryTableItem> chunks = new(x => x.Id, x => x.RowVersion);
     private VatEntrySearchRequest? totalsRequest;
     public bool IsShifted => chunks.Shifted;
-    // Sumy są osobnym zapytaniem, więc sprawdzamy je razem z wierszami — także przy liście z jednej porcji.
-    public async Task<bool> IsCurrent() => await chunks.IsCurrent(Rows.Select(x => x.Item)) &&
+    // Sumy są osobnym zapytaniem po wierszach: ktoś mógł zmienić wiersz między nimi. Czytamy więc ponownie najpierw wiersze (także jedną
+    // porcję), a potem sumy — dopiero zgodność obu mówi, że pokazane wiersze i suma opisują ten sam stan.
+    public async Task<bool> IsCurrent() => await chunks.IsCurrent(Rows.Select(x => x.Item), always: true) &&
         (totals is null || totalsRequest is null || JsonSerializer.Serialize(await api.VatEntryTotals(companyId, totalsRequest)) == JsonSerializer.Serialize(totals));
 
     private async Task ReadRows(int start)

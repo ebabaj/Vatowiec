@@ -76,8 +76,8 @@ Podział: **osobna baza plików na każdy rok** — „Według roku akceptuję, 
   ani porównywany: API zwraca 409 `file_store_corrupt` z radą, żeby odtworzyć go z kopii firmy.
 - **Odtworzenie:** baza plików tej firmy, która już istnieje, zostaje i dostaje z kopii pliki, których nie ma (przegląd
   `98c977d`, R16 — mogła być starsza niż kopia). Plik, którego treść nie zgadza się ze skrótem, jest zastępowany plikiem z kopii.
-  Gdy plik jest uszkodzony w kopii, a baza plików firmy nie ma jego dobrej treści, odtworzenie zatrzymuje się z kodem
-  `file_store_damaged` i firma zostaje bez zmian. Uszkodzony plik nowszy od kopii zostaje uszkodzony; naprawia go też ponowne dodanie
+  Gdy plik jest uszkodzony w kopii, a baza plików firmy nie ma jego dobrej treści albo w ogóle nie istnieje (np. odtworzenie usuniętej
+  firmy), odtworzenie zatrzymuje się przed przełączeniem z kodem `file_store_damaged` i firma zostaje bez zmian. Uszkodzony plik nowszy od kopii zostaje uszkodzony; naprawia go też ponowne dodanie
   tego samego pliku (`CompanyFileStorage.Put`). Gdy komplet nie ma bazy plików któregoś aktywnego roku odtwarzanej
   firmy, odtworzenie zatrzymuje się z kodem `file_store_backup_missing`, a firma zostaje bez zmian. Brakującą bazę usługa odtwarza z kompletu do bazy roboczej, sprawdza (`DBCC CHECKDB`, znaczniki, `files.Store`,
   historia migracji — starsze schematy są migrowane), potem nadaje właściwą nazwę. Nazwa wynika z nazwy bazy firmy po

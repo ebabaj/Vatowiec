@@ -52,6 +52,7 @@ public sealed partial class CompanyOperationExecutor
             (archiveSize, archiveSha, _) = await WriteVerifiedBackup(operation, archivePath, CompanyOperationStages.ArchiveWritten,
                 CompanyOperationStages.ArchiveVerified, "Archive", migrations, ct);
             if (databaseExists) await EnsureFileStoresArchived(operation, archivePath, ct);
+            await EnsureArchiveManifest(operation, archivePath, ct);
         }
         else
         {
@@ -83,6 +84,14 @@ public sealed partial class CompanyOperationExecutor
 
         await Renew(operation, Lease, ct); // Potwierdza dzierżawę tuż przed czyszczeniem.
         await Purge(operation, archivePath, archiveSize, archiveSha, ct);
+    }
+
+    // Manifest wymienia bazy plików, które archiwum zawiera. Po usunięciu bazy firmy nie ma już z czym go porównać, więc przy każdym
+    // wznowieniu ma być tym samym plikiem, który zapisano po sprawdzeniu archiwum. Zlecenie sprzed tej zasady nie ma skrótu.
+    private static async Task EnsureArchiveManifest(CompanyOperation operation, string archivePath, CancellationToken ct)
+    {
+        if (operation.ArchiveManifestSha256 is { } expected && (await Hash(BackupStorage.ManifestPath(archivePath), ct)).Sha != expected)
+            throw new OperationFailure("archive_manifest_changed", reconcile: true);
     }
 
     // Bazy pozostawione przez odtworzenie (…_przed_…, niedokończone …_odtwarzanie_…) są danymi tej samej firmy.

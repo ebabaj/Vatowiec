@@ -61,8 +61,12 @@ ewidencji (Lp. w pliku, ADR-069 §8) — tabela pomocnicza projektowana razem z 
 ### 2.2 Pliki w katalogu deklaracji
 
 Katalog `Dokumenty\[Firma]\Raporty\JPK`; wszystkie pliki jednej deklaracji mają wspólny początek nazwy, np.
-`JPK_V7M_2026-10_1.xml`, `…_1.html` (JpkViewer), `…_1_UPO.xml`, `…_1_UPO.pdf`. JpkViewer przy V7K szuka pozostałych
+`JPK_V7M_2026-10_1.xml`, `…_1_UPO.xml`, `…_1_UPO.pdf`. JpkViewer przy V7K szuka pozostałych
 miesięcy kwartału w tym samym katalogu — dlatego jeden katalog na firmę, bez podkatalogów na deklarację.
+
+Podglądy HTML deklaracji i UPO są w podkatalogu `Podglądy`, pod nazwą pliku XML z początkiem jego skrótu SHA-256 (`JpkPreviews`, od
+2026-12-24). Tylko w tym podkatalogu program sam nadpisuje i usuwa pliki HTML. Plik HTML obok XML mógł zapisać użytkownik, więc program go
+nie otwiera, nie nadpisuje i nie usuwa. Podglądy zapisane tam przez wcześniejsze wersje zostają — można je usunąć ręcznie.
 
 ### 2.3 Wysyłka
 
@@ -114,10 +118,9 @@ kanałami** („bardzo mi zależy”). Propozycja:
   `Dokumenty\[Firma]\Raporty\JPK`, podgląd HTML przez JpkViewer, gdy jest zainstalowany), „Dołącz UPO…” (kopia
   `<nazwa>_UPO.xml/.pdf` obok pliku deklaracji), „Pokaż deklarację/UPO” (z dysku, a gdy pliku tu nie ma — z bazy),
   „Usuń niewysłaną”.
-- **Usunięcie niewysłanej kasuje jej pliki na dysku** (polecenie właściciela 2026-12-11): plik XML i podgląd HTML
-  (ta sama nazwa, `.html`) — wyłącznie w katalogu `Dokumenty\[Firma]\Raporty\JPK` i wyłącznie plik o skrócie SHA-256
-  tej deklaracji; plik spoza katalogu albo o innej treści zostaje, podgląd HTML — razem z plikiem albo gdy XML już nie
-  ma. Tak samo przy zastąpieniu niewysłanego pliku w oknie „Plik JPK_VAT” (ADR-075) — tylko dla deklaracji, których po
+- **Usunięcie niewysłanej kasuje jej pliki na dysku** (polecenie właściciela 2026-12-11): plik XML
+  — wyłącznie w katalogu `Dokumenty\[Firma]\Raporty\JPK` i wyłącznie plik o skrócie SHA-256 tej deklaracji; plik spoza
+  katalogu albo o innej treści zostaje — oraz jej podgląd z podkatalogu `Podglądy` (rozpoznany po skrócie w nazwie). Tak samo przy zastąpieniu niewysłanego pliku w oknie „Plik JPK_VAT” (ADR-075) — tylko dla deklaracji, których po
   zapisie nie ma już w tabeli. Kopia w bazie plików na serwerze zostaje (ADR-073, pliki niezmienne).
   `DeclarationsViewModel.RemoveLocalFiles`.
 - **Nazwy i położenie plików** (uzupełnienie 2026-12-24): jedna reguła serwera i programu w `DeclarationFileNames`
@@ -132,5 +135,7 @@ kanałami** („bardzo mi zależy”). Propozycja:
 **Plik na dysku musi być plikiem deklaracji (2026-12-24):** program otwiera i wysyła plik lokalny tylko wtedy, gdy jego SHA-256
 zgadza się z deklaracją. Plik o tej samej nazwie i innej treści zostaje, a właściwy zapisuje się obok z numerem, np. „(2)”
 (`GeneratedJpk.SaveBeside`, `Existing`). Podgląd HTML powstaje od nowa przy każdym otwarciu (`JpkViewerRunner.Render`), bo ani nazwa, ani
-czas zapisu zastanego pliku nie potwierdzają, że dotyczy tej deklaracji. Plik bez zapisanego skrótu program pobiera z bazy. Nazwę nowego
+czas zapisu zastanego pliku nie potwierdzają, że dotyczy tej deklaracji. JpkViewer dostaje kopię pliku w katalogu
+tymczasowym, a przy V7K także pozostałe pliki V7K z katalogu deklaracji; gotowy podgląd trafia do `Podglądy`. Nieudana próba nie usuwa
+niczego i otwiera się XML. Plik bez zapisanego skrótu program pobiera z bazy. Nazwę nowego
 pliku zajmuje samo jego utworzenie, więc dwa okna programu nie zapiszą do tego samego.

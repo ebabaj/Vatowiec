@@ -27,6 +27,8 @@ Przywrócenie usuniętej firmy z kopii archiwalnej to ADR-044 krok 3 (jeszcze ni
 - **Archiwum** (jeśli wybrane) — `BACKUP COPY_ONLY, CHECKSUM` + `VERIFYONLY` + manifest
   (`kind: Archive`) do `{BackupRoot}\_archive\{baza}\…`. Archiwum nie podlega rotacji
   i nie jest pobierane przez aplikację. Baza jest usuwana dopiero po zweryfikowanej kopii.
+  Wznowione usuwanie sprawdza, czy manifest jest tym samym plikiem; zmieniony wstrzymuje operację
+  (`archive_manifest_changed`) do przywrócenia pierwotnego pliku i ponowienia.
 - **DatabaseDropped** — tylko gdy rejestracja i profil bazy potwierdzają tę firmę:
   `SINGLE_USER WITH ROLLBACK IMMEDIATE` i `DROP DATABASE`.
 - Pliki zwykłych kopii firmy są usuwane (wyłącznie potwierdzone manifestem).

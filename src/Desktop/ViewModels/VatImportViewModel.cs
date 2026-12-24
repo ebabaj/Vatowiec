@@ -94,6 +94,9 @@ public sealed class VatImportConflictRow : EditorRow
             VatImportActions.KeepManual => Environment.NewLine + "Plik nie ma tego dokumentu — wiersze z Vatowca zostają.",
             VatImportActions.KeepLinked => Environment.NewLine + $"Zostaje wersja z Vatowca: wiersz wskazuje późniejszy wiersz (np. zapłata po uldze, wiersz nr {Item.LinkedEntryId}). " +
                 "Żeby przyjąć plik, najpierw wycofaj tamten wiersz i ponów import.",
+            VatImportActions.KeepRelief => Environment.NewLine + "Zostaje wersja z Vatowca: od tej faktury policzono " +
+                (Item.Register == "Sale" ? "ulgę na złe długi" : "korektę za niezapłaconą fakturę") + $" (wiersz nr {Item.LinkedEntryId}), a po przyjęciu kwot z pliku przekraczałaby ona kwoty faktury. " +
+                "Żeby przyjąć plik, najpierw wycofaj tamten wiersz i ponów import.",
             _ => ""
         };
     private static string Amounts(VatRegisterAmountItem[] amounts) => amounts.Length == 0 ? "bez kwot"

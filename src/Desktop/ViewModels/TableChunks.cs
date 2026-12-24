@@ -32,11 +32,12 @@ public sealed class TableChunks<T>(Func<T, long> id, Func<T, string?>? version =
     }
 
     // Czy lista wczytana w kilku porcjach jest nadal listą serwera: czytamy ją drugi raz i porównujemy kolejność i wersje wierszy.
-    // Zamiany wierszy po dwóch stronach granicy porcji nie widać przy samym doczytywaniu. Jedna porcja to jedna odpowiedź serwera.
-    public async Task<bool> IsCurrent(IEnumerable<T> rows)
+    // Zamiany wierszy po dwóch stronach granicy porcji nie widać przy samym doczytywaniu. Jedna porcja to jedna odpowiedź serwera,
+    // więc czytamy ją ponownie tylko wtedy, gdy do wierszy dochodzi drugi odczyt, np. sumy (always).
+    public async Task<bool> IsCurrent(IEnumerable<T> rows, bool always = false)
     {
         var shown = rows.Select(Key).ToArray();
-        if (shown.Length <= TableChunks.Size || page is not { } read) return true;
+        if (page is not { } read || !always && shown.Length <= TableChunks.Size) return true;
         for (var start = 0; ; start += TableChunks.Size)
         {
             var found = await read(start, TableChunks.Size + 1);

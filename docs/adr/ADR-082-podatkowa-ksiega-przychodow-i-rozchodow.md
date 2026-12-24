@@ -123,8 +123,10 @@ Wyliczenie wyłącznie w `KpirEntryCalculator` (Core.Application, bez EF):
    groszy dotyczy tylko różnicy między sumą pozycji a stopką; przy małych fakturach zakrywała odliczenie 50%. Przykład:
    netto 0,43, VAT 0,10, odliczono 0,05 — koszt 0,48. Nieodliczony VAT to zawsze stopka minus odliczenie, a grosze
    z zaokrągleń przejmuje ostatnia pozycja kosztowa.
-   Dokument bez stopki VAT porównuje się z sumą VAT pozycji. Gdy odliczono część VAT, a któraś pozycja nie ma kwoty VAT, propozycja
-   jest wstrzymana z nazwą pozycji. Dokument całkiem bez kwot VAT i bez odliczenia (np. odwrotne obciążenie) nie jest wstrzymywany.
+   Dokument bez stopki VAT porównuje się z sumą VAT pozycji. Gdy odliczono jakikolwiek VAT, a któraś pozycja nie ma kwoty VAT, propozycja
+   jest wstrzymana z nazwą pozycji — także gdy nie ma jej żadna pozycja albo gdy odliczenie równa się sumie znanych kwot. Tak samo
+   pozycja kosztowa bez kwoty VAT, której brutto różni się od netto: VAT nie może zniknąć z kosztu. Pozycja o równym netto i brutto nie
+   ma VAT. Dokument całkiem bez kwot VAT i bez odliczenia (np. odwrotne obciążenie) nie jest wstrzymywany.
 3. Dokument w walucie obcej — uwaga wstrzymująca: przeliczenie według art. 11a ustawy o PIT (kurs z dnia
    poprzedzającego) wpisuje użytkownik; automatyczny kurs — osobna decyzja.
 4. Kategoria z `ResearchCost` — kwota także w `ResearchAmount`, opis = nazwa pozycji.

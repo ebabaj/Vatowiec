@@ -92,6 +92,7 @@ public sealed class JpkVatDesktopTests : IDisposable
         var old = Path.Combine(folder, "JPK_V7M_202610_zlozenie_20261119-090000.xml");
         var other = Path.Combine(folder, "JPK_V7M_202609_zlozenie_20261019-090000.xml");
         foreach (var file in new[] { old, other }) { await File.WriteAllTextAsync(file, "<stary/>"); await File.WriteAllTextAsync(Path.ChangeExtension(file, ".html"), "<html/>"); }
+        var preview = await JpkPreviews.Save("Firma: Test", old, "<stary/>"u8.ToArray(), "<html/>"u8.ToArray());
         api.Declarations.Add(FakeApi.Declaration(5, old, 202610, DeclarationsDesktopTests.Sha("<stary/>")));
         api.Declarations.Add(FakeApi.Declaration(6, other, 202609, DeclarationsDesktopTests.Sha("<stary/>")));
         await screen.Generate();
@@ -106,7 +107,8 @@ public sealed class JpkVatDesktopTests : IDisposable
         Assert.True(api.Generated[1].ReplaceUnsent);
         Assert.Single(api.Fields);
         Assert.False(File.Exists(old));
-        Assert.False(File.Exists(Path.ChangeExtension(old, ".html")));
+        Assert.False(File.Exists(preview));
+        Assert.True(File.Exists(Path.ChangeExtension(old, ".html"))); // HTML obok XML mógł zapisać użytkownik
         Assert.True(File.Exists(other));
         Assert.True(File.Exists(Path.ChangeExtension(other, ".html")));
         Assert.Contains("Usunięto z dysku", screen.ResultText, StringComparison.Ordinal);

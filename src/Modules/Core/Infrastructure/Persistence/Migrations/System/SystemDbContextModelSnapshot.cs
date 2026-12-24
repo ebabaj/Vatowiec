@@ -485,6 +485,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.System
                     b.Property<Guid>("ActorIssuerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ArchiveManifestSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int>("Attempt")
                         .HasColumnType("int");
 

@@ -59,8 +59,8 @@ Przed przełączeniem nazw usługa zajmuje się rocznymi bazami plików z komple
 już istnieje, zostaje, a pliki, których w niej nie ma albo których treść jest uszkodzona, usługa bierze z kopii; brakująca jest odtwarzana do bazy roboczej, sprawdzana (`DBCC CHECKDB`,
 znaczniki firmy i roku, `files.Store`, migracje) i dostaje nazwę `{baza firmy}_Pliki_{rok}`. Kopie sprzed ADR-073 nie
 mają baz plików. Gdy odtwarzana firma ma pliki z roku, którego nie ma w komplecie, operacja kończy się kodem
-`file_store_backup_missing`, a dane firmy zostają bez zmian. Gdy plik jest uszkodzony i w kopii, i w bazie plików, operacja kończy się
-kodem `file_store_damaged` — trzeba odtworzyć inną kopię. Szczegóły: [ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
+`file_store_backup_missing`, a dane firmy zostają bez zmian. Gdy plik jest uszkodzony w kopii, a firma nie ma jego dobrej wersji (także gdy
+bazy plików już nie ma), operacja kończy się kodem `file_store_damaged` — trzeba odtworzyć inną kopię. Szczegóły: [ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
 
 ## Odtworzenie bazy System (procedura ręczna)
 
