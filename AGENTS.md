@@ -139,6 +139,13 @@ ilości **tylko ostrzega** — zaliczka i plik JPK liczą się dalej. Etapy 1–
 właściciel, filtry) czyta w kliencie wyłącznie `LatestRead` — samo `run(Read)` gubiło zmianę zrobioną w trakcie odczytu. Szczegółów podatności nie wpisuj do repozytorium (jest publiczne) przed
 wydaniem poprawki.
 
+**Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
+w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze
+wprowadzanie dokumentów. W tym zakresie agent sam robi commit i push po każdym punkcie, a po ostatnim — pełną baterię testów; bez wydania.
+**Kilka okien ([ADR-093](docs/adr/ADR-093-kilka-firm-w-osobnych-oknach.md)):** jeden program ma wiele `MainWindow`, każde z własnym `MainViewModel` i jedną firmą;
+wspólne jest tylko logowanie (`SharedConnection`). Listę okien ma wyłącznie `ProgramWindows`. Stan statyczny i pliki lokalne muszą działać przy kilku oknach naraz;
+ustawienia lokalne zmieniaj tylko przez `ProfileFor` + `SaveLoginProfile` (świeży odczyt pliku), a połączenia nie zwalniaj z ekranu (`api.Dispose()`).
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.

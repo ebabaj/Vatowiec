@@ -8,17 +8,22 @@ namespace Vatowiec.Desktop.Services;
 // usuwają sobie plików). Usuwamy go przy wylogowaniu, zmianie firmy, wygaśnięciu sesji i zamknięciu
 // programu; przy starcie także katalogi po programach, które już nie działają (np. po awarii).
 // Plik otwarty w przeglądarce PDF bywa zablokowany — zostanie usunięty przy następnym sprzątaniu.
+// ADR-093: pliki każdej firmy są w osobnym podkatalogu, więc zmiana firmy w jednym oknie nie usuwa plików drugiego okna.
 // Parametr root i RootForTests służą wyłącznie testom: RootForTests obowiązuje tylko w przebiegu (async) testu,
 // który go ustawił, więc równoległe testy nie sprzątają sobie nawzajem plików.
 public static class DocumentTempFiles
 {
     public static AsyncLocal<string?> RootForTests { get; } = new();
     public static string DefaultRoot => RootForTests.Value ?? Path.Combine(Path.GetTempPath(), "Vatowiec", "KSeF");
-    private static string Own(string? root) => Path.Combine(root ?? DefaultRoot, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-
-    public static async Task<string> Write(string name, byte[] content, string? root = null)
+    private static string Own(string? root, Guid? company = null)
     {
-        var directory = Own(root);
+        var own = Path.Combine(root ?? DefaultRoot, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        return company is { } id ? Path.Combine(own, id.ToString("N")) : own;
+    }
+
+    public static async Task<string> Write(string name, byte[] content, string? root = null, Guid? company = null)
+    {
+        var directory = Own(root, company);
         var safe = string.Concat(name.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '_'));
         var path = Path.Combine(directory, safe + ".pdf");
         // Sprzątanie (np. zmiana firmy) może usunąć katalog między jego utworzeniem a zapisem — wtedy zakładamy go ponownie.
@@ -30,7 +35,7 @@ public static class DocumentTempFiles
         }
     }
 
-    public static void Clear(string? root = null) => Delete(Own(root));
+    public static void Clear(string? root = null, Guid? company = null) => Delete(Own(root, company));
 
     public static void ClearAbandoned(string? root = null)
     {
@@ -59,6 +64,7 @@ public static class DocumentTempFiles
     {
         try
         {
+            foreach (var inner in Directory.EnumerateDirectories(directory)) Delete(inner);
             foreach (var file in Directory.EnumerateFiles(directory)) DeleteFile(file);
             Directory.Delete(directory);
         }

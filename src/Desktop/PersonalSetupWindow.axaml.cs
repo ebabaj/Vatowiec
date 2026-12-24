@@ -12,12 +12,13 @@ public partial class PersonalSetupWindow : Window
 {
     private readonly IPersonalBackend backend;
     private readonly Action<MainWindow>? openLogin;
+    private readonly ProgramWindows windows;
     private bool busy;
     private bool handingOff;
     public PersonalSetupWindow() : this(new PersonalBackend()) { }
-    public PersonalSetupWindow(IPersonalBackend backend, Action<MainWindow>? openLogin = null)
+    public PersonalSetupWindow(IPersonalBackend backend, Action<MainWindow>? openLogin = null, ProgramWindows? windows = null)
     {
-        this.backend = backend; this.openLogin = openLogin; InitializeComponent();
+        this.windows = windows ?? new(); this.backend = backend; this.openLogin = openLogin; InitializeComponent();
         Opened += async (_, _) => await Inspect();
         Closed += (_, _) => { SetupPassword.Text = ""; SetupPasswordConfirmation.Text = ""; };
         PersonalWindowLifetime.Attach(this, backend, () => handingOff);
@@ -75,10 +76,18 @@ public partial class PersonalSetupWindow : Window
         if (!status.Success || status.Stage != "ready" || !PersonalApiIdentity.TryParse(status.ApiAddress ?? "", out var installationId)) return;
         var store = new PersonalLoginPreferencesStore(new FileLoginPreferencesStore(Path.Combine(backend.Root, "login-preferences.json")), installationId);
         var model = new MainViewModel(connect: backend.Connect, preferencesStore: store,
-            credentialStore: new WindowsLoginCredentialStore(), apiAddressOverride: status.ApiAddress);
-        var login = new MainWindow(model);
-        backend.Failed += error => Dispatcher.UIThread.Post(() => model.NotifyPersonalFailure(error));
-        PersonalWindowLifetime.Attach(login, backend);
+            credentialStore: new WindowsLoginCredentialStore(), apiAddressOverride: status.ApiAddress)
+        { Windows = windows };
+        // ADR-093: zamknięcie jednego z kilku okien nie kończy programu; część serwerową zatrzymuje dopiero ostatnie.
+        MainWindow Create(MainViewModel content)
+        {
+            var window = new MainWindow(content);
+            PersonalWindowLifetime.Attach(window, backend, () => windows.Count > 1);
+            return window;
+        }
+        windows.Show = (next, from) => Create(next).ShowBeside(from);
+        var login = Create(model);
+        backend.Failed += error => Dispatcher.UIThread.Post(() => { foreach (var content in windows.Models.ToArray()) content.NotifyPersonalFailure(error); });
         handingOff = true;
         if (openLogin != null) openLogin(login);
         else if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)

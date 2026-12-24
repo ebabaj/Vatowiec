@@ -44,8 +44,10 @@ public sealed partial class MainViewModel
     public Task ChangeOwnPassword(string current, string replacement) => Run(async () =>
     {
         if (api == null || !IsOwnPasswordChange) return;
+        if (UnfinishedWindow() is { } unfinished) throw new ArgumentException("Nie zmieniono hasła. " + unfinished);
         await api.ChangeOwnPassword(new(current, replacement));
-        ResetSession(); message = "Hasło zmieniono. Zaloguj się nowym hasłem; stare zapisane poświadczenie nie będzie działać.";
+        CloseSessionWindows();
+        ResetSession(); interrupted = null; message = "Hasło zmieniono. Zaloguj się nowym hasłem; stare zapisane poświadczenie nie będzie działać.";
     });
 }
 

@@ -10,7 +10,7 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Desktop;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IProgramWindow
 {
     private readonly MainViewModel model;
     private readonly DispatcherTimer expiryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        // ADR-093: kolejne okna z innymi firmami; w instalacji na jednym komputerze tworzy je PersonalSetupWindow.
+        model.Windows.Register(model, this);
+        model.Windows.Show ??= (next, from) => new MainWindow(next).ShowBeside(from);
         DataContext = model;
         model.PropertyChanged += (_, e) =>
         {
@@ -113,7 +116,7 @@ public partial class MainWindow : Window
         // Siatka bezpieczeństwa dla wyjątków spoza UiActions (np. obsługi w kontrolkach): komunikat
         // w oknie zamiast zamknięcia programu z utratą niezapisanego szkicu (ADR-046).
         Dispatcher.UIThread.UnhandledException += UnhandledUiException;
-        Closed += (_, _) => { Dispatcher.UIThread.UnhandledException -= UnhandledUiException; expiryTimer.Stop(); lighthouseTimer.Stop(); model.Dispose(); };
+        Closed += (_, _) => { Dispatcher.UIThread.UnhandledException -= UnhandledUiException; expiryTimer.Stop(); lighthouseTimer.Stop(); model.Windows.Unregister(model); model.Dispose(); };
         Opened += (_, _) => Run(async () =>
         {
             var screen = Screens.ScreenFromWindow(this);
@@ -190,9 +193,32 @@ public partial class MainWindow : Window
 
     private void UnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        if (e.Handled || !model.Windows.ReportsErrors(model)) return; // przy kilku oknach komunikat pokazuje jedno
         System.Diagnostics.Trace.TraceError("VATowiec unhandled UI exception: {0}", e.Exception.GetType().FullName);
         model.ReportUnexpectedError(e.Exception);
         e.Handled = true;
+    }
+
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    // Nowe okno — tej samej wielkości, trochę niżej i w prawo, żeby nie zakryło w całości okna, z którego je otwarto.
+    public void ShowBeside(MainViewModel from)
+    {
+        if (from.Windows.WindowOf(from) is MainWindow { WindowState: var state } source)
+        {
+            if (state == WindowState.Maximized) WindowState = WindowState.Maximized;
+            else
+            {
+                Width = source.Width; Height = source.Height;
+                var step = (int)(32 * source.RenderScaling);
+                WindowStartupLocation = WindowStartupLocation.Manual; Position = source.Position + new Avalonia.PixelVector(step, step);
+            }
+        }
+        Show(); Activate();
     }
 
     private void CompaniesDoubleTapped(object? sender, TappedEventArgs e) => Run(async () =>
@@ -443,6 +469,8 @@ public partial class MainWindow : Window
     // ADR-092 §11.9: firma u góry menu — lista firm rozwijana na miejscu; wybór od razu przełącza firmę (pyta o niezapisane zmiany).
     private void MenuCompaniesOpening(object? sender, EventArgs e) => Run(model.LoadMenuCompanies);
     private void MenuCompanyChosen(object? sender, CompanyResponse company) => Run(() => model.SwitchCompany(company.CompanyId));
+    private void MenuCompanyWindowChosen(object? sender, CompanyResponse company) => Run(() => model.OpenInNewWindow(company));
+    private void OpenCompanyWindowClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenSelectedInNewWindow());
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
     // ADR-090: zakładka do opisu miejsca w zgłoszeniu. Zdarzenie dochodzi też z list wewnątrz zakładki — liczą się tylko same zakładki.

@@ -70,8 +70,8 @@ SQL i przejdzie do zwykłego logowania.
 
 Nieznana baza, brak znacznika własności, obce pliki albo niezgodna konfiguracja
 powodują odmowę. Kreator nie przejmuje i nie usuwa istniejących danych.
-Drugi klient tej samej instalacji otrzymuje informację o już uruchomionym
-Personal. Zamknięcie klienta zatrzymuje jego własny serwer; Network pozostaje
+Ponowne uruchomienie programu otwiera w działającym programie kolejne okno z listą firm
+([ADR-093](adr/ADR-093-kilka-firm-w-osobnych-oknach.md)). Zamknięcie ostatniego okna zatrzymuje własny serwer programu; Network pozostaje
 oddzielnym procesem. LocalDB i dane mogą pozostać na dysku po zamknięciu.
 
 ## Połączenie lokalne i przygotowanie komputera

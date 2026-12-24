@@ -728,7 +728,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var file = await api.DocumentPdf(companyId, id);
         var ksef = file.Source == DocumentPdfSources.Ksef;
         var name = ksef && pdf?.KsefNumber is { } k ? k : editor?.Response?.Data.Header.Number ?? selected?.Number ?? $"dokument-{id}";
-        await open(await DocumentTempFiles.Write(name, file.Content));
+        await open(await DocumentTempFiles.Write(name, file.Content, company: companyId));
         report((ksef ? "Wizualizacja oryginału faktury z KSeF" + (pdf?.KsefNumber is { } n ? $" ({n})." : ".")
                 : pdf?.KsefNumber is { } d ? $"Kopia z danych dokumentu (wzór FA(3), numer KSeF {d}, bez kodu QR) — nie oryginał z KSeF, którego nie ma w skrzynce."
                 : "Wersja robocza z danych dokumentu (wzór FA(3), bez numeru KSeF i kodu QR).") +

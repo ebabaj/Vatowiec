@@ -299,7 +299,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         var problems = new List<string>();
         foreach (var target in targets)
         {
-            try { await open(await DocumentTempFiles.Write(target.Item.KsefNumber, await api.KsefInvoicePdf(companyId, target.Item.Id))); }
+            try { await open(await DocumentTempFiles.Write(target.Item.KsefNumber, await api.KsefInvoicePdf(companyId, target.Item.Id), company: companyId)); }
             catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { problems.Add($"{target.Name}: {ex.Message}"); }
         }
         if (problems.Count > 0) report("Nie utworzono wizualizacji: " + string.Join("; ", problems));

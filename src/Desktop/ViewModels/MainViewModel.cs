@@ -10,6 +10,7 @@ namespace Vatowiec.Desktop.ViewModels;
 public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly Func<string, IVatowiecApiClient> connect;
+    private readonly Func<string, IVatowiecApiClient>? customConnect; // przekazywane kolejnym oknom (ADR-093)
     private readonly TimeProvider clock;
     private IVatowiecApiClient? api;
     private SessionResponse? session;
@@ -36,6 +37,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         IServerTrustStore? trustStore = null)
     {
         this.trustStore = trustStore ?? new MemoryServerTrustStore();
+        customConnect = connect;
         this.connect = connect ?? (address => VatowiecApiClient.Connect(address, FindTrust(address)));
         this.clock = clock ?? TimeProvider.System;
         this.preferencesStore = preferencesStore ?? new MemoryLoginPreferencesStore();
@@ -68,7 +70,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public CompanyResponse? SelectedCompany
     {
         get => selectedCompany;
-        set { selectedCompany = value; Changed(); Changed(nameof(CanSetDefaultCompany)); }
+        set { selectedCompany = value; Changed(); Changed(nameof(CanSetDefaultCompany)); Changed(nameof(CanOpenSelectedInNewWindow)); }
     }
     public System.Collections.ObjectModel.ObservableCollection<ContractorResponse> Contractors => contractors;
     public bool CanViewContractors => IsWorkspace && selectedCompany?.CanViewContractors == true;
@@ -92,6 +94,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (string.IsNullOrEmpty(password)) throw new ArgumentException("Wpisz hasło. Nie znaleziono zapamiętanego poświadczenia dla tego serwera i loginu.");
             ResetSession();
             api = connect(target.ApiAddress);
+            connection = new(api);
             session = await api.Login(target.UserName, password);
             if (session.UserId == Guid.Empty) { ResetSession(); throw new ApiException(502, "API nie zwróciło identyfikatora użytkownika. Wymagana jest aktualna wersja serwera."); }
             if (target.UserId != null && target.UserId != session.UserId)
@@ -120,6 +123,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             ChangedAll();
             companies = await api.Companies();
             if (warning != null) message = warning;
+            ResumeOtherWindows();
             await OpenDefaultCompanyAfterLogin(target);
             ChangedAll();
         });
@@ -274,6 +278,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (busy || disposed) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = Logout(); }); return Task.CompletedTask; }
+        if (UnfinishedWindow() is { } unfinished) { message = "Nie wylogowano. " + unfinished; MarkMessage(MessageTone.Warning); ChangedAll(); return Task.CompletedTask; }
+        CloseSessionWindows();
         // An explicit logout must also disable startup login if CheckExpiry in Run
         // discovers that the server session has just expired.
         var preferenceWarning = DisableAutomaticLogin();
@@ -287,7 +293,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             finally
             {
-                ResetSession();
+                ResetSession(); interrupted = null;
                 if (preferenceWarning != null) message = preferenceWarning + " " + message;
             }
         });
@@ -398,6 +404,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetTableViews();
         ResetTableSorts();
         ResetTableFilters(); ResetCellEditing(); ClearReturns(); workingPeriod = null;
+        var company = profile?.CompanyId;
         profile = null;
         Leave(ActiveScreen.Contractors);
         contractors.Clear();
@@ -407,13 +414,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetCurrencyState();
         ClearBackupState();
         ResetDocumentArea();
-        DocumentTempFiles.Clear();
+        if (company != null) DocumentTempFiles.Clear(company: company); // tylko pliki tej firmy — inne okna mogą mieć otwarte swoje (ADR-093)
         SetKsefPending(null);
     }
     private void ResetSession()
     {
         lastServerVersion = api?.ServerVersion ?? lastServerVersion; // ADR-090: zgłoszenie po utracie połączenia
-        api?.Dispose();
+        if (session is not null && signedInLoginTarget is { } worked) interrupted = (worked.Key, session.UserId, profile?.CompanyId);
+        connection?.Release(); connection = null;
         api = null;
         session = null;
         signedInLoginTarget = null;

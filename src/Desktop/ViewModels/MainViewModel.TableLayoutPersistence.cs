@@ -152,7 +152,7 @@ public sealed partial class MainViewModel
                     if (pendingTableLayouts.TryGetValue(table, out var latest) && latest.Revision == draft.Revision) pendingTableLayouts.Remove(table);
                     tableViews[table] = layoutRevisions.GetValueOrDefault(table) == draft.Revision ? response : View(table) with
                     { UserVersion = response.UserVersion, InstallationVersion = response.InstallationVersion };
-                    NotifyTableLayout(table);
+                    NotifyTableLayout(table); ShareTableLayout(table);
                 }
                 catch (Exception ex) when (IsExpected(ex))
                 {

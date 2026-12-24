@@ -64,7 +64,7 @@ public sealed class SideMenuUiTests
         // Wszystkie pozycje dawnego menu górnego są w menu po lewej; otwarty ekran jest wyróżniony.
         string[] ids = [.. menu.Groups.OfType<SideMenuGroup>().SelectMany(x => x.Entries.OfType<Button>()).Select(x => AutomationProperties.GetAutomationId(x)!)];
         Assert.Equal(["MenuContractors", "MenuProducts", "MenuDocuments", "MenuKsef", "MenuVatRegisters", "MenuKpir", "MenuRevenue", "MenuAssets", "MenuIncomeTax", "MenuLumpSum", "MenuSocialContributions",
-            "MenuDeclarations", "MenuJpkV7", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
+            "MenuDeclarations", "MenuJpkV7", "MenuJpkLedger", "MenuReportsFolder", "MenuVatImport", "MenuFakturaXl", "MenuLegacyImport", "MenuLegacyContractors", "MenuLegacyProducts", "MenuCurrencies", "MenuRates", "MenuDocumentDictionaries",
             "CompanySettings", "CompanyBackups", "ChangeCompany", "MenuReportBug", "MenuAbout", "MenuLicenses", "OwnPassword", "ForgetLoginSignedIn", "InstallationSettings", "LogoutWorkspace"], ids);
         Assert.True(menu.IsPinned); Assert.Equal(WorkScreenMetrics.MenuWidth, menu.Bounds.Width);
         Assert.Contains("current", Part<Button>("MenuDocuments").Classes);
@@ -154,6 +154,22 @@ public sealed class SideMenuUiTests
         await TableUi.Press(Enter);
         await Until(() => model.CurrentCompany == "Firma B" && !model.IsBusy && !menu.IsOpen && !menu.ShowsCompanies);
         Assert.True(model.IsWorkspace); Assert.False(model.IsDocumentsScreen);
+
+        // ADR-093: ikona okna przy firmie otwiera ją w osobnym oknie z tym samym logowaniem; pierwsze okno zostaje przy swojej firmie.
+        await TableUi.Click(Part<Button>("MenuRail"));
+        await TableUi.Click(Part<Button>("MenuCompany"));
+        await Until(() => Firms().Length == 2);
+        await Task.Delay(100);
+        Save(window, Path.Combine(output, "menu-companies-window-1280x720.png"));
+        await TableUi.Click(Part<Button>("MenuCompanyWindow"));
+        await Until(() => model.Windows.Count == 2 && model.Windows.Models.Last() is { IsBusy: false, CurrentCompany: "Firma A" });
+        Assert.Equal("Firma B", model.CurrentCompany); Assert.False(menu.IsOpen);
+        var second = Assert.IsType<MainWindow>(model.Windows.WindowOf(model.Windows.Models.Last()));
+        await Task.Delay(150);
+        Assert.Equal("VATowiec — Firma A", second.Title); Assert.NotEqual(window.Position, second.Position);
+        second.Close();
+        await Until(() => model.Windows.Count == 1); Assert.True(model.IsWorkspace); Assert.False(api.Disposed);
+        window.Activate(); await Task.Delay(100);
 
         // Pinezka z powrotem.
         await TableUi.Click(Part<Button>("MenuRail"));

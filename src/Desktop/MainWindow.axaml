@@ -72,6 +72,7 @@
         </HeaderedContentControl>
         <WrapPanel Grid.Row="4">
           <Button Content="Otwórz firmę" Classes="primary" Click="OpenCompanyClick" AutomationProperties.AutomationId="OpenCompany" />
+          <Button Content="Otwórz w nowym oknie" Click="OpenCompanyWindowClick" IsEnabled="{Binding CanOpenSelectedInNewWindow}" AutomationProperties.AutomationId="OpenCompanyWindow" />
           <Button Content="Ustaw jako domyślną" Click="SetDefaultCompanyClick" IsEnabled="{Binding CanSetDefaultCompany}" AutomationProperties.AutomationId="SetDefaultCompany"/>
           <Button Content="Usuń firmę domyślną" Click="ClearDefaultCompanyClick" AutomationProperties.AutomationId="ClearDefaultCompany"/>
           <Button Content="Odśwież listę" Click="RefreshCompaniesClick" />
@@ -1106,7 +1107,7 @@
       <StackPanel Spacing="16"><TextBlock Text="Porzucić niezapisane zmiany?" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Zmiany, których nie zapisano — w formularzu albo w komórkach tabeli (zapis w toku, błąd, konflikt) — zostaną utracone. Dane zapisane wcześniej pozostaną w bazie." TextWrapping="Wrap"/><WrapPanel><Button Content="Wróć do edycji" Click="KeepEditingClick" AutomationProperties.AutomationId="KeepEditing"/><Button Content="Porzuć niezapisane zmiany" Click="DiscardClick" AutomationProperties.AutomationId="DiscardChanges"/></WrapPanel></StackPanel>
     </Border>  </Grid>
     <!-- ADR-092 §3.1: menu programu po lewej; ostatnie w kolejności, bo odpięte wysuwa się nad ekran. -->
-    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}" Company="{Binding CurrentCompany}" Companies="{Binding MenuCompanies}" CompaniesOpening="MenuCompaniesOpening" CompanyChosen="MenuCompanyChosen"
+    <desktop:SideMenu x:Name="ApplicationMenu" IsVisible="{Binding IsAuthenticated}" IsEnabled="{Binding CanUseForm}" IsPinned="{Binding IsMenuPinned, Mode=TwoWay}" Company="{Binding CurrentCompany}" Companies="{Binding MenuCompanies}" CompaniesOpening="MenuCompaniesOpening" CompanyChosen="MenuCompanyChosen" CompanyWindowChosen="MenuCompanyWindowChosen"
                       Current="{Binding MenuScreen}" AutomationProperties.AutomationId="ApplicationMenu">
       <desktop:SideMenuGroup Label="_KARTOTEKI" IsEnabled="{Binding CanUseCompanyMenu}" IsExpanded="True">
         <Button Content="Kontrahenci" Click="NavigateContractorsClick" IsEnabled="{Binding CanViewContractors}" AutomationProperties.AutomationId="MenuContractors" desktop:SideMenu.Screen="Contractors" desktop:SideMenu.Icon="Person"/>

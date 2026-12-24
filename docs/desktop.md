@@ -72,6 +72,9 @@ Obie opcje są domyślnie wyłączone. Używaj ich wyłącznie na zaufanym konci
    firmy i otwiera dostępną firmę domyślną. Brak ustawienia lub dostępu oznacza
    wybór firmy; nie zostanie wybrana pierwsza pozycja. Checkbox autologowania
    steruje wyłącznie próbą logowania podczas uruchomienia aplikacji.
+   **Kilka firm naraz** ([ADR-093](adr/ADR-093-kilka-firm-w-osobnych-oknach.md)): na liście firm w menu kliknij ikonę okna przy firmie
+   (albo Ctrl+Enter), a na ekranie wyboru firmy — „Otwórz w nowym oknie”. Każda firma ma własne okno, logowanie jest jedno.
+   „Wyloguj” kończy pracę we wszystkich oknach; niezapisane zmiany w innym oknie najpierw trzeba zapisać albo porzucić.
 4. **Zmień firmę** nadal wraca do listy. **Wyloguj** unieważnia sesję jak wcześniej
    i wyłącza autostart na następne uruchomienia, pozostawiając zapamiętane hasło.
    Możesz później ponownie włączyć autologowanie i zalogować się przyciskiem;

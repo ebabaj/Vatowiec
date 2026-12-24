@@ -31,7 +31,7 @@ public partial class App : Avalonia.Application
                         {
                             Margin = new(24),
                             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                            Text = "VATowiec już działa na tym komputerze. Wróć do otwartego okna programu (pasek zadań na dole ekranu)."
+                            Text = "VATowiec już działa na tym komputerze albo właśnie się zamyka. Wróć do otwartego okna programu (pasek zadań na dole ekranu) lub uruchom program ponownie za chwilę."
                         }
                     };
                     base.OnFrameworkInitializationCompleted(); return;
@@ -54,7 +54,11 @@ public partial class App : Avalonia.Application
                     };
                     base.OnFrameworkInitializationCompleted(); return;
                 }
-                desktop.MainWindow = new PersonalSetupWindow(backend);
+                var windows = new ViewModels.ProgramWindows();
+                var setup = new PersonalSetupWindow(backend, windows: windows);
+                desktop.MainWindow = setup;
+                // ADR-093: ponowne uruchomienie programu otwiera kolejne okno w tym samym programie.
+                single.Awakened += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (windows.Count > 0) windows.OpenAnother(); else setup.Activate(); });
                 desktop.Exit += (_, _) => { backend.Dispose(); single.Dispose(); };
             }
             else

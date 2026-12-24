@@ -68,6 +68,8 @@ public sealed class SideMenu : Panel
     public bool ShowsCompanies => companyList.IsVisible;
     public event EventHandler? CompaniesOpening;
     public event EventHandler<CompanyResponse>? CompanyChosen;
+    // ADR-093: firma w osobnym oknie — ikona przy firmie albo Ctrl+Enter.
+    public event EventHandler<CompanyResponse>? CompanyWindowChosen;
     [Content] public Controls Groups => groups.Children;
     // Wysunięte nad ekran (przypięte menu nie jest „otwarte” — nic nie zasłania).
     public bool IsOpen { get; private set; }
@@ -130,7 +132,7 @@ public sealed class SideMenu : Panel
             AutomationProperties.SetName(item, entry.Company.Name); AutomationProperties.SetAutomationId(item, "MenuCompanyItem");
             item.Classes.Add("menuCompanyItem"); item.Classes.Set("current", entry.IsCurrent);
             item.Click += (_, _) => { ShowCompanies(false); Close(); if (!entry.IsCurrent) CompanyChosen?.Invoke(this, entry.Company); };
-            companyItems.Children.Add(item);
+            companyItems.Children.Add(entry.IsCurrent ? item : new DockPanel { Children = { WindowButton(entry), item } });
             if (focused?.Company.CompanyId == entry.Company.CompanyId) item.Focus(NavigationMethod.Directional);
         }
         if (Companies is not { Count: > 1 })
@@ -140,11 +142,23 @@ public sealed class SideMenu : Panel
         }
     }
 
+    private Button WindowButton(MenuCompany entry)
+    {
+        var button = new Button { Content = MenuIcons.Shape(MenuIcon.Window) };
+        button.Classes.Add("menuCompanyWindow"); DockPanel.SetDock(button, Dock.Right);
+        ToolTip.SetTip(button, "Otwórz w nowym oknie (Ctrl+Enter)");
+        AutomationProperties.SetName(button, $"Otwórz firmę {entry.Company.Name} w nowym oknie"); AutomationProperties.SetAutomationId(button, "MenuCompanyWindow");
+        button.Click += (_, _) => ChooseWindow(entry);
+        return button;
+    }
+    private void ChooseWindow(MenuCompany entry) { ShowCompanies(false); Close(); CompanyWindowChosen?.Invoke(this, entry.Company); }
+    private IEnumerable<Button> CompanyButtons() => companyItems.Children.Select(x => x as Button ?? (x as DockPanel)?.Children.OfType<Button>().FirstOrDefault(b => b.Tag is MenuCompany)).OfType<Button>();
+
     // Litera przenosi kursor do następnej firmy o nazwie na tę literę — przy długiej liście bez przewijania.
     private void CompanyLetter(object? sender, TextInputEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Text)) return;
-        var items = companyItems.Children.OfType<Button>().ToArray();
+        var items = CompanyButtons().ToArray();
         var from = Array.FindIndex(items, x => x.IsFocused) + 1;
         if (items.Skip(from).Concat(items.Take(from)).FirstOrDefault(x => ((MenuCompany)x.Tag!).Company.Name.StartsWith(e.Text, StringComparison.CurrentCultureIgnoreCase)) is not { } found) return;
         e.Handled = true; found.Focus(NavigationMethod.Directional);
@@ -300,10 +314,11 @@ public sealed class SideMenu : Panel
         if (IsKeyboardFocusWithin) Close(); else Open(focus: true);
     }
 
-    private Button[] Targets() => [.. new Visual[] { company }.Concat(companyItems.GetVisualDescendants()).Concat(groups.GetVisualDescendants()).OfType<Button>().Where(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled)];
+    private Button[] Targets() => [.. new Visual[] { company }.Concat(companyItems.GetVisualDescendants()).Concat(groups.GetVisualDescendants()).OfType<Button>().Where(x => x.IsEffectivelyVisible && x.IsEffectivelyEnabled && !x.Classes.Contains("menuCompanyWindow"))];
 
     private void MenuKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.Control, Source: Button { Tag: MenuCompany { IsCurrent: false } other } }) { e.Handled = true; ChooseWindow(other); return; }
         if (e.KeyModifiers != KeyModifiers.None) return;
         if (e.Key == Key.Escape) { e.Handled = true; if (ShowsCompanies) { ShowCompanies(false); company.Focus(NavigationMethod.Directional); } else Close(); return; }
         if (e.Source is not Button button) return;

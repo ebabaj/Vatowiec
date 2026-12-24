@@ -98,7 +98,13 @@ public sealed partial class MainViewModel
         var updated = loginPreferences.WithProfile(profile, makeLast);
         preferencesStore.Save(updated); loginPreferences = updated;
     }
-    private LoginProfilePreferences ProfileFor(LoginTarget target) => loginPreferences.Find(target) ?? new(target.ApiAddress, target.UserName, UserId: target.UserId);
+    // Przed zmianą — świeży odczyt: inne okno mogło w tym czasie zapisać swoje ustawienia, a plik zapisujemy w całości (ADR-093).
+    private LoginProfilePreferences ProfileFor(LoginTarget target)
+    {
+        try { if (loginPreferencesLoaded) loginPreferences = preferencesStore.Load(); }
+        catch (LocalLoginStorageException) { /* Zostaje ostatni znany stan; o błędzie powie zapis. */ }
+        return loginPreferences.Find(target) ?? new(target.ApiAddress, target.UserName, UserId: target.UserId);
+    }
 
     // Called once by the window. Expiry timers, company switches and form changes never call it.
     public async Task InitializeLogin()

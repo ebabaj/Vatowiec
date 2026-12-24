@@ -323,7 +323,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     { DetailWrites.Add(value); return Task.FromResult(new DetailResponse(value.Id, companyId, contractorId, kind, value.Data, "AAAAAAAAAAI=")); }
     public Task<DetailResponse> Detail(Guid companyId, int contractorId, string kind, int id) =>
         Task.FromResult(FixtureAddresses(companyId, contractorId).Single(x => x.Id == id));
-    public Task<SessionResponse> Login(string u, string p) => Task.FromResult(new SessionResponse(u, DateTimeOffset.UtcNow.AddHours(1), true, UserId: userId));
+    public Task<SessionResponse> Login(string u, string p) => Task.FromResult(new SessionResponse(u, Expires ?? DateTimeOffset.UtcNow.AddHours(1), true, UserId: userId));
     public Task<CompanyResponse[]> Companies() => Task.FromResult(new[] { A, B }.Select((id, i) =>
         new CompanyResponse(id, "Firma " + (i == 0 ? "A" : "B"), Editable ? ["ViewProfile", "ViewContractors", "EditContractors", "ViewExchangeRates", .. AdditionalPermissions] : ["ViewProfile", "ViewContractors"])).ToArray());
     public Task<CompanyProfileResponse> Profile(Guid id) => Task.FromResult(new CompanyProfileResponse(id, id == A ? "Firma A" : "Firma B", null, null));
@@ -649,7 +649,9 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<RatePage> Rates(Guid companyId, string? code, string? table, DateOnly? from, DateOnly? to, int offset, bool descending, TableSort[]? sort = null, int limit = 51, TableFilter[]? filters = null) =>
         Task.FromResult(new RatePage(companyId,
             [new(1, companyId, "EUR", "Mock", "A", "fixture", new DateOnly(2026, 10, 23), null, 4m, null, null, DateTimeOffset.UtcNow, "AAAAAAAAAAE=")], null, null, null));
-    public void Dispose() { }
+    public DateTimeOffset? Expires { get; set; }
+    public bool Disposed { get; private set; }
+    public void Dispose() => Disposed = true;
 }
 
 internal sealed record SortRow(int Id, string? Code);
