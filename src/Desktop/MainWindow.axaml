@@ -61,18 +61,41 @@
         </StackPanel>
       </ScrollViewer>
 
-      <Grid IsVisible="{Binding IsCompanySelection}" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="14">
+      <Grid IsVisible="{Binding IsCompanySelection}" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="14">
         <TextBlock Text="Wybierz firmę" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Grid.Row="1" Text="Lista zawiera wyłącznie firmy udostępnione Twojemu kontu. Jeśli jest pusta, odśwież ją lub skontaktuj się z administratorem."
                    TextWrapping="Wrap" />
         <TextBlock Grid.Row="2" Text="{Binding DefaultCompanyLabel}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="DefaultCompanyLabel"/>
-        <HeaderedContentControl Grid.Row="3" Classes="tableSection" Header="Firmy">
+        <Border Name="NewCompanyPanel" Grid.Row="3" Classes="surfaceCard" Padding="14" MaxWidth="640" HorizontalAlignment="Left" IsVisible="{Binding IsNewCompanyVisible}" AutomationProperties.AutomationId="NewCompanyPanel">
+          <StackPanel Spacing="8" DataContext="{Binding NewCompany}" x:DataType="vm:NewCompanyViewModel">
+            <TextBlock Text="Nowa firma" FontSize="16" FontWeight="SemiBold"/>
+            <StackPanel Spacing="8" IsVisible="{Binding IsEntering}">
+              <TextBlock Text="Nazwa firmy"/>
+              <TextBox Text="{Binding Name, Mode=TwoWay}" MaxLength="256" MinWidth="420" AutomationProperties.AutomationId="AddCompanyName">
+                <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding CreateCommand}"/></TextBox.KeyBindings>
+              </TextBox>
+              <TextBlock Text="{Binding Hint}" Opacity="0.7" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <TextBlock Text="Serwer baz danych" IsVisible="{Binding IsServerChoiceVisible}"/>
+              <ComboBox ItemsSource="{Binding Servers}" SelectedItem="{Binding Server, Mode=TwoWay}" IsVisible="{Binding IsServerChoiceVisible}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="AddCompanyServer">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ServerProfileResponse"><TextBlock Text="{Binding ServerName}"/></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <TextBlock Text="{Binding Progress}" TextWrapping="Wrap" IsVisible="{Binding !IsEntering}" AutomationProperties.AutomationId="AddCompanyProgress"/>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsWaiting}"/>
+            <WrapPanel>
+              <Button Content="Załóż firmę" Classes="primary" Command="{Binding CreateCommand}" IsVisible="{Binding IsEntering}" AutomationProperties.AutomationId="AddCompanyCreate"/>
+              <Button Content="Zamknij" Click="CancelNewCompanyClick" AutomationProperties.AutomationId="AddCompanyCancel"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <HeaderedContentControl Grid.Row="4" Classes="tableSection" Header="Firmy">
           <ListBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany, Mode=TwoWay}" DoubleTapped="CompaniesDoubleTapped"
                    AutomationProperties.AutomationId="Companies" MinHeight="120" />
         </HeaderedContentControl>
-        <WrapPanel Grid.Row="4">
+        <WrapPanel Grid.Row="5">
           <Button Content="Otwórz firmę" Classes="primary" Click="OpenCompanyClick" AutomationProperties.AutomationId="OpenCompany" />
           <Button Content="Otwórz w nowym oknie" Click="OpenCompanyWindowClick" IsEnabled="{Binding CanOpenSelectedInNewWindow}" AutomationProperties.AutomationId="OpenCompanyWindow" />
+          <Button Content="Dodaj firmę" Click="AddCompanyClick" AutomationProperties.AutomationId="AddCompany" ToolTip.Tip="Zakłada nową firmę z własną bazą danych (administrator instalacji)"/>
           <Button Content="Ustaw jako domyślną" Click="SetDefaultCompanyClick" IsEnabled="{Binding CanSetDefaultCompany}" AutomationProperties.AutomationId="SetDefaultCompany"/>
           <Button Content="Usuń firmę domyślną" Click="ClearDefaultCompanyClick" AutomationProperties.AutomationId="ClearDefaultCompany"/>
           <Button Content="Odśwież listę" Click="RefreshCompaniesClick" />

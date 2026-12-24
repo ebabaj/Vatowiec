@@ -464,6 +464,12 @@ public partial class MainWindow : Window, IProgramWindow
     private void MenuCompaniesOpening(object? sender, EventArgs e) => Run(model.LoadMenuCompanies);
     private void MenuCompanyChosen(object? sender, CompanyResponse company) => Run(() => model.SwitchCompany(company.CompanyId));
     private void MenuCompanyWindowChosen(object? sender, CompanyResponse company) => Run(() => model.OpenInNewWindow(company));
+    private void AddCompanyClick(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        await model.AddCompany();
+        if (model.IsNewCompanyVisible) Dispatcher.UIThread.Post(() => NewCompanyPanel.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()?.Focus());
+    });
+    private void CancelNewCompanyClick(object? sender, RoutedEventArgs e) => model.CancelNewCompany();
     private void OpenCompanyWindowClick(object? sender, RoutedEventArgs e) => Run(() => model.OpenSelectedInNewWindow());
     private void ChangeCompanyClick(object? sender, RoutedEventArgs e) => Run(() => model.ChangeCompany());
     private void LogoutClick(object? sender, RoutedEventArgs e) => Run(() => model.Logout());
@@ -687,6 +693,7 @@ public partial class MainWindow : Window, IProgramWindow
         if (model.DiscardPrompt) { if (e.Key == Key.Escape) model.KeepEditing(); e.Handled = true; return; }
         if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)) { e.Handled = NextArea(e.KeyModifiers == KeyModifiers.Shift); return; }
         if (model.IsNewContractorStart && e.Key == Key.Escape) { e.Handled = true; model.CancelNewContractor(); return; }
+        if (model.IsNewCompanyVisible && e.Key == Key.Escape) { e.Handled = true; model.CancelNewCompany(); return; }
         if (model.IsPasswordPolicyScreen)
         {
             if (e.Key == Key.Escape) { e.Handled = true; model.ClosePasswordPolicy(); }

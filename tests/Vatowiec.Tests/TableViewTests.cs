@@ -323,6 +323,12 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     { DetailWrites.Add(value); return Task.FromResult(new DetailResponse(value.Id, companyId, contractorId, kind, value.Data, "AAAAAAAAAAI=")); }
     public Task<DetailResponse> Detail(Guid companyId, int contractorId, string kind, int id) =>
         Task.FromResult(FixtureAddresses(companyId, contractorId).Single(x => x.Id == id));
+    // „Dodaj firmę”: zlecenie gotowe przy pierwszym sprawdzeniu.
+    public CompanyOperationResponse? Provisioned;
+    public Task<ServerProfileResponse[]> ServerProfiles() => Task.FromResult<ServerProfileResponse[]>([new("LocalWindows", "serwer testowy")]);
+    public Task<CompanyOperationResponse> ProvisionCompany(ProvisionCompanyRequest value) => Task.FromResult(Provisioned = new(value.OperationKey, "Provision", Guid.NewGuid(), value.CompanyName,
+        "Requested", "Pending", 0, null, "fixture", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, "v1"));
+    public Task<CompanyOperationResponse[]> CompanyOperations(int offset) => Task.FromResult<CompanyOperationResponse[]>(Provisioned is { } row ? [row with { Stage = "Ready", Status = "Completed" }] : []);
     public Task<SessionResponse> Login(string u, string p) => Task.FromResult(new SessionResponse(u, Expires ?? DateTimeOffset.UtcNow.AddHours(1), true, UserId: userId));
     public Task<CompanyResponse[]> Companies() => Task.FromResult(new[] { A, B }.Select((id, i) =>
         new CompanyResponse(id, "Firma " + (i == 0 ? "A" : "B"), Editable ? ["ViewProfile", "ViewContractors", "EditContractors", "ViewExchangeRates", .. AdditionalPermissions] : ["ViewProfile", "ViewContractors"])).ToArray());

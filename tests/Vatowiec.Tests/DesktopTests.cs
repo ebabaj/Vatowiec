@@ -384,7 +384,7 @@ public sealed partial class DesktopTests
             return PendingLogin ?? Task.FromResult(new SessionResponse(userName, Expires, InstallationAdmin, PasswordChangeRequired, LoginUserId));
         }
         public Task<CompanyResponse[]>? PendingCompanies { get; set; }
-        public Task<CompanyResponse[]> Companies() => CompanyListError ? throw new HttpRequestException() : PendingCompanies ?? Task.FromResult<CompanyResponse[]>(
+        public Task<CompanyResponse[]> Companies() => CompanyListError ? throw new HttpRequestException() : PendingCompanies ?? (AddedCompanies is { } added ? Task.FromResult(added) : null) ?? Task.FromResult<CompanyResponse[]>(
             [new(A, "Firma A", Permissions), new(B, "Firma B", Permissions)]);
         public List<Guid> ProfileCalls { get; } = [];
         public Task<CompanyProfileResponse>? PendingProfile { get; set; }

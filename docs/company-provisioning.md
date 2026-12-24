@@ -9,6 +9,9 @@ Decyzja: [ADR-044](adr/ADR-044-provisioning-i-backup-firmy.md). Dotyczy VATowiec
    wybiera wyłącznie wtedy, gdy API ma więcej niż jeden profil. Gdy nazwa bazy jest zajęta
    (katalog, niezakończone zlecenie, istniejąca baza na serwerze lub nazwa zastrzeżona),
    API odpowiada „Nazwa zajęta…” i nie przyjmuje zlecenia.
+   Szybciej: **„Dodaj firmę” na ekranie wyboru firmy** — nazwa, Enter i postęp na miejscu; gotowa
+   firma sama pojawia się na liście, zaznaczona. Użytkownik bez roli administratora instalacji
+   dostaje wyjaśnienie, kogo poprosić.
 2. API zapisuje zlecenie w `ops.CompanyOperations` bazy `Vatowiec_System` (CSRF,
    świeże sprawdzenie roli, klucz idempotencji, niezmienna historia
    `ops.CompanyOperationEvents`). **API nie tworzy bazy ani nie wykonuje migracji.**

@@ -429,7 +429,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetPasswordPolicy();
         ResetGusSettings();
         ResetKsefLighthouse();
-        companies = []; menuCompanies = null;
+        companies = []; menuCompanies = null; newCompany = null;
         selectedCompany = null;
         ClearCompanyData();
     }
@@ -441,7 +441,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsMessageBar)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanReportError)));
     }
-    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); card?.Refresh(); }
+    private void ChangedAll() { Changed(string.Empty); taxSettings?.Refresh(); currencies?.Refresh(); users?.Refresh(); companyOperationsScreen?.Refresh(); newCompany?.Refresh(); companyBackups?.Refresh(); passwordPolicyScreen?.Refresh(); installationSettings?.Refresh(); companyIntegrations?.Refresh(); card?.Refresh(); }
     public void Dispose()
     {
         disposed = true;

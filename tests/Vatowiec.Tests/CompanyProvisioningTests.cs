@@ -184,6 +184,55 @@ public sealed partial class DesktopTests
         Assert.False(model.IsCompanyOperationsScreen); Assert.True(model.IsGusSettings);
     }
 
+    // „Dodaj firmę” na ekranie wyboru firmy: nazwa → zlecenie → gotowa firma na liście, bez przechodzenia do ustawień.
+    [Fact]
+    public async Task AddCompany_OnCompanyList_WaitsAndSelectsReadyCompany()
+    {
+        var api = new FakeApi { InstallationAdmin = true };
+        using var model = new MainViewModel(_ => api) { UserName = "admin", NewCompanyPollInterval = TimeSpan.FromMilliseconds(5) };
+        await model.Login("fixture-password");
+        await model.AddCompany();
+        var screen = model.NewCompany!;
+        Assert.True(model.IsNewCompanyVisible); Assert.True(model.IsCompanySelection); Assert.False(screen.CanCreate);
+        screen.Name = "!!!"; Assert.False(screen.CanCreate); Assert.Contains("litery lub cyfry", screen.Hint);
+        screen.Name = " Nowa firma fikcyjna ";
+        // Utracona odpowiedź: ponowienie ma ten sam klucz, więc nie powstaną dwie firmy.
+        api.ProvisionError = new ApiException(0, "Nie można połączyć się z API.");
+        await screen.Create(); Assert.True(screen.CanCreate);
+        api.ProvisionError = null;
+        await screen.Create();
+        Assert.Equal("Nowa firma fikcyjna", Assert.Single(api.ProvisionRequests).CompanyName);
+        Assert.True(screen.IsWaiting); Assert.Contains("zakłada firmę „Nowa firma fikcyjna”", screen.Progress);
+        var row = api.OperationRows[0];
+        api.AddedCompanies = [.. model.Companies, new(row.CompanyId, row.CompanyName, ["ViewProfile"])];
+        api.OperationRows[0] = row with { Status = "Completed", Stage = "Ready" };
+        await screen.Waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(model.NewCompany); Assert.Equal(row.CompanyId, model.SelectedCompany?.CompanyId);
+        Assert.Contains(model.Companies, x => x.CompanyId == row.CompanyId);
+        Assert.Contains("jest gotowa", model.Message);
+    }
+
+    [Fact]
+    public async Task AddCompany_ShowsFailure_AndExplainsMissingRole()
+    {
+        var api = new FakeApi { InstallationAdmin = true };
+        using var model = new MainViewModel(_ => api) { UserName = "admin", NewCompanyPollInterval = TimeSpan.FromMilliseconds(5) };
+        await model.Login("fixture-password");
+        await model.AddCompany();
+        var screen = model.NewCompany!;
+        screen.Name = "Zajęta"; await screen.Create();
+        api.OperationRows[0] = api.OperationRows[0] with { Status = "NeedsReconciliation", LastErrorCode = "database_not_owned" };
+        await screen.Waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(screen.IsWaiting); Assert.Contains("nie należy do tej operacji", screen.Progress); Assert.Contains("Ustawieniach instalacji", screen.Progress);
+        model.CancelNewCompany(); Assert.False(model.IsNewCompanyVisible);
+
+        var user = new FakeApi();
+        using var other = new MainViewModel(_ => user) { UserName = "operator" };
+        await other.Login("fixture-password");
+        await other.AddCompany();
+        Assert.Null(other.NewCompany); Assert.Contains("administrator instalacji", other.Message);
+    }
+
     [Fact]
     public async Task CompanyOperations_AreUnavailableWithoutInstallationRole_AndForbiddenResetsTheScreen()
     {
@@ -208,6 +257,7 @@ public sealed partial class DesktopTests
         public List<Guid> Retries { get; } = [];
         public List<CompanyOperationResponse> OperationRows { get; } = [];
         public ApiException? ProvisionError, OperationsError;
+        public CompanyResponse[]? AddedCompanies;
         public int ProfileReads;
         public Task<ServerProfileResponse[]> ServerProfiles()
         { ProfileReads++; return Task.FromResult<ServerProfileResponse[]>([new("LocalWindows", @"localhost\SQLEXPRESS")]); }

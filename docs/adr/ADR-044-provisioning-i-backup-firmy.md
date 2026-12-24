@@ -294,6 +294,10 @@ Od 2026-12-24: błąd przed zmianą nazwy dotychczasowej bazy (np. brak miejsca 
 baza jest nietknięta. Ponowienie znów wyłącza firmę na czas przełączenia; zapisy z przerwy między próbami zostają w bazie
 `…_przed_…`.
 
+„Dodaj firmę” na ekranie wyboru firmy (polecenie właściciela 2026-12-24): to samo zlecenie co w Ustawieniach instalacji, z postępem na
+miejscu (`NewCompanyViewModel`). Program sprawdza stan co 3 s, najwyżej 10 minut — zlecenie, którego usługa nie wykonuje, nie może
+przedłużać sesji bez końca (ADR-054). Błąd i ponowienie — w Ustawieniach instalacji → Firmy. Prawa bez zmian: tylko administrator instalacji.
+
 ## Pytania do właściciela
 
 Rozstrzygnięte 2026-11-22 (patrz „Decyzje właściciela”): wykonawca — usługa

@@ -49,6 +49,18 @@ public sealed class WorkspaceUiTests
                         }
                         Find<TextBox>(window, "Login").Text = "fixture"; Find<TextBox>(window, "Password").Text = "memory-only";
                         Click(window, "LoginButton"); await Until(() => model.IsCompanySelection && !model.IsBusy);
+                        // „Dodaj firmę”: panel nad listą z kursorem w nazwie, Escape go zamyka, Enter zakłada firmę.
+                        Click(window, "AddCompany"); await Until(() => model.IsNewCompanyVisible && Find<TextBox>(window, "AddCompanyName").IsFocused);
+                        Key(window, Avalonia.Input.Key.Escape); await Until(() => !model.IsNewCompanyVisible);
+                        Click(window, "AddCompany"); await Until(() => model.IsNewCompanyVisible && Find<TextBox>(window, "AddCompanyName").IsFocused);
+                        Assert.False(Find<Button>(window, "AddCompanyCreate").IsEffectivelyEnabled);
+                        Find<TextBox>(window, "AddCompanyName").Text = "Nowa firma fikcyjna"; await Task.Delay(100);
+                        Assert.True(Find<Button>(window, "AddCompanyCreate").IsEffectivelyEnabled);
+                        Directory.CreateDirectory(PersonalLocalPaths.VerificationDirectory);
+                        using (var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
+                        { bitmap.Render(window); bitmap.Save(Path.Combine(PersonalLocalPaths.VerificationDirectory, "add-company.png"), PngBitmapEncoderOptions.Default); }
+                        Find<Button>(window, "AddCompanyCreate").Command!.Execute(null);
+                        await Until(() => model.NewCompany == null && !model.IsBusy); Assert.Contains("jest gotowa", model.Message);
                         model.SelectedCompany = model.Companies[0]; await model.OpenCompany(); await model.NavigateContractors(); await Task.Delay(100);
                         Assert.Equal(8, Find<SideMenu>(window, "ApplicationMenu").Groups.Count); // z RAPORTY (ADR-056), po lewej (ADR-092)
                         Assert.Contains("fixture", Find<TextBlock>(window, "CurrentUser").Text);
