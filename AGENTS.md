@@ -145,6 +145,8 @@ wprowadzanie dokumentów. W tym zakresie agent sam robi commit i push po każdym
 **Kilka okien ([ADR-093](docs/adr/ADR-093-kilka-firm-w-osobnych-oknach.md)):** jeden program ma wiele `MainWindow`, każde z własnym `MainViewModel` i jedną firmą;
 wspólne jest tylko logowanie (`SharedConnection`). Listę okien ma wyłącznie `ProgramWindows`. Stan statyczny i pliki lokalne muszą działać przy kilku oknach naraz;
 ustawienia lokalne zmieniaj tylko przez `ProfileFor` + `SaveLoginProfile` (świeży odczyt pliku), a połączenia nie zwalniaj z ekranu (`api.Dispose()`).
+**Procent kosztu (ADR-082 §9):** `AccountingCategories.CostPercent` — liczy go wyłącznie `KpirEntryCalculator`, od netto razem z nieodliczonym VAT; importowanych
+kwot księgi nie zmniejsza się drugi raz. Baza firmy ma nową migrację — przy wydaniu zwiększ `VatowiecSchema`.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

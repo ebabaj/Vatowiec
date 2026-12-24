@@ -39,6 +39,10 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<decimal?>("CostPercent")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -80,6 +84,8 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                     b.ToTable("AccountingCategories", "ref", t =>
                         {
                             t.HasCheckConstraint("CK_AccountingCategories_Code", "LEN(LTRIM(RTRIM([Code]))) > 0");
+
+                            t.HasCheckConstraint("CK_AccountingCategories_CostPercent", "[CostPercent] IS NULL OR ([CostPercent] > 0 AND [CostPercent] <= 100 AND [KpirField] IN ('PurchaseGoods', 'IncidentalCosts', 'Salaries', 'OtherExpenses'))");
 
                             t.HasCheckConstraint("CK_AccountingCategories_KpirField", "[KpirField] IS NULL OR [KpirField] IN ('SalesRevenue', 'OtherRevenue', 'PurchaseGoods', 'IncidentalCosts', 'Salaries', 'OtherExpenses', 'FreeColumn')");
 

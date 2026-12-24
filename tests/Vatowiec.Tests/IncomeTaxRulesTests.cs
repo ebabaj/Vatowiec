@@ -57,6 +57,11 @@ public sealed class IncomeTaxRulesTests
         Assert.Contains("ResearchCost", Check(("Code", "K1"), ("KpirField", IncomeTaxRules.SalesRevenue), ("ResearchCost", "true")).Keys);
         Assert.Contains("ResearchCost", Check(("Code", "K1"), ("ResearchCost", "true")).Keys);
         Assert.Contains("LumpSumRate", Check(("Code", "K1"), ("LumpSumRate", "120")).Keys);
+        // ADR-082 §9: procent kosztu tylko przy polu kosztu, od 0 (bez zera) do 100.
+        Assert.Empty(Check(("Code", "K1"), ("KpirField", IncomeTaxRules.OtherExpenses), ("CostPercent", "79.9342")));
+        Assert.Contains("CostPercent", Check(("Code", "K1"), ("KpirField", IncomeTaxRules.OtherExpenses), ("CostPercent", "0")).Keys);
+        Assert.Contains("CostPercent", Check(("Code", "K1"), ("KpirField", IncomeTaxRules.OtherExpenses), ("CostPercent", "101")).Keys);
+        Assert.Contains("CostPercent", Check(("Code", "K1"), ("KpirField", IncomeTaxRules.SalesRevenue), ("CostPercent", "75")).Keys);
         Assert.Equal("Wydatki — pozostałe wydatki", DocumentDictionaries.ChoiceLabel(IncomeTaxRules.OtherExpenses));
     }
 

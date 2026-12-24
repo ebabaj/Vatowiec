@@ -66,7 +66,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
     internal async Task<KpirContext> Context(CancellationToken ct)
     {
         var categories = await db.AccountingCategories.AsNoTracking()
-            .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate)).ToDictionaryAsync(x => x.Id, ct);
+            .Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate, x.CostPercent)).ToDictionaryAsync(x => x.Id, ct);
         // Rok jest smallint — okres RRRRMM liczymy po odczycie (w SQL Year * 100 przepełnia smallint).
         var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToListAsync(ct))
             .Select(x => new { Period = x.Year * 100 + x.FromMonth, x.IncomeTaxForm, x.VatStatus }).ToList();

@@ -48,7 +48,8 @@ Otwarty słownik firmy (bez usuwania; ADR-049). Dochodzą kolumny:
 - `ResearchCost` (bit) — kwota trafia **dodatkowo** do kolumny B+R (`Research`); wymaga pola kosztu (`PurchaseGoods`…
   `OtherExpenses`);
 - `LumpSumRate` (decimal(5,2)) — stawka ryczałtu od przychodów ewidencjonowanych (kolumna ewidencji przychodów,
-  etap 4); tylko stawki z katalogu `IncomeTaxRules.LumpSumRates`.
+  etap 4); tylko stawki z katalogu `IncomeTaxRules.LumpSumRates`;
+- `CostPercent` (decimal(7,4)) — część wydatku będąca kosztem podatkowym (§9); puste — cały wydatek.
 
 Kategoria może mieć jednocześnie pole KPiR i stawkę ryczałtu (firma zmieniająca formę opodatkowania używa tych samych
 kategorii); kategoria bez obu jest „bez skutku w podatku dochodowym” (np. NKUP). Zmiana kategorii nie zmienia
@@ -238,3 +239,29 @@ i autofiltru w oknie (`WireTable` w `MainWindow`) — podłączono je razem z ta
 **Później:** dochód roczny z różnicy remanentów (etap 3 — zaliczki i zeznanie, objaśnienia pkt 22–24), podwyższanie
 cen o wskaźnik kosztów ubocznych na żądanie użytkownika, import i wklejanie pozycji (np. z arkusza), import spisów ze
 starego VATowca (ADR-080).
+
+## 9. Procent kosztu w kategorii księgowej (2026-12-24)
+
+Polecenie właściciela 2026-12-24: „Brakuje odpowiednika kolumny %PODATKU ze starego VATowca. […] Należy uwzględnić m.in. przypadek
+paliwa do samochodu osobowego.” Wdrożone 2026-12-24.
+
+**Źródło:** ustawa o PIT, t.j. Dz.U. 2025 poz. 163 (tekst z api.sejm.gov.pl, odczyt 2026-12-24), art. 23:
+
+- ust. 1 pkt 46a — nie jest kosztem 25% wydatków na używanie samochodu osobowego używanego w działalności także do innych celów,
+  czyli kosztem jest 75%;
+- ust. 1 pkt 46 — wydatki na używanie własnego samochodu osobowego spoza majątku firmy (i składki na jego ubezpieczenie) są kosztem w 20%;
+- ust. 5a — wydatki z pkt 46 i 46a obejmują także VAT, którego nie można odliczyć.
+
+**Rozwiązanie:** słownik „Kategorie księgowe” ma pole „Koszt podatkowy %” (`CostPercent`, więcej niż 0, najwyżej 100, tylko przy polu
+kosztu). `KpirEntryCalculator` liczy wydatek kategorii jak dotąd (netto + nieodliczony VAT), a potem bierze z niego procent i zaokrągla
+raz do groszy. Przykład: paliwo 200,00 + VAT 46,00, rejestr „Samochód” odlicza 23,00 → wydatek 223,00, koszt 75% = 167,25;
+o pozostałych 55,75 informuje propozycja. Procent dotyczy też kolumny B+R i korekt.
+
+- Gotowe kategorie: `AUTO-75` (samochód firmowy używany także prywatnie) i `AUTO-20` (samochód prywatny). Samochód używany wyłącznie
+  w firmie (ewidencja przebiegu dla VAT, art. 23 ust. 5f–5g) — zwykła kategoria kosztu.
+- Program nie zgaduje, czy zakup dotyczy samochodu: kategorię wybiera użytkownik albo podpowiada ją kartoteka towarów i usług
+  (kategoria księgowa przy zakupie, ADR-092 §4.7).
+- Inny procent, np. raty leasingu ponad limit z ust. 1 pkt 47a, to własna kategoria użytkownika z proporcją z dokładnością do 0,0001.
+- Zmiana procentu nie zmienia zapisanych wpisów księgi. Kategorii z procentem nie można użyć do odpisów amortyzacyjnych — ich limity
+  liczy karta środka (ADR-087).
+- Import ze starego programu przenosi gotowe kwoty księgi (po jego procencie), więc procentu nie liczy drugi raz (ADR-080 §10.5).

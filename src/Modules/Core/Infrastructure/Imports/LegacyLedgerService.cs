@@ -30,7 +30,7 @@ public sealed class LegacyLedgerService(CompanyDbContext db, LegacyImportService
 
     private async Task<State> Plan(LegacyPackage package, int? startYear, CancellationToken ct)
     {
-        var categories = await db.AccountingCategories.AsNoTracking().Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate)).ToDictionaryAsync(x => x.Id, ct);
+        var categories = await db.AccountingCategories.AsNoTracking().Select(x => new KpirCategory(x.Id, x.Code, x.Name, x.KpirField, x.ResearchCost, x.LumpSumRate, x.CostPercent)).ToDictionaryAsync(x => x.Id, ct);
         var mappings = await db.LegacyMappings.AsNoTracking().Where(x => x.Kind == LegacyMappingKinds.Category).Select(x => new { x.SourceKey, x.AccountingCategoryId }).ToListAsync(ct);
         var years = (await db.TaxYearSettings.AsNoTracking().Select(x => new { x.Year, x.FromMonth, x.IncomeTaxForm }).ToListAsync(ct)).Select(x => new { Period = x.Year * 100 + x.FromMonth, x.IncomeTaxForm }).ToArray();
         LegacyFormSetting? FormFor(int period) => TaxYearSettingRules.EffectiveFor(years, x => x.Period, period) is { } x ? new(x.IncomeTaxForm, x.Period) : null;

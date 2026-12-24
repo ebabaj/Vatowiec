@@ -67,8 +67,8 @@ public sealed class KpirApiSqlTests
         using var db = factory.Create("", A);
 
         // Forma opodatkowania 2099: skala (księga prowadzona).
-        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PutAsJsonAsync(root + "/tax-settings/years/2099/1",
-            new TaxYearSettingRequest(IncomeTaxForms.Scale, AdvancePaymentModes.Monthly, VatStatuses.Active, null), Web)).StatusCode);
+        using (var form = await ownerClient.PutAsJsonAsync(root + "/tax-settings/years/2099/1", new TaxYearSettingRequest(IncomeTaxForms.Scale, AdvancePaymentModes.Monthly, VatStatuses.Active, null), Web))
+            Assert.True(form.StatusCode == HttpStatusCode.OK, await form.Content.ReadAsStringAsync());
 
         var kr = (await db.VatCategories.AsNoTracking().SingleAsync(x => x.Code == "KR")).Id;
         var rate = (await db.VatRates.AsNoTracking().SingleAsync(x => x.Code == "23")).Id;
@@ -138,6 +138,19 @@ public sealed class KpirApiSqlTests
         Assert.Contains(range.Entries, x => x.Id == entry.Id);
         Assert.Equal(209912, range.To);
         Assert.Equal(HttpStatusCode.BadRequest, (await clerkClient.GetAsync(root + "/kpir/209912?to=209901")).StatusCode);
+
+        // ADR-082 §9: koszt częściowy (paliwo do samochodu osobowego) — kategoria z migracji, procent w propozycji.
+        var fuel = await db.AccountingCategories.AsNoTracking().SingleAsync(x => x.Code == "AUTO-75");
+        Assert.Equal((IncomeTaxRules.OtherExpenses, 75m, (decimal?)20m), (fuel.KpirField, fuel.CostPercent, (await db.AccountingCategories.AsNoTracking().SingleAsync(x => x.Code == "AUTO-20")).CostPercent));
+        var fz = await db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Symbol == "FZ");
+        using (var bought = await ownerClient.PostAsJsonAsync(root + "/documents", new DocumentWriteRequest(new DocumentData(new DocumentHeaderData(fz.Id, Number: number + "/Z", IssueDate: new(2099, 11, 5), ReceivedDate: new(2099, 11, 5)),
+            Lines: [new(LineNumber: 1, Name: "Paliwo fikcyjne", AccountingCategoryId: fuel.Id, NetAmount: 111.5m)]), OperationId: Guid.NewGuid()), Web))
+        {
+            Assert.Equal(HttpStatusCode.Created, bought.StatusCode);
+            var purchase = (await bought.Content.ReadFromJsonAsync<DocumentResponse>(Web))!;
+            using var asked = await ownerClient.PostAsJsonAsync(root + $"/documents/{purchase.Id}/kpir/proposal", new { }, Web);
+            Assert.Equal(83.63m, Assert.Single((await asked.Content.ReadFromJsonAsync<KpirProposal>(Web))!.Entries).OtherExpenses);
+        }
 
         // Zmiana: wersja wiersza, zamknięty okres PIT wstrzymuje zmianę i wycofanie.
         var update = new KpirUpdateRequest(entry.RowVersion, entry.Entry with { Description = "Usługa — opis poprawiony", Notes = "Fikcyjna uwaga" });

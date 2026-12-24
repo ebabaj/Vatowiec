@@ -15,6 +15,8 @@ public sealed class KpirEntryCalculatorTests
         [3] = new(3, "KPIR-TOWARY", "Towary", IncomeTaxRules.PurchaseGoods, false),
         [4] = new(4, "KPIR-BR", "B+R", IncomeTaxRules.OtherExpenses, true),
         [5] = new(5, "NKUP", "Nie jest kosztem", null, false),
+        [6] = new(6, "AUTO-75", "Samochód", IncomeTaxRules.OtherExpenses, false, CostPercent: 75m),
+        [7] = new(7, "AUTO-20", "Samochód prywatny", IncomeTaxRules.OtherExpenses, false, CostPercent: 20m),
     };
 
     private static KpirSourceLine L(string name, decimal net, decimal vat, decimal gross, int? category, bool before) =>
@@ -70,6 +72,27 @@ public sealed class KpirEntryCalculatorTests
         var exempt = KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 1000m, 230m, 1230m, 2, false)), Context(VatStatuses.Exempt));
         Assert.Empty(exempt.Blocking);
         Assert.Equal(1230m, exempt.Entries[0].OtherExpenses);
+    }
+
+    // ADR-082 §9: procent liczy się od netto razem z nieodliczonym VAT (art. 23 ust. 5a ustawy o PIT).
+    [Fact]
+    public void PartialCost_TakesPercentOfNetAndNotDeductedVat()
+    {
+        // Paliwo do samochodu osobowego: 200,00 + VAT 46,00, odliczono 50% (23,00) → 223,00 × 75% = 167,25.
+        var fuel = KpirEntryCalculator.Propose(Purchase(23m, L("Paliwo", 200m, 46m, 246m, 6, false)), Context());
+        Assert.Empty(fuel.Blocking);
+        Assert.Equal(167.25m, fuel.Entries[0].OtherExpenses);
+        Assert.Contains(fuel.Info, x => x.Contains("75%") && x.Contains("55,75"));
+
+        // Zwolniony z VAT — od brutto; samochód prywatny 20%; pozostałe pozycje w całości. Zaokrąglenie raz dla kategorii: 2 × 0,33 × 75% = 0,50.
+        Assert.Equal(184.5m, KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 200m, 46m, 246m, 6, false)), Context(VatStatuses.Exempt)).Entries[0].OtherExpenses);
+        var mixed = KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 100m, 0m, 100m, 7, false), L("Papier", 10m, 0m, 10m, 2, false)), Context(VatStatuses.Exempt)).Entries[0];
+        Assert.Equal(30m, mixed.OtherExpenses);
+        Assert.Equal(0.5m, KpirEntryCalculator.Propose(Purchase(null, L("a", 0.33m, 0m, 0.33m, 6, false), L("b", 0.33m, 0m, 0.33m, 6, false)), Context(VatStatuses.Exempt)).Entries[0].OtherExpenses);
+
+        // Korekta zmniejszająca — ten sam procent różnicy.
+        var correction = KpirEntryCalculator.Propose(Purchase(null, L("Paliwo", 200m, 0m, 200m, 6, true), L("Paliwo", 100m, 0m, 100m, 6, false)) with { IsCorrection = true }, Context(VatStatuses.Exempt)).Entries[0];
+        Assert.Equal(-75m, correction.OtherExpenses);
     }
 
     [Fact]

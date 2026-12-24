@@ -417,7 +417,7 @@ public static class DocumentDictionaries
         new("AccountingCategories", "Kategorie księgowe",
         [
             Text("Code", "Kod", 16, true), Text("Name", "Opis", 100), Choice("KpirField", "Pole księgi (KPiR)", false, IncomeTaxRules.KpirFields),
-            Bool("ResearchCost", "Koszt B+R"), new("LumpSumRate", "Stawka ryczałtu %", "decimal", Precision: 5, Scale: 2),
+            new("CostPercent", "Koszt podatkowy %", "decimal", Precision: 7, Scale: 4), Bool("ResearchCost", "Koszt B+R"), new("LumpSumRate", "Stawka ryczałtu %", "decimal", Precision: 5, Scale: 2),
             Text("Account", "Konto", 16), Active
         ]),
         new("ProductGroups", "Grupy towarów",
@@ -550,6 +550,13 @@ public static class DocumentDictionaries
             // ADR-082 §2: kolumna B+R uzupełnia kolumnę kosztu; zgodność stawki ryczałtu z regułami okresu (ADR-086) sprawdza „Do ewidencji”.
             if (V("ResearchCost") == "true" && !IncomeTaxRules.IsCostField(V("KpirField")) && !errors.ContainsKey("ResearchCost"))
                 errors["ResearchCost"] = ["Koszt B+R wymaga pola kosztu księgi (zakup towarów, koszty uboczne, wynagrodzenia albo pozostałe wydatki)."];
+            // ADR-082 §9: część wydatku będąca kosztem; wydatek w całości poza kosztami to kategoria bez pola księgi.
+            if (V("CostPercent") is { } percent && !errors.ContainsKey("CostPercent"))
+            {
+                if (!decimal.TryParse(percent, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var p) || p is <= 0 or > 100)
+                    errors["CostPercent"] = ["Procent od 0,0001 do 100. Puste — cały wydatek jest kosztem. Wydatek w całości poza kosztami: kategoria bez pola księgi."];
+                else if (!IncomeTaxRules.IsCostField(V("KpirField"))) errors["CostPercent"] = ["Procent kosztu wymaga pola kosztu księgi (zakup towarów, koszty uboczne, wynagrodzenia albo pozostałe wydatki)."];
+            }
             if (V("LumpSumRate") is { } rate && !errors.ContainsKey("LumpSumRate") &&
                 (!decimal.TryParse(rate, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var r) || !RevenueRecordRules.IsRate(r)))
                 errors["LumpSumRate"] = ["Stawka ryczałtu w procentach, np. 8.5."];

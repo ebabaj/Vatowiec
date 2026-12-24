@@ -438,6 +438,9 @@ internal sealed class AccountingCategoryConfiguration : IEntityTypeConfiguration
             t.HasCheckConstraint("CK_AccountingCategories_ResearchCost",
                 "[ResearchCost] = 0 OR [KpirField] IN (" + string.Join(", ", IncomeTaxRules.CostFields.Select(x => $"'{x}'")) + ")");
             t.HasCheckConstraint("CK_AccountingCategories_LumpSumRate", "[LumpSumRate] IS NULL OR ([LumpSumRate] > 0 AND [LumpSumRate] <= 100)");
+            // ADR-082 §9: część wydatku będąca kosztem — tylko przy polu kosztu.
+            t.HasCheckConstraint("CK_AccountingCategories_CostPercent", "[CostPercent] IS NULL OR ([CostPercent] > 0 AND [CostPercent] <= 100 AND [KpirField] IN (" +
+                string.Join(", ", IncomeTaxRules.CostFields.Select(x => $"'{x}'")) + "))");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
         b.Property(x => x.Code).HasMaxLength(16);
@@ -446,6 +449,7 @@ internal sealed class AccountingCategoryConfiguration : IEntityTypeConfiguration
         b.Property(x => x.KpirField).HasMaxLength(32).IsUnicode(false);
         b.Property(x => x.ResearchCost).HasDefaultValue(false);
         b.Property(x => x.LumpSumRate).HasPrecision(5, 2);
+        b.Property(x => x.CostPercent).HasPrecision(7, 4);
         DocumentModel.Tracked(b);
         b.HasIndex(x => x.Code).IsUnique();
     }

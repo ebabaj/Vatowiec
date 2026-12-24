@@ -198,6 +198,9 @@ public sealed partial class AssetService
         var category = categoryId is null ? null : await db.AccountingCategories.AsNoTracking().SingleOrDefaultAsync(x => x.Id == categoryId, ct);
         if (category is null || !IncomeTaxRules.IsCostField(category.KpirField))
             throw new VatEntryException(400, "validation_failed", "Wybierz kategorię księgową z kolumną kosztów, np. „Amortyzacja”.", new() { ["CategoryId"] = ["Wybierz kategorię z kolumną kosztów."] });
+        // Limity odpisów liczy karta środka — procent kosztu z kategorii odjąłby je drugi raz.
+        if (category.CostPercent is < 100m)
+            throw new VatEntryException(400, "validation_failed", "Kategoria odpisów nie może mieć procentu kosztu — część odpisu niebędącą kosztem program liczy z karty środka.", new() { ["CategoryId"] = ["Wybierz kategorię bez procentu kosztu."] });
         var notCost = await db.AccountingCategories.AsNoTracking().Where(x => x.Code == AssetDictionaryCodes.NotCost && x.KpirField == null).Select(x => (int?)x.Id).SingleOrDefaultAsync(ct);
         static string Name(string text, int max = 512) => text.Length <= max ? text : text[..max];
         var lines = new List<DocumentLineData>();

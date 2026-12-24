@@ -338,6 +338,8 @@ public sealed class AccountingCategory : ITrackedEntity
     public string? KpirField { get; set; }
     public bool ResearchCost { get; set; }
     public decimal? LumpSumRate { get; set; }
+    // ADR-082 §9: procent wydatku będący kosztem podatkowym (samochód osobowy 75%); puste — cały wydatek.
+    public decimal? CostPercent { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }

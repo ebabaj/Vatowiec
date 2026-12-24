@@ -29,7 +29,11 @@ public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrect
     }
 }
 
-public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost, decimal? LumpSumRate = null);
+// CostPercent — jaka część wydatku jest kosztem podatkowym (ADR-082 §9); puste — cały wydatek.
+public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost, decimal? LumpSumRate = null, decimal? CostPercent = null)
+{
+    public bool IsPartialCost => CostPercent is < 100m && IncomeTaxRules.IsCostField(KpirField);
+}
 
 // Status VAT i forma opodatkowania w miesiącu (ADR-081) — null: nie ustalono.
 public sealed record KpirContext(IReadOnlyDictionary<int, KpirCategory> Categories, Func<int, string?> VatStatusFor, Func<int, string?> IncomeTaxFormFor);
@@ -113,6 +117,8 @@ public static class KpirEntryCalculator
         // Ostatnia pozycja kosztowa przejmuje resztę z zaokrągleń, chyba że część odliczenia należy do pozycji pominiętych.
         var costLines = skippedVat.Any(x => x != 0) ? 0 : booked.Count(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && (x.Line.Vat ?? 0) != 0);
 
+        // Wydatki sumujemy kategoriami: część niebędącą kosztem odejmuje się od całego wydatku (netto z nieodliczonym VAT), nie od samego netto.
+        var spent = new Dictionary<int, decimal>();
         var amounts = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var research = 0m;
         var researchNames = new List<string>();
@@ -130,12 +136,20 @@ public static class KpirEntryCalculator
                 remaining -= share;
                 amount = net + vat - share;
             }
-            amounts[category.KpirField!] = amounts.GetValueOrDefault(category.KpirField!) + amount;
-            if (category.ResearchCost)
+            spent[category.Id] = spent.GetValueOrDefault(category.Id) + amount;
+            if (category.ResearchCost && !string.IsNullOrWhiteSpace(line.Name)) researchNames.Add(line.Name.Trim());
+        }
+        foreach (var category in booked.Select(x => x.Category).DistinctBy(x => x.Id))
+        {
+            var amount = spent[category.Id];
+            if (category.IsPartialCost)
             {
-                research += amount;
-                if (!string.IsNullOrWhiteSpace(line.Name)) researchNames.Add(line.Name.Trim());
+                var all = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+                amount = decimal.Round(all * category.CostPercent!.Value / 100m, 2, MidpointRounding.AwayFromZero);
+                info.Add($"Kategoria {category.Code}: kosztem jest {category.CostPercent.Value:0.####}% wydatku — {amount:N2} z {all:N2}. Pozostałe {all - amount:N2} nie trafia do księgi.");
             }
+            amounts[category.KpirField!] = amounts.GetValueOrDefault(category.KpirField!) + amount;
+            if (category.ResearchCost) research += amount;
         }
 
         var counterparty = source.Direction == DocumentDirection.Internal ? null : source.Counterparty;
