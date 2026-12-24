@@ -25,13 +25,15 @@ public sealed partial class MainViewModel
     public TableFilter[] VatBadDebtFilters => FiltersOf(VatRegistersViewModel.BadDebtTableId);
     private static bool IsVatEntryTable(string tableId) => tableId is VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId;
 
-    public Task OpenVatRegisters()
+    public Task OpenVatRegisters() => OpenVatRegisters(null);
+    // side — cała sprzedaż albo cały zakup zamiast zapamiętanego wyboru rejestru (przejście z listy dokumentów).
+    private Task OpenVatRegisters(string? side)
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
-        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(); }); return Task.CompletedTask; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenVatRegisters(side); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, VatRegisterPreference(), SaveVatRegisterChoice,
+        vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, side ?? VatRegisterPreference(), SaveVatRegisterChoice,
             SortOf, FiltersOf, refuseChange: RefuseBusyChange)
         { Linked = NewLinkedDocument(nameof(VatRegisterOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         vatRegisters.Linked!.ListChanged = vatRegisters.DocumentChanged;

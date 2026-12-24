@@ -60,6 +60,7 @@ public sealed class PilotScreensUiTests
                         await DocumentCells(window, model, api);
                         await DocumentDetails(window, model, api, output);
                         await LinkedDetails(window, model, api, output);
+                        await DocumentLinks(window, model, api, output);
                         await FormUnderList(window, model, api, output);
                         await ContractorCells(window, model, api, output);
                         await RatesReadOnly(window, model);
@@ -463,6 +464,36 @@ public sealed class PilotScreensUiTests
             model.CloseDocumentArea(); await Until(() => model.ActiveDetails is null);
         }
         (api.PendingMonths, api.VatEntryRows, api.KpirRows, api.RevenueRows) = ([], [], [], []);
+    }
+
+    // ADR-092 §11.17: kliknięcie „Tak” w kolumnie „W księdze” otwiera wpis, a „Zamknij” wraca do zaznaczonego dokumentu listy.
+    private static async Task DocumentLinks(Window window, MainViewModel model, WorkspaceTestApi api, string output)
+    {
+        var list = api.DocumentList;
+        api.DocumentList = [list[0] with { InLedger = false }, list[1] with { InLedger = true, InVatRegister = true }];
+        api.KpirRows = [new(1, 7, new KpirEntryDraft(202611, new(2026, 11, 2), ProofNumber: "FV 1/2026"), "v1", 1, "FS"), new(2, 8, new KpirEntryDraft(202611, new(2026, 11, 3), ProofNumber: "FV 2/2026"), "v2", 2, "FS")];
+        api.HasLedgerState = true;
+        await Resize(window, 1440, 900);
+        await model.OpenDocuments(); await Task.Delay(200);
+        var documents = model.Documents!;
+        TextBlock[] Links(int row) => [.. Cells(window, "DocumentRows", row).GetVisualDescendants().OfType<TextBlock>().Where(x => x.Classes.Contains("tableCellLink"))];
+        Assert.Empty(Links(0));
+        var link = Assert.Single(Links(1));
+        Assert.Equal("Tak", link.Text);
+        link.BringIntoView(); await Task.Delay(150);
+        Save(window, Path.Combine(output, "document-links-1440x900.png"), 1);
+        await TableUi.Click(link);
+        await Until(() => model.Kpir?.Current is not null && !model.IsBusy);
+        Assert.Equal((2, 202611), (model.Kpir!.Current!.Item.Id, model.Kpir.Period.From));
+        await Until(() => Find<ListBox>(window, "KpirRows").SelectedIndex == 1);
+        Save(window, Path.Combine(output, "document-links-kpir-1440x900.png"), 1);
+        model.CloseDocumentArea();
+        await Until(() => model.IsDocumentsScreen && !model.IsBusy);
+        Assert.Same(documents, model.Documents);
+        await Until(() => Find<ListBox>(window, "DocumentRows") is { SelectedIndex: 1 } rows && rows.ContainerFromIndex(1) is not null);
+        Assert.Single(Links(1));
+        model.CloseDocumentArea(); await Until(() => !model.IsDocumentsScreen);
+        (api.DocumentList, api.KpirRows, api.HasLedgerState) = (list, [], false);
     }
 
     // ADR-092 krok 7: formularz wpisu słownika pod listą; skrócona lista nadal pokazuje zaznaczony wiersz, a po zamknięciu zajmuje cały ekran.

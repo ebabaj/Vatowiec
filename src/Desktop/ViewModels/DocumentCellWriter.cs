@@ -134,6 +134,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public void KeepFailed() => Keep(s => TableCells.Failed(s.Value));
     // Rezygnacja z wartości odrzuconych w szczegółach dokumentu.
     public void DropDetails(int documentId) => Keep(s => !s.Key.StartsWith(DocumentDetailRow.KeyPrefix(documentId), StringComparison.Ordinal));
+    public void DropFailed() => Keep(s => !TableCells.Failed(s.Value));
     public bool HasFailedDetails(int documentId) => states.Any(s => TableCells.Failed(s.Value) && s.Key.StartsWith(DocumentDetailRow.KeyPrefix(documentId), StringComparison.Ordinal));
     private void Keep(Func<KeyValuePair<string, TableCellState>, bool> which)
     {

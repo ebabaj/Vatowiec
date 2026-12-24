@@ -116,6 +116,12 @@
   <Style Selector="ListBoxItem:selected TextBlock.tableCell">
     <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
   </Style>
+  <!-- ADR-092 §11.17: odsyłacz w komórce (np. do wpisu w księdze). -->
+  <Style Selector="Border.tableGridCell TextBlock.tableCell.tableCellLink">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
+    <Setter Property="TextDecorations" Value="Underline"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
   <Style Selector="ListBox, ItemsControl.tableRecords">
     <Setter Property="FontSize" Value="{StaticResource TableFontSize}"/>
     <Setter Property="FontWeight" Value="Normal"/>

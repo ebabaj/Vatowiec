@@ -79,6 +79,8 @@ We wszystkich tabelach klawisze działają jak w Excelu ([ADR-092](adr/ADR-092-u
 - W pozycji towar wybierasz z listy: włącz kolumnę „Towar z kartoteki” (prawy przycisk na nagłówku pozycji) i wpisz początek symbolu albo nazwy. W KARTOTEKI → Towary i usługi komórki zmienia się w tabeli,
   a Ctrl+Enter wpisuje wartość do wszystkich zaznaczonych.
 - Komórki szczegółów zapisują się od razu. **Pusty ostatni wiersz** dopisuje nową pozycję. W fakturze z KSeF zmienia się tylko kategorie.
+- **Z dokumentu do jego wpisu:** kliknij podkreślone „Tak” w kolumnie „W księdze” albo „W ewidencji VAT” (tę drugą włącza się w „Kolumny”) lub użyj
+  „Pokaż w księdze” i „Pokaż w rejestrze VAT” po prawej. „Zamknij” wraca do tej samej listy: miesiąc, filtry i zaznaczony dokument zostają.
 - **Cofnij (Ctrl+Z)** cofa kolejne zmiany zrobione w tabelach od otwarcia ekranu (najwyżej 50).
 - Pod listą są **miesiące**. Liczba w nawiasie to dokumenty do uzupełnienia; „Tylko do uzupełnienia” pokazuje same takie dokumenty.
   Kwartał, rok albo dowolny zakres wybiera się w „Zakres…”.

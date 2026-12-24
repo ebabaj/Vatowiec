@@ -567,3 +567,16 @@ Uwaga użytkownika: hurtowo chce nadawać nie tylko kategorię i rejestr, ale te
 - Zmiana miesiąca, widoku, właściciela albo filtru w trakcie odczytu: odczyt powtarza się, aż lista pokaże to, co jest wybrane. Robi to wyłącznie
   `LatestRead`; nowy ekran z wyborem okresu ma go używać zamiast samego `run(Read)`.
 - Dodanie, usunięcie albo zmiana nazwy pozycji nie kasuje wskazań pozycji i płatności w opisach i kursach (`DocumentEditor.RefreshLineChoices`).
+
+### 11.17 Odsyłacze z dokumentu do wpisu (2026-12-24)
+
+Uwaga użytkownika starego programu: brakuje szybkiego przejścia z wiersza dokumentu do jego zapisu w księdze i rejestrze VAT.
+
+- Lista dokumentów ma operacje „Pokaż w księdze” i „Pokaż w rejestrze VAT”. To samo robi kliknięcie podkreślonego „Tak” w kolumnach „W księdze”
+  i „W ewidencji VAT”. Kliknięcie z Ctrl albo Shift nadal tylko zaznacza wiersze.
+- „Pokaż w księdze” otwiera księgę przychodów i rozchodów, a przy ryczałcie ewidencję przychodów — tam, gdzie dokument naprawdę ma wpis. Rejestr VAT
+  otwiera się na całej sprzedaży albo całym zakupie, bez zmiany zapamiętanego rejestru.
+- Ekran pokazuje miesiąc wpisu z zaznaczonym wierszem. Gdy wpisów jest kilka, zaznaczony jest pierwszy, a komunikat podaje pozostałe miesiące. Autofiltr,
+  który zasłania wpis, jest czyszczony.
+- „Zamknij” wraca do tej samej listy dokumentów: miesiące, szukanie, wczytane wiersze i zaznaczenie zostają, dane są świeże.
+- Niezapisana wartość w komórce albo w szczegółach — najpierw pytanie o porzucenie.

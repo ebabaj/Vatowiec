@@ -86,6 +86,7 @@
                                       CellLock="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellLock}"
                                       CellMissing="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellMissing}"
                                       CellWarning="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellWarning}"
+                                      CellLink="{x:Static vm:DocumentsViewModel.CellLink}"
                                       CellEditor="{Binding $parent[Window].((vm:MainViewModel)DataContext).Documents.CellEditor}"/>
                 </DataTemplate>
               </ListBox.ItemTemplate>

@@ -389,6 +389,18 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         if (pending is { } document && PendingRows.FirstOrDefault(r => r.Item.DocumentId == document) is { } pendingRow) CurrentPending = pendingRow;
         if (badDebt is { } key && BadDebtRows.FirstOrDefault(r => (r.Item.DocumentId, r.Item.DueDate) == key) is { } badDebtRow) CurrentBadDebt = badDebtRow;
     }
+    // Wiersz wskazany na liście dokumentów: lista doczytuje się aż do niego. false — nie ma go wśród wierszy (np. ukrywa go autofiltr).
+    public async Task<bool> ShowEntry(int id)
+    {
+        await run(async () =>
+        {
+            while (hasMore && Rows.All(x => x.Item.Id != id)) await ReadRows(Rows.Count);
+            ChangedAll();
+        });
+        if (Rows.FirstOrDefault(x => x.Item.Id == id) is not { } row) return false;
+        Current = row;
+        return true;
+    }
     public Task LoadMore() => hasMore && ShowEntries ? run(async () => { await ReadRows(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
 
     public VatEntrySearchRequest Request(TableFilter[]? others = null, bool forValues = false)

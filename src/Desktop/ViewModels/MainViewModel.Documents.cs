@@ -122,7 +122,7 @@ public sealed partial class MainViewModel
     private bool HasDocumentChanges => LinkedDocument?.HasPending == true || documents?.IsDirty == true || documents?.HasPendingCells == true || documents?.HasDetailsDraft == true || documentDictionaries?.IsDirty == true || documentDictionaries?.HasPendingCells == true ||
         vatRegisters?.CellStates.Count > 0 || declarations?.CellStates.Count > 0 || socialContributions?.CellStates.Count > 0 || kpir?.CellStates.Count > 0 || kpir?.InventoryChanged == true ||
         revenue?.CellStates.Count > 0 || revenue?.HasDraft == true || lumpSum?.CellStates.Count > 0 || assets?.IsDirty == true;
-    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
+    private void ResetDocumentArea() { Leave(ActiveScreen.DocumentArea); LinkedDocument?.Stop(); if (documents != keptDocuments) documents?.StopCellWrites(); documents = null; documentDictionaries?.StopCellWrites(); documentDictionaries = null; vatImport?.Close(); vatImport = null; fakturaXl?.Close(); fakturaXl = null; ksef?.Close(); ksef = null; parkedKsef = null; vatRegisters = null; parkedVatRegisters = null; declarations = null; socialContributions = null; RememberIncomeTaxChoice(); incomeTax = null; kpir = null; parkedKpir = null; CloseLumpSumScreens(); assets = null; parkedAssets = null; jpkVat?.StopSuppliers(); jpkVat = null; CloseJpkLedger(); CloseLegacyImport(); }
     private void Report(string text) { message = text; Changed(nameof(Message)); }
 
     // Stabilizacja 2 (przegląd §2.1 A7/A8): zwykła informacja dla użytkownika z widoku — nie „nieoczekiwany błąd programu”.
@@ -180,6 +180,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Rozlicz VAT ręcznie…", "SettleDocumentVat", () => Fire(d.Details.SettleVat), () => d.CanEdit && d.CanOpen,
             hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),
+        .. DocumentLinkOperations(d),
         // ADR-092 §4.7: kilka zaznaczonych dokumentów.
         DocumentOperation("Przypisz kategorie…", "AssignDocumentCategories", d.Assign, () => d.CanAssign, gap: true, hint: d.AssignHint),
         DocumentOperation("Uzupełnij z kartoteki", "FillDocumentsFromCatalog", () => Fire(d.FillFromCatalog), () => d.CanFillFromCatalog,

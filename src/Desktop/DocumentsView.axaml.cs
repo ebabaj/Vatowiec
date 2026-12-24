@@ -19,6 +19,12 @@ public partial class DocumentsView : UserControl
             e.Handled = true;
             Run(() => Screen?.MarkAll() ?? Task.CompletedTask);
         }, RoutingStrategies.Tunnel);
+        AddHandler(TableCells.CellLinkOpenedEvent, (_, e) =>
+        {
+            if (e.Row is not Vatowiec.SharedContracts.DocumentListItem row) return;
+            e.Handled = true;
+            Run(() => Model.OpenDocumentLink(row, e.Column));
+        });
     }
     private MainViewModel Model => (MainViewModel)DataContext!;
     private DocumentsViewModel? Screen => Model.Documents;

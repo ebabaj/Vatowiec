@@ -150,6 +150,8 @@ kwot księgi nie zmniejsza się drugi raz. **Faktury do paragonów w imporcie (A
 dokumentu i trafia zawsze razem do dokumentu i wiersza ewidencji. Baza firmy ma nowe migracje — przy wydaniu zwiększ `VatowiecSchema`.
 **Arkusz ([ADR-094](docs/adr/ADR-094-zapis-tabeli-do-arkusza.md)):** każdą tabelę zapisuje do XLSX wyłącznie `MainViewModel.SaveTableToSheet` (menu nagłówka); lista
 doczytywana porcjami musi być w `HasMoreRows`/`LoadMoreRows`, a wiersz „Razem” dodaje się w `SheetTotals` tylko przy sumie o jednym znaczeniu (VAT — sumy serwera, bez FP).
+**Odsyłacze dokument → wpis (ADR-092 §11.17):** przejście z listy dokumentów do wpisu i powrót do tej samej listy (ten sam obiekt `DocumentsViewModel`) robi wyłącznie
+`MainViewModel.DocumentLinks`; wartość-odsyłacz w tabeli to `TableCells.CellLink`, nie własny przycisk w komórce.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

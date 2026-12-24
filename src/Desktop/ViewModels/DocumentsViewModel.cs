@@ -437,6 +437,23 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     private LatestRead? latest;
     public Task Search() => (latest ??= new(run, () => JsonSerializer.Serialize(Request()), () => ReadRows(0))).Run();
+    // Powrót z wpisu księgi albo ewidencji VAT: te same miesiące, filtry, wczytane wiersze i zaznaczenie, świeże dane.
+    public async Task Returned()
+    {
+        var (count, ids) = (Rows.Count, marked.OfType<DocumentListItem>().Select(x => x.Id).ToArray());
+        await run(async () =>
+        {
+            await ReadRows(0);
+            while (hasMore && Rows.Count < count) await ReadRows(Rows.Count);
+            if (marked.Count != ids.Length) Mark(ids);
+        });
+    }
+    // Rezygnacja z wartości odrzuconych w komórkach i niezapisanych w szczegółach — lista zostaje w pamięci.
+    public void DropPending() { DropDetailsDraft(); cells?.DropFailed(); }
+    // Odsyłacz w komórce: „Tak” w kolumnach „W księdze” i „W ewidencji VAT”.
+    public static Func<object, string, string?> CellLink { get; } = static (row, column) => row is not DocumentListItem d ? null
+        : column == "InLedger" && d.InLedger == true ? "Pokaż wpis dokumentu w księdze"
+        : column == "InVatRegister" && d.InVatRegister == true ? "Pokaż wiersz dokumentu w rejestrze VAT" : null;
     public Task LoadMore() => hasMore ? run(() => ReadRows(Rows.Count)) : Task.CompletedTask;
 
     // Kryteria listy (bez porcji) — także dla listy wartości autofiltru.

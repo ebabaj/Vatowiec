@@ -64,7 +64,11 @@ public sealed partial class MainViewModel
         // Pulpit jest korzeniem: przejście z pulpitu zaczyna historię od nowa (ekran otwarty z pulpitu wraca na pulpit,
         // także gdy wcześniej ekrany zamknięto wprost na pulpit, bez historii).
         if (screen == ActiveScreen.Dashboard) returns.Clear();
-        if (returns.Count > 0 && returns[^1].Key == back.Key) return;
+        if (returns.Count > 0 && returns[^1].Key == back.Key)
+        {
+            if (keptDocuments == null) return;
+            returns.RemoveAt(returns.Count - 1); // wraca ta sama lista dokumentów, nie nowa
+        }
         returns.Add(back);
         if (returns.Count > 20) returns.RemoveAt(0);
     }
@@ -82,7 +86,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when parkedLegacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when parkedRevenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when parkedAssets != null => ("Assets", OpenAssets),
-        ActiveScreen.DocumentArea when documents != null => ("Documents", OpenDocuments),
+        ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : OpenDocuments),
         ActiveScreen.DocumentArea when assets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),

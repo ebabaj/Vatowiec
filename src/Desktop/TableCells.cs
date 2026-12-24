@@ -52,6 +52,12 @@ public sealed class TableCells : StackPanel
     public static readonly StyledProperty<Func<object, string, string?>?> CellMissingProperty =
         AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellMissing));
     public Func<object, string, string?>? CellMissing { get => GetValue(CellMissingProperty); set => SetValue(CellMissingProperty, value); }
+    // ADR-092 §11.17: wartość będąca odsyłaczem (np. „W księdze: Tak”) — model podaje opis do dymka, kliknięcie tekstu zgłasza CellLinkOpened.
+    public static readonly StyledProperty<Func<object, string, string?>?> CellLinkProperty =
+        AvaloniaProperty.Register<TableCells, Func<object, string, string?>?>(nameof(CellLink));
+    public Func<object, string, string?>? CellLink { get => GetValue(CellLinkProperty); set => SetValue(CellLinkProperty, value); }
+    public static readonly RoutedEvent<TableCellLinkEventArgs> CellLinkOpenedEvent =
+        RoutedEvent.Register<TableCells, TableCellLinkEventArgs>("CellLinkOpened", RoutingStrategies.Bubble);
     public static readonly RoutedEvent<TableCellLockedEventArgs> CellLockedEvent =
         RoutedEvent.Register<TableCells, TableCellLockedEventArgs>(nameof(CellLocked), RoutingStrategies.Bubble);
     public event EventHandler<TableCellLockedEventArgs>? CellLocked { add => AddHandler(CellLockedEvent, value); remove => RemoveHandler(CellLockedEvent, value); }
@@ -78,7 +84,7 @@ public sealed class TableCells : StackPanel
         if (change.Property == ValueProperty) Watch(Value);
         if (change.Property != ValueProperty && change.Property != ColumnsProperty && change.Property != SortProperty && change.Property != FiltersProperty &&
             change.Property != EditableColumnsProperty && change.Property != CellStatesProperty &&
-            change.Property != CellLockProperty && change.Property != CellWarningProperty && change.Property != CellMissingProperty) return;
+            change.Property != CellLockProperty && change.Property != CellWarningProperty && change.Property != CellMissingProperty && change.Property != CellLinkProperty) return;
         // Ogólne odświeżenie ekranu podaje nową tablicę tych samych kolumn — bez zmiany treści nie ma czego budować od nowa.
         if (change.Property == ColumnsProperty && SameItems(change.GetOldValue<TableColumn[]?>(), Columns)) return;
         if (change.Property == EditableColumnsProperty && SameItems(change.GetOldValue<string[]?>(), EditableColumns)) return;
@@ -230,6 +236,20 @@ public sealed class TableCells : StackPanel
                 panel.Children.Add(mark); panel.Children.Add(label); cell.Child = panel;
             }
             else cell.Child = label;
+            if (!header && CellLink?.Invoke(value!, column.Id) is { } link)
+            {
+                label.Classes.Add("tableCellLink");
+                label.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+                ToolTip.SetTip(label, link);
+                var (linkRow, linkColumn) = (value!, column.Id);
+                // Po puszczeniu przycisku — wiersz jest już zaznaczony; Ctrl i Shift tylko zaznaczają wiersze.
+                label.Tapped += (_, e) =>
+                {
+                    if (e.KeyModifiers != KeyModifiers.None) return;
+                    e.Handled = true; RaiseEvent(new TableCellLinkEventArgs(linkRow, linkColumn));
+                };
+                label.DoubleTapped += (_, e) => e.Handled = true;
+            }
             if (!header && state == null && CellMissing?.Invoke(value!, column.Id) is { } missing) { cell.Classes.Add("tableCellMissing"); ToolTip.SetTip(cell, missing); }
             if (state is { Kind: "Saving" }) { label.Classes.Add("tableCellSaving"); ToolTip.SetTip(cell, state.Message); }
             if (state is { Kind: "Saved" }) { cell.Classes.Add("tableCellSaved"); ToolTip.SetTip(cell, state.Message); }
@@ -681,6 +701,12 @@ public sealed class TableCellEditEventArgs(object row, TableColumn column, strin
     public object Row { get; } = row;
     public TableColumn Column { get; } = column;
     public string? Text { get; } = text;
+}
+
+public sealed class TableCellLinkEventArgs(object row, string column) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellLinkOpenedEvent)
+{
+    public object Row { get; } = row;
+    public string Column { get; } = column;
 }
 
 public sealed class TableCellLockedEventArgs(object row, TableColumn column, string message) : Avalonia.Interactivity.RoutedEventArgs(TableCells.CellLockedEvent)
