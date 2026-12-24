@@ -12,6 +12,8 @@ public partial class App : Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Zgłoszenie #4: każde okno programu razem z paskiem tytułu na ekranie, przy każdej rozdzielczości i powiększeniu.
+            WindowPlacement.KeepAllOnScreen();
             // ADR-064: pliki PDF z danymi firmy w TEMP — sprzątanie przy starcie i zamknięciu.
             Services.DocumentTempFiles.ClearAbandoned();
             desktop.Exit += (_, _) => Services.DocumentTempFiles.Clear();

@@ -55,7 +55,8 @@ tabel z danymi piszemy jako zmianę nazwy (EF generuje usunięcie i utworzenie).
 zostają (decyzja właściciela): `ChangedAll`, `UserManager` bez tokenu anulowania, historia Git bez przepisywania. Testy tylko na danych
 fikcyjnych (bez NIP i nazw istniejących podmiotów); próby na plikach właściciela — `LocalSampleFact` (bez pliku:
 pominięte). Lokalne ustawienia API spoza repozytorium (np. nazwa hosta w `AllowedHosts`) — nieśledzony
-`src/Server/Api/appsettings.Local.json`.
+`src/Server/Api/appsettings.Local.json`. Każde okno klienta mieści się na ekranie razem z paskiem tytułu wyłącznie przez `WindowPlacement`
+(obsługa wszystkich okien rejestrowana w `App`, zgłoszenie #4) — nowe okno nie liczy rozmiaru ani położenia samo.
 
 **SqlClient i platforma ([ADR-077](docs/adr/ADR-077-sqlclient-7-1-przy-ef-core-10.md), decyzje właściciela 2026-12-12).**
 VATowiec nie przewiduje uwierzytelniania SQL Server przez Microsoft Entra ID. `Microsoft.Data.SqlClient` utrzymujemy

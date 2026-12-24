@@ -62,6 +62,7 @@ public sealed class DesktopStartupSmokeTests
                             Assert.True(model.IsLogin);
                             await MarksManyRows();
                             await TableKeyboardLikeSpreadsheet();
+                            await OversizedWindowFitsScreen(window);
                             finished.TrySetResult();
                         }
                         catch (Exception e) { finished.TrySetException(e); }
@@ -94,6 +95,26 @@ public sealed class DesktopStartupSmokeTests
     }
 
     // RowSelection: Shift i Ctrl z myszą oraz Ctrl+A, prawdziwą drogą zdarzeń okna; wymiana wierszy z modelu odtwarza zaznaczenie.
+    // Zgłoszenie #4 i uwaga właściciela 2026-12-24: każde okno większe niż ekran (dowolny rozmiar, także dialog) zostaje
+    // zmniejszone i przesunięte tak, żeby było całe na ekranie razem z paskiem tytułu.
+    private static async Task OversizedWindowFitsScreen(Window owner)
+    {
+        WindowPlacement.KeepAllOnScreen();
+        var screen = owner.Screens?.ScreenFromWindow(owner) ?? owner.Screens?.Primary;
+        Assert.NotNull(screen);
+        var area = screen!.WorkingArea;
+        var dialog = new Window { Width = 6000, Height = 4000, MinWidth = 5000, MinHeight = 3000, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        _ = dialog.ShowDialog(owner); await Settle();
+        try
+        {
+            var frame = PixelSize.FromSize(dialog.FrameSize ?? dialog.ClientSize, screen.Scaling);
+            Assert.True(dialog.Position.X >= area.X && dialog.Position.Y >= area.Y, $"Pasek tytułu poza ekranem: {dialog.Position}, obszar {area}.");
+            Assert.True(dialog.Position.X + frame.Width <= area.Right + 1 && dialog.Position.Y + frame.Height <= area.Bottom + 1,
+                $"Okno wystaje poza ekran: {dialog.Position} + {frame}, obszar {area}.");
+        }
+        finally { dialog.Close(); await Settle(); }
+    }
+
     private static async Task MarksManyRows()
     {
         var rows = new MarkedRows();

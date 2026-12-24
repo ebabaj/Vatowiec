@@ -89,7 +89,8 @@ internal static class HelpDialogs
             // Jasna ilustracja — okno zawsze w jasnym motywie, także przy ciemnym motywie Windows.
             RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light,
             Background = new SolidColorBrush(AboutBackground),
-            Content = new Grid { ClipToBounds = true, Children = { illustration, fade, content } }
+            // Na niskim ekranie WindowPlacement zmniejsza okno — wtedy treść się przewija zamiast znikać pod krawędzią.
+            Content = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = new Grid { ClipToBounds = true, Children = { illustration, fade, content } } }
         };
         close.Click += (_, _) => window.Close();
         return window;
