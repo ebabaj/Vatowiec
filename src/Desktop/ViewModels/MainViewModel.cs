@@ -52,7 +52,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsWorkspace => session is not null && profile is not null;
     public string CurrentUser => session?.UserName ?? "";
     public string CurrentCompany => profile?.Name ?? "";
-    public string SessionExpiry => session is null ? "" : $"Sesja do: {session.ExpiresAtUtc.ToLocalTime():HH:mm}";
+    // ADR-054 §6: na jednym komputerze sesja trwa do zamknięcia programu — godzina końca nic by nie mówiła.
+    public string SessionExpiry => session is null || IsPersonal ? "" : $"Sesja do: {session.ExpiresAtUtc.ToLocalTime():HH:mm}";
     public string Message => message;
     // ADR-079: kolor komunikatu według rodzaju. Rodzaj nadany jawnie (błąd z Run, ostrzeżenie o zablokowanej komórce)
     // obowiązuje, dopóki komunikat ma ten sam tekst; inny tekst — rozpoznanie MessageTones.Infer.

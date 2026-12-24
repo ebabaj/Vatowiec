@@ -30,6 +30,16 @@ public sealed class SessionLifetimeTests
         Assert.Equal(TimeSpan.FromHours(1), capped.Idle);
     }
 
+    // ADR-054 §6: instalacja na jednym komputerze nie wylogowuje po bezczynności; inne ustawienia sesji jej nie skracają.
+    [Fact]
+    public void EndsWithProgram_HasNoIdleLogout()
+    {
+        var lifetime = From(("Authentication:EndsWithProgram", "true"), ("Authentication:SessionMinutes", "5"), ("Authentication:SessionMaxHours", "1"));
+        Assert.Equal((SessionLifetime.ProgramLimit, SessionLifetime.ProgramLimit, true), (lifetime.Idle, lifetime.Max, lifetime.EndsWithProgram));
+        Assert.Equal(Login.AddDays(30), lifetime.Extend(Login, Login.AddDays(2)));
+        Assert.False(From(("Authentication:EndsWithProgram", "false")).EndsWithProgram);
+    }
+
     [Fact]
     public void Extend_MovesIdleExpiryButNotPastMaximum()
     {

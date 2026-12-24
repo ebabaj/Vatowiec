@@ -1,6 +1,7 @@
 # ADR-054: sesja przedłużana pracą, z górną granicą
 
-Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela i wdrożony 2026-11-30.**
+Data: 2026-11-30. **Status: PRZYJĘTY przez właściciela i wdrożony 2026-11-30.** Zmiana dla instalacji
+na jednym komputerze — §6, wdrożona 2026-12-24.
 
 Zmienia: ADR-015 (sesja i logowanie — „absolutne 30 minut, bez przesuwania
 terminu”) i ADR-016 (timer klienta sprawdza absolutną datę sesji).
@@ -52,3 +53,29 @@ przyjęcia.
   i unieważnienia sesji przechodzą bez zmian.
 - `DesktopTests.ServerExtendedExpiry_KeepsSessionWhileWorking`: klient przejmuje
   termin od serwera i wylogowuje dopiero po bezczynności.
+
+## 6. Instalacja na jednym komputerze — bez wylogowania po bezczynności (2026-12-24)
+
+Uwaga użytkownika wydania 0.1.5: „Męczy mnie też fakt że wylogowuje mnie automatycznie co jakiś czas […] żebym została zalogowana do czasu kiedy sama
+będę chciała się wylogować”. Polecenie właściciela 2026-12-24: „przygotuj zmianę adr-054, wdróż”.
+
+Decyzja:
+
+- **Instalacja na jednym komputerze** (ADR-091): sesja trwa do „Wyloguj” albo do zamknięcia programu, bez wylogowania po bezczynności.
+  - Tamto API przyjmuje połączenia tylko od programu tego samego konta Windows (ADR-038/039).
+  - API kończy pracę razem z programem, a cookie jest wyłącznie w pamięci programu.
+  - Za ochronę bezczynnego komputera odpowiada blokada ekranu Windows.
+- **Instalacja sieciowa bez zmian**: 30 minut bezczynności, najwyżej 12 godzin od zalogowania (§2). Tam z API korzysta wiele komputerów i kont.
+- Bez zmian także: unieważnienie przy wylogowaniu, zmianie hasła lub stempla bezpieczeństwa, blokadzie i archiwizacji konta, oraz kontrola sesji w bazie
+  przy każdym żądaniu.
+
+Rozwiązanie:
+
+- Konfiguracja instalacji na jednym komputerze (`PersonalInstallation.Configuration`) ma `Authentication:EndsWithProgram = true`.
+  `SessionLifetime.From` daje wtedy bezczynność i górną granicę równe `SessionLifetime.ProgramLimit` (30 dni) i pomija `SessionMinutes`/`SessionMaxHours`.
+  30 dni to tylko zabezpieczenie, a nie termin pracy.
+- „Do zamknięcia programu” jest dosłowne: przy każdym starcie API instalacji na jednym komputerze, zanim zgłosi gotowość, unieważnia wszystkie sesje
+  poprzedniego uruchomienia, także po awarii programu (`PersonalWorker.EndPreviousSessions`).
+- Pasek stanu nie pokazuje tam „Sesja do: HH:mm” — godzina końca nic by nie mówiła.
+- Testy: `SessionLifetimeTests.EndsWithProgram_HasNoIdleLogout`, `PersonalSetupTests.Configuration_SessionEndsWithProgram`, pełne testy Personal
+  (`VATOWIEC_PERSONAL_SETUP_TESTS=1`), w tym ponowne zalogowanie po restarcie programu.

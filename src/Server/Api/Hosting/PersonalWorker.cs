@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Infrastructure.Personal;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
@@ -105,6 +106,7 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
         if (!OperatingSystem.IsWindows()) return;
         try
         {
+            await EndPreviousSessions(app);
             await Write(new(true, "Program jest gotowy.", "ready", Complete: true, ApiAddress: endpoint!.Identity, Connection: endpoint));
             operations?.Start();
             // A close command or EOF from a closed/crashed desktop stops only this host, gracefully.
@@ -112,6 +114,19 @@ public sealed class PersonalWorker : IDisposable, IAsyncDisposable
         }
         catch (IOException) { }
         finally { app.Lifetime.StopApplication(); }
+    }
+    // ADR-054 §6: sesja kończy się z programem, więc sesje poprzedniego uruchomienia (także po awarii) nie mogą już posłużyć.
+    private static async Task EndPreviousSessions(WebApplication app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<SystemDbContext>().UserSessions.Where(x => x.RevokedAtUtc == null && x.ExpiresAtUtc > now)
+                .ExecuteUpdateAsync(x => x.SetProperty(s => s.RevokedAtUtc, now));
+        }
+        // Bez bazy nikt się nie zaloguje; stare sesje i tak wygasną (ProgramLimit).
+        catch (Microsoft.Data.SqlClient.SqlException) { }
     }
     private Task Write(PersonalSetupStatus status) => writer.WriteLineAsync(JsonSerializer.Serialize(status));
     public async Task StopLocalDb()

@@ -121,12 +121,16 @@ public static class ApiSecurity
 
 // ADR-054: sesja wygasa po bezczynności (Authentication:SessionMinutes, 1–120, domyślnie 30)
 // i najpóźniej po górnej granicy od zalogowania (Authentication:SessionMaxHours, 1–24, domyślnie 12).
-public sealed record SessionLifetime(TimeSpan Idle, TimeSpan Max)
+// ADR-054 §6: w instalacji na jednym komputerze (Authentication:EndsWithProgram) sesja trwa do „Wyloguj” albo zamknięcia programu —
+// bez wylogowania po bezczynności; ProgramLimit jest tylko zabezpieczeniem, a sesje poprzedniego uruchomienia unieważnia start API.
+public sealed record SessionLifetime(TimeSpan Idle, TimeSpan Max, bool EndsWithProgram = false)
 {
     public static readonly TimeSpan WriteStep = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan ProgramLimit = TimeSpan.FromDays(30);
 
     public static SessionLifetime From(IConfiguration configuration)
     {
+        if (configuration.GetValue("Authentication:EndsWithProgram", false)) return new(ProgramLimit, ProgramLimit, true);
         var max = TimeSpan.FromHours(Math.Clamp(configuration.GetValue("Authentication:SessionMaxHours", 12), 1, 24));
         var idle = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Authentication:SessionMinutes", 30), 1, 120));
         return new(idle < max ? idle : max, max);

@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Vatowiec.Core.Infrastructure.Personal;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Desktop.Services;
@@ -36,6 +37,20 @@ public sealed class PersonalSetupTests
         if (!OperatingSystem.IsWindows()) return;
         var input = Input(password, company); input.Nip = nip;
         Assert.Throws<PersonalSetupException>(() => PersonalInstallation.ValidateInput(input));
+    }
+    // ADR-054 §6: API instalacji na jednym komputerze nie wylogowuje po bezczynności — sesja kończy się z programem.
+    [Fact]
+    public void Configuration_SessionEndsWithProgram()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = NewRoot();
+        try
+        {
+            using var setup = new PersonalInstallation(root);
+            var lifetime = Vatowiec.Api.Security.SessionLifetime.From(new ConfigurationBuilder().AddInMemoryCollection(setup.Configuration()).Build());
+            Assert.True(lifetime.EndsWithProgram);
+        }
+        finally { Directory.Delete(root, true); }
     }
     [Fact]
     public void TargetIsBoundToExactInstallationAndNetworkPolicyRemainsClosed()

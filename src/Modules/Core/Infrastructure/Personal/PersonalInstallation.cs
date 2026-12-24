@@ -331,7 +331,9 @@ public sealed partial class PersonalInstallation : IDisposable
         ["AllowedHosts"] = "personal-" + State.InstallationId.ToString("N") + ".vatowiec.invalid",
         ["DataPort:KeyRingDirectory"] = Path.Combine(Root, "Keys", "DataPort"),
         ["Gus:KeyRingDirectory"] = Path.Combine(Root, "Keys", "Gus"),
-        ["FakturaXl:KeyRingDirectory"] = Path.Combine(Root, "Keys", "FakturaXL")
+        ["FakturaXl:KeyRingDirectory"] = Path.Combine(Root, "Keys", "FakturaXL"),
+        // ADR-054 §6: na jednym komputerze bez wylogowania po bezczynności — sesja kończy się z programem.
+        ["Authentication:EndsWithProgram"] = "true"
     };
     public async Task StopLocalDb()
     {
