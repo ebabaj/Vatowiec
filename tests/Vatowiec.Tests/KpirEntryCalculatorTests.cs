@@ -79,7 +79,16 @@ public sealed class KpirEntryCalculatorTests
     public void PartialCost_TakesPercentOfNetAndNotDeductedVat()
     {
         // Paliwo do samochodu osobowego: 200,00 + VAT 46,00, odliczono 50% (23,00) → 223,00 × 75% = 167,25.
-        var fuel = KpirEntryCalculator.Propose(Purchase(23m, L("Paliwo", 200m, 46m, 246m, 6, false)), Context());
+        // Komunikaty mają polski zapis kwot także na komputerze z angielskim Windows (jak serwer CI).
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        KpirCalculation fuel;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+            fuel = KpirEntryCalculator.Propose(Purchase(23m, L("Paliwo", 200m, 46m, 246m, 6, false)), Context());
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+
         Assert.Empty(fuel.Blocking);
         Assert.Equal(167.25m, fuel.Entries[0].OtherExpenses);
         Assert.Contains(fuel.Info, x => x.Contains("75%") && x.Contains("55,75"));

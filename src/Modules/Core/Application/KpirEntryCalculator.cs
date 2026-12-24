@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
@@ -42,6 +43,9 @@ public sealed record KpirCalculation(KpirEntryDraft[] Entries, string[] Blocking
 
 public static class KpirEntryCalculator
 {
+    // Kwoty w komunikatach zawsze po polsku — także na serwerze z innym językiem systemu.
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+
     public static KpirCalculation Propose(KpirSource source, KpirContext context)
     {
         var blocking = new List<string>();
@@ -109,7 +113,7 @@ public static class KpirEntryCalculator
         if (status != VatStatuses.Exempt && source.DeductedVat is not null && !fullyDeducted && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
         {
             if (source.SummaryVat is { } summary && Math.Abs(summary - totalVat) > source.VatTolerance)
-                blocking.Add($"VAT pozycji ({totalVat:N2}) różni się od VAT stopki dokumentu ({summary:N2}), a VAT nie jest odliczony w całości — program nie ustali kosztu. Wpisz kwoty ręcznie.");
+                blocking.Add(string.Create(Polish, $"VAT pozycji ({totalVat:N2}) różni się od VAT stopki dokumentu ({summary:N2}), a VAT nie jest odliczony w całości — program nie ustali kosztu. Wpisz kwoty ręcznie."));
             else if (deducted != 0 && skippedVat.Any(x => x != 0))
                 blocking.Add("VAT odliczono tylko w części, a dokument ma też pozycje spoza księgi — program nie wie, których pozycji dotyczy odliczenie. Sprawdź kwotę kosztu i wpisz ją ręcznie.");
         }
@@ -146,7 +150,7 @@ public static class KpirEntryCalculator
             {
                 var all = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
                 amount = decimal.Round(all * category.CostPercent!.Value / 100m, 2, MidpointRounding.AwayFromZero);
-                info.Add($"Kategoria {category.Code}: kosztem jest {category.CostPercent.Value:0.####}% wydatku — {amount:N2} z {all:N2}. Pozostałe {all - amount:N2} nie trafia do księgi.");
+                info.Add(string.Create(Polish, $"Kategoria {category.Code}: kosztem jest {category.CostPercent.Value:0.####}% wydatku — {amount:N2} z {all:N2}. Pozostałe {all - amount:N2} nie trafia do księgi."));
             }
             amounts[category.KpirField!] = amounts.GetValueOrDefault(category.KpirField!) + amount;
             if (category.ResearchCost) research += amount;
