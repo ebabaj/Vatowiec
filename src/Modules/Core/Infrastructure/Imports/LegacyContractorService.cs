@@ -80,13 +80,19 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             ? $"{x.Remark} Jego dokumenty w starym programie ({count}) będą czekać: przywróć kontrahenta albo ich też nie przenoś." : x.Remark;
         return new([.. state.Plans.Select(x => new LegacyContractorRow(x.Source.Key, x.Source.Name, x.Source.ShortName, x.Source.Number, x.Source.CountryCode, x.State, x.Choice, x.Proposal,
             [.. x.Options.Select(o => new LegacyContractorOption(o, Text(o)))], x.MovedTo is { } id ? Existing(id) : x.Choice is { } choice ? Text(choice) : "", Remark(x), x.IsDecided,
-            state.Documents.GetValueOrDefault(x.Source.Key)))], state.Token);
+            state.Documents.GetValueOrDefault(x.Source.Key), x.Source.CountryKey, x.Source.CountryKey is { } key ? CountryText(key) : null))], state.Token);
     }
 
-    public async Task<LegacyContractorView> View(int batchId, CancellationToken ct)
+    // Kraj starego programu z klucza odpowiednika: kod i nazwa kraju z kartoteki (LegacyDictionaries.Country).
+    private static string CountryText(string key) => string.Join(" ", key.Split('|').Where(x => x.Length > 0)) is { Length: > 0 } text ? text : "(brak)";
+
+    // Import samej kartoteki (§10.12) pokazuje wszystkich kontrahentów starego programu, bez zawężenia do roku początkowego.
+    private static int? Scope(LegacyImportBatch batch, bool allYears) => allYears ? null : batch.StartYear;
+
+    public async Task<LegacyContractorView> View(int batchId, CancellationToken ct, bool allYears = false)
     {
         var batch = await imports.Batch(batchId, ct);
-        return Response(await Plan(await imports.Package(batch, ct), batch.StartYear, ct));
+        return Response(await Plan(await imports.Package(batch, ct), Scope(batch, allYears), ct));
     }
 
     // Decyzje wielu kontrahentów jednym zapisem. Choice = null przy kontrahencie nieprzeniesionym cofa decyzję, przy zmienionym w starym programie potwierdza zmianę.
@@ -98,7 +104,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         var package = await imports.Package(batch, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await imports.Lock(batchId, ct);
-        var state = await Plan(package, batch.StartYear, ct);
+        var state = await Plan(package, Scope(batch, value.AllYears), ct);
         if (state.Token != value.PlanToken) throw Stale();
         var plans = state.Plans.ToDictionary(x => x.Source.Key, StringComparer.Ordinal);
         var rows = await db.LegacyContractorDecisions.ToDictionaryAsync(x => x.SourceKey, StringComparer.Ordinal, ct);
@@ -137,14 +143,15 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         await db.SaveChangesAsync(ct);
         foreach (var (row, before) in changed) audit.Audit("LegacyContractorDecision", row.Id, actor, before, Snapshot(row));
         await db.SaveChangesAsync(ct);
-        var result = Response(await Plan(package, batch.StartYear, ct));
+        var result = Response(await Plan(package, Scope(batch, value.AllYears), ct));
         await transaction.CommitAsync(ct);
         return result;
     }
 
     private static string Snapshot(LegacyContractorDecision x) => JsonSerializer.Serialize(new { x.SourceKey, x.Action, x.ContractorId, x.SameAsKey, x.Code }, Json);
 
-    // Przenosi gotowych; czekający na decyzję albo kraj zostają. Powtórzone żądanie nie utworzy drugiego kontrahenta — po przeniesieniu zmienia się skrót planu.
+    // Przenosi gotowych (z Keys — tylko wskazanych); czekający na decyzję albo kraj zostają. Powtórzone żądanie nie utworzy drugiego kontrahenta — po przeniesieniu
+    // zmienia się skrót planu. „Ten sam co” wskazanego idzie z nim: bez tamtego nie wiadomo, do kogo go dołączyć.
     public async Task<LegacyContractorMoved> Move(int batchId, LegacyContractorMove? value, VatEntryActor actor, CancellationToken ct)
     {
         var batch = await imports.Batch(batchId, ct);
@@ -152,10 +159,22 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await imports.Lock(batchId, ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct); // pozostałe importy też zakładają kontrahentów
-        var state = await Plan(package, batch.StartYear, ct);
+        var allYears = value?.AllYears == true;
+        var state = await Plan(package, Scope(batch, allYears), ct);
         if (state.Token != value?.PlanToken) throw Stale();
         var ready = state.Plans.Where(x => x.State == LegacyContractorStates.Ready).ToArray();
-        if (ready.Length == 0) throw Error(409, "legacy_nothing_ready", "Nie ma kontrahentów gotowych do przeniesienia.");
+        if (value!.Keys is { } keys)
+        {
+            if (keys.Length is 0 or > 20000) throw Error(400, "validation_failed", "Zaznacz kontrahentów do przeniesienia.");
+            var wanted = keys.ToHashSet(StringComparer.Ordinal);
+            var moved = state.Plans.Where(x => x.MovedTo is not null).Select(x => x.Source.Key).ToHashSet(StringComparer.Ordinal);
+            ready = [.. ready.Where(x => wanted.Contains(x.Source.Key))];
+            // „Ten sam co” kontrahent, który nie jest przeniesiony ani nie przenosi się teraz, czeka.
+            var going = ready.Select(x => x.Source.Key).ToHashSet(StringComparer.Ordinal);
+            ready = [.. ready.Where(x => x.Choice!.Action != LegacyContractorActions.SameAs || moved.Contains(x.Choice.SameAsKey!) || going.Contains(x.Choice.SameAsKey!))];
+        }
+        if (ready.Length == 0) throw Error(409, "legacy_nothing_ready", value.Keys is null ? "Nie ma kontrahentów gotowych do przeniesienia."
+            : "Wśród zaznaczonych nie ma kontrahentów gotowych do przeniesienia. Kontrahenci „do decyzji” i „czeka” potrzebują najpierw decyzji albo kraju.");
 
         var now = clock.GetUtcNow();
         var correlation = AuditPrefix + actor.CorrelationId;
@@ -210,7 +229,7 @@ public sealed class LegacyContractorService(CompanyDbContext db, LegacyImportSer
             ImportBatchId = batch.Id
         }));
         await db.SaveChangesAsync(ct);
-        var result = Response(await Plan(package, batch.StartYear, ct));
+        var result = Response(await Plan(package, Scope(batch, allYears), ct));
         await transaction.CommitAsync(ct);
         return new(created.Count, ready.Length - created.Count, result);
     }

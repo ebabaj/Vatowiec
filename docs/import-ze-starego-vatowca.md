@@ -216,3 +216,23 @@ Zostaje:
 Gdy usuwane zapisy są w zamkniętych miesiącach, wycofanie otwiera te miesiące, a pytanie je wymienia. Wymaga to prawa „Parametry podatkowe firmy”.
 
 Wycofanie wznawia zakończony import. Usunięte dokumenty i wpisy wracają na listy importu jako „gotowe”. Każde usunięcie jest w historii zmian.
+
+## 13. Same kontrahenci albo same towary i usługi
+
+Nie musisz przenosić całego starego programu. W menu **IMPORTY** są osobno:
+
+- **Kontrahenci ze starego VATowca**,
+- **Towary i usługi ze starego VATowca**.
+
+Wskaż katalog firmy i kliknij **Przyjmij dane** (jak w §1–§3). Jeśli dane były już przyjęte, ekran od razu pokazuje listę. Widać wszystkie rekordy starego programu, bez względu na lata.
+
+Na początku nic nie jest zaznaczone. Zaznacz wiersze, które chcesz mieć w Vatowcu (wszystkie — Ctrl+A, kilka — z Shift albo Ctrl), i kliknij **Przenieś zaznaczone** (towary) albo **Przenieś zaznaczonych** (kontrahenci). Pozostałe zostają tylko w starym programie. Istniejących kart program nie zmienia.
+
+Wiersz „do decyzji” nie wstrzymuje pozostałych. Rozstrzygasz go pod tabelą:
+
+- **towar lub usługa** — pod tabelą jest cała pozycja kartoteki z pytaniem programu, np. o stawkę VAT spoza słownika. Popraw pola i kliknij **Zatwierdź**; wiersz dostaje stan „zatwierdzony” i przeniesie się razem z gotowymi;
+- **kontrahent bez kraju** — wpisz dwuliterowy kod kraju i kliknij **Zatwierdź kraj**. Dotyczy to wszystkich kontrahentów z tym krajem w starym programie.
+
+Wpisy zastępcze starego programu (nazwa zaczyna się od „!”) nie są na liście towarów.
+
+Pełny import (§5) korzysta z tego, co przeniesiono osobno: nie założy drugiej karty. **Wycofaj import** (§12) usuwa też towary i usługi założone przez import, jeśli nikt ich nie zmienił ani nie użył na dokumencie.

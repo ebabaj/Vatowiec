@@ -217,6 +217,18 @@ public static class TableCatalog
         new("Documents", "Dokumenty", "Integer", 8, true, Width: 90, Hint: "Liczba dokumentów kontrahenta w starym programie. Zero — kontrahent jest tylko w kartotece."),
         new("Remark", "Uwaga", "Text", 9, true, Width: 460)]);
 
+    public static readonly TableDefinition LegacyProducts = new("LegacyProducts", "ViewDocuments", [
+        new("State", "Stan", "Text", 0, true, Width: 110, Hint: "„Gotowy” i „zatwierdzony” przeniesie „Przenieś zaznaczone”; „do decyzji” trzeba najpierw zatwierdzić pod tabelą."),
+        new("Key", "Nr", "Text", 1, true, Width: 60, Hint: "Numer pozycji w starym programie."),
+        new("Name", "Nazwa", "Text", 2, true, CanHide: false, Width: 300),
+        new("Code", "Kod", "Text", 3, true, Width: 120),
+        new("Type", "Rodzaj", "Text", 4, true, Width: 80),
+        new("Unit", "Jedn.", "Text", 5, true, Width: 60),
+        new("Rate", "Stawka VAT", "Text", 6, true, Width: 110),
+        new("Gtu", "GTU", "Text", 7, true, Width: 80),
+        new("Active", "W użyciu", "Text", 8, true, Width: 70),
+        new("Remark", "Uwaga", "Text", 9, true, Width: 460)]);
+
     public static readonly TableDefinition LegacyDocuments = new("LegacyDocuments", "ViewDocuments", [
         new("State", "Stan", "Text", 0, true, Width: 110, Hint: "„Gotowy” zostanie przeniesiony, „do decyzji” i „czeka” — jeszcze nie."),
         new("Key", "Nr wewnętrzny", "Text", 1, true, Width: 115, Hint: "Numer wewnętrzny dokumentu w starym programie — po nim i po dacie znajdziesz tam dokument."),
@@ -943,6 +955,7 @@ public static class TableCatalog
         "LegacyFiles" => LegacyFiles,
         "LegacyMappings" => LegacyMappings,
         "LegacyContractors" => LegacyContractors,
+        "LegacyProducts" => LegacyProducts,
         "LegacyDocuments" => LegacyDocuments,
         "LegacyVatCheck" => LegacyVatCheck,
         "LegacyLedger" => LegacyLedger,

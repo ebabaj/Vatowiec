@@ -18,11 +18,11 @@ public sealed class LegacyImportDesktopTests : IDisposable
     public LegacyImportDesktopTests() => DeclarationsViewModel.PendingDelay = TimeSpan.Zero;
     public void Dispose() => Directory.Delete(Path.GetDirectoryName(root)!, true);
 
-    private LegacyImportViewModel Screen(bool canImport = true) => new(api, Guid.NewGuid(), canImport, async action =>
+    private LegacyImportViewModel Screen(bool canImport = true, string? catalog = null) => new(api, Guid.NewGuid(), canImport, async action =>
     {
         try { await action(); }
         catch (ApiException error) { messages.Add(error.Message); }
-    }, messages.Add);
+    }, messages.Add, catalog: catalog);
 
     [Fact]
     public async Task Pack_TakesOnlyListedTables_AlsoWhenOldProgramIsOpen()
@@ -104,7 +104,7 @@ public sealed class LegacyImportDesktopTests : IDisposable
             await first.Choose(root);
             Assert.Equal(3, first.Tabs.Length); // słowniki i kontrahenci dopiero po przyjęciu danych
             await first.AcceptPackage();
-            Assert.Equal(11, first.Tabs.Length);
+            Assert.Equal(12, first.Tabs.Length);
         }
         var screen = Screen(canImport);
         await screen.Load();
@@ -239,6 +239,55 @@ public sealed class LegacyImportDesktopTests : IDisposable
         await screen.Move();
         Assert.Equal("Przeniesiono kontrahentów. Nowi: 1, połączeni z istniejącymi: 1. Czekają na decyzję: 1.", messages[^1]);
         Assert.Equal(("przeniesiony: 2 · do decyzji: 1", false), (screen.FooterText, screen.CanMove));
+    }
+
+    // ADR-080 §10.12: sama kartoteka — bez zaznaczenia nic się nie przenosi, przenoszą się tylko zaznaczeni „gotowi”.
+    [Fact]
+    public async Task CatalogContractors_MoveOnlyMarkedRows_AllYears()
+    {
+        await Accepted(LegacyImportViewModel.ContractorsTab);
+        var screen = Screen(catalog: LegacyImportViewModel.ContractorsTab);
+        await screen.Load();
+        Assert.Equal((LegacyImportViewModel.ContractorsTab, "LegacyContractors", "Kontrahenci ze starego VATowca", false), (screen.Tab, screen.ScreenKey, screen.Title, screen.HasStartYear));
+        Assert.Equal([LegacyImportViewModel.FindingsTab, LegacyImportViewModel.ContractorsTab], screen.Tabs);
+        Assert.True(api.ContractorReads[^1]);
+        Assert.False(screen.CanMoveMarked);
+        screen.Current = screen.Rows[1]; // do decyzji — sam nie przejdzie
+        Assert.False(screen.CanMoveMarked);
+        screen.Marked = [screen.Rows[0], screen.Rows[1]];
+        Assert.True(screen.CanMoveMarked);
+        await screen.MoveMarked();
+        Assert.Equal(["0000", "0001"], api.Moves[^1].Keys!);
+        Assert.True(api.Moves[^1].AllYears);
+        Assert.Contains("Zaznaczonych nieprzeniesionych: 1", messages[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CatalogProducts_DecisionNeedsApproval_ThenMovesWithApprovedTarget()
+    {
+        await Accepted(LegacyImportViewModel.ProductsTab);
+        var screen = Screen(catalog: LegacyImportViewModel.ProductsTab);
+        await screen.Load();
+        Assert.Equal((LegacyImportViewModel.ProductsTab, LegacyImportViewModel.ProductsTable, "LegacyProducts"), (screen.Tab, screen.TableId, screen.ScreenKey));
+        Assert.Equal(("gotowy", "„17” — do wyboru", "usługa"), ((string?)screen.Rows[0].Cell("State"), (string?)screen.Rows[1].Cell("Rate"), (string?)screen.Rows[0].Cell("Type")));
+        screen.Marked = screen.Rows;
+        Assert.True(screen.CanMoveProducts); // gotowy — tak, do decyzji i przeniesiony — nie
+        screen.Marked = [screen.Rows[1]];
+        Assert.False(screen.CanMoveProducts);
+        var editor = screen.Product!;
+        Assert.True(editor.CanEdit);
+        Assert.True(screen.CanApproveProduct); // pytanie bez odpowiedzi — zatwierdzenie jest odpowiedzią
+        editor.VatRate = editor.VatRates.Single(x => x.Id == 2);
+        await screen.ApproveProduct();
+        Assert.Equal("zatwierdzony", (string?)screen.Rows[1].Cell("State"));
+        Assert.Equal("8", (string?)screen.Rows[1].Cell("Rate"));
+        screen.Marked = screen.Rows;
+        await screen.MoveProducts();
+        var moved = api.ProductMoves[^1].Items;
+        Assert.Equal(["1", "2"], moved.Select(x => x.Key));
+        Assert.Equal((null, 2), (moved[0].Target, moved[1].Target!.VatRateId));
+        Assert.Contains("Przeniesiono do kartoteki towarów i usług: 2", messages[^1], StringComparison.Ordinal);
+        Assert.All(screen.Rows, x => Assert.Equal("przeniesiony", (string?)x.Cell("State")));
     }
 
     [Fact]
@@ -540,7 +589,8 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
         mappings = [.. mappings.Select(x => values.FirstOrDefault(v => (v.Kind, v.Key) == (x.Kind, x.Key)) is { } v ? x with { Target = v.Target, Proposal = null, Remark = null, RowVersion = $"v{SavedMappings.Count}" } : x)];
         return Task.FromResult(MappingView);
     }
-    Task<LegacyContractorView> IVatowiecApiClient.LegacyContractors(Guid companyId, int batchId) => Task.FromResult(ContractorView);
+    public readonly List<bool> ContractorReads = [];
+    Task<LegacyContractorView> IVatowiecApiClient.LegacyContractors(Guid companyId, int batchId, bool allYears) { ContractorReads.Add(allYears); return Task.FromResult(ContractorView); }
     Task<LegacyContractorView> IVatowiecApiClient.DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value)
     {
         Check(value.PlanToken);
@@ -552,9 +602,29 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
     Task<LegacyContractorMoved> IVatowiecApiClient.MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value)
     {
         Check(value.PlanToken);
-        var ready = contractors.Where(x => x.State == LegacyContractorStates.Ready).ToArray();
-        contractors = [.. contractors.Select(x => x.State == LegacyContractorStates.Ready ? x with { State = LegacyContractorStates.Moved, IsDecided = false } : x)];
+        Moves.Add(value);
+        bool Goes(LegacyContractorRow x) => x.State == LegacyContractorStates.Ready && (value.Keys is null || value.Keys.Contains(x.Key));
+        var ready = contractors.Where(Goes).ToArray();
+        contractors = [.. contractors.Select(x => Goes(x) ? x with { State = LegacyContractorStates.Moved, IsDecided = false } : x)];
         return Task.FromResult(new LegacyContractorMoved(ready.Count(x => x.Choice!.Action == "Create"), ready.Count(x => x.Choice!.Action != "Create"), ContractorView));
+    }
+
+    public readonly List<LegacyContractorMove> Moves = [];
+
+    // §10.12: towary i usługi — pozycja 2 ma pytanie o stawkę, pozycja 3 jest już przeniesiona.
+    public readonly List<LegacyProductMove> ProductMoves = [];
+    private LegacyProductRow[] products = [
+        new("1", "Usługa próbna", "USL", "U", "usł", "23", null, true, LegacyProductStates.Ready, new("Usługa próbna", "USL", "Service", "usł", VatRateId: 1), [], null, null),
+        new("2", "Towar próbny", null, "T", "szt", "17", null, true, LegacyProductStates.Decision, new("Towar próbny", null, "Goods", "szt"), [new(LegacyProductFields.VatRate, "Stawki „17” nie ma w słowniku — wybierz stawkę.")], null, null),
+        new("3", "Towar przeniesiony", null, "T", "kg", "5", null, true, LegacyProductStates.Moved, new("Towar przeniesiony", null, "Goods", "kg"), [], null, 9)];
+    private LegacyProductView ProductView => new(products, $"products-{ProductMoves.Count}", [new(1, "23"), new(2, "8")], [new(1, "TAXABLE")], [new(1, "Sprzedaż towarów")], [new(1, "GTU_01")]);
+    Task<LegacyProductView> IVatowiecApiClient.LegacyProducts(Guid companyId, int batchId) => Task.FromResult(ProductView);
+    Task<LegacyProductMoved> IVatowiecApiClient.MoveLegacyProducts(Guid companyId, int batchId, LegacyProductMove value)
+    {
+        if (value.PlanToken != ProductView.PlanToken) throw new ApiException(409, "Dane zmieniły się od pokazania listy. Odśwież ją.") { Code = "legacy_plan_stale" };
+        ProductMoves.Add(value);
+        products = [.. products.Select(x => value.Items.Any(i => i.Key == x.Key) ? x with { State = LegacyProductStates.Moved, ProductId = 20 } : x)];
+        return Task.FromResult(new LegacyProductMoved(value.Items.Length, ProductView));
     }
 
     // Krok 3: porcja atrapy to jeden dokument.
@@ -845,7 +915,9 @@ public sealed partial class DesktopTests
         public Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => legacy.AcceptLegacyPackage(companyId, value);
         public Task<LegacyMappingView> LegacyMappings(Guid companyId, int batchId) => legacy.LegacyMappings(companyId, batchId);
         public Task<LegacyMappingView> SaveLegacyMappings(Guid companyId, int batchId, LegacyMappingWrite[] values) => legacy.SaveLegacyMappings(companyId, batchId, values);
-        public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId) => legacy.LegacyContractors(companyId, batchId);
+        public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId, bool allYears = false) => legacy.LegacyContractors(companyId, batchId, allYears);
+        public Task<LegacyProductView> LegacyProducts(Guid companyId, int batchId) => legacy.LegacyProducts(companyId, batchId);
+        public Task<LegacyProductMoved> MoveLegacyProducts(Guid companyId, int batchId, LegacyProductMove value) => legacy.MoveLegacyProducts(companyId, batchId, value);
         public Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => legacy.DecideLegacyContractors(companyId, batchId, value);
         public Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => legacy.MoveLegacyContractors(companyId, batchId, value);
         public Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => legacy.LegacyDocuments(companyId, batchId);

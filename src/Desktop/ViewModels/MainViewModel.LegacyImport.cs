@@ -21,25 +21,29 @@ public sealed partial class MainViewModel
     // Wybór katalogu z dysku — podaje okno. null — użytkownik zrezygnował.
     public Func<string, Task<string?>>? FolderPicker { get; set; }
 
-    public Task OpenLegacyImport() => OpenLegacyImport(null);
-    private Task ReopenLegacyImport() => OpenLegacyImport(lastLegacyImport);
+    public Task OpenLegacyImport() => OpenLegacyImport(null, null);
+    // ADR-080 §10.12: IMPORTY → kontrahenci albo towary i usługi ze starego VATowca — sama kartoteka, bez reszty importu.
+    public Task OpenLegacyContractors() => OpenLegacyImport(null, LegacyImportViewModel.ContractorsTab);
+    public Task OpenLegacyProducts() => OpenLegacyImport(null, LegacyImportViewModel.ProductsTab);
+    private Task ReopenLegacyImport() => OpenLegacyImport(lastLegacyImport, lastLegacyImport?.Catalog);
+    public string LegacyImportScreenKey => legacyImport?.ScreenKey ?? parkedLegacyImport?.ScreenKey ?? lastLegacyImport?.ScreenKey ?? "LegacyImport";
 
-    private async Task OpenLegacyImport(LegacyImportViewModel? last)
+    private async Task OpenLegacyImport(LegacyImportViewModel? last, string? catalog)
     {
         if (!CanImportLegacy || busy || api == null || selectedCompany == null) return;
-        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenLegacyImport(last); }); return; }
+        if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenLegacyImport(last, catalog); }); return; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var opened = legacyImport = last?.BelongsTo(api, selectedCompany.CompanyId) == true ? last : NewLegacyImport(api, selectedCompany.CompanyId);
+        var opened = legacyImport = last?.BelongsTo(api, selectedCompany.CompanyId) == true && last.Catalog == catalog ? last : NewLegacyImport(api, selectedCompany.CompanyId, catalog);
         ChangedAll();
         foreach (var id in LegacyImportViewModel.Tables) await ReadTableView(id);
         ChangedAll();
         if (legacyImport == opened) await opened.Load();
     }
 
-    private LegacyImportViewModel NewLegacyImport(IVatowiecApiClient client, Guid companyId)
+    private LegacyImportViewModel NewLegacyImport(IVatowiecApiClient client, Guid companyId, string? catalog)
     {
-        var created = new LegacyImportViewModel(client, companyId, CanImportLegacy, Run, Report, SortOf, FiltersOf)
+        var created = new LegacyImportViewModel(client, companyId, CanImportLegacy, Run, Report, SortOf, FiltersOf, catalog)
         { Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         var table = created.TableId;
         created.PropertyChanged += (_, _) =>
@@ -77,8 +81,16 @@ public sealed partial class MainViewModel
             DocumentOperation("Zatwierdź propozycje", "LegacyMappingApproveAll", () => Fire(t.ApproveMappings), () => t.CanApproveMappings, hint: "Zatwierdza wszystkie propozycje widoczne w tabeli. Pozycje „do decyzji” zostają."),
             DocumentOperation(t.UsesText, "LegacyMappingUses", () => Fire(() => ShowLegacyUses(t)), () => t.CanShowUses, gap: true, hint: "Lista rekordów starego programu, które używają zaznaczonej pozycji."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.ContractorsTab when t.IsCatalog => [
+            DocumentOperation("Przenieś zaznaczonych", "LegacyContractorMoveMarked", () => Fire(t.MoveMarked), () => t.CanMoveMarked, gap: true,
+                hint: "Zakłada albo łączy zaznaczonych kontrahentów „gotowych”. Wszystkich zaznaczysz Ctrl+A, wielu — z Shift albo Ctrl. Istniejących kart nie zmienia."),
+            DocumentOperation("Zatwierdź kraj", "LegacyContractorCountry", () => Fire(t.ApproveCountry), () => t.CanApproveCountry, gap: true, hint: "Zapisuje kraj podany pod tabelą dla zaznaczonego kontrahenta i wszystkich z tym samym krajem w starym programie."),
+            DocumentOperation("Zapisz decyzję", "LegacyContractorDecide", () => Fire(t.Decide), () => t.CanDecide, hint: "Zapisuje wybór spod tabeli dla zaznaczonego kontrahenta."),
+            DocumentOperation("Zatwierdź propozycje", "LegacyContractorDecideAll", () => Fire(t.DecideAll), () => t.CanDecideAll, hint: "Zatwierdza propozycje kontrahentów „do decyzji”: zaznaczonych, a bez zaznaczenia wielu — wszystkich widocznych w tabeli."),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],
         LegacyImportViewModel.ContractorsTab => [
             .. LegacyScopeOperations(t),
+            DocumentOperation("Zatwierdź kraj", "LegacyContractorCountry", () => Fire(t.ApproveCountry), () => t.CanApproveCountry, gap: true, hint: "Zapisuje kraj podany pod tabelą dla zaznaczonego kontrahenta i wszystkich z tym samym krajem w starym programie."),
             DocumentOperation("Zapisz decyzję", "LegacyContractorDecide", () => Fire(t.Decide), () => t.CanDecide, gap: true, hint: "Zapisuje wybór spod tabeli dla zaznaczonego kontrahenta."),
             DocumentOperation("Zatwierdź propozycje", "LegacyContractorDecideAll", () => Fire(t.DecideAll), () => t.CanDecideAll, hint: "Zatwierdza propozycje kontrahentów „do decyzji”: zaznaczonych, a bez zaznaczenia wielu — wszystkich widocznych w tabeli."),
             DocumentOperation("Nie przenoś", "LegacyContractorSkip", () => Fire(t.SkipContractor), () => t.CanSkipContractor, hint: "Zaznaczeni kontrahenci zostają tylko w starym programie. Wiele wierszy zaznaczysz z Shift albo Ctrl, wszystkie — Ctrl+A."),
@@ -87,7 +99,14 @@ public sealed partial class MainViewModel
             DocumentOperation("Cofnij decyzję", "LegacyContractorUndo", () => Fire(t.UndoDecision), () => t.CanUndoDecision, hint: "Usuwa decyzje zaznaczonych kontrahentów. Program zaproponuje je od nowa."),
             DocumentOperation("Zmiana uwzględniona", "LegacyContractorConfirm", () => Fire(t.ConfirmChange), () => t.CanConfirmChange, hint: "Gdy poprawisz kartę kontrahenta zmienionego w starym programie."),
             DocumentOperation("Przenieś kontrahentów", "LegacyContractorMove", () => Fire(t.Move), () => t.CanMove, gap: true, hint: "Zakłada albo łączy kontrahentów „gotowych”. Istniejących kart nie zmienia, najwyżej nadaje brakujący kod."),
+            DocumentOperation("Przenieś zaznaczonych", "LegacyContractorMoveMarked", () => Fire(t.MoveMarked), () => t.CanMoveMarked, hint: "Tylko zaznaczeni kontrahenci „gotowi”."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
+        LegacyImportViewModel.ProductsTab => [
+            DocumentOperation("Przenieś zaznaczone", "LegacyProductMove", () => Fire(t.MoveProducts), () => t.CanMoveProducts, gap: true,
+                hint: "Zakłada w kartotece towarów i usług zaznaczone pozycje „gotowe” i „zatwierdzone”. Wszystkie zaznaczysz Ctrl+A, wiele — z Shift albo Ctrl. Istniejących pozycji nie zmienia."),
+            DocumentOperation("Zatwierdź", "LegacyProductApprove", () => Fire(t.ApproveProduct), () => t.CanApproveProduct, gap: true,
+                hint: "Zapamiętuje treść spod tabeli dla zaznaczonej pozycji — odpowiedź na pytania programu albo własną poprawkę. Zapis nastąpi przy „Przenieś zaznaczone”."),
+            DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],
         LegacyImportViewModel.DocumentsTab => [
             .. LegacyScopeOperations(t),
             DocumentOperation("Zapis w starym programie", "LegacyDocumentSource", () => Fire(t.ShowSource), () => t.CanShowSource, gap: true, hint: "Pokazuje pod tabelą wszystko, co stary program zapisał o zaznaczonym dokumencie."),
@@ -159,7 +178,7 @@ public sealed partial class MainViewModel
         parkedLegacyImport = null;
         documents?.StopCellWrites(); documents = null;
         legacyImport = screen;
-        while (returns.Count > 0 && returns[^1].Key == "LegacyImport") returns.RemoveAt(returns.Count - 1);
+        while (returns.Count > 0 && returns[^1].Key is "LegacyImport" or "LegacyContractors" or "LegacyProducts") returns.RemoveAt(returns.Count - 1);
         Show(ActiveScreen.DocumentArea);
         ChangedAll();
         Fire(screen.Refresh); // dokument mógł się zmienić

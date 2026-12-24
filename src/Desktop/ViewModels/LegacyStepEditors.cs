@@ -85,7 +85,7 @@ public sealed record LegacyContractorPick(LegacyContractorChoice Choice, string 
 public sealed class LegacyContractorEditor : INotifyPropertyChanged
 {
     private LegacyContractorPick? choice;
-    private string code;
+    private string code, country = "";
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public LegacyContractorEditor(LegacyContractorRow row)
@@ -108,9 +108,81 @@ public sealed class LegacyContractorEditor : INotifyPropertyChanged
     public LegacyContractorChoice? Decision => choice is null ? null : choice.Choice with { Code = HasCode && code.Trim().Length > 0 ? code.Trim().ToUpperInvariant() : null };
     public bool CanApprove => CanEdit && Decision is { } decision && decision != Row.Choice;
 
+    // §10.12: kraj bez odpowiednika zatwierdza się od razu tutaj, bez przechodzenia do zakładki „Słowniki”.
+    public bool AsksCountry => Row.CountryCode is null && Row.CountryKey is not null && Row.State != LegacyContractorStates.Moved;
+    public string CountryHint => $"Kraj w starym programie: {Row.CountryText}. Podaj dwuliterowy kod (np. PL, DE) — dotyczy wszystkich kontrahentów z tym krajem.";
+    public string Country { get => country; set { if ((value ?? "") == country) return; country = value ?? ""; Changed(nameof(Country)); } }
+    public string? CountryDecision => AsksCountry && country.Trim().ToUpperInvariant() is { Length: 2 } x && x.All(char.IsAsciiLetterUpper) ? x : null;
+
     private void Changed(string name)
     {
-        foreach (var changed in new[] { name, nameof(HasCode), nameof(Decision), nameof(CanApprove) }) PropertyChanged?.Invoke(this, new(changed));
+        foreach (var changed in new[] { name, nameof(HasCode), nameof(Decision), nameof(CountryDecision), nameof(CanApprove) }) PropertyChanged?.Invoke(this, new(changed));
+    }
+}
+
+// ADR-080 §10.12: pozycja kartoteki towarów i usług, która powstanie z zaznaczonej pozycji starego programu — panel pod tabelą. Zaczyna od zatwierdzonej treści
+// albo propozycji programu; pytania programu są nad polami.
+public sealed class LegacyProductEditor : INotifyPropertyChanged
+{
+    public const string NoneText = "— puste —";
+    private string name, code, unit, pkwiu, gtin, cn, pkob;
+    private LegacyPick? type, vatRate, vatCategory, saleCategory, purchaseCategory, gtu;
+    private bool isActive;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public LegacyProductEditor(LegacyProductRow row, LegacyProductView view, LegacyProductTarget? approved)
+    {
+        (Row, Approved) = (row, approved);
+        static LegacyPick[] All(IEnumerable<LegacyOption> options) => [new(null, NoneText), .. options.Select(x => new LegacyPick(x.Id, x.Text))];
+        Types = [new(null, NoneText), new(1, "towar"), new(2, "usługa")];
+        (VatRates, VatCategories, Categories, GtuCodes) = (All(view.VatRates), All(view.VatCategories), All(view.Categories), All(view.GtuCodes));
+        var x = approved ?? row.Proposal;
+        (name, code, unit, pkwiu, gtin, cn, pkob, isActive) = (x.Name, x.Code ?? "", x.Unit ?? "", x.Pkwiu ?? "", x.Gtin ?? "", x.Cn ?? "", x.Pkob ?? "", x.IsActive);
+        type = Types[x.Type switch { "Goods" => 1, "Service" => 2, _ => 0 }];
+        static LegacyPick Pick(LegacyPick[] options, int? id) => options.FirstOrDefault(o => o.Id == id) ?? options[0];
+        (vatRate, vatCategory, saleCategory, purchaseCategory, gtu) = (Pick(VatRates, x.VatRateId), Pick(VatCategories, x.VatCategoryId), Pick(Categories, x.SaleCategoryId),
+            Pick(Categories, x.PurchaseCategoryId), Pick(GtuCodes, x.GtuCodeId));
+    }
+
+    public LegacyProductRow Row { get; }
+    public LegacyProductTarget? Approved { get; }
+    public LegacyPick[] Types { get; }
+    public LegacyPick[] VatRates { get; }
+    public LegacyPick[] VatCategories { get; }
+    public LegacyPick[] Categories { get; }
+    public LegacyPick[] GtuCodes { get; }
+    public bool CanEdit => Row.State != LegacyProductStates.Moved;
+    public string Title => $"{Row.Key} — {Row.Name}" + (Row.State == LegacyProductStates.Moved ? " · przeniesiony do kartoteki" : "");
+    // Pytania programu, uwagi i wartości ze starego programu, które nie mają pola w kartotece wprost.
+    public string? Remark => string.Join(" ", Row.Questions.Select(q => q.Text).Append(Row.Remark).OfType<string>()) is { Length: > 0 } text ? text : null;
+    public string Old => $"W starym programie: stawka {Row.OldRate ?? "(brak)"}, rodzaj {Row.OldType ?? "(brak)"}, jednostka {Row.Unit ?? "(brak)"}" + (Row.OldGtu is { } g ? $", JPK {g}" : "") + (Row.IsActive ? "." : ", nieużywany.");
+
+    public string Name { get => name; set => Set(ref name, value ?? ""); }
+    public string Code { get => code; set => Set(ref code, value ?? ""); }
+    public string Unit { get => unit; set => Set(ref unit, value ?? ""); }
+    public string Pkwiu { get => pkwiu; set => Set(ref pkwiu, value ?? ""); }
+    public string Gtin { get => gtin; set => Set(ref gtin, value ?? ""); }
+    public string Cn { get => cn; set => Set(ref cn, value ?? ""); }
+    public string Pkob { get => pkob; set => Set(ref pkob, value ?? ""); }
+    public bool IsActive { get => isActive; set => Set(ref isActive, value); }
+    public LegacyPick? Type { get => type; set => Set(ref type, value); }
+    public LegacyPick? VatRate { get => vatRate; set => Set(ref vatRate, value); }
+    public LegacyPick? VatCategory { get => vatCategory; set => Set(ref vatCategory, value); }
+    public LegacyPick? SaleCategory { get => saleCategory; set => Set(ref saleCategory, value); }
+    public LegacyPick? PurchaseCategory { get => purchaseCategory; set => Set(ref purchaseCategory, value); }
+    public LegacyPick? Gtu { get => gtu; set => Set(ref gtu, value); }
+
+    private static string? Blank(string text) => text.Trim() is { Length: > 0 } x ? x : null;
+    public LegacyProductTarget Target => new(name.Trim(), Blank(code), type?.Id switch { 1 => "Goods", 2 => "Service", _ => null }, Blank(unit), vatRate?.Id, vatCategory?.Id,
+        saleCategory?.Id, purchaseCategory?.Id, gtu?.Id, Blank(pkwiu), Blank(gtin), Blank(pkob), Blank(cn), isActive);
+    // Zatwierdzić trzeba pozycję z pytaniami, a każdą inną — gdy treść różni się od propozycji albo poprzedniego zatwierdzenia.
+    public bool CanApprove => CanEdit && name.Trim().Length > 0 && (Target != (Approved ?? Row.Proposal) || (Approved is null && Row.Questions.Length > 0));
+
+    private void Set<T>(ref T field, T value, [CallerMemberName] string? property = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        foreach (var changed in new[] { property, nameof(Target), nameof(CanApprove) }) PropertyChanged?.Invoke(this, new(changed));
     }
 }
 

@@ -25,8 +25,10 @@ public sealed class BugReportPlaceTests
         var source = File.ReadAllText(Path.Combine(Desktop(), "ViewModels", "MainViewModel.Screen.cs"));
         var current = source[source.IndexOf("Current() => screen switch", StringComparison.Ordinal)..source.IndexOf("private Task ShowDashboard", StringComparison.Ordinal)];
         var keys = Regex.Matches(current, "[(?] ?\"([A-Za-z]+)\"|: \"([A-Za-z]+)\"").Select(x => x.Groups[1].Value + x.Groups[2].Value).ToArray();
-        Assert.Contains("LegacyImport", keys); Assert.Contains("CurrencyRates", keys);
-        foreach (var key in keys.Concat(Enum.GetNames<ActiveScreen>().Except([nameof(ActiveScreen.DocumentArea), nameof(ActiveScreen.Currencies)])))
+        Assert.Contains("LegacyImportScreenKey", current); Assert.Contains("CurrencyRates", keys);
+        // Import ze starego VATowca ma trzy wejścia z menu (ADR-080 §10.12) — klucz podaje LegacyImportViewModel.ScreenKey.
+        string[] legacy = ["LegacyImport", "LegacyContractors", "LegacyProducts"];
+        foreach (var key in keys.Concat(legacy).Concat(Enum.GetNames<ActiveScreen>().Except([nameof(ActiveScreen.DocumentArea), nameof(ActiveScreen.Currencies)])))
             AssertAllowed(ReportPlaces.Describe(key));
         Assert.Null(ReportPlaces.Describe("Nieznany"));
     }
@@ -38,7 +40,7 @@ public sealed class BugReportPlaceTests
         [
             .. KpirViewModel.Views.Concat(RevenueViewModel.Views).Concat(VatRegistersViewModel.Views).Select(x => x.Label),
             .. TaxRulesViewModel.Sections.Concat(JpkDefinitionsViewModel.Lists).Concat(JpkDefinitionsViewModel.Sections).Select(x => x.Label),
-            LegacyImportViewModel.FindingsTab, LegacyImportViewModel.YearsTab, LegacyImportViewModel.FilesTab, LegacyImportViewModel.MappingsTab, LegacyImportViewModel.ContractorsTab,
+            LegacyImportViewModel.FindingsTab, LegacyImportViewModel.YearsTab, LegacyImportViewModel.FilesTab, LegacyImportViewModel.MappingsTab, LegacyImportViewModel.ContractorsTab, LegacyImportViewModel.ProductsTab,
             LegacyImportViewModel.DocumentsTab, LegacyImportViewModel.VatCheckTab, LegacyImportViewModel.LedgerTab, LegacyImportViewModel.TaxCheckTab, LegacyImportViewModel.AssetsTab,
             LegacyImportViewModel.ClosingTab, JpkLedgerViewModel.RemarksTab, JpkLedgerViewModel.ChangesTab,
             .. new[] { "DocumentsView.axaml", "DocumentDetailsView.axaml", "PrintTemplatesView.axaml", "MainWindow.axaml" }

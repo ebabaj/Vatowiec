@@ -10,14 +10,14 @@ using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Imports;
 
-// ADR-080 §10.11: „Wycofaj import” — usuwa z firmy dokumenty, ewidencję VAT, księgę, ewidencję przychodów, remanenty i środki trwałe założone przez import,
+// ADR-080 §10.11: „Wycofaj import” — usuwa z firmy dokumenty, ewidencję VAT, księgę, ewidencję przychodów, remanenty, środki trwałe i towary założone przez import,
 // jeśli nikt ich w Vatowcu nie zmienił ani nie wskazał (reguła: LegacyRollback). Podgląd niczego nie zapisuje; wycofanie jest jedną transakcją, z historią zmian,
 // i otwiera zamknięte miesiące tylko za zgodą użytkownika. Kontrahenci, odpowiedniki słowników, decyzje i paczki zostają, więc import można powtórzyć.
 public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules, TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string[] AuditedTypes = [LegacyDocumentService.TargetType, LegacyRollbackKinds.VatEntry, LegacyRollbackKinds.Kpir, LegacyRollbackKinds.Revenue,
-        LegacyRollbackKinds.Inventory, LegacyRollbackKinds.Asset, "AssetEvent"];
+        LegacyRollbackKinds.Inventory, LegacyRollbackKinds.Asset, "AssetEvent", LegacyRollbackKinds.Product];
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
     private static string Text(object value) => JsonSerializer.Serialize(value, Json);
@@ -36,6 +36,7 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         var revenueIds = Imported(LegacyLedgerService.SourceTable, LegacyRollbackKinds.Revenue);
         var inventoryIds = Imported(LegacyLedgerService.SourceTable, LegacyRollbackKinds.Inventory);
         var assetIds = Imported(LegacyAssetService.SourceTable, LegacyRollbackKinds.Asset);
+        var productIds = Imported(LegacyProductService.SourceTable, LegacyProductService.TargetType);
 
         var kinds = await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Symbol, ct);
         var headers = await db.Documents.AsNoTracking().Where(x => candidateIds.Contains(x.Id)).Select(x => new { x.Id, x.DocumentKindId, x.Number, x.IssueDate }).ToListAsync(ct);
@@ -66,6 +67,9 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
             .Concat(await db.FakturaXlDocumentLinks.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).Select(x => x.DocumentId).ToListAsync(ct))
             .Concat(cards.Where(c => !importedAssets.Contains(c.Id)).SelectMany(c => AssetDocuments(c.Id)))
             .ToHashSet();
+        // Towar z importu użyty w pozycji dokumentu zostaje — pozycje dokumentów z importu towarów nie wskazują (§10.12).
+        var products = await db.Products.AsNoTracking().Where(x => productIds.Contains(x.Id)).Select(x => new { x.Id, x.Code, x.Name }).ToListAsync(ct);
+        var usedProducts = (await db.DocumentLines.AsNoTracking().Where(x => x.ProductId != null && productIds.Contains(x.ProductId.Value)).Select(x => x.ProductId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
         var relations = await db.DocumentRelations.AsNoTracking().Where(x => x.RelatedDocumentId != null && ids.Contains(x.RelatedDocumentId.Value))
             .Select(x => new LegacyRollbackRelation(x.DocumentId, x.RelatedDocumentId!.Value)).ToListAsync(ct);
 
@@ -90,7 +94,9 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
                 true, Touched(LegacyRollbackKinds.Inventory, x.Id))),
             .. cards.Where(x => importedAssets.Contains(x.Id)).Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Asset, x.Id, $"Środek trwały {x.InventoryNumber}", AssetDocuments(x.Id),
                 ClosedPeriodAreas.Pit, [.. writeOffs.Where(w => w.AssetId == x.Id).Select(w => w.Period).Distinct()], true,
-                Touched(LegacyRollbackKinds.Asset, x.Id) || events.Any(e => e.AssetId == x.Id && Touched("AssetEvent", e.Id)) || writeOffs.Any(w => w.AssetId == x.Id && w.StatementId is not null)))
+                Touched(LegacyRollbackKinds.Asset, x.Id) || events.Any(e => e.AssetId == x.Id && Touched("AssetEvent", e.Id)) || writeOffs.Any(w => w.AssetId == x.Id && w.StatementId is not null))),
+            .. products.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Product, x.Id, $"Towar lub usługa {(x.Code is null ? "" : x.Code + " ")}„{x.Name}”", [], null, [], true,
+                Touched(LegacyRollbackKinds.Product, x.Id) || usedProducts.Contains(x.Id)))
         ];
         var plan = LegacyRollback.Plan([.. headers.Select(x => new LegacyRollbackDocument(x.Id, labels[x.Id], Touched(LegacyDocumentService.TargetType, x.Id), used.Contains(x.Id)))], items, relations);
 
@@ -111,7 +117,7 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
             declared
         }, Json)));
         return new(plan, new(plan.Documents.Length, Count(LegacyRollbackKinds.VatEntry), Count(LegacyRollbackKinds.Kpir), Count(LegacyRollbackKinds.Revenue), Count(LegacyRollbackKinds.Inventory),
-            Count(LegacyRollbackKinds.Asset), kept, months, declared, contractors, token), closed);
+            Count(LegacyRollbackKinds.Asset), kept, months, declared, contractors, token, Count(LegacyRollbackKinds.Product)), closed);
     }
 
     // canReopen — prawo do parametrów podatkowych firmy (otwieranie okresów), sprawdzane przez API.
@@ -125,6 +131,7 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
         await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
         await CompanyWriteLock.Acquire(db, "CompanyProfile", ct);
+        await CompanyWriteLock.Acquire(db, "DocumentDictionaries", ct); // towary
         var state = await Prepare(ct);
         if (state.View.PlanToken != value.PlanToken) throw Error(409, "legacy_plan_stale", "Dane importu zmieniły się w tym czasie. Odśwież podgląd wycofania i sprawdź go jeszcze raz.");
         if (state.View.IsEmpty) throw Error(409, "legacy_nothing_ready", "Nie ma nic do wycofania.");
@@ -163,6 +170,10 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         await db.KpirInventories.Where(x => inventories.Contains(x.Id)).ExecuteDeleteAsync(ct);
         var cards = new AssetService(db, clock, rules);
         foreach (var id in Ids(LegacyRollbackKinds.Asset)) await cards.Remove(id, marked, ct);
+
+        var products = Ids(LegacyRollbackKinds.Product);
+        await db.Products.Where(x => products.Contains(x.Id)).ExecuteDeleteAsync(ct);
+        await db.LegacyRecordLinks.Where(x => x.SourceTable == LegacyProductService.SourceTable && x.TargetType == LegacyProductService.TargetType && products.Contains(x.TargetId)).ExecuteDeleteAsync(ct);
 
         // Dokumenty po wpisach, które na nie wskazują. Faktura zostaje w skrzynce KSeF, traci tylko powiązanie (jak przy usuwaniu dokumentu).
         var documents = state.Plan.Documents;

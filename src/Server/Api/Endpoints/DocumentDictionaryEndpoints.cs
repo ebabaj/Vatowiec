@@ -122,18 +122,9 @@ public static class DocumentDictionaryEndpoints
     private static DocumentDictionaryRow Row(DocumentDictionaryDefinition definition, object entity)
     {
         var type = entity.GetType();
-        var values = definition.Columns.ToDictionary(c => c.Name, c => Format(type.GetProperty(c.Name)!.GetValue(entity)));
-        return new DocumentDictionaryRow((int)type.GetProperty("Id")!.GetValue(entity)!, values,
+        return new DocumentDictionaryRow((int)type.GetProperty("Id")!.GetValue(entity)!, DocumentDictionaryValues.Of(definition, entity),
             Convert.ToBase64String((byte[])type.GetProperty("RowVersion")!.GetValue(entity)!));
     }
-
-    private static string? Format(object? value) => value switch
-    {
-        null => null,
-        bool b => b ? "true" : "false",
-        IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
-        _ => value.ToString()
-    };
 
     private static object? Parse(Type target, string? raw, string column)
     {

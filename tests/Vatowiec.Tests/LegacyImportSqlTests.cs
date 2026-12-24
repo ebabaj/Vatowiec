@@ -69,7 +69,11 @@ public sealed class LegacyImportSqlTests
             .Add("DKA", ("DST_KLI", "0001"), ("DATAOD", "2022.03.01"), ("NAZWA", "Żółta Łódź"), ("NAZWA_CD", "spółka z o.o."), ("MIASTO", "Nowe Miasto"))
             .Document("A00001", "2019.04.10", "FS", "FS/1/2019", "0001", "S", "S1", "N", 10.00m, 2.30m)
             .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "05"), ("NALEZNY", "230.00"), ("ZAKUP_VAT", "46.00"))
-            .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "06"), ("PRZENIES", "12.34"));
+            .Add("PVAT", ("ROK", "2023"), ("OKR", "M"), ("MSC", "06"), ("PRZENIES", "12.34"))
+            .Add("KTLG", ("KOD_TU", "P1"), ("NAZWA", "Krzesło fikcyjne"), ("KOD", "KRZ-1"), ("KTU", "T"), ("JM", "szt"), ("SV", "23"), ("JPK_VAT", "GTU_12"))
+            .Add("KTLG", ("KOD_TU", "P2"), ("NAZWA", "Usługa fikcyjna"), ("KTU", "U"), ("JM", "usł"), ("SV", "17"))
+            .Add("KTLG", ("KOD_TU", "P3"), ("NAZWA", "! NIEZNANY TOWAR"))
+            .Add("KTLG", ("KOD_TU", "P4"), ("NAZWA", "Stół fikcyjny"), ("KTU", "T"), ("SV", "8"));
         var request = Package(Data());
 
         // Firma bez NIP w Vatowcu i dane innej firmy — wstrzymane; nic nie jest zapisane.
@@ -104,6 +108,7 @@ public sealed class LegacyImportSqlTests
         }
         await Mappings(client, $"{route}/{batch.Id}/mappings", Company);
         await Contractors(client, asReader, $"{route}/{batch.Id}/contractors", Company);
+        await Products(client, asReader, $"{route}/{batch.Id}/products", Company);
         await Documents(client, asReader, $"{route}/{batch.Id}", Company);
         await Ledger(client, asReader, $"{route}/{batch.Id}", Company);
         await Again(client, route, async vat => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(Data().Set("RV", 0, "VAT", vat).Set("RVV", 0, "VAT", vat))), HttpStatusCode.Created), Company);
@@ -131,7 +136,7 @@ public sealed class LegacyImportSqlTests
                 await db.Assets.CountAsync(), await db.Contractors.CountAsync());
         }
         var view = await Ok<LegacyRollbackView>(client.GetAsync(route));
-        Assert.True(view is { Documents: > 0, VatEntries: > 0, Contractors: > 0 } && view.LedgerEntries + view.RevenueEntries > 0, $"{view}");
+        Assert.True(view is { Documents: > 0, VatEntries: > 0, Contractors: > 0, Products: 2 } && view.LedgerEntries + view.RevenueEntries > 0, $"{view}");
         Assert.Contains(view.Kept, k => k.Reason == LegacyRollback.Touched);
         Assert.NotEmpty(view.ClosedPeriods);
         await Fails(reader.PostAsJsonAsync(route, new LegacyRollbackRequest(view.PlanToken, true)), HttpStatusCode.Forbidden);
@@ -145,6 +150,8 @@ public sealed class LegacyImportSqlTests
                 (await db.Documents.CountAsync(), await db.VatRegisterEntries.CountAsync(), await db.KpirEntries.CountAsync() + await db.RevenueEntries.CountAsync(), await db.Assets.CountAsync(),
                     await db.Contractors.CountAsync()));
             Assert.True(await db.Documents.AnyAsync(x => x.Id == touched) && await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == touched));
+            Assert.False(await db.LegacyRecordLinks.AnyAsync(x => x.SourceTable == "KTLG"));
+            Assert.Equal(2, await db.DocumentChanges.CountAsync(x => x.RecordType == "Products" && x.AfterJson == null && x.CorrelationId.StartsWith("legacy-")));
             var periods = view.ClosedPeriods.Select(x => x.Area + x.Period).ToArray();
             Assert.DoesNotContain(await db.ClosedPeriods.Select(x => x.Area + x.Period).ToListAsync(), periods.Contains);
             Assert.Equal(view.ClosedPeriods.Length, await db.DocumentChanges.CountAsync(x => x.RecordType == "ClosedPeriod" && x.AfterJson == null && x.CorrelationId.StartsWith("legacy-")));
@@ -415,6 +422,45 @@ public sealed class LegacyImportSqlTests
             Assert.Equal(new DateOnly(2022, 3, 1), await db.ContractorAddresses.Where(x => x.ContractorId == created.Id && x.IsDefault).Select(x => x.ValidFrom).SingleAsync());
             Assert.Equal(2, await db.ContractorNames.CountAsync(x => x.ContractorId == created.Id));
             Assert.Equal((1, 1), (await db.ContractorBankAccounts.CountAsync(x => x.ContractorId == created.Id && !x.IsDefault), await db.ContractorContacts.CountAsync(x => x.ContractorId == created.Id && x.Phone == "+48600100200")));
+        }
+    }
+
+    // §10.12: towary i usługi — przenoszą się tylko wskazane, „do decyzji” dopiero z treścią zatwierdzoną przez użytkownika; wpis zastępczy pominięty.
+    private static async Task Products(HttpClient client, HttpClient reader, string route, Func<CompanyDbContext> company)
+    {
+        await Fails(reader.GetAsync(route), HttpStatusCode.Forbidden);
+        var view = await Ok<LegacyProductView>(client.GetAsync(route));
+        Assert.Equal(["P1", "P2", "P4"], view.Rows.Select(x => x.Key));
+        Assert.Equal([LegacyProductStates.Ready, LegacyProductStates.Decision, LegacyProductStates.Ready], view.Rows.Select(x => x.State));
+        Assert.Equal(LegacyProductFields.VatRate, Assert.Single(view.Rows[1].Questions).Field);
+        int rate8, gtu12;
+        await using (var db = company())
+        {
+            rate8 = await db.VatRates.Where(x => x.Code == "8").Select(x => x.Id).SingleAsync();
+            gtu12 = await db.GtuCodes.Where(x => x.Code == "GTU_12").Select(x => x.Id).SingleAsync();
+        }
+        Assert.Equal(("Goods", gtu12), (view.Rows[0].Proposal.Type, view.Rows[0].Proposal.GtuCodeId));
+        await Fails(reader.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken, [new("P1")])), HttpStatusCode.Forbidden);
+        await Fails(client.PostAsJsonAsync(route, new LegacyProductMove("stary", [new("P1")])), HttpStatusCode.Conflict, "legacy_plan_stale");
+        await Fails(client.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken, [])), HttpStatusCode.BadRequest, "validation_failed");
+        await Fails(client.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken, [new("P2")])), HttpStatusCode.Conflict, "legacy_nothing_ready"); // bez zatwierdzenia czeka
+        await Fails(client.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken, [new("P2", view.Rows[1].Proposal with { VatRateId = 9999 })])), HttpStatusCode.BadRequest, "validation_failed");
+
+        // Zaznaczone: gotowa P1 i zatwierdzona P2; P4 nie jest zaznaczona — zostaje.
+        var moved = await Ok<LegacyProductMoved>(client.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken,
+            [new("P1"), new("P2", view.Rows[1].Proposal with { Name = "Usługa fikcyjna — poprawiona", VatRateId = rate8 })])));
+        Assert.Equal(2, moved.Created);
+        Assert.Equal([LegacyProductStates.Moved, LegacyProductStates.Moved, LegacyProductStates.Ready], moved.View.Rows.Select(x => x.State));
+        await Fails(client.PostAsJsonAsync(route, new LegacyProductMove(view.PlanToken, [new("P4")])), HttpStatusCode.Conflict, "legacy_plan_stale");
+        await using (var db = company())
+        {
+            var products = await db.Products.OrderBy(x => x.Id).ToListAsync();
+            Assert.Equal([("KRZ-1", "Krzesło fikcyjne", "Goods", "szt", gtu12), (null, "Usługa fikcyjna — poprawiona", "Service", "usł", (int?)null)],
+                products.TakeLast(2).Select(x => (x.Code, x.Name, x.ProductType, x.Unit, x.GtuCodeId)));
+            Assert.Equal(rate8, products[^1].VatRateId);
+            var ids = products.TakeLast(2).Select(x => x.Id).ToArray();
+            Assert.Equal(2, await db.DocumentChanges.CountAsync(x => x.RecordType == "Products" && ids.Contains(x.RecordId) && x.BeforeJson == null && x.CorrelationId.StartsWith("legacy-")));
+            Assert.Equal(ids, await db.LegacyRecordLinks.Where(x => x.SourceTable == "KTLG" && x.IsCreated).OrderBy(x => x.TargetId).Select(x => x.TargetId).ToListAsync());
         }
     }
 

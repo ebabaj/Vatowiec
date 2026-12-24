@@ -284,9 +284,12 @@ public interface IVatowiecApiClient : IDisposable
     Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => throw new NotSupportedException();
     Task<LegacyMappingView> LegacyMappings(Guid companyId, int batchId) => throw new NotSupportedException();
     Task<LegacyMappingView> SaveLegacyMappings(Guid companyId, int batchId, LegacyMappingWrite[] values) => throw new NotSupportedException();
-    Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId) => throw new NotSupportedException();
+    // allYears — wszyscy kontrahenci starego programu, bez zawężenia do roku początkowego (import samej kartoteki).
+    Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId, bool allYears = false) => throw new NotSupportedException();
     Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => throw new NotSupportedException();
     Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => throw new NotSupportedException();
+    Task<LegacyProductView> LegacyProducts(Guid companyId, int batchId) => throw new NotSupportedException();
+    Task<LegacyProductMoved> MoveLegacyProducts(Guid companyId, int batchId, LegacyProductMove value) => throw new NotSupportedException();
     Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => throw new NotSupportedException();
     Task<LegacySourceRecord> LegacyDocumentSource(Guid companyId, int batchId, string key) => throw new NotSupportedException();
     Task<LegacyDocumentView> SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) => throw new NotSupportedException();
@@ -633,9 +636,12 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<LegacyBatch> AcceptLegacyPackage(Guid companyId, LegacyPackageRequest value) => Post<LegacyBatch>(LegacyPath(companyId), value);
     public Task<LegacyMappingView> LegacyMappings(Guid companyId, int batchId) => Get<LegacyMappingView>($"{LegacyPath(companyId)}/{batchId}/mappings");
     public Task<LegacyMappingView> SaveLegacyMappings(Guid companyId, int batchId, LegacyMappingWrite[] values) => Write<LegacyMappingView>($"{LegacyPath(companyId)}/{batchId}/mappings", values, true);
-    public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId) => Get<LegacyContractorView>($"{LegacyPath(companyId)}/{batchId}/contractors");
+    public Task<LegacyContractorView> LegacyContractors(Guid companyId, int batchId, bool allYears = false) =>
+        Get<LegacyContractorView>($"{LegacyPath(companyId)}/{batchId}/contractors" + (allYears ? "?all=true" : ""));
     public Task<LegacyContractorView> DecideLegacyContractors(Guid companyId, int batchId, LegacyContractorDecisions value) => Write<LegacyContractorView>($"{LegacyPath(companyId)}/{batchId}/contractors/decisions", value, true);
     public Task<LegacyContractorMoved> MoveLegacyContractors(Guid companyId, int batchId, LegacyContractorMove value) => Post<LegacyContractorMoved>($"{LegacyPath(companyId)}/{batchId}/contractors", value);
+    public Task<LegacyProductView> LegacyProducts(Guid companyId, int batchId) => Get<LegacyProductView>($"{LegacyPath(companyId)}/{batchId}/products");
+    public Task<LegacyProductMoved> MoveLegacyProducts(Guid companyId, int batchId, LegacyProductMove value) => Post<LegacyProductMoved>($"{LegacyPath(companyId)}/{batchId}/products", value);
     public Task<LegacyDocumentView> LegacyDocuments(Guid companyId, int batchId) => Get<LegacyDocumentView>($"{LegacyPath(companyId)}/{batchId}/documents");
     public Task<LegacySourceRecord> LegacyDocumentSource(Guid companyId, int batchId, string key) => Get<LegacySourceRecord>($"{LegacyPath(companyId)}/{batchId}/documents/source?key={Uri.EscapeDataString(key)}");
     public Task<LegacyDocumentView> SetLegacyStartYear(Guid companyId, int batchId, LegacyStartYear value) => Write<LegacyDocumentView>($"{LegacyPath(companyId)}/{batchId}/start-year", value, true);

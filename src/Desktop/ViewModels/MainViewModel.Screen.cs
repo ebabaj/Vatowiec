@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when parkedVatRegisters != null => ("VatRegisters", OpenVatRegisters),
         ActiveScreen.DocumentArea when parkedKsef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when parkedKpir != null => ("Kpir", OpenKpir),
-        ActiveScreen.DocumentArea when parkedLegacyImport != null => ("LegacyImport", ReopenLegacyImport),
+        ActiveScreen.DocumentArea when parkedLegacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when parkedRevenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when parkedAssets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when documents != null => ("Documents", OpenDocuments),
@@ -94,7 +94,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when revenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when jpkVat != null => ("JpkVat", OpenJpkVat),
         ActiveScreen.DocumentArea when jpkLedger != null => ("JpkLedger", ReopenJpkLedger),
-        ActiveScreen.DocumentArea when legacyImport != null => ("LegacyImport", ReopenLegacyImport),
+        ActiveScreen.DocumentArea when legacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when vatImport != null => ("VatImport", OpenVatImport),
         ActiveScreen.DocumentArea when fakturaXl != null => ("FakturaXl", OpenFakturaXl),
         ActiveScreen.DocumentArea when documentDictionaries != null =>

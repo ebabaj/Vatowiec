@@ -3,8 +3,8 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              xmlns:desktop="using:Vatowiec.Desktop"
              x:Class="Vatowiec.Desktop.LegacyImportView" x:DataType="vm:MainViewModel">
-  <!-- ADR-080, ADR-079: IMPORTY → „Import ze starego VATowca” — paczka i opis nad tabelą, zakładki kroków, operacje w kolumnie po prawej. -->
-  <desktop:WorkScreen DataContext="{Binding LegacyImport}" x:DataType="vm:LegacyImportViewModel" Title="Import ze starego VATowca" AutomationProperties.AutomationId="LegacyImportScreen"
+  <!-- ADR-080, ADR-079: IMPORTY → „Import ze starego VATowca” (oraz osobno kontrahenci, towary i usługi — §10.12) — paczka i opis nad tabelą, zakładki kroków, operacje w kolumnie po prawej. -->
+  <desktop:WorkScreen DataContext="{Binding LegacyImport}" x:DataType="vm:LegacyImportViewModel" Title="{Binding Title}" AutomationProperties.AutomationId="LegacyImportScreen"
                       Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).LegacyImportOperations}">
     <desktop:WorkScreen.Toolbar>
       <StackPanel Spacing="4">
@@ -97,6 +97,44 @@
               <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, Mode=TwoWay}" Width="460" AutomationProperties.AutomationId="LegacyContractorChoice"/></StackPanel>
             <StackPanel Spacing="2" IsVisible="{Binding HasCode}"><TextBlock Text="Kod w kartotece (puste — bez kodu)" Classes="cardHint"/>
               <TextBox Text="{Binding Code, Mode=TwoWay}" Width="230" MaxLength="64" AutomationProperties.AutomationId="LegacyContractorCode"/></StackPanel>
+          </WrapPanel>
+          <StackPanel Spacing="2" IsVisible="{Binding AsksCountry}"><TextBlock Text="{Binding CountryHint}" Classes="cardHint" TextWrapping="Wrap"/>
+            <TextBox Text="{Binding Country, Mode=TwoWay}" Width="80" MaxLength="2" HorizontalAlignment="Left" AutomationProperties.AutomationId="LegacyContractorCountry"/></StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Grid.Row="1" Padding="10,8" Background="{DynamicResource AppSurfaceAltBrush}" BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="1" CornerRadius="6" IsVisible="{Binding HasProduct}" AutomationProperties.AutomationId="LegacyProductPanel">
+        <StackPanel Spacing="4" DataContext="{Binding Product}" x:DataType="vm:LegacyProductEditor">
+          <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <SelectableTextBlock Text="{Binding Remark}" TextWrapping="Wrap" Foreground="{DynamicResource AppWarningTextBrush}" IsVisible="{Binding Remark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <SelectableTextBlock Text="{Binding Old}" TextWrapping="Wrap" Classes="cardHint"/>
+          <WrapPanel IsVisible="{Binding CanEdit}">
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Nazwa" Classes="cardHint"/>
+              <TextBox Text="{Binding Name, Mode=TwoWay}" Width="420" MaxLength="512" AutomationProperties.AutomationId="LegacyProductName"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Kod" Classes="cardHint"/>
+              <TextBox Text="{Binding Code, Mode=TwoWay}" Width="150" MaxLength="64" AutomationProperties.AutomationId="LegacyProductCode"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Rodzaj" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding Type, Mode=TwoWay}" Width="120" AutomationProperties.AutomationId="LegacyProductType"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Jednostka" Classes="cardHint"/>
+              <TextBox Text="{Binding Unit, Mode=TwoWay}" Width="80" MaxLength="256" AutomationProperties.AutomationId="LegacyProductUnit"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Stawka VAT" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}" Width="150" AutomationProperties.AutomationId="LegacyProductVatRate"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Kategoria VAT" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}" Width="300" AutomationProperties.AutomationId="LegacyProductVatCategory"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Kategoria księgowa przy sprzedaży" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SaleCategory, Mode=TwoWay}" Width="300" AutomationProperties.AutomationId="LegacyProductSaleCategory"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="Kategoria księgowa przy zakupie" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding PurchaseCategory, Mode=TwoWay}" Width="300" AutomationProperties.AutomationId="LegacyProductPurchaseCategory"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="GTU" Classes="cardHint"/>
+              <ComboBox ItemsSource="{Binding GtuCodes}" SelectedItem="{Binding Gtu, Mode=TwoWay}" Width="120" AutomationProperties.AutomationId="LegacyProductGtu"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="PKWiU" Classes="cardHint"/>
+              <TextBox Text="{Binding Pkwiu, Mode=TwoWay}" Width="120" MaxLength="50" AutomationProperties.AutomationId="LegacyProductPkwiu"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="GTIN" Classes="cardHint"/>
+              <TextBox Text="{Binding Gtin, Mode=TwoWay}" Width="150" MaxLength="20" AutomationProperties.AutomationId="LegacyProductGtin"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="CN" Classes="cardHint"/>
+              <TextBox Text="{Binding Cn, Mode=TwoWay}" Width="110" MaxLength="50" AutomationProperties.AutomationId="LegacyProductCn"/></StackPanel>
+            <StackPanel Spacing="2" Margin="0,0,10,4"><TextBlock Text="PKOB" Classes="cardHint"/>
+              <TextBox Text="{Binding Pkob, Mode=TwoWay}" Width="90" MaxLength="50" AutomationProperties.AutomationId="LegacyProductPkob"/></StackPanel>
+            <CheckBox Content="W użyciu" IsChecked="{Binding IsActive, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,10,4" AutomationProperties.AutomationId="LegacyProductActive"/>
           </WrapPanel>
         </StackPanel>
       </Border>

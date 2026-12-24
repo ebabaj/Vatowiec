@@ -21,13 +21,16 @@ public sealed record LegacyBatchChoice(LegacyBatch? Batch, string Text) { public
 public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICountedTable
 {
     public const string FindingsTable = "LegacyFindings", YearsTable = "LegacyYears", FilesTable = "LegacyFiles", MappingsTable = "LegacyMappings", ContractorsTable = "LegacyContractors",
-        DocumentsTable = "LegacyDocuments", VatCheckTable = "LegacyVatCheck", LedgerTable = "LegacyLedger", TaxCheckTable = "LegacyTaxCheck", AssetsTable = "LegacyAssets", ClosingTable = "LegacyClosing";
-    public const string FindingsTab = "Uwagi", YearsTab = "Lata", FilesTab = "Pliki", MappingsTab = "Słowniki", ContractorsTab = "Kontrahenci", DocumentsTab = "Dokumenty", VatCheckTab = "Uzgodnienie VAT", LedgerTab = "Księga", TaxCheckTab = "Uzgodnienie podatku", AssetsTab = "Środki trwałe", ClosingTab = "Zakończenie";
-    public static readonly string[] Tables = [FindingsTable, YearsTable, FilesTable, MappingsTable, ContractorsTable, DocumentsTable, VatCheckTable, LedgerTable, TaxCheckTable, AssetsTable, ClosingTable];
+        DocumentsTable = "LegacyDocuments", VatCheckTable = "LegacyVatCheck", LedgerTable = "LegacyLedger", TaxCheckTable = "LegacyTaxCheck", AssetsTable = "LegacyAssets", ClosingTable = "LegacyClosing",
+        ProductsTable = "LegacyProducts";
+    public const string FindingsTab = "Uwagi", YearsTab = "Lata", FilesTab = "Pliki", MappingsTab = "Słowniki", ContractorsTab = "Kontrahenci", ProductsTab = "Towary i usługi", DocumentsTab = "Dokumenty", VatCheckTab = "Uzgodnienie VAT", LedgerTab = "Księga", TaxCheckTab = "Uzgodnienie podatku", AssetsTab = "Środki trwałe", ClosingTab = "Zakończenie";
+    public static readonly string[] Tables = [FindingsTable, YearsTable, FilesTable, MappingsTable, ContractorsTable, ProductsTable, DocumentsTable, VatCheckTable, LedgerTable, TaxCheckTable, AssetsTable, ClosingTable];
     private static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
 
     private readonly IVatowiecApiClient api;
     private readonly Guid companyId;
+    // ADR-080 §10.12: import samej kartoteki — ContractorsTab albo ProductsTab; null — cały import.
+    private readonly string? catalog;
     private readonly bool mayImport;
     // Zakończony import: kroki tylko do wglądu, dopóki użytkownik go nie wznowi.
     private bool canImport => mayImport && Batch?.State != LegacyBatchStates.Completed;
@@ -52,12 +55,18 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public LegacyImportViewModel(IVatowiecApiClient api, Guid companyId, bool canImport, Func<Func<Task>, Task> run, Action<string> report,
-        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null) =>
-        (this.api, this.companyId, mayImport, this.run, this.report, this.sort, this.filters) =
+        Func<string, TableSort[]>? sort = null, Func<string, TableFilter[]>? filters = null, string? catalog = null) =>
+        (this.api, this.companyId, mayImport, this.run, this.report, this.sort, this.filters, this.catalog) =
             // Zakładka wybrana w trakcie innej czynności doczytuje swoje dane na jej końcu — inaczej zostałaby pusta.
-            (api, companyId, canImport, action => run(async () => { await action(); await ReadStep(); }), report, sort, filters);
+            (api, companyId, canImport, action => run(async () => { await action(); await ReadStep(); }), report, sort, filters,
+                catalog is ContractorsTab or ProductsTab ? catalog : null);
 
     public bool BelongsTo(IVatowiecApiClient client, Guid company) => ReferenceEquals(api, client) && companyId == company;
+    public string? Catalog => catalog;
+    public bool IsCatalog => catalog is not null;
+    public string Title => catalog switch { ContractorsTab => "Kontrahenci ze starego VATowca", ProductsTab => "Towary i usługi ze starego VATowca", _ => "Import ze starego VATowca" };
+    // Klucz pozycji menu i miejsca w programie (ReportPlaces, SideMenu.Screen).
+    public string ScreenKey => catalog switch { ContractorsTab => "LegacyContractors", ProductsTab => "LegacyProducts", _ => "LegacyImport" };
     public bool CanImport => mayImport;
     public bool CanEditSteps => canImport;
     public LegacyScan? Scan => scan;
@@ -106,7 +115,10 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         scan = value;
         scope = null;
         Forget();
+        approved.Clear(); // zatwierdzenia dotyczą pozycji jednej paczki
         SetYears();
+        // Import samej kartoteki od razu pokazuje jej listę; uwagi zostają na pierwszej zakładce.
+        if (catalog is not null && Batch is not null) tab = catalog;
         if (!Tabs.Contains(tab)) tab = FindingsTab;
         Arrange([]);
     }
@@ -145,16 +157,19 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             batches = await api.LegacyBatches(companyId);
             SetChoices(batch.Id);
             await Show(batch.Id);
-            report($"Przyjęto dane {batch.SourceName}. Paczka jest w bazie plików firmy; dokumentów ani kontrahentów jeszcze nie przeniesiono. Jeśli nie potrzebujesz całej historii, wybierz nad zakładkami „Importuj od roku”.");
+            report(catalog is not null ? $"Przyjęto dane {batch.SourceName}. Zaznacz pozycje do przeniesienia i kliknij „Przenieś zaznaczone” — reszta zostanie tylko w starym programie."
+                : $"Przyjęto dane {batch.SourceName}. Paczka jest w bazie plików firmy; dokumentów ani kontrahentów jeszcze nie przeniesiono. Jeśli nie potrzebujesz całej historii, wybierz nad zakładkami „Importuj od roku”.");
         });
     }
 
     // --- Opis ---
 
     public string Header => scan is not { } x ? "Wskaż katalog jednej firmy starego VATowca. Program odczyta kopię danych, a w starym programie niczego nie zmieni."
+        : catalog is not null ? $"{x.SourceName} · {(catalog == ContractorsTab ? "kontrahenci" : "towary i usługi")}: {Count(x.Tables.Where(t => t.Name == (catalog == ContractorsTab ? "DK" : "KTLG")).Sum(t => t.Records))}"
+            + (Batch?.State == LegacyBatchStates.Completed ? " · import jest zakończony — żeby przenosić, wznów go w „Import ze starego VATowca” → „Zakończenie”." : "")
         : $"{x.SourceName} · {Years(x)} · dokumenty w księdze: {Count(x.Years.Sum(y => y.LedgerDocuments))}, w rejestrze VAT: {Count(x.Years.Sum(y => y.VatDocuments))}"
             + $" · kontrahenci: {Count(x.Tables.Where(t => t.Name == "DK").Sum(t => t.Records))}";
-    public string FooterText => tab == MappingsTab ? MappingsFooter : tab == ContractorsTab ? ContractorsFooter : tab == DocumentsTab ? DocumentsFooter : tab == VatCheckTab ? VatCheckFooter : tab == LedgerTab ? LedgerFooter : tab == TaxCheckTab ? TaxCheckFooter : tab == AssetsTab ? AssetsFooter : tab == ClosingTab ? ClosingFooter : scan is not { } x ? "" : x.Findings.Count(f => f.Kind == LegacyFindingKinds.Blocking) is > 0 and var blocking
+    public string FooterText => tab == MappingsTab ? MappingsFooter : tab == ContractorsTab ? ContractorsFooter : tab == ProductsTab ? ProductsFooter : tab == DocumentsTab ? DocumentsFooter : tab == VatCheckTab ? VatCheckFooter : tab == LedgerTab ? LedgerFooter : tab == TaxCheckTab ? TaxCheckFooter : tab == AssetsTab ? AssetsFooter : tab == ClosingTab ? ClosingFooter : scan is not { } x ? "" : x.Findings.Count(f => f.Kind == LegacyFindingKinds.Blocking) is > 0 and var blocking
         ? $"Uwagi wstrzymujące: {blocking}. Dopóki są, danych nie można przyjąć."
         : x.Findings.Count(f => f.Kind == LegacyFindingKinds.Reminder) is > 0 and var reminders ? $"Do sprawdzenia: {reminders}. Nie wstrzymują przyjęcia danych." : "";
     private static string Years(LegacyScan x) => x.Years.Length == 0 ? "brak dokumentów" : x.Years[0].Year == x.Years[^1].Year ? $"{x.Years[0].Year}" : $"{x.Years[0].Year}–{x.Years[^1].Year}";
@@ -163,12 +178,13 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     // --- Tabela ---
 
     // Stałe tablice: nowa lista przy każdym odświeżeniu gubiła wybór paska zakładek.
-    private static readonly string[] ScanTabs = [FindingsTab, YearsTab, FilesTab], BatchTabs = [.. ScanTabs, MappingsTab, ContractorsTab, DocumentsTab, VatCheckTab, LedgerTab, TaxCheckTab, AssetsTab, ClosingTab];
-    public string[] Tabs => Batch is null ? ScanTabs : BatchTabs;
-    private bool IsStep => tab is MappingsTab or ContractorsTab or DocumentsTab or VatCheckTab or LedgerTab or TaxCheckTab or AssetsTab or ClosingTab;
+    private static readonly string[] ScanTabs = [FindingsTab, YearsTab, FilesTab], BatchTabs = [.. ScanTabs, MappingsTab, ContractorsTab, ProductsTab, DocumentsTab, VatCheckTab, LedgerTab, TaxCheckTab, AssetsTab, ClosingTab],
+        ContractorTabs = [FindingsTab, ContractorsTab], ProductTabs = [FindingsTab, ProductsTab];
+    public string[] Tabs => Batch is null ? ScanTabs : catalog switch { ContractorsTab => ContractorTabs, ProductsTab => ProductTabs, _ => BatchTabs };
+    private bool IsStep => tab is MappingsTab or ContractorsTab or ProductsTab or DocumentsTab or VatCheckTab or LedgerTab or TaxCheckTab or AssetsTab or ClosingTab;
     public string Tab { get => tab; set { if (value is null || value == tab || !Tabs.Contains(value)) return; (tab, scope) = (value, null); if (tab == ClosingTab) closing = null; Arrange([]); if (IsStep) _ = run(ReadStep); } }
     public bool HasScan => scan is not null;
-    public string TableId => tab switch { YearsTab => YearsTable, FilesTab => FilesTable, MappingsTab => MappingsTable, ContractorsTab => ContractorsTable, DocumentsTab => DocumentsTable, VatCheckTab => VatCheckTable, LedgerTab => LedgerTable, TaxCheckTab => TaxCheckTable, AssetsTab => AssetsTable, ClosingTab => ClosingTable, _ => FindingsTable };
+    public string TableId => tab switch { YearsTab => YearsTable, FilesTab => FilesTable, MappingsTab => MappingsTable, ContractorsTab => ContractorsTable, ProductsTab => ProductsTable, DocumentsTab => DocumentsTable, VatCheckTab => VatCheckTable, LedgerTab => LedgerTable, TaxCheckTab => TaxCheckTable, AssetsTab => AssetsTable, ClosingTab => ClosingTable, _ => FindingsTable };
     public LegacyImportRow[] Rows => rows;
     public string CountText => scan is null ? "" : TableCounts.Text(tab, TableCounts.Local(rows.Length, all.Length), rows.Length, false) + (HasMany ? $" · zaznaczone: {Count(marked.Length)}" : "");
     public string CountHint => scan is null ? "" : TableCounts.Hint(tab, "danych starego programu", "autofiltr", TableCounts.Local(rows.Length, all.Length), false);
@@ -191,6 +207,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
             }))],
             MappingsTab => [.. (mappings?.Rows ?? []).Select(MappingRow)],
             ContractorsTab => [.. Scoped(contractors?.Rows, r => r.Key).Select(ContractorRow)],
+            ProductsTab => [.. (products?.Rows ?? []).Select(ProductRow)],
             DocumentsTab => [.. Scoped(documents?.Rows, r => r.Key).Select(DocumentRow)],
             VatCheckTab => [.. (vatCheck?.Rows ?? []).Select(VatCheckRow)],
             LedgerTab => [.. (ledger?.Rows ?? []).Select(LedgerRow)],
@@ -214,7 +231,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     }
 
     // Wiersz po zapisie ma nową treść, ale ten sam klucz — zaznaczenie zostaje.
-    private static object Key(object item) => item switch { LegacyMappingRow x => (x.Kind, x.Key), LegacyContractorRow x => x.Key, LegacyDocumentRow x => x.Key, LegacyVatCheckRow x => (x.Period, x.Register), LegacyLedgerRow x => x.Key, LegacyTaxCheckRow x => x.Period, LegacyAssetRow x => x.Key, LegacyClosingRow x => (x.Area, x.Period), _ => item };
+    private static object Key(object item) => item switch { LegacyMappingRow x => (x.Kind, x.Key), LegacyContractorRow x => x.Key, LegacyProductRow x => ("KTLG", x.Key), LegacyDocumentRow x => x.Key, LegacyVatCheckRow x => (x.Period, x.Register), LegacyLedgerRow x => x.Key, LegacyTaxCheckRow x => x.Period, LegacyAssetRow x => x.Key, LegacyClosingRow x => (x.Area, x.Period), _ => item };
 
     // --- Krok 2: słowniki i kontrahenci ---
 
@@ -234,9 +251,15 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         }
         else if (tab == ContractorsTab && contractors is null)
         {
-            var view = await api.LegacyContractors(companyId, id);
+            var view = await api.LegacyContractors(companyId, id, IsCatalog);
             if (Batch?.Id != id) return;
             contractors = view;
+        }
+        else if (tab == ProductsTab && products is null)
+        {
+            var view = await api.LegacyProducts(companyId, id);
+            if (Batch?.Id != id) return;
+            products = view;
         }
         else if (tab == DocumentsTab && documents is null)
         {
@@ -281,12 +304,14 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     // „Odśwież” po konflikcie: świeże dane z serwera, wybór w panelu zaczyna się od nowa.
     public Task Refresh() => run(async () => { Forget(); await ReadStep(); });
 
-    private void Forget() { (mappings, contractors, documents, vatCheck, source) = (null, null, null, null, null); ForgetLedger(); }
+    private void Forget() { (mappings, contractors, documents, vatCheck, source, products) = (null, null, null, null, null, null); ForgetLedger(); }
 
     private void Edit()
     {
         mapping = tab == MappingsTab && current?.Item is LegacyMappingRow m && mappings is not null ? mapping?.Row == m ? mapping : new(m, mappings) : null;
         contractor = tab == ContractorsTab && !HasMany && current?.Item is LegacyContractorRow c ? contractor?.Row == c ? contractor : new(c) : null;
+        product = tab == ProductsTab && !HasMany && current?.Item is LegacyProductRow p && products is not null ? product?.Row == p ? product : new(p, products, approved.GetValueOrDefault(p.Key)) : null;
+        if (product is not null) { product.PropertyChanged -= EditorChanged; product.PropertyChanged += EditorChanged; }
         document = tab == DocumentsTab && !HasMany && current?.Item is LegacyDocumentRow d ? document?.Row == d ? document : new(d) : null;
         if (source?.Key != document?.Row.Key) source = null;
         if (document is not null) { document.PropertyChanged -= EditorChanged; document.PropertyChanged += EditorChanged; }
@@ -302,6 +327,8 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         Changed(nameof(CanDecideDocument));
         Changed(nameof(CanTakeContractor));
         Changed(nameof(CanTakeDocument));
+        Changed(nameof(CanApproveProduct));
+        Changed(nameof(CanApproveCountry));
     }
 
     private string TargetText(LegacyMappingRow x, LegacyTarget? target)
@@ -369,6 +396,9 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public bool CanSkipUnused => canImport && Confirm is not null && UnusedContractors.Length > 0;
     public bool CanConfirmChange => canImport && contractor?.Row.State == LegacyContractorStates.Changed;
     public bool CanMove => canImport && contractors?.Rows.Any(x => x.State == LegacyContractorStates.Ready) == true;
+    // §10.12: tylko zaznaczeni (jeden zaznaczony wiersz też) — import kartoteki bez reszty starego programu.
+    private LegacyContractorRow[] ContractorsToMove => [.. MarkedRows<LegacyContractorRow>().Where(x => x.State == LegacyContractorStates.Ready)];
+    public bool CanMoveMarked => canImport && ContractorsToMove.Length > 0;
 
     public Task ApproveMapping() => CanApproveMapping ? SaveMappings([new(mapping!.Row.Kind, mapping.Row.Key, mapping.Target!, mapping.Row.RowVersion)]) : Task.CompletedTask;
     public Task ApproveMappings() => SaveMappings([.. ProposedMappings.Select(x => new LegacyMappingWrite(x.Kind, x.Key, x.Proposal!, x.RowVersion))]);
@@ -397,22 +427,28 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     private Task SaveDecisions(LegacyContractorDecisionWrite[] items, string done) => SaveDecisions(items, () => done);
     private Task SaveDecisions(LegacyContractorDecisionWrite[] items, Func<string> done) => Batch is not { } batch || contractors is null ? Task.CompletedTask : run(async () =>
     {
-        contractors = await api.DecideLegacyContractors(companyId, batch.Id, new(contractors!.PlanToken, items));
+        contractors = await api.DecideLegacyContractors(companyId, batch.Id, new(contractors!.PlanToken, items, IsCatalog));
         (documents, vatCheck) = (null, null); // „nie przenoś” zatrzymuje dokumenty kontrahenta
         ForgetLedger();
         Arrange(MarkedItems);
         report(done());
     });
 
-    public Task Move() => !CanMove || Batch is not { } batch ? Task.CompletedTask : run(async () =>
+    public Task Move() => !CanMove ? Task.CompletedTask : MoveContractors(null);
+    public Task MoveMarked() => !CanMoveMarked ? Task.CompletedTask : MoveContractors([.. MarkedRows<LegacyContractorRow>().Select(x => x.Key)]);
+
+    private Task MoveContractors(string[]? keys) => Batch is not { } batch ? Task.CompletedTask : run(async () =>
     {
-        var result = await api.MoveLegacyContractors(companyId, batch.Id, new(contractors!.PlanToken));
+        var result = await api.MoveLegacyContractors(companyId, batch.Id, new(contractors!.PlanToken, keys, IsCatalog));
         contractors = result.View;
         (documents, vatCheck) = (null, null); // dokumenty czekały na kontrahentów
         ForgetLedger();
         Arrange(MarkedItems);
         var left = contractors.Rows.Count(x => x.State is LegacyContractorStates.Decision or LegacyContractorStates.Waiting);
-        report($"Przeniesiono kontrahentów. Nowi: {Count(result.Created)}, połączeni z istniejącymi: {Count(result.Linked)}." + (left > 0 ? $" Czekają na decyzję: {Count(left)}." : ""));
+        var skipped = keys is null ? 0 : keys.Length - result.Created - result.Linked;
+        report($"Przeniesiono kontrahentów. Nowi: {Count(result.Created)}, połączeni z istniejącymi: {Count(result.Linked)}."
+            + (keys is not null ? skipped > 0 ? $" Zaznaczonych nieprzeniesionych: {Count(skipped)} — powód jest w kolumnie „Uwaga”." : ""
+                : left > 0 ? $" Czekają na decyzję: {Count(left)}." : ""));
     });
 
     // --- Krok 3: dokumenty z ewidencją VAT i uzgodnienie VAT ---
@@ -421,7 +457,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
     public bool HasDocument => document is not null;
 
     // Rok początkowy dotyczy całego importu, więc jest nad zakładkami i obowiązuje już w słownikach i kontrahentach (ADR-080 §10.10).
-    public bool HasStartYear => Batch is not null && scan is not null;
+    public bool HasStartYear => Batch is not null && scan is not null && catalog is null;
     public LegacyYearPick[] StartYears => startYears;
     public LegacyYearPick? StartYear
     {

@@ -39,12 +39,19 @@ public static class LegacyImportEndpoints
             Read(companyId, http, s, (x, ct) => x.Mappings.View(batchId, ct)));
         root.MapPut("/{batchId:int}/mappings", (Guid companyId, int batchId, LegacyMappingWrite[]? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Mappings.Save(batchId, value, actor, ct))));
-        root.MapGet("/{batchId:int}/contractors", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
-            Read(companyId, http, s, (x, ct) => x.Contractors.View(batchId, ct)));
+        // all=true — wszyscy kontrahenci starego programu, bez zawężenia do roku początkowego (import samej kartoteki, §10.12).
+        root.MapGet("/{batchId:int}/contractors", (Guid companyId, int batchId, bool? all, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Contractors.View(batchId, ct, all == true)));
         root.MapPut("/{batchId:int}/contractors/decisions", (Guid companyId, int batchId, LegacyContractorDecisions? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Decide(batchId, value, actor, ct))));
         root.MapPost("/{batchId:int}/contractors", (Guid companyId, int batchId, LegacyContractorMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Contractors.Move(batchId, value, actor, ct))));
+
+        // §10.12: towary i usługi.
+        root.MapGet("/{batchId:int}/products", (Guid companyId, int batchId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, (x, ct) => x.Products.View(batchId, ct)));
+        root.MapPost("/{batchId:int}/products", (Guid companyId, int batchId, LegacyProductMove? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await x.Products.Move(batchId, value, actor, ct))));
 
         // Krok 3: dokumenty z ewidencją VAT i uzgodnienie VAT.
         root.MapPut("/{batchId:int}/start-year", (Guid companyId, int batchId, LegacyStartYear? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
@@ -109,6 +116,7 @@ public static class LegacyImportEndpoints
         public LegacyMappingService Mappings => new(access.Context, Imports, s.Clock);
         public LegacyContractorService Contractors => new(access.Context, Imports, s.Numbers, s.Clock, (access.Permissions & CompanyPermission.ManageContractorPesel) != 0);
         public LegacyDocumentService Documents => new(access.Context, Imports, s.Clock);
+        public LegacyProductService Products => new(access.Context, Imports, s.Clock);
         public async Task<LegacyLedgerService> Ledger(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
         public async Task<LegacyClosingService> Closing(CancellationToken ct) => new(access.Context, Imports, Contractors, Documents, await Ledger(ct), await Assets(ct), s.Clock);
         public async Task<LegacyAssetService> Assets(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);

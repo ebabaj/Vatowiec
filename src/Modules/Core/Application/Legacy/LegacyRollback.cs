@@ -2,9 +2,12 @@ namespace Vatowiec.Core.Application.Legacy;
 
 // ADR-080 §10.11: co usuwa „Wycofaj import”. Bez EF — dane składa LegacyRollbackService. Usuwa się tylko to, co założył import i czego od tamtej pory nikt
 // w Vatowcu nie zmienił ani nie wskazał. Dokument, który zostaje, zostaje w całości — z ewidencją VAT i księgą; kontrahenci zostają zawsze (§10.11).
+// Towary i usługi (§10.12) nie zależą od dokumentów importu: zostaje tylko pozycja zmieniona albo użyta w Vatowcu.
 public static class LegacyRollbackKinds
 {
     public const string VatEntry = "VatRegisterEntry", Kpir = "KpirEntry", Revenue = "RevenueEntry", Inventory = "KpirInventory", Asset = "Asset";
+    // §10.12: pozycja kartoteki towarów i usług (nie wskazuje dokumentów; Touched — zmieniona w Vatowcu albo użyta w pozycji dokumentu).
+    public const string Product = "Products";
 }
 
 // Dokument założony przez import. Touched — zmieniony w Vatowcu po przeniesieniu; Used — wskazany w danych Vatowca spoza importu (np. środek trwały założony
@@ -30,6 +33,7 @@ public static class LegacyRollback
     public const string Referenced = "wskazuje na niego dokument, który zostaje (np. korekta)";
     public const string EntryUsed = "wskazuje na niego wiersz ewidencji, który zostaje";
     public const string AssetTouched = "zmieniony w Vatowcu albo ma odpisy zatwierdzone w Vatowcu";
+    public const string ProductTouched = "zmieniony w Vatowcu albo użyty w pozycji dokumentu";
 
     public static LegacyRollbackPlan Plan(IReadOnlyList<LegacyRollbackDocument> documents, IReadOnlyList<LegacyRollbackItem> items, IReadOnlyList<LegacyRollbackRelation> relations)
     {
@@ -37,7 +41,12 @@ public static class LegacyRollback
         var kept = new Dictionary<int, string>();
         foreach (var x in documents.Where(x => x.Touched || x.Used)) kept[x.Id] = x.Touched ? Touched : Used;
         var stays = new Dictionary<(string, int), string>();
-        foreach (var x in items.Where(x => x.Imported && x.Touched)) stays[(x.Kind, x.Id)] = x.Kind == LegacyRollbackKinds.Asset ? AssetTouched : Touched;
+        foreach (var x in items.Where(x => x.Imported && x.Touched)) stays[(x.Kind, x.Id)] = x.Kind switch
+        {
+            LegacyRollbackKinds.Asset => AssetTouched,
+            LegacyRollbackKinds.Product => ProductTouched,
+            _ => Touched
+        };
         bool Removed(LegacyRollbackItem x) => x.Imported && !stays.ContainsKey((x.Kind, x.Id));
 
         var byDocument = items.SelectMany(x => x.Documents.Select(d => (d, x))).ToLookup(x => x.d, x => x.x);

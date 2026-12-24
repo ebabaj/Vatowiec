@@ -550,10 +550,49 @@ historia rozliczeń VAT (`legacy.VatSettlements`), formy opodatkowania i rodzaje
 tylko za zgodą (`ReopenPeriods`; bez niej 409 `confirmation_required`). Otwiera też tylko osoba z prawem do parametrów podatkowych firmy
 (`TaxSettingsEndpoints.CanEdit`), z wpisem historii, tak jak w Ustawieniach firmy. Zapisane deklaracje JPK_V7 tych miesięcy zostają bez zmian, a podgląd je wymienia.
 
-**Zapis.** Wycofanie to jedna transakcja. Blokady idą w kolejności `LegacyImport` → `DocumentCreate` → `VatRegister` → `Kpir` → `CompanyProfile`.
+**Zapis.** Wycofanie to jedna transakcja. Blokady idą w kolejności `LegacyImport` → `DocumentCreate` → `VatRegister` → `Kpir` → `CompanyProfile` →
+`DocumentDictionaries` (towary, §10.12).
 
 - Podgląd ma skrót. Inny skrót przy zapisie daje 409 `legacy_plan_stale`.
 - Każde usunięcie ma wpis historii ze znacznikiem `legacy-`. Treść usuniętego dokumentu jest w historii z przeniesienia — od tamtej pory się nie zmieniła.
 - Powiązania usuniętych rekordów znikają, więc rekordy wracają na listy importu jako „gotowe”.
 - Faktura KSeF traci tylko powiązanie z dokumentem.
 - Zakończony import zostaje wznowiony.
+
+### 10.12. Osobny import kontrahentów oraz towarów i usług — wdrożone 2026-12-24
+
+Polecenie właściciela 2026-12-24: „ja bym wolał, że by każdy z tych słowników można było importować niezależnie. Ktoś może nie chcieć starego śmietnika, ale chce
+sobie zaimportować towary albo usługi, albo wybrane towary/usługi. Tak samo kontrahenci”. Oraz: „daj jakąś możliwość zrobienia tegoż uzgodnienia, bo […] obecnie
+import się po prostu blokuje”.
+
+| Element | Miejsce |
+|---|---|
+| Plan towarów i usług (KTLG) — odczyt, propozycja, pytania | `LegacyProducts` (Core.Application/Legacy, bez EF) |
+| Zapis do kartoteki towarów i usług | `LegacyProductService` |
+| API | `GET`/`POST …/legacy-import/{batchId}/products`; `GET …/contractors?all=true`, `LegacyContractorMove.Keys` i `AllYears` |
+| Menu | IMPORTY → „Kontrahenci ze starego VATowca”, „Towary i usługi ze starego VATowca” |
+| Ekran | ten sam `LegacyImportViewModel` w trybie kartoteki (`Catalog`): zakładki „Uwagi” i kartoteka, bez roku początkowego |
+
+**Niezależnie od reszty importu.** Obie pozycje menu otwierają ten sam import (ta sama paczka w bazie plików, te same powiązania `legacy.RecordLinks`), ale pokazują
+tylko jedną kartotekę: wszystkie rekordy starego programu, bez zakresu lat (`AllYears`). Pełny import zakładką „Towary i usługi” i „Kontrahenci” robi to samo.
+Rekord przeniesiony osobno pełny import uznaje za przeniesiony i używa tej samej karty — niczego nie zakłada drugi raz.
+
+**Tylko zaznaczone.** Na starcie nic nie jest zaznaczone; „Przenieś zaznaczone” (towary) i „Przenieś zaznaczonych” (kontrahenci) przenoszą tylko wskazane wiersze
+(Ctrl+A — wszystkie). Kontrahent „ten sam co” przenosi się tylko razem ze swoim celem albo po nim. Istniejących kart program nie zmienia.
+
+**Uzgodnienie na miejscu, bez blokady.** Pytanie programu nie wstrzymuje innych wierszy i rozstrzyga się pod tabelą:
+
+- Towar „do decyzji” — pod tabelą jest cała pozycja kartoteki (nazwa, symbol, rodzaj, jednostka, stawka, kategorie VAT i księgowe, GTU, PKWiU, GTIN, CN, PKOB).
+  „Zatwierdź” zapamiętuje treść, a „Przenieś zaznaczone” zapisuje ją razem z gotowymi. Serwer przyjmuje „do decyzji” tylko z treścią podaną przez użytkownika
+  i sprawdza ją według słowników firmy (`LegacyProducts.Check`).
+- Kontrahent bez kraju — kod kraju wpisuje się pod tabelą („Zatwierdź kraj”). Zapis jest odpowiednikiem kraju z zakładki „Słowniki” i dotyczy wszystkich
+  kontrahentów z tym samym krajem w starym programie.
+
+**Co program proponuje, a o co pyta (towary).** Pytania zamiast zgadywania: rodzaj „M” (marża) i nieznany, stawka spoza słownika, kategoria rejestru VAT albo księgi
+bez zatwierdzonego odpowiednika (§10.3), kilka kodów GTU albo kod spoza słownika, ta sama nazwa albo symbol w kartotece. Pole puste w starym programie zostaje puste.
+Wpisy zastępcze (nazwa od „!”) nie są towarami — nie ma ich na liście. Oznaczenia JPK inne niż GTU (procedury) i dawny KWIU program tylko opisuje w uwadze.
+
+**Historia i wycofanie.** Nowa pozycja kartoteki ma wpis historii jak zapis ze słownika (`DocumentDictionaryValues`, znacznik `legacy-`) i powiązanie `KTLG` →
+`Product`. „Wycofaj import” (§10.11) usuwa też towary i usługi założone przez import, chyba że ktoś je zmienił albo użył w pozycji dokumentu.
+
+**Zakończony import.** Jak pozostałe kroki — zakończony import wstrzymuje też osobne przenoszenie kartotek; „Wznów import” na zakładce „Zakończenie” pełnego importu.

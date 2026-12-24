@@ -39,10 +39,10 @@ public sealed record LegacyCompletion(string? PlanToken, bool Completed);
 public sealed record LegacyRollbackKept(string Label, string Reason);
 
 public sealed record LegacyRollbackView(int Documents, int VatEntries, int LedgerEntries, int RevenueEntries, int Inventories, int Assets,
-    LegacyRollbackKept[] Kept, LegacyClosingMonth[] ClosedPeriods, int[] DeclaredPeriods, int Contractors, string PlanToken)
+    LegacyRollbackKept[] Kept, LegacyClosingMonth[] ClosedPeriods, int[] DeclaredPeriods, int Contractors, string PlanToken, int Products = 0)
 {
     public const int MaxKept = 500;
-    public bool IsEmpty => Documents + VatEntries + LedgerEntries + RevenueEntries + Inventories + Assets == 0;
+    public bool IsEmpty => Documents + VatEntries + LedgerEntries + RevenueEntries + Inventories + Assets + Products == 0;
 }
 
 public sealed record LegacyRollbackRequest(string? PlanToken, bool ReopenPeriods);

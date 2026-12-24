@@ -9,7 +9,7 @@ public sealed partial class LegacyImportViewModel
     private LegacyImportRow? current => marked.Length > 0 ? marked[0] : null;
     private bool isArranging; // lista czyści zaznaczenie przy wymianie wierszy — to nie wybór użytkownika i nie kasuje niezapisanej decyzji
 
-    public bool CanMarkMany => tab is ContractorsTab or DocumentsTab;
+    public bool CanMarkMany => tab is ContractorsTab or ProductsTab or DocumentsTab;
     public bool HasMany => marked.Length > 1;
     public IReadOnlyList<object> Marked { get => marked; set { if (!isArranging) Mark([.. (value ?? []).OfType<LegacyImportRow>()]); } }
     public LegacyImportRow? Current { get => current; set => Mark(value is null ? [] : [value]); }
@@ -33,9 +33,12 @@ public sealed partial class LegacyImportViewModel
     // Zbiorcze przyciski: zaznaczone wiersze, a gdy nie zaznaczono wielu — wszystkie widoczne w tabeli.
     private IEnumerable<T> Targets<T>() => (HasMany ? marked : rows).Select(x => x.Item).OfType<T>();
 
-    public string ManyText => !HasMany ? "" : $"Zaznaczono {(tab == ContractorsTab ? "kontrahentów" : "dokumentów")}: {Count(marked.Length)} ({(tab == ContractorsTab
+    public string ManyText => !HasMany ? "" : tab == ProductsTab
+        ? $"Zaznaczono towarów i usług: {Count(marked.Length)} ({States(MarkedRows<LegacyProductRow>().Select(ProductState), [.. LegacyProductStates.All.Select(LegacyProductStates.Label), "zatwierdzony"], x => x)}). „Przenieś zaznaczone” przeniesie gotowe i zatwierdzone; „do decyzji” zatwierdza się pojedynczo pod tabelą."
+        : $"Zaznaczono {(tab == ContractorsTab ? "kontrahentów" : "dokumentów")}: {Count(marked.Length)} ({(tab == ContractorsTab
         ? States(MarkedRows<LegacyContractorRow>().Select(x => x.State), LegacyContractorStates.All, LegacyContractorStates.Label)
-        : States(MarkedRows<LegacyDocumentRow>().Select(x => x.State), LegacyDocumentStates.All, LegacyDocumentStates.Label))}). „Nie przenoś”, „Przenoś” i „Cofnij decyzję” działają na wszystkich zaznaczonych.";
+        : States(MarkedRows<LegacyDocumentRow>().Select(x => x.State), LegacyDocumentStates.All, LegacyDocumentStates.Label))}). „Nie przenoś”, „Przenoś” i „Cofnij decyzję” działają na wszystkich zaznaczonych"
+            + (tab == ContractorsTab ? ", a „Przenieś zaznaczonych” przenosi gotowych spośród nich." : ".");
 
     private static string States(IEnumerable<string> states, IEnumerable<string> order, Func<string, string> label)
     {

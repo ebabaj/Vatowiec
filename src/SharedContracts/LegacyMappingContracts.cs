@@ -72,15 +72,19 @@ public sealed record LegacyContractorChoice(string Action, int? ContractorId = n
 
 public sealed record LegacyContractorOption(LegacyContractorChoice Choice, string Text);
 
+// CountryKey i CountryText — kraj starego programu bez zatwierdzonego odpowiednika (kontrahent „czeka”); kraj zatwierdza się też z listy kontrahentów.
 public sealed record LegacyContractorRow(string Key, string Name, string ShortName, string? Number, string? CountryCode, string State,
-    LegacyContractorChoice? Choice, LegacyContractorChoice? Proposal, LegacyContractorOption[] Options, string TargetText, string? Remark, bool IsDecided, int Documents = 0);
+    LegacyContractorChoice? Choice, LegacyContractorChoice? Proposal, LegacyContractorOption[] Options, string TargetText, string? Remark, bool IsDecided, int Documents = 0,
+    string? CountryKey = null, string? CountryText = null);
 
 public sealed record LegacyContractorView(LegacyContractorRow[] Rows, string PlanToken);
 
 public sealed record LegacyContractorDecisionWrite(string Key, LegacyContractorChoice? Choice);
 
-public sealed record LegacyContractorDecisions(string? PlanToken, LegacyContractorDecisionWrite[] Items);
+// AllYears — lista bez zawężenia do roku początkowego (import samej kartoteki, §10.12); skrót planu dotyczy tej samej listy.
+public sealed record LegacyContractorDecisions(string? PlanToken, LegacyContractorDecisionWrite[] Items, bool AllYears = false);
 
-public sealed record LegacyContractorMove(string? PlanToken);
+// Keys — tylko ci kontrahenci (zaznaczeni); null — wszyscy gotowi.
+public sealed record LegacyContractorMove(string? PlanToken, string[]? Keys = null, bool AllYears = false);
 
 public sealed record LegacyContractorMoved(int Created, int Linked, LegacyContractorView View);

@@ -1135,6 +1135,8 @@
         <Button Content="Import z JPK (rejestr VAT, faktury)" Click="VatImportClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuVatImport" desktop:SideMenu.Screen="VatImport" desktop:SideMenu.Icon="Import"/>
         <Button Content="FakturaXL — pobieranie dokumentów" Click="FakturaXlClick" IsEnabled="{Binding CanViewDocuments}" AutomationProperties.AutomationId="MenuFakturaXl" desktop:SideMenu.Screen="FakturaXl" desktop:SideMenu.Icon="Cloud"/>
         <Button Content="Import ze starego VATowca" Click="LegacyImportClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyImport" desktop:SideMenu.Screen="LegacyImport" desktop:SideMenu.Icon="Archive"/>
+        <Button Content="Kontrahenci ze starego VATowca" Click="LegacyContractorsClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyContractors" desktop:SideMenu.Screen="LegacyContractors" desktop:SideMenu.Icon="Person"/>
+        <Button Content="Towary i usługi ze starego VATowca" Click="LegacyProductsClick" IsEnabled="{Binding CanImportLegacy}" AutomationProperties.AutomationId="MenuLegacyProducts" desktop:SideMenu.Screen="LegacyProducts" desktop:SideMenu.Icon="Box"/>
       </desktop:SideMenuGroup>
       <desktop:SideMenuGroup Label="_SŁOWNIKI" IsEnabled="{Binding CanUseCompanyMenu}">
         <Button Content="Waluty" Click="CurrencySettingsClick" IsEnabled="{Binding CanViewRates}" AutomationProperties.AutomationId="MenuCurrencies" desktop:SideMenu.Screen="CurrencySettings" desktop:SideMenu.Icon="Coin"/>
