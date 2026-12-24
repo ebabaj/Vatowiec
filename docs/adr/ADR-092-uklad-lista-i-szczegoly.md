@@ -499,7 +499,7 @@ Polecenie właściciela 2026-12-23: „Kółeczko ma powstać gdy w tabeli SQL K
 
 ### 11.11 Kwoty liczone przy wpisywaniu dokumentu
 
-Uwaga użytkowniczki (przekazana przez właściciela 2026-12-24): „przy dodawaniu ręcznie dokumentu […] nie liczy ani wartości netto ani podatku ani wartości
+Uwaga użytkownika (przekazana przez właściciela 2026-12-24): „przy dodawaniu ręcznie dokumentu […] nie liczy ani wartości netto ani podatku ani wartości
 brutto samodzielnie”, a w zakładce rejestru i księgi „trzeba od nowa wpisywać te kwoty”. Polecenie właściciela: „zacznij od liczenia kwot […] akceptuję
 wszystkie 5 punktów”.
 
@@ -519,7 +519,7 @@ wszystkie 5 punktów”.
 
 ### 11.12 Kopiuj dokument
 
-Ta sama uwaga użytkowniczki: „W starym [VATowcu] dodaję nowy lub najczęściej kopiuję stary wpis […], zmieniam ceny, daty, zamykam i gotowe”.
+Ta sama uwaga użytkownika: „W starym [VATowcu] dodaję nowy lub najczęściej kopiuję stary wpis […], zmieniam ceny, daty, zamykam i gotowe”.
 
 - Operacja „Kopiuj dokument” — na liście dla zaznaczonego dokumentu, w formularzu dla otwartego (formularz ze zmianami najpierw się zapisuje). Otwiera
   formularz nowego dokumentu z treścią źródła; zapis — zwykłe „Zapisz”, z nowym kluczem operacji. Zamknięcie bez zapisu pyta o porzucenie.
@@ -530,7 +530,7 @@ Ta sama uwaga użytkowniczki: „W starym [VATowcu] dodaję nowy lub najczęści
 
 ### 11.13 Data pozycji z nagłówka
 
-Uwaga użytkowniczki: „daty przy każdej pozycji — jeżeli to musi być, niech zaczytuje z daty sprzedaży”.
+Uwaga użytkownika: „daty przy każdej pozycji — jeżeli to musi być, niech zaczytuje z daty sprzedaży”.
 
 - Data pozycji (P_6A) nie musi być wypełniona: FA(3) podaje ją tylko, gdy różni się od daty w nagłówku, a ewidencja VAT bierze wtedy datę sprzedaży
   z nagłówka (ADR-069 §7.2). Pusta data w tabeli pozycji (formularz i szczegóły pod listą) pokazuje więc datę sprzedaży z nagłówka, a bez niej datę
@@ -539,7 +539,7 @@ Uwaga użytkowniczki: „daty przy każdej pozycji — jeżeli to musi być, nie
 
 ### 11.14 Kolumna „W księdze”
 
-Uwaga użytkowniczki po pobraniu z KSeF: „co jest w księdze, co nie, tego już nie wiadomo”.
+Uwaga użytkownika po pobraniu z KSeF: „co jest w księdze, co nie, tego już nie wiadomo”.
 
 - Lista dokumentów ma kolumnę „W księdze” (Tak/Nie, domyślnie widoczna, także w zapisanych wcześniej układach): dokument ma wpis w księdze przychodów i rozchodów
   albo w ewidencji przychodów (ryczałt). Liczy ją serwer (`DocumentTableQuery`), kolumna sortuje się i filtruje jak pozostałe.
@@ -547,7 +547,7 @@ Uwaga użytkowniczki po pobraniu z KSeF: „co jest w księdze, co nie, tego ju�
 
 ### 11.15 Opis hurtowo
 
-Uwaga użytkowniczki: hurtowo chce nadawać nie tylko kategorię i rejestr, ale też opis.
+Uwaga użytkownika: hurtowo chce nadawać nie tylko kategorię i rejestr, ale też opis.
 
 - Panel „Przypisz kategorie” (kilka zaznaczonych dokumentów, §11.3) ma pole „Opis”. Puste niczego nie zmienia — opisu nie czyści się hurtowo.
 - Domyślnie opis dostają tylko dokumenty bez opisu; „Zastąp też wypełnione” zmienia także wpisane, z konfliktem, gdy ktoś w tym czasie zmienił opis.

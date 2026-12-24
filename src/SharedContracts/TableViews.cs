@@ -106,7 +106,7 @@ public static class TableCatalog
         new("Attention", "Wymaga uwagi", "Text", 44, true, Width: 260),
         new(DocumentFields.PaymentMethod, "Forma płatności", "Text", 45, Width: 120),
         new(DocumentFields.PaymentDue, "Termin płatności", "Date", 46, Format: "dd.MM.yyyy", Width: 120),
-        // ADR-092 §11.14 (uwaga użytkowniczki: „co jest w księdze, co nie, tego już nie wiadomo”): widoczna od razu, także w zapisanych układach.
+        // ADR-092 §11.14 (uwaga użytkownika: „co jest w księdze, co nie, tego już nie wiadomo”): widoczna od razu, także w zapisanych układach.
         new("InLedger", "W księdze", "Boolean", 47, true, Format: "YesNo", Width: 90,
             Hint: "Czy dokument jest wpisany do księgi przychodów i rozchodów albo do ewidencji przychodów (ryczałt). Wpisuje go wybór kategorii księgowej.")]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
