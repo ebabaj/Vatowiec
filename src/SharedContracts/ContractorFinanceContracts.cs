@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vatowiec.SharedContracts;
 
 public sealed record TradeTermsValues(int? PaymentDays = null, string? PaymentMethodCode = null, string? CurrencyCode = null,
@@ -8,7 +10,7 @@ public sealed record CreditLimitRequest(int Id, string Direction, string Currenc
     string? RowVersion = null, Guid? OperationId = null);
 public sealed record CreditLimitResponse(int Id, Guid CompanyId, int ContractorId, string Direction, string CurrencyCode, decimal Amount, bool IsActive, string RowVersion)
 {
-    public override string ToString() => $"{CurrencyCode}: {Amount:0.########} · {(IsActive ? "Aktywny" : "Nieaktywny")}";
+    public override string ToString() => string.Create(CultureInfo.GetCultureInfo("pl-PL"), $"{CurrencyCode}: {Amount:0.########} · {(IsActive ? "Aktywny" : "Nieaktywny")}");
 }
 public sealed record PaymentMethodRequest(string Code, string Name, bool IsActive, string? RowVersion = null, Guid? OperationId = null);
 public sealed record PaymentMethodResponse(int Id, string Code, string Name, bool IsActive, string RowVersion)

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vatowiec.SharedContracts;
 
 // ADR-084 §6: dane przesyłane między serwerem a klientem — zaliczki na podatek dochodowy.
@@ -83,7 +85,7 @@ public sealed record TaxLossDraft(int ContactId, int Year, decimal? Amount, deci
             else if (!TaxLossRules.CanDeductIn(Year, item.Year))
                 errors["Deductions"] = [$"Stratę z {Year} r. odlicza się tylko w latach {Year + 1}–{Year + TaxLossRules.Years} (art. 9 ust. 3)."];
             else if (TaxLossRules.Limit(Year, Amount!.Value, DeductedBefore, OneTimeUsed, items, item.Year, item.Kind) is var limit && item.Amount > limit)
-                errors["Deductions"] = [$"Odliczenie w {item.Year} r. może wynieść najwyżej {limit:0.00} zł (art. 9 ust. 3)."];
+                errors["Deductions"] = [string.Create(CultureInfo.GetCultureInfo("pl-PL"), $"Odliczenie w {item.Year} r. może wynieść najwyżej {limit:0.00} zł (art. 9 ust. 3).")];
         }
         return errors;
     }

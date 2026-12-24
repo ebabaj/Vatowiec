@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Vatowiec.SharedContracts;
 using static Vatowiec.Core.Application.JpkLedgerXml;
@@ -110,7 +111,7 @@ public static class JpkRevenueWriter
             check.Entry(x.Lp, x.EntryId, x.DocumentId, x.ProofNumber, ("uwagi", x.Notes));
             if (x.EntryDate is null) check.Block("Brak daty wpisu.", subject, x.EntryId, x.DocumentId);
             if (x.RevenueDate is null) check.Block("Brak daty uzyskania przychodu.", subject, x.EntryId, x.DocumentId);
-            if (x.Amounts.Where(a => !form.Rates.Contains(a.Rate)).Select(a => $"{a.Rate:0.##}%").ToArray() is { Length: > 0 } unknown)
+            if (x.Amounts.Where(a => !form.Rates.Contains(a.Rate)).Select(a => string.Create(CultureInfo.GetCultureInfo("pl-PL"), $"{a.Rate:0.##}%")).ToArray() is { Length: > 0 } unknown)
                 check.Block($"Wzór {form.SystemCode} nie zna stawki {string.Join(", ", unknown)}.", subject, x.EntryId, x.DocumentId);
         }
         foreach (var asset in file.Assets) Check(check, asset);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
@@ -17,6 +18,9 @@ public static class VatBadDebtCalculator
     private const string BasisMarker = JpkV7Fields.BasisCorrection;
     private static readonly IReadOnlyList<(string Net, string Vat)> SalePairs = JpkV7Fields.DomesticRatePairs;
     private static readonly IReadOnlyList<string> Deducted = JpkV7Fields.DeductedTax;
+
+    // Kwoty w komunikatach zawsze po polsku — także na serwerze z innym językiem systemu.
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
 
     public static readonly IReadOnlySet<string> Kinds = new HashSet<string>(StringComparer.Ordinal)
         { VatEntryEventKind.BadDebt, VatEntryEventKind.BadDebtPaid, VatEntryEventKind.DebtorCorr, VatEntryEventKind.DebtorPaid };
@@ -95,7 +99,7 @@ public static class VatBadDebtCalculator
         var left = sale ? remaining.Values.Sum() : 0; // sprzedaż: pola netto i VAT razem dają brutto
         var value = request.Amount ?? (reduction ? gross : sale ? left : VatEntryCalculator.Round(gross * remainingTax / basisTax));
         if (value <= 0) { Block("Kwota korekty musi być większa od zera."); return Result(); }
-        if (value > gross) Block($"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}.");
+        if (value > gross) Block(string.Create(Polish, $"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}."));
         var factor = value / gross;
         var sign = reduction ? -1 : 1;
 
@@ -121,7 +125,7 @@ public static class VatBadDebtCalculator
         {
             Settle(amounts, remaining, sale && value == left, 0.01m * (paidBefore + 1));
             var excess = amounts.Sum(x => Math.Max(0, x.Amount - remaining.GetValueOrDefault(x.Field)));
-            if (excess > 0) Block($"Zwiększenie przekracza pozostałą kwotę zmniejszenia o {excess:0.00} — sprawdź kwotę zapłaty.");
+            if (excess > 0) Block(string.Create(Polish, $"Zwiększenie przekracza pozostałą kwotę zmniejszenia o {excess:0.00} — sprawdź kwotę zapłaty."));
         }
 
         int period;
@@ -168,7 +172,7 @@ public static class VatBadDebtCalculator
         var draft = new VatEntryDraft(side, basis[0].VatRegisterId, period, doc.SaleDate ?? doc.IssueDate, doc.IssueDate, doc.ReceivedDate, false,
             [.. amounts.OrderBy(x => JpkV7Fields.Order(x.Field))], sale ? [BasisMarker] : [], [], [],
             EventKind: request.Kind, RelatedEntryId: related?.Id, PaymentDueDate: due, PaidDate: paid,
-            Notes: $"Kwota {(reduction ? "niezapłacona" : "zapłacona")}: {value:0.00} z {gross:0.00} brutto.");
+            Notes: string.Create(Polish, $"Kwota {(reduction ? "niezapłacona" : "zapłacona")}: {value:0.00} z {gross:0.00} brutto."));
         return Result(draft);
     }
 

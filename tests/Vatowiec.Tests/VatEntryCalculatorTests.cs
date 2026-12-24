@@ -481,6 +481,30 @@ public sealed class VatEntryCalculatorTests
     }
 
     // §7.11: ulga na złe długi — wiersz korekty tej samej faktury z wierszy ewidencji, kwota rozłożona na stawki.
+    [Fact]
+    public void Messages_HavePolishAmounts_OnEnglishSystem()
+    {
+        var bike = Sale([Line(1, 1230, null, null, category: MarginUsed, vatRate: null)], [new(MarginUsed, null, 1230, null, null)], new(2026, 12, 5));
+        var margin = EnglishSystem.Run(() => VatEntryCalculator.Propose(bike, Context(), new(MarginPurchaseValue: 1000, MarginRateId: Rate23)));
+        Assert.Contains(margin.Warnings, x => x.Contains("Marża 230,00 zł (brutto 1230,00 − nabycie 1000,00): podstawa 186,99, VAT 43,01 według stawki 23%."));
+
+        var footer = Purchase([new(Kr, Rate23, 100, 23, null)], Today, Today) with { Lines = [Line(1, 90, 20.70m, null)] };
+        Assert.Contains(EnglishSystem.Run(() => VatEntryCalculator.Propose(footer, Context(), null)).Warnings,
+            x => x.Contains("netto 90,00 i VAT 20,70, a stopka VAT 100,00 i 23,00"));
+        var dated = Sale([Line(1, 50, 11.50m, new(2026, 11, 5)), Line(2, 40, 9.20m, Today)], [new(Kr, Rate23, 100, 23, null)], Today);
+        Assert.Contains(EnglishSystem.Run(() => VatEntryCalculator.Propose(dated, Context(), null)).Blocking, x => x.Contains("różni się od stopki o 10,00"));
+
+        var doc = BadDebtSale();
+        VatAdjustmentEntry[] rows = [SaleRow(1, "Regular", 202606, null, 50, 4, 100, 23)];
+        var half = EnglishSystem.Run(() => VatBadDebtCalculator.Propose(doc, rows, BadDebt("BadDebt", amount: 88.50m, period: 202611), [new(2026, 7, 1)], Today));
+        Assert.Equal("Kwota niezapłacona: 88,50 z 177,00 brutto.", Assert.Single(half.Entries).Notes);
+        Assert.Contains(EnglishSystem.Run(() => VatBadDebtCalculator.Propose(doc, rows, BadDebt("BadDebt", amount: 200.50m), [new(2026, 7, 1)], Today)).Blocking,
+            x => x.Contains("Kwota 200,50 przekracza brutto faktury 177,00."));
+        rows = [.. rows, SaleRow(2, "BadDebt", 202609, null, -50, -4, -100, -23), SaleRow(3, "BadDebtPaid", 202612, 2, 25, 2, 50, 11.50m)];
+        Assert.Contains(EnglishSystem.Run(() => VatBadDebtCalculator.Propose(doc, rows, BadDebt("BadDebtPaid", paid: new(2026, 12, 9), amount: 177), [], Today)).Blocking,
+            x => x.Contains("zmniejszenia o 88,50"));
+    }
+
     private static VatEntrySource BadDebtSale() => Sale([], [new(Kr, Rate23, 100, 23, null), new(Kr, Rate8, 50, 4, null)], new(2026, 6, 1));
 
     private static VatAdjustmentEntry SaleRow(int id, string kind, int period, int? related, decimal k17, decimal k18, decimal k19, decimal k20) =>

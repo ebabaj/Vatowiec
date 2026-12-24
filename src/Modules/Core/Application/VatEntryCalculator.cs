@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vatowiec.Core.Domain;
 using Vatowiec.SharedContracts;
 
@@ -49,6 +50,9 @@ public static class VatEntryCalculator
 
     // Przedrostek uwagi informacyjnej (niewymagającej decyzji); Propose go usuwa przed zwróceniem tekstu.
     private const string Info = "\u0001";
+
+    // Kwoty w komunikatach zawsze po polsku — także na serwerze z innym językiem systemu.
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
 
     private sealed class Cell
     {
@@ -152,7 +156,7 @@ public static class VatEntryCalculator
 
     private static string Group(VatEntryContext ctx, int category, int? rate) =>
         (ctx.Categories.TryGetValue(category, out var code) ? code : $"#{category}") +
-        (rate is { } r && ctx.Rates.TryGetValue(r, out var p) && p is { } percent ? $" {percent:0.##}%" : "");
+        (rate is { } r && ctx.Rates.TryGetValue(r, out var p) && p is { } percent ? string.Create(Polish, $" {percent:0.##}%") : "");
 
     // Komórki: grupa kategoria + stawka w jednej dacie, kwoty w walucie i w złotych (§7.2 „Grosze” i „Waluta”).
     private static List<Cell> Cells(VatEntrySource doc, VatEntryContext ctx, string side, Func<VatSourceLine, DateOnly> lineDate,
@@ -266,7 +270,7 @@ public static class VatEntryCalculator
             {
                 var (net, tax) = (summary.Net ?? last.Net, summary.Vat ?? last.Vat);
                 if (Math.Abs(net - last.Net) > .01m * last.Lines.Count || Math.Abs(tax - last.Vat) > .01m * last.Lines.Count)
-                    warn(Info + $"Pozycje {name} dają netto {last.Net:0.00} i VAT {last.Vat:0.00}, a stopka VAT {net:0.00} i {tax:0.00} — do ewidencji przyjęto kwoty ze stopki.");
+                    warn(Info + string.Create(Polish, $"Pozycje {name} dają netto {last.Net:0.00} i VAT {last.Vat:0.00}, a stopka VAT {net:0.00} i {tax:0.00} — do ewidencji przyjęto kwoty ze stopki."));
                 if (!pln && tax != last.Vat && (last.Lines.Count == 0 ? doc.DocumentRate : last.Lines[0].ExchangeRate ?? doc.DocumentRate) is { } exchange) last.VatPln = Round(tax * exchange);
                 (last.Net, last.Vat) = (net, tax);
             }
@@ -328,7 +332,7 @@ public static class VatEntryCalculator
         var difference = expected - parts.Sum(get);
         if (difference == 0) return;
         if (Math.Abs(difference) <= 0.01m * (parts.Count + priorCount)) set(last, get(last) + difference);
-        else warn($"{what} grupy {name} różni się od stopki o {difference:0.00} — program jej nie rozkłada; sprawdź kwoty części.");
+        else warn(string.Create(Polish, $"{what} grupy {name} różni się od stopki o {difference:0.00} — program jej nie rozkłada; sprawdź kwoty części."));
     }
 
     private static int? RegisterFor(VatEntryContext ctx, int? chosen, int? fallback, string kind, string what, Action<string> warn)
@@ -441,8 +445,8 @@ public static class VatEntryCalculator
         }
         var margin = gross - bought;
         var vat = margin > 0 ? Round(margin * percent.Value / (100 + percent.Value)) : 0m;
-        warn(Info + $"Marża {margin:0.00} zł (brutto {gross:0.00} − nabycie {bought:0.00}): podstawa {margin - vat:0.00}, VAT {vat:0.00} " +
-            $"według stawki {percent:0.##}%" + (margin < 0 ? " — marża ujemna, VAT 0,00." : "."));
+        warn(Info + string.Create(Polish, $"Marża {margin:0.00} zł (brutto {gross:0.00} − nabycie {bought:0.00}): podstawa {margin - vat:0.00}, VAT {vat:0.00} według stawki {percent:0.##}%") +
+            (margin < 0 ? " — marża ujemna, VAT 0,00." : "."));
         return ([(map.NetField, margin - vat), (map.VatField, vat)], margin);
     }
 

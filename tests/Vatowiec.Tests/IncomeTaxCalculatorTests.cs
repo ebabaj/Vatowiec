@@ -227,6 +227,15 @@ public sealed class IncomeTaxCalculatorTests
     }
 
     [Fact]
+    public void Messages_HavePolishAmounts_OnEnglishSystem()
+    {
+        var loss = new TaxLossDraft(1, 2025, 40_001m, Deductions: [new(2027, 25_000m, TaxLossDeductionKinds.Half)]);
+        Assert.Contains("najwyżej 20000,50 zł", Assert.Single(EnglishSystem.Run(loss.Validate)["Deductions"]));
+        var limit = new CreditLimitResponse(1, Guid.Empty, 1, "Sale", "PLN", 1500.5m, true, "");
+        Assert.Equal("PLN: 1500,5 · Aktywny", EnglishSystem.Run(limit.ToString));
+    }
+
+    [Fact]
     public void OwnerShares_WholeAndPerMonth()
     {
         Assert.True(OwnerTaxRules.IsWhole([null], 202601));
