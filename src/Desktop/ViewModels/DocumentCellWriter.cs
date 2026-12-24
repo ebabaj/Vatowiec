@@ -164,7 +164,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         return true;
     }
 
-    private async Task<IReadOnlyList<CellChoice>> SearchContractors(string text, CancellationToken token)
+    public async Task<IReadOnlyList<CellChoice>> SearchContractors(string text, CancellationToken token)
     {
         if (!canSearchContractors || text.Trim().Length < 2) return [];
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);

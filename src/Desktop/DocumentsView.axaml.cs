@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Vatowiec.Desktop.ViewModels;
 
 namespace Vatowiec.Desktop;
@@ -12,6 +13,7 @@ public partial class DocumentsView : UserControl
     public DocumentsView()
     {
         InitializeComponent();
+        DocumentsRoot.DataContextChanged += (_, _) => WatchStart();
         // Ctrl+A zaznacza całą listę, także niewczytane porcje (ListBox zna tylko wczytane); w edytorze komórki należy do tekstu.
         DocumentRowsList.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -26,6 +28,15 @@ public partial class DocumentsView : UserControl
             Run(() => Model.OpenDocumentLink(row, e.Column));
         });
     }
+    // Nowy dokument: kursor w numerze faktury (rodzaj jest już wybrany). Po narysowaniu formularza — wcześniej pole jest niewidoczne.
+    private DocumentsViewModel? watched;
+    private void WatchStart()
+    {
+        if (watched is { } old) old.Started -= FocusNumber;
+        watched = DocumentsRoot.DataContext as DocumentsViewModel;
+        if (watched is { } model) model.Started += FocusNumber;
+    }
+    private void FocusNumber() => Dispatcher.UIThread.Post(() => { if (DocumentNumberInput.IsEffectivelyVisible) DocumentNumberInput.Focus(NavigationMethod.Tab); }, DispatcherPriority.Background);
     private MainViewModel Model => (MainViewModel)DataContext!;
     private DocumentsViewModel? Screen => Model.Documents;
     private DocumentEditor? Editor => Screen?.Editor;
@@ -68,6 +79,13 @@ public partial class DocumentsView : UserControl
         else TakeProduct(box);
         if (box.Text != row.ProductText) box.SetCurrentValue(AutoCompleteBox.TextProperty, row.ProductText);
     }
+    // Kontrahentem zostaje tylko pozycja wybrana z podpowiedzi; sam wpisany tekst czeka na wybór (DocumentEditor.CounterpartyText).
+    private void CounterpartyPicked(object? s, EventArgs e)
+    {
+        if (s is AutoCompleteBox { SelectedItem: CellChoice { Value: { } id } chosen } box && chosen.Label == box.Text)
+            Editor?.SetCounterparty(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture), chosen.Label);
+    }
+    private void NewCounterpartyClick(object? s, RoutedEventArgs e) => Screen?.NewContractor();
     private void TakeProduct(AutoCompleteBox? box)
     {
         if (box is { SelectedItem: CellChoice { Value: { } id } chosen } && chosen.Label == box.Text && Row<LineRow>(box) is { } row && row.Product.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) != id)

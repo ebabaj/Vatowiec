@@ -351,6 +351,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (CanSearchContractors) value.UseBankAccountLoader(id => api.Details(companyId, id, "bank-accounts", 0, 100));
         value.UseProducts(Cells.SearchProducts, LoadProduct);
         value.UseLineTable(LineSort ?? (() => []), LineFilters ?? (() => []));
+        value.UseRegisters(registers);
         return value;
     }
     public bool IsEditing => editor != null;
@@ -565,10 +566,44 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (choices is null || !CanEdit) return;
         var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
         editor = Edit(new DocumentEditor(choices, null, kind));
+        editor.IsSimple = SimpleForm?.Invoke() == true;
         ChangedAll();
         PdfTargetChanged();
         OwnCompanyChecking = CheckOwnCompany(editor);
+        Started?.Invoke();
     }
+
+    // ADR-092 §11.18: prosty formularz (jedna strona) albo wszystkie pola (zakładki) — ten sam szkic; wybór pamięta okno dla nowych dokumentów.
+    public Func<bool>? SimpleForm { get; init; }
+    public Action<bool>? SimpleFormChosen { get; init; }
+    public bool IsSimpleForm => editor?.IsSimple == true;
+    // Listy wyboru kontrahentów (strony, rachunki) są tylko w pełnym formularzu.
+    public bool SearchesLists => CanSearchContractors && !IsSimpleForm;
+    public void SwitchForm()
+    {
+        if (editor is null) return;
+        editor.IsSimple = !editor.IsSimple;
+        if (editor.IsNew) SimpleFormChosen?.Invoke(editor.IsSimple);
+        ChangedAll();
+    }
+    // Zaczęto nowy dokument — widok ustawia kursor w pierwszym polu do wpisania.
+    public event Action? Started;
+
+    // Kontrahenta w formularzu wybiera się jednym polem; nieznanego zakłada karta otwarta w miejscu dokumentu.
+    private Func<string?, CancellationToken, Task<IEnumerable<object>>>? contractorPopulator;
+    public Func<string?, CancellationToken, Task<IEnumerable<object>>> ContractorPopulator => contractorPopulator ??= async (text, token) =>
+    {
+        try { return await Cells.SearchContractors(text ?? "", token); }
+        catch (Exception error) when (!token.IsCancellationRequested && (error is ApiException || CellWriteQueue.IsUnknownOutcome(error)))
+        {
+            report("Nie wyszukano kontrahentów: " + (error is ApiException refused ? refused.Message : "brak odpowiedzi serwera."));
+            return [];
+        }
+    };
+    public Action<string>? CreateContractor { get; init; }
+    public bool CanCreateContractor => CanEdit && canEditContractors && CreateContractor is not null;
+    public void NewContractor() { if (CanCreateContractor && editor is { PicksCounterparty: true } e) CreateContractor!(e.IsCounterpartyPending ? e.CounterpartyText.Trim() : ""); }
+    internal void ContractorCreated(int id, string name) => editor?.SetCounterparty(id, name);
 
     // ADR-092 §11.12: „Kopiuj dokument” — z listy zaznaczony, z formularza — zapisana wersja otwartego (formularz ze zmianami najpierw się zapisuje).
     public bool CanCopy => CanEdit && choices is not null && (editor is null ? selected is not null : editor is { IsNew: false, IsDirty: false });
@@ -634,24 +669,46 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public Task Reload() => editor is { IsNew: false } e ? OpenId(e.Response!.Id) : Task.CompletedTask;
 
-    public Task Save() => run(async () =>
+    public Task Save() => run(async () => await SaveOpen());
+
+    // Seria podobnych dokumentów: następny zaczyna z tym samym rodzajem i rejestrem VAT, reszta jest pusta.
+    public bool CanSaveAndNew => CanSave && editor is { IsNew: true, IsSimple: true };
+    public Task SaveAndNew() => run(async () =>
     {
-        if (editor is null || !CanEdit) return;
+        if (!CanSaveAndNew || editor is not { } last || !await SaveOpen(false)) return;
+        editor = Edit(new DocumentEditor(choices!, null, last.Kind?.Id));
+        editor.IsSimple = true;
+        editor.EntryRegister = last.EntryRegister;
+        editor.CompanyDataNotice = last.CompanyDataNotice;
+        ChangedAll();
+        Started?.Invoke();
+    });
+
+    // stay — formularz zostaje na zapisanym dokumencie.
+    private async Task<bool> SaveOpen(bool stay = true)
+    {
+        if (editor is null || !CanEdit) return false;
+        if (editor.IsCounterpartyPending) throw new ArgumentException(DocumentEditor.PendingNotice);
+        var simple = editor.IsSimple;
+        if (simple) editor.DropBlankLines();
         var data = editor.Data();
         var id = editor.Response?.Id;
-        var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId) : new DocumentWriteRequest(data, editor.Response!.RowVersion);
+        var request = editor.IsNew ? new DocumentWriteRequest(data, OperationId: editor.OperationId, Entry: editor.Entry) : new DocumentWriteRequest(data, editor.Response!.RowVersion);
         if (await DocumentQuestions.Ask(x => api.SaveDocument(companyId, id, request with { Agreement = x }), Confirm) is not { } saved)
         {
             report("Nie zapisano dokumentu — zmiany zostały w formularzu.");
-            return;
+            return false;
         }
         editor = Edit(new DocumentEditor(choices!, saved));
+        editor.IsSimple = simple;
         pdf = null;
         report("Zapisano dokument i historię zmian" + (saved.Data.Header.InternalNumber is { } n ? $". Numer ewidencyjny: {n}." : ".") + string.Concat((saved.Messages ?? []).Select(x => " " + x)));
         await ReadRows(0);
+        if (!stay) return true;
         ChangedAll();
         await LoadPanels(editor, saved.Id);
-    });
+        return true;
+    }
 
     public Task Delete() => run(async () =>
     {

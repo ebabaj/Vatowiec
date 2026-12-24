@@ -18,14 +18,36 @@ public sealed partial class MainViewModel
         CancelContractorLoading();
         var codeRequired = saveToRegister && string.IsNullOrWhiteSpace(row.Code);
         card = NewCard(true, codeRequired);
+        contractorForDocument = false;
         selectedContractor = row;
         await card.Open(row, !saveToRegister);
         message = codeRequired ? "Wpisz kod kontrahenta i zapisz (Ctrl+S)." :
             saveToRegister ? $"Kontrahent jest już w kartotece z kodem {row.Code}." : "";
     });
 
+    // ADR-092 §11.18: kontrahent, którego nie ma jeszcze w bazie — nowa karta w miejscu dokumentu. Zapisany trafia do dokumentu po powrocie.
+    private bool contractorForDocument;
+    public void NewContractorFromDocument(string text)
+    {
+        if (busy || !CanEditContractors || IsEditing || api is null || profile is null || documents is null) return;
+        CancelContractorLoading();
+        card = NewCard(true);
+        contractorForDocument = true;
+        // Sam numer (z odstępami, myślnikami i prefiksem kraju) to NIP albo VAT UE, wszystko inne — nazwa.
+        var number = text.Count(char.IsAsciiDigit) >= 8 && text.Count(char.IsLetter) <= 3 ? ParseNewContractorNumber(text) : null;
+        card.OpenNew(e =>
+        {
+            if (number is var (country, taxId, vatEuId)) { e.CountryCode = country; e.TaxId = taxId ?? ""; e.VatEuId = vatEuId ?? ""; }
+            else e.Name = text;
+        });
+        message = "Uzupełnij dane kontrahenta (polskiego po NIP uzupełni „Sprawdź w GUS”) i zapisz. Esc wraca do dokumentu.";
+        ChangedAll();
+    }
+
     private void ReturnToDocument()
     {
+        if (contractorForDocument && card?.Editor is { IsNew: false } created) documents?.ContractorCreated(created.Id, created.Name);
+        contractorForDocument = false;
         CloseCard();
         message = "Wrócono do dokumentu.";
         ChangedAll();

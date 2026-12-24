@@ -59,7 +59,33 @@ public sealed class DocumentUiTests
                         api.OpenedDocument = null;
                         model.CloseDocumentEditor(); await Task.Delay(100);
                         Assert.Null(model.Documents!.Editor);
-                        model.Documents!.New(); model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
+                        // ADR-092 §11.18: nowy dokument — prosty formularz bez zakładek, kursor w numerze, kontrahent wybierany w polu.
+                        model.Documents!.New(); await Task.Delay(300);
+                        var simple = window.GetVisualDescendants().OfType<SimpleDocumentView>().Single(x => x.IsEffectivelyVisible);
+                        Assert.DoesNotContain(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsEffectivelyVisible && x.Classes.Contains("docTabs"));
+                        Assert.Equal("DocumentNumberInput", (window.FocusManager!.GetFocusedElement() as Control)?.Name);
+                        var draft = model.Documents.Editor!;
+                        var counterparty = window.GetVisualDescendants().OfType<AutoCompleteBox>().Single(x => x.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "DocumentCounterparty");
+                        counterparty.Focus(); await Task.Delay(50);
+                        counterparty.GetVisualDescendants().OfType<TextBox>().First().Text = "fikc"; await Task.Delay(900);
+                        Assert.True(counterparty.IsDropDownOpen); Assert.True(draft.IsCounterpartyPending);
+                        counterparty.SelectedItem = counterparty.ItemsSource!.Cast<object>().First();
+                        counterparty.IsDropDownOpen = false; await Task.Delay(300);
+                        Assert.False(draft.IsCounterpartyPending); Assert.NotNull(draft.CounterpartyId); Assert.True(draft.Seller.IsOwnCompany);
+                        Assert.False(counterparty.IsDropDownOpen); Assert.Equal(draft.CounterpartyText, counterparty.Text);
+                        var row = simple.GetVisualDescendants().OfType<WrapPanel>().First(x => x.DataContext is LineRow);
+                        var lists = row.GetVisualDescendants().OfType<ComboBox>().ToArray();
+                        lists[0].SelectedIndex = 1; lists[1].SelectedIndex = 1;
+                        row.GetVisualDescendants().OfType<TextBox>().Where(x => x.Parent is StackPanel).ElementAt(3).Text = "123"; await Task.Delay(150);
+                        Assert.Equal(("100,00", "23,00"), (row.GetVisualDescendants().OfType<TextBox>().Where(x => x.Parent is StackPanel).ElementAt(1).Text, row.GetVisualDescendants().OfType<TextBox>().Where(x => x.Parent is StackPanel).ElementAt(2).Text));
+                        var register = simple.GetVisualDescendants().OfType<ComboBox>().Single(x => Avalonia.Automation.AutomationProperties.GetAutomationId(x) == "SimpleDocumentRegister");
+                        register.SelectedIndex = 1; await Task.Delay(100);
+                        Assert.Equal(1, draft.Entry!.VatRegisterId);
+                        Assert.Contains("formularz dokumentu, zakładka „Prosty formularz”", await ReportPlace(model));
+                        Save(window, Path.Combine(output, "document-simple.png"));
+                        window.Width = 1000; await Task.Delay(200); Save(window, Path.Combine(output, "document-simple-narrow.png")); window.Width = 1400;
+                        model.Documents.New(); model.Documents.SwitchForm();
+                        model.Documents.Editor!.AddLine(); model.Documents.Editor.AddLine(); await Task.Delay(200);
                         Assert.Contains(window.GetVisualDescendants().OfType<TabControl>(), x => x.IsVisible);
                         // ADR-079 §13 (uwagi właściciela 2026-12-13): pozycje na wspólnej tabeli — kolumny, autofiltr, powiększenie jak w innych tabelach.
                         var lineTable = window.GetVisualDescendants().OfType<ConfigurableTable>().Single(x => x.TableId == "DocumentLines" && x.IsEffectivelyVisible);

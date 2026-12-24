@@ -72,7 +72,11 @@ public sealed record DocumentData(
     DocumentExchangeRateData[]? ExchangeRates = null);
 
 // Agreement — ADR-092 §4.3–4.4: zgoda na pytania z odpowiedzi 409 confirmation_required (DocumentConfirmation.Token).
-public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null, string? Agreement = null);
+// Entry — ADR-092 §11.18, tylko nowy dokument: od razu ujmij w ewidencji VAT i w księdze (razem z zapisem, w jednej transakcji).
+public sealed record DocumentWriteRequest(DocumentData Data, string? RowVersion = null, Guid? OperationId = null, string? Agreement = null, DocumentEntryChoice? Entry = null);
+
+// VatRegisterId — rejestr VAT wybrany przez użytkownika; null — poza ewidencją VAT. Do księgi dokument trafia, gdy pozycje mają kategorię księgową.
+public sealed record DocumentEntryChoice(int? VatRegisterId = null);
 
 // ADR-050: dane strony (i autora) na dzień wystawienia dokumentu, z historii kartoteki — tylko do odczytu.
 public sealed record DocumentPartyView(int ContractorId, string? Name, string? Address, string? CorrespondenceAddress)

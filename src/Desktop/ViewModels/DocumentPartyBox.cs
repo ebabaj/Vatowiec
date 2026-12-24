@@ -14,7 +14,7 @@ public sealed class DocumentPartyBox(string title) : EditorRow
     public int? ContractorId => contractorId;
     public bool HasContractor => contractorId is not null;
     public bool IsOwnCompany => contractorId == 0;
-    public string Name => contractorId is null ? "nie wskazano — wybierz kontrahenta na zakładce Strony"
+    public string Name => contractorId is null ? "nie wskazano"
         : view?.Name ?? label ?? $"Kontrahent nr {contractorId}";
     public string Identifiers
     {

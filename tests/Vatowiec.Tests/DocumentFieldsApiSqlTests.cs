@@ -244,6 +244,48 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.Equal(209905, Assert.Single(await f.Entries(document.Id)).Period);
     }
 
+    // ADR-092 §11.18: nowy dokument od razu w ewidencji VAT i w księdze — jedna transakcja, pytanie i ponowienie jak przy zmianie pól.
+    [PreservedVatSqlFact]
+    public async Task NewDocument_WithEntryChoice_IsSavedWithRegisterAndLedger()
+    {
+        await using var f = await Fixture.Open();
+        await f.Form(2099, IncomeTaxForms.Scale);
+        Task<HttpResponseMessage> Post(DocumentWriteRequest value) => f.Edit.PostAsJsonAsync(Root + "/documents", value, Web);
+        var data = f.Data(f.Sale, new(2099, 3, 5), null, f.Line(1, 100, 23) with { AccountingCategoryId = f.SalesBook });
+        var request = new DocumentWriteRequest(data, OperationId: Guid.NewGuid(), Entry: new(VatRegister.SaleId));
+        var saved = await Ok<DocumentResponse>(Post(request));
+        Assert.Equal("K_19=100.00 K_20=23.00", await f.Amounts(saved.Id));
+        Assert.Equal(100m, (await f.Db.KpirEntries.AsNoTracking().SingleAsync(x => x.DocumentId == saved.Id)).SalesRevenue);
+        Assert.Equal(2, saved.Messages!.Length);
+        // Ponowienie po utracie odpowiedzi: ten sam dokument i te same komunikaty; ta sama operacja bez wyboru ewidencji to inna treść.
+        var again = await Ok<DocumentResponse>(Post(request));
+        Assert.Equal((saved.Id, saved.RowVersion), (again.Id, again.RowVersion)); Assert.Equal(saved.Messages, again.Messages);
+        Assert.Single(await f.Entries(saved.Id));
+        await Refused(Post(request with { Entry = null }), "operation_payload_mismatch");
+        // Bez wyboru nic nie powstaje samo; kategoria księgowa bez rejestru wystarcza sprzedaży zwolnionej z ewidencji VAT.
+        var plain = await f.Create(data with { Header = data.Header with { Number = "FIX-ADR092/bez" } });
+        Assert.Empty(await f.Entries(plain.Id)); Assert.False(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == plain.Id));
+        // Rejestr zakupu nie pasuje do sprzedaży — nie zapisuje się nic, także dokument.
+        var count = await f.Db.Documents.CountAsync();
+        await Refused(Post(new(data, OperationId: Guid.NewGuid(), Entry: new(VatRegister.PurchaseId))), "validation_failed", HttpStatusCode.BadRequest);
+        Assert.Equal(count, await f.Db.Documents.CountAsync());
+        // Zapisany dokument ma do ewidencji własne zapisy.
+        await Refused(f.Edit.PutAsJsonAsync(Root + $"/documents/{plain.Id}", new DocumentWriteRequest(plain.Data, plain.RowVersion, Entry: new(VatRegister.SaleId)), Web),
+            "validation_failed", HttpStatusCode.BadRequest);
+
+        // Miesiąc z wysłanym JPK: pytanie, a zgoda obowiązuje, choć dokument powstaje od nowa z innym identyfikatorem.
+        var issuer = await f.Db.DocumentChanges.AsNoTracking().Where(x => x.ActorId == f.Owner.Id).Select(x => x.ActorIssuerId).FirstAsync();
+        f.Db.Declarations.Add(new Declaration { FormCode = "JPK_V7M", Period = 209904, Status = DeclarationStatus.Accepted, ActorId = f.Owner.Id, ActorIssuerId = issuer, ActorName = "Fikcyjny" });
+        await f.Db.SaveChangesAsync();
+        var late = new DocumentWriteRequest(f.Data(f.Sale, new(2099, 4, 5)), OperationId: Guid.NewGuid(), Entry: new(VatRegister.SaleId));
+        var asked = (await Refused(Post(late), DocumentConfirmation.Code)).Confirmation!;
+        Assert.Equal("vat_sent", Assert.Single(asked.Questions).Code);
+        Assert.Equal(count, await f.Db.Documents.CountAsync());
+        var agreed = await Ok<DocumentResponse>(Post(late with { Agreement = asked.Token }));
+        Assert.Equal(209904, Assert.Single(await f.Entries(agreed.Id)).Period);
+        Assert.Equal(1, await f.Db.DocumentChanges.CountAsync(x => x.RecordType == "DocumentConsent" && x.RecordId == agreed.Id));
+    }
+
     [PreservedVatSqlFact]
     public async Task PurchaseDeduction_SentClosedKsefAndManualRows()
     {

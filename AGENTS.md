@@ -152,6 +152,9 @@ dokumentu i trafia zawsze razem do dokumentu i wiersza ewidencji. Baza firmy ma 
 doczytywana porcjami musi być w `HasMoreRows`/`LoadMoreRows`, a wiersz „Razem” dodaje się w `SheetTotals` tylko przy sumie o jednym znaczeniu (VAT — sumy serwera, bez FP).
 **Odsyłacze dokument → wpis (ADR-092 §11.17):** przejście z listy dokumentów do wpisu i powrót do tej samej listy (ten sam obiekt `DocumentsViewModel`) robi wyłącznie
 `MainViewModel.DocumentLinks`; wartość-odsyłacz w tabeli to `TableCells.CellLink`, nie własny przycisk w komórce.
+**Prosty formularz dokumentu (ADR-092 §11.18):** nowy dokument otwiera się bez zakładek (`SimpleDocumentView`) na tym samym szkicu `DocumentEditor` co pełny formularz („Wszystkie pola”);
+kontrahenta w obu wybiera jedno pole (`SetCounterparty`), a ewidencję VAT i księgę nowego dokumentu zapisuje razem z nim wyłącznie `DocumentWriter` z wyborem użytkownika (`DocumentWriteRequest.Entry`).
+Rejestru program sam nie wybiera; dane, których prosty formularz nie pokazuje, wymienia `HiddenNotice` — nowe pole dokumentu dopisz tam.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,

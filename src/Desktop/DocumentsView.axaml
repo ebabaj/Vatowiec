@@ -46,7 +46,7 @@
   </UserControl.Resources>
   <!-- ADR-079: wspólny szablon ekranu — tytuł, pasek wyszukiwania i okresu (makieta właściciela „New Screen”), tabela,
        komunikat pod tabelą i kolumna operacji po prawej (MainViewModel.DocumentOperations; „Zamknij” zawsze ostatni). -->
-  <Grid DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
+  <Grid Name="DocumentsRoot" DataContext="{Binding Documents}" x:DataType="vm:DocumentsViewModel">
     <desktop:WorkScreen IsVisible="{Binding IsBrowsing}" Title="Dokumenty" AutomationProperties.AutomationId="DocumentsScreen"
                         Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
       <desktop:WorkScreen.Toolbar>
@@ -108,9 +108,9 @@
                         Operations="{Binding $parent[Window].((vm:MainViewModel)DataContext).DocumentOperations}">
       <desktop:WorkScreen.Footer>
         <WrapPanel>
-          <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="0,0,8,0" IsVisible="{Binding CanSearchContractors}"
+          <TextBox Text="{Binding ContractorSearch, Mode=TwoWay}" PlaceholderText="Szukaj kontrahenta do list wyboru" Width="240" Margin="0,0,8,0" IsVisible="{Binding SearchesLists}"
                    AutomationProperties.AutomationId="DocumentContractorSearch"/>
-          <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding CanSearchContractors}"/>
+          <Button Content="Szukaj kontrahentów" Click="SearchContractorsClick" IsVisible="{Binding SearchesLists}"/>
           <CheckBox Content="Potwierdzam usunięcie dokumentu" IsChecked="{Binding ConfirmDelete, Mode=TwoWay}" IsVisible="{Binding CanEdit}" IsEnabled="{Binding !Editor.IsNew}" Margin="24,0,8,0"
                     AutomationProperties.AutomationId="ConfirmDocumentDelete"/>
         </WrapPanel>
@@ -134,7 +134,7 @@
               </ComboBox>
             </StackPanel>
             <StackPanel Classes="hdr" IsVisible="{Binding ShowInternalNumber}"><TextBlock Text="Nr ewidencyjny"/><TextBox Text="{Binding InternalNumber, Mode=TwoWay}" MaxLength="100"/></StackPanel>
-            <StackPanel Classes="hdr" IsVisible="{Binding ShowNumber}" ToolTip.Tip="Numer faktury nadany przez wystawcę (pole P_2 wzoru FA(3))"><TextBlock Text="Numer faktury"/><TextBox Text="{Binding Number, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentNumber"/></StackPanel>
+            <StackPanel Classes="hdr" IsVisible="{Binding ShowNumber}" ToolTip.Tip="Numer faktury nadany przez wystawcę (pole P_2 wzoru FA(3))"><TextBlock Text="Numer faktury"/><TextBox Text="{Binding Number, Mode=TwoWay}" MaxLength="256" Name="DocumentNumberInput" AutomationProperties.AutomationId="DocumentNumber"/></StackPanel>
             <StackPanel Classes="hdr" IsVisible="{Binding ShowIssueDate}" ToolTip.Tip="Pole P_1 wzoru FA(3)"><TextBlock Text="Data wystawienia"/><CalendarDatePicker SelectedDate="{Binding IssueDate, Mode=TwoWay}"/></StackPanel>
             <StackPanel Classes="hdr" IsVisible="{Binding ShowSaleDate}" ToolTip.Tip="Data dokonania lub zakończenia dostawy towarów albo wykonania usługi (pole P_6 wzoru FA(3)); pozycja może mieć własną datę"><TextBlock Text="Data operacji"/><CalendarDatePicker SelectedDate="{Binding SaleDate, Mode=TwoWay}"/></StackPanel>
             <StackPanel Classes="hdr" IsVisible="{Binding ShowReceivedDate}"><TextBlock Text="Data otrzymania"/><CalendarDatePicker SelectedDate="{Binding ReceivedDate, Mode=TwoWay}"/></StackPanel>
@@ -142,13 +142,27 @@
             <StackPanel Classes="hdr" IsVisible="{Binding ShowPaymentMethod}" ToolTip.Tip="Forma płatności wiersza „Termin płatności” (zakładka Płatności)"><TextBlock Text="Forma płatności"/><ComboBox ItemsSource="{Binding Choices.PaymentMethods}" SelectedItem="{Binding HeaderMethod, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentHeaderMethod"/></StackPanel>
             <StackPanel Classes="hdr" IsVisible="{Binding ShowDueDate}" ToolTip.Tip="Data wiersza „Termin płatności” (zakładka Płatności)"><TextBlock Text="Termin płatności"/><CalendarDatePicker SelectedDate="{Binding HeaderDueDate, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentHeaderDue"/></StackPanel>
           </WrapPanel>
-          <!-- ADR-061: dane sprzedawcy i nabywcy z kartoteki na dzień wystawienia (strony wybiera się na zakładce Strony). -->
+          <!-- ADR-092 §11.18: kontrahent jednym polem (nazwa, kod albo NIP); drugą stroną zostaje własna firma. -->
+          <WrapPanel IsVisible="{Binding PicksCounterparty}">
+            <StackPanel Classes="wide" Margin="0,0,8,0" IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanSearchContractors}"
+                        ToolTip.Tip="Wpisz co najmniej 2 znaki nazwy, kodu albo NIP i wybierz z listy.">
+              <TextBlock Text="{Binding CounterpartyLabel}"/>
+              <AutoCompleteBox Text="{Binding CounterpartyText, Mode=TwoWay}" AsyncPopulator="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.ContractorPopulator}"
+                               PlaceholderText="Nazwa, kod albo NIP" MinimumPrefixLength="2" MinimumPopulateDelay="0:0:0.25" FilterMode="None" DropDownClosed="CounterpartyPicked"
+                               IsEnabled="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanEdit}" AutomationProperties.AutomationId="DocumentCounterparty"/>
+            </StackPanel>
+            <Button Content="Nowy kontrahent…" Click="NewCounterpartyClick" VerticalAlignment="Bottom" Margin="0,0,0,8" IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Documents.CanCreateContractor}"
+                    ToolTip.Tip="Kontrahent, którego nie ma na liście: karta otwiera się w miejscu dokumentu, a po powrocie jest już wybrany." AutomationProperties.AutomationId="DocumentNewCounterparty"/>
+            <TextBlock Text="{x:Static vm:DocumentEditor.PendingNotice}" IsVisible="{Binding IsCounterpartyPending}" Classes="cardHint" VerticalAlignment="Bottom" Margin="8,0,0,16"/>
+          </WrapPanel>
+          <!-- ADR-061: dane sprzedawcy i nabywcy z kartoteki na dzień wystawienia. -->
           <Grid ColumnDefinitions="*,*">
             <ContentControl Content="{Binding Seller}" ContentTemplate="{StaticResource PartyBoxTemplate}" AutomationProperties.AutomationId="DocumentSellerBox"/>
             <ContentControl Grid.Column="1" Content="{Binding Buyer}" ContentTemplate="{StaticResource PartyBoxTemplate}" AutomationProperties.AutomationId="DocumentBuyerBox"/>
           </Grid>
 
-          <TabControl Classes="docTabs" SelectionChanged="TabSelectionChanged">
+          <desktop:SimpleDocumentView IsVisible="{Binding IsSimple}"/>
+          <TabControl Classes="docTabs" IsVisible="{Binding IsFull}" SelectionChanged="TabSelectionChanged">
             <TabItem Header="Pozycje">
               <StackPanel Spacing="4">
                 <!-- ADR-079 §13: pozycje na wspólnej tabeli — kolumny (prawy przycisk nagłówka), autofiltr, sortowanie, powiększenie

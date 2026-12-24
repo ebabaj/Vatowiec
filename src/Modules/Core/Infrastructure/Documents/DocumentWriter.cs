@@ -61,7 +61,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
     private static T Replay<T>(IdempotentOperation previous, string hash) => previous.RequestHash == hash ? JsonSerializer.Deserialize<T>(previous.ResponseJson, Json)!
         : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
 
-    // Cały dokument z formularza: nowy (klucz operacji) albo zmieniony (wersja). Ewidencja VAT i księga nadążają za zmianą (§4.3); same nie powstają.
+    // Cały dokument z formularza: nowy (klucz operacji) albo zmieniony (wersja). Ewidencja VAT i księga nadążają za zmianą (§4.3); same nie powstają —
+    // nowy dokument trafia do nich od razu tylko z wyborem użytkownika (Entry, §11.18).
     public async Task<(DocumentResponse Document, bool Created)> Save(int? documentId, DocumentWriteRequest? value, VatEntryActor actor, CancellationToken ct)
     {
         var errors = DocumentValidation.Validate(value?.Data);
@@ -69,16 +70,21 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var version = Version(value?.RowVersion);
         if (create ? value?.RowVersion is not null || value?.OperationId is null || value.OperationId == Guid.Empty : version.Length != 8 || value!.OperationId.HasValue)
             errors["RowVersion"] = ["Tworzenie wymaga klucza operacji, edycja bieżącej wersji. Odśwież dokument."];
+        if (!create && value?.Entry is not null) errors["Entry"] = ["Od razu do ewidencji trafia tylko nowy dokument. Zapisany wpisz na liście dokumentów albo na zakładce „Rejestr VAT”."];
         if (errors.Count > 0) throw new VatEntryException(400, "validation_failed", errors.Values.First()[0], errors);
         var data = value!.Data;
-        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { documentId, data }, Json));
+        var hash = IdentifierChecks.Hash(value.Entry is { } chosen ? JsonSerializer.Serialize(new { documentId, data, chosen }, Json) : JsonSerializer.Serialize(new { documentId, data }, Json));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "DocumentCreate", ct);
         if (create && await Previous(OperationKind, value.OperationId!.Value, actor, ct) is { } previous) return (Replay<DocumentResponse>(previous, hash), false);
         Document document;
         DocumentData? old = null;
         Before? state = null;
-        if (create) { document = new Document(); db.Documents.Add(document); }
+        if (create)
+        {
+            if (value.Entry is not null) await Lock(ct);
+            document = new Document(); db.Documents.Add(document);
+        }
         else
         {
             document = await db.Documents.AsTracking().SingleOrDefaultAsync(x => x.Id == documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu w tej firmie.");
@@ -105,12 +111,17 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             return ((await Load(db, companyId, document.Id, ct))!, false);
         }
         db.DocumentChanges.Add(Change("Document", document.Id, actor, before, after));
-        if (create) db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(response, Json), OperationKind));
         await db.SaveChangesAsync(ct);
-        if (state is not null)
+        List<string> messages = [];
+        if (state is not null) messages = await Effects(document.Id, state, old!, response.Data, new(), new(), [], value.Agreement, actor, ct);
+        else if (value.Entry is { } entry)
+            messages = await Effects(document.Id, await State(document.Id, ct), response.Data, response.Data, new(entry.VatRegisterId is not null, entry.VatRegisterId),
+                new(Enter: true), [], value.Agreement, actor, ct, created: true);
+        if (messages.Count > 0) response = response with { Messages = [.. messages] };
+        if (create)
         {
-            var messages = await Effects(document.Id, state, old!, response.Data, new(), new(), [], value.Agreement, actor, ct);
-            if (messages.Count > 0) response = response with { Messages = [.. messages] };
+            db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(response, Json), OperationKind));
+            await db.SaveChangesAsync(ct);
         }
         // ADR-055 §11: ta sama faktura w skrzynce KSeF — powiązanie po numerze KSeF, a bez numeru podpowiedź.
         await KsefDocumentLinks.LinkByNumber(db, ct, document.Id);
@@ -346,7 +357,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
 
     // Skutki w ewidencji VAT i w księdze, a potem pytania. Bez zgody na dokładnie te skutki transakcja jest cofana.
     private async Task<List<string>> Effects(int documentId, Before before, DocumentData old, DocumentData data, VatEntryService.DocumentChoice vat,
-        DocumentLedger.LedgerChoice ledger, List<DocumentQuestion> questions, string? agreement, VatEntryActor actor, CancellationToken ct)
+        DocumentLedger.LedgerChoice ledger, List<DocumentQuestion> questions, string? agreement, VatEntryActor actor, CancellationToken ct, bool created = false)
     {
         await FollowKsef(documentId, data.Header.KsefNumber, questions, ct);
         var outcome = await _vat.Follow(documentId, before.Vat, vat, actor, ct);
@@ -359,7 +370,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var sent = await _vat.SentMonths(months, ct);
         questions.AddRange(sent.Select(VatEntryService.SentQuestion));
         if (questions.Count == 0) return outcome.Messages;
-        var token = Hash(new { documentId, data, questions, sent, Vat = await _vat.Snapshot(documentId, ct), Ledger = await _ledger.Snapshot(documentId, ct) });
+        // Nowy dokument po każdym pytaniu powstaje od nowa z innym identyfikatorem — zgoda dotyczy jego treści i skutków.
+        var token = Hash(new { documentId = created ? 0 : documentId, data, questions, sent, Vat = await _vat.Snapshot(documentId, ct), Ledger = await _ledger.Snapshot(documentId, ct) });
         if (agreement != token) throw new DocumentConfirmationException(new(token, [.. questions]));
         db.DocumentChanges.Add(Change(ConsentRecord, documentId, actor, null, JsonSerializer.Serialize(new { Questions = questions, SentMonths = sent }, Json)));
         await db.SaveChangesAsync(ct);

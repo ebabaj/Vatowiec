@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.SimpleDocumentView" x:DataType="vm:DocumentEditor">
+  <!-- ADR-092 §11.18: prosty formularz — kwoty, opis i ewidencje na jednej stronie, bez zakładek. Nagłówek i kontrahent są wspólne z pełnym
+       formularzem (DocumentsView). -->
+  <StackPanel Spacing="8">
+    <ItemsControl ItemsSource="{Binding Lines}" AutomationProperties.AutomationId="SimpleDocumentLines">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:LineRow">
+          <Border Classes="row"><WrapPanel>
+            <StackPanel Classes="field" Width="220"><TextBlock Text="Nazwa towaru lub usługi"/><TextBox Text="{Binding Name, Mode=TwoWay}" MaxLength="512"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field" Width="90"><TextBlock Text="Stawka VAT"/><ComboBox ItemsSource="{Binding Choices.VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}"/></StackPanel>
+            <StackPanel Classes="field" Width="110"><TextBlock Text="Wartość netto"/><TextBox Text="{Binding NetAmount, Mode=TwoWay}" TextAlignment="Right"/></StackPanel>
+            <StackPanel Classes="field" Width="100"><TextBlock Text="Kwota VAT"/><TextBox Text="{Binding VatAmount, Mode=TwoWay}" TextAlignment="Right"/></StackPanel>
+            <StackPanel Classes="field" Width="110"><TextBlock Text="Wartość brutto"/><TextBox Text="{Binding GrossAmount, Mode=TwoWay}" TextAlignment="Right"/></StackPanel>
+            <StackPanel Classes="field"><TextBlock Text="Kategoria księgowa"/><ComboBox ItemsSource="{Binding Choices.AccountingCategories}" SelectedItem="{Binding AccountingCategory, Mode=TwoWay}"/></StackPanel>
+            <Button Content="Usuń" Click="RemoveLineClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+          </WrapPanel></Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Grid ColumnDefinitions="Auto,*">
+      <Button Content="Dodaj wiersz" VerticalAlignment="Top" Click="AddLineClick" ToolTip.Tip="Następny wiersz, np. z inną stawką VAT albo inną kategorią księgową" AutomationProperties.AutomationId="SimpleAddLine"/>
+      <WrapPanel Grid.Column="1" Classes="lineTotal" HorizontalAlignment="Right" Margin="16,8,0,0">
+        <TextBlock Text="{Binding TotalLabel}"/>
+        <TextBlock Text="wartość netto"/><TextBlock Text="{Binding NetTotal}" Classes="sum"/>
+        <TextBlock Text="kwota VAT"/><TextBlock Text="{Binding VatTotal}" Classes="sum"/>
+        <TextBlock Text="wartość brutto"/><TextBlock Text="{Binding GrossTotal}" Classes="sum"/>
+      </WrapPanel>
+    </Grid>
+    <SelectableTextBlock Text="{Binding AmountsNotice}" IsVisible="{Binding HasAmountsNotice}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/>
+    <WrapPanel>
+      <StackPanel Classes="wide"><TextBlock Text="Krótki opis (widoczny na liście)"/><TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="SimpleDocumentDescription"/></StackPanel>
+      <StackPanel Classes="field" IsVisible="{Binding IsNew}"><TextBlock Text="Rejestr VAT"/>
+        <ComboBox ItemsSource="{Binding EntryRegisters}" SelectedItem="{Binding EntryRegister, Mode=TwoWay}" AutomationProperties.AutomationId="SimpleDocumentRegister"/></StackPanel>
+    </WrapPanel>
+    <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding IsNew}"
+               Text="Program liczy pozostałe kwoty po wpisaniu wartości netto albo brutto. Dokument z wybranym rejestrem VAT trafi po zapisaniu od razu do ewidencji VAT, a z kategorią księgową w każdym wierszu — także do księgi."/>
+    <TextBlock Classes="cardHint" TextWrapping="Wrap" IsVisible="{Binding !IsNew}"
+               Text="Wpisy tego dokumentu w ewidencji VAT i w księdze są na zakładkach pełnego formularza („Wszystkie pola” w kolumnie po prawej)."/>
+    <SelectableTextBlock Text="{Binding HiddenNotice}" IsVisible="{Binding HasHiddenNotice}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"
+                         AutomationProperties.AutomationId="SimpleDocumentHidden"/>
+  </StackPanel>
+</UserControl>

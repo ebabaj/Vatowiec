@@ -98,6 +98,7 @@ public sealed partial class MainViewModel
         nameof(ActiveScreen.TaxRules) => taxRules?.PartLabel,
         nameof(ActiveScreen.JpkDefinitions) => jpkDefinitions?.SelectedSection?.Label,
         "Documents" => documents?.PanelLabel,
+        ReportPlaces.Document when documents?.IsSimpleForm == true => "Prosty formularz",
         _ => reportTabs.GetValueOrDefault(key)
     };
 }

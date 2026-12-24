@@ -580,3 +580,25 @@ Uwaga użytkownika starego programu: brakuje szybkiego przejścia z wiersza doku
   który zasłania wpis, jest czyszczony.
 - „Zamknij” wraca do tej samej listy dokumentów: miesiące, szukanie, wczytane wiersze i zaznaczenie zostają, dane są świeże.
 - Niezapisana wartość w komórce albo w szczegółach — najpierw pytanie o porzucenie.
+
+### 11.18 Prosty formularz dokumentu (2026-12-24)
+
+Uwaga użytkownika starego programu: wpisanie zwykłej faktury wymagało kilku zakładek — kontrahent był na „Strony”, ewidencja VAT
+i księga dopiero po zapisaniu. Zmiany:
+
+- **Jedna strona.** „Nowy dokument” otwiera prosty formularz: nagłówek, kontrahent, wiersze z nazwą, kategorią i stawką VAT, kwotami
+  i kategorią księgową, krótki opis i rejestr VAT. Pozostałe kwoty liczą się jak dotąd (§11.11). „Wszystkie pola” w kolumnie
+  operacji pokazuje pełny formularz z zakładkami, „Prosty formularz” wraca. To jest jeden szkic dokumentu, więc przełączenie
+  niczego nie gubi; wybór dla nowych dokumentów pamięta program (lokalnie dla adresu i loginu). Zapisane dokumenty z listy
+  otwierają się w pełnym formularzu.
+- **Kontrahent jednym polem** (nazwa, kod albo NIP), w obu formularzach. Drugą stroną zostaje własna firma, widoczna w okienku.
+  Zmiana rodzaju ze sprzedaży na zakup zamienia strony tylko wtedy, gdy kontrahenta wybrano w tym polu. Sam wpisany tekst nie jest
+  kontrahentem — „Zapisz” prosi o wybór z listy. „Nowy kontrahent…” otwiera kartę w miejscu dokumentu, a po powrocie zapisany
+  kontrahent jest już wybrany.
+- **Ewidencje razem z zapisem.** Wybrany rejestr VAT i kategoria księgowa trafiają z nowym dokumentem do ewidencji VAT i księgi
+  w jednej transakcji (`DocumentWriteRequest.Entry`), tymi samymi regułami i pytaniami co wybór w tabeli (§4.3–4.4). Odmowa ewidencji
+  nie zapisuje też dokumentu, a formularz zostaje. Rejestru program sam nie wybiera: domyślnie „(nie teraz)” (ADR-069 §7.1).
+  Zgoda na pytanie dotyczy treści i skutków, nie identyfikatora, bo po pytaniu dokument powstaje od nowa.
+- **Seria dokumentów.** „Zapisz i następny” zapisuje i otwiera pusty formularz z tym samym rodzajem i rejestrem VAT.
+- Niewypełnione wiersze prostego formularza nie są zapisywane. Gdy dokument ma dane, których ten formularz nie pokazuje
+  (np. rachunki, kursy, powiązania), wymienia je pod wierszami.

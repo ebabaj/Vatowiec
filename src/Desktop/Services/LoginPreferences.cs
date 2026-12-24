@@ -35,7 +35,9 @@ public sealed record LoginProfilePreferences(string ApiAddress, string UserName,
     // ADR-092 §3.2: udział szczegółów pod listą w wysokości ekranu (w procentach), osobno dla ekranu.
     Dictionary<string, int>? DetailsShares = null,
     // ADR-092 §3.1: pinezka menu po lewej (brak wpisu — menu przypięte).
-    bool? MenuPinned = null)
+    bool? MenuPinned = null,
+    // ADR-092 §11.18: nowy dokument w prostym formularzu (brak wpisu — prosty) albo ze wszystkimi polami.
+    bool? SimpleDocument = null)
 {
     [JsonIgnore] public LoginTarget Target => new(ApiAddress, UserName, UserId);
 }

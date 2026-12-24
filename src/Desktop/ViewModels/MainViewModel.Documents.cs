@@ -48,6 +48,9 @@ public sealed partial class MainViewModel
         {
             LineSort = () => DocumentLineSort,
             LineFilters = () => DocumentLineFilters,
+            SimpleForm = () => simpleDocument ??= signedInLoginTarget is not { } target || loginPreferences.Find(target)?.SimpleDocument != false,
+            SimpleFormChosen = KeepDocumentForm,
+            CreateContractor = NewContractorFromDocument,
             SummarySort = () => DocumentSummarySort,
             SummaryFilters = () => DocumentSummaryFilters,
             Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false),
@@ -57,6 +60,15 @@ public sealed partial class MainViewModel
         WatchDocuments(documents);
         ChangedAll();
         return documents.Load();
+    }
+
+    private bool? simpleDocument;
+    private void KeepDocumentForm(bool simple)
+    {
+        simpleDocument = simple;
+        if (signedInLoginTarget is not { } target || session == null) return;
+        try { SaveLoginProfile(ProfileFor(target) with { SimpleDocument = simple }); }
+        catch (LocalLoginStorageException) { /* Wybór działa do końca sesji okna. */ }
     }
 
     public Task OpenDocumentDictionaries(string? name = null)
@@ -157,6 +169,11 @@ public sealed partial class MainViewModel
 
     public WorkspaceOperation[] DocumentOperations => documents is not { } d ? [] : d.IsEditing ? [
         DocumentOperation("Zapisz (Ctrl+S)", "SaveDocument", () => Fire(d.Save), () => d.CanSave),
+        .. d.CanSaveAndNew ? new[] { DocumentOperation("Zapisz i następny", "SaveDocumentAndNew", () => Fire(d.SaveAndNew), () => d.CanSaveAndNew,
+            hint: "Zapisuje dokument i otwiera pusty formularz następnego — z tym samym rodzajem i rejestrem VAT.") } : [],
+        DocumentOperation(d.IsSimpleForm ? "Wszystkie pola" : "Prosty formularz", "SwitchDocumentForm", d.SwitchForm, () => d.Editor != null,
+            hint: d.IsSimpleForm ? "Pełny formularz z zakładkami: ceny i ilości, strony, płatności, waluty, korekty. Wpisane dane zostają."
+                : "Najważniejsze pola na jednej stronie, bez zakładek. Wpisane dane zostają."),
         DocumentOperation("Wizualizacja PDF", "DocumentEditorPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Karta kontrahenta", "DocumentCounterpartyCard", () => Fire(() => d.OpenContractorCard(d.Editor?.CounterpartyId, false)),
             () => d.CanOpenContractorCard && d.Editor != null, hint: "Kontrahent dokumentu — przy zakupie sprzedawca, przy sprzedaży nabywca"),

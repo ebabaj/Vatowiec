@@ -476,7 +476,7 @@ public sealed class RateRow(DocumentChoices choices) : EditorRow
     }
 }
 
-public sealed class DocumentEditor : EditorRow
+public sealed partial class DocumentEditor : EditorRow
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private Choice? kind; private TextChoice currency; private Choice author = DocumentChoices.None;
@@ -564,7 +564,7 @@ public sealed class DocumentEditor : EditorRow
     public string AttentionNotice => HasAttention ? "⚠ Wymaga uwagi: " + attention : "";
     public void ClearAttention() => Attention = null;
 
-    public Choice? Kind { get => kind; set { Set(ref kind, value); Notify(nameof(IsPurchase)); Notify(nameof(KindHint)); Notify(nameof(ShowReceivedDate)); Notify(nameof(DetailReceivedDate)); } }
+    public Choice? Kind { get => kind; set { var before = KindDirection; Set(ref kind, value); KindChanged(before); Notify(nameof(IsPurchase)); Notify(nameof(KindHint)); Notify(nameof(ShowReceivedDate)); Notify(nameof(DetailReceivedDate)); } }
     public string KsefNumber { get => ksef; set => Set(ref ksef, value); }
     public TextChoice Currency
     {
@@ -1005,7 +1005,7 @@ public sealed class DocumentEditor : EditorRow
                 Author.Id, DocumentText.Date(IssueDate), DocumentText.Text(IssuePlace), DocumentText.Text(Number), DocumentText.Date(SaleDate),
                 DocumentText.Date(PeriodFrom), DocumentText.Date(PeriodTo), DocumentText.Decimal(TotalAmount, "Wartość brutto"), assigned,
                 DocumentText.Date(ReceivedDate), DocumentText.Text(Notes), DocumentText.Text(Description), DocumentText.Text(InternalNumber), attention),
-            Lines.Select((x, i) => x.Data(i)).ToArray(), VatSummaries.Select((x, i) => x.Data(i)).ToArray(), Parties.Select((x, i) => x.Data(i)).ToArray(),
+            Lines.Where(x => !isSimple || !IsBlank(x)).Select((x, i) => x.Data(i)).ToArray(), VatSummaries.Select((x, i) => x.Data(i)).ToArray(), Parties.Select((x, i) => x.Data(i)).ToArray(),
             Relations.Select((x, i) => x.Data(i)).ToArray(), Descriptions.Select((x, i) => x.Data(i)).ToArray(),
             BankAccounts.Select((x, i) => x.Data(i)).ToArray(), Payments.Select((x, i) => x.Data(i)).ToArray(),
             Settlements.Select((x, i) => x.Data(i)).ToArray(), ExchangeRates.Select((x, i) => x.Data(i)).ToArray());
@@ -1118,6 +1118,7 @@ public sealed class DocumentEditor : EditorRow
 
     private void PartiesChanged()
     {
+        CounterpartyChanged();
         var (seller, buyer) = PartyChoices();
         if (seller?.Id != watchedSeller || buyer?.Id != watchedBuyer)
         {
