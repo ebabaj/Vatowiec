@@ -121,8 +121,11 @@ public partial class MainWindow : Window
             {
                 MaxHeight = screen.WorkingArea.Height / screen.Scaling;
                 MaxWidth = screen.WorkingArea.Width / screen.Scaling;
-                Height = Math.Min(Height, MaxHeight);
-                Width = Math.Min(Width, MaxWidth);
+                var (size, position) = WindowPlacement.Fit(screen.WorkingArea, screen.Scaling, new(Width, Height),
+                    new(Width + (FrameSize?.Width - ClientSize.Width ?? 0), Height + (FrameSize?.Height - ClientSize.Height ?? 0)), Position);
+                Width = size.Width;
+                Height = size.Height;
+                Position = position;
             }
             await model.InitializeLogin();
             if (model.IsLogin) LoginInput.Focus();
