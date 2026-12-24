@@ -313,3 +313,18 @@ chciałbym odpytać MF o status VAT wszystkich dostawców”.
   błąd jednego dostawcy zostaje przy nim, reszta idzie dalej; można przerwać. Kolumna „Uwaga”: status inny niż
   „Czynny”, nieważny VAT UE, brak odpowiedzi rejestru, środowisko inne niż produkcja. **Program niczego na tej
   podstawie nie zmienia** (kartoteka, ewidencja, JPK) — ocena należy do użytkownika.
+
+## 14. Jednoznaczne nazwy kwot (2026-12-24)
+
+Uwaga użytkownika starego programu: „Kwota” i „Kwota ogółem” nie mówią, o którą kwotę chodzi.
+
+| Nazwa w programie | Znaczenie |
+| --- | --- |
+| Cena jedn. netto, Cena jedn. brutto | cena jednej sztuki (P_9A, P_9B) |
+| Wartość netto | wartość pozycji albo dokumentu bez VAT |
+| Kwota VAT, Kwota VAT w zł | podatek; druga — przeliczony z waluty |
+| Wartość brutto | wartość pozycji albo całego dokumentu z VAT (P_15, dawniej „Kwota ogółem”) |
+
+- Te same nazwy mają tabele, formularz dokumentu, sumy pod pozycjami, komunikaty i arkusz XLSX. Nowa tabela z kwotami dokumentu ich używa.
+- Sama „Kwota” zostaje tam, gdzie jest tylko jedna (płatność, składka, wpłata podatku). Nazwy kolumn ustawowych (JPK_V7, KPiR, ryczałt) i wydruków
+  bez zmian. Identyfikatory kolumn też się nie zmieniły, więc zapisane układy tabel działają dalej.

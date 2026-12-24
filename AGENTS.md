@@ -152,6 +152,7 @@ dokumentu i trafia zawsze razem do dokumentu i wiersza ewidencji. Baza firmy ma 
 doczytywana porcjami musi być w `HasMoreRows`/`LoadMoreRows`, a wiersz „Razem” dodaje się w `SheetTotals` tylko przy sumie o jednym znaczeniu (VAT — sumy serwera, bez FP).
 **Odsyłacze dokument → wpis (ADR-092 §11.17):** przejście z listy dokumentów do wpisu i powrót do tej samej listy (ten sam obiekt `DocumentsViewModel`) robi wyłącznie
 `MainViewModel.DocumentLinks`; wartość-odsyłacz w tabeli to `TableCells.CellLink`, nie własny przycisk w komórce.
+**Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

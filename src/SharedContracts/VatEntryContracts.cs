@@ -274,9 +274,9 @@ public static class VatEntryTable
         foreach (var field in Fields(sale))
             columns.Add(new(field, Label(field), "Decimal", order++, (sale ? SaleDefault : PurchaseDefault).Contains(field), Format: "N2", Width: 130, Hint: Hint(field)));
         columns.Add(new(TaxTotal, sale ? "VAT należny" : "VAT naliczony", "Decimal", order++, true, Format: "N2", Width: 120));
-        columns.Add(new(RateNet, "Netto według stawek", "Decimal", order++, Format: "N2", Width: 150,
+        columns.Add(new(RateNet, "Wartość netto według stawek", "Decimal", order++, Format: "N2", Width: 150,
             Hint: "Suma kwot netto wiersza według stawek VAT, w złotych i przed odliczeniem. Dla miesięcy sprzed października 2020 r. to jedyne kwoty wiersza — nie ma dla nich pól JPK_V7."));
-        columns.Add(new(RateVat, "VAT według stawek", "Decimal", order++, Format: "N2", Width: 140,
+        columns.Add(new(RateVat, "Kwota VAT według stawek", "Decimal", order++, Format: "N2", Width: 140,
             Hint: "Suma kwot VAT wiersza według stawek, w złotych i przed odliczeniem. Dla miesięcy sprzed października 2020 r. to jedyne kwoty wiersza."));
         columns.Add(new(Markers, "Oznaczenia", "Text", order++, true, Searchable: false, Width: 160));
         columns.Add(new("EventKind", "Zdarzenie", "Text", order++, true, Width: 120));
@@ -294,7 +294,7 @@ public static class VatEntryTable
         columns.Add(new("InvoiceNumber", "Numer faktury", "Text", order++, Width: 160));
         columns.Add(new("DocumentDescription", "Opis dokumentu", "Text", order++, Width: 200));
         columns.Add(new("CurrencyCode", "Waluta dokumentu", "Text", order++, Width: 80));
-        columns.Add(new("DocumentTotal", "Kwota dokumentu", "Decimal", order++, Format: "N2", Width: 120, Hint: "Kwota należności ogółem z dokumentu (P_15 FA(3)), w walucie dokumentu."));
+        columns.Add(new("DocumentTotal", "Wartość brutto dokumentu", "Decimal", order++, Format: "N2", Width: 120, Hint: "Kwota należności ogółem z dokumentu (P_15 FA(3)), w walucie dokumentu."));
         columns.Add(new("ExchangeRate", "Kurs", "Decimal", order++, Format: "0.0000######", Width: 100));
         columns.Add(new("CounterpartyCode", "Kod kontrahenta", "Text", order++, Width: 120));
         columns.Add(new("CounterpartyCountry", "Kraj kontrahenta", "Text", order++, Width: 80));

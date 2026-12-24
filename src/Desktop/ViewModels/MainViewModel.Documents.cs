@@ -162,7 +162,7 @@ public sealed partial class MainViewModel
             () => d.CanOpenContractorCard && d.Editor != null, hint: "Kontrahent dokumentu — przy zakupie sprzedawca, przy sprzedaży nabywca"),
         DocumentOperation("Dodaj pozycję", "AddDocumentLineOperation", () => d.Editor?.AddLine(), () => d.CanEdit && d.Editor != null),
         DocumentOperation("Przelicz podsumowanie", "RecalculateDocument", () => d.Editor?.Recalculate(), () => d.CanEdit && d.Editor is { CanRecalculate: true },
-            hint: "Liczy podsumowanie VAT i kwotę ogółem z pozycji — zastępuje to, co w nich wpisano."),
+            hint: "Liczy podsumowanie VAT i wartość brutto dokumentu z pozycji — zastępuje to, co w nich wpisano."),
         .. d.Editor is { HasAttention: true } marked ? new[] { DocumentOperation("Usuń oznaczenie uwagi", "ClearDocumentAttention", marked.ClearAttention, () => d.CanEdit,
             hint: "Gdy dokument jest już sprawdzony i poprawiony. Oznaczenie zniknie po zapisaniu dokumentu.") } : [],
         DocumentOperation("Kopiuj dokument", "CopyOpenDocument", () => Fire(d.Copy), () => d.CanCopy, gap: true, hint: d.CopyHint),

@@ -23,6 +23,24 @@ public sealed class TableViewTests
         Assert.Equal("Przywrócono domyślny układ tabeli.", model.TableLayoutStatus);
     }
 
+    // ADR-079 §14: kwoty dokumentu mają jednoznaczne nazwy — cena jednostkowa, wartość netto, kwota VAT, wartość brutto.
+    [Theory]
+    [InlineData("Documents")]
+    [InlineData("KsefInvoices")]
+    [InlineData("DocumentLines")]
+    [InlineData("DocumentVatSummaries")]
+    [InlineData("KpirPendingDocuments")]
+    [InlineData("RevenuePendingDocuments")]
+    [InlineData("VatPendingDocuments")]
+    [InlineData("VatBadDebtCandidates")]
+    [InlineData("LegacyDocuments")]
+    public void DocumentTables_HaveUnambiguousAmountNames(string tableId)
+    {
+        var labels = TableCatalog.Find(tableId)!.Columns.Select(x => x.Label).ToArray();
+        Assert.Empty(labels.Intersect(["Kwota", "Kwota ogółem", "Netto", "VAT", "Brutto", "Cena", "Cena netto", "Cena brutto"]));
+        Assert.Equal(labels.Length, labels.Distinct().Count());
+    }
+
     [Fact]
     public void Catalog_HierarchyPermissionLossAndFutureColumnsAreSafe()
     {

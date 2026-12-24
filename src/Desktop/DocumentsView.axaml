@@ -177,9 +177,9 @@
                   <TextBlock Text="{Binding LineRowsStatus}" Classes="cardHint" VerticalAlignment="Center" AutomationProperties.AutomationId="DocumentLineStatus"/>
                   <WrapPanel Grid.Column="1" Classes="lineTotal" ToolTip.Tip="Suma kwot pozycji; przy korekcie stan przed korektą liczy się ze znakiem minus. Program nie sprawdza zgodności kwot.">
                     <TextBlock Text="{Binding TotalLabel}"/>
-                    <TextBlock Text="netto"/><TextBlock Text="{Binding NetTotal}" Classes="sum"/>
-                    <TextBlock Text="VAT"/><TextBlock Text="{Binding VatTotal}" Classes="sum"/>
-                    <TextBlock Text="brutto"/><TextBlock Text="{Binding GrossTotal}" Classes="sum" AutomationProperties.AutomationId="DocumentGrossTotal"/>
+                    <TextBlock Text="wartość netto"/><TextBlock Text="{Binding NetTotal}" Classes="sum"/>
+                    <TextBlock Text="kwota VAT"/><TextBlock Text="{Binding VatTotal}" Classes="sum"/>
+                    <TextBlock Text="wartość brutto"/><TextBlock Text="{Binding GrossTotal}" Classes="sum" AutomationProperties.AutomationId="DocumentGrossTotal"/>
                   </WrapPanel>
                 </Grid>
                 <SelectableTextBlock Text="{Binding AmountsNotice}" IsVisible="{Binding HasAmountsNotice}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"
@@ -190,7 +190,7 @@
                     <TextBlock Text="{Binding LineNumber, StringFormat='Szczegóły pozycji {0}'}" FontWeight="SemiBold"/>
                     <WrapPanel>
                       <StackPanel Classes="field"><TextBlock Text="Kategoria VAT"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
-                      <StackPanel Classes="field" Width="120"><TextBlock Text="Cena brutto"/><TextBox Text="{Binding UnitPriceGross, Mode=TwoWay}"/></StackPanel>
+                      <StackPanel Classes="field" Width="120"><TextBlock Text="Cena jedn. brutto"/><TextBox Text="{Binding UnitPriceGross, Mode=TwoWay}"/></StackPanel>
                       <StackPanel Classes="field"><TextBlock Text="Kategoria księgowa"/><ComboBox ItemsSource="{Binding Choices.AccountingCategories}" SelectedItem="{Binding AccountingCategory, Mode=TwoWay}"/></StackPanel>
                       <StackPanel Classes="field" Width="120"><TextBlock Text="GTU"/><ComboBox ItemsSource="{Binding Choices.GtuCodes}" SelectedItem="{Binding GtuCode, Mode=TwoWay}"/></StackPanel>
                       <StackPanel Classes="field" Width="160"><TextBlock Text="Procedura"/><ComboBox ItemsSource="{Binding Choices.ProcedureCodes}" SelectedItem="{Binding ProcedureCode, Mode=TwoWay}"/></StackPanel>
@@ -232,9 +232,9 @@
                       <Border Classes="row"><WrapPanel>
                         <StackPanel Classes="wide"><TextBlock Text="Kategoria VAT *"/><ComboBox ItemsSource="{Binding Choices.VatCategories}" SelectedItem="{Binding VatCategory, Mode=TwoWay}"/></StackPanel>
                         <StackPanel Classes="field"><TextBlock Text="Stawka"/><ComboBox ItemsSource="{Binding Choices.VatRates}" SelectedItem="{Binding VatRate, Mode=TwoWay}"/></StackPanel>
-                        <StackPanel Classes="field"><TextBlock Text="Netto (przy marży — wartość sprzedaży)"/><TextBox Text="{Binding NetAmount, Mode=TwoWay}"/></StackPanel>
-                        <StackPanel Classes="field"><TextBlock Text="VAT"/><TextBox Text="{Binding VatAmount, Mode=TwoWay}"/></StackPanel>
-                        <StackPanel Classes="field"><TextBlock Text="VAT w zł"/><TextBox Text="{Binding VatAmountPLN, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Wartość netto (przy marży — wartość sprzedaży)"/><TextBox Text="{Binding NetAmount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Kwota VAT"/><TextBox Text="{Binding VatAmount, Mode=TwoWay}"/></StackPanel>
+                        <StackPanel Classes="field"><TextBlock Text="Kwota VAT w zł"/><TextBox Text="{Binding VatAmountPLN, Mode=TwoWay}"/></StackPanel>
                         <Button Content="Usuń" Click="RemoveRowClick" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
                       </WrapPanel></Border>
                     </DataTemplate>
@@ -387,7 +387,7 @@
                   <StackPanel Classes="field"><TextBlock Text="Okres od"/><CalendarDatePicker SelectedDate="{Binding PeriodFrom, Mode=TwoWay}"/></StackPanel>
                   <StackPanel Classes="field"><TextBlock Text="Okres do"/><CalendarDatePicker SelectedDate="{Binding PeriodTo, Mode=TwoWay}"/></StackPanel>
                   <StackPanel Classes="field" IsVisible="{Binding DetailReceivedDate}"><TextBlock Text="Data otrzymania"/><CalendarDatePicker SelectedDate="{Binding ReceivedDate, Mode=TwoWay}"/></StackPanel>
-                  <StackPanel Classes="field" ToolTip.Tip="Pole P_15 wzoru FA(3)"><TextBlock Text="Kwota należności ogółem"/><TextBox Text="{Binding TotalAmount, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentTotal"/></StackPanel>
+                  <StackPanel Classes="field" ToolTip.Tip="Kwota należności ogółem, razem z VAT (pole P_15 wzoru FA(3))"><TextBlock Text="Wartość brutto dokumentu"/><TextBox Text="{Binding TotalAmount, Mode=TwoWay}" AutomationProperties.AutomationId="DocumentTotal"/></StackPanel>
                   <StackPanel Classes="wide"><TextBlock Text="Numer KSeF"/><TextBox Text="{Binding KsefNumber, Mode=TwoWay}" MaxLength="36"/></StackPanel>
                   <StackPanel Classes="field"><TextBlock Text="Nadanie numeru KSeF"/><TextBox Text="{Binding KsefAssignedAt, Mode=TwoWay}" PlaceholderText="rrrr-mm-dd gg:mm:ss"/></StackPanel>
                   <StackPanel Classes="wide"><TextBlock Text="Krótki opis (widoczny na liście)"/><TextBox Text="{Binding Description, Mode=TwoWay}" MaxLength="256" AutomationProperties.AutomationId="DocumentDescription"/></StackPanel>

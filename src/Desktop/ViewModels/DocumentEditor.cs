@@ -267,7 +267,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     {
         var p = $"Pozycja {row + 1}, ";
         return new(DocumentText.Int(LineNumber, p + "numer"), Product.Id, DocumentText.Text(Name), DocumentText.Text(Unit),
-            DocumentText.Decimal(Quantity, p + "ilość"), DocumentText.Decimal(UnitPriceNet, p + "cena netto"), DocumentText.Decimal(UnitPriceGross, p + "cena brutto"),
+            DocumentText.Decimal(Quantity, p + "ilość"), DocumentText.Decimal(UnitPriceNet, p + "cena jednostkowa netto"), DocumentText.Decimal(UnitPriceGross, p + "cena jednostkowa brutto"),
             VatCategory.Id, VatRate.Id, AccountingCategory.Id, DocumentText.Decimal(NetAmount, p + "wartość netto"), DocumentText.Decimal(VatAmount, p + "kwota VAT"),
             DocumentText.Decimal(GrossAmount, p + "wartość brutto"), DocumentText.Text(LineUid), DocumentText.Date(LineSaleDate), DocumentText.Text(ProductIndex),
             DocumentText.Text(Gtin), DocumentText.Text(Pkwiu), DocumentText.Text(Cn), DocumentText.Text(Pkob), DocumentText.Decimal(Discount, p + "rabat"),
@@ -296,7 +296,7 @@ public sealed class VatSummaryRow(DocumentChoices choices) : EditorRow
     {
         var p = $"Stopka VAT, wiersz {row + 1}: ";
         return new(VatCategory.Id ?? throw new ArgumentException(p + "wybierz kategorię VAT."), VatRate.Id,
-            DocumentText.Decimal(NetAmount, p + "netto"), DocumentText.Decimal(VatAmount, p + "VAT"), DocumentText.Decimal(VatAmountPLN, p + "VAT w zł"));
+            DocumentText.Decimal(NetAmount, p + "wartość netto"), DocumentText.Decimal(VatAmount, p + "kwota VAT"), DocumentText.Decimal(VatAmountPLN, p + "kwota VAT w zł"));
     }
 }
 
@@ -950,8 +950,8 @@ public sealed class DocumentEditor : EditorRow
         {
             var used = Lines.Where(x => Read(x.NetAmount) is not null || Read(x.GrossAmount) is not null).ToArray();
             if (used.Length > 0 && used.Any(x => x.VatCategory.Id is null) && VatSummaries.Count == 0)
-                return "Wybierz kategorię VAT pozycji — wtedy program policzy podsumowanie VAT i kwotę ogółem.";
-            return CanRecalculate ? "Podsumowanie VAT albo kwota ogółem różni się od pozycji. „Przelicz podsumowanie” policzy je z pozycji." : "";
+                return "Wybierz kategorię VAT pozycji — wtedy program policzy podsumowanie VAT i wartość brutto dokumentu.";
+            return CanRecalculate ? "Podsumowanie VAT albo wartość brutto dokumentu różni się od pozycji. „Przelicz podsumowanie” policzy je z pozycji." : "";
         }
     }
     public bool HasAmountsNotice => AmountsNotice.Length > 0;
@@ -1003,7 +1003,7 @@ public sealed class DocumentEditor : EditorRow
         return new DocumentData(
             new DocumentHeaderData(Kind?.Id ?? throw new ArgumentException("Wybierz rodzaj dokumentu."), DocumentText.Text(KsefNumber), Currency.Code,
                 Author.Id, DocumentText.Date(IssueDate), DocumentText.Text(IssuePlace), DocumentText.Text(Number), DocumentText.Date(SaleDate),
-                DocumentText.Date(PeriodFrom), DocumentText.Date(PeriodTo), DocumentText.Decimal(TotalAmount, "Kwota należności ogółem"), assigned,
+                DocumentText.Date(PeriodFrom), DocumentText.Date(PeriodTo), DocumentText.Decimal(TotalAmount, "Wartość brutto"), assigned,
                 DocumentText.Date(ReceivedDate), DocumentText.Text(Notes), DocumentText.Text(Description), DocumentText.Text(InternalNumber), attention),
             Lines.Select((x, i) => x.Data(i)).ToArray(), VatSummaries.Select((x, i) => x.Data(i)).ToArray(), Parties.Select((x, i) => x.Data(i)).ToArray(),
             Relations.Select((x, i) => x.Data(i)).ToArray(), Descriptions.Select((x, i) => x.Data(i)).ToArray(),

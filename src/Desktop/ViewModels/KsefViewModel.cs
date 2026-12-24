@@ -73,7 +73,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         $"Numer KSeF: {x.KsefNumber}" + (x.IssueDate is { } date ? $"  ·  data wystawienia {DocumentText.Date(date, "")}" : ""),
         x.SellerName is null && x.SellerNip is null ? null : "Sprzedawca: " + string.Join(", NIP ", new[] { x.SellerName, x.SellerNip }.OfType<string>()),
         x.BuyerName is null && x.BuyerId is null ? null : "Nabywca: " + string.Join(", ", new[] { x.BuyerName, x.BuyerId }.OfType<string>()),
-        x.GrossAmount is null ? null : $"Netto {DocumentText.Amount(x.NetAmount ?? 0)}  ·  VAT {DocumentText.Amount(x.VatAmount ?? 0)}  ·  brutto {DocumentText.Amount(x.GrossAmount ?? 0)} {x.Currency}"
+        x.GrossAmount is null ? null : $"Wartość netto {DocumentText.Amount(x.NetAmount ?? 0)}  ·  kwota VAT {DocumentText.Amount(x.VatAmount ?? 0)}  ·  wartość brutto {DocumentText.Amount(x.GrossAmount ?? 0)} {x.Currency}"
     }.OfType<string>());
 
     // ADR-055 §11: faktury, które mają już swój dokument, ale skrzynka go nie wskazuje (np. dokument z FakturaXL albo wpisany ręcznie, ujęty w ewidencji).

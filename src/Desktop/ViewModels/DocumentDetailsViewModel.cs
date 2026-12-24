@@ -226,7 +226,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
 
     // Pod pozycjami: sumy i informacja, że różnią się od podsumowania VAT. Program niczego nie poprawia (dokument jak wystawiony).
     public string TotalsText => loaded?.Data.Lines is not { Length: > 0 } rows ? "" :
-        $"Razem pozycje: netto {Sum(rows, x => x.NetAmount)}   VAT {Sum(rows, x => x.VatAmount)}   brutto {Sum(rows, x => x.GrossAmount)}";
+        $"Razem pozycje: wartość netto {Sum(rows, x => x.NetAmount)}   kwota VAT {Sum(rows, x => x.VatAmount)}   wartość brutto {Sum(rows, x => x.GrossAmount)}";
     private static string Sum(DocumentLineData[] rows, Func<DocumentLineData, decimal?> amount) =>
         rows.Any(x => amount(x) is not null) ? DocumentText.Amount(Total(rows, amount)) : "—";
     private static decimal Total(DocumentLineData[] rows, Func<DocumentLineData, decimal?> amount) => rows.Sum(x => (x.IsBeforeCorrection ? -1 : 1) * (amount(x) ?? 0));
@@ -241,7 +241,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
             bool Differs(Func<DocumentLineData, decimal?> line, Func<DocumentVatSummaryData, decimal?> total) =>
                 rows.All(x => line(x) is not null) && Math.Abs(Total(rows, line) - totals.Sum(x => total(x) ?? 0)) > 0.01m * rows.Length;
             return Differs(x => x.NetAmount, x => x.NetAmount) || Differs(x => x.VatAmount, x => x.VatAmount)
-                ? $"Podsumowanie VAT ma inne kwoty: netto {DocumentText.Amount(totals.Sum(x => x.NetAmount ?? 0))}, VAT {DocumentText.Amount(totals.Sum(x => x.VatAmount ?? 0))}." : "";
+                ? $"Podsumowanie VAT ma inne kwoty: wartość netto {DocumentText.Amount(totals.Sum(x => x.NetAmount ?? 0))}, kwota VAT {DocumentText.Amount(totals.Sum(x => x.VatAmount ?? 0))}." : "";
         }
     }
 
