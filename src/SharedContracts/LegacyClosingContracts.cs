@@ -32,3 +32,17 @@ public sealed record LegacyClosingRequest(string? PlanToken, LegacyClosingMonth[
 
 // Completed — zakończenie importu firmy albo jego wznowienie.
 public sealed record LegacyCompletion(string? PlanToken, bool Completed);
+
+// ADR-080 §10.11: wycofanie importu — co program usunie, co zostaje i dlaczego. Kept — rekordy z importu, które zostają (Label — co, Reason — dlaczego).
+// ClosedPeriods — zamknięte miesiące z usuwanymi zapisami: wycofanie je otwiera, tylko za zgodą (ReopenPeriods). DeclaredPeriods — miesiące VAT z zapisaną
+// deklaracją JPK_V7, która zostaje bez zmian.
+public sealed record LegacyRollbackKept(string Label, string Reason);
+
+public sealed record LegacyRollbackView(int Documents, int VatEntries, int LedgerEntries, int RevenueEntries, int Inventories, int Assets,
+    LegacyRollbackKept[] Kept, LegacyClosingMonth[] ClosedPeriods, int[] DeclaredPeriods, int Contractors, string PlanToken)
+{
+    public const int MaxKept = 500;
+    public bool IsEmpty => Documents + VatEntries + LedgerEntries + RevenueEntries + Inventories + Assets == 0;
+}
+
+public sealed record LegacyRollbackRequest(string? PlanToken, bool ReopenPeriods);

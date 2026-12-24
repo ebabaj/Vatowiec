@@ -429,6 +429,35 @@ public sealed class LegacyImportDesktopTests : IDisposable
         Assert.Equal((true, LegacyBatchStates.Open), (screen.CanComplete, screen.Batch!.State));
     }
 
+    // ADR-080 §10.11: wycofanie pyta po podglądzie, mówi, co zniknie i co zostaje, a zgoda na otwarcie miesięcy idzie tylko z pytaniem o nie.
+    [Fact]
+    public async Task Rollback_ShowsWhatGoesAndStays_ThenAsksOnce()
+    {
+        var screen = await Accepted(LegacyImportViewModel.ClosingTab);
+        List<string> questions = [];
+        var answer = false;
+        screen.Confirm = text => { questions.Add(text); return Task.FromResult(answer); };
+        Assert.True(screen.CanRollback);
+        await screen.Rollback();
+        Assert.Null(api.RolledBack); // bez zgody nic nie znika
+        var question = Assert.Single(questions);
+        Assert.Contains("dokumenty: 2, wiersze ewidencji VAT: 3, wpisy w księdze: 1", question, StringComparison.Ordinal);
+        Assert.Contains("Kontrahenci założeni przez import (4) zostają", question, StringComparison.Ordinal);
+        Assert.Contains("FS 7/2023 — zmieniony w Vatowcu po przeniesieniu", question, StringComparison.Ordinal);
+        Assert.Contains("zostaną otwarte: VAT 01.2023", question, StringComparison.Ordinal);
+        Assert.Contains("Deklaracje JPK_V7 zapisane za 01.2023 zostają bez zmian", question, StringComparison.Ordinal);
+        answer = true;
+        await screen.Rollback();
+        Assert.Equal(("rollback", true), (api.RolledBack!.PlanToken, api.RolledBack.ReopenPeriods));
+        Assert.StartsWith("Import wycofany — usunięto: dokumenty: 2", messages[^1], StringComparison.Ordinal);
+
+        api.Rollback = api.Rollback with { Documents = 0, VatEntries = 0, LedgerEntries = 0 };
+        questions.Clear();
+        await screen.Rollback();
+        Assert.Empty(questions);
+        Assert.StartsWith("Nie ma nic do wycofania", messages[^1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Assets_Move_ThenEndKindIsChosenByUser()
     {
@@ -572,6 +601,10 @@ public sealed class LegacyImportFakeApi : IVatowiecApiClient
         new(202303, VatRegisterSides.Sale, 2, 300m, 69m, 69m, 2, 300m, 69m, null),
         new(202303, VatRegisterSides.Purchase, 1, 40m, 10m, null, 0, 0m, 0m, "Nieprzeniesione dokumenty: 1.")], 202306, 12.34m));
 
+    public LegacyRollbackRequest? RolledBack;
+    public LegacyRollbackView Rollback = new(2, 3, 1, 0, 0, 0, [new("FS 7/2023", "zmieniony w Vatowcu po przeniesieniu")], [new(ClosedPeriodAreas.Vat, 202301)], [202301], 4, "rollback");
+    Task<LegacyRollbackView> IVatowiecApiClient.LegacyRollback(Guid companyId) => Task.FromResult(Rollback);
+    Task<LegacyRollbackView> IVatowiecApiClient.RollbackLegacyImport(Guid companyId, LegacyRollbackRequest value) { RolledBack = value; return Task.FromResult(Rollback); }
     public LegacyClosingRequest? Closed;
     private bool completed;
     private LegacyClosingRow[] months = [new(ClosedPeriodAreas.Vat, 202301, LegacyClosingStates.Proposed, null, null, null, null),

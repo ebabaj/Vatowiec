@@ -60,6 +60,54 @@ public sealed partial class LegacyImportViewModel
 
     public Task Resume() => CanResume ? SetCompleted(false, "Import wznowiony.") : Task.CompletedTask;
 
+    // ADR-080 §10.11: wycofanie importu — najpierw podgląd z serwera, potem jedno pytanie z tym, co zniknie i co zostaje.
+    public bool CanRollback => mayImport && Batch is not null && Confirm is not null;
+
+    public async Task Rollback()
+    {
+        if (!CanRollback || Batch is not { } batch || Confirm is not { } ask) return;
+        LegacyRollbackView? view = null;
+        await run(async () => view = await api.LegacyRollback(companyId));
+        if (view is null) return;
+        if (view.IsEmpty) { report("Nie ma nic do wycofania: w Vatowcu nie ma dokumentów, wpisów ani środków założonych przez import i niezmienionych od tamtej pory."); return; }
+        if (!await ask(RollbackQuestion(view))) return;
+        await run(async () =>
+        {
+            var done = await api.RollbackLegacyImport(companyId, new(view.PlanToken, view.ClosedPeriods.Length > 0));
+            Forget();
+            closing = null;
+            batches = await api.LegacyBatches(companyId);
+            SetChoices(batch.Id);
+            Arrange([]);
+            report("Import wycofany — usunięto: " + RemovedText(done) + ". Dane można przenieść jeszcze raz.");
+        });
+    }
+
+    private static string RemovedText(LegacyRollbackView x) => string.Join(", ", new (string Label, int Count)[]
+    {
+        ("dokumenty", x.Documents), ("wiersze ewidencji VAT", x.VatEntries), ("wpisy w księdze", x.LedgerEntries), ("wpisy w ewidencji przychodów", x.RevenueEntries),
+        ("remanenty", x.Inventories), ("środki trwałe", x.Assets)
+    }.Where(c => c.Count > 0).Select(c => $"{c.Label}: {Count(c.Count)}"));
+
+    private static string RollbackQuestion(LegacyRollbackView x)
+    {
+        const int Shown = 8;
+        var text = new System.Text.StringBuilder("Wycofać import ze starego programu? Z Vatowca zostaną usunięte zapisy założone przez import — " + RemovedText(x) + ".");
+        if (x.Contractors > 0) text.Append($" Kontrahenci założeni przez import ({Count(x.Contractors)}) zostają w kartotece.");
+        if (x.Kept.Length > 0)
+        {
+            text.Append($" Zostaje to, co zmieniono albo wskazano w Vatowcu ({Count(x.Kept.Length)}{(x.Kept.Length >= LegacyRollbackView.MaxKept ? " i więcej" : "")}): ");
+            text.Append(string.Join("; ", x.Kept.Take(Shown).Select(k => $"{k.Label} — {k.Reason}")));
+            text.Append(x.Kept.Length > Shown ? "; …" : "").Append('.');
+        }
+        if (x.ClosedPeriods.Length > 0)
+            text.Append(" Zamknięte miesiące z usuwanymi zapisami zostaną otwarte: ")
+                .Append(string.Join(", ", x.ClosedPeriods.GroupBy(m => m.Area).Select(g => $"{(g.Key == ClosedPeriodAreas.Vat ? "VAT" : "podatek dochodowy")} {string.Join(", ", g.Select(m => ClosedPeriodAreas.Month(m.Period)))}"))).Append('.');
+        if (x.DeclaredPeriods.Length > 0)
+            text.Append(" Deklaracje JPK_V7 zapisane za ").Append(string.Join(", ", x.DeclaredPeriods.Select(ClosedPeriodAreas.Month))).Append(" zostają bez zmian.");
+        return text.Append(" Odpowiedniki słowników, decyzje i kopia plików starego programu zostają, więc import można powtórzyć.").ToString();
+    }
+
     private Task SetCompleted(bool completed, string done) => Batch is not { } batch || closing is null ? Task.CompletedTask : run(async () =>
     {
         closing = await api.CompleteLegacyImport(companyId, batch.Id, new(closing!.PlanToken, completed));

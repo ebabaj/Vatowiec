@@ -99,17 +99,20 @@ public static class DocumentStore
     public static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     // Tabele zależne zastępowane w całości (ADR-049 pkt 4); używane też przez import z FakturaXL (ADR-053).
-    public static async Task DeleteChildren(CompanyDbContext db, int id, CancellationToken ct)
+    public static Task DeleteChildren(CompanyDbContext db, int id, CancellationToken ct) => DeleteChildren(db, [id], ct);
+
+    // Wiele dokumentów (wycofanie importu historii) jednym poleceniem na tabelę.
+    public static async Task DeleteChildren(CompanyDbContext db, int[] ids, CancellationToken ct)
     {
-        await db.DocumentDescriptions.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentExchangeRates.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentLines.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentPayments.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentVatSummaries.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentParties.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentRelations.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentBankAccounts.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
-        await db.DocumentSettlements.Where(x => x.DocumentId == id).ExecuteDeleteAsync(ct);
+        await db.DocumentDescriptions.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentExchangeRates.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentLines.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentPayments.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentVatSummaries.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentParties.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentRelations.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentBankAccounts.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
+        await db.DocumentSettlements.Where(x => ids.Contains(x.DocumentId)).ExecuteDeleteAsync(ct);
     }
 
     public static Task AddChildren(CompanyDbContext db, int id, DocumentData data, CancellationToken ct) => AddChildren(db, [(id, data)], ct);

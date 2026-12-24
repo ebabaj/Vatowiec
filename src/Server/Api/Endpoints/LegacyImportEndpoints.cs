@@ -92,6 +92,13 @@ public static class LegacyImportEndpoints
                 : Error(403, "tax_settings_permission_denied", "Okresy zamyka osoba z prawem „Parametry podatkowe firmy” albo administrator instalacji.")));
         root.MapPost("/{batchId:int}/completion", (Guid companyId, int batchId, LegacyCompletion? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
             Write(companyId, http, s, async (x, actor, ct) => Results.Ok(await (await x.Closing(ct)).Complete(batchId, value, actor, ct))));
+
+        // §10.11: wycofanie importu — wszystkie paczki firmy naraz. Zamknięte miesiące otwiera tylko osoba, która może to zrobić w Ustawieniach firmy → Podatki.
+        root.MapGet("/rollback", (Guid companyId, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Read(companyId, http, s, async (x, ct) => await (await x.Rollback(ct)).View(ct)));
+        root.MapPost("/rollback", (Guid companyId, LegacyRollbackRequest? value, HttpContext http, [AsParameters] LegacyImportServices s) =>
+            Write(companyId, http, s, async (x, actor, ct) =>
+                Results.Ok(await (await x.Rollback(ct)).Rollback(value, await TaxSettingsEndpoints.CanEdit(x.Access, s.System, http), actor, ct))));
     }
 
     // Usługi importu dla bazy jednej firmy.
@@ -105,6 +112,7 @@ public static class LegacyImportEndpoints
         public async Task<LegacyLedgerService> Ledger(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
         public async Task<LegacyClosingService> Closing(CancellationToken ct) => new(access.Context, Imports, Contractors, Documents, await Ledger(ct), await Assets(ct), s.Clock);
         public async Task<LegacyAssetService> Assets(CancellationToken ct) => new(access.Context, Imports, await TaxRuleStore.Book(s.System, ct), s.Clock);
+        public async Task<LegacyRollbackService> Rollback(CancellationToken ct) => new(access.Context, await TaxRuleStore.Book(s.System, ct), s.Clock);
     }
 
     private static Task<AuthorizedCompanyDatabase> Resolve(Guid companyId, HttpContext http, LegacyImportServices s) =>

@@ -109,7 +109,63 @@ public sealed class LegacyImportSqlTests
         await Again(client, route, async vat => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(Data().Set("RV", 0, "VAT", vat).Set("RVV", 0, "VAT", vat))), HttpStatusCode.Created), Company);
         await Assets(client, asReader, route, batch.Id, async data => await Ok<LegacyBatch>(client.PostAsJsonAsync(route, Package(data)), HttpStatusCode.Created), Data, Company);
         await Closing(client, asReader, route, Company);
+        await Rollback(client, asReader, route, Company);
     });
+
+    // §10.11: wycofanie usuwa to, co założył import i czego nikt w Vatowcu nie zmienił. Dokument zmieniony po przeniesieniu zostaje w całości, kontrahenci
+    // zostają, zamknięte miesiące otwierają się tylko za zgodą, a dane da się przenieść jeszcze raz.
+    private static async Task Rollback(HttpClient client, HttpClient reader, string root, Func<CompanyDbContext> company)
+    {
+        var route = root + "/rollback";
+        await Fails(reader.GetAsync(route), HttpStatusCode.Forbidden);
+        int touched;
+        (int Documents, int Vat, int Ledger, int Assets, int Contractors) before;
+        await using (var db = company())
+        {
+            var created = await db.LegacyRecordLinks.Where(x => x.SourceTable == "KD" && x.IsCreated).Select(x => x.TargetId).ToListAsync();
+            touched = await db.Documents.Where(x => created.Contains(x.Id) && db.VatRegisterEntries.Any(e => e.DocumentId == x.Id)).OrderBy(x => x.Id).Select(x => x.Id).FirstAsync();
+            // Zmiana w Vatowcu po przeniesieniu — wpis historii spoza importu, jak przy zapisie formularza.
+            db.DocumentChanges.Add(new DocumentChange("Document", touched, Guid.NewGuid(), Guid.NewGuid(), "fikcyjny", DateTimeOffset.UtcNow, "edycja-w-vatowcu", "{}", "{}"));
+            await db.SaveChangesAsync();
+            before = (await db.Documents.CountAsync(), await db.VatRegisterEntries.CountAsync(), await db.KpirEntries.CountAsync() + await db.RevenueEntries.CountAsync(),
+                await db.Assets.CountAsync(), await db.Contractors.CountAsync());
+        }
+        var view = await Ok<LegacyRollbackView>(client.GetAsync(route));
+        Assert.True(view is { Documents: > 0, VatEntries: > 0, Contractors: > 0 } && view.LedgerEntries + view.RevenueEntries > 0, $"{view}");
+        Assert.Contains(view.Kept, k => k.Reason == LegacyRollback.Touched);
+        Assert.NotEmpty(view.ClosedPeriods);
+        await Fails(reader.PostAsJsonAsync(route, new LegacyRollbackRequest(view.PlanToken, true)), HttpStatusCode.Forbidden);
+        await Fails(client.PostAsJsonAsync(route, new LegacyRollbackRequest("stary", true)), HttpStatusCode.Conflict, "legacy_plan_stale");
+        await Fails(client.PostAsJsonAsync(route, new LegacyRollbackRequest(view.PlanToken, false)), HttpStatusCode.Conflict, "confirmation_required");
+        Assert.Equal(view.PlanToken, (await Ok<LegacyRollbackView>(client.PostAsJsonAsync(route, new LegacyRollbackRequest(view.PlanToken, true)))).PlanToken);
+
+        await using (var db = company())
+        {
+            Assert.Equal((before.Documents - view.Documents, before.Vat - view.VatEntries, before.Ledger - view.LedgerEntries - view.RevenueEntries, before.Assets - view.Assets, before.Contractors),
+                (await db.Documents.CountAsync(), await db.VatRegisterEntries.CountAsync(), await db.KpirEntries.CountAsync() + await db.RevenueEntries.CountAsync(), await db.Assets.CountAsync(),
+                    await db.Contractors.CountAsync()));
+            Assert.True(await db.Documents.AnyAsync(x => x.Id == touched) && await db.VatRegisterEntries.AnyAsync(x => x.DocumentId == touched));
+            var periods = view.ClosedPeriods.Select(x => x.Area + x.Period).ToArray();
+            Assert.DoesNotContain(await db.ClosedPeriods.Select(x => x.Area + x.Period).ToListAsync(), periods.Contains);
+            Assert.Equal(view.ClosedPeriods.Length, await db.DocumentChanges.CountAsync(x => x.RecordType == "ClosedPeriod" && x.AfterJson == null && x.CorrelationId.StartsWith("legacy-")));
+            Assert.Equal(view.Documents, await db.DocumentChanges.CountAsync(x => x.RecordType == "Document" && x.AfterJson == null && x.CorrelationId.StartsWith("legacy-")));
+            var links = await db.LegacyRecordLinks.Where(x => x.SourceTable == "KD" && x.IsCreated).Select(x => x.TargetId).ToListAsync();
+            Assert.Contains(touched, links);
+            Assert.True(await db.Documents.CountAsync(x => links.Contains(x.Id)) == links.Count, "Powiązania wskazują tylko dokumenty, które zostały.");
+            Assert.All(await db.LegacyImportBatches.ToListAsync(), x => Assert.Equal(LegacyImportBatch.Open, x.State));
+        }
+        // Zostało tylko to, czego wycofanie nie usuwa.
+        var again = await Ok<LegacyRollbackView>(client.GetAsync(route));
+        Assert.True(again.IsEmpty);
+        await Fails(client.PostAsJsonAsync(route, new LegacyRollbackRequest(again.PlanToken, true)), HttpStatusCode.Conflict, "legacy_nothing_ready");
+
+        // Usunięte dokumenty wracają jako gotowe i przenoszą się jeszcze raz.
+        var documents = $"{root}/{(await Ok<LegacyBatch[]>(client.GetAsync(root)))[0].Id}/documents";
+        var plan = await Ok<LegacyDocumentView>(client.GetAsync(documents));
+        Assert.Contains(plan.Rows, x => x.State == LegacyDocumentStates.Ready);
+        var moved = await Ok<LegacyDocumentMoved>(client.PostAsJsonAsync(documents, new LegacyDocumentMove(plan.PlanToken)));
+        Assert.True(moved.Created > 0, $"{moved.Created}");
+    }
 
     // Zgodny miesiąc zamyka się od razu, z różnicą dopiero z wyjaśnieniem; zakończony import wstrzymuje kroki do wznowienia.
     private static async Task Closing(HttpClient client, HttpClient reader, string root, Func<CompanyDbContext> company)

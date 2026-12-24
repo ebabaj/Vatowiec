@@ -117,6 +117,8 @@ public sealed partial class MainViewModel
             DocumentOperation("Zamknij miesiąc", "LegacyCloseMonth", () => Fire(t.CloseMonth), () => t.CanCloseMonth, hint: "Zamyka zaznaczony miesiąc. Przy różnicy najpierw wpisz wyjaśnienie pod tabelą."),
             DocumentOperation("Zakończ import", "LegacyComplete", () => Fire(t.Complete), () => t.CanComplete, gap: true, hint: "Wstrzymuje kroki importu. Przeniesione dane i kopia plików starego programu zostają."),
             DocumentOperation("Wznów import", "LegacyResume", () => Fire(t.Resume), () => t.CanResume, hint: "Pozwala dalej przenosić dane."),
+            DocumentOperation("Wycofaj import", "LegacyRollback", () => Fire(t.Rollback), () => t.CanRollback, gap: true,
+                hint: "Usuwa z Vatowca dokumenty, ewidencję VAT, księgę i środki trwałe założone przez import, jeśli nikt ich potem nie zmienił. Przed wycofaniem pokazuje, co zniknie, a co zostanie."),
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true)],
         LegacyImportViewModel.VatCheckTab or LegacyImportViewModel.TaxCheckTab => [
             DocumentOperation("Odśwież", "LegacyStepRefresh", () => Fire(t.Refresh), () => true, gap: true)],

@@ -304,6 +304,8 @@ public interface IVatowiecApiClient : IDisposable
     Task<LegacyClosingView> LegacyClosing(Guid companyId, int batchId) => throw new NotSupportedException();
     Task<LegacyClosingView> CloseLegacyMonths(Guid companyId, int batchId, LegacyClosingRequest value) => throw new NotSupportedException();
     Task<LegacyClosingView> CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value) => throw new NotSupportedException();
+    Task<LegacyRollbackView> LegacyRollback(Guid companyId) => throw new NotSupportedException();
+    Task<LegacyRollbackView> RollbackLegacyImport(Guid companyId, LegacyRollbackRequest value) => throw new NotSupportedException();
     // ADR-088: pliki JPK księgi, ewidencji przychodów i środków trwałych.
     Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => throw new NotSupportedException();
     Task<JpkLedgerPreview> JpkLedgerPreview(Guid companyId, JpkLedgerRequest value) => throw new NotSupportedException();
@@ -651,6 +653,8 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
     public Task<LegacyClosingView> LegacyClosing(Guid companyId, int batchId) => Get<LegacyClosingView>($"{LegacyPath(companyId)}/{batchId}/closing");
     public Task<LegacyClosingView> CloseLegacyMonths(Guid companyId, int batchId, LegacyClosingRequest value) => Post<LegacyClosingView>($"{LegacyPath(companyId)}/{batchId}/closing", value);
     public Task<LegacyClosingView> CompleteLegacyImport(Guid companyId, int batchId, LegacyCompletion value) => Post<LegacyClosingView>($"{LegacyPath(companyId)}/{batchId}/completion", value);
+    public Task<LegacyRollbackView> LegacyRollback(Guid companyId) => Get<LegacyRollbackView>($"{LegacyPath(companyId)}/rollback");
+    public Task<LegacyRollbackView> RollbackLegacyImport(Guid companyId, LegacyRollbackRequest value) => Post<LegacyRollbackView>($"{LegacyPath(companyId)}/rollback", value);
     // ADR-075: RAPORTY → „Plik JPK_VAT” — podgląd i wytworzenie pliku na serwerze.
     private static string JpkLedgerPath(Guid companyId) => $"api/v1/companies/{companyId}/jpk-ledgers";
     public Task<JpkLedgerChoice[]> JpkLedgerChoices(Guid companyId) => Get<JpkLedgerChoice[]>(JpkLedgerPath(companyId) + "/choices");

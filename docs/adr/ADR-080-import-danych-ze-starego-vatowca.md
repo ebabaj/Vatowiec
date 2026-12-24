@@ -513,4 +513,47 @@ a słowniki i kontrahenci wymagali pracy dla całej historii. Pomijanie dowolnyc
 - Zakres słowników i kontrahentów wyznacza wyłącznie `LegacyScope`: dokumenty od wybranego roku i przeniesione wcześniej, ich kontrahenci oraz własna firma.
 - Kategoria księgi zostaje na liście także wtedy, gdy wpis dokumentu z poprzedniego roku należy do miesiąca z zakresu.
 - Kontrahenta spoza zakresu nie ma na liście, nawet z zapisaną decyzją. Decyzja wraca po zmianie roku. Przeniesieni wcześniej zostają na liście.
-- Zmiana roku niczego nie usuwa. Wycofanie importu wymaga osobnej decyzji właściciela.
+- Zmiana roku niczego nie usuwa. Wycofanie importu — §10.11.
+
+### 10.11. Wycofanie importu — wdrożone 2026-12-24
+
+Uwaga użytkownika wydania 0.1.5: „czy można usunąć importowane dane albo od nowa importować całą firmę? Bo być może coś sobie źle zatwierdziłam”. Polecenie
+właściciela 2026-12-24: „przygotuj Wycofaj import, następnie wdróż”.
+
+| Element | Miejsce |
+|---|---|
+| Reguła — co usunąć, co zostaje i dlaczego | `LegacyRollback` (Core.Application/Legacy, bez EF) |
+| Dane i zapis | `LegacyRollbackService` |
+| API | `GET …/legacy-import/rollback` (podgląd), `POST …/legacy-import/rollback` |
+| Ekran | zakładka „Zakończenie”, operacja „Wycofaj import” |
+
+**Co usuwa.** Dokumenty, wiersze ewidencji VAT, wpisy księgi i ewidencji przychodów, remanenty i karty środków trwałych. Usuwane są tylko te, które według
+`legacy.RecordLinks` założył import (`IsCreated`) i których od przeniesienia nikt w Vatowcu nie zmienił. Zmiana to wpis historii bez znacznika `legacy-`, a dla wiersza
+ewidencji także ręczna zmiana. Środek z odpisami zatwierdzonymi w Vatowcu też zostaje. Obejmuje wszystkie paczki firmy.
+
+**Co zostaje.** Reguła liczy zależności do ustalenia się wyniku:
+
+- Dokument zmieniony w Vatowcu zostaje w całości, z ewidencją VAT i księgą, oraz z powiązaniem z rekordem starego programu.
+- Zostaje też dokument, który:
+  - ma wpis spoza importu albo zmieniony,
+  - jest wskazany w danych Vatowca: środek trwały założony w Vatowcu, zestawienie odpisów, korekta podatku, źródło marży, „rozpatrzono w całości”, FakturaXL,
+  - jest celem dokumentu, który zostaje.
+- Wiersz ewidencji wskazany przez wiersz, który zostaje (np. zapłata po uldze na złe długi), też zostaje.
+
+Podgląd wymienia, co zostaje i dlaczego. Usunięcie nie jest zakazane w żadnym z tych przypadków. Program nie usuwa jednak pracy użytkownika ani zapisów, od których ona zależy.
+
+**Kontrahenci zostają zawsze.** Historia zmian kontrahenta (`audit.ContractorChanges`) ma klucz obcy do karty, a historii nie usuwamy. Kartoteka nie jest też
+zapisem księgowym. Powiązania kontrahentów zostają, więc ponowne przeniesienie używa tych samych kart. Odpowiedniki słowników, decyzje, paczki, rok początkowy,
+historia rozliczeń VAT (`legacy.VatSettlements`), formy opodatkowania i rodzaje dokumentów założone przez import też zostają.
+
+**Zamknięte miesiące.** Usuwane zapisy mogą leżeć w zamkniętym okresie (VAT albo podatek dochodowy). Wtedy podgląd wymienia ten okres, a wycofanie go otwiera
+tylko za zgodą (`ReopenPeriods`; bez niej 409 `confirmation_required`). Otwiera też tylko osoba z prawem do parametrów podatkowych firmy
+(`TaxSettingsEndpoints.CanEdit`), z wpisem historii, tak jak w Ustawieniach firmy. Zapisane deklaracje JPK_V7 tych miesięcy zostają bez zmian, a podgląd je wymienia.
+
+**Zapis.** Wycofanie to jedna transakcja. Blokady idą w kolejności `LegacyImport` → `DocumentCreate` → `VatRegister` → `Kpir` → `CompanyProfile`.
+
+- Podgląd ma skrót. Inny skrót przy zapisie daje 409 `legacy_plan_stale`.
+- Każde usunięcie ma wpis historii ze znacznikiem `legacy-`. Treść usuniętego dokumentu jest w historii z przeniesienia — od tamtej pory się nie zmieniła.
+- Powiązania usuniętych rekordów znikają, więc rekordy wracają na listy importu jako „gotowe”.
+- Faktura KSeF traci tylko powiązanie z dokumentem.
+- Zakończony import zostaje wznowiony.

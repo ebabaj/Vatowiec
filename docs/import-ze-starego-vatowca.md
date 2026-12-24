@@ -197,3 +197,22 @@ Zakładka **Zakończenie** pokazuje miesiące obu programów, osobno dla VAT i p
 - Zamknięty miesiąc wstrzymuje też import, więc zamykaj dopiero to, czego nie będziesz już poprawiać w starym programie.
 
 **Zakończ import** wstrzymuje przenoszenie danych. Wszystko, co przeniesiono, i kopia plików starego programu zostają. Gdy trzeba coś jeszcze przenieść, kliknij **Wznów import**.
+
+## 12. Wycofanie importu
+
+**Wycofaj import** na zakładce **Zakończenie** usuwa z Vatowca dane, które założył import, żeby przenieść je jeszcze raz, np. po poprawieniu odpowiedników słowników. Najpierw program pokazuje pytanie z tym, co zniknie, a co zostanie. Bez zgody nic się nie zmienia.
+
+Usuwane są dokumenty, wiersze ewidencji VAT, wpisy w księdze i w ewidencji przychodów, remanenty i karty środków trwałych założone przez import.
+
+Zostaje:
+
+- wszystko, co zmieniono w Vatowcu po przeniesieniu: dokument zostaje wtedy w całości, razem ze swoją ewidencją VAT i księgą;
+- dokument, który ma wpis dodany w Vatowcu albo jest wskazany w danych Vatowca, np. przez środek trwały, korektę albo inny dokument;
+- kontrahenci — zostają w kartotece, a import przy ponownym przenoszeniu dalej ich używa; dane kontrahenta poprawisz na jego karcie;
+- odpowiedniki słowników, decyzje, rok początkowy i kopia plików starego programu;
+- formy opodatkowania i nowe rodzaje dokumentów — zmienisz je w **Ustawieniach firmy**;
+- zapisane deklaracje JPK — pytanie wymienia miesiące, których dotyczą.
+
+Gdy usuwane zapisy są w zamkniętych miesiącach, wycofanie otwiera te miesiące, a pytanie je wymienia. Wymaga to prawa „Parametry podatkowe firmy”.
+
+Wycofanie wznawia zakończony import. Usunięte dokumenty i wpisy wracają na listy importu jako „gotowe”. Każde usunięcie jest w historii zmian.
