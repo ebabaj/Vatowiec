@@ -103,7 +103,7 @@ public sealed class LumpSumViewModel : TaxYearViewModel
             + (sum > threshold ? $" — próg przekroczono o {Zloty(sum - threshold)}." : $" — do progu zostało {Zloty(threshold - sum)}.");
     }
 
-    protected override async Task Read()
+    protected override async Task ReadYear()
     {
         var response = await api.LumpSumYear(companyId, year, contactId);
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.LumpSumHistory(companyId, id, period) : [];

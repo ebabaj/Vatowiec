@@ -110,8 +110,12 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
     public string View => view;
     public bool IsPeriods => view == Periods;
 
+    // Zmiana roku albo właściciela w trakcie odczytu: odpowiedź dla poprzedniego wyboru jest pomijana, a odczyt powtarza się dla nowego.
+    private int choice, reading;
+
     private void ChangedChoice()
     {
+        choice++;
         historyPeriod = null; adding = false;
         if (view == History) view = Periods;
         ResetChoice();
@@ -139,8 +143,10 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     public Task Load() => Reload();
     public Task Refresh() => Reload();
-    protected Task Reload() => run(Read);
-    protected abstract Task Read();
+    private LatestRead? latest;
+    protected Task Reload() => (latest ??= new(run, () => (choice, view, historyPeriod), Read)).Run();
+    protected Task Read() { reading = choice; return ReadYear(); }
+    protected abstract Task ReadYear();
 
     // --- Reguły roku (ADR-086) i wielkości, które według nich wpisuje użytkownik ---
 
@@ -202,6 +208,7 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     protected void Accept(IncomeTaxOwner[] owners, int? contact, IncomeTaxTableRow[] items)
     {
+        if (reading != choice) return;
         Owners = owners;
         contactId = contact;
         // Stała lista wyboru, dopóki właściciele się nie zmienią (ComboBox porównuje pozycje).

@@ -141,7 +141,7 @@ public sealed class DocumentChoices
     }
 }
 
-public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues
+public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValues, IDefaultedValues
 {
     private string lineNumber = "", name = "", unit = "", quantity = "", priceNet = "", priceGross = "", net = "", vat = "", gross = "";
     private string uid = "", index = "", gtin = "", pkwiu = "", cn = "", pkob = "", discount = "", oss = "", excise = "";
@@ -152,6 +152,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     public bool FromGross { get; set; }
     // ADR-092 §11.13: pusta data pozycji to data z nagłówka (P_6, a bez niej P_1) — tabela ją pokazuje, dokument jej nie dostaje.
     public Func<DateTime?>? HeaderDate { get; set; }
+    public bool IsDefault(string column) => column == nameof(LineSaleDate) && LineSaleDate is null;
     public void HeaderDateChanged() => Notify(nameof(LineSaleDate));
     public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
     public string Name { get => name; set { Set(ref name, value); Notify(nameof(CanSaveAsProduct)); } }
@@ -819,14 +820,14 @@ public sealed class DocumentEditor : EditorRow
     {
         if (computing) return;
         if (sender is LineRow row && e.PropertyName is nameof(LineRow.Quantity) or nameof(LineRow.UnitPriceNet) or nameof(LineRow.UnitPriceGross) or nameof(LineRow.VatRate)
-                or nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount))
+                or nameof(LineRow.Discount) or nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount))
         {
             computing = true;
             try { Compute(row, e.PropertyName!); }
             finally { computing = false; }
         }
         if (e.PropertyName is nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount) or nameof(LineRow.IsBeforeCorrection)
-            or nameof(LineRow.Quantity) or nameof(LineRow.UnitPriceNet) or nameof(LineRow.UnitPriceGross) or nameof(LineRow.VatRate) or nameof(LineRow.VatCategory))
+            or nameof(LineRow.Quantity) or nameof(LineRow.UnitPriceNet) or nameof(LineRow.UnitPriceGross) or nameof(LineRow.VatRate) or nameof(LineRow.VatCategory) or nameof(LineRow.Discount))
             LinesChanged();
     }
 
@@ -869,15 +870,18 @@ public sealed class DocumentEditor : EditorRow
         {
             var price = Read(row.FromGross ? row.UnitPriceGross : row.UnitPriceNet);
             if (Read(row.Quantity) is not { } quantity || price is null) { if (field == nameof(LineRow.VatRate)) FromAmount(); return; }
-            if (!row.FromGross) Apply(DocumentAmounts.FromNetPrice(quantity, price.Value, known, percent));
-            else if (DocumentAmounts.FromGrossPrice(quantity, price.Value, known, percent) is { } a) Apply(a);
-            else row.GrossAmount = Money(DocumentAmounts.Round(quantity * price.Value));
+            // Rabat (P_10) to kwota na pozycję; nieczytelnego program nie zgaduje — wartości nie przelicza.
+            var discount = Read(row.Discount);
+            if (discount is null && !string.IsNullOrWhiteSpace(row.Discount)) return;
+            if (!row.FromGross) Apply(DocumentAmounts.FromNetPrice(quantity, price.Value, known, percent, discount ?? 0));
+            else if (DocumentAmounts.FromGrossPrice(quantity, price.Value, known, percent, discount ?? 0) is { } a) Apply(a);
+            else row.GrossAmount = Money(DocumentAmounts.Value(quantity, price.Value, discount ?? 0));
         }
         switch (field)
         {
             case nameof(LineRow.UnitPriceNet): row.FromGross = false; FromPrice(); break;
             case nameof(LineRow.UnitPriceGross): row.FromGross = true; FromPrice(); break;
-            case nameof(LineRow.Quantity): case nameof(LineRow.VatRate): FromPrice(); break;
+            case nameof(LineRow.Quantity): case nameof(LineRow.VatRate): case nameof(LineRow.Discount): FromPrice(); break;
             case nameof(LineRow.NetAmount): row.FromGross = false; FromAmount(); break;
             case nameof(LineRow.GrossAmount): row.FromGross = true; FromAmount(); break;
             default: if (Read(row.NetAmount) is { } n && Read(row.VatAmount) is { } v) row.GrossAmount = Money(n + v); break;
@@ -1019,11 +1023,7 @@ public sealed class DocumentEditor : EditorRow
         if (index < 0) return;
         Lines.RemoveAt(index);
         // Opisy i kursy wskazują pozycję przez indeks: wskazanie usuniętej znika, dalsze się przesuwają.
-        foreach (var d in Descriptions) d.Line = Shift(d.Line, index);
-        foreach (var r in ExchangeRates) r.Line = Shift(r.Line, index);
-        RefreshLineChoices();
-        foreach (var d in Descriptions) d.Line = Choices.Find(Choices.LineChoices, d.Line.Id);
-        foreach (var r in ExchangeRates) r.Line = Choices.Find(Choices.LineChoices, r.Line.Id);
+        RefreshLineChoices(index);
     }
     public void AddPayment() { Payments.Add(new PaymentRow(Choices) { Kind = Choices.PaymentKinds[0] }); RefreshPaymentChoices(); }
     public void RemovePayment(PaymentRow row)
@@ -1031,22 +1031,34 @@ public sealed class DocumentEditor : EditorRow
         var index = Payments.IndexOf(row);
         if (index < 0) return;
         Payments.RemoveAt(index);
-        foreach (var r in ExchangeRates) r.Payment = Shift(r.Payment, index);
-        RefreshPaymentChoices();
-        foreach (var r in ExchangeRates) r.Payment = Choices.Find(Choices.PaymentChoices, r.Payment.Id);
+        RefreshPaymentChoices(index);
     }
 
-    private static Choice Shift(Choice choice, int removed) => choice.Id is not { } i ? choice : i == removed ? DocumentChoices.None : i > removed ? new Choice(i - 1, "") : choice;
+    private static int? Shift(int? id, int? removed) => id is not { } i || removed is not { } gone ? id : i == gone ? null : i > gone ? i - 1 : i;
 
-    private void RefreshLineChoices()
+    // Lista wyboru na ekranie po wymianie pozycji gubi zaznaczenie i zapisuje „(brak)” w wierszu — wskazania zapamiętujemy przed zmianą listy
+    // i przywracamy po niej. removed — indeks usuniętej pozycji.
+    private void RefreshLineChoices(int? removed = null)
     {
-        Choices.LineChoices.Clear(); Choices.LineChoices.Add(DocumentChoices.None);
-        for (var i = 0; i < Lines.Count; i++) Choices.LineChoices.Add(new Choice(i, $"Pozycja {i + 1}" + (Lines[i].Name is { Length: > 0 } n ? $" — {n}" : "")));
+        var descriptions = Descriptions.Select(x => (Row: x, Id: Shift(x.Line.Id, removed))).ToArray();
+        var rates = ExchangeRates.Select(x => (Row: x, Id: Shift(x.Line.Id, removed))).ToArray();
+        Replace(Choices.LineChoices, [.. Lines.Select((x, i) => new Choice(i, $"Pozycja {i + 1}" + (x.Name is { Length: > 0 } n ? $" — {n}" : "")))]);
+        foreach (var (row, id) in descriptions) row.Line = Choices.Find(Choices.LineChoices, id);
+        foreach (var (row, id) in rates) row.Line = Choices.Find(Choices.LineChoices, id);
     }
-    private void RefreshPaymentChoices()
+    private void RefreshPaymentChoices(int? removed = null)
     {
-        Choices.PaymentChoices.Clear(); Choices.PaymentChoices.Add(DocumentChoices.None);
-        for (var i = 0; i < Payments.Count; i++) Choices.PaymentChoices.Add(new Choice(i, $"Płatność {i + 1}"));
+        var rates = ExchangeRates.Select(x => (Row: x, Id: Shift(x.Payment.Id, removed))).ToArray();
+        Replace(Choices.PaymentChoices, [.. Payments.Select((_, i) => new Choice(i, $"Płatność {i + 1}"))]);
+        foreach (var (row, id) in rates) row.Payment = Choices.Find(Choices.PaymentChoices, id);
+    }
+    // Zmienia tylko różniące się pozycje listy; pierwszą jest zawsze „(brak)”.
+    private static void Replace(ObservableCollection<Choice> list, Choice[] items)
+    {
+        while (list.Count > items.Length + 1) list.RemoveAt(list.Count - 1);
+        for (var i = 0; i < items.Length; i++)
+            if (i + 1 == list.Count) list.Add(items[i]);
+            else if (list[i + 1] != items[i]) list[i + 1] = items[i];
     }
     public void ContractorsChanged() => Notify(nameof(AuthorChoices));
 

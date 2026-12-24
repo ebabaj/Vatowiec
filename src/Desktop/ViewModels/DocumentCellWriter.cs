@@ -216,6 +216,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public async Task Fill(IReadOnlyList<DocumentDetailRow> rows, DocumentDetailRow edited, string column, string? text, CellChoice? choice, DocumentListItem document, Func<string?> version, Func<DocumentListItem?> current)
     {
         if (!canEdit || NotPicked(edited, column, text, choice)) return;
+        version = Latest(document.Id, version);
         var type = (edited.IsSummary ? TableCatalog.DocumentVatSummaries : TableCatalog.DocumentLines).Columns.FirstOrDefault(x => x.Id == column)?.DataType;
         if (Value(edited.Key(column), edited.Lock(column), Kind(column, type), text) is not { } entered) return;
         var open = rows.Where(x => x.DocumentId == document.Id && !x.IsNew && x.Lock(column) is null && x.Seen(column) != entered.Value).ToArray();
@@ -233,7 +234,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             void All(TableCellState? state) { foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, state); }
             try
             {
-                if (await Ask(document.Id, new(operation, changes, RowVersion: version() ?? written.GetValueOrDefault(document.Id))) is not { } saved) { All(null); report(NotAgreed); return; }
+                if (await Ask(document.Id, new(operation, changes, RowVersion: version())) is not { } saved) { All(null); report(NotAgreed); return; }
                 await Accept(document, saved, current);
                 if (saved.Undo is { } undo) Undoable?.Invoke(new(document.Id, saved.Item.Number, undo));
                 foreach (var key in keys) if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Show(key);
@@ -247,6 +248,14 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
             catch (Exception failure) when (CellWriteQueue.IsUnknownOutcome(failure)) { All(new("Unknown", saving.Text, CellWriteQueue.UnknownMessage)); }
             catch (NotSupportedException) { All(new("Error", saving.Text, "Ta wersja serwera nie pozwala zmienić dokumentu w tabeli — użyj formularza dokumentu.")); }
         });
+    }
+
+    // Wersja dokumentu dla zapisu: ze szczegółów; gdy pokazują już inny dokument — z ostatniego zapisu w tej kolejce, a bez niego wersja z chwili
+    // wpisania wartości.
+    private Func<string?> Latest(int documentId, Func<string?> version)
+    {
+        var (entered, before) = (version(), written.GetValueOrDefault(documentId));
+        return () => version() ?? (written.GetValueOrDefault(documentId) is { } now && now != before ? now : entered ?? before);
     }
 
     // Wartość w postaci kanonicznej; null — nie nadaje się do zapisu, wyjaśnienie jest w stanie komórki.
@@ -269,11 +278,12 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         var saving = new TableCellState("Saving", shown, "Zapisywanie…");
         Set(key, saving);
         var operation = Guid.NewGuid();
+        if (version is not null) version = Latest(row.Id, version);
         return Queue(row.Id, async () =>
         {
             try
             {
-                var request = new DocumentFieldsRequest(operation, [new(field, value, Seen(), line)], RowVersion: version is null ? null : version() ?? written.GetValueOrDefault(row.Id));
+                var request = new DocumentFieldsRequest(operation, [new(field, value, Seen(), line)], RowVersion: version?.Invoke());
                 if (await Ask(row.Id, request) is not { } saved)
                 {
                     if (ReferenceEquals(states.GetValueOrDefault(key), saving)) Set(key, null);

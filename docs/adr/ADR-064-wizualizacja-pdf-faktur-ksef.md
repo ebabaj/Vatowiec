@@ -70,8 +70,8 @@ rysuje kod QR i numer KSeF pod nim.
 - `GET /api/v1/companies/{companyId}/ksef/invoices/{invoiceId}/pdf` — prawo
   `ViewDocuments`, jak odczyt oryginału XML. PDF powstaje przy każdym żądaniu, nic nie
   zapisujemy. Błędy: 404 `ksef_invoice_missing`, 422 `ksef_pdf_link_missing`,
-  503 `ksef_pdf_unavailable` (brak exe na serwerze), 422 `ksef_pdf_failed` (komunikat
-  generatora, np. nieznana wersja formularza).
+  503 `ksef_pdf_unavailable` (brak exe na serwerze), 422 `ksef_pdf_failed` (stały opis
+  po polsku; tekstu generatora nie pokazujemy — bywa techniczny albo zawiera treść faktury).
 - `KsefPdfRenderer` (Infrastructure) uruchamia exe jako osobny proces: bez okna, limit
   czasu 30 s z ubiciem drzewa procesów, najwyżej 2 jednocześnie (`KsefPdf:*`
   w konfiguracji: `ExecutablePath`, `TimeoutSeconds`, `MaxConcurrency`). Treści faktury

@@ -507,13 +507,14 @@ brutto samodzielnie”, a w zakładce rejestru i księgi „trzeba od nowa wpisy
 wszystkie 5 punktów”.
 
 - Regułę ma wyłącznie `DocumentAmounts` (SharedContracts). Zaokrąglenie do grosza od pół grosza w górę (art. 106e ust. 11 ustawy o VAT).
-  - Pozycja: wartość = ilość × cena (bez ilości program wartości nie liczy), VAT od wartości netto albo — przy cenie brutto — z wartości brutto.
+  - Pozycja: wartość = ilość × cena − rabat (bez ilości program wartości nie liczy; rabat P_10 to kwota na całą pozycję, decyzja właściciela
+    2026-12-24), VAT od wartości netto albo — przy cenie brutto — z wartości brutto.
   - Podsumowanie VAT: grupa to kategoria VAT i stawka, podatek od sumy wartości netto grupy (art. 106e ust. 1 pkt 14), a gdy wszystkie pozycje grupy
     są w cenach brutto — od sumy wartości brutto (art. 106e ust. 7 i 8). Pozycja „stan przed korektą” wchodzi ze znakiem minus.
   - Kwota należności ogółem = suma netto i VAT podsumowania.
 - Formularz (`DocumentEditor`) liczy tylko w odpowiedzi na zmianę wpisaną przez użytkownika — **nigdy przy odczycie**. Faktura z KSeF czy z importu
   zostaje taka, jak ją wystawiono (ADR-049), dopóki użytkownik czegoś w niej nie zmieni.
-  - Ilość, cena netto, stawka → wartość netto, VAT i brutto; cena brutto → brutto, VAT i netto; wpisana wartość netto albo brutto zostaje, a pozostałe
+  - Ilość, cena netto, rabat, stawka → wartość netto, VAT i brutto; cena brutto → brutto, VAT i netto; wpisana wartość netto albo brutto zostaje, a pozostałe
     kwoty pozycji wynikają z niej; wpisany VAT zmienia tylko brutto. Pole właśnie wpisywane nie jest przepisywane.
   - Podsumowanie VAT i kwota ogółem idą za pozycjami, dopóki były puste albo zgodne z pozycjami. Poprawione ręcznie (albo inne u wystawcy) zostają; wtedy
     formularz pokazuje uwagę, a operacja „Przelicz podsumowanie” zastępuje je wyliczeniem z pozycji. Kwotę w złotych przy walucie obcej program zostawia.
@@ -539,6 +540,7 @@ Uwaga użytkownika: „daty przy każdej pozycji — jeżeli to musi być, niech
   z nagłówka (ADR-069 §7.2). Pusta data w tabeli pozycji (formularz i szczegóły pod listą) pokazuje więc datę sprzedaży z nagłówka, a bez niej datę
   wystawienia, i zmienia się razem z nimi.
 - To tylko wyświetlanie: dokument dostaje datę pozycji wyłącznie wpisaną przez użytkownika (`LineRow.HeaderDate`). Dymek kolumny to wyjaśnia.
+- Edycja takiej komórki zaczyna się od pustego pola (`IDefaultedValues`), więc samo F2 i Enter niczego nie zapisuje (przegląd kodu 2026-12-24, E2).
 
 ### 11.14 Kolumna „W księdze”
 
@@ -557,3 +559,11 @@ Uwaga użytkownika: hurtowo chce nadawać nie tylko kategorię i rejestr, ale te
   Opis jest klasyfikacją w VATowcu, więc wpisuje się także na fakturze z KSeF.
 - Ctrl+Enter w komórce „Opis” przy kilku zaznaczonych wierszach przenosi wpisany tekst do panelu, jak przy kategoriach.
 - Serwer: `POST …/documents/fields/batch` z `OnlyEmpty` przyjmuje pole `Description`; uzupełnianie pustego opisu ma wyłącznie `DocumentFieldEdits.Fill`.
+
+### 11.16 Poprawki po przeglądzie kodu (2026-12-24)
+
+- Wartość wpisana w szczegółach pod listą zapisuje się także po kliknięciu innego dokumentu. Przed zmianą dokumentu `DocumentDetailsViewModel.Leaving`
+  zatwierdza otwartą komórkę, a zapis używa wersji dokumentu, w którym ją wpisano.
+- Zmiana miesiąca, widoku, właściciela albo filtru w trakcie odczytu: odczyt powtarza się, aż lista pokaże to, co jest wybrane. Robi to wyłącznie
+  `LatestRead`; nowy ekran z wyborem okresu ma go używać zamiast samego `run(Read)`.
+- Dodanie, usunięcie albo zmiana nazwy pozycji nie kasuje wskazań pozycji i płatności w opisach i kursach (`DocumentEditor.RefreshLineChoices`).

@@ -135,7 +135,8 @@ i **push**. Poza tym etapem obowiązuje zasada ogólna (§6 — commit/push tylk
 w tym zakresie agent sam robi commit i push po każdym etapie. Rozstrzygnięcia: (G1) import uznaje fakturę za tę samą dopiero przy zgodnym
 wystawcy, numerze, **dacie i kwocie** — przy różnicy zakłada osobny dokument z opisem w „Wymaga uwagi”; (G2) wartość pozycji liczona po zmianie
 użytkownika **odejmuje rabat**, a zapisanych i zaimportowanych dokumentów program sam nie przelicza; (G3) spis z natury z pozycją bez ceny albo
-ilości **tylko ostrzega** — zaliczka i plik JPK liczą się dalej. Szczegółów podatności nie wpisuj do repozytorium (jest publiczne) przed
+ilości **tylko ostrzega** — zaliczka i plik JPK liczą się dalej. Etapy 1–5 wdrożone 2026-12-24. Listę zależną od wyboru użytkownika (okres, widok,
+właściciel, filtry) czyta w kliencie wyłącznie `LatestRead` — samo `run(Read)` gubiło zmianę zrobioną w trakcie odczytu. Szczegółów podatności nie wpisuj do repozytorium (jest publiczne) przed
 wydaniem poprawki.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,

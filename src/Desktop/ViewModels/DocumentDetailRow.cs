@@ -5,7 +5,7 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // ADR-092 §3.2, §4.1: wiersz szczegółów pod listą dokumentów — pozycja albo wiersz podsumowania VAT. Komórka zapisuje się od razu
 // (DocumentCellWriter), a po zapisie zmienia się w miejscu, żeby kursor został tam, gdzie był. Ostatni, pusty wiersz dopisuje nowy.
-public sealed class DocumentDetailRow(bool summary, int documentId, int place) : INotifyPropertyChanged, ITableRowValues
+public sealed class DocumentDetailRow(bool summary, int documentId, int place) : INotifyPropertyChanged, ITableRowValues, IDefaultedValues
 {
     private Func<string, object?>? cell;
     private Func<string, string?>? seen;
@@ -30,6 +30,9 @@ public sealed class DocumentDetailRow(bool summary, int documentId, int place) :
     public object? Cell(string column) => cell?.Invoke(column);
     // Pola Tak/Nie nowego wiersza znaczą „Nie” — wybranie „Nie” nie dopisuje pozycji.
     public string? Seen(string column) => seen is null ? column is "Annex15" or "IsBeforeCorrection" ? "false" : null : seen(column);
+
+    // Data pozycji pokazana z nagłówka — pozycja jej nie ma, więc edycja zaczyna się od pustego pola.
+    public bool IsDefault(string column) => !IsNew && column == "LineSaleDate" && Seen(column) is null;
 
     // Kategorie istniejącej pozycji zmieniają też podsumowanie VAT i księgę, więc mają własne pola.
     private bool IsCategory(string column) => !IsSummary && DocumentFields.Lines.Contains(column);

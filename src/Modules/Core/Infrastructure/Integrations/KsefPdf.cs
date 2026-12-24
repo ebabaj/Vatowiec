@@ -5,7 +5,8 @@ namespace Vatowiec.Core.Infrastructure.Integrations;
 
 // ADR-064: wizualizacja PDF faktury z KSeF tworzona niezmienionym generatorem MF (ksef-pdf.exe, budowany
 // skryptem tools/ksef-pdf/Build-KsefPdf.ps1). Osobny proces: XML na standardowym wejściu, PDF na wyjściu,
-// bez sieci i bez plików tymczasowych. Treści faktury ani komunikatów generatora nie zapisujemy w logach.
+// bez sieci i bez plików tymczasowych. Komunikaty generatora (techniczne, mogą zawierać treść faktury) nie trafiają ani do
+// użytkownika, ani do logów — użytkownik widzi tylko stały opis po polsku.
 public sealed class KsefPdfOptions
 {
     public const string Section = "KsefPdf";
@@ -32,7 +33,6 @@ public interface IKsefPdfRenderer
 
 public sealed class KsefPdfRenderer(IOptions<KsefPdfOptions> options) : IKsefPdfRenderer
 {
-    private const int MaxErrorLength = 500;
     private readonly KsefPdfOptions settings = options.Value;
     private readonly SemaphoreSlim gate = new(Math.Max(1, options.Value.MaxConcurrency));
 
@@ -83,7 +83,7 @@ public sealed class KsefPdfRenderer(IOptions<KsefPdfOptions> options) : IKsefPdf
             catch (IOException) { } // generator zakończył się przed odczytem wejścia — powód poda kod wyjścia
             await Task.WhenAll(copy, error);
             await process.WaitForExitAsync(timeout.Token);
-            if (process.ExitCode != 0) return KsefPdfResult.Failed(FirstLine(await error));
+            if (process.ExitCode != 0) return KsefPdfResult.Failed("generator zakończył się błędem.");
         }
         catch (OperationCanceledException)
         {
@@ -93,12 +93,5 @@ public sealed class KsefPdfRenderer(IOptions<KsefPdfOptions> options) : IKsefPdf
         }
         var pdf = output.ToArray();
         return pdf.AsSpan().StartsWith("%PDF-"u8) ? new KsefPdfResult(pdf) : KsefPdfResult.Failed("generator nie zwrócił pliku PDF.");
-    }
-
-    private static string FirstLine(string text)
-    {
-        var line = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
-        line = line.Length > MaxErrorLength ? line[..MaxErrorLength] : line;
-        return line.Length > 0 ? line : "generator zakończył się błędem.";
     }
 }

@@ -380,3 +380,5 @@ nowelizacji nie sprawdzano pod kątem tych dwóch przepisów.
   termin płatności niezgodny z ustawą o nadmiernych opóźnieniach (ust. 15), PIT kasowy (art. 44 ust. 25).
 - „Zapłacono…” w widoku korekt przygotowuje korektę odwrotną (art. 44 ust. 21 i 22). Miesiąc zapłaty wpisuje użytkownik.
 - Przy zaliczkach uproszczonych lista jest niedostępna, bo przepis ich nie obejmuje (§4.1).
+- Kwota wpisana na liście i zaznaczenie dotyczą podatnika i roku, dla których je zrobiono; u drugiego wspólnika lista zaczyna się
+  od wyliczonych kwot (przegląd kodu 2026-12-24, E4).

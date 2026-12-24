@@ -9,12 +9,14 @@ public sealed record JpkVatDeclarationInput(long? PreviousSurplus = null, long? 
 // Okres pliku (RRRRMM), części pliku i dane deklaracji. ReplaceUnsent — usuń niewysłane pliki tej formy za ten okres
 // (status „Wytworzony”) i zapisz nowy (ADR-075 §7).
 public sealed record JpkVatFileRequest(int Period, bool IncludeRecords, bool IncludeDeclaration, JpkVatDeclarationInput? Input,
-    bool InstructionsAccepted, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false, OwnValue[]? Own = null);
+    bool InstructionsAccepted, Guid? OperationId = null, string? ComputerName = null, bool ReplaceUnsent = false, OwnValue[]? Own = null,
+    string? Fingerprint = null);
 
 public sealed record JpkVatAmount(string Field, long Amount);
 
 // Podgląd: cel (1 — złożenie, 2 — korekta), podpowiedzi zakresu korekty i pól deklaracji, wyliczona deklaracja,
-// liczby wierszy, sumy kontrolne, blokady (Errors) i uwagi (Warnings).
+// liczby wierszy, sumy kontrolne, blokady (Errors) i uwagi (Warnings). Fingerprint — odcisk treści pliku; wytworzenie z tym
+// odciskiem nie zapisze pliku o innej treści niż pokazana.
 public sealed record JpkVatPreviewResponse(
     string? Form,
     int Period,
@@ -36,7 +38,8 @@ public sealed record JpkVatPreviewResponse(
     string[] Errors,
     string[] Warnings,
     string? Origin = null,
-    OwnField[]? OwnFields = null);
+    OwnField[]? OwnFields = null,
+    string? Fingerprint = null);
 
 public sealed record JpkVatGenerateResponse(DeclarationResponse Declaration, string FileName, string ContentBase64, string[] Warnings);
 

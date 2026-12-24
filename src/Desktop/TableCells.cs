@@ -333,11 +333,12 @@ public sealed class TableCells : StackPanel
     private void BeginEdit(Border cell, TableColumn column, TableCellState? state, string? initialText = null)
     {
         if (editing || Value == null) return;
-        editing = true;
+        editing = true; leave = null;
         entering = initialText != null;
         this.FindAncestorOfType<ConfigurableTable>()?.SetCurrentValue(ConfigurableTable.CurrentColumnProperty, column.Id);
         var spec = EditorFor(column);
-        var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : spec.Selected ?? TableFilters.Canonical(Cell(Value, column.Id));
+        var current = state is { Kind: "Saving" } || Failed(state) ? state!.Text : spec.Selected ??
+            (Value is IDefaultedValues shown && shown.IsDefault(column.Id) ? null : TableFilters.Canonical(Cell(Value, column.Id)));
         Control editor = spec.Kind switch
         {
             CellEditorKinds.Boolean => BooleanEditor(column, current, initialText),
@@ -386,6 +387,7 @@ public sealed class TableCells : StackPanel
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
         }, RoutingStrategies.Tunnel);
         KeepArrows(box);
+        leave = () => CommitOrKeepInvalid(column, kind, box.Text);
         box.LostFocus += (_, _) => CommitOrKeepInvalid(column, kind, box.Text);
         Focus(box, () => { if (initialText is null) box.SelectAll(); else box.CaretIndex = box.Text?.Length ?? 0; });
         return box;
@@ -429,6 +431,7 @@ public sealed class TableCells : StackPanel
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
         }, RoutingStrategies.Tunnel);
         KeepArrows(box);
+        leave = () => CommitOrKeepInvalid(column, CellEditorKinds.Date, box.Text);
         // Przejście do kalendarza nie kończy edycji; opuszczenie komórki — tak.
         box.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -483,6 +486,11 @@ public sealed class TableCells : StackPanel
             else if (move != Move.Stay) Commit(column, initial?.Value ?? current, move, initial);
             else Cancel(true);
         }
+        leave = () =>
+        {
+            if (combo.SelectedItem is CellChoice chosen && !ReferenceEquals(chosen, initial)) Commit(column, chosen.Value, null, chosen);
+            else Cancel(false);
+        };
         combo.DropDownClosed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (editing && Editor == combo) Finish(closing ?? Move.Stay); });
         combo.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -552,6 +560,12 @@ public sealed class TableCells : StackPanel
             if (EditKey(e, false) is { } move) { e.Handled = true; Finish(move); }
             else if (e.Key == Key.Escape) { e.Handled = true; Cancel(true); }
         }, RoutingStrategies.Tunnel);
+        leave = () =>
+        {
+            if (box.SelectedItem is CellChoice chosen && chosen.Label == box.Text) Commit(column, chosen.Value, null, chosen);
+            else if ((box.Text?.Trim() ?? "") == (current ?? "")) Cancel(false);
+            else KeepInvalid(column, box.Text, "Nie wybrano pozycji z listy podpowiedzi — wartość nie została zapisana.");
+        };
         box.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (!editing || Editor != box || box.IsDropDownOpen || box.IsKeyboardFocusWithin) return;
@@ -562,6 +576,11 @@ public sealed class TableCells : StackPanel
         Focus(box, () => { if (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } inner) { if (initialText is null) inner.SelectAll(); else inner.CaretIndex = inner.Text?.Length ?? 0; } });
         return box;
     }
+
+    // Zatwierdzenie otwartej komórki bez powrotu kursora — tak jak po jej opuszczeniu, ale od razu: opuszczenie kończy edycję dopiero po
+    // obsłudze kliknięcia, gdy wiersze mogą już należeć do innego dokumentu.
+    private Action? leave;
+    public void Leave() { if (editing) { if (leave is { } finish) finish(); else Cancel(false); } }
 
     // Enter/Tab z wartością, której nie da się zapisać: edytor zostaje otwarty z czerwoną ramką i opisem błędu.
     private void TryCommit(TableColumn column, string kind, Control box, string? text, Move move)
@@ -675,4 +694,11 @@ public sealed class TableCellLockedEventArgs(object row, TableColumn column, str
 public interface ITableRowValues
 {
     object? Cell(string column);
+}
+
+// Komórka pokazująca wartość domyślną, której rekord nie ma (np. data pozycji z nagłówka dokumentu): edycja zaczyna się od pustego pola,
+// żeby samo Enter niczego nie zapisało.
+public interface IDefaultedValues
+{
+    bool IsDefault(string column);
 }

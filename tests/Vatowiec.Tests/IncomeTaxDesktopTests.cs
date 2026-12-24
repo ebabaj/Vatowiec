@@ -214,6 +214,7 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
     public TaxLossItem[] Losses = [];
     public IncomeTaxUnpaidCandidate[] Unpaid = [];
     public TaxAdjustmentItem[] Adjustments = [];
+    public IncomeTaxOwner? Partner;
     public bool Broken;
     public bool CanEditLosses = true, Stale, December, YearEndInventory;
     public string? Problem;
@@ -231,7 +232,7 @@ internal sealed class IncomeTaxFakeApi : IVatowiecApiClient
             [], [], [.. payments.Select(x => new IncomeTaxPaymentAmount(x.Value.Period, x.Value.Amount!.Value))], 0, 1_000,
             December ? [new(year * 100 + 12, KpirInventoryReasons.YearEnd, 11_000)] : null, YearEndInventory);
         var rows = Problem is null ? IncomeTaxCalculator.Calculate(TaxRuleBook.BuiltIn, input).Select(x => new IncomeTaxRow(x, "T" + x.Period, versions.GetValueOrDefault(x.Period), false, false)).ToArray() : [];
-        return Task.FromResult(new IncomeTaxYearResponse(year, [new(7, "Jan Fikcyjny", [])], 7, Problem is null ? input.Form : null, Problem is null ? input.Mode : null,
+        return Task.FromResult(new IncomeTaxYearResponse(year, [new(7, "Jan Fikcyjny", []), .. Partner is { } p ? new[] { p } : []], contactId ?? 7, Problem is null ? input.Form : null, Problem is null ? input.Mode : null,
             "PIT-2027-1", "źródło", rows, Problem, Adjustments, [.. payments], [], Losses, CanEditLosses)
         { Rules = [TaxRuleBook.BuiltIn.For(IncomeTaxForms.Scale, year * 100 + 1)!], Years = [2026, 2027] });
     }

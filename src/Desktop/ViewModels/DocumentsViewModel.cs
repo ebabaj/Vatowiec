@@ -435,7 +435,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
     });
 
-    public Task Search() => run(() => ReadRows(0));
+    private LatestRead? latest;
+    public Task Search() => (latest ??= new(run, () => JsonSerializer.Serialize(Request()), () => ReadRows(0))).Run();
     public Task LoadMore() => hasMore ? run(() => ReadRows(Rows.Count)) : Task.CompletedTask;
 
     // Kryteria listy (bez porcji) — także dla listy wartości autofiltru.

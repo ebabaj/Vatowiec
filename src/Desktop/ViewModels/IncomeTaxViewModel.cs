@@ -27,7 +27,12 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     // --- Podatnik i widok ---
 
-    protected override void ResetChoice() => yearEndInventory = null;
+    protected override void ResetChoice()
+    {
+        yearEndInventory = null;
+        // Zaznaczenia dotyczą podatnika i roku, dla których je zrobiono (ta sama faktura jest u każdego wspólnika).
+        foreach (var row in all) row.Selected = false;
+    }
     public bool? YearEndInventory => yearEndInventory; // wybór na ekranie; null — jak w zapisanym rozliczeniu grudnia
     public string ViewTitle => view switch
     {
@@ -77,7 +82,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         _ => $"Nie ma jeszcze okresów do rozliczenia w {year} r."
     };
 
-    protected override async Task Read()
+    protected override async Task ReadYear()
     {
         var response = await api.IncomeTaxYear(companyId, year, contactId, yearEndInventory);
         var saved = view == History && historyPeriod is { } period && response.ContactId is { } id ? await api.IncomeTaxHistory(companyId, id, period) : [];
@@ -212,6 +217,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
 
     // --- Niezapłacone faktury: podpowiedzi korekt (art. 44 ust. 17 ustawy o PIT) ---
 
+    // Klucz obejmuje podatnika i rok (Own): kwota wpisana u jednego wspólnika nie przechodzi do drugiego.
     private readonly Dictionary<string, decimal> unpaidAmounts = []; // kwoty wpisane przez użytkownika przed zapisem korekty
     private readonly Dictionary<string, string> unpaidResults = [];
     private readonly Dictionary<string, (TaxAdjustmentDraft Draft, Guid Id)> unpaidOperations = []; // ponowienie po zerwaniu nie tworzy drugiej korekty
@@ -219,12 +225,12 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
     public double HeaderInset => IsUnpaid ? 28 : 0;
 
     private static string UnpaidKey(IncomeTaxUnpaidCandidate x) => $"{Unpaid}:{x.DocumentId}:{x.DueDate:yyyyMMdd}";
+    private string Own(string key) => $"{contactId}:{year}:{key}";
 
     private static string? Waiting(IncomeTaxUnpaidCandidate x) => x.Day90 >= DateOnly.FromDateTime(DateTime.Today) ? "90 dni jeszcze nie minęło" : null;
 
     private IncomeTaxTableRow UnpaidRow(IncomeTaxUnpaidCandidate x, bool selected)
     {
-        var key = UnpaidKey(x);
         var row = new IncomeTaxTableRow(Unpaid, x, column => column switch
         {
             "KindSymbol" => x.KindSymbol,
@@ -239,7 +245,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
             "Period" => ClosedPeriodAreas.Month(x.Period),
             "LedgerAmount" => x.LedgerAmount,
             "Amount" => UnpaidAmount(x),
-            "State" => unpaidResults.GetValueOrDefault(key) ?? x.Exclusion ?? Waiting(x) ?? (UnpaidAmount(x) is null ? x.Note : null) ?? "do decyzji: niezapłacona?",
+            "State" => unpaidResults.GetValueOrDefault(Own(UnpaidKey(x))) ?? x.Exclusion ?? Waiting(x) ?? (UnpaidAmount(x) is null ? x.Note : null) ?? "do decyzji: niezapłacona?",
             _ => null
         })
         { Selected = selected };
@@ -247,7 +253,7 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
         return row;
     }
 
-    private decimal? UnpaidAmount(IncomeTaxUnpaidCandidate x) => unpaidAmounts.TryGetValue(UnpaidKey(x), out var own) ? own : x.Amount;
+    private decimal? UnpaidAmount(IncomeTaxUnpaidCandidate x) => unpaidAmounts.TryGetValue(Own(UnpaidKey(x)), out var own) ? own : x.Amount;
 
     public bool CanApplyUnpaid => IsUnpaid && CanEditView && all.Any(x => x.Selected);
 
@@ -264,29 +270,31 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
     {
         int saved = 0, skipped = 0, errors = 0;
         Exception? stopped = null;
-        foreach (var row in all.Where(x => x.Selected).ToArray())
+        // Wybór innego podatnika w trakcie zapisu nie zmienia tego, co się zapisuje.
+        var chosen = all.Where(x => x.Selected).Select(x => (Row: x, Key: Own(x.Key), Amount: UnpaidAmount((IncomeTaxUnpaidCandidate)x.Item))).ToArray();
+        foreach (var (row, key, amount) in chosen)
         {
             var x = (IncomeTaxUnpaidCandidate)row.Item;
-            if ((x.Exclusion ?? Waiting(x) ?? (UnpaidAmount(x) is null ? "wpisz kwotę korekty" : null)) is { } reason)
+            if ((x.Exclusion ?? Waiting(x) ?? (amount is null ? "wpisz kwotę korekty" : null)) is { } reason)
             {
-                unpaidResults[row.Key] = "pominięta — " + reason; skipped++;
+                unpaidResults[key] = "pominięta — " + reason; skipped++;
                 continue;
             }
-            var draft = new TaxAdjustmentDraft(contact, x.Period, x.Kind, UnpaidAmount(x), $"niezapłacona, termin {x.DueDate:dd.MM.yyyy}, 90. dzień {x.Day90:dd.MM.yyyy}", x.DocumentId);
-            if (!unpaidOperations.TryGetValue(row.Key, out var operation) || operation.Draft != draft) unpaidOperations[row.Key] = operation = (draft, Guid.NewGuid());
+            var draft = new TaxAdjustmentDraft(contact, x.Period, x.Kind, amount, $"niezapłacona, termin {x.DueDate:dd.MM.yyyy}, 90. dzień {x.Day90:dd.MM.yyyy}", x.DocumentId);
+            if (!unpaidOperations.TryGetValue(key, out var operation) || operation.Draft != draft) unpaidOperations[key] = operation = (draft, Guid.NewGuid());
             try
             {
                 await api.SaveIncomeTaxItem(companyId, IncomeTaxItems.Adjustments, null, new IncomeTaxWriteRequest<TaxAdjustmentDraft>(draft, OperationId: operation.Id));
-                unpaidOperations.Remove(row.Key); unpaidAmounts.Remove(row.Key); unpaidResults.Remove(row.Key);
+                unpaidOperations.Remove(key); unpaidAmounts.Remove(key); unpaidResults.Remove(key);
                 row.Selected = false; saved++;
             }
             catch (ApiException error) when (error.StatusCode is >= 400 and < 500 and not (401 or 403 or 408))
             {
-                unpaidResults[row.Key] = "błąd — " + error.Message; errors++;
+                unpaidResults[key] = "błąd — " + error.Message; errors++;
             }
             catch (Exception error)
             {
-                unpaidResults[row.Key] = "wynik nieustalony — ponów, korekta nie zapisze się drugi raz";
+                unpaidResults[key] = "wynik nieustalony — ponów, korekta nie zapisze się drugi raz";
                 stopped = error; break;
             }
         }
@@ -534,8 +542,8 @@ public sealed class IncomeTaxViewModel : TaxYearViewModel
                     (id, version) => api.DeleteIncomeTaxItem(companyId, IncomeTaxItems.Own, id, version));
                 break;
             case IncomeTaxUnpaidCandidate:
-                if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[row.Key] = own; else unpaidAmounts.Remove(row.Key);
-                unpaidResults.Remove(row.Key);
+                if (DocumentText.Decimal(value, "Kwota korekty") is { } own) unpaidAmounts[Own(row.Key)] = own; else unpaidAmounts.Remove(Own(row.Key));
+                unpaidResults.Remove(Own(row.Key));
                 ArrangeRows();
                 return;
             case IncomeTaxRow period:

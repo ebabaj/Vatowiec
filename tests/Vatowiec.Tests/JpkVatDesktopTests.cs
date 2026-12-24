@@ -66,6 +66,21 @@ public sealed class JpkVatDesktopTests : IDisposable
     }
 
     [Fact]
+    public async Task Generate_AfterDataChanged_ShowsNewPreviewAndWaitsForUser()
+    {
+        var screen = Screen();
+        await screen.Load();
+        screen.InstructionsAccepted = true;
+        api.Data = 1;
+        await screen.Generate();
+        Assert.Contains("Podgląd jest już przeliczony", messages[^1], StringComparison.Ordinal);
+        Assert.Equal((1, 2, 0), (api.Generated.Count, api.Previews.Count, api.Fields.Count));
+        await screen.Generate();
+        Assert.Single(api.Fields);
+        Assert.NotEqual(api.Generated[0].OperationId, api.Generated[1].OperationId);
+    }
+
+    [Fact]
     public async Task Generate_WithUnsentFile_AsksThenReplacesWithSameOperation()
     {
         var screen = Screen();
@@ -162,6 +177,7 @@ public sealed class JpkVatDesktopTests : IDisposable
         public readonly List<JpkVatFileRequest> Generated = [];
         public readonly List<(int Id, DeclarationFieldRequest Value)> Fields = [];
         public int PendingBeforeGenerate;
+        public int Data; // zmiana ewidencji na innym stanowisku
         public bool UnsentExists;
         public byte Purpose = 1;
         public readonly List<DeclarationResponse> Declarations = [];
@@ -177,12 +193,13 @@ public sealed class JpkVatDesktopTests : IDisposable
             Previews.Add(value);
             return Task.FromResult(new JpkVatPreviewResponse("JPK_V7M", value.Period, Purpose, true, true, Purpose == 1, Purpose == 2 ? 3 : null,
                 Purpose == 2 ? "JPK_V7M/2026/10/1" : null, new JpkVatDeclarationInput(PreviousSurplus: 120, Flags: ["P_64"]), "nadwyżka z deklaracji",
-                [new("P_19", 100), new("P_20", 23), new("P_51", 23)], [], 1, 0, 23m, 0m, 0, [], []));
+                [new("P_19", 100), new("P_20", 23), new("P_51", 23)], [], 1, 0, 23m, 0m, 0, [], [], Fingerprint: "ODCISK" + Data));
         }
 
         public Task<JpkVatGenerateResponse> GenerateJpkVat(Guid companyId, JpkVatFileRequest value)
         {
             Generated.Add(value);
+            if (value.Fingerprint != "ODCISK" + Data) throw new ApiException(409, "Dane pliku zmieniły się od ostatniego podglądu.") { Code = "jpk_vat_changed" };
             if (PendingBeforeGenerate-- > 0) throw new ApiException(409, "Przygotowuję bazę plików za rok 2026.") { Code = "file_store_pending" };
             if (UnsentExists && !value.ReplaceUnsent) throw new ApiException(409, "Jest niewysłany plik. Zastąpić go nowym?") { Code = "jpk_vat_unsent_exists" };
             if (value.ReplaceUnsent) Declarations.RemoveAll(x => x.Period == value.Period && x.Status == DeclarationStatuses.Created);

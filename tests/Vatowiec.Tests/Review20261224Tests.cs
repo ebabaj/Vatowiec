@@ -151,4 +151,70 @@ public sealed class Review20261224Tests
     [InlineData(0.02, 0, null)]
     public void C4_OneGroszDoesNotHideRate(double net, double vat, string? rate) => Assert.Equal(rate, JpkVatMapping.SaleSummary(new(VatRegisterKind.Sale, 1, null, null,
         null, "F 1", null, null, null, null, null, [], new Dictionary<string, decimal> { ["K_19"] = (decimal)net, ["K_20"] = (decimal)vat }, null, null)).Single().RateCode);
+
+    [Fact]
+    public async Task E3_PeriodChangedDuringReadIsReadAgain()
+    {
+        var api = new SlowLedger();
+        var busy = false;
+        // Jak MainViewModel.Run: żądanie w trakcie innego jest pomijane.
+        async Task Run(Func<Task> action) { if (busy) return; busy = true; try { await action(); } finally { busy = false; } }
+        var model = new KpirViewModel(api, Guid.NewGuid(), true, Run, _ => { }, today: new(2026, 12, 14));
+        var load = model.Load();
+        var next = model.Period.Next();
+        api.Gate.SetResult();
+        await load; await next;
+        Assert.Equal((202612, "FS 12"), (model.Period.From, model.Rows.Single().Item.Entry.ProofNumber));
+    }
+
+    [Fact]
+    public async Task E4_AmountOfOnePartnerIsNotTakenByAnother()
+    {
+        var api = new IncomeTaxFakeApi { Partner = new(8, "Anna Fikcyjna", []) };
+        var due = new DateOnly(2026, 1, 20);
+        api.Unpaid = [new(1, TaxAdjustmentKinds.UnpaidLiability, "FZ", "F 1/2026", due, "Kontrahent", 1_230m, "PLN", due, due.AddDays(90), 202704, 1_000m, 500m, null, null)];
+        var model = new IncomeTaxViewModel(api, Guid.NewGuid(), true, action => action(), _ => { }, today: new(2027, 3, 10));
+        await model.Load();
+        await model.Open(IncomeTaxViewModel.Unpaid);
+        await model.WriteCell(model.Rows[0], "Amount", "300");
+        Assert.Equal(300m, model.Rows[0].Cell("Amount"));
+        model.Owner = model.OwnerChoices.Single(x => x.Code == "8");
+        Assert.Equal((500m, false), (model.Rows[0].Cell("Amount"), model.Rows[0].Selected));
+    }
+
+    [Fact]
+    public async Task F2_GeneratorErrorTextIsNotShownToUser()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "VatowiecPdfErrorTest", Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var exe = Path.Combine(folder, "ksef-pdf.cmd");
+            await File.WriteAllTextAsync(exe, "@echo TypeError: secret at C:\\serwer\\ksef.js 1>&2\r\n@exit /b 1\r\n", Encoding.ASCII);
+            var result = await new KsefPdfRenderer(Options.Create(new KsefPdfOptions { ExecutablePath = exe })).Render(new([1], null, null, null), default);
+            Assert.NotNull(result.Error);
+            Assert.DoesNotContain("TypeError", result.Error);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private sealed class SlowLedger : IVatowiecApiClient
+    {
+        public readonly TaskCompletionSource Gate = new();
+        public async Task<KpirMonthResponse> KpirMonth(Guid companyId, int from, int to)
+        {
+            await Gate.Task;
+            var entry = new KpirEntryItem(from, from, new KpirEntryDraft(from, new DateOnly(from / 100, from % 100, 1), ProofNumber: "FS " + from % 100, SalesRevenue: 1), "AAE=", 1, "FS");
+            var totals = KpirTotals.Of([entry.Entry]);
+            return new(from, [entry], totals, totals, null, null, to);
+        }
+        public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => new OwnFieldFake().Read(place, recordId);
+        public Task<SessionResponse> Login(string userName, string password) => throw new NotSupportedException();
+        public Task<CompanyResponse[]> Companies() => throw new NotSupportedException();
+        public Task<CompanyProfileResponse> Profile(Guid companyId) => throw new NotSupportedException();
+        public Task<ContractorResponse> Contractor(Guid companyId, int id) => throw new NotSupportedException();
+        public Task<ContractorResponse> SaveContractor(Guid companyId, ContractorWriteRequest value, bool isNew) => throw new NotSupportedException();
+        public Task Logout() => throw new NotSupportedException();
+        public Task<ContractorResponse[]> Contractors(Guid companyId, string? search = null, string? country = null, bool? active = null, int offset = 0, int limit = 50) => throw new NotSupportedException();
+        public void Dispose() { }
+    }
 }

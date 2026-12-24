@@ -244,7 +244,8 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
             declaration is null ? [] : [.. JpkV7DeclarationCalculator.Order.Where(declaration.Flags.Contains)],
             built.Sales.Count, built.Purchases.Count, JpkV7Writer.OutputTax(built.Sales), JpkV7Writer.InputTax(built.Purchases), context.Unsent,
             [.. built.Errors.Distinct()], [.. warnings], Entry(context)?.Origin,
-            Entry(context) is { } used ? OwnFieldValues.Used(used.Definition, _definitions.OwnFields, OwnFieldPlaces.File) : []);
+            Entry(context) is { } used ? OwnFieldValues.Used(used.Definition, _definitions.OwnFields, OwnFieldPlaces.File) : [],
+            built.Errors.Count == 0 && built.Build.Document is { } ready ? JpkFileCompare.Fingerprint(ready) : null);
     }
 
     // Uwagi bez blokady (ADR-075 §8): dokumenty okresu jeszcze nieujęte w ewidencji, kontrahenci BRAK, miesiące kwartału
@@ -295,7 +296,7 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var input = request.Input;
         if (input?.Flags is { } flags) input = input with { Flags = [.. flags.Distinct().Order(StringComparer.Ordinal)] };
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-            new { Operation = "GenerateJpkV7", Request = request with { OperationId = null, Input = input } })));
+            new { Operation = "GenerateJpkV7", Request = request with { OperationId = null, Input = input, Fingerprint = null } })));
         if (await declarations.Previous(operationId, actor, ct) is { } previous)
             return (await FromStored(declarations, DeclarationService.Replay(previous, hash).Item1, ct), true);
         var context = await Load(request.Period, ct);
@@ -312,6 +313,9 @@ public sealed class JpkVatFileService(CompanyDbContext db, CompanyFileStorage fi
         var built = await Compose(context, request.IncludeRecords, request.IncludeDeclaration, ToInput(request.Input), request.Own, now, ct);
         if (built.Errors.Count > 0 || built.Build.Content is not { } content)
             throw Error(400, "jpk_vat_invalid", string.Join(Environment.NewLine, built.Errors.Distinct()));
+        // Plik ma mieć treść pokazaną w podglądzie (ADR-075 §12) — ewidencja mogła się w tym czasie zmienić na innym stanowisku.
+        if (request.Fingerprint is { } shown && (built.Build.Document is not { } document || JpkFileCompare.Fingerprint(document) != shown))
+            throw Error(409, "jpk_vat_changed", "Dane pliku zmieniły się od ostatniego podglądu. Przelicz plik i sprawdź go jeszcze raz.");
         var unsent = await db.Declarations.AsNoTracking()
             .Where(x => x.FormCode == context.Form && x.Period == context.Period && x.Status == DeclarationStatus.Created).Select(x => x.Id).ToListAsync(ct);
         if (unsent.Count > 0 && !request.ReplaceUnsent)

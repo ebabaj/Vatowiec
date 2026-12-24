@@ -43,6 +43,35 @@ public sealed class DocumentAmountsTests
         Assert.Null(DocumentAmounts.Summaries([new(null, Rate23, 100m, null, null, false, false)], rates));
     }
 
+    // Decyzja właściciela 2026-12-24 (G2): wartość liczona po zmianie użytkownika odejmuje rabat; rabat jest kwotą na pozycję.
+    [Fact]
+    public void Discount_IsSubtractedFromLineValue_OnlyAfterUserChange()
+    {
+        var editor = Editor();
+        var row = Line(editor);
+        row.Quantity = "2";
+        row.UnitPriceNet = "100";
+        row.Discount = "50";
+        Assert.Equal(("150,00", "34,50", "184,50"), (row.NetAmount, row.VatAmount, row.GrossAmount));
+        Assert.Equal("184,50", editor.TotalAmount);
+        row.Discount = "dziesięć"; // nieczytelny — program niczego nie zgaduje
+        Assert.Equal("150,00", row.NetAmount);
+        row.Discount = "";
+        Assert.Equal("200,00", row.NetAmount);
+
+        var gross = Line(editor);
+        gross.Discount = "23";
+        gross.Quantity = "1";
+        gross.UnitPriceGross = "146";
+        Assert.Equal(("100,00", "23,00", "123,00"), (gross.NetAmount, gross.VatAmount, gross.GrossAmount));
+
+        // Zapisany dokument (np. z importu) po otwarciu się nie zmienia, także gdy wystawca nie odjął rabatu.
+        var saved = Editor(new DocumentData(new DocumentHeaderData(1, TotalAmount: 246m),
+            Lines: [new(1, Name: "Usługa", Quantity: 2m, UnitPriceNet: 100m, Discount: 50m, NetAmount: 200m, VatAmount: 46m, VatRateId: Rate23, VatCategoryId: Taxable)]));
+        Assert.Equal("200", saved.Lines[0].NetAmount);
+        Assert.Equal("246", saved.TotalAmount);
+    }
+
     [Fact]
     public void NewDocument_PriceAndQuantity_FillLineFooterAndTotal()
     {

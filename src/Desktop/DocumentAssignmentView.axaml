@@ -16,7 +16,7 @@
       <StackPanel Classes="field" IsVisible="{Binding HasSale}"><TextBlock Text="Kategoria księgowa — sprzedaż"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding SaleAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignSaleAccounting"/></StackPanel>
       <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Rejestr VAT — zakup"/><ComboBox ItemsSource="{Binding PurchaseRegisters}" SelectedItem="{Binding PurchaseRegister, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseRegister"/></StackPanel>
       <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Kategoria księgowa — zakup"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding PurchaseAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseAccounting"/></StackPanel>
-      <StackPanel Classes="field" Width="408"><TextBlock Text="Opis"/><TextBox Text="{Binding Description, Mode=TwoWay}" Watermark="(bez zmian)" ToolTip.Tip="Krótki opis dokumentu. Puste — opis zostaje bez zmian." AutomationProperties.AutomationId="AssignDescription"/></StackPanel>
+      <StackPanel Classes="field" Width="408"><TextBlock Text="Opis"/><TextBox Text="{Binding Description, Mode=TwoWay}" PlaceholderText="(bez zmian)" ToolTip.Tip="Krótki opis dokumentu. Puste — opis zostaje bez zmian." AutomationProperties.AutomationId="AssignDescription"/></StackPanel>
     </WrapPanel>
     <WrapPanel DockPanel.Dock="Top">
       <CheckBox Content="Zastąp też wypełnione" IsChecked="{Binding Replace, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Margin="0,0,16,4" ToolTip.Tip="Bez zaznaczenia program uzupełnia tylko puste pola." AutomationProperties.AutomationId="AssignReplace"/>

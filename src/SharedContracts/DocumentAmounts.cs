@@ -15,18 +15,21 @@ public static class DocumentAmounts
     // Pozycja: wartość z ilości i ceny. Bez ilości program wartości nie liczy.
     public sealed record LineAmounts(decimal Net, decimal? Vat, decimal? Gross);
 
+    // Wartość pozycji z ceny: ilość × cena − rabat. Rabat (P_10) jest kwotą na całą pozycję (decyzja właściciela 2026-12-24).
+    public static decimal Value(decimal quantity, decimal price, decimal discount) => Round(quantity * price - discount);
+
     // known: czy stawka jest znana (wybrana w słowniku); bez niej znamy tylko wartość z ceny.
-    public static LineAmounts FromNetPrice(decimal quantity, decimal price, bool known, decimal? percent)
+    public static LineAmounts FromNetPrice(decimal quantity, decimal price, bool known, decimal? percent, decimal discount = 0)
     {
-        var net = Round(quantity * price);
+        var net = Value(quantity, price, discount);
         return FromNet(net, known, percent);
     }
 
     public static LineAmounts FromNet(decimal net, bool known, decimal? percent) =>
         known ? new(net, VatFromNet(net, percent), net + VatFromNet(net, percent)) : new(net, null, null);
 
-    public static LineAmounts? FromGrossPrice(decimal quantity, decimal price, bool known, decimal? percent) =>
-        FromGross(Round(quantity * price), known, percent);
+    public static LineAmounts? FromGrossPrice(decimal quantity, decimal price, bool known, decimal? percent, decimal discount = 0) =>
+        FromGross(Value(quantity, price, discount), known, percent);
 
     public static LineAmounts? FromGross(decimal gross, bool known, decimal? percent) =>
         known ? new(gross - VatFromGross(gross, percent), VatFromGross(gross, percent), gross) : null;

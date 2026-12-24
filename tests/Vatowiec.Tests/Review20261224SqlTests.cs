@@ -243,4 +243,24 @@ public sealed class Review20261224SqlTests
         Assert.NotEqual(FakturaXlFetchStatus.Running, shown.Status);
         Assert.False(string.IsNullOrEmpty(shown.Error));
     }
+
+    // F1: plik JPK_V7 nie powstaje z danych innych niż w ostatnim podglądzie.
+    [PreservedVatSqlFact]
+    public async Task F1_JpkVatChangedAfterPreview_IsNotGeneratedSilently()
+    {
+        await using var f = await Fixture.Open();
+        await f.Db.Database.ExecuteSqlRawAsync("UPDATE core.CompanyProfile SET VatTaxOfficeCode = '1271', JpkVatForm = 1;" +
+            "UPDATE core.Contractors SET TaxId = '1234563218', LegalFormId = NULL WHERE Id = 0; DELETE FROM core.ContractorContacts WHERE ContractorId = 0;" +
+            "INSERT INTO core.ContractorContacts (ContractorId, Name, PositionId, Email) VALUES (0, N'Biuro', 2, N'biuro@example.com');");
+        var (document, proposal) = await Proposed(f, f.Data(f.Sale, new(2088, 3, 5)));
+        await Ok<VatDocumentRegister>(Save(f, document.Id, proposal));
+        var request = new JpkVatFileRequest(208803, true, true, null, true, Guid.NewGuid());
+        var preview = await Ok<JsonElement>(f.Edit.PostAsJsonAsync(Root + "/jpk-vat/preview", request, Web));
+        Assert.Empty(preview.GetProperty("errors").EnumerateArray());
+        var (later, more) = await Proposed(f, f.Data(f.Sale, new(2088, 3, 6)));
+        await Ok<VatDocumentRegister>(Save(f, later.Id, more));
+        var body = JsonSerializer.SerializeToNode(request, Web)!.AsObject();
+        if (preview.TryGetProperty("fingerprint", out var mark)) body["fingerprint"] = mark.GetString();
+        await Refused(f.Edit.PostAsJsonAsync(Root + "/jpk-vat", body, Web), "jpk_vat_changed");
+    }
 }

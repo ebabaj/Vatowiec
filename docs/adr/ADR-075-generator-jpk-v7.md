@@ -212,6 +212,9 @@ Kroki §11 wdrożone w czterech commitach `ADR-075: …`.
    formy (`JpkV7Schema.Namespace`, V7M i V7K mają różne), typy MF zachowują prefiks `etd:`
    (`JpkV7Schema.TypesNamespace`). Zmiana wyłącznie w budowie `XDocument` — bez przeróbek tekstu pliku; treść,
    kolejność elementów i wyliczenia bez zmian. Czytniki plików JPK porównują nazwy lokalne, więc czytają oba zapisy.
+8. **Zgodność z podglądem** (przegląd kodu 2026-12-24, F1) — podgląd zwraca odcisk treści pliku (bez chwili wytworzenia), a program
+   odsyła go przy wytwarzaniu. Gdy ewidencja albo pola zmieniły się w tym czasie, plik nie powstaje (409 `jpk_vat_changed`), program pokazuje
+   przeliczony podgląd, a użytkownik wytwarza plik jeszcze raz. Żądanie bez odcisku (starszy program) działa jak dotąd.
 
 Testy: `JpkV7Tests` (jednostkowe, dane fikcyjne), `JpkVatFileSqlTests` (cały przebieg na fikcyjnej firmie, wymaga
 `VATOWIEC_PROVISIONING_SQL=1`), `JpkVatDesktopTests` (ekran na atrapie API).

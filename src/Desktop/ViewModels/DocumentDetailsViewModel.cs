@@ -31,6 +31,8 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     private (int DocumentId, DocumentVatRegisterViewModel? Vat, DocumentKpirViewModel? Kpir, DocumentRevenueViewModel? Revenue)? panels;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    // Za chwilę szczegóły pokażą inny dokument: widok zatwierdza otwartą komórkę, dopóki należy do poprzedniego.
+    public event Action? Leaving;
     public ObservableCollection<DocumentDetailRow> Lines { get; } = [];
     public ObservableCollection<DocumentDetailRow> Summaries { get; } = [];
     // Zaznaczone wiersze (RowSelection); Ctrl+Enter wpisuje wartość komórki do wszystkich.
@@ -106,6 +108,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     public void Show(DocumentListItem? row, bool now = false)
     {
         var same = row is not null && row.Id == document?.Id;
+        if (!same && document is not null) Leaving?.Invoke();
         document = row;
         if (same) { if (loaded is not null) Apply(loaded, false); ChangedAll(); return; }
         wait?.Cancel();

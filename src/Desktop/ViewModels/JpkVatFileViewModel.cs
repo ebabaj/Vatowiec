@@ -174,10 +174,15 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
     public Task Recalculate() => preview is null ? Load() : run(async () =>
     {
         if (Period() is not { } period || Input() is not { } input) return;
+        await Refresh(period, input);
+    });
+
+    private async Task Refresh(int period, JpkVatDeclarationInput input)
+    {
         preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted, Own: own));
         ShowOwn();
         ChangedAll();
-    });
+    }
 
     private void Fill(JpkVatDeclarationInput input)
     {
@@ -201,7 +206,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         if (Period() is not { } period || Input() is not { } input) return;
         operation ??= Guid.NewGuid();
         var request = new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted,
-            operation, Environment.MachineName, replace, own);
+            operation, Environment.MachineName, replace, own, preview?.Fingerprint);
         // Zastępowane niewysłane pliki tej formy za okres — po zapisie ich pliki XML i HTML znikają z dysku (jak przy usuwaniu).
         var replaced = replace
             ? (await api.Declarations(companyId)).Where(x => x.Status == DeclarationStatuses.Created && x.Period == period && x.FormCode == preview?.Form).ToArray()
@@ -213,6 +218,14 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
             confirmReplace = true;
             ChangedAll();
             report(error.Message);
+            return;
+        }
+        catch (ApiException error) when (error.Code == "jpk_vat_changed")
+        {
+            // Ewidencja albo pola zmieniły się po podglądzie: pokazujemy aktualny podgląd, a plik powstaje dopiero po kolejnym kliknięciu.
+            (operation, confirmReplace) = (null, false);
+            await Refresh(period, input);
+            report("Dane pliku zmieniły się od ostatniego podglądu. Podgląd jest już przeliczony — sprawdź go i wytwórz plik jeszcze raz.");
             return;
         }
         catch (ApiException) { operation = null; throw; }
@@ -227,9 +240,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
             : $" i podgląd {Path.GetFileName(htmlPath)}.") + " Plik jest w tabeli RAPORTY → Deklaracje ze statusem „Wytworzony”.";
         resultText += removedFiles;
         report(resultText);
-        preview = await api.JpkVatPreview(companyId, new JpkVatFileRequest(period, IncludeRecords, IncludeDeclaration && DeclarationAllowed, input, InstructionsAccepted, Own: own));
-        ShowOwn();
-        ChangedAll();
+        await Refresh(period, input);
     });
 
     public void OpenHtml() { if (htmlPath is not null) Shell(htmlPath); }

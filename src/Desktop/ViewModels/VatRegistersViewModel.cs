@@ -362,7 +362,14 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         Loaded();
     });
 
-    public Task Show() => showPending ? LoadPending() : showBadDebts ? LoadBadDebts() : run(async () => { await ReadRows(0); ChangedAll(); Loaded(); });
+    private LatestRead? latest;
+    public Task Show() => (latest ??= new(run, () => (showPending, showBadDebts, Side(register), Period.Value, JsonSerializer.Serialize(Request())), ReadView)).Run();
+    private async Task ReadView()
+    {
+        if (showPending) { await ReadPending(); return; }
+        if (showBadDebts) { await ReadBadDebts(); return; }
+        await ReadRows(0); ChangedAll(); Loaded();
+    }
     private Task Reload() => Show();
 
     // Powrót z dokumentu otwartego z rejestru (uwaga właściciela 2026-12-13): świeże dane — dokument mógł się zmienić —
@@ -497,7 +504,8 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     });
 
     // ---- Lista pomocnicza i „Do ewidencji” dla wielu dokumentów ----
-    public Task LoadPending() => run(async () =>
+    public Task LoadPending() => run(ReadPending);
+    private async Task ReadPending()
     {
         reads++;
         var value = Period.Value;
@@ -505,7 +513,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         currentPending = pendingAll.FirstOrDefault(x => x.Item.DocumentId == currentPending?.Item.DocumentId);
         await ArrangePending();
         Loaded();
-    });
+    }
 
     private VatPendingRow Wrap(VatPendingDocument item, string? result)
     {
@@ -605,7 +613,8 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         ? $"Brak faktur ({(IsSale ? "sprzedaż" : "zakup")}), których 90. dzień od terminu płatności przypada w: {Period.Label}."
         : "Zaznacz tylko niezapłacone faktury — program nie wie o zapłatach.";
 
-    public Task LoadBadDebts() => run(async () =>
+    public Task LoadBadDebts() => run(ReadBadDebts);
+    private async Task ReadBadDebts()
     {
         reads++;
         var value = Period.Value;
@@ -613,7 +622,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         currentBadDebt = SameBadDebt();
         await ArrangeBadDebts();
         Loaded();
-    });
+    }
 
     private VatBadDebtRow WrapBadDebt(VatBadDebtCandidate item, string? result)
     {

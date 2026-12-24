@@ -64,6 +64,9 @@ public sealed class DesktopStartupSmokeTests
                             await TableKeyboardLikeSpreadsheet();
                             await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
+                            await DocumentWindowChecks.EmptyLineDateStaysEmpty();
+                            await DocumentWindowChecks.TypedDateIsSavedWhenAnotherDocumentIsClicked();
+                            await DocumentWindowChecks.AddedLineKeepsDescriptionAssignment();
                             finished.TrySetResult();
                         }
                         catch (Exception e) { finished.TrySetException(e); }

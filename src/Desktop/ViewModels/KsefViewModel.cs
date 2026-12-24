@@ -188,7 +188,8 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         if (IsDownloading && !polling) _ = Poll();
     });
 
-    public Task Show() => run(async () => { await ReadInvoices(0); ChangedAll(); });
+    private LatestRead? latest;
+    public Task Show() => (latest ??= new(run, () => JsonSerializer.Serialize(Request()), async () => { await ReadInvoices(0); ChangedAll(); })).Run();
     public Task LoadMore() => hasMore ? run(async () => { await ReadInvoices(Rows.Count); ChangedAll(); }) : Task.CompletedTask;
 
     private async Task ReadDownload() => download = (await api.KsefDownloads(companyId)).FirstOrDefault();
