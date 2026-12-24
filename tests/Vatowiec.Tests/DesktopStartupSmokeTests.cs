@@ -62,6 +62,7 @@ public sealed class DesktopStartupSmokeTests
                             Assert.True(model.IsLogin);
                             await MarksManyRows();
                             await TableKeyboardLikeSpreadsheet();
+                            await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
                             finished.TrySetResult();
                         }
@@ -232,6 +233,38 @@ public sealed class DesktopStartupSmokeTests
             await Press(Avalonia.Input.Key.Delete); Assert.Null(rows[1].Cell("Kind"));
             // Rekord otwiera Ctrl+O, Enter nie.
             Assert.Equal(0, opened); await Press(Avalonia.Input.Key.O, Avalonia.Input.RawInputModifiers.Control); Assert.Equal(1, opened);
+        }
+        finally { window.Close(); }
+    }
+
+    // Uwaga użytkownika wydania 0.1.5: poziomy suwak pojawiał się na ostatnim wierszu księgi i go zasłaniał.
+    private static async Task LastRowAboveHorizontalScrollBar()
+    {
+        KeyRow[] rows = [.. Enumerable.Range(0, 40).Select(i => new KeyRow(i))];
+        TableColumn[] columns = [.. Enumerable.Range(0, 12).Select(i => new TableColumn($"C{i}", $"Kolumna {i}", "Text", i) { Width = 160 })];
+        var list = new ListBox
+        {
+            ItemsSource = rows,
+            ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<KeyRow>((row, _) => new TableCells { Value = row, Columns = columns })
+        };
+        var table = new ConfigurableTable { TableId = "Wide", Columns = columns, Rows = list };
+        var window = new Window { Width = 700, Height = 400, Content = table };
+        window.Show(); await Settle();
+        try
+        {
+            list.ScrollIntoView(rows.Length - 1); await Settle();
+            var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(table.Body).OfType<Avalonia.Controls.Primitives.ScrollBar>()
+                .Single(x => x.Orientation == Avalonia.Layout.Orientation.Horizontal && x.TemplatedParent == table.Body);
+            Assert.True(bar.IsVisible && bar.Bounds.Height > 0, "Tabela szersza niż okno ma poziomy suwak.");
+            var last = list.ContainerFromIndex(rows.Length - 1)!;
+            var bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), window)!.Value.Y;
+            var barTop = bar.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            Assert.True(bottom <= barTop + 0.5, $"Ostatni wiersz kończy się na {bottom:0.#}, suwak zaczyna się na {barTop:0.#}.");
+            // Kolumny mieszczą się — bez suwaka i bez pustego paska pod wierszami.
+            window.Width = 2400; await Settle();
+            Assert.False(bar.IsVisible);
+            bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), window)!.Value.Y;
+            Assert.True(bottom >= window.Bounds.Height - 1, $"Ostatni wiersz kończy się na {bottom:0.#} w oknie wysokości {window.Bounds.Height:0.#}.");
         }
         finally { window.Close(); }
     }

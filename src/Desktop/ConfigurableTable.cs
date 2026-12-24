@@ -98,10 +98,13 @@ public sealed class ConfigurableTable : Grid
         HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
+    // Poziomy suwak nie chowa się, więc motyw Fluent kładzie go pod wierszami, a nie na nich — chowany suwak
+    // zasłaniał ostatni wiersz (uwaga użytkownika wydania 0.1.5).
     private readonly ScrollViewer body = new()
     {
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        AllowAutoHide = false
     };
     private readonly Grid header;
     private readonly LayoutTransformControl scaled = new();
