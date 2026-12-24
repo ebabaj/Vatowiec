@@ -148,6 +148,21 @@ public sealed class DocumentAmountsTests
         copy.Lines[0].UnitPriceNet = "200";
         Assert.Equal(("200,00", "46,00", "246,00"), (copy.VatSummaries[0].NetAmount, copy.VatSummaries[0].VatAmount, copy.TotalAmount));
     }
+
+    // ADR-092 §11.13: pusta data pozycji pokazuje datę z nagłówka, ale dokument jej nie dostaje.
+    [Fact]
+    public void EmptyLineDate_ShowsHeaderDate_NotSaved()
+    {
+        var editor = Editor();
+        editor.IssueDate = new DateTime(2026, 12, 10);
+        var row = Line(editor);
+        Assert.Equal(new DateOnly(2026, 12, 10), row.Cell("LineSaleDate"));
+        editor.SaleDate = new DateTime(2026, 11, 30);
+        Assert.Equal(new DateOnly(2026, 11, 30), row.Cell("LineSaleDate"));
+        Assert.Null(editor.Data().Lines![0].LineSaleDate);
+        row.LineSaleDate = new DateTime(2026, 11, 5);
+        Assert.Equal((new DateOnly(2026, 11, 5), new DateOnly(2026, 11, 5)), ((DateOnly)row.Cell("LineSaleDate")!, editor.Data().Lines![0].LineSaleDate!.Value));
+    }
 }
 
 // ADR-092 §11.12: kopia dokumentu. Dane fikcyjne.

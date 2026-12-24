@@ -527,3 +527,12 @@ Ta sama uwaga użytkowniczki: „W starym [VATowcu] dodaję nowy lub najczęści
   (nada go seria), numeru i daty nadania KSeF, oznaczenia „Wymaga uwagi”, identyfikatorów pozycji (UU_ID), powiązań z innymi dokumentami (korekty), zapłat
   i zaliczek (zostają termin i forma płatności) oraz kursów walut. Daty zostają — formularz prosi o ich sprawdzenie; program ich nie zmienia sam.
 - Ewidencja VAT i księga nie są częścią dokumentu: kopia trafia do nich po zapisie, jak każdy nowy dokument. Kwoty kopii idą za zmienionymi cenami (§11.11).
+
+### 11.13 Data pozycji z nagłówka
+
+Uwaga użytkowniczki: „daty przy każdej pozycji — jeżeli to musi być, niech zaczytuje z daty sprzedaży”.
+
+- Data pozycji (P_6A) nie musi być wypełniona: FA(3) podaje ją tylko, gdy różni się od daty w nagłówku, a ewidencja VAT bierze wtedy datę sprzedaży
+  z nagłówka (ADR-069 §7.2). Pusta data w tabeli pozycji (formularz i szczegóły pod listą) pokazuje więc datę sprzedaży z nagłówka, a bez niej datę
+  wystawienia, i zmienia się razem z nimi.
+- To tylko wyświetlanie: dokument dostaje datę pozycji wyłącznie wpisaną przez użytkownika (`LineRow.HeaderDate`). Dymek kolumny to wyjaśnia.

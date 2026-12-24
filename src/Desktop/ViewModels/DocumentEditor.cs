@@ -150,6 +150,9 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     public DocumentChoices Choices { get; } = choices;
     // ADR-092 §11.11: pozycja liczona od ceny brutto (ostatnio wpisano cenę brutto albo wartość brutto). Nie jest polem dokumentu.
     public bool FromGross { get; set; }
+    // ADR-092 §11.13: pusta data pozycji to data z nagłówka (P_6, a bez niej P_1) — tabela ją pokazuje, dokument jej nie dostaje.
+    public Func<DateTime?>? HeaderDate { get; set; }
+    public void HeaderDateChanged() => Notify(nameof(LineSaleDate));
     public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
     public string Name { get => name; set { Set(ref name, value); Notify(nameof(CanSaveAsProduct)); } }
     public string Unit { get => unit; set => Set(ref unit, value); }
@@ -191,7 +194,7 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     public object? Cell(string column) => column switch
     {
         "LineNumber" => int.TryParse(LineNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : Blank(LineNumber),
-        "LineSaleDate" => LineSaleDate is { } d ? DateOnly.FromDateTime(d) : null,
+        "LineSaleDate" => (LineSaleDate ?? HeaderDate?.Invoke()) is { } d ? DateOnly.FromDateTime(d) : null,
         "Name" => Blank(Name),
         "Quantity" => Number(Quantity),
         "Unit" => Blank(Unit),
@@ -568,10 +571,11 @@ public sealed class DocumentEditor : EditorRow
         set { var old = currency; Set(ref currency, value ?? Choices.Currencies[0]); if (old != currency) DefaultAccountTriggered(); }
     }
     public Choice Author { get => author; set => Set(ref author, value ?? DocumentChoices.None); }
-    public DateTime? IssueDate { get => issueDate; set { Set(ref issueDate, value); PartiesChanged(); } }
+    public DateTime? IssueDate { get => issueDate; set { Set(ref issueDate, value); PartiesChanged(); HeaderDateChanged(); } }
     public string IssuePlace { get => place; set => Set(ref place, value); }
     public string Number { get => number; set => Set(ref number, value); }
-    public DateTime? SaleDate { get => saleDate; set => Set(ref saleDate, value); }
+    public DateTime? SaleDate { get => saleDate; set { Set(ref saleDate, value); HeaderDateChanged(); } }
+    private void HeaderDateChanged() { foreach (var row in Lines.Where(x => x.LineSaleDate is null)) row.HeaderDateChanged(); }
     public DateTime? PeriodFrom { get => periodFrom; set => Set(ref periodFrom, value); }
     public DateTime? PeriodTo { get => periodTo; set => Set(ref periodTo, value); }
     public string TotalAmount { get => total; set { Set(ref total, value); NotifyAmounts(); } }
@@ -800,10 +804,10 @@ public sealed class DocumentEditor : EditorRow
     }
     private void WatchLines()
     {
-        foreach (var row in Lines) row.PropertyChanged += LineChanged;
+        foreach (var row in Lines) { row.PropertyChanged += LineChanged; row.HeaderDate = () => SaleDate ?? IssueDate; }
         Lines.CollectionChanged += (_, e) =>
         {
-            foreach (var row in e.NewItems?.OfType<LineRow>() ?? []) row.PropertyChanged += LineChanged;
+            foreach (var row in e.NewItems?.OfType<LineRow>() ?? []) { row.PropertyChanged += LineChanged; row.HeaderDate = () => SaleDate ?? IssueDate; }
             foreach (var row in e.OldItems?.OfType<LineRow>() ?? []) row.PropertyChanged -= LineChanged;
             if (selectedLine is not null && !Lines.Contains(selectedLine)) SelectedLine = null;
             ArrangeLines();

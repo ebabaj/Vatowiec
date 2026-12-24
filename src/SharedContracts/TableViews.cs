@@ -859,7 +859,7 @@ public static class TableCatalog
     public static readonly TableDefinition DocumentLines = new("DocumentLines", "ViewDocuments", [
         new("LineNumber", "Lp.", "Integer", 0, true, Width: 50, Hint: "Numer pozycji (pole NrWierszaFa wzoru FA(3))"),
         new("LineSaleDate", "Data operacji", "Date", 1, true, Format: "dd.MM.yyyy", Width: 110,
-            Hint: "Data dostawy lub wykonania usługi dla pozycji (pole P_6A wzoru FA(3)); pusta — data operacji z nagłówka"),
+            Hint: "Data dostawy lub wykonania usługi dla pozycji (pole P_6A wzoru FA(3)). Wpisuje się ją tylko, gdy jest inna niż w nagłówku — bez niej tabela pokazuje datę sprzedaży z nagłówka (a bez tej daty — datę wystawienia)."),
         new("Name", "Nazwa towaru lub usługi", "Text", 2, true, CanHide: false, Width: 260, Hint: "Pole P_7 wzoru FA(3)"),
         // ADR-092 §4.1: kategorie wybiera się wprost w tabeli.
         new("VatCategory", "Kategoria VAT", "Text", 3, true, Width: 160),

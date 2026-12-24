@@ -159,7 +159,9 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
         Fill(lines, false, (data.Lines ?? []).Length, response.Id, ksef, (row, i) =>
         {
             var line = data.Lines![i];
-            row.Show(LineRow.From(list, line, products: response.Products).Cell, column => column switch
+            var shown = LineRow.From(list, line, products: response.Products);
+            shown.HeaderDate = () => DocumentText.Date(data.Header.SaleDate ?? data.Header.IssueDate);
+            row.Show(shown.Cell, column => column switch
             {
                 DocumentFields.VatCategory => line.VatCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 DocumentFields.AccountingCategory => line.AccountingCategoryId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
