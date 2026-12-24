@@ -217,7 +217,8 @@ public sealed class TableAppearanceUiTests
         Assert.Equal(Color.Parse("#DCEFE8"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
         // ADR-079 §9: menu nagłówka — „Kolumny” (ptaszki), autofiltr, usunięcie filtrów i układ domyślny; bez osobnego okna.
         var menu = await TableUi.OpenHeaderMenu(table);
-        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(4));
+        // ADR-094: przed układem domyślnym zapis tabeli do arkusza.
+        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string).Take(5));
         menu.Close(); await Task.Delay(60);
         var first = table.Columns![0].Id;
         await TableUi.ShowColumns(table, model, [first]);

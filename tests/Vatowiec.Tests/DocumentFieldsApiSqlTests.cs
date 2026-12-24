@@ -262,7 +262,10 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.Equal((saved.Id, saved.RowVersion), (again.Id, again.RowVersion)); Assert.Equal(saved.Messages, again.Messages);
         Assert.Single(await f.Entries(saved.Id));
         await Refused(Post(request with { Entry = null }), "operation_payload_mismatch");
-        // Bez wyboru nic nie powstaje samo; kategoria księgowa bez rejestru wystarcza sprzedaży zwolnionej z ewidencji VAT.
+        // Kategoria księgowa bez rejestru VAT: sprzedaż trafia do samej księgi.
+        var ledger = await Ok<DocumentResponse>(Post(new(data with { Header = data.Header with { Number = "FIX-ADR092/ksiega" } }, OperationId: Guid.NewGuid(), Entry: new())));
+        Assert.Empty(await f.Entries(ledger.Id)); Assert.True(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == ledger.Id));
+        // Bez wyboru nic nie powstaje samo.
         var plain = await f.Create(data with { Header = data.Header with { Number = "FIX-ADR092/bez" } });
         Assert.Empty(await f.Entries(plain.Id)); Assert.False(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == plain.Id));
         // Rejestr zakupu nie pasuje do sprzedaży — nie zapisuje się nic, także dokument.

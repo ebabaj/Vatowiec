@@ -24,8 +24,10 @@ public sealed partial class DocumentEditor
     }
 
     // Niewypełniony wiersz prostego formularza nie jest pozycją dokumentu (wiersz z nieczytelną wartością jest — „Zapisz” wskaże błąd).
+    // Pozycja już zapisana zostaje zawsze, także pusta: usuwa ją tylko użytkownik.
     private static bool IsBlank(LineRow row)
     {
+        if (row.Id is not null) return false;
         try { return row.Data(0) with { LineNumber = null } == Blank; }
         catch (ArgumentException) { return false; }
     }

@@ -96,6 +96,10 @@ public sealed class SimpleDocumentDesktopTests
         var saved = Editor(new DocumentData(new DocumentHeaderData(Sale), Lines: [new(1, AccountingCategoryId: 5)]));
         saved.IsSimple = true;
         Assert.Null(saved.Entry); Assert.Single(saved.Lines);
+        // Zapisana pusta pozycja (np. z importu) nie znika przy przełączaniu formularza.
+        var blank = new DocumentEditor(saved.Choices, saved.Response! with { Data = new(new DocumentHeaderData(Sale), Lines: [new(1), new(2)]), LineIds = [51, 52] });
+        blank.IsSimple = true; blank.IsSimple = false;
+        Assert.Equal(2, blank.Lines.Count); Assert.False(blank.IsDirty);
     }
 
     private static async Task<(WorkspaceTestApi Api, MainViewModel Model, DocumentsViewModel Screen)> Open(params string[] more)
