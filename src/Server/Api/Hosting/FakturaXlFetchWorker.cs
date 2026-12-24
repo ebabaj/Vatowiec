@@ -24,6 +24,7 @@ public sealed class FakturaXlFetchQueue
     private readonly ConcurrentDictionary<Guid, byte> running = new();
     public bool Enqueue(FakturaXlFetchJob job) => running.TryAdd(job.FetchId, 0) && channel.Writer.TryWrite(job);
     public bool IsRunning(Guid fetchId) => running.ContainsKey(fetchId);
+    public IReadOnlyCollection<Guid> Running => [.. running.Keys];
     internal ChannelReader<FakturaXlFetchJob> Reader => channel.Reader;
     internal void Finish(Guid fetchId) => running.TryRemove(fetchId, out _);
 }

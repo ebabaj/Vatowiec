@@ -228,6 +228,9 @@ Migracja firm `FakturaXlIntegration`:
 - Usługa w tle `FakturaXlFetchWorker`: listy przychodów (data wystawienia)
   i kosztów (data wpływu) miesiąca, odczyt każdego dokumentu do poczekalni;
   data wpływu z listy dopisywana do treści, gdy odczyt jej nie ma.
+  Pobranie „w toku”, którego nie ma w kolejce serwera (serwer uruchomiono
+  ponownie), program pokazuje jako przerwane, z opisem, i pozwala pobrać
+  miesiąc jeszcze raz (2026-12-24).
 - `FakturaXlImporter`: rodzaje zmian `New`, `Fill`, `Update`, `Same`,
   `Edited` (ręczna zmiana w Vatowcu po ostatnim zapisie z FakturaXL —
   historia zmian z korelacją spoza `fakturaxl…`), `Present`, `Skip`.

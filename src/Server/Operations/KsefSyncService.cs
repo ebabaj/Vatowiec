@@ -22,6 +22,7 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
     public async Task<int> RunDue(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
+        await AddMissingSchedules(now, ct);
         var due = await system.KsefSchedules.Where(x => x.NextRunAtUtc != null && x.NextRunAtUtc <= now)
             .OrderBy(x => x.NextRunAtUtc).Take(10).ToListAsync(ct);
         if (due.Count == 0) return 0;
@@ -31,7 +32,14 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         {
             var company = await system.Companies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == schedule.CompanyId, ct);
             var registration = await system.CompanyDatabases.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == schedule.CompanyId, ct);
-            if (company is not { IsActive: true } || registration is null)
+            if (company is { IsActive: false } && registration is not null)
+            {
+                // Firma nieaktywna tylko chwilowo (np. odtwarzanie kopii, usuwanie do anulowania) nie traci automatycznego pobierania.
+                schedule.NextRunAtUtc = now + RetryAfterInfrastructureError;
+                await system.SaveChangesAsync(ct);
+                continue;
+            }
+            if (company is null || registration is null)
             {
                 system.KsefSchedules.Remove(schedule);
                 await system.SaveChangesAsync(ct);
@@ -57,6 +65,18 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         return ran;
     }
 
+    // Aktywna firma bez wiersza harmonogramu (nowa, odtworzona albo z harmonogramem utraconym w starszej wersji): jedno zajrzenie
+    // ustala termin według ustawień zapisanych w bazie firmy, a bez nich wiersz zostaje z pustym terminem.
+    private async Task AddMissingSchedules(DateTimeOffset now, CancellationToken ct)
+    {
+        var missing = await system.Companies.AsNoTracking()
+            .Where(x => x.IsActive && system.CompanyDatabases.Any(d => d.CompanyId == x.Id) && !system.KsefSchedules.Any(s => s.CompanyId == x.Id))
+            .Select(x => x.Id).ToListAsync(ct);
+        if (missing.Count == 0) return;
+        system.KsefSchedules.AddRange(missing.Select(x => new KsefSchedule { CompanyId = x, NextRunAtUtc = now }));
+        await system.SaveChangesAsync(ct);
+    }
+
     // Zwraca termin następnego zajrzenia do firmy (null = pobieranie wyłączone i nic nie czeka).
     // Stabilizacja 2: pobranie zawsze kończy się stanem Done albo Failed z kodem i opisem — także przy uszkodzonej paczce,
     // błędzie deszyfrowania, nieczytelnej odpowiedzi KSeF i awarii bazy. Faktury i punkt kontrolny każdego okna są zapisane
@@ -69,8 +89,11 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         await CloseInterrupted(db, now, registration.CompanyId, ct);
         var config = await db.KsefConfigurations.SingleOrDefaultAsync(ct);
         var manual = await db.KsefDownloads.Where(x => x.Status == KsefDownloadStatus.Requested).OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
-        if (config is null || (!config.IsEnabled && manual is null)) return null;
-        if (manual is null && config.NextRunAtUtc is { } planned && planned > now) return planned;
+        // Pobranie sprzed niedawnego restartu usługi jest jeszcze „w toku”: zajrzyj, gdy będzie można je zamknąć — inaczej blokowałoby „Pobierz teraz”.
+        var interrupted = await db.KsefDownloads.Where(x => x.Status == KsefDownloadStatus.Running).MinAsync(x => x.StartedAtUtc, ct) is { } started
+            ? started + InterruptedAfter + TimeSpan.FromSeconds(1) : (DateTimeOffset?)null;
+        if (config is null || (!config.IsEnabled && manual is null)) return interrupted;
+        if (manual is null && config.NextRunAtUtc is { } planned && planned > now) return interrupted < planned ? interrupted : planned;
 
         var download = manual ?? new KsefDownload { Trigger = KsefDownloadTriggers.Schedule, RequestedAtUtc = now };
         if (manual is null) db.KsefDownloads.Add(download);
@@ -122,7 +145,8 @@ public sealed class KsefSyncService(SystemDbContext system, OperationsConnection
         await db.SaveChangesAsync(ct);
         await LinkDocuments(db, registration.CompanyId, ct);
         var pending = await db.KsefDownloads.AnyAsync(x => x.Status == KsefDownloadStatus.Requested, ct);
-        return pending ? finished : config.NextRunAtUtc;
+        if (pending) return finished;
+        return interrupted is { } close && (config.NextRunAtUtc is not { } following || close < following) ? close : config.NextRunAtUtc;
     }
 
     // ADR-055 §11: faktury, których numer KSeF jest już w dokumentach (np. z FakturaXL), wiążą się same. Błąd nie zmienia wyniku pobrania — ponowi go następne.

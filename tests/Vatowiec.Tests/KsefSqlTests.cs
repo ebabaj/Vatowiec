@@ -196,6 +196,65 @@ public sealed class KsefSqlTests
         finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
     }
 
+    // Przegląd 2026-12-24. D1: usługa wróciła szybko po awarii przy wyłączonym automacie — firma zostaje w harmonogramie, dopóki
+    // przerwane pobranie nie zostanie zamknięte. D2: firma chwilowo nieaktywna nie traci automatycznego pobierania.
+    [SqlServerTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sync_KeepsScheduleForInterruptedDownloadAndInactiveCompany(bool interrupted)
+    {
+        var keys = Path.Combine(Path.GetTempPath(), "VatowiecKsefKeyTest", Guid.NewGuid().ToString("N"));
+        await using var s = await Open(SqlFixtureDatabases.System, "ConnectionStrings__VatowiecSystemTest");
+        await using var a = await Open(SqlFixtureDatabases.CompanyA, "ConnectionStrings__VatowiecCompanyATest");
+        try
+        {
+            var id = Guid.NewGuid();
+            var clock = new Clock { Now = Start };
+            var store = KsefTests.Store(keys);
+            await using var system = s.System();
+            var row = new Company(id, "Firma testowa KSeF — harmonogram");
+            system.Companies.Add(row);
+            await system.SaveChangesAsync();
+            system.CompanyDatabases.Add(new CompanyDatabaseRegistration(id, @"localhost\SQLEXPRESS", SqlFixtureDatabases.CompanyA, "LocalWindows"));
+            system.KsefSchedules.Add(new KsefSchedule { CompanyId = id, NextRunAtUtc = Start });
+            await system.SaveChangesAsync();
+            await using (var company = a.Company(id))
+            {
+                company.CompanyProfiles.Add(new CompanyProfile(id, "Firma testowa — dane fikcyjne", "PL4444444444"));
+                company.KsefConfigurations.Add(new KsefConfiguration
+                {
+                    Environment = KsefEnvironments.Test,
+                    IsEnabled = !interrupted,
+                    DownloadFrom = new DateOnly(2099, 5, 1),
+                    ProtectedToken = KsefTokenSeal.Seal(new ServiceKey { PublicKey = store.PublicKey }, "token-fikcyjny")
+                });
+                if (interrupted)
+                    company.KsefDownloads.Add(new KsefDownload { Trigger = KsefDownloadTriggers.Manual, Status = KsefDownloadStatus.Running, RequestedAtUtc = Start.AddMinutes(-11), StartedAtUtc = Start.AddMinutes(-10), ActorName = "tester" });
+                await company.SaveChangesAsync();
+            }
+            var service = new KsefSyncService(system, null!, new FakeClient(), store, clock, NullLogger<KsefSyncService>.Instance)
+            {
+                CompanyFactory = (_, companyId) => a.Company(companyId)
+            };
+            if (!interrupted)
+            {
+                row.Deactivate();
+                await system.SaveChangesAsync();
+                await service.RunDue(default);
+                Assert.True((await system.KsefSchedules.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == id))?.NextRunAtUtc > Start, "Harmonogram nieaktywnej firmy usunięty.");
+                return;
+            }
+            await service.RunDue(default);
+            var next = (await system.KsefSchedules.AsNoTracking().SingleAsync(x => x.CompanyId == id)).NextRunAtUtc;
+            Assert.True(next is not null, "Firma wypadła z harmonogramu, a pobranie zostało w toku.");
+            clock.Now = next!.Value;
+            await service.RunDue(default);
+            await using (var company = a.Company(id))
+                Assert.Equal((KsefDownloadStatus.Failed, "ksef_interrupted"), await company.KsefDownloads.Select(x => ValueTuple.Create(x.Status, x.ErrorCode)).SingleAsync());
+        }
+        finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
+    }
+
     private static KsefMetadata Meta(string suffix) => KsefTests.Metadata($"5555555555-20990105-0123456789AB-{suffix}", $"FV {suffix}/2099");
     private static byte[] Xml(string suffix) => System.Text.Encoding.UTF8.GetBytes($"<Faktura>{suffix}</Faktura>");
 

@@ -46,7 +46,8 @@ podkatalogu `_import` katalogu kopii serwera. Usługa odczyta manifest w ciągu 
    przeniesiona: zmiana nazwy bazy roboczej na nazwę z nazwy firmy.
 6. **Ready** — w jednej transakcji System: aktywacja firmy (istniejąca) albo katalog,
    rejestracja bazy, pełne prawa przywracającego z wpisem w historii administracji
-   i usunięcie wpisu z rejestru usuniętych.
+   i usunięcie wpisu z rejestru usuniętych. Termin pobierania z KSeF usługa ustala od nowa
+   według ustawień z odtworzonej bazy.
 
 Każde wykonanie sprawdza rzeczywisty stan baz (nazwy, znaczniki, profil). Niezgodność →
 „wymaga sprawdzenia” bez usuwania czegokolwiek. Uszkodzony plik jest odrzucany, zanim

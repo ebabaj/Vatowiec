@@ -238,6 +238,10 @@ public sealed partial class CompanyOperationExecutor
             }
             await system.DeletedCompanies.Where(x => x.CompanyId == operation.CompanyId).ExecuteDeleteAsync(ct);
         }
+        // Odtworzona baza ma własne ustawienia KSeF: usługa zajrzy do niej i ustali termin pobierania na nowo.
+        var ksef = await system.KsefSchedules.SingleOrDefaultAsync(x => x.CompanyId == operation.CompanyId, ct);
+        if (ksef is null) system.KsefSchedules.Add(ksef = new KsefSchedule { CompanyId = operation.CompanyId });
+        ksef.NextRunAtUtc = now;
         operation.Reach(CompanyOperationStages.Ready, now, Lease);
         operation.Complete(now);
         system.CompanyOperationEvents.Add(Event(operation, "Completed"));

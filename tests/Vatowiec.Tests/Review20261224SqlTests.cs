@@ -230,4 +230,17 @@ public sealed class Review20261224SqlTests
         var after = await service.View(default);
         Assert.Equal((before.LedgerEntries - 1, before.Documents - 1), (after.LedgerEntries, after.Documents));
     }
+
+    // D3: pobranie z FakturaXL, którego nikt już nie wykonuje (serwer uruchomiono ponownie), nie jest pokazywane jako trwające.
+    [PreservedVatSqlFact]
+    public async Task D3_AbandonedFakturaXlFetch_IsShownAsInterrupted()
+    {
+        await using var f = await Fixture.Open();
+        var fetch = new FakturaXlFetch { Id = Guid.NewGuid(), Period = 209903, Status = FakturaXlFetchStatus.Running, ActorId = f.Owner.Id, ActorIssuerId = Guid.NewGuid(), ActorName = "Fikcyjny" };
+        f.Db.FakturaXlFetches.Add(fetch);
+        await f.Db.SaveChangesAsync();
+        var shown = (await Ok<FakturaXlFetchItem[]>(f.Edit.GetAsync(Root + "/fakturaxl/fetches"))).Single(x => x.Id == fetch.Id);
+        Assert.NotEqual(FakturaXlFetchStatus.Running, shown.Status);
+        Assert.False(string.IsNullOrEmpty(shown.Error));
+    }
 }

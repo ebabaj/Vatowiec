@@ -17,7 +17,7 @@ internal sealed class ServiceKeyConfiguration : IEntityTypeConfiguration<Service
     }
 }
 
-// Bez FK do firmy: to tylko indeks „kiedy zajrzeć”; wiersze firm usuniętych lub nieaktywnych usługa pomija i usuwa.
+// Bez FK do firmy: to tylko indeks „kiedy zajrzeć”; wiersze firm usuniętych usługa usuwa, a nieaktywnych — odkłada.
 internal sealed class KsefScheduleConfiguration : IEntityTypeConfiguration<KsefSchedule>
 {
     public void Configure(EntityTypeBuilder<KsefSchedule> builder)

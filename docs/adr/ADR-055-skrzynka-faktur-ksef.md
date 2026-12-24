@@ -226,6 +226,14 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
   (`Subject1`), koszty (`Subject2`); faktury i punkt kontrolny zapisywane razem
   po każdym oknie; pominięcie faktur już będących w skrzynce; następny termin
   = koniec + co ile minut; awaria bazy — ponowienie po 15 minutach.
+- Harmonogram nie ginie po cichu (2026-12-24, przegląd kodu, D1 i D2):
+  - firma chwilowo nieaktywna (odtwarzanie, usuwanie do anulowania) jest
+    odkładana o 15 minut; wiersz usuwa się tylko po usunięciu firmy;
+  - aktywna firma bez wiersza dostaje go przy najbliższym obiegu, a termin
+    wynika z ustawień w jej bazie; odtworzenie z kopii ustala go od nowa;
+  - pobranie przerwane awarią usługi zawsze ma termin zamknięcia (30 minut
+    od startu), także przy wyłączonym automacie, a „Pobierz teraz” przy
+    czekającym pobraniu ustawia termin ponownie.
 - Testy: `KsefTests` (okna, punkt kontrolny, mapowanie, szyfrowanie tokenu,
   klient na atrapie MF z paczką w dwóch zaszyfrowanych częściach, błędy),
   `KsefSqlTests` (pełny przebieg usługi: pierwsze pobranie, bez ponownego

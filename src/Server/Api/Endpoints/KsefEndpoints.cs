@@ -165,8 +165,13 @@ public static class KsefEndpoints
             return Error(503, "audit_identity_unavailable", "Brak identyfikacji wykonawcy lub instalacji.");
         var pending = await db.KsefDownloads.AsNoTracking().Where(x => x.Status == KsefDownloadStatus.Requested || x.Status == KsefDownloadStatus.Running)
             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
-        if (pending is not null) return Results.Json(Item(pending), Json, statusCode: 200);
         var now = clock.GetUtcNow();
+        if (pending is not null)
+        {
+            // Czekające pobranie zawsze ma termin — także wtedy, gdy usługa przerwała je, a firma wypadła z harmonogramu.
+            await Schedule(system, companyId, now, ct);
+            return Results.Json(Item(pending), Json, statusCode: 200);
+        }
         var download = new KsefDownload
         {
             Trigger = KsefDownloadTriggers.Manual,

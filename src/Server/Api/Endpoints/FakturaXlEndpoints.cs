@@ -91,11 +91,17 @@ public static class FakturaXlEndpoints
     private static FakturaXlFetchItem Item(FakturaXlFetch x) =>
         new(x.Id, x.Period, x.IncludeReceipts, x.Status, x.Total, x.Done, x.Error, x.CreatedAtUtc, x.ActorName, x.ImportId);
 
-    private static async Task<IResult> Fetches(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env)
+    // Pobranie „w toku”, którego nie ma w kolejce tego procesu, przerwało ponowne uruchomienie serwera — nikt go już nie dokończy.
+    private const string AbandonedText = "serwer VATowca został w tym czasie uruchomiony ponownie. Pobierz ten miesiąc jeszcze raz.";
+
+    private static async Task<IResult> Fetches(Guid companyId, HttpContext http, CompanyDatabaseResolver resolver, IWebHostEnvironment env, FakturaXlFetchQueue queue)
     {
         await using var access = await Resolve(companyId, http, resolver, env, CompanyPermission.ViewDocuments);
+        // Kolejka przed odczytem i po nim: pobranie kończące się właśnie teraz nie jest przerwane.
+        var before = queue.Running;
         var rows = await access.Context.FakturaXlFetches.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).Take(20).ToListAsync(http.RequestAborted);
-        return Results.Json(rows.Select(Item).ToArray(), Json);
+        return Results.Json(rows.Select(x => x.Status == FakturaXlFetchStatus.Running && !before.Contains(x.Id) && !queue.IsRunning(x.Id)
+            ? Item(x) with { Status = FakturaXlFetchStatus.Failed, Error = AbandonedText } : Item(x)).ToArray(), Json);
     }
 
     private static async Task<IResult> StartFetch(Guid companyId, FakturaXlFetchRequest value, HttpContext http, CompanyDatabaseResolver resolver,

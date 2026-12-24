@@ -71,7 +71,9 @@ public sealed class FakturaXlViewModel(IVatowiecApiClient api, Guid companyId, b
 
     public Task Load() => run(async () =>
     {
-        fetch = (await api.FakturaXlFetches(companyId)).FirstOrDefault(x => x.Status is "Running" or "Ready");
+        var fetches = await api.FakturaXlFetches(companyId);
+        // Ostatnie pobranie przerwane (np. restart serwera) — pokazujemy to, zamiast udawać, że nic nie było.
+        fetch = fetches.FirstOrDefault(x => x.Status is "Running" or "Ready") ?? fetches.FirstOrDefault(x => x == fetches[0] && x.Status == "Failed");
         if (fetch is { Status: "Ready" }) await ReadPreview();
         ChangedAll();
         if (IsRunning && !polling) _ = Poll();
