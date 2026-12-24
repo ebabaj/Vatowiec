@@ -41,7 +41,7 @@ Kopię firmy zrobisz w menu **FIRMA → Kopie zapasowe**. Pliki powstają w
 
 Uruchom nowy instalator bez odinstalowywania programu. Przy pierwszym starcie VATowiec sam zrobi kopię wszystkich danych
 (`Backups\_aktualizacja`) i dostosuje je do nowej wersji. Po aktualizacji z wersji 0.1.1 nowe uprawnienia, np.
-„Wysyłka deklaracji”, zaznacz sobie w użytkownikach. Przy aktualizacji do 0.1.5 instalator jeden raz doinstaluje .NET 10
+„Wysyłka deklaracji”, zaznacz sobie w użytkownikach. Przy aktualizacji z wersji 0.1.4 albo starszej instalator jeden raz doinstaluje .NET 10
 (wcześniejsze wersje miały własną kopię w katalogu programu, którą aktualizacja usuwa).
 
 ## Gdy coś nie działa
@@ -66,7 +66,7 @@ wymaganą poprawkę .NET 10 oraz adresy i skróty instalatorów Microsoftu przyp
 `tools/release/Get-InstallerDependencies.ps1`, [ADR-091 §7](adr/ADR-091-instalacja-na-jednym-komputerze.md)).
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1 -Version 0.1.5-preview
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/release/build-personal-release.ps1 -Version 0.2.5-preview
 ```
 
 Wynik: `artifacts/personal-releases/<wersja>/` — instalator, `SHA256SUMS.txt`, `payload-manifest.json`. Wydanie buduj

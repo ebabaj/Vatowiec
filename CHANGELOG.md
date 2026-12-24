@@ -1,0 +1,75 @@
+# Rejestr zmian
+
+Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydania są **próbne**. Pliki do pobrania są na stronie
+[wydań](https://github.com/ebabaj/Vatowiec/releases).
+
+Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
+danych i dostosowuje je do nowej wersji.
+
+## 0.2.5 — 24 grudnia 2026
+
+### Nowy wygląd i wygodniejsza praca
+
+- Menu jest teraz po lewej stronie i można je schować. Na ekranach z dokumentami u góry jest lista, a pod nią szczegóły zaznaczonego dokumentu.
+  Miesiące wybiera się zakładkami na dole, z liczbą dokumentów do uzupełnienia.
+- Kategorię VAT, rejestr VAT i kategorię księgową wybierasz wprost w tabeli. Dokument od razu trafia do ewidencji VAT i księgi, a „Cofnij” (Ctrl+Z) to odwraca.
+- Kilka dokumentów naraz: zaznacz je i przypisz im kategorie, rejestr albo opis. Skutki zobaczysz przed zapisem.
+- Enter i Tab działają w tabelach podobnie jak w Excelu.
+- Nowy dokument mieści się na jednej stronie, a „Zapisz i następny” przyspiesza wpisywanie serii. Pełny formularz jest pod „Wszystkie pola”.
+- Program sam liczy kwoty pozycji, podsumowanie VAT i kwotę ogółem. Dokument można też skopiować.
+- Uzupełnianie pozycji z kartoteki towarów i usług.
+- Kilka firm naraz, każda w osobnym oknie. Nową firmę dodasz już na ekranie wyboru firmy.
+- Każdą tabelę zapiszesz do arkusza XLSX: kliknij prawym przyciskiem nagłówek i wybierz „Zapisz do arkusza (XLSX)”.
+- Z listy dokumentów przejdziesz jednym kliknięciem do wpisu w księdze albo w rejestrze VAT i wrócisz w to samo miejsce.
+- Nowa karta kontrahenta z historią zmian i wynikami sprawdzenia w wykazie podatników VAT, GUS i VIES.
+
+### Księgowość i KSeF
+
+- Kategoria księgowa może mieć procent kosztu, np. 75% dla samochodu firmowego używanego także prywatnie i 20% dla samochodu prywatnego.
+- Faktura z KSeF łączy się z dokumentem o tym samym numerze KSeF. Dokumentom bez numeru program dopisze go po Twojej zgodzie.
+  Liczba przy „Faktury z KSeF” w menu pokazuje faktury bez dokumentu.
+- Zmiana ewidencji VAT za miesiąc z wysłanym JPK zawsze pyta o zgodę i przypomina o korekcie.
+- Faktury wystawione „od brutto” wchodzą do ewidencji VAT, a jej kwoty zgadzają się z podsumowaniem VAT faktury.
+
+### Import ze starego VATowca
+
+- Kontrahentów oraz towary i usługi można przenieść osobno, bez reszty danych.
+- „Wycofaj import” usuwa to, co założył import, o ile nikt tego potem nie zmienił. Można wtedy zacząć od nowa.
+- Faktury do paragonów dostają oznaczenie FP według rodzaju dokumentu.
+
+### Poprawki zgłoszone przez użytkowników
+
+- Program na jednym komputerze nie wylogowuje po bezczynności. Sesja trwa do wylogowania albo zamknięcia programu.
+- Okna mieszczą się na ekranie razem z paskiem tytułu.
+- Poziomy suwak nie zasłania ostatniego wiersza tabeli.
+
+### Pewniejsze obliczenia i dane
+
+- Poprawiliśmy wyliczenia w rzadszych przypadkach: częściowe odliczenie VAT, faktury zaliczkowe i rozliczające zaliczkę, ulga na złe długi,
+  ostatni odpis po korekcie i zmiana formy opodatkowania w ciągu roku.
+- Brak kwoty w pozycji faktury nie jest już liczony jako zero. Program prosi o uzupełnienie.
+- Import uznaje fakturę za tę samą tylko przy zgodnym wystawcy, numerze, dacie i kwocie. Przy różnicy zakłada osobny dokument z opisem, co sprawdzić.
+- Ponowny import JPK_V7 nie obniża kwot, z których wynika zapisana ulga na złe długi.
+- Program sprawdza, czy kopie zapasowe i zapisane pliki nie zostały zmienione ani uszkodzone. Podgląd deklaracji zawsze powstaje od nowa z zapisanego pliku.
+- Pobieranie z KSeF i FakturaXL wznawia się po awarii i po odtworzeniu firmy z kopii.
+
+## 0.1.5 — 21 grudnia 2026
+
+Wersja przekazana testerom, bez publikacji na stronie wydań.
+
+- Mniejszy instalator i mniej miejsca na dysku. Program korzysta ze środowiska .NET 10 zainstalowanego w Windows.
+- Rok początkowy importu ze starego VATowca wybiera się raz, nad zakładkami.
+
+## 0.1.4 — 20 grudnia 2026
+
+Pierwszy pełny program na jeden komputer.
+
+- Księga przychodów i rozchodów, ryczałt, zaliczki na podatek dochodowy, środki trwałe i wyposażenie.
+- Rejestry VAT, pliki JPK_V7M i JPK_V7K, wysyłka do Ministerstwa Finansów i odbiór UPO, a także pliki JPK_PKPIR, JPK_EWP i JPK_ST.
+- Pobieranie faktur z KSeF i FakturaXL, import JPK_V7 i JPK_FA oraz danych ze starego VATowca.
+- Własne szablony wydruków, reguły podatkowe i definicje plików JPK.
+- Kopie zapasowe firm, odtwarzanie i zgłaszanie błędów z programu.
+
+## 0.1.1 — 25 października 2026
+
+- Pierwsza wersja próbna: kartoteka kontrahentów ze sprawdzaniem w rejestrach i prostsze pierwsze uruchomienie.

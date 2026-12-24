@@ -1,8 +1,9 @@
 # Współtworzenie projektu
 
-Dziękujemy za zainteresowanie projektem **Otwarty następca VATowca** (nazwa
-robocza). Projekt jest na etapie M0 i nie jest jeszcze programem do prowadzenia
-księgowości.
+Dziękujemy za zainteresowanie projektem **VATowiec**. Program jest w wersji
+próbnej: nie prowadzi się w nim jeszcze jedynej ewidencji firmy. Najbardziej
+potrzebujemy teraz [testerów](README.md#szukamy-testerów) — do tego nie trzeba
+programować.
 
 ## Najpierw przeczytaj
 
@@ -32,7 +33,7 @@ księgowości.
 ## Środowisko
 
 Wymagany jest .NET SDK zgodny z [global.json](global.json). Pełne instrukcje
-uruchomienia API, klienta Avalonia i lokalnego SQL Server są w [README.md](README.md).
+uruchomienia API, klienta Avalonia i lokalnego SQL Server są w [docs/dla-programistow.md](docs/dla-programistow.md).
 Budujemy wyłącznie standardową konfigurację Debug, bez własnych `OutputPath`.
 
 ```powershell
@@ -59,6 +60,7 @@ Testy bez SQL uruchamiają się zawsze. Pozostałe są jawnie włączane zmienny
 | `VATOWIEC_PERSONAL_SETUP_TESTS=1` | Testy instalacji na jednym komputerze (Personal, ADR-091) — wymagają LocalDB 2025; tworzą własne bazy |
 | `VATOWIEC_REAL_POLICY_API=1` | W natywnym teście okna (`VATOWIEC_REAL_UI=1`) dodatkowo sprawdza politykę haseł przez prawdziwe API na wycofywanej transakcji; wymaga też `VATOWIEC_PRESERVED_VAT_SQL=1` |
 | `VATOWIEC_POLICY_TRACE=ścieżka` | Plik, do którego powyższa próba dopisuje przebieg kroków (diagnostyka, opcjonalnie) |
+| `VATOWIEC_README_SCREENS=1` | Zrzuty ekranu do README: zakłada osobną instalację z wymyśloną firmą (LocalDB 2025), otwiera okno programu, zapisuje obrazy w `%LOCALAPPDATA%\Vatowiec\Verification` i sprząta po sobie |
 | `VATOWIEC_KSEF_PDF=1` | Testy wizualizacji PDF faktur KSeF; wymagają zbudowanego `artifacts\ksef-pdf\ksef-pdf.exe` (`tools/ksef-pdf/Build-KsefPdf.ps1`, ADR-064) |
 | `VATOWIEC_JPK_SAMPLE=ścieżka` | Próba odczytu (i z `VATOWIEC_PRESERVED_VAT_SQL=1` — importu w wycofywanej transakcji) pliku JPK_V7 spoza repozytorium |
 | `VATOWIEC_JPK_FA_SAMPLES=ścieżka;ścieżka` | Jak wyżej dla plików JPK_FA (ścieżki oddzielone średnikiem) |

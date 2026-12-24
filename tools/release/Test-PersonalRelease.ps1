@@ -4,7 +4,7 @@
 # Przebieg: instalacja na plikach 0.1.1 → aktualizacja do nowej wersji → kreator → logowanie → firma → zamknięcie →
 # ponowna instalacja przy otwartym programie → odinstalowanie. Nie dotyka zastanych instalacji ani danych użytkownika.
 [CmdletBinding()]
-param([string]$Version='0.1.5-preview',[string]$PreviousVersion='0.1.1-preview')
+param([string]$Version='0.2.5-preview',[string]$PreviousVersion='0.1.1-preview')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
 Add-Type @'

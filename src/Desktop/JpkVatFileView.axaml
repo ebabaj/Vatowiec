@@ -9,7 +9,7 @@
       <StackPanel Spacing="10" Margin="0,0,16,8" MaxWidth="900" HorizontalAlignment="Left">
         <TextBlock Text="Plik JPK_VAT" FontSize="22" FontWeight="SemiBold"/>
         <TextBlock TextWrapping="Wrap" Opacity="0.75"
-                   Text="Program buduje plik z wierszy ewidencji (DOKUMENTY → Rejestry VAT) i sprawdza go oficjalnym schematem MF. Plik trafia do katalogu Dokumenty\[Firma]\Raporty\JPK i do tabeli RAPORTY → Deklaracje. Wysyłka — innym programem; numer referencyjny wpisz w tabeli deklaracji, a status i UPO program pobierze sam."/>
+                   Text="Program buduje plik z wierszy ewidencji (DOKUMENTY → Rejestry VAT) i sprawdza go oficjalnym schematem MF. Plik trafia do katalogu Dokumenty\[Firma]\Raporty\JPK i do tabeli RAPORTY → Deklaracje. Stamtąd wyślesz go do Ministerstwa Finansów („Wyślij do MF…”), a status i UPO program pobierze sam."/>
         <WrapPanel>
           <TextBlock Text="Miesiąc (RRRR-MM)" VerticalAlignment="Center" Margin="0,0,8,0"/>
           <TextBox Text="{Binding Month, Mode=TwoWay}" Width="100" MaxLength="7" AutomationProperties.AutomationId="JpkVatMonth"/>

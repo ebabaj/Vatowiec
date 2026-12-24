@@ -179,6 +179,12 @@ kontrahenta w obu wybiera jedno pole (`SetCounterparty`), a ewidencję VAT i ksi
 Rejestru program sam nie wybiera; dane, których prosty formularz nie pokazuje, wymienia `HiddenNotice` — nowe pole dokumentu dopisz tam.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
+**README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**
+[README.md](README.md) jest dla użytkowników i testerów, nie dla programistów: co program potrafi, zrzuty, instalacja, jak pomóc, czego nie ma. Budowanie i testy —
+[docs/dla-programistow.md](docs/dla-programistow.md), dawne zapiski — [docs/historia-prac.md](docs/historia-prac.md). Każde wydanie dopisz do [CHANGELOG.md](CHANGELOG.md)
+prostym językiem, a opis na GitHub do `docs/releases/<wersja>.md`. Zrzuty (`docs/images`) wyłącznie z wymyślonej firmy — tworzy je `ReadmeScreensUiTests`
+(`VATOWIEC_README_SCREENS=1`), nigdy z baz właściciela. Po 0.1.5 (przekazanej testerom bez publikacji) wydajemy **0.2.5**: zmiana poprawki i wersji bazy.
+
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą
 typografię (np. długa pauza „—”). Dopytuj tylko o sprawy, które zmieniają działanie.

@@ -9,8 +9,8 @@
        bazy systemowej i baz firm) zwiększamy o 1 w każdym wydaniu zmieniającym którąkolwiek bazę. -->
   <PropertyGroup>
     <VatowiecRelease>0</VatowiecRelease>
-    <VatowiecFix>1</VatowiecFix>
-    <VatowiecSchema>4</VatowiecSchema>
+    <VatowiecFix>2</VatowiecFix>
+    <VatowiecSchema>5</VatowiecSchema>
     <Version>$(VatowiecRelease).$(VatowiecFix).$(VatowiecSchema)</Version>
     <Product>VATowiec</Product>
   </PropertyGroup>

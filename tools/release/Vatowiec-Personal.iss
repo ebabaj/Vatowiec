@@ -1,9 +1,9 @@
 ﻿; ADR-091: pełny VATowiec na jednym komputerze. Stałe AppId wydań 0.1.x; nigdy AppId klienta sieciowego.
 #ifndef AppVersion
-  #define AppVersion "0.1.5-preview"
+  #define AppVersion "0.2.5-preview"
 #endif
 #ifndef FileVersion
-  #define FileVersion "0.1.5.0"
+  #define FileVersion "0.2.5.0"
 #endif
 #define ReleaseAppId "C6DB8A6A-11F0-46EA-90DF-8F73D735B0B4"
 #ifndef PersonalAppId

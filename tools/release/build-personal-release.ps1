@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.5-preview',
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.2.5-preview',
     [string]$IsccPath,
     # ADR-090: adres usługi zgłoszeń trafia wyłącznie do wydania; puste = formularz tylko kopiuje zgłoszenie.
     [ValidatePattern('^(https://\S+)?$')][string]$BugReportUrl = 'https://services.tenjin.eu/api/v1/reports',
