@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure.Identity;
 using Vatowiec.Core.Infrastructure.Operations;
@@ -273,6 +274,54 @@ public sealed class CompanyDeletionSqlTests
                 Assert.False(await db.Companies.AnyAsync(x => x.Id == provisioned.CompanyId));
                 var deleted = await db.DeletedCompanies.AsNoTracking().SingleAsync(x => x.CompanyId == provisioned.CompanyId);
                 Assert.Null(deleted.ArchiveFileName);
+            }
+        }
+        finally
+        {
+            if (provisioned is not null) await DropOwned(provisioned);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // Przegląd 98c977d, R17: awaria między usunięciem bazy a czyszczeniem nie gubi NIP i REGON w rejestrze usuniętych firm.
+    [ProvisioningSqlFact]
+    public Task DeleteWithArchive_ResumedAfterDrop_KeepsCompanyNumbers() => ResumedAfterDropKeepsNumbers(true);
+
+    [ProvisioningSqlFact]
+    public Task DeleteWithoutArchive_ResumedAfterDrop_KeepsCompanyNumbers() => ResumedAfterDropKeepsNumbers(false);
+
+    private static async Task ResumedAfterDropKeepsNumbers(bool archive)
+    {
+        await using var tx = await PreservedSystemTransaction.Open(); using var app = App(tx);
+        using var scope = app.Services.CreateScope();
+        var admin = await Account(scope.ServiceProvider, true, "Fixture!1a-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(BackupBase, "tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var clock = new MutableClock(DateTimeOffset.UtcNow);
+        CompanyOperation? provisioned = null;
+        try
+        {
+            provisioned = await Provision(tx, admin, clock, "Firma z numerami " + Guid.NewGuid().ToString("N")[..8]);
+            await using (var company = new CompanyDbContext(new DbContextOptionsBuilder<CompanyDbContext>().UseSqlServer(Local + ";Database=" + provisioned.DatabaseName).Options, new CompanyContext(provisioned.CompanyId)))
+                await company.Database.ExecuteSqlRawAsync("UPDATE core.CompanyProfile SET Nip = '4444444444', Regon = '123456785'");
+            Guid id;
+            await using (var db = tx.Context())
+                id = (await new CompanyOperationRequests(db, clock).RequestDelete(new(admin.Id, admin.UserName!), Guid.NewGuid(), provisioned.CompanyId, archive, !archive, default)).Operation.Id;
+            if (!archive) clock.Advance(CompanyOperationRequests.DeleteWithoutArchiveGrace + TimeSpan.FromSeconds(1));
+            await using (var db = tx.Context())
+                Assert.True(await Executor(db, clock, "worker", stage => stage == CompanyOperationStages.DatabaseDropped ? throw new InvalidOperationException("injected") : Task.CompletedTask, root).RunNext(default));
+            Assert.False(await DatabaseExists(provisioned.DatabaseName));
+            await using (var db = tx.Context())
+            {
+                var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
+                Assert.Equal(CompanyOperationStatuses.Pending, state.Status);
+                clock.Advance(state.NextAttemptAtUtc!.Value - clock.GetUtcNow() + TimeSpan.FromMinutes(1));
+            }
+            await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker", backupRoot: root).RunNext(default));
+            await using (var db = tx.Context())
+            {
+                var deleted = await db.DeletedCompanies.AsNoTracking().SingleAsync(x => x.CompanyId == provisioned.CompanyId);
+                Assert.Equal(("4444444444", "123456785", archive), (deleted.Nip, deleted.Regon, deleted.ArchiveFileName is not null));
             }
         }
         finally

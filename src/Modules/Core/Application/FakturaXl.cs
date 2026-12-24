@@ -124,6 +124,9 @@ public static class FakturaXlMapping
 
     public static bool IsWanted(int type, bool includeReceipts) => Accounting.Contains(type) || includeReceipts && type is Receipt or ReceiptCorrection;
 
+    public static bool IsCorrection(FxlDocument doc) =>
+        doc.Type is 4 or ReceiptCorrection || doc.CorrectedId is not null || doc.CorrectedNumber is not null || doc.Lines.Any(x => x.BeforeCorrection);
+
     public static string KindSymbol(FxlDocument doc) => (doc.Type, doc.IsCost) switch
     {
         (4, false) => "FKS",

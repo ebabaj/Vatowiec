@@ -263,6 +263,8 @@ ewidencyjnym.
    - Wyznacza rok i miesiąc we wzorze oraz okres zerowania.
    - Pusta oznacza datę wystawienia.
    - Rejestr zakupów zwykle numeruje się po dacie otrzymania.
+   - Gdy dokument nie ma tej daty, liczy się dzień dzisiejszy w Polsce, niezależnie od strefy czasowej
+     serwera (przegląd `98c977d`, R29).
 7. **Aktywna** (`IsActive`, `bit`, wymagany).
 8. Kolumny techniczne: `CreatedAtUtc`, `UpdatedAtUtc`, `RowVersion`.
 
@@ -1265,7 +1267,8 @@ Migracja bazy systemowej `DocumentPermissions`:
   - Tabele zależne są zastępowane w całości.
   - Opisy i kursy wskazują pozycję i wiersz płatności przez indeks w tym
     samym żądaniu.
-  - Tworzenie jest idempotentne (klucz operacji).
+  - Tworzenie jest idempotentne (klucz operacji). Ponowienie zwraca całą odpowiedź, także komunikaty
+    i podpowiedź o fakturze w skrzynce KSeF (przegląd `98c977d`, R30).
   - Numer ewidencyjny nadaje się z serii rodzaju, gdy pole jest puste.
 - `DELETE /documents/{id}?rowVersion=` — usunięcie z historią.
   - Odmowa, gdy na dokument wskazuje inny dokument, np. korekta.

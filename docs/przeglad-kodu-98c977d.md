@@ -41,3 +41,24 @@ importu ze starego programu i formularza.
 
 Testy: `Review98c977dSqlTests`, `CompanyBackupSqlTests`, `CompanyDeletionSqlTests`, `DeclarationSqlTests`, `PersonalSetupTests` oraz
 testy kalkulatorów i ekranów.
+
+## Etap 3 — sprawdzanie zależności, pliki, ponowienia i testy (wdrożony 2026-12-24)
+
+| | Co było źle | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| R02 | CI ogłaszało brak podatności także po niepełnym raporcie. | Niepełny raport jest błędem. | `CONTRIBUTING.md` |
+| R04 | Przy małej fakturze odliczenie 50% liczyło się jak pełne i zaniżało koszt. | Porównuje odliczenie ze stopką co do grosza. | ADR-082 §4 |
+| R08 | Zgodna stopka zakrywała inną kwotę w nagłówku. | Rozstrzyga nagłówek; stopka tylko przy korekcie. | ADR-055 §12 |
+| R13 | Ponowienie wysyłki deklaracji z innymi danymi zwracało stary wynik. | Odrzuca takie żądanie. | ADR-076 §7 |
+| R14 | Plik uszkodzony w bazie plików był pokazywany i wysyłany. | Sprawdza SHA-256 i zgłasza uszkodzenie. | ADR-073 §5 |
+| R16 | Odtworzenie zostawiało starszą bazę plików bez plików z kopii. | Dopisuje brakujące, a niepełny komplet odrzuca. | ADR-073 §5 |
+| R17 | Awaria przy usuwaniu firmy gubiła jej NIP i REGON w rejestrze. | Zapisuje je przed usunięciem bazy. | ADR-045 |
+| R23 | Po działaniu dłuższym niż minuta lista zostawała przy starym wyborze. | Czeka do końca działania. | ADR-092 §11.16 |
+| R29 | Numer nadany po północy mógł mieć poprzedni rok. | Bierze dzień w Polsce. | ADR-049 §3.2a |
+| R30 | Ponowienie zapisu dokumentu gubiło podpowiedź o fakturze z KSeF. | Zwraca całą odpowiedź. | ADR-049 §7.1 |
+| R31 | Test pełnego programu mógł wskazać cudzą usługę i zostawiał swoje pliki po błędzie. | Szuka procesu potomnego i zawsze sprząta. | — |
+| R32 | Przerwane przygotowanie zostawiało bazy testowe bez znacznika. | Usuwa bazy utworzone w tym przebiegu. | — |
+| R33 | Dwóch zapisów reguły „różni się” nic nie porównywało. | Robi to test na tych samych dokumentach. | ADR-092 §5 |
+
+Testy: `Review98c977dTests`, `Review98c977dSqlTests`, `CompanyRestoreSqlTests`, `CompanyDeletionSqlTests`,
+`DeclarationSubmissionApiSqlTests` i `KpirEntryCalculatorTests`. Migracja bazy System: `CompanyOperationIdentifiers`.

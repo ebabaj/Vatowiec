@@ -161,6 +161,9 @@ PRODUKCJĘ” przez administratora instalacji, zapis z CSRF, wersją i audytem. 
   że poprzednia jest w toku albo wysłana).
 - Wysłać można tylko deklarację „Wytworzony” w formie JPK_V7M(3)/V7K(3), której plik jest w bazie plików i ma zgodny
   skrót. Pliki dodane z zewnątrz (ADR-072 §2.4) — także, jeśli to JPK_V7(3).
+- Ponowienie zlecenia z tym samym kluczem operacji zwraca zapisany wynik tylko dla tej samej deklaracji, sposobu
+  podpisu, kwoty i środowiska bramki. Inne dane pod tym samym kluczem to 409 `operation_payload_mismatch`
+  (przegląd `98c977d`, R13).
 - Żadnych danych podatnika, kwoty ani podpisanych plików w logach; HTTPS bez przekierowań, TLS jak w specyfikacji.
 - Środowisko testowe MF jest wyraźnie oznaczone w oknie wysyłki („TEST — nie jest złożeniem deklaracji”).
 - Testy automatyczne wyłącznie na atrapie bramki i certyfikacie samopodpisanym; prawdziwe wysyłki (TEST i produkcja)

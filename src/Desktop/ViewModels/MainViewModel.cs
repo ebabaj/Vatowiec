@@ -317,6 +317,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private Func<bool> ListAbandoned()
+    {
+        var company = selectedCompany?.CompanyId;
+        return () => disposed || session is null || selectedCompany?.CompanyId != company;
+    }
+
     private async Task Run(Func<Task> action)
     {
         if (busy || disposed || personalFailure != null) return;

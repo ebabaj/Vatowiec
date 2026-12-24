@@ -138,15 +138,17 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             var number = FakturaXlMapping.Normalize(item.Doc.Number);
             var matches = candidates.Where(x => item.Doc.KsefNumber is { } k && x.KsefNumber == k ||
                 author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
+            string? Difference(DateOnly? date, decimal? total, decimal? footer, string? currency) =>
+                SameInvoice.Difference(date, total, footer, currency, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency, FakturaXlMapping.IsCorrection(item.Doc));
             // Ten sam wystawca i numer, ale inna data albo kwota — to inna faktura (decyzja właściciela 2026-12-24); ten sam numer KSeF rozstrzyga zawsze.
             var others = matches.Where(x => item.Doc.KsefNumber is null || x.KsefNumber != item.Doc.KsefNumber)
-                .Select(x => (Row: x, Text: SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency)))
+                .Select(x => (Row: x, Text: Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode)))
                 .Where(x => x.Text is not null).ToList();
             matches = [.. matches.Except(others.Select(x => x.Row))];
             // Dokument bez wystawcy, ale z tym samym sprzedawcą, numerem, datą i kwotą: wystawcę wpisuje użytkownik, a drugi dokument nie powstaje.
             foreach (var x in candidates.Where(x => number.Length > 0 && x.NumberNormalized == number && !(x.KsefNumber is { } a && item.Doc.KsefNumber is { } b && a != b) &&
                          matches.All(m => m.Id != x.Id) && SameInvoice.Unsigned(x.AuthorContractorId, x.Seller, x.Direction, author)))
-                if (SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency) is { } text) others.Add((x, text));
+                if (Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode) is { } text) others.Add((x, text));
                 else if (matches.Count == 0)
                     item.Problem = "Ta faktura jest już w Vatowcu, ale bez wystawcy — wpisz go w dokumencie (Wszystkie pola → Szczegóły) i pobierz fakturę ponownie.";
             if (item.Problem is not null) continue;

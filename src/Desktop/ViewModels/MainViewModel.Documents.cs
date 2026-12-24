@@ -46,6 +46,7 @@ public sealed partial class MainViewModel
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
         {
+            Abandoned = ListAbandoned(),
             LineSort = () => DocumentLineSort,
             LineFilters = () => DocumentLineFilters,
             SimpleForm = () => simpleDocument ??= signedInLoginTarget is not { } target || loginPreferences.Find(target)?.SimpleDocument != false,

@@ -18,15 +18,15 @@ namespace Vatowiec.Tests;
 public sealed class PersonalFullProgramTests
 {
     [PersonalLocalDbFact]
-    public async Task CompaniesBackupsRestoreDeleteAndFileStoreWorkOnOneComputer()
+    public Task CompaniesBackupsRestoreDeleteAndFileStoreWorkOnOneComputer() => Isolated(async (root, installed) =>
     {
-        var root = PersonalSetupTests.NewRoot(); PersonalDatabaseTarget target; int operationsProcess;
+        PersonalDatabaseTarget target; int operationsProcess;
         using (var backend = new PersonalBackend(root))
         {
             var input = PersonalSetupTests.Input("a"); input.Nip = "5260250274";
             var created = await backend.Send(input); Assert.True(created.Success, created.Message);
             var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
-            target = new(backend.Connection!.InstallationId);
+            installed(target = new(backend.Connection!.InstallationId));
             using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
             var first = Assert.Single(await api.Companies()).CompanyId;
             // Własna firma (kontrahent 0) ma nazwę i NIP z kreatora — bez nich dokument i JPK nie mają danych firmy.
@@ -37,7 +37,7 @@ public sealed class PersonalFullProgramTests
             await Done(api, await api.ProvisionCompany(new(Guid.NewGuid(), "Druga fikcyjna firma", profile.Key)));
             var second = Assert.Single(await api.Companies(), x => x.CompanyId != first).CompanyId;
             var contractor = await api.SaveContractor(second, new ContractorWriteRequest(0, "PRZED", "Kontrahent sprzed kopii", "PL", true, OperationId: Guid.NewGuid()), true);
-            operationsProcess = Process.GetProcessesByName("Vatowiec.Operations").Select(x => x.Id).Max();
+            operationsProcess = Assert.Single(await OperationsOf(backend.ProcessId));
 
             // Baza plików roku powstaje tak samo jak w sieci; pliki baz są w katalogu danych programu, nie w katalogu domowym.
             await using (var company = Company(target, second, "Vatowiec_Druga_fikcyjna_firma"))
@@ -80,14 +80,12 @@ public sealed class PersonalFullProgramTests
             using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
             Assert.Single(await api.Companies()); await api.Logout();
         }
-        await Clean(root, target);
-    }
+    });
 
     // Instalacja założona opublikowanym wydaniem 0.1.1-preview (jego prawdziwy serwer) otwiera się w bieżącym programie z danymi.
     [PersonalLocalDbFact]
-    public async Task DataOfThePublishedPreviewAreBackedUpAndUpdated()
+    public Task DataOfThePublishedPreviewAreBackedUpAndUpdated() => Isolated(async (root, installed) =>
     {
-        var root = PersonalSetupTests.NewRoot();
         await CreateWithPublishedPreview(root);
         PersonalDatabaseTarget target; Guid company;
         using (var backend = new PersonalBackend(root))
@@ -96,7 +94,7 @@ public sealed class PersonalFullProgramTests
             var stages = new List<string>();
             var ready = await backend.Send(new() { Operation = "serve" }, x => stages.Add(x.Stage)); Assert.True(ready.Success, ready.Message);
             Assert.Contains("update", stages);
-            target = new(backend.Connection!.InstallationId);
+            installed(target = new(backend.Connection!.InstallationId));
             using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
             company = Assert.Single(await api.Companies()).CompanyId;
             Assert.Equal("Firma fikcyjna kreatora", (await api.Profile(company)).Name);
@@ -112,7 +110,31 @@ public sealed class PersonalFullProgramTests
             Assert.True((await backend.Send(new() { Operation = "serve" }, x => stages.Add(x.Stage))).Success);
             Assert.DoesNotContain("update", stages); // Druga praca: nic do zmiany, bez kolejnej kopii.
         }
-        await Clean(root, target);
+    });
+
+    // Sprzątanie także po nieudanej próbie; jego błąd nie przesłania wtedy błędu testu.
+    private static async Task Isolated(Func<string, Action<PersonalDatabaseTarget>, Task> test)
+    {
+        var root = PersonalSetupTests.NewRoot(); PersonalDatabaseTarget? target = null; var passed = false;
+        try { await test(root, x => target = x); passed = true; }
+        finally
+        {
+            if (target is { } own)
+                try { await Clean(root, own); }
+                catch (Exception) when (!passed) { }
+        }
+    }
+
+    // Usługa Operations tej instalacji to proces potomny jej serwera. Po samej nazwie trafiłby się też proces instalacji sieciowej.
+    private static async Task<int[]> OperationsOf(int serverProcess)
+    {
+        var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                     $"(Get-CimInstance Win32_Process -Filter \"ParentProcessId={serverProcess} AND Name='Vatowiec.Operations.exe'\").ProcessId" }) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var text = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return [.. text.Split((char[])['\r', '\n', ' '], StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)];
     }
 
     private static async Task CreateWithPublishedPreview(string root)

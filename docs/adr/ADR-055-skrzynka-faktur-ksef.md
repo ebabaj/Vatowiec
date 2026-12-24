@@ -404,6 +404,9 @@ zastąpić fakturę „1” z 2025 r.
 - Przy różnicy powstaje osobny dokument, a „Wymaga uwagi” podaje datę i kwotę tamtego.
 - Brak daty albo kwoty w dokumencie nie jest różnicą. Bez kwoty w nagłówku program
   porównuje sumę stopki VAT. Stopki w złotych nie porównuje z fakturą walutową.
+- Gdy nagłówek ma kwotę, rozstrzyga nagłówek: dokument na 246 zł ze stopką 123 zł nie jest
+  fakturą na 123 zł (przegląd `98c977d`, R08). Tylko przy korekcie wystarcza zgodna stopka,
+  bo nagłówek może mieć kwotę po zmianie, a stopka różnicę.
 - Ten sam numer KSeF rozstrzyga zawsze, bez porównywania.
 - Regułę ma wyłącznie `SameInvoice`, wspólna z FakturaXL (ADR-053). Powiązanie bez
   zmiany treści (pkt 11) wymaga dodatkowo, żeby dokument miał datę i kwotę.

@@ -72,8 +72,11 @@ Podział: **osobna baza plików na każdy rok** — „Według roku akceptuję, 
   może usuwać kopie w całości, a odtworzenie nie zależy od innych kopii. Pomijanie niezmienionych lat — gdy rozmiar
   baz plików zacznie mieć znaczenie (podział na lata to umożliwia).
 - **Rotacja i usuwanie kopii** usuwają kopie baz plików wymienione w manifeście (tylko w katalogu kopii firmy).
-- **Odtworzenie:** baza plików tej firmy, która już istnieje, zostaje (pliki są niezmienne, więc ma wszystko, co
-  kopia); brakującą usługa odtwarza z kompletu do bazy roboczej, sprawdza (`DBCC CHECKDB`, znaczniki, `files.Store`,
+- **Odczyt** sprawdza SHA-256 treści (przegląd `98c977d`, R14). Plik niezgodny ze skrótem nie jest pokazywany, wysyłany
+  ani porównywany: API zwraca 409 `file_store_corrupt` z radą, żeby odtworzyć go z kopii firmy.
+- **Odtworzenie:** baza plików tej firmy, która już istnieje, zostaje i dostaje z kopii pliki, których nie ma (przegląd
+  `98c977d`, R16 — mogła być starsza niż kopia). Gdy komplet nie ma bazy plików któregoś aktywnego roku odtwarzanej
+  firmy, odtworzenie zatrzymuje się z kodem `file_store_backup_missing`, a firma zostaje bez zmian. Brakującą bazę usługa odtwarza z kompletu do bazy roboczej, sprawdza (`DBCC CHECKDB`, znaczniki, `files.Store`,
   historia migracji — starsze schematy są migrowane), potem nadaje właściwą nazwę. Nazwa wynika z nazwy bazy firmy po
   odtworzeniu, a `core.FileStores` w odtwarzanej bazie dostaje tę nazwę. Plik z `_import` (inna instalacja) wymaga
   skopiowania także plików `…_Pliki_RRRR.bak` z manifestu. Kopie sprzed ADR-073 nie mają `fileStores` — odtwarza się

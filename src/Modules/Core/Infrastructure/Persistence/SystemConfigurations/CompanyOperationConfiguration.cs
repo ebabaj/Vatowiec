@@ -48,6 +48,8 @@ internal sealed class CompanyOperationConfiguration : IEntityTypeConfiguration<C
         builder.Property(x => x.RestoreMode).HasMaxLength(16);
         builder.Property(x => x.WorkingDatabaseName).HasMaxLength(128);
         builder.Property(x => x.PreviousDatabaseName).HasMaxLength(128);
+        builder.Property(x => x.CompanyNip).HasMaxLength(32);
+        builder.Property(x => x.CompanyRegon).HasMaxLength(14);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Ignore(x => x.IsFinished);
         builder.Ignore(x => x.CanRetry);

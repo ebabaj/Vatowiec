@@ -35,7 +35,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         vatRegisters = new VatRegistersViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, side ?? VatRegisterPreference(), SaveVatRegisterChoice,
             SortOf, FiltersOf, refuseChange: RefuseBusyChange)
-        { Linked = NewLinkedDocument(nameof(VatRegisterOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
+        { Abandoned = ListAbandoned(), Linked = NewLinkedDocument(nameof(VatRegisterOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         vatRegisters.Linked!.ListChanged = vatRegisters.DocumentChanged;
         vatRegisters.PropertyChanged += (_, e) =>
         {

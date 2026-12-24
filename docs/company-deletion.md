@@ -69,8 +69,8 @@ DELETE na tych tabelach (rozdzielenie tożsamości opisane w [company-provisioni
 ## Wznawianie po awarii
 
 Każde wykonanie sprawdza rzeczywisty stan. Awaria po usunięciu bazy, a przed czyszczeniem
-— ponowienie dokończy czyszczenie (NIP/REGON mogą wtedy nie trafić do rejestru, bo profilu
-nie da się już odczytać). Brak bazy przed zweryfikowanym archiwum → wymaga sprawdzenia.
+— ponowienie dokończy czyszczenie, a NIP i REGON do rejestru weźmie ze zlecenia, w którym
+zapisało je przed usunięciem bazy. Brak bazy przed zweryfikowanym archiwum → wymaga sprawdzenia.
 
 ## Testy
 

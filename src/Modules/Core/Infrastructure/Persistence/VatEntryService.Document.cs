@@ -107,6 +107,10 @@ public sealed partial class VatEntryService
         return result;
     }
 
+    // Czy ewidencja zapisanego dokumentu różni się od niego — do porównania z listą (test zgodności obu zapisów reguły).
+    public async Task<bool> Differs(int documentId, CancellationToken ct) =>
+        await Source(documentId, ct) is { } found && Differs(found.Source, await Stored(documentId, ct));
+
     // Ta sama reguła co znak „ewidencja różni się od dokumentu” na liście (DocumentTableQuery): daty wiersza oraz kategorie, stawki i kwoty
     // objętych części stopki. Część jeszcze nieujęta (stopka bez wiersza) nie jest różnicą.
     private static bool Differs(VatEntrySource source, List<StoredEntry> rows)

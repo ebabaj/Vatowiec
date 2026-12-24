@@ -363,8 +363,10 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         Loaded();
     });
 
+    // Okno zamknięte albo z inną firmą — czekający odczyt listy przestaje czekać (LatestRead).
+    public Func<bool>? Abandoned { get; init; }
     private LatestRead? latest;
-    public Task Show() => (latest ??= new(run, () => (showPending, showBadDebts, Side(register), Period.Value, JsonSerializer.Serialize(Request())), ReadView)).Run();
+    public Task Show() => (latest ??= new(run, () => (showPending, showBadDebts, Side(register), Period.Value, JsonSerializer.Serialize(Request())), ReadView, Abandoned)).Run();
     private async Task ReadView()
     {
         if (showPending) { await ReadPending(); return; }

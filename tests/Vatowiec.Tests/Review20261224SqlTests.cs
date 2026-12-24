@@ -132,7 +132,7 @@ public sealed class Review20261224SqlTests
     }
 
     // Faktura kosztowa FA(3) w skrzynce i dokument zapisany z niej importem.
-    private static async Task<DocumentResponse> FromKsef(Fixture f, string number, DateOnly issued, Func<string, string> change, decimal gross = 123m)
+    internal static async Task<DocumentResponse> FromKsef(Fixture f, string number, DateOnly issued, Func<string, string> change, decimal gross = 123m)
     {
         const string supplier = "5555555555";
         var download = new KsefDownload { Status = KsefDownloadStatus.Done, RequestedAtUtc = DateTimeOffset.UtcNow };

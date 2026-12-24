@@ -191,4 +191,27 @@ public sealed class KpirEntryCalculatorTests
         Assert.Equal(40m, draft.Amount(IncomeTaxRules.OtherExpenses));
         Assert.Equal(7m, draft.WithAmount(IncomeTaxRules.FreeColumn, 7m).FreeAmount);
     }
+
+    // Przegląd 98c977d, R04: tolerancja zaokrągleń nie robi z odliczenia połowy VAT odliczenia w całości, a suma kosztu zgadza się ze stopką.
+    [Fact]
+    public void SmallAmounts_KeepNotDeductedVatInCost()
+    {
+        decimal? Cost(KpirSource source)
+        {
+            var result = KpirEntryCalculator.Propose(source, Context());
+            Assert.Empty(result.Blocking);
+            return Assert.Single(result.Entries).OtherExpenses;
+        }
+        var one = L("Papier", 0.43m, 0.10m, 0.53m, 2, false);
+        Assert.Equal(0.48m, Cost(Purchase(0.05m, one) with { SummaryVat = 0.10m }));
+        Assert.Equal(0.43m, Cost(Purchase(0.10m, one) with { SummaryVat = 0.10m }));
+        Assert.Equal(0.53m, Cost(Purchase(0m, one) with { SummaryVat = 0.10m }));
+        Assert.Equal(-0.48m, Cost(Purchase(-0.05m, one with { IsBeforeCorrection = true }) with { SummaryVat = -0.10m, IsCorrection = true }));
+
+        // Trzy pozycje po 0,33 VAT, stopka 1,00: grosz zaokrąglenia należy do nieodliczonego VAT.
+        var three = Enumerable.Range(1, 3).Select(x => L("Pozycja " + x, 1.43m, 0.33m, 1.76m, 2, false)).ToArray();
+        Assert.Equal(4.79m, Cost(Purchase(0.50m, three) with { SummaryVat = 1.00m }));
+        Assert.Equal(4.29m, Cost(Purchase(1.00m, three) with { SummaryVat = 1.00m }));
+        Assert.Equal(5.29m, Cost(Purchase(0m, three) with { SummaryVat = 1.00m }));
+    }
 }

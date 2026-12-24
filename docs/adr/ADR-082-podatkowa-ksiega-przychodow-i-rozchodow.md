@@ -119,6 +119,10 @@ Wyliczenie wyłącznie w `KpirEntryCalculator` (Core.Application, bez EF):
    Od 2026-12-24 (przegląd `98c977d`, R03): pozycja bez kwoty netto, której nie da się wyliczyć (np. samo brutto bez VAT
    i stawki), wstrzymuje propozycję z nazwą pozycji. Brak kwoty nie jest zerem, a brutto nie jest netto. Wyjątkiem jest
    firma zwolniona z VAT, u której kosztem jest brutto. Gdy VAT ma tylko stopka, dokument czeka na ewidencję VAT.
+   Od 2026-12-24 (przegląd `98c977d`, R04): „odliczono w całości” znaczy tyle co VAT stopki, co do grosza. Tolerancja kilku
+   groszy dotyczy tylko różnicy między sumą pozycji a stopką; przy małych fakturach zakrywała odliczenie 50%. Przykład:
+   netto 0,43, VAT 0,10, odliczono 0,05 — koszt 0,48. Nieodliczony VAT to zawsze stopka minus odliczenie, a grosze
+   z zaokrągleń przejmuje ostatnia pozycja kosztowa.
 3. Dokument w walucie obcej — uwaga wstrzymująca: przeliczenie według art. 11a ustawy o PIT (kurs z dnia
    poprzedzającego) wpisuje użytkownik; automatyczny kurs — osobna decyzja.
 4. Kategoria z `ResearchCost` — kwota także w `ResearchAmount`, opis = nazwa pozycji.

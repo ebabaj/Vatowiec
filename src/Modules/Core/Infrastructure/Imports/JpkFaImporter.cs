@@ -85,7 +85,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             var buyer = index.For(JpkFaMapping.Buyer(invoice), invoice.BuyerName, invoice.IssueDate);
             // Ten sam numer to ta sama faktura tylko przy zgodnej dacie i kwocie (decyzja właściciela 2026-12-24, ADR-052 §6.2).
             var compared = existing[JpkFaMapping.Normalize(invoice.Number)].Select(x => (Row: x, Text: SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode,
-                invoice.IssueDate, invoice.Amounts.TryGetValue("P_15", out var total) ? total : null, invoice.Currency))).ToList();
+                invoice.IssueDate, invoice.Amounts.TryGetValue("P_15", out var total) ? total : null, invoice.Currency, invoice.Kind == "KOREKTA"))).ToList();
             var matches = compared.Where(x => x.Text is null).Select(x => x.Row).ToList();
             if (matches.Count > 1) return (null, [$"Konflikt importu — kilka dokumentów o numerze {invoice.Number} z tą samą datą i kwotą."]);
             var found = matches.SingleOrDefault();

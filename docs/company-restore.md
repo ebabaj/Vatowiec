@@ -56,9 +56,10 @@ firma zostanie zablokowana.
 ## Bazy plików firmy (ADR-073)
 
 Przed przełączeniem nazw usługa zajmuje się rocznymi bazami plików z kompletu kopii: baza plików tej firmy, która
-już istnieje, zostaje (pliki są niezmienne); brakująca jest odtwarzana do bazy roboczej, sprawdzana (`DBCC CHECKDB`,
+już istnieje, zostaje, a pliki, których w niej nie ma, usługa dopisuje z kopii; brakująca jest odtwarzana do bazy roboczej, sprawdzana (`DBCC CHECKDB`,
 znaczniki firmy i roku, `files.Store`, migracje) i dostaje nazwę `{baza firmy}_Pliki_{rok}`. Kopie sprzed ADR-073 nie
-mają baz plików. Szczegóły: [ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
+mają baz plików. Gdy odtwarzana firma ma pliki z roku, którego nie ma w komplecie, operacja kończy się kodem
+`file_store_backup_missing`, a dane firmy zostają bez zmian. Szczegóły: [ADR-073](adr/ADR-073-magazyn-plikow-firmy.md) §5.
 
 ## Odtworzenie bazy System (procedura ręczna)
 

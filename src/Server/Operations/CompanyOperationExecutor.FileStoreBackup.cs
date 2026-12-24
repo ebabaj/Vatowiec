@@ -12,8 +12,8 @@ namespace Vatowiec.Operations;
 // - Kopia (zwykła i archiwalna) obejmuje bazę firmy i wszystkie jej aktywne bazy plików: pliki .bak obok kopii firmy
 //   ({kopia}_Pliki_{rok}.bak), wpisane do manifestu kopii firmy z rozmiarem i SHA-256. Komplet jest samodzielny —
 //   rotacja usuwa go w całości, a odtworzenie nie potrzebuje innych kopii.
-// - Odtworzenie: istniejąca baza plików tej firmy zostaje (pliki są niezmienne, więc zawiera wszystko, co kopia);
-//   brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy, a core.FileStores dostaje tę nazwę.
+// - Odtworzenie: komplet musi mieć bazę plików każdego aktywnego roku odtwarzanej firmy. Istniejąca baza plików tej firmy zostaje,
+//   a pliki, których w niej nie ma, dopisujemy z kopii; brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy.
 // - Usunięcie firmy usuwa jej bazy plików (także robocze z odtwarzania) po potwierdzeniu znacznika CompanyId.
 public sealed partial class CompanyOperationExecutor
 {
@@ -79,23 +79,38 @@ public sealed partial class CompanyOperationExecutor
     private async Task RestoreFileStores(CompanyOperation operation, string source, string working, string target, CancellationToken ct)
     {
         var manifest = await ReadManifest(BackupStorage.ManifestPath(source), ct);
+        var years = (manifest?.FileStores ?? []).Select(x => x.Year).ToHashSet();
+        if ((await FileStoresOf(operation, working, ct)).Any(x => !years.Contains(x.Year))) throw new OperationFailure("file_store_backup_missing", reconcile: true);
         foreach (var entry in manifest?.FileStores ?? [])
         {
             var name = CompanyDatabaseNames.FileStore(target, entry.Year);
             if (await DatabaseExists(operation, name, ct))
             {
-                // Istniejąca baza plików tej firmy zawiera wszystkie pliki z kopii (pliki są niezmienne) — zostaje.
                 if (await FileStoreOwner(operation, name, ct) != (operation.CompanyId, entry.Year))
                     throw new OperationFailure("file_store_name_taken", reconcile: true);
+                await MergeFileStore(operation, await RestoreFileStore(operation, source, entry, name, ct), name, ct);
             }
-            else await RestoreFileStore(operation, source, entry, name, ct);
+            else await Rename(operation, await RestoreFileStore(operation, source, entry, name, ct), name, ct);
             await ExecuteOn(operation, working, $"""
                 UPDATE core.FileStores SET DatabaseName = N'{name}' WHERE [Year] = {entry.Year} AND DatabaseName <> N'{name}';
                 """, ct);
         }
     }
 
-    private async Task RestoreFileStore(CompanyOperation operation, string source, FileStoreBackup entry, string name, CancellationToken ct)
+    // Pliki są niezmienne i rozpoznawane po skrócie: dopisujemy tylko brakujące, a nowsze od kopii zostają.
+    private async Task MergeFileStore(CompanyOperation operation, string work, string name, CancellationToken ct)
+    {
+        await Renew(operation, LongLease, ct);
+        await ExecuteOn(operation, name, $"""
+            INSERT INTO files.Files (Sha256, Content, Size, ContentType, FileName, ActorId, ActorIssuerId, ActorName, CreatedAtUtc)
+            SELECT w.Sha256, w.Content, w.Size, w.ContentType, w.FileName, w.ActorId, w.ActorIssuerId, w.ActorName, w.CreatedAtUtc
+            FROM [{work}].files.Files AS w WHERE NOT EXISTS (SELECT 1 FROM files.Files AS f WHERE f.Sha256 = w.Sha256);
+            """, ct);
+        await DropDatabase(operation, work, ct);
+    }
+
+    // Baza plików z kopii w bazie roboczej (sprawdzona i ze zaktualizowanym schematem); zwraca jej nazwę.
+    private async Task<string> RestoreFileStore(CompanyOperation operation, string source, FileStoreBackup entry, string name, CancellationToken ct)
     {
         var backup = Path.Combine(Path.GetDirectoryName(source)!, Path.GetFileName(entry.FileName));
         if (!File.Exists(backup)) throw new OperationFailure("file_store_backup_missing", reconcile: true);
@@ -127,7 +142,7 @@ public sealed partial class CompanyOperationExecutor
             if (identity is null || identity.CompanyId != operation.CompanyId || identity.Year != entry.Year)
                 throw new OperationFailure("company_identity_mismatch", reconcile: true);
         }
-        await Rename(operation, work, name, ct);
+        return work;
     }
 
     // Usunięcie firmy: jej bazy plików i robocze bazy plików z odtwarzania — tylko ze znacznikiem tej firmy.

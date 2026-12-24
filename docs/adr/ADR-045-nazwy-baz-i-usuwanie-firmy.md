@@ -51,7 +51,9 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
    wyłącznie usługa operacji w ramach zlecenia usunięcia.
 5. Zostaje wyłącznie rejestr usuniętych firm: `CompanyId`, nazwa firmy, NIP i REGON (jeśli
    były w profilu), data usunięcia i kto usunął. `CompanyId` jest zablokowany — nie może
-   zostać użyty ponownie poza **przywróceniem tej samej firmy z kopii archiwalnej**.
+   zostać użyty ponownie poza **przywróceniem tej samej firmy z kopii archiwalnej**. Usługa zapisuje NIP
+   i REGON przy zleceniu, zanim usunie bazę firmy, więc awaria w trakcie ich nie gubi (przegląd `98c977d`, R17;
+   migracja System `CompanyOperationIdentifiers`).
 6. Nazwa firmy i nazwa bazy są po usunięciu ponownie dostępne.
 7. Administrator instalacji może przywrócić usuniętą firmę z kopii archiwalnej pod tym samym
    `CompanyId`, z weryfikacją kopii. Przywracający dostaje pełne prawa (jak twórca); inni

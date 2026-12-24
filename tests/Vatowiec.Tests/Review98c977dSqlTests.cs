@@ -5,7 +5,9 @@ using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
 using Vatowiec.Core.Infrastructure;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Imports;
+using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.SharedContracts;
 using static Vatowiec.Tests.DocumentFieldsApiSqlTests;
 
@@ -234,5 +236,134 @@ public sealed class Review98c977dSqlTests
         var entries = await f.Db.RevenueEntries.AsNoTracking().Where(x => x.DocumentId == document.Id).OrderBy(x => x.RevenueDate).ToListAsync();
         Assert.Equal([(new DateOnly(2027, 6, 3), null), (new DateOnly(2027, 6, 12), "Uwaga użytkownika")], entries.Select(x => (x.RevenueDate, x.Notes)));
         Assert.Equal(second.Id, entries[1].Id);
+    }
+
+    // R08: dokument z kwotą 246 zł i stopką 123 zł nie jest fakturą na 123 zł — powstaje osobny dokument z opisem różnicy.
+    [PreservedVatSqlFact]
+    public async Task R08_ImportsCompareHeaderTotalBeforeFooter()
+    {
+        await using var f = await Fixture.Open();
+        var nip = await OwnNip(f);
+        async Task Footer(Document document, decimal net, decimal vat)
+        {
+            f.Db.DocumentVatSummaries.Add(new() { DocumentId = document.Id, VatCategoryId = f.Kr, VatRateId = f.Rate, NetAmount = net, VatAmount = vat });
+            await f.Db.SaveChangesAsync();
+        }
+        await Footer(await Stored(f, f.Sale, "FV/1/2099", new(2099, 4, 10), 2460m, Contractor.OwnCompanyId), 1000m, 230m);
+        var bytes = Encoding.UTF8.GetBytes(JpkFaTests.Sample(nip));
+        var (invoices, errors) = await new JpkFaImporter(f.Db).Analyze(JpkFaParser.Parse(new MemoryStream(bytes)).File!, bytes, default);
+        Assert.Empty(errors);
+        Assert.Null(invoices!.Invoices.Single(x => x.Invoice.Number == "FV/1/2099").ExistingId);
+
+        await Footer(await Stored(f, f.Sale, "FV 9/10/2099", new(2099, 10, 5), 246m, Contractor.OwnCompanyId), 100m, 23m);
+        var xml = FakturaXlTests.Document(0, false, "FV 9/10/2099", "Fikcyjny Nabywca", FakturaXlTests.BuyerNip, 100m);
+        var (fetched, error) = await new FakturaXlImporter(f.Db, new IbanNetBankAccountValidator()).Analyze([new(109, false, xml, FakturaXlImporter.Hash(xml))], default);
+        Assert.Null(error);
+        Assert.Equal("New", fetched!.Items[0].Action);
+        Assert.Contains("246,00", fetched.Items[0].Attention);
+
+        // KSeF: zwykła faktura jest osobnym dokumentem, a korekta pasuje także do dokumentu, którego nagłówek ma kwotę po zmianie.
+        foreach (var correction in new[] { false, true })
+        {
+            var number = "R08/" + Guid.NewGuid().ToString("N")[..6];
+            string Kind(string x) => correction ? x.Replace("<RodzajFaktury>VAT</RodzajFaktury>", "<RodzajFaktury>KOR</RodzajFaktury><PrzyczynaKorekty>Rabat</PrzyczynaKorekty>" +
+                "<DaneFaKorygowanej><DataWystFaKorygowanej>2098-12-02</DataWystFaKorygowanej><NrFaKorygowanej>FV 1/2098</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>") : x;
+            var older = await Review20261224SqlTests.FromKsef(f, number, new(2099, 1, 5), Kind);
+            await f.Db.KsefInvoices.Where(x => x.DocumentId == older.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null));
+            await f.Db.Documents.Where(x => x.Id == older.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.KsefNumber, (string?)null).SetProperty(x => x.TotalAmount, 246m));
+            var newer = await Review20261224SqlTests.FromKsef(f, number, new(2099, 1, 5), Kind);
+            Assert.Equal(correction, newer.Id == older.Id);
+        }
+    }
+
+    // R29: numer nadany tuż po północy w Polsce, gdy w UTC trwa jeszcze poprzedni rok, należy do nowego roku.
+    [PreservedVatSqlFact]
+    public async Task R29_InternalNumberUsesPolishDay()
+    {
+        await using var f = await Fixture.Open();
+        var series = new NumberingSeries { Code = "FIXR29", Name = "Seria fikcyjna", Pattern = "R29/{RRRR}/{NR:3}", ResetPeriod = "Year", DateSource = "SaleDate", IsActive = true };
+        f.Db.NumberingSeries.Add(series);
+        await f.Db.SaveChangesAsync();
+        await f.Db.DocumentKinds.Where(x => x.Id == f.Sale).ExecuteUpdateAsync(u => u.SetProperty(x => x.NumberingSeriesId, series.Id));
+        f.Db.ChangeTracker.Clear();
+        var clock = new CompanyProvisioningSqlTests.MutableClock(new(2098, 12, 31, 23, 30, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        var actor = new VatEntryActor(f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "test");
+        var (saved, _) = await new DocumentWriter(f.Db, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), clock, TaxRuleBook.BuiltIn).Save(null, new(f.Data(f.Sale, new(2098, 12, 31)), OperationId: Guid.NewGuid()), actor, default);
+        Assert.Equal("R29/2099/001", saved.Data.Header.InternalNumber);
+    }
+
+    // R30: ponowienie po utracie odpowiedzi zwraca te same komunikaty, także podpowiedź o fakturze w skrzynce KSeF.
+    [PreservedVatSqlFact]
+    public async Task R30_RetryReturnsKsefHint()
+    {
+        await using var f = await Fixture.Open();
+        var number = "R30/" + Guid.NewGuid().ToString("N")[..6];
+        var imported = await Review20261224SqlTests.FromKsef(f, number, new(2099, 1, 5), x => x);
+        using (var deleted = await f.Edit.DeleteAsync(Root + $"/documents/{imported.Id}?rowVersion={Uri.EscapeDataString(imported.RowVersion)}")) deleted.EnsureSuccessStatusCode();
+        var data = f.Data(f.Purchase, new(2099, 1, 5));
+        var request = new DocumentWriteRequest(data with { Header = data.Header with { Number = number, AuthorContractorId = imported.Data.Header.AuthorContractorId, TotalAmount = 123m } }, OperationId: Guid.NewGuid());
+        var first = await Ok<DocumentResponse>(f.Edit.PostAsJsonAsync(Root + "/documents", request, Web));
+        Assert.Contains(first.Messages!, x => x.Contains("skrzynce KSeF"));
+        var retried = await Ok<DocumentResponse>(f.Edit.PostAsJsonAsync(Root + "/documents", request, Web));
+        Assert.Equal(JsonSerializer.Serialize(first, Web), JsonSerializer.Serialize(retried, Web));
+    }
+
+    // R33: „ewidencja różni się od dokumentu” ma jedną regułę zapisaną dwa razy (lista w SQL i serwis) — oba zapisy muszą odpowiadać tak samo.
+    [PreservedVatSqlFact]
+    public async Task R33_ListAndServiceAgreeOnDifference()
+    {
+        await using var f = await Fixture.Open();
+        var other = (await f.Db.VatRates.AsNoTracking().SingleAsync(x => x.Code == "8")).Id;
+        var failures = new List<string>();
+        async Task Check(string name, int id, bool expected)
+        {
+            f.Db.ChangeTracker.Clear();
+            var list = await DocumentTableQuery.Gaps(f.Db, await DocumentTableQuery.GapSetup(f.Db, default)).Where(x => x.Id == id).Select(x => x.Differs).SingleAsync();
+            var service = await new VatEntryService(f.Db, TimeProvider.System).Differs(id, default);
+            if ((list, service) != (expected, expected)) failures.Add($"{name}: lista {list}, serwis {service}, oczekiwano {expected}");
+        }
+        // Dokument z dwiema stawkami, w ewidencji; każda zmiana poza programem jest potem cofana.
+        async Task Changes(string side, int id)
+        {
+            var summary = f.Db.DocumentVatSummaries.Where(x => x.DocumentId == id && x.VatRateId == f.Rate);
+            var document = f.Db.Documents.Where(x => x.Id == id);
+            await Check(side + ", bez zmian", id, false);
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.VatAmount, x => x.VatAmount + 0.01m));
+            await Check(side + ", VAT o grosz", id, true);
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.VatAmount, x => x.VatAmount - 0.01m).SetProperty(x => x.NetAmount, x => x.NetAmount - 1m));
+            await Check(side + ", netto", id, true);
+            await summary.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, x => x.NetAmount + 1m));
+            await document.ExecuteUpdateAsync(u => u.SetProperty(x => x.IssueDate, new DateOnly(2099, 3, 6)));
+            await Check(side + ", data wystawienia", id, true);
+            await document.ExecuteUpdateAsync(u => u.SetProperty(x => x.IssueDate, new DateOnly(2099, 3, 5)).SetProperty(x => x.Description, "Opis fikcyjny"));
+            await Check(side + ", sam opis", id, false);
+            f.Db.DocumentVatSummaries.Add(new() { DocumentId = id, VatCategoryId = f.Kr, VatRateId = null, NetAmount = 5m, VatAmount = 0m });
+            await f.Db.SaveChangesAsync();
+            await Check(side + ", część nieujęta", id, false);
+            await f.Db.DocumentVatSummaries.Where(x => x.DocumentId == id && x.VatRateId == null).ExecuteDeleteAsync();
+        }
+        DocumentData Two(int kind) => f.Data(kind, new(2099, 3, 5), null, f.Line(1, 100, 23), f.Line(2, 50, 4) with { VatRateId = other });
+        var sale = await f.Create(Two(f.Sale));
+        await f.Patch(sale.Id, DocumentFields.VatRegister, VatRegister.SaleId, null);
+        await Changes("sprzedaż", sale.Id);
+        // Odliczenie 50% i netto pomniejszone w wierszu to nie różnica: porównuje się kwoty dokumentu objęte wierszem.
+        var car = await f.Create(Two(f.Purchase));
+        await f.Patch(car.Id, DocumentFields.VatRegister, VatRegister.CarId, null);
+        await Changes("zakup 50%", car.Id);
+
+        // Sprzedaż w dwóch datach — dwa wiersze jednej stopki.
+        var parts = Two(f.Sale);
+        var split = await f.Create(parts with { Lines = [parts.Lines![0] with { LineSaleDate = new(2099, 2, 10) }, parts.Lines[1] with { LineSaleDate = new(2099, 3, 4) }] });
+        await f.Patch(split.Id, DocumentFields.VatRegister, VatRegister.SaleId, null);
+        await Changes("dwie daty", split.Id);
+
+        // Stawka objęta wierszem zniknęła z dokumentu; dokument bez wiersza; wiersz przeniesiony ze starego programu.
+        await f.Db.DocumentLines.Where(x => x.DocumentId == sale.Id && x.VatRateId == other).ExecuteDeleteAsync();
+        await f.Db.DocumentVatSummaries.Where(x => x.DocumentId == sale.Id && x.VatRateId == other).ExecuteDeleteAsync();
+        await Check("brak stawki", sale.Id, true);
+        await Check("poza ewidencją", (await f.Create(Two(f.Sale))).Id, false);
+        await f.Db.VatRegisterEntries.Where(x => x.DocumentId == sale.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ExportToJpk, false).SetProperty(x => x.ExclusionReason, VatEntryExclusion.Archive));
+        await Check("archiwum", sale.Id, false);
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 }

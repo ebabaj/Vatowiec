@@ -118,15 +118,16 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             messages = await Effects(document.Id, await State(document.Id, ct), response.Data, response.Data, new(entry.VatRegisterId is not null, entry.VatRegisterId),
                 new(Enter: true), [], value.Agreement, actor, ct, created: true);
         if (messages.Count > 0) response = response with { Messages = [.. messages] };
+        // ADR-055 §11: ta sama faktura w skrzynce KSeF — powiązanie po numerze KSeF, a bez numeru podpowiedź.
+        await KsefDocumentLinks.LinkByNumber(db, ct, document.Id);
+        if ((await KsefDocumentLinks.Find(db, ct, document.Id)).Any(x => x is { AddsNumber: true, Problem: null }))
+            response = response with { Messages = [.. response.Messages ?? [], "Ta faktura jest w skrzynce KSeF — aby dopisać jej numer, otwórz Faktury z KSeF i wybierz „Powiąż z dokumentami”."] };
+        // Na końcu: ponowienie ma zwrócić całą odpowiedź, razem z komunikatami.
         if (create)
         {
             db.IdempotentOperations.Add(new IdempotentOperation(value.OperationId!.Value, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(response, Json), OperationKind));
             await db.SaveChangesAsync(ct);
         }
-        // ADR-055 §11: ta sama faktura w skrzynce KSeF — powiązanie po numerze KSeF, a bez numeru podpowiedź.
-        await KsefDocumentLinks.LinkByNumber(db, ct, document.Id);
-        if ((await KsefDocumentLinks.Find(db, ct, document.Id)).Any(x => x is { AddsNumber: true, Problem: null }))
-            response = response with { Messages = [.. response.Messages ?? [], "Ta faktura jest w skrzynce KSeF — aby dopisać jej numer, otwórz Faktury z KSeF i wybierz „Powiąż z dokumentami”."] };
         await transaction.CommitAsync(ct);
         return (response, create);
     }
@@ -450,7 +451,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             "ReceivedDate" => document.ReceivedDate,
             "SaleDate" => document.SaleDate,
             _ => document.IssueDate
-        } ?? DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        } ?? PolishTime.Today(clock);
         var period = DocumentNumbering.PeriodKey(series.ResetPeriod, date);
         // Licznik serii zwiększany w transakcji zapisu dokumentu; blokada chroni przed
         // nadaniem tego samego numeru na dwóch stanowiskach (DOC-005).

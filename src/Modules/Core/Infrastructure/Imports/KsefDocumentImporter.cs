@@ -113,12 +113,15 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             var same = author is null || number.Length == 0 ? []
                 : candidates.Where(x => x.AuthorContractorId == author && x.NumberNormalized == number && !own.Contains(x)).ToList();
             // Decyzja właściciela 2026-12-24 (ADR-055 §12): ten sam wystawca i numer to ta sama faktura tylko przy zgodnej dacie i kwocie.
-            var others = same.Where(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency) is not null).ToList();
+            var correction = item.Fa.Kind.StartsWith("KOR", StringComparison.Ordinal);
+            string? Difference(DateOnly? date, decimal? total, decimal? footer, string? currency) =>
+                SameInvoice.Difference(date, total, footer, currency, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency, correction);
+            var others = same.Where(x => Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode) is not null).ToList();
             same = [.. same.Except(others)];
             // Dokument bez wystawcy, ale z tym samym sprzedawcą, numerem, datą i kwotą: wystawcę potwierdza użytkownik, a drugi dokument nie powstaje.
             var unsigned = number.Length == 0 || own.Count > 0 ? [] : candidates.Where(x => x.NumberNormalized == number && x.KsefNumber is null && !taken.Contains(x.Id) &&
                 SameInvoice.Unsigned(x.AuthorContractorId, x.Seller, x.Direction, author)).ToList();
-            var otherUnsigned = unsigned.Where(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency) is not null).ToList();
+            var otherUnsigned = unsigned.Where(x => Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode) is not null).ToList();
             if (same.Count == 0 && unsigned.Count > otherUnsigned.Count)
             {
                 item.Problem = "Ta faktura jest już w dokumentach, ale bez wystawcy — wybierz „Powiąż z dokumentami”. Jeżeli to inna faktura, wpisz wystawcę w tamtym dokumencie i dodaj ją ponownie.";
@@ -142,7 +145,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
                 (same, others) = ([], []);
             }
             if (own.Count == 0 && others.Count > 0)
-                item.Issues.Add(SameInvoice.Attention([.. others.Select(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency)!)]));
+                item.Issues.Add(SameInvoice.Attention([.. others.Select(x => Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode)!)]));
             // Druga faktura o tym samym numerze: nie zastępujemy cudzej treści i nie gubimy faktury — osobny dokument do sprawdzenia.
             if (same.Count > 0) item.Issues.Add("W dokumentach jest już inny dokument tego wystawcy o tym samym numerze — sprawdź, czy to nie duplikat.");
             if (item.DocumentId is { } target) { item.Action = "Replace"; taken.Add(target); }

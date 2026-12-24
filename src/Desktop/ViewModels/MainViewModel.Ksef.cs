@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
         Show(ActiveScreen.DocumentArea);
         ksef = new KsefViewModel(api, selectedCompany.CompanyId, CanEditDocuments && CanEditContractors, Run, Report,
             DateKindPreference("KsefInvoices"), kind => SaveDateKind("KsefInvoices", kind), () => KsefSort, () => KsefFilters, RefuseBusyChange, BackgroundSessionLost)
-        { Linked = NewLinkedDocument(nameof(KsefOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), PendingRead = SetKsefPending };
+        { Abandoned = ListAbandoned(), Linked = NewLinkedDocument(nameof(KsefOperations)), Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false), PendingRead = SetKsefPending };
         SharePeriod(ksef.Period);
         var opened = ksef;
         WatchScreen(opened, () => ksef == opened, nameof(KsefOperations));

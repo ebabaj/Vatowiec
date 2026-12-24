@@ -565,7 +565,8 @@ Uwaga użytkownika: hurtowo chce nadawać nie tylko kategorię i rejestr, ale te
 - Wartość wpisana w szczegółach pod listą zapisuje się także po kliknięciu innego dokumentu. Przed zmianą dokumentu `DocumentDetailsViewModel.Leaving`
   zatwierdza otwartą komórkę, a zapis używa wersji dokumentu, w którym ją wpisano.
 - Zmiana miesiąca, widoku, właściciela albo filtru w trakcie odczytu: odczyt powtarza się, aż lista pokaże to, co jest wybrane. Robi to wyłącznie
-  `LatestRead`; nowy ekran z wyborem okresu ma go używać zamiast samego `run(Read)`.
+  `LatestRead`; nowy ekran z wyborem okresu ma go używać zamiast samego `run(Read)`. Odczyt czeka na koniec innego działania bez limitu czasu;
+  przestaje dopiero po zamknięciu okna albo zmianie firmy (`Abandoned`, przegląd `98c977d`, R23).
 - Dodanie, usunięcie albo zmiana nazwy pozycji nie kasuje wskazań pozycji i płatności w opisach i kursach (`DocumentEditor.RefreshLineChoices`).
 
 ### 11.17 Odsyłacze z dokumentu do wpisu (2026-12-24)

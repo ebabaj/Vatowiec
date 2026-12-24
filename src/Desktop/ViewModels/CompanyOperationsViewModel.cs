@@ -311,6 +311,7 @@ public sealed record CompanyOperationRow(CompanyOperationResponse Value)
         "database_name_taken" => "Docelowa nazwa bazy jest zajęta. Sprawdź serwer SQL przed ponowieniem.",
         "working_database_not_owned" or "working_database_missing" or "restore_switch_incomplete" => "Stan baz odtworzenia nie zgadza się z planem. Sprawdź serwer SQL przed ponowieniem.",
         "archive_file_missing" => "Plik kopii archiwalnej zniknął. Usuwanie firmy wstrzymano; sprawdź katalog archiwum i to, czy baza firmy jest jeszcze na serwerze SQL.",
+        "file_store_backup_missing" => "W kopii brakuje bazy plików jednego z lat (JPK, UPO i inne pliki firmy). Danych firmy nie zmieniono. Sprawdź katalog kopii albo odtwórz inną kopię.",
         "backup_manifest_missing" => "Obok pliku kopii brakuje jej opisu (manifestu), więc nie da się potwierdzić, że plik jest nienaruszony. Sprawdź katalog kopii.",
         "backup_manifest_invalid" => "Opis kopii (manifest) jest uszkodzony albo należy do innej operacji. Sprawdź katalog kopii.",
         "server_profile_missing" or "server_profile_invalid" or "server_profile_mismatch" or "server_profile_policy" =>

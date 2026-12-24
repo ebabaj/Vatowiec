@@ -197,6 +197,9 @@ public sealed class CompanyOperation : ITrackedEntity
     public string? RestoreMode { get; private set; }
     public string? WorkingDatabaseName { get; private set; }
     public string? PreviousDatabaseName { get; private set; }
+    // ADR-045: numery usuwanej firmy do rejestru usuniętych — zapisane przed usunięciem jej bazy, bo potem nie ma ich skąd odczytać.
+    public string? CompanyNip { get; private set; }
+    public string? CompanyRegon { get; private set; }
     public string RequestedByName { get; private set; } = null!;
     public Guid ActorIssuerId { get; private set; }
     public string RequestHash { get; private set; } = null!;
@@ -235,6 +238,13 @@ public sealed class CompanyOperation : ITrackedEntity
         Attempt++;
         NextAttemptAtUtc = null;
         LastErrorCode = null;
+    }
+
+    public void RememberCompany(string? nip, string? regon)
+    {
+        RequireRunning();
+        if (Kind != CompanyOperationKinds.Delete) throw new InvalidOperationException("Numery firmy zapisuje tylko jej usuwanie.");
+        (CompanyNip, CompanyRegon) = (nip, regon);
     }
 
     // Etapy wyłącznie do przodu; ponowne potwierdzenie bieżącego etapu jest dozwolone (wznowienie).

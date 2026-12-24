@@ -79,7 +79,9 @@ w `AllowedHosts` serwera dostępnego w sieci), wpisuje się w nieśledzonym plik
 
 [CI](.github/workflows/ci.yml) na każdym pushu do `main` i każdym pull requeście
 buduje Debug, uruchamia testy bez SQL (bez wstrzymanych testów Personal),
-sprawdza formatowanie i skanuje zależności pod kątem znanych podatności.
+sprawdza formatowanie i skanuje zależności pod kątem znanych podatności. Skan robi
+`tools/ci/Test-VulnerablePackages.ps1`, także lokalnie. Niepełny raport, na przykład
+bez połączenia ze źródłem pakietów albo bez któregoś projektu, jest błędem.
 Zmiana musi przejść CI.
 
 ## Commity i pull requesty

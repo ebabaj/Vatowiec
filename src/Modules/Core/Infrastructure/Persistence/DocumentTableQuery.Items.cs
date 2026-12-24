@@ -29,7 +29,7 @@ public static partial class DocumentTableQuery
         int[] months = [];
         if (years.Count > 0)
         {
-            var (first, last) = (years.Min(x => x.Period), (DateTime.Today.Year + 1) * 100 + 12);
+            var (first, last) = (years.Min(x => x.Period), (PolishTime.Today(TimeProvider.System).Year + 1) * 100 + 12);
             if (last >= first) months = [.. Enumerable.Range(0, TablePeriods.Months(first, last)).Select(x => TablePeriods.Shift(first, x))];
         }
         string? Form(int month) => TaxYearSettingRules.EffectiveFor(years, x => x.Period, month)?.IncomeTaxForm;

@@ -113,7 +113,10 @@ public static class KpirEntryCalculator
         var deducted = status == VatStatuses.Exempt ? 0m : source.DeductedVat ?? 0m;
         var skippedVat = lines.Where(x => !IncomeTaxRules.IsKpirField(x.Category.KpirField)).Select(x => x.Line).Concat(uncategorized).Select(x => Sign(x) * (x.Vat ?? 0)).ToList();
         var totalVat = costVat + skippedVat.Sum();
-        var fullyDeducted = deducted != 0 && Math.Abs(deducted - (source.SummaryVat ?? totalVat)) <= source.VatTolerance;
+        // Znana stopka: odliczenie w całości to jej VAT co do grosza — tolerancja dotyczy tylko sumy pozycji. Kilka groszy ponad stopkę nie zmniejsza kosztu.
+        var fullyDeducted = deducted != 0 && (source.SummaryVat is { } footer
+            ? deducted == footer || Math.Sign(deducted) == Math.Sign(footer) && Math.Abs(deducted) > Math.Abs(footer) && Math.Abs(deducted - footer) <= source.VatTolerance
+            : Math.Abs(deducted - totalVat) <= source.VatTolerance);
         if (status != VatStatuses.Exempt && source.DeductedVat is not null && !fullyDeducted && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
         {
             if (source.SummaryVat is { } summary && Math.Abs(summary - totalVat) > source.VatTolerance)
@@ -121,8 +124,9 @@ public static class KpirEntryCalculator
             else if (deducted != 0 && skippedVat.Any(x => x != 0))
                 blocking.Add("VAT odliczono tylko w części, a dokument ma też pozycje spoza księgi — program nie wie, których pozycji dotyczy odliczenie. Sprawdź kwotę kosztu i wpisz ją ręcznie.");
         }
-        var remaining = deducted;
-        // Ostatnia pozycja kosztowa przejmuje resztę z zaokrągleń, chyba że część odliczenia należy do pozycji pominiętych.
+        // Nieodliczony VAT = stopka − odliczenie: różnicę zaokrągleń między pozycjami a stopką przejmuje ostatnia pozycja.
+        var remaining = deducted + (status != VatStatuses.Exempt && source.SummaryVat is { } vatTotal && Math.Abs(vatTotal - totalVat) <= source.VatTolerance ? totalVat - vatTotal : 0m);
+        // Ostatnia pozycja kosztowa przejmuje resztę, chyba że część odliczenia należy do pozycji pominiętych.
         var costLines = skippedVat.Any(x => x != 0) ? 0 : booked.Count(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && (x.Line.Vat ?? 0) != 0);
 
         // Wydatki sumujemy kategoriami: część niebędącą kosztem odejmuje się od całego wydatku (netto z nieodliczonym VAT), nie od samego netto.

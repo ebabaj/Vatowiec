@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         var last = incomeTaxChoice is { } choice && choice.Company == selectedCompany.CompanyId ? incomeTaxChoice : null;
-        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact);
+        incomeTax = new IncomeTaxViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact) { Abandoned = ListAbandoned() };
         var opened = incomeTax;
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>

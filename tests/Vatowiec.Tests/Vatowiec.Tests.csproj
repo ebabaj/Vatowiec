@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Program DatabaseTools nie jest biblioteką; test obejmuje samą obsługę baz testowych. -->
+    <Compile Include="../../tools/database/Vatowiec.DatabaseTools/TestDatabaseSet.cs" Link="TestDatabaseSet.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

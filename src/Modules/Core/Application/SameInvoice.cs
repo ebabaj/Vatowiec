@@ -10,14 +10,15 @@ public static class SameInvoice
 {
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
 
-    // Footer — suma netto i VAT stopki dokumentu: kwota, gdy nagłówek jej nie ma, i kwota korekty zapisanej jako stan po zmianie.
-    public static string? Difference(DateOnly? date, decimal? total, decimal? footer, string? currency, DateOnly? newDate, decimal? newTotal, string? newCurrency)
+    // Footer — suma netto i VAT stopki dokumentu: kwota, gdy nagłówek jej nie ma. Tylko przy korekcie wystarcza zgodność jednej z nich, bo
+    // nagłówek może mieć kwotę po zmianie, a stopka różnicę; przy zwykłej fakturze zgodna stopka nie zakrywa innej kwoty nagłówka.
+    public static string? Difference(DateOnly? date, decimal? total, decimal? footer, string? currency, DateOnly? newDate, decimal? newTotal, string? newCurrency, bool correction)
     {
         var parts = new List<string>();
         if (date is { } d && newDate is { } n && d != n) parts.Add($"data {d:dd.MM.yyyy} zamiast {n:dd.MM.yyyy}");
         // Stopka z importu JPK jest w złotych, a dokument nie ma waluty — kwoty faktury walutowej nie da się z nią porównać.
         if (total is null && currency is null && newCurrency is not (null or "PLN")) footer = null;
-        if (newTotal is { } amount && (total ?? footer) is { } known && total != amount && footer != amount)
+        if (newTotal is { } amount && (total ?? footer) is { } known && known != amount && !(correction && footer == amount))
             parts.Add($"kwota {known.ToString("N2", Polish)} zamiast {amount.ToString("N2", Polish)}");
         if (currency is not null && newCurrency is not null && currency != newCurrency) parts.Add($"waluta {currency} zamiast {newCurrency}");
         return parts.Count == 0 ? null : string.Join(", ", parts);

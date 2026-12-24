@@ -92,13 +92,18 @@ internal static class LocalDatabases
             new SqlParameter("@name", database)), 1);
     }
 
-    private static async Task CheckOwnership(string database)
+    private static async Task<bool> IsMarked(string database)
     {
         CheckName(database);
         var marker = await Scalar(database,
             "SELECT CONVERT(nvarchar(256), value) FROM sys.extended_properties WHERE class = 0 AND name = @marker;",
             new SqlParameter("@marker", Marker));
-        if (!Equals(marker, Purpose(database)))
+        return Equals(marker, Purpose(database));
+    }
+
+    private static async Task CheckOwnership(string database)
+    {
+        if (!await IsMarked(database))
             throw new InvalidOperationException($"Niepotwierdzone przeznaczenie {database}; nie będzie zmieniana ani usuwana.");
     }
 
@@ -198,13 +203,7 @@ internal static class LocalDatabases
     // korzystają z baz developerskich bez trwałych zmian.
     public static async Task PrepareTests()
     {
-        foreach (var database in TestDatabases)
-        {
-            if (await Exists(database)) await DropTestDatabase(database);
-            await Execute("master", $"CREATE DATABASE {Identifier(database)};");
-            await Execute(database, "EXEC sys.sp_addextendedproperty @name = @marker, @value = @purpose;",
-                new SqlParameter("@marker", Marker), new SqlParameter("@purpose", Purpose(database)));
-        }
+        await TestSet.Prepare();
         await using (var system = SystemContext(TestDatabases[0])) await system.Database.MigrateAsync();
         foreach (var database in TestDatabases.Skip(1))
         {
@@ -214,17 +213,23 @@ internal static class LocalDatabases
         Console.WriteLine($"Utworzono puste bazy testowe: {string.Join(", ", TestDatabases)} (migracje System i firm).");
     }
 
-    public static async Task CleanupTests()
+    private static readonly TestDatabaseSet TestSet = new(TestDatabases, Exists, IsMarked,
+        x => Execute("master", $"CREATE DATABASE {Identifier(x)};"),
+        x => Execute(x, "EXEC sys.sp_addextendedproperty @name = @marker, @value = @purpose;",
+            new SqlParameter("@marker", Marker), new SqlParameter("@purpose", Purpose(x))),
+        DropTestDatabase, Console.WriteLine);
+
+    public static async Task<bool> CleanupTests()
     {
-        foreach (var database in TestDatabases)
-            if (await Exists(database)) await DropTestDatabase(database);
-        Console.WriteLine("Usunięto bazy testowe.");
+        var left = await TestSet.Cleanup();
+        Console.WriteLine(left.Count == 0 ? "Usunięto bazy testowe." : $"Zostały bazy testowe: {string.Join(", ", left)}.");
+        return left.Count == 0;
     }
 
     private static async Task DropTestDatabase(string database)
     {
         if (!TestDatabases.Contains(database, StringComparer.Ordinal)) throw new InvalidOperationException("Usuwać wolno wyłącznie bazy testowe runnera.");
-        await CheckOwnership(database); // Znacznik przeznaczenia testowego; obcej bazy o tej nazwie nie usuwamy.
+        // Własność sprawdza TestDatabaseSet: baza utworzona przez ten przebieg albo ze znacznikiem przeznaczenia testowego.
         SqlConnection.ClearAllPools();
         await Execute("master", $"ALTER DATABASE {Identifier(database)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {Identifier(database)};");
     }
@@ -242,9 +247,10 @@ internal static class LocalDatabases
         // Testy z wycofaniem (rollback) i tworzące bazy firm korzystają z istniejącej, zmigrowanej bazy System.
         await using (var system = SystemContext(SystemDatabase))
             if ((await system.Database.GetPendingMigrationsAsync()).Any()) throw new InvalidOperationException("Najpierw wykonaj migrate-system.");
-        await PrepareTests();
+        var finished = false;
         try
         {
+            await PrepareTests();
             var reportName = $"sql-integration-{Guid.NewGuid():N}.trx";
             var reportDirectory = Path.Combine(root.FullName, "TestResults");
             var start = new ProcessStartInfo("dotnet")
@@ -285,10 +291,12 @@ internal static class LocalDatabases
                 throw new InvalidOperationException((only is null ? "Pełny przebieg SQL" : $"Przebieg SQL „{only}”") +
                     " musi mieć wszystkie testy zaliczone, bez pominięć; sprawdź TRX.");
             await CheckEmptyFixtures();
+            finished = true;
         }
         finally
         {
-            await CleanupTests();
+            // Po błędzie przebiegu nie przesłaniamy go błędem sprzątania — stan baz jest w komunikacie.
+            if (!await CleanupTests() && finished) throw new InvalidOperationException("Testy zaliczone, ale nie usunięto wszystkich baz testowych.");
         }
     }
 

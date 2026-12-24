@@ -22,6 +22,12 @@ public sealed class FileStoreUnavailableException(short year, bool deleted) : Ex
     public bool Deleted { get; } = deleted;
 }
 
+// Treść w bazie plików nie zgadza się ze skrótem, pod którym ją zapisano — nie wolno jej pokazać, wysłać ani dołączyć.
+public sealed class StoredFileCorruptException(short year) : Exception($"Plik w bazie plików za rok {year} jest uszkodzony (treść nie zgadza się ze skrótem SHA-256). Odtwórz go z kopii firmy.")
+{
+    public short Year { get; } = year;
+}
+
 public sealed record FileActor(Guid Id, Guid Issuer, string Name);
 
 // ADR-073: zapis i odczyt plików firmy w rocznych bazach plików. API nie zakłada baz (brak prawa CREATE DATABASE):
@@ -62,7 +68,9 @@ public sealed class CompanyFileStorage(CompanyDbContext company, SystemDbContext
     public async Task<StoredFile?> Get(short year, byte[] sha, CancellationToken ct)
     {
         await using var files = await Open(year, null, ct);
-        return await files.Files.AsNoTracking().SingleOrDefaultAsync(x => x.Sha256 == sha, ct);
+        var file = await files.Files.AsNoTracking().SingleOrDefaultAsync(x => x.Sha256 == sha, ct);
+        if (file is not null && !Sha256(file.Content).AsSpan().SequenceEqual(sha)) throw new StoredFileCorruptException(year);
+        return file;
     }
 
     public async Task<bool> IsAvailable(short year, CancellationToken ct) =>

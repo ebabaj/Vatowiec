@@ -143,8 +143,10 @@ public abstract class TaxYearViewModel : INotifyPropertyChanged, ICountedTable
 
     public Task Load() => Reload();
     public Task Refresh() => Reload();
+    // Okno zamknięte albo z inną firmą — czekający odczyt listy przestaje czekać (LatestRead).
+    public Func<bool>? Abandoned { get; init; }
     private LatestRead? latest;
-    protected Task Reload() => (latest ??= new(run, () => (choice, view, historyPeriod), Read)).Run();
+    protected Task Reload() => (latest ??= new(run, () => (choice, view, historyPeriod), Read, Abandoned)).Run();
     protected Task Read() { reading = choice; return ReadYear(); }
     protected abstract Task ReadYear();
 

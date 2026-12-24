@@ -49,6 +49,7 @@ public static class DeclarationEndpoints
         {
             return error.Deleted ? Error(410, "file_store_deleted", error.Message) : Error(503, "file_store_unavailable", error.Message);
         }
+        catch (StoredFileCorruptException error) { return Error(409, "file_store_corrupt", error.Message); }
         catch (DbUpdateConcurrencyException) { return Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę."); }
         catch (SqlException error) when (SqlErrors.IsCompanyLockUnavailable(error)) { return Error(409, "declarations_busy", "Tabelę deklaracji zmienia w tej chwili ktoś inny. Spróbuj za chwilę."); }
     }

@@ -153,8 +153,10 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
 
     public Task Load() => Reload();
     public Task Refresh() => Reload();
+    // Okno zamknięte albo z inną firmą — czekający odczyt listy przestaje czekać (LatestRead).
+    public Func<bool>? Abandoned { get; init; }
     private LatestRead? latest;
-    private Task Reload() => (latest ??= new(run, () => (view.Code, Period.Value), Read)).Run();
+    private Task Reload() => (latest ??= new(run, () => (view.Code, Period.Value), Read, Abandoned)).Run();
 
     // Po zmianie dokumentu albo jego ewidencji w szczegółach: lista odświeża się w tle, a zaznaczenie, ptaszki i wyniki zostają.
     // Odpowiedź dla listy, którą w tym czasie wczytano od nowa, jest pomijana.

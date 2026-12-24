@@ -438,8 +438,10 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         ChangedAll();
     });
 
+    // Okno zamknięte albo z inną firmą — czekający odczyt listy przestaje czekać (LatestRead).
+    public Func<bool>? Abandoned { get; init; }
     private LatestRead? latest;
-    public Task Search() => (latest ??= new(run, () => JsonSerializer.Serialize(Request()), () => ReadRows(0))).Run();
+    public Task Search() => (latest ??= new(run, () => JsonSerializer.Serialize(Request()), () => ReadRows(0), Abandoned)).Run();
     // Powrót z wpisu księgi albo ewidencji VAT: te same miesiące, filtry, wczytane wiersze i zaznaczenie, świeże dane.
     public async Task Returned()
     {

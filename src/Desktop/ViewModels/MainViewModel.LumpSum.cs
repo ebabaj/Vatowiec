@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenRevenue(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        var opened = revenue = new RevenueViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Linked = NewLinkedDocument(nameof(RevenueOperations)) };
+        var opened = revenue = new RevenueViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Abandoned = ListAbandoned(), Linked = NewLinkedDocument(nameof(RevenueOperations)) };
         opened.Linked!.ListChanged = opened.DocumentChanged;
         SharePeriod(opened.Period);
         WatchScreen(opened, () => revenue == opened, nameof(RevenueOperations));
@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         var last = lumpSumChoice is { } choice && choice.Company == selectedCompany.CompanyId ? lumpSumChoice : null;
-        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact);
+        var opened = lumpSum = new LumpSumViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf, last?.Year, last?.Contact) { Abandoned = ListAbandoned() };
         var table = opened.TableId;
         opened.PropertyChanged += (_, _) =>
         {

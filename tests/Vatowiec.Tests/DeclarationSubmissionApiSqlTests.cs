@@ -141,6 +141,10 @@ public sealed class DeclarationSubmissionApiSqlTests
                 Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
                 Assert.Equal(created.Id, (await replay.Content.ReadFromJsonAsync<DeclarationSubmissionResponse>())!.Id);
             }
+            // Przegląd 98c977d, R13: ten sam klucz operacji z innymi danymi to nie ponowienie.
+            await Expect(await asSubmitter.PostAsJsonAsync(submissions, request with { Amount = 123.45m }), HttpStatusCode.Conflict, "operation_payload_mismatch");
+            await Expect(await asSubmitter.PostAsJsonAsync(submissions, request with { Method = DeclarationSubmissionMethod.AuthData }), HttpStatusCode.Conflict, "operation_payload_mismatch");
+            await Expect(await asSubmitter.PostAsJsonAsync($"{root}/declarations/{declaration.Id + 1000}/submissions", request), HttpStatusCode.Conflict, "operation_payload_mismatch");
             await Expect(await asSubmitter.PostAsJsonAsync(submissions, Request()), HttpStatusCode.Conflict, "declaration_submission_blocked");
             Assert.Equal(1, await Count());
             var sent = $"{root}/declaration-submissions/{created.Id}";
@@ -221,6 +225,30 @@ public sealed class DeclarationSubmissionApiSqlTests
                 Assert.Equal(2, await data.DocumentChanges.AsNoTracking().CountAsync(x => x.RecordType == DeclarationSubmissionService.RecordType &&
                     (x.RecordId == created.Id || x.RecordId == second.Id) && x.Operation == "Update"));
             }
+            // Przegląd 98c977d, R14: treść niezgodna ze skrótem (tej samej długości) nie jest pokazywana ani wysyłana.
+            var original = Encoding.UTF8.GetBytes(DeclarationSqlTests.Jpk);
+            async Task Overwrite(byte[] content)
+            {
+                await using var connection = new Microsoft.Data.SqlClient.SqlConnection(Local + ";Database=" + fileStore);
+                await connection.OpenAsync();
+                await using var command = new Microsoft.Data.SqlClient.SqlCommand("""
+                    DISABLE TRIGGER files.TR_Files_Immutable ON files.Files;
+                    UPDATE files.Files SET Content = @content WHERE Sha256 = @sha;
+                    ENABLE TRIGGER files.TR_Files_Immutable ON files.Files;
+                    """, connection);
+                command.Parameters.AddWithValue("@content", content);
+                command.Parameters.AddWithValue("@sha", System.Security.Cryptography.SHA256.HashData(original));
+                await command.ExecuteNonQueryAsync();
+            }
+            var file = $"{root}/declarations/{declaration.Id}/files/{DeclarationFileKinds.Xml}";
+            await Expect(await asReader.GetAsync(file), HttpStatusCode.OK);
+            var before = await Count();
+            await Overwrite([.. original[..^1], (byte)(original[^1] ^ 1)]);
+            await Expect(await asReader.GetAsync(file), HttpStatusCode.Conflict, "file_store_corrupt");
+            await Expect(await asSubmitter.PostAsJsonAsync(submissions, Request()), HttpStatusCode.Conflict, "file_store_corrupt");
+            Assert.Equal(before, await Count());
+            await Overwrite(original);
+            await Expect(await asReader.GetAsync(file), HttpStatusCode.OK);
             await Expect(await asSubmitter.PostAsJsonAsync(submissions, Request()), HttpStatusCode.Created);
         }
         finally

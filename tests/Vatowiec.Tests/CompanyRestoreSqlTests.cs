@@ -347,4 +347,61 @@ public sealed class CompanyRestoreSqlTests
         Assert.Empty(await Databases(restore.WorkingDatabaseName!));
         await using (var db = s.Tx.Context()) Assert.True((await db.Companies.AsNoTracking().SingleAsync(x => x.Id == provisioned.CompanyId)).IsActive);
     }
+
+    // Przegląd 98c977d, R16: starsza baza plików tej samej firmy dostaje brakujące pliki z kopii i zachowuje swoje nowsze, a komplet bez
+    // bazy plików aktywnego roku wstrzymuje odtworzenie, zanim zmieni się cokolwiek w bazie firmy.
+    [ProvisioningSqlFact]
+    public async Task Existing_RestoreAddsFilesMissingInOlderFileStore_AndRejectsIncompleteSet()
+    {
+        await using var s = await Start();
+        var provisioned = await Provision(s, "Starsze pliki " + Guid.NewGuid().ToString("N")[..8]);
+        var company = provisioned.CompanyId;
+        var store = CompanyDatabaseNames.FileStore(provisioned.DatabaseName, 2026);
+        var actor = new Vatowiec.Core.Infrastructure.Persistence.Files.FileActor(s.Admin.Id, Guid.NewGuid(), s.Admin.UserName!);
+        async Task<T> Files<T>(Func<Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage, Task<T>> action)
+        {
+            await using var db = s.Tx.Context();
+            await using var data = Company(provisioned.DatabaseName, company);
+            return await action(new(data, db, company, s.Clock));
+        }
+        Task<byte[]> Put(string text) => Files(x => x.Put(2026, System.Text.Encoding.UTF8.GetBytes(text), "a.xml", "application/xml", actor, default));
+        async Task<string?> Get(byte[] sha) => await Files(x => x.Get(2026, sha, default)) is { } file ? System.Text.Encoding.UTF8.GetString(file.Content) : null;
+        async Task<CompanyOperation> Restore(long backup)
+        {
+            Guid id;
+            await using (var db = s.Tx.Context())
+                id = (await new CompanyOperationRequests(db, s.Clock).RequestRestore(s.Requester, new RestoreCompanyRequest(Guid.NewGuid(), "Backup", backup, null, null, true), Server, "LocalWindows", default)).Operation.Id;
+            return await Run(s, id);
+        }
+        await Assert.ThrowsAsync<Vatowiec.Core.Infrastructure.Persistence.Files.FileStorePendingException>(() => Put("<stary/>"));
+        await using (var db = s.Tx.Context()) Assert.True(await s.Executor(db).RunNext(default));
+        var (old, missing) = (await Put("<stary/>"), await Put("<brakujacy/>"));
+        var backup = await Backup(s, company);
+        var newer = await Put("<nowszy/>");
+        // Baza plików sprzed zapisu drugiego pliku (np. odtworzona osobno przez administratora SQL).
+        await using (var connection = new SqlConnection(Local + ";Database=" + store))
+        {
+            await connection.OpenAsync();
+            await using var command = new SqlCommand("DISABLE TRIGGER files.TR_Files_Immutable ON files.Files; DELETE files.Files WHERE Sha256 = @sha; ENABLE TRIGGER files.TR_Files_Immutable ON files.Files;", connection);
+            command.Parameters.AddWithValue("@sha", missing);
+            await command.ExecuteNonQueryAsync();
+        }
+        Assert.Null(await Get(missing));
+
+        var restored = await Restore(backup);
+        Assert.Equal((CompanyOperationStatuses.Completed, (string?)null), (restored.Status, restored.LastErrorCode));
+        Assert.Equal(("<stary/>", "<brakujacy/>", "<nowszy/>"), (await Get(old), await Get(missing), await Get(newer)));
+        Assert.Empty(await Databases(CompanyDatabaseNames.Working(store, restored.Id)));
+
+        string manifest;
+        await using (var db = s.Tx.Context()) manifest = BackupStorage.ManifestPath(Path.Combine(s.Root, (await db.CompanyBackups.SingleAsync(x => x.Id == backup)).FileName));
+        var incomplete = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifest))!;
+        incomplete["fileStores"] = new System.Text.Json.Nodes.JsonArray();
+        await File.WriteAllTextAsync(manifest, incomplete.ToJsonString());
+        await AddContractor(provisioned.DatabaseName, company, "PO");
+        var refused = await Restore(backup);
+        Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "file_store_backup_missing"), (refused.Status, refused.LastErrorCode));
+        Assert.Equal(["PO"], await Codes(provisioned.DatabaseName, company));
+        Assert.Equal("<nowszy/>", await Get(newer));
+    }
 }

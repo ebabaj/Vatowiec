@@ -55,7 +55,7 @@ public static partial class DocumentTableQuery
     // (ADR-050; dokument bez daty — na dziś), wybór adresu jak ContractorHistory.AddressOn.
     public static IQueryable<DocumentTableRow> Rows(CompanyDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = PolishTime.Today(TimeProvider.System);
         var always = ContractorName.Always;
         return from d in db.Documents.AsNoTracking()
                join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id

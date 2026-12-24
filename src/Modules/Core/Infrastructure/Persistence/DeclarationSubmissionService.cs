@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Contractors;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
 using Vatowiec.SharedContracts;
 
@@ -98,7 +99,9 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         if (!JpkGatewayEnvironment.All.Contains(environment)) throw Error(503, "jpk_gateway_not_configured", "Brak ustawień bramki JPK w Ustawieniach instalacji.");
         if (environment == JpkGatewayEnvironment.Production && !request.ConfirmProduction)
             throw Error(400, "production_confirmation_required", "Potwierdź wysyłkę do bramki PRODUKCJA — deklaracja zostanie złożona w urzędzie skarbowym.");
-        if (await Previous(request.OperationId, actor, ct) is { } done) return (JsonSerializer.Deserialize<DeclarationSubmissionResponse>(done.ResponseJson, Json)!, true);
+        // Ponowienie zwraca wynik tylko dla tego samego zlecenia. Skrót zawiera klucz operacji, więc nie da się po nim porównać kwot różnych zleceń.
+        var hash = IdentifierChecks.Hash(JsonSerializer.Serialize(new { request.OperationId, declarationId, request.Method, request.Amount, environment }, Json));
+        if (await Previous(request.OperationId, actor, ct) is { } done) return (Replay(done, hash), true);
 
         var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == declarationId, ct)
             ?? throw Error(404, "declaration_not_found", "Nie znaleziono deklaracji. Odśwież listę.");
@@ -127,7 +130,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
-        if (await Previous(request.OperationId, actor, ct) is { } again) return (JsonSerializer.Deserialize<DeclarationSubmissionResponse>(again.ResponseJson, Json)!, true);
+        if (await Previous(request.OperationId, actor, ct) is { } again) return (Replay(again, hash), true);
         var current = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == declarationId, ct)
             ?? throw Error(404, "declaration_not_found", "Nie znaleziono deklaracji. Odśwież listę.");
         if (await Blocking(current, environment, ct) is { } nowBlocking) throw Error(409, "declaration_submission_blocked", nowBlocking);
@@ -154,7 +157,7 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
         db.DocumentChanges.Add(new DocumentChange(RecordType, submission.Id, actor.Id, actor.Issuer, actor.Name, now, actor.CorrelationId, null, Snapshot(submission)));
         await db.SaveChangesAsync(ct);
         var result = Response(submission);
-        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, "submission", null,
+        db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null,
             JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -272,6 +275,10 @@ public sealed class DeclarationSubmissionService(CompanyDbContext db, CompanyFil
     public async Task<AuthorizationIncomeResponse[]> Incomes(CancellationToken ct) =>
         [.. (await db.AuthorizationIncomes.AsNoTracking().OrderByDescending(x => x.Year).ToListAsync(ct))
             .Select(x => new AuthorizationIncomeResponse(x.Year, x.Amount, Convert.ToBase64String(x.RowVersion)))];
+
+    private static DeclarationSubmissionResponse Replay(IdempotentOperation previous, string hash) =>
+        previous.RequestHash == hash ? JsonSerializer.Deserialize<DeclarationSubmissionResponse>(previous.ResponseJson, Json)!
+            : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi. Odśwież okno i zleć wysyłkę ponownie.");
 
     private Task<IdempotentOperation?> Previous(Guid operationId, DeclarationActor actor, CancellationToken ct) =>
         db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer &&

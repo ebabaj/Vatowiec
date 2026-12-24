@@ -34,7 +34,7 @@ public sealed partial class MainViewModel
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenKpir(); }); return Task.CompletedTask; }
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
-        kpir = new KpirViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Linked = NewLinkedDocument(nameof(KpirOperations)) };
+        kpir = new KpirViewModel(api, selectedCompany.CompanyId, CanEditDocuments, Run, Report, SortOf, FiltersOf) { Abandoned = ListAbandoned(), Linked = NewLinkedDocument(nameof(KpirOperations)) };
         kpir.Linked!.ListChanged = kpir.DocumentChanged;
         SharePeriod(kpir.Period);
         var opened = kpir;

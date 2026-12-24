@@ -145,6 +145,9 @@ commity i push. Etap 1: dokument bez wystawcy rozpoznaje po sprzedawcy wyłączn
 po zmianie dokumentu wchodzi według stawki podstawowej ryczałtu, wymaga zgody (`ledger_rate`). Etap 2: wznowiona kopia nigdy nie zapisuje nowego manifestu — sprawdza ją
 `VerifiedBackup`; lista porcjami używa `TableChunks`; plik wytworzony zapisuje i odnajduje wyłącznie `GeneratedJpk` (`SaveBeside`, `Existing` — zgodność SHA-256);
 zapis księgi porównuje `VatState`, a wpis zbiorczy `PendingDocumentSeen` — nowy wpis zbiorczy ma robić tak samo.
+Etap 3: kwotę faktury rozstrzyga nagłówek, stopka tylko przy korekcie (`SameInvoice.Difference`); plik z bazy plików czyta wyłącznie `CompanyFileStorage.Get`, które sprawdza SHA-256;
+ponowienie z tym samym kluczem operacji i innymi danymi to zawsze 409 `operation_payload_mismatch`; numery usuwanej firmy bierze się ze zlecenia (`RememberCompany`), a nie z jej bazy;
+odczyt listy `LatestRead` dostaje `Abandoned`; zależności skanuje wyłącznie `tools/ci/Test-VulnerablePackages.ps1`.
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze

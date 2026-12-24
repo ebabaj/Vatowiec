@@ -27,7 +27,6 @@ public sealed partial class CompanyOperationExecutor
                 ?? throw new OperationFailure("company_missing", reconcile: true)).Deactivate();
         await Checkpoint(operation, CompanyOperationStages.CompanyDeactivated, ct);
 
-        string? nip = null, regon = null;
         var databaseExists = await DatabaseExists(operation, ct);
         string[] migrations = [];
         if (databaseExists)
@@ -35,7 +34,7 @@ public sealed partial class CompanyOperationExecutor
             await using var company = CompanyContext(operation);
             var profile = await company.CompanyProfiles.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.CompanyId, x.Nip, x.Regon }).SingleOrDefaultAsync(ct);
             if (profile is null || profile.CompanyId != operation.CompanyId) throw new OperationFailure("company_identity_mismatch", reconcile: true);
-            (nip, regon) = (profile.Nip, profile.Regon);
+            operation.RememberCompany(profile.Nip, profile.Regon); // Zapisuje je Renew przed usunięciem bazy.
             migrations = (await company.Database.GetAppliedMigrationsAsync(ct)).ToArray();
         }
         else if (!HasReached(operation, CompanyOperationStages.ArchiveVerified))
@@ -62,6 +61,7 @@ public sealed partial class CompanyOperationExecutor
         if (databaseExists)
         {
             if (!CompanyDatabaseNames.IsSafeIdentifier(operation.DatabaseName)) throw new OperationFailure("database_name_invalid", reconcile: true);
+            await Renew(operation, Lease, ct);
             SqlConnection.ClearAllPools();
             await using var master = new SqlConnection(connections.Master(operation));
             await master.OpenAsync(ct);
@@ -81,7 +81,7 @@ public sealed partial class CompanyOperationExecutor
                 logger.LogWarning("Company operation {OperationId}: backup {BackupId} file kept (not confirmed)", operation.Id, backup.Id);
 
         await Renew(operation, Lease, ct); // Potwierdza dzierżawę tuż przed czyszczeniem.
-        await Purge(operation, nip, regon, archivePath, archiveSize, archiveSha, ct);
+        await Purge(operation, archivePath, archiveSize, archiveSha, ct);
     }
 
     // Bazy pozostawione przez odtworzenie (…_przed_…, niedokończone …_odtwarzanie_…) są danymi tej samej firmy.
@@ -180,7 +180,7 @@ public sealed partial class CompanyOperationExecutor
         return (int)(await command.ExecuteScalarAsync(ct))! > 0;
     }
 
-    private async Task Purge(CompanyOperation operation, string? nip, string? regon, string? archivePath, long? archiveSize, string? archiveSha, CancellationToken ct)
+    private async Task Purge(CompanyOperation operation, string? archivePath, long? archiveSize, string? archiveSha, CancellationToken ct)
     {
         var id = operation.CompanyId;
         await using var transaction = await system.Database.BeginTransactionAsync(ct);
@@ -202,7 +202,7 @@ public sealed partial class CompanyOperationExecutor
             await system.CompanyDatabases.Where(x => x.CompanyId == id).ExecuteDeleteAsync(ct);
             await system.Companies.Where(x => x.Id == id).ExecuteDeleteAsync(ct);
             if (!await system.DeletedCompanies.AnyAsync(x => x.CompanyId == id, ct))
-                system.DeletedCompanies.Add(new DeletedCompany(id, operation.CompanyName, nip, regon, clock.GetUtcNow(),
+                system.DeletedCompanies.Add(new DeletedCompany(id, operation.CompanyName, operation.CompanyNip, operation.CompanyRegon, clock.GetUtcNow(),
                     operation.RequestedById!.Value, operation.RequestedByName, archiveSize is null ? null : operation.BackupFileName, archiveSize, archiveSha));
             system.Entry(operation).State = EntityState.Detached; // Wiersz zlecenia usunięto powyżej.
             await system.SaveChangesAsync(ct);
