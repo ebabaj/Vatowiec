@@ -79,3 +79,14 @@ etapach.
 | R26 | Przy łączeniu wpisów przychodu uwagi znikały bez pytania. | Pokazuje, co by zniknęło, i czeka na zgodę. | ADR-085 §9 |
 
 Migracja bazy firmy: `DeclarationUpoSource`.
+
+## Etap 2 — dane kontrolne zapisu, archiwum i pliki firmy (wdrożony 2026-12-24)
+
+| | Czego brakowało | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| R12 | Serwer przyjmował propozycję księgi bez stanu ewidencji VAT i wtedy niczego nie porównywał. | Odrzuca taki zapis. Bez stanu VAT przyjmuje tylko wpis ręczny. | ADR-082 §10 |
+| R15 | Wznowione usuwanie firmy ufało liście lat w opisie archiwum. | Porównuje ją z bazą firmy, zanim usunie bazy. | ADR-045 |
+| R16 | Odtworzenie zostawiało plik o uszkodzonej treści, choć kopia miała dobry. | Zastępuje go plikiem z kopii. Gdy oba są złe, wstrzymuje odtworzenie. | ADR-073 §5 |
+| R27 | Wpis zbiorczy bez wersji dokumentu zapisywał go bez sprawdzenia. | Pomija taki dokument z opisem. | ADR-082 §10, ADR-085 §9 |
+
+Testy: `CompanyRestoreSqlTests`, `Review98c977dSqlTests`.

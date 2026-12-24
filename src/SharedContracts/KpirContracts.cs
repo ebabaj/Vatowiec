@@ -83,6 +83,7 @@ public sealed record KpirEntryItem(int Id, int DocumentId, KpirEntryDraft Entry,
 // VatState — odliczenie VAT, z którego policzono koszt; zapis podaje je z powrotem, a zmienione w tym czasie wstrzymuje wpis.
 public sealed record KpirProposal(int DocumentId, string DocumentRowVersion, KpirEntryDraft[] Entries, string[] Blocking, string[] Info, string? VatState = null);
 
+// Zapis propozycji (także poprawionej przez użytkownika) wymaga VatState z tej propozycji; bez niego przyjmowany jest tylko wpis ręczny (KpirEntryKinds.Manual).
 public sealed record KpirSaveRequest(Guid OperationId, string DocumentRowVersion, KpirEntryDraft[] Entries, string? VatState = null);
 
 public sealed record KpirUpdateRequest(string RowVersion, KpirEntryDraft Entry);
@@ -112,10 +113,14 @@ public sealed record KpirPendingDocument(int DocumentId, string? KindSymbol, str
     string? CounterpartyName, decimal? NetAmount, decimal? GrossAmount, string? RowVersion = null);
 
 // Dokument w postaci, w jakiej użytkownik widział go na liście „do ujęcia” (Rates — tylko ewidencja przychodów): zmieniony później
-// jest we wpisie zbiorczym pomijany z opisem.
+// jest we wpisie zbiorczym pomijany z opisem. Każdy dokument wpisu zbiorczego musi mieć dokładnie jedną taką pozycję.
 public sealed record PendingDocumentSeen(int DocumentId, string RowVersion, decimal[]? Rates = null)
 {
     public const string ChangedText = "Dokument zmienił się po wczytaniu listy — sprawdź go i zaznacz ponownie.";
+    public const string MissingText = "Nie wiadomo, którą wersję dokumentu zatwierdzono na liście — wczytaj listę ponownie i zaznacz dokument.";
+
+    public static PendingDocumentSeen? Of(PendingDocumentSeen[]? seen, int documentId) =>
+        seen?.Where(x => x?.DocumentId == documentId).ToArray() is [{ RowVersion.Length: > 0 } only] ? only : null;
 }
 
 public sealed record KpirBatchRequest(int[] DocumentIds, PendingDocumentSeen[]? Seen = null);

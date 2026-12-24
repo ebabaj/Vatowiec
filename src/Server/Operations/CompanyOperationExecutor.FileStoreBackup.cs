@@ -13,7 +13,7 @@ namespace Vatowiec.Operations;
 //   ({kopia}_Pliki_{rok}.bak), wpisane do manifestu kopii firmy z rozmiarem i SHA-256. Komplet jest samodzielny —
 //   rotacja usuwa go w całości, a odtworzenie nie potrzebuje innych kopii.
 // - Odtworzenie: komplet musi mieć bazę plików każdego aktywnego roku odtwarzanej firmy. Istniejąca baza plików tej firmy zostaje,
-//   a pliki, których w niej nie ma, dopisujemy z kopii; brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy.
+//   a pliki, których w niej nie ma albo których treść jest uszkodzona, bierzemy z kopii; brakująca jest odtwarzana z kompletu pod nazwą wyznaczoną z nazwy bazy firmy.
 // - Usunięcie firmy usuwa jej bazy plików (także robocze z odtwarzania) po potwierdzeniu znacznika CompanyId.
 public sealed partial class CompanyOperationExecutor
 {
@@ -75,6 +75,15 @@ public sealed partial class CompanyOperationExecutor
         return [.. result];
     }
 
+    // Przed usunięciem baz firmy: archiwum musi mieć bazę plików każdego jej aktywnego roku. Manifest zapisany w poprzednim przebiegu
+    // mógł od tego czasu stracić wpis, a zgodność skrótów wymienionych w nim plików tego nie wykaże.
+    private async Task EnsureFileStoresArchived(CompanyOperation operation, string archivePath, CancellationToken ct)
+    {
+        var archived = ((await ReadManifest(BackupStorage.ManifestPath(archivePath), ct))?.FileStores ?? []).Select(x => x.Year).ToHashSet();
+        if ((await FileStoresOf(operation, operation.DatabaseName, ct)).Any(x => !archived.Contains(x.Year)))
+            throw new OperationFailure("archive_file_store_missing", reconcile: true);
+    }
+
     // Odtworzenie baz plików z kompletu (w bazie roboczej firmy, przed przełączeniem nazw).
     private async Task RestoreFileStores(CompanyOperation operation, string source, string working, string target, CancellationToken ct)
     {
@@ -97,15 +106,31 @@ public sealed partial class CompanyOperationExecutor
         }
     }
 
-    // Pliki są niezmienne i rozpoznawane po skrócie: dopisujemy tylko brakujące, a nowsze od kopii zostają.
+    // Pliki są niezmienne i rozpoznawane po skrócie: dopisujemy brakujące, uszkodzone zastępujemy sprawdzonymi z kopii, a nowsze od kopii
+    // zostają. Plik uszkodzony w kopii, którego dobrej treści nie ma w bazie firmy, wstrzymuje odtworzenie — trzeba wybrać inną kopię.
+    private const int DamagedFileError = 51075;
+
     private async Task MergeFileStore(CompanyOperation operation, string work, string name, CancellationToken ct)
     {
         await Renew(operation, LongLease, ct);
-        await ExecuteOn(operation, name, $"""
+        try
+        {
+            await ExecuteOn(operation, name, $"""
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+            DECLARE @damaged TABLE (Sha256 binary(32) PRIMARY KEY);
+            INSERT INTO @damaged SELECT Sha256 FROM files.Files WHERE HASHBYTES('SHA2_256', Content) <> Sha256;
+            IF EXISTS (SELECT 1 FROM [{work}].files.Files AS w WHERE HASHBYTES('SHA2_256', w.Content) <> w.Sha256
+                AND (w.Sha256 IN (SELECT Sha256 FROM @damaged) OR NOT EXISTS (SELECT 1 FROM files.Files AS f WHERE f.Sha256 = w.Sha256)))
+                THROW {DamagedFileError}, N'Plik uszkodzony w kopii i w bazie plików firmy.', 1;
+            DELETE FROM files.Files WHERE Sha256 IN (SELECT Sha256 FROM @damaged) AND Sha256 IN (SELECT Sha256 FROM [{work}].files.Files);
             INSERT INTO files.Files (Sha256, Content, Size, ContentType, FileName, ActorId, ActorIssuerId, ActorName, CreatedAtUtc)
             SELECT w.Sha256, w.Content, w.Size, w.ContentType, w.FileName, w.ActorId, w.ActorIssuerId, w.ActorName, w.CreatedAtUtc
             FROM [{work}].files.Files AS w WHERE NOT EXISTS (SELECT 1 FROM files.Files AS f WHERE f.Sha256 = w.Sha256);
+            COMMIT TRANSACTION;
             """, ct);
+        }
+        catch (SqlException error) when (error.Number == DamagedFileError) { throw new OperationFailure("file_store_damaged", reconcile: true); }
         await DropDatabase(operation, work, ct);
     }
 

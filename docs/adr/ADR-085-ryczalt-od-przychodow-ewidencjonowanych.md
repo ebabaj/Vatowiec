@@ -187,7 +187,8 @@ Ustalenia z wdrożenia:
 Poprawki po przeglądzie 98c977d (2026-12-24):
 
 - Podział odliczenia między stawki nie daje części o przeciwnym znaku; ostatnia stawka dostaje tylko to, co zostało.
-- Wpis zbiorczy porównuje wersję dokumentu i stawki, które użytkownik widział na liście. Przy różnicy dokument jest pominięty z opisem.
+- Wpis zbiorczy porównuje wersję dokumentu i stawki, które użytkownik widział na liście. Przy różnicy albo braku
+  tych danych dokument jest pominięty z opisem.
 - Po zmianie daty pozycji jej wpis zachowuje uwagi i datę wpisu. Wpisy dopasowuje się po dacie, potem po kwotach, na końcu w kolejności dat.
 - Gdy po zmianie dokumentu wpisów jest mniej, a wycofywany miał uwagi albo datę wpisu, której nie ma żaden pozostały, program
   pokazuje te dane i pyta o zgodę (pytanie `ledger_merged`).

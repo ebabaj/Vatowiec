@@ -151,6 +151,9 @@ odczyt listy `LatestRead` dostaje `Abandoned`; zależności skanuje wyłącznie 
 Poprawki po weryfikacji (właściciel 2026-12-24: „Tak, wdrażaj”) — trzy etapy, w tym zakresie agent sam robi commity i push. Etap 1: wierszy, z których wynika
 ulga na złe długi, nie zmniejsza się poniżej ulgi (`VatBadDebtCalculator.BasisProblem`); zgodę na stawkę podstawową rozpoznaje wyłącznie `DefaultRateConsent`; uwagi wpisu
 przychodu nie znikają bez pytania (`ledger_merged`); pochodzenie UPO z bramki to `UpoFromGateway`, a niepasujące UPO odłącza się tylko za zgodą (`upo_other_number`).
+Etap 2: dane kontrolne zapisu są obowiązkowe — propozycja księgi bez `VatState` jest odrzucana (wyjątek: wpis ręczny), a dokument wpisu zbiorczego bez jednej wersji
+z `PendingDocumentSeen.Of` pomijany; przed usunięciem baz firmy `EnsureFileStoresArchived` sprawdza lata plików w archiwum; plik o uszkodzonej treści naprawia wyłącznie
+odtworzenie kopii (`MergeFileStore`) i ponowne dodanie tego samego pliku (`CompanyFileStorage.Put`).
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -222,14 +223,27 @@ public sealed class Review98c977dSqlTests
         await Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + $"/vat-register/entries/{saved.Id}", new VatEntryUpdateRequest(saved.RowVersion, saved.Period, saved.VatRegisterId, saved.SaleDate,
             [new("K_42", 100m), new("K_43", 11.5m)], saved.Markers), Web));
         await Refused(Save(before), "kpir_vat_changed");
+        await Refused(Save(before with { VatState = null }), "validation_failed", HttpStatusCode.BadRequest);
         Assert.False(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == document.Id));
         var pending = (await Ok<KpirPendingDocument[]>(f.Read.GetAsync(Root + "/kpir/209904/pending"))).Single(x => x.DocumentId == document.Id);
         await f.Patch(document.Id, DocumentFields.IssuePlace, "Miasto", null);
         Task<KpirBatchResponse> Batch(string version) =>
             Ok<KpirBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/kpir/batch", new KpirBatchRequest([document.Id], [new(document.Id, version)]), Web));
         Assert.Equal(PendingDocumentSeen.ChangedText, Assert.Single((await Batch(pending.RowVersion!)).Skipped).Reason);
-        Assert.Equal(1, (await Batch(await f.Version(document.Id))).Saved);
+        // Brak wersji, wersja innego dokumentu i dwie wersje tego samego — dokument pominięty.
+        var version = await f.Version(document.Id);
+        foreach (var seen in new PendingDocumentSeen[]?[] { null, [], [new(document.Id + 1, version)], [new(document.Id, version), new(document.Id, pending.RowVersion!)] })
+            Assert.Equal(PendingDocumentSeen.MissingText, Assert.Single((await Ok<KpirBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/kpir/batch", new KpirBatchRequest([document.Id], seen), Web))).Skipped).Reason);
+        Assert.Equal(1, (await Batch(version)).Saved);
         Assert.Equal(111.5m, (await f.Db.KpirEntries.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id)).OtherExpenses);
+
+        // Wpis ręczny nie ma propozycji, więc nie ma też stanu VAT; ponowienie z innym stanem VAT to inna treść żądania.
+        var other = await f.Create(f.Data(f.Purchase, new(2099, 4, 6), null, f.Line(1, 10, 2.3m)));
+        var manual = new KpirSaveRequest(Guid.NewGuid(), other.RowVersion, [new(209904, new(2099, 4, 6), KpirEntryKinds.Manual, OtherExpenses: 5)]);
+        var route = Root + $"/documents/{other.Id}/kpir";
+        await Ok<KpirDocumentEntries>(f.Edit.PostAsJsonAsync(route, manual, Web));
+        await Ok<KpirDocumentEntries>(f.Edit.PostAsJsonAsync(route, manual, Web));
+        await Refused(f.Edit.PostAsJsonAsync(route, manual with { VatState = "-" }, Web), "operation_payload_mismatch");
     }
 
     // R27: stawka zatwierdzona na liście jest inna niż przy zapisie; R26: wpis pozycji, której zmieniono datę, zachowuje uwagi.
@@ -247,6 +261,8 @@ public sealed class Review98c977dSqlTests
         Task<RevenueBatchResponse> Batch(decimal rate) => Ok<RevenueBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/revenue-entries/batch",
             new RevenueBatchRequest([document.Id], [new(document.Id, document.RowVersion, [rate])]), Web));
         Assert.Contains("Stawka ryczałtu zmieniła się", Assert.Single((await Batch(8.5m)).Skipped).Reason);
+        foreach (var seen in new PendingDocumentSeen[]?[] { null, [new(document.Id, document.RowVersion)] })
+            Assert.Equal(PendingDocumentSeen.MissingText, Assert.Single((await Ok<RevenueBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/revenue-entries/batch", new RevenueBatchRequest([document.Id], seen), Web))).Skipped).Reason);
         Assert.Equal(1, (await Batch(12m)).Saved);
         var second = await f.Db.RevenueEntries.SingleAsync(x => x.DocumentId == document.Id && x.RevenueDate == new DateOnly(2027, 6, 10));
         second.Notes = "Uwaga użytkownika";

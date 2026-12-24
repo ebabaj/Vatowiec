@@ -44,24 +44,31 @@ public sealed class CompanyFileStorage(CompanyDbContext company, SystemDbContext
     {
         var sha = Sha256(content);
         await using var files = await Open(year, actor, ct);
-        if (!await files.Files.AnyAsync(x => x.Sha256 == sha, ct))
+        var stored = await files.Files.AsNoTracking().SingleOrDefaultAsync(x => x.Sha256 == sha, ct);
+        if (stored is not null && Sha256(stored.Content).AsSpan().SequenceEqual(sha)) return sha;
+        await using var transaction = await files.Database.BeginTransactionAsync(ct);
+        // Uszkodzona treść pod tym samym skrótem: dodawany plik jest dokładnie tym, który tam zapisano, więc ją zastępuje.
+        // Nazwa, typ, autor i data pierwszego zapisu zostają.
+        if (stored is not null) await files.Files.Where(x => x.Sha256 == sha).ExecuteDeleteAsync(ct);
+        files.Files.Add(new StoredFile
         {
-            files.Files.Add(new StoredFile
-            {
-                Sha256 = sha,
-                Content = content,
-                Size = content.LongLength,
-                ContentType = contentType,
-                FileName = fileName is { Length: > 260 } ? fileName[..260] : fileName,
-                ActorId = actor.Id,
-                ActorIssuerId = actor.Issuer,
-                ActorName = actor.Name,
-                CreatedAtUtc = clock.GetUtcNow()
-            });
-            try { await files.SaveChangesAsync(ct); }
-            // Ten sam plik zapisany równolegle — ten sam skrót, ta sama treść.
-            catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 }) { }
+            Sha256 = sha,
+            Content = content,
+            Size = content.LongLength,
+            ContentType = stored is null ? contentType : stored.ContentType,
+            FileName = stored is null ? fileName is { Length: > 260 } ? fileName[..260] : fileName : stored.FileName,
+            ActorId = stored?.ActorId ?? actor.Id,
+            ActorIssuerId = stored?.ActorIssuerId ?? actor.Issuer,
+            ActorName = stored?.ActorName ?? actor.Name,
+            CreatedAtUtc = stored?.CreatedAtUtc ?? clock.GetUtcNow()
+        });
+        try
+        {
+            await files.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
+        // Ten sam plik zapisany równolegle — ten sam skrót, ta sama treść.
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 }) { }
         return sha;
     }
 

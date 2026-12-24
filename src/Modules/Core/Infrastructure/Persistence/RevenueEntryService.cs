@@ -372,17 +372,21 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         if (request?.DocumentIds is not { Length: > 0 } ids || ids.Length > BatchLimit) throw Invalid($"Wybierz od 1 do {BatchLimit} dokumentów.", "DocumentIds");
         var (saved, defaults) = (0, 0);
         var skipped = new List<KpirBatchSkipped>();
-        var seen = (request.Seen ?? []).DistinctBy(x => x.DocumentId).ToDictionary(x => x.DocumentId);
         foreach (var id in ids.Distinct())
         {
             var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
+            if (PendingDocumentSeen.Of(request.Seen, id) is not { Rates: { } rates } before)
+            {
+                skipped.Add(new(id, number, PendingDocumentSeen.MissingText));
+                continue;
+            }
             try
             {
                 // Propozycja i ustawienia firmy (stawka podstawowa) — pod blokadą, razem z zapisem.
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
                 var proposal = await Propose(id, await Context(ct), ct);
-                if (seen.TryGetValue(id, out var before) && before.RowVersion != proposal.DocumentRowVersion)
+                if (before.RowVersion != proposal.DocumentRowVersion)
                 {
                     skipped.Add(new(id, number, PendingDocumentSeen.ChangedText));
                     continue;
@@ -393,7 +397,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                     continue;
                 }
                 // Stawka na liście jest zatwierdzana razem z dokumentem — inna (nowa kategoria, stawka podstawowa) wymaga ponownego zaznaczenia.
-                if (before?.Rates is { } rates && !rates.OrderDescending().SequenceEqual(Rates(proposal.Entries)))
+                if (!rates.OrderDescending().SequenceEqual(Rates(proposal.Entries)))
                 {
                     skipped.Add(new(id, number, "Stawka ryczałtu zmieniła się po wczytaniu listy — sprawdź ją i zaznacz dokument ponownie."));
                     continue;

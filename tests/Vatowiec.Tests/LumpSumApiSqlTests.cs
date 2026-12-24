@@ -148,7 +148,8 @@ public sealed class LumpSumApiSqlTests
         var cash = await Ok<RevenueEntryItem>(edit.PostAsJsonAsync(root + "/revenue-entries", receipts, Web));
         Assert.Equal((cash.Id, (int?)null, 2), ((await Ok<RevenueEntryItem>(edit.PostAsJsonAsync(root + "/revenue-entries", receipts, Web))).Id, cash.DocumentId, cash.Lp));
         var second = await Document("2", new DocumentLineData(LineNumber: 1, Name: "Usługa", NetAmount: 1_000, VatAmount: 230));
-        var batch = await Ok<RevenueBatchResponse>(edit.PostAsJsonAsync(root + "/revenue-entries/batch", new RevenueBatchRequest([second.Id, document.Id]), Web));
+        var batch = await Ok<RevenueBatchResponse>(edit.PostAsJsonAsync(root + "/revenue-entries/batch", new RevenueBatchRequest([second.Id, document.Id],
+            [new(second.Id, second.RowVersion, [8.5m]), new(document.Id, document.RowVersion, [12m, 8.5m])]), Web));
         Assert.Equal((1, 1, document.Id), (batch.Saved, batch.WithDefaultRate, Assert.Single(batch.Skipped).DocumentId));
         var month = await Ok<RevenueMonthResponse>(read.GetAsync(root + "/revenue-entries/202701?to=202702"));
         Assert.Equal([(12m, 12_000m), (8.5m, 1_000m), (3m, 5_000m)], month.Month.Select(x => (x.Rate, x.Amount)));

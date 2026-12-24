@@ -279,6 +279,8 @@ o pozostałych 55,75 informuje propozycja. Procent dotyczy też kolumny B+R i ko
 
 - Propozycja podaje stan nieodliczonego VAT (`VatState`), a zapis go porównuje. Zmiana ewidencji VAT w międzyczasie daje 409
   `kpir_vat_changed`. Zapis bierze blokady `VatRegister` → `Kpir`.
-- Wpis zbiorczy podaje wersje dokumentów z listy (`PendingDocumentSeen`). Dokument zmieniony po jej wczytaniu jest pominięty
+- Zapis propozycji bez `VatState` serwer odrzuca. Bez niego przyjmuje tylko wpis ręczny (`KpirEntryKinds.Manual`), który nie powstaje
+  z propozycji. Stan VAT należy do treści żądania przy ponowieniu.
+- Wpis zbiorczy podaje dokładnie jedną wersję każdego dokumentu z listy (`PendingDocumentSeen.Of`); dokument bez niej jest pominięty. Dokument zmieniony po jej wczytaniu jest pominięty
   z opisem, a reszta się zapisuje.
 - „Odznacz” na liście „Dokumenty do ujęcia” obejmuje także wiersze ukryte przez filtr.

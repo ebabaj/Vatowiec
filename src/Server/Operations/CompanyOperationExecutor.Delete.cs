@@ -51,6 +51,7 @@ public sealed partial class CompanyOperationExecutor
             // Także po usunięciu bazy: archiwum jest wtedy jedyną kopią danych firmy, więc sprawdzamy je z jego manifestem.
             (archiveSize, archiveSha, _) = await WriteVerifiedBackup(operation, archivePath, CompanyOperationStages.ArchiveWritten,
                 CompanyOperationStages.ArchiveVerified, "Archive", migrations, ct);
+            if (databaseExists) await EnsureFileStoresArchived(operation, archivePath, ct);
         }
         else
         {

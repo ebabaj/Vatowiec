@@ -103,7 +103,7 @@ public sealed class KpirApiSqlTests
         Assert.Equal((209911, new DateOnly(2099, 11, 28), 100m, number), (draft.Period, draft.EventDate!.Value, draft.SalesRevenue!.Value, draft.ProofNumber));
 
         // Zapis: tylko z EditDocuments; ponowienie tej samej operacji zwraca wynik, inna treść — konflikt; drugi wpis dokumentu odrzucony.
-        var save = new KpirSaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries);
+        var save = new KpirSaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries, proposal.VatState);
         Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PostAsJsonAsync(kpir, save, Web)).StatusCode);
         KpirEntryItem entry;
         using (var saved = await ownerClient.PostAsJsonAsync(kpir, save, Web))
@@ -178,7 +178,7 @@ public sealed class KpirApiSqlTests
             Assert.Empty((await withdrawn.Content.ReadFromJsonAsync<KpirDocumentEntries>(Web))!.Entries);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await clerkClient.PostAsJsonAsync(root + "/kpir/batch", new KpirBatchRequest([document.Id]), Web)).StatusCode);
-        using (var batch = await ownerClient.PostAsJsonAsync(root + "/kpir/batch", new KpirBatchRequest([document.Id, document.Id]), Web))
+        using (var batch = await ownerClient.PostAsJsonAsync(root + "/kpir/batch", new KpirBatchRequest([document.Id, document.Id], [new(document.Id, document.RowVersion)]), Web))
         {
             Assert.True(batch.StatusCode == HttpStatusCode.OK, await batch.Content.ReadAsStringAsync());
             var result = (await batch.Content.ReadFromJsonAsync<KpirBatchResponse>(Web))!;

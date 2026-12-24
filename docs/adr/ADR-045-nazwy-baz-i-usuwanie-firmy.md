@@ -42,7 +42,8 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
    Operations (DROP wymaga jej tożsamości).
 2. Kreator pyta o **kopię archiwalną**, domyślnie TAK. Kopia trafia do osobnego katalogu
    archiwum na serwerze, nie podlega rotacji i nie jest pobierana przez aplikację.
-   Baza jest usuwana dopiero po udanej i zweryfikowanej kopii.
+   Baza jest usuwana dopiero po udanej i zweryfikowanej kopii. Tuż przed usunięciem usługa sprawdza też, czy archiwum ma bazę plików
+   każdego aktywnego roku firmy; brak zatrzymuje usuwanie z kodem `archive_file_store_missing`, a bazy zostają (2026-12-24).
 3. Potwierdzenie: jedno zwykłe pytanie „Czy na pewno chcesz usunąć firmę?”. Gdy kopia
    archiwalna nie będzie wykonana — dodatkowe ostrzeżenie o nieodwracalności.
 4. Usunięcie czyści **wszystko**: bazę SQL, wpis w katalogu, prawa użytkowników

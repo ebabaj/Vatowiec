@@ -126,7 +126,7 @@ public sealed class AssetApiSqlTests
         Task<JsonElement> Form(int month, string form) => Ok<JsonElement>(edit.PutAsJsonAsync(root + $"/tax-settings/years/2027/{month}", new TaxYearSettingRequest(form, AdvancePaymentModes.Monthly, VatStatuses.Active, null), Web));
         await Form(1, IncomeTaxForms.Linear);
         var kpir = root + $"/documents/{invoice.Id}/kpir";
-        var entry = await Ok<KpirDocumentEntries>(edit.PostAsJsonAsync(kpir, new KpirSaveRequest(Guid.NewGuid(), invoice.RowVersion, [new(202701, new(2027, 1, 12), ProofNumber: invoice.Data.Header.Number, OtherExpenses: 60_000)]), Web));
+        var entry = await Ok<KpirDocumentEntries>(edit.PostAsJsonAsync(kpir, new KpirSaveRequest(Guid.NewGuid(), invoice.RowVersion, [new(202701, new(2027, 1, 12), ProofNumber: invoice.Data.Header.Number, OtherExpenses: 60_000)], "-"), Web));
         Assert.Contains("dwa razy", Assert.Single((await Propose(202702)).Rows, x => x.AssetId == card.Id).Problem);
         await Ok<KpirDocumentEntries>(edit.DeleteAsync(root + $"/kpir/entries/{entry.Entries[0].Id}" + V(entry.Entries[0].RowVersion)));
         await Refused(edit.DeleteAsync(root + $"/documents/{invoice.Id}" + V(invoice.RowVersion)), HttpStatusCode.Conflict, "document_in_assets");

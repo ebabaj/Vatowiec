@@ -185,7 +185,11 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         if (request is null || request.OperationId == Guid.Empty)
             throw new VatEntryException(400, "validation_failed", "Brak klucza operacji.", new() { ["OperationId"] = ["Brak klucza operacji."] });
         Validate(request.Entries);
-        var hash = Hash(new { documentId, request.DocumentRowVersion, request.Entries });
+        // Koszt zależy od odliczonego VAT, więc zapis propozycji bez jej stanu VAT nie dałby się sprawdzić. Bez niego przyjmujemy tylko wpis ręczny.
+        if (request.VatState is null && request.Entries.Any(x => x.EntryKind != KpirEntryKinds.Manual))
+            throw new VatEntryException(400, "validation_failed", "Brak stanu ewidencji VAT, z którego policzono propozycję — przygotuj propozycję ponownie.",
+                new() { ["VatState"] = ["Brak stanu ewidencji VAT z propozycji."] });
+        var hash = Hash(new { documentId, request.DocumentRowVersion, request.Entries, request.VatState });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockWithVat(ct);
         var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
@@ -415,17 +419,21 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             throw new VatEntryException(400, "validation_failed", $"Wybierz od 1 do {BatchLimit} dokumentów.", new() { ["DocumentIds"] = [$"Od 1 do {BatchLimit} dokumentów."] });
         var saved = 0;
         var skipped = new List<KpirBatchSkipped>();
-        var seen = (request.Seen ?? []).DistinctBy(x => x.DocumentId).ToDictionary(x => x.DocumentId);
         foreach (var id in ids.Distinct())
         {
             var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
+            if (PendingDocumentSeen.Of(request.Seen, id) is not { } before)
+            {
+                skipped.Add(new(id, number, PendingDocumentSeen.MissingText));
+                continue;
+            }
             try
             {
                 // Propozycja powstaje pod blokadami: między wyliczeniem a zapisem nie zmieni się ani dokument, ani odliczenie VAT.
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 await LockWithVat(ct);
                 var proposal = await Propose(id, ct);
-                if (seen.TryGetValue(id, out var before) && before.RowVersion != proposal.DocumentRowVersion)
+                if (before.RowVersion != proposal.DocumentRowVersion)
                 {
                     skipped.Add(new(id, number, PendingDocumentSeen.ChangedText));
                     continue;
