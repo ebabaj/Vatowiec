@@ -248,4 +248,26 @@ public sealed class DocumentAssignmentDesktopTests
         model.ConfirmDiscard();
         Assert.True(screen.IsMany);
     }
+
+    // Błąd CI 2026-12-23: przywrócenie poprzedniego zaznaczenia po pytaniu o niezapisaną wartość odczytywało stare zaznaczenie przed
+    // „Porzuć”, a zapisywało je po nim — zaznaczenie wielu dokumentów znikało. Wyścig rzadki, więc wiele powtórzeń
+    // (bez poprawki ok. 4% przebiegów kończyło się błędem).
+    [Fact]
+    public async Task DetailsDraft_RestoreNeverUndoesConfirmedMarking()
+    {
+        var failures = 0;
+        for (var n = 0; n < 150; n++)
+        {
+            var (model, screen, _) = await Open(Api());
+            using var _m = model;
+            screen.Selected = screen.Rows[0];
+            await screen.Details.Loading;
+            await screen.WriteDetail(screen.Details.Lines[0], "NetAmount", "abc", null);
+            screen.Marked = [screen.Rows[0], screen.Rows[1]];
+            model.ConfirmDiscard();
+            await Task.Delay(1);
+            if (!screen.IsMany) failures++;
+        }
+        Assert.Equal(0, failures);
+    }
 }

@@ -48,11 +48,10 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             {
                 // ADR-092 §3.2: niezapisana wartość albo propozycja w szczegółach — najpierw pytanie, zaznaczenie zostaje.
                 Discard?.Invoke(() => { DropDetailsDraft(); Selected = value is null ? null : Rows.FirstOrDefault(r => r.Id == value.Id); });
-                _ = Restore();
+                _ = RestoreMarked();
                 return;
             }
             Select(value);
-            async Task Restore() { await Task.Yield(); Changed(nameof(Selected)); ShowMarked([.. marked]); }
         }
     }
     // ADR-092 §4.7: zaznaczone wiersze (RowSelection). Jeden — szczegóły dokumentu; kilka — panel „Przypisz kategorie”, a operacje
@@ -73,17 +72,27 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
             if (selected is not null && HasDetailsDraft)
             {
                 Discard?.Invoke(() => { DropDetailsDraft(); Mark(rows.Select(x => x.Id)); });
-                _ = Restore();
+                _ = RestoreMarked();
                 return;
             }
             Mark(rows.Select(x => x.Id));
-            async Task Restore() { await Task.Yield(); ShowMarked([.. marked]); }
         }
     }
     public bool IsMany => marked.Count > 1;
     public bool IsOne => !IsMany;
     // Nowa lista to nowy obiekt — tabela zaznacza wiersze ponownie także wtedy, gdy podmieniono tylko ich treść.
-    private void ShowMarked(IReadOnlyList<object> rows) { marked = rows; KeepCatalog(); Changed(nameof(Marked)); Changed(nameof(IsMany)); Changed(nameof(IsOne)); ChangedPanel(); }
+    private void ShowMarked(IReadOnlyList<object> rows) { marked = rows; MarkedChanged(); }
+    private void MarkedChanged() { KeepCatalog(); Changed(nameof(Marked)); Changed(nameof(IsMany)); Changed(nameof(IsOne)); ChangedPanel(); }
+    // Pytanie o niezapisaną wartość wstrzymuje zmianę zaznaczenia: tabela dostaje z powrotem poprzednie wiersze, ale dopiero po obsłudze
+    // kliknięcia. Gdy w międzyczasie zaznaczenie się zmieniło (użytkownik porzucił wartość), spóźnione przywrócenie go nie nadpisuje.
+    private async Task RestoreMarked()
+    {
+        var shown = marked;
+        await Task.Yield();
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref marked, [.. shown], shown), shown)) return;
+        Changed(nameof(Selected));
+        MarkedChanged();
+    }
     private void Mark(IEnumerable<int> ids)
     {
         var wanted = ids.ToHashSet();
