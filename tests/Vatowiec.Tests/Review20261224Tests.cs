@@ -128,4 +128,27 @@ public sealed class Review20261224Tests
         Assert.Equal(["F 1/2026", "F 2/2026"], x.Rows.Select(r => r.DocumentNumber));
         Assert.Equal([1, 2], x.Rows.Select(r => r.Lp));
     }
+
+    [Fact]
+    public void C3_OnlyOneOldCardGivesCodeToTheSameContractor()
+    {
+        var data = LegacyFixture.Company();
+        foreach (var (key, code) in new[] { ("0011", "ALFA"), ("0012", "BETA") })
+            data.Add("DK", ("DST_KLI", key), ("NAZWA", "Wspólna nazwa"), ("NAZWA_SKR", code), ("NIPBK", "5555555555"), ("KK", "PL"));
+        var sources = LegacyContractors.Read(LegacyPackage.Read(data.Zip()), new Dictionary<string, string>(), (_, v, _) => (LegacyContractors.Compact(v), null), _ => true, true,
+            new Dictionary<string, string>());
+        var plans = LegacyContractorPlanner.Plan(sources, [new(0, null, "Firma własna", "1234563218", null, null), new(7, null, "Wspólna nazwa", "5555555555", null, null)], [],
+            new Dictionary<string, LegacyContractorChoice>());
+        // Tak samo jak LegacyContractorService.Move: kod dla kontrahenta o danym Id.
+        var ready = plans.Where(x => x.State == LegacyContractorStates.Ready && x.Choice is { Action: LegacyContractorActions.Link, Code: not null }).ToArray();
+        Assert.True(ready.Select(x => x.Choice!.ContractorId).Distinct().Count() == ready.Length, string.Join("; ", ready.Select(x => x.Choice)));
+    }
+
+    [Theory]
+    [InlineData(812.34, 186.85, "23")]
+    [InlineData(812.34, 186.84, "23")]
+    [InlineData(1000, 225, null)]
+    [InlineData(0.02, 0, null)]
+    public void C4_OneGroszDoesNotHideRate(double net, double vat, string? rate) => Assert.Equal(rate, JpkVatMapping.SaleSummary(new(VatRegisterKind.Sale, 1, null, null,
+        null, "F 1", null, null, null, null, null, [], new Dictionary<string, decimal> { ["K_19"] = (decimal)net, ["K_20"] = (decimal)vat }, null, null)).Single().RateCode);
 }

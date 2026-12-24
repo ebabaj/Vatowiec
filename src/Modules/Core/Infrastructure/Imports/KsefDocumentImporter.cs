@@ -90,7 +90,18 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         var linked = plan.Items.Select(x => x.Row.DocumentId).OfType<int>().ToList();
         var candidates = await db.Documents.AsNoTracking()
             .Where(x => linked.Contains(x.Id) || (x.KsefNumber != null && ksefs.Contains(x.KsefNumber)) || (x.NumberNormalized != null && numbers.Contains(x.NumberNormalized)))
-            .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber }).ToListAsync(ct);
+            .Select(x => new
+            {
+                x.Id,
+                x.AuthorContractorId,
+                x.NumberNormalized,
+                x.KsefNumber,
+                x.IssueDate,
+                x.TotalAmount,
+                x.CurrencyCode,
+                // Suma pustego zbioru to w EF 0, a dokument bez stopki nie ma kwoty do porównania.
+                Footer = db.DocumentVatSummaries.Any(s => s.DocumentId == x.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == x.Id).Sum(s => (s.NetAmount ?? 0) + (s.VatAmount ?? 0)) : (decimal?)null
+            }).ToListAsync(ct);
         var taken = await db.KsefInvoices.AsNoTracking().Where(x => x.DocumentId != null && !ids.Contains(x.Id)).Select(x => x.DocumentId!.Value).ToListAsync(ct);
         foreach (var item in plan.Items)
         {
@@ -99,6 +110,9 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             var own = candidates.Where(x => x.Id == item.Row.DocumentId || x.KsefNumber == item.Row.KsefNumber).ToList();
             var same = author is null || number.Length == 0 ? []
                 : candidates.Where(x => x.AuthorContractorId == author && x.NumberNormalized == number && !own.Contains(x)).ToList();
+            // Decyzja właściciela 2026-12-24 (ADR-055 §12): ten sam wystawca i numer to ta sama faktura tylko przy zgodnej dacie i kwocie.
+            var others = same.Where(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency) is not null).ToList();
+            same = [.. same.Except(others)];
             if (own.Count > 0)
             {
                 var found = own[0];
@@ -113,8 +127,10 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             else if (same.Count == 1 && same[0].KsefNumber is null && !taken.Contains(same[0].Id))
             {
                 item.DocumentId = same[0].Id;
-                same = [];
+                (same, others) = ([], []);
             }
+            if (own.Count == 0 && others.Count > 0)
+                item.Issues.Add(SameInvoice.Attention([.. others.Select(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency)!)]));
             // Druga faktura o tym samym numerze: nie zastępujemy cudzej treści i nie gubimy faktury — osobny dokument do sprawdzenia.
             if (same.Count > 0) item.Issues.Add("W dokumentach jest już inny dokument tego wystawcy o tym samym numerze — sprawdź, czy to nie duplikat.");
             if (item.DocumentId is { } target) { item.Action = "Replace"; taken.Add(target); }
@@ -200,7 +216,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         };
         return new KsefFaInvoice(kind, row.InvoiceNumber, row.IssueDate, null, null, null, null, row.Currency, row.GrossAmount,
             Party(row.SellerName, row.SellerNip, 0), buyer, [], new Dictionary<string, decimal>(), new HashSet<string>(),
-            null, null, false, null, null, null, null, null, null, [], null);
+            [], [], null, false, null, null, new([]), null, [], null);
     }
 
     // To, czego program nie umie jednoznacznie przenieść z faktury: nie zgaduje i nie pomija po cichu, tylko opisuje.
@@ -223,6 +239,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             yield return $"Waluty {currency} nie ma w słowniku walut — dokument zapisano bez waluty, a kwoty nie są w złotych.";
         var symbol = KsefFa.KindSymbol(fa.Kind, item.Cost);
         if (!l.Kinds.ContainsKey(symbol)) yield return $"W słowniku nie ma rodzaju dokumentu {symbol} — wybierz właściwy rodzaj.";
+        if (fa.Correction.RateBefore is { } before) yield return $"Faktura podaje kurs waluty sprzed korekty ({before.ToString(Polish)}) — uwzględnij go w ewidencji, bo dokument go nie zawiera.";
     }
 
     // Kategoria VAT wspólna dla wszystkich możliwych stawek pola (np. „8% lub 7%” — sprzedaż krajowa); różne kategorie — null.
@@ -253,7 +270,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         await db.SaveChangesAsync(ct);
 
         var lookups = await Lookups.Load(db, ct);
-        var corrected = plan.Items.Select(x => x.Fa?.CorrectedKsefNumber).OfType<string>().Distinct().ToList();
+        var corrected = plan.Items.SelectMany(x => x.Fa?.Correction.Invoices ?? []).Select(x => x.KsefNumber).OfType<string>().Distinct().ToList();
         var byKsef = (await db.Documents.AsNoTracking().Where(x => x.KsefNumber != null && corrected.Contains(x.KsefNumber))
             .Select(x => new { x.Id, x.KsefNumber }).ToListAsync(ct)).GroupBy(x => x.KsefNumber!).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
         int created = 0, replaced = 0;
@@ -314,13 +331,14 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
     private sealed record Mapping(int CategoryId, int? RateId, string? NetField, string? VatField, string? VatPlnField, string? LineRate, string? Annotation);
 
     private sealed record Lookups(Dictionary<string, int> Kinds, Dictionary<string, int> Gtu, Dictionary<string, int> Relations,
-        Dictionary<string, int> Descriptions, Dictionary<string, string> Methods, HashSet<string> Currencies, List<Mapping> Mappings)
+        Dictionary<string, int> Descriptions, Dictionary<string, int> RateKinds, Dictionary<string, string> Methods, HashSet<string> Currencies, List<Mapping> Mappings)
     {
         public static async Task<Lookups> Load(CompanyDbContext db, CancellationToken ct) => new(
             await db.DocumentKinds.AsNoTracking().ToDictionaryAsync(x => x.Symbol, x => x.Id, ct),
             await db.GtuCodes.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             await db.DocumentDescriptionKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
+            await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct),
             (await db.PaymentMethods.AsNoTracking().Where(x => x.FaPaymentForm != null).Select(x => new { x.Code, x.FaPaymentForm }).ToListAsync(ct))
                 .GroupBy(x => x.FaPaymentForm!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToDictionary(x => x.Key, x => x.First().Code),
             (await db.Currencies.AsNoTracking().Select(x => x.Code).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal),
@@ -356,7 +374,9 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             VatSummaries = Wrong("VatSummaries") ? [] : data.VatSummaries,
             Relations = Wrong("Relations") ? [] : data.Relations,
             Descriptions = Wrong("Descriptions") ? [] : data.Descriptions,
-            Payments = Wrong("Payments") ? [] : data.Payments
+            Payments = Wrong("Payments") ? [] : data.Payments,
+            // Kursy wskazują pozycje, więc bez pozycji nie mają czego dotyczyć.
+            ExchangeRates = Wrong("ExchangeRates") || Wrong("Lines") ? [] : data.ExchangeRates
         };
     }
 
@@ -389,20 +409,29 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         if (cost) { if (item.Contractor?.Id is { } s) parties.Add(new(SellerRole, s)); parties.Add(new(BuyerRole, Contractor.OwnCompanyId)); }
         else { parties.Add(new(SellerRole, Contractor.OwnCompanyId)); if (item.Contractor?.Id is { } b) parties.Add(new(BuyerRole, b)); }
         var relations = new List<DocumentRelationData>();
-        if ((fa.CorrectedNumber ?? fa.CorrectedKsefNumber) is not null && l.Relations.TryGetValue("COR", out var cor))
-            relations.Add(new(cor, fa.CorrectedKsefNumber is { } ck && byKsef.TryGetValue(ck, out var related) ? related : null, Clip(fa.CorrectedNumber, 256),
-                fa.CorrectedIssueDate, Clip(fa.CorrectedKsefNumber, 36), Clip(fa.CorrectionReason, 256)));
+        var correction = fa.Correction;
+        if (l.Relations.TryGetValue("COR", out var cor))
+            relations.AddRange(correction.Invoices.Where(x => (x.Number ?? x.KsefNumber) is not null).Select(x => new DocumentRelationData(cor,
+                x.KsefNumber is { } ck && byKsef.TryGetValue(ck, out var related) ? related : null, Clip(x.Number, 256), x.IssueDate, Clip(x.KsefNumber, 36),
+                Clip(correction.Reason, 256), correction.Effect, Clip(correction.Period, 256), Clip(correction.NumberFixed, 256), correction.TotalBefore)));
         var descriptions = new List<DocumentDescriptionData>();
         if (l.Descriptions.TryGetValue("DESC", out var desc))
             descriptions.AddRange(fa.Descriptions.Select(x => new DocumentDescriptionData(desc, Key: Clip(x.Key, 256), Value: Clip(x.Value, 256))));
         if (fa.Footer is { } footer && l.Descriptions.TryGetValue("FOOTER", out var foot)) descriptions.Add(new(foot, Value: Clip(footer, 3500)));
         foreach (var (annotation, code) in new[] { ("P_16", "CASH"), ("P_17", "SELFBILL"), ("P_18A", "SPLITPAY"), ("P_23", "TRIANGULAR") })
             if (fa.Annotations.Contains(annotation) && l.Descriptions.TryGetValue(code, out var id)) descriptions.Add(new(id, Value: "1"));
-        var method = fa.PaymentForm is { } f && l.Methods.TryGetValue(f, out var m2) ? m2 : null;
+        string? Method(string? form) => form is not null && l.Methods.TryGetValue(form, out var found) ? found : null;
+        var method = Method(fa.PaymentForm);
         var payments = new List<DocumentPaymentData>();
-        if (fa.DueDate is not null) payments.Add(new(DocumentPaymentKind.Due, fa.DueDate, fa.Total, method));
+        // Kilka terminów: faktura nie podaje kwot rat, więc program ich nie wpisuje.
+        payments.AddRange(fa.Due.Select(x => new DocumentPaymentData(DocumentPaymentKind.Due, x.Date, fa.Due.Count == 1 ? fa.Total : null, method, x.Count, Clip(x.Unit, 50), Clip(x.Event, 256))));
+        payments.AddRange(fa.PartialPayments.Select(x => new DocumentPaymentData(DocumentPaymentKind.Paid, x.Date, x.Amount, Method(x.Form) ?? method)));
         if (fa.Paid) payments.Add(new(DocumentPaymentKind.Paid, fa.PaidDate, fa.Total, method));
-        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [.. descriptions], [], [.. payments], [], []);
+        var rates = new List<DocumentExchangeRateData>();
+        if (l.RateKinds.TryGetValue("LINE", out var lineRate))
+            rates.AddRange(fa.Lines.Select((x, i) => (x.ExchangeRate, Index: i)).Where(x => x.ExchangeRate is not null).Select(x => new DocumentExchangeRateData(lineRate, x.ExchangeRate, x.Index)));
+        if (fa.AdvanceRate is { } advance && l.RateKinds.TryGetValue("ADVANCE", out var advanceRate)) rates.Add(new(advanceRate, advance));
+        return new DocumentData(header, lines, summaries, [.. parties], [.. relations], [.. descriptions], [], [.. payments], [], [.. rates]);
     }
 
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];

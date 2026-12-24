@@ -113,8 +113,6 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
                 hits.Length == 1 && hits[0].KsefNumber is { } known && row.KsefNumber is { } incoming && known != incoming)
                 return (null, [$"{label} — konflikt numeru dowodu, numeru KSeF lub sprzedawcy z dokumentami firmy."]);
             var found = invoice?.Id ?? hits.SingleOrDefault()?.Id;
-            if (found is null && !purchase && JpkVatMapping.SaleSummary(row).Any(x => x.RateCode is null))
-                return (null, [$"{label} — nie można jednoznacznie ustalić stawki 7/8% lub 22/23% z kwot JPK."]);
             if (!planned.TryGetValue(key, out var document))
             {
                 document = new PlannedDocument(row, contractor, purchase, found);
@@ -128,6 +126,10 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
                 return (null, [$"{label} — konflikt danych dokumentu lub sprzedawcy między wierszami importu."]);
             plan.Rows.Add((row, document));
         }
+        // Niejednoznaczna stawka nie zatrzymuje pliku: nowy dokument zapisuje się bez niej, z opisem w „Wymaga uwagi”.
+        var unclear = plan.Rows.Where(x => x.Document is { ExistingId: null, Purchase: false } && Unclear(x.Row).Length > 0).Select(x => x.Row.DocumentNumber).Distinct().ToList();
+        if (unclear.Count > 0)
+            plan.Warnings.Add($"Faktury, w których z kwot nie wynika jedna stawka VAT: {unclear.Count} ({string.Join(", ", unclear.Take(10))}{(unclear.Count > 10 ? "…" : "")}). Dokumenty zapiszą się bez stawki, z opisem w „Wymaga uwagi”.");
         plan.Contractors.AddRange(index.Planned);
         // Zastępujemy tylko poprzednie importy rejestru VAT (JPK_V7) tego okresu, nie importy JPK_FA.
         plan.PreviousImports = await db.VatRegisterImports.AsNoTracking()
@@ -221,7 +223,9 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
                 IssueDate = row.IssueDate,
                 Number = Clip(row.DocumentNumber, 256),
                 SaleDate = row.SaleDate,
-                ReceivedDate = row.ReceivedDate
+                ReceivedDate = row.ReceivedDate,
+                Attention = planned.Purchase ? null
+                    : Clip(string.Join(" ", plan.Rows.Where(x => x.Document == planned && x.Row.Register == VatRegisterKind.Sale).SelectMany(x => Unclear(x.Row)).Distinct()), DocumentValidation.AttentionLength)
             };
             db.Documents.Add(planned.Created);
         }
@@ -435,6 +439,9 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
 
     private static string? Digits(string? value) => value is null ? null : new string(value.Where(char.IsAsciiDigit).ToArray()) is { Length: > 0 } d ? d : null;
     private static string? Clip(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, length)];
+
+    private static string[] Unclear(JpkVatRow row) => row.Register != VatRegisterKind.Sale ? []
+        : [.. JpkVatMapping.SaleSummary(row).Where(x => x.RateCode is null).Select(x => JpkVatMapping.RateUnclear(x.Net, x.Vat))];
 
     // Plan zapisu jest ponownie sprawdzany po uzyskaniu blokad DocumentCreate i VatRegister.
     public static async Task<string?> ReplacementConflict(CompanyDbContext db, IEnumerable<int> targets, bool fromKsef, CancellationToken ct)

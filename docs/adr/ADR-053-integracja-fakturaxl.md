@@ -176,8 +176,11 @@ oferta, noty) też są na liście.
   odwrotne obciążenie, VAT RR) albo krajowa.
 - **Powiązanie z FakturaXL**: nowa tabela łącząca dokument z id dokumentu
   FakturaXL i skrótem pobranej treści (decyzja 5); dopasowanie najpierw po
-  tym powiązaniu, potem po numerze KSeF, potem po wystawcy i numerze
-  (dokumenty z JPK_V7 i JPK_FA zostają uzupełnione jak w ADR-052).
+  tym powiązaniu, potem po numerze KSeF, potem po wystawcy, numerze, dacie
+  i kwocie (dokumenty z JPK_V7 i JPK_FA zostają uzupełnione jak w ADR-052).
+  Decyzja właściciela 2026-12-24: przy innej dacie albo kwocie powstaje osobny
+  dokument z opisem w „Wymaga uwagi”, widocznym też w podglądzie (reguła
+  `SameInvoice`, ADR-055 §12).
 - **Kontrahenci** jak w ADR-051/052: dopasowanie po NIP / VAT UE (rodzaj
   identyfikatora z FakturaXL), brakujący zakładani z nazwą, numerem
   i adresem w polach z datą „obowiązuje od” (tylko gdy kontrahent nie ma

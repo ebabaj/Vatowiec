@@ -281,6 +281,7 @@ Dane największej sprawdzonej firmy mają po spakowaniu kilka megabajtów, więc
 - Do decyzji trafiają: ten sam numer albo nazwa u kilku kontrahentów oraz kod powtórzony lub zajęty. Pozostali są gotowi od razu. „Czeka” oznacza kraj bez zatwierdzonego odpowiednika.
 - Użytkownik wybiera z listy: nowy, istniejący w Vatowcu albo ten sam co inny kontrahent starego programu.
 - Istniejącej karty import nie zmienia. Jedyny wyjątek to kod, gdy karta go nie ma.
+- Kilka starych kart może wskazywać jedną kartę Vatowca bez kodu. Kod nadaje wtedy tylko jedna z nich. Gdy kody są różne, karty wracają do decyzji z podanymi numerami i kodami (2026-12-24).
 - Zapis sprawdza skrót planu pokazanego użytkownikowi (`PlanToken`), więc powtórzone żądanie niczego nie zakłada drugi raz. Osobny klucz operacji nie jest potrzebny.
 - Historia nazwy i adresu przechodzi tylko wtedy, gdy daty w `DKA` są jednoznaczne, a ostatnia wersja zgadza się z bieżącą kartą. W przeciwnym razie przechodzą bieżące dane, z uwagą.
 - Numer kontrahenta z innego kraju UE jest numerem VAT UE tylko wtedy, gdy ma prefiks kraju. Bez prefiksu zostaje numerem krajowym.
@@ -538,6 +539,7 @@ ewidencji także ręczna zmiana. Środek z odpisami zatwierdzonymi w Vatowcu te�
   - ma wpis spoza importu albo zmieniony,
   - jest wskazany w danych Vatowca: środek trwały założony w Vatowcu, zestawienie odpisów, korekta podatku, źródło marży, „rozpatrzono w całości”, FakturaXL,
   - jest celem dokumentu, który zostaje.
+- Zostaje też wpis księgi, ewidencji przychodów albo środek trwały z wartościami pól własnych (ADR-089). Wpisał je użytkownik, a usunęłyby się razem z rekordem.
 - Wiersz ewidencji wskazany przez wiersz, który zostaje (np. zapłata po uldze na złe długi), też zostaje.
 
 Podgląd wymienia, co zostaje i dlaczego. Usunięcie nie jest zakazane w żadnym z tych przypadków. Program nie usuwa jednak pracy użytkownika ani zapisów, od których ona zależy.

@@ -56,6 +56,11 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
         var touched = (await db.DocumentChanges.AsNoTracking().Where(x => AuditedTypes.Contains(x.RecordType) && !x.CorrelationId.StartsWith(LegacyDocumentService.AuditPrefix))
             .Select(x => new { x.RecordType, x.RecordId }).Distinct().ToListAsync(ct)).Select(x => (x.RecordType, x.RecordId)).ToHashSet();
 
+        // Wartości pól własnych (ADR-089) wpisał użytkownik, a usuwają się razem z rekordem — taki rekord zostaje.
+        var own = await db.OwnFieldValues.AsNoTracking().Where(x => x.KpirEntryId != null || x.RevenueEntryId != null || x.AssetId != null)
+            .Select(x => new { x.KpirEntryId, x.RevenueEntryId, x.AssetId }).ToListAsync(ct);
+        var (ownKpir, ownRevenue, ownAssets) = (own.Select(x => x.KpirEntryId).ToHashSet(), own.Select(x => x.RevenueEntryId).ToHashSet(), own.Select(x => x.AssetId).ToHashSet());
+
         var importedAssets = assetIds.ToHashSet();
         int[] AssetDocuments(int id) => [.. cards.Where(c => c.Id == id).SelectMany(c => c.Parts.Append(c.DocumentId)).Concat(events.Where(e => e.AssetId == id).Select(e => e.DocumentId))
             .Concat(writeOffs.Where(w => w.AssetId == id).Select(w => w.DocumentId)).OfType<int>().Distinct()];
@@ -87,14 +92,14 @@ public sealed class LegacyRollbackService(CompanyDbContext db, TaxRuleBook rules
             .. vat.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.VatEntry, x.Id, $"Ewidencja VAT {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}", [x.DocumentId],
                 ClosedPeriodAreas.Vat, [x.Period], vatSet.Contains(x.Id), x.IsManual || Touched(LegacyRollbackKinds.VatEntry, x.Id), x.RelatedEntryId)),
             .. kpir.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Kpir, x.Id, $"Księga {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}", [x.DocumentId],
-                ClosedPeriodAreas.Pit, [x.Period], kpirSet.Contains(x.Id), Touched(LegacyRollbackKinds.Kpir, x.Id))),
+                ClosedPeriodAreas.Pit, [x.Period], kpirSet.Contains(x.Id), Touched(LegacyRollbackKinds.Kpir, x.Id), HasOwnFields: ownKpir.Contains(x.Id))),
             .. revenue.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Revenue, x.Id, $"Ewidencja przychodów {ClosedPeriodAreas.Month(x.Period)} — {Document(x.DocumentId)}",
-                x.DocumentId is { } d ? [d] : [], ClosedPeriodAreas.Pit, [x.Period], revenueSet.Contains(x.Id), Touched(LegacyRollbackKinds.Revenue, x.Id))),
+                x.DocumentId is { } d ? [d] : [], ClosedPeriodAreas.Pit, [x.Period], revenueSet.Contains(x.Id), Touched(LegacyRollbackKinds.Revenue, x.Id), HasOwnFields: ownRevenue.Contains(x.Id))),
             .. inventories.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Inventory, x.Id, $"Remanent z {x.Date:dd.MM.yyyy}", [], ClosedPeriodAreas.Pit, [x.Date.Year * 100 + x.Date.Month],
                 true, Touched(LegacyRollbackKinds.Inventory, x.Id))),
             .. cards.Where(x => importedAssets.Contains(x.Id)).Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Asset, x.Id, $"Środek trwały {x.InventoryNumber}", AssetDocuments(x.Id),
                 ClosedPeriodAreas.Pit, [.. writeOffs.Where(w => w.AssetId == x.Id).Select(w => w.Period).Distinct()], true,
-                Touched(LegacyRollbackKinds.Asset, x.Id) || events.Any(e => e.AssetId == x.Id && Touched("AssetEvent", e.Id)) || writeOffs.Any(w => w.AssetId == x.Id && w.StatementId is not null))),
+                Touched(LegacyRollbackKinds.Asset, x.Id) || events.Any(e => e.AssetId == x.Id && Touched("AssetEvent", e.Id)) || writeOffs.Any(w => w.AssetId == x.Id && w.StatementId is not null), HasOwnFields: ownAssets.Contains(x.Id))),
             .. products.Select(x => new LegacyRollbackItem(LegacyRollbackKinds.Product, x.Id, $"Towar lub usługa {(x.Code is null ? "" : x.Code + " ")}„{x.Name}”", [], null, [], true,
                 Touched(LegacyRollbackKinds.Product, x.Id) || usedProducts.Contains(x.Id)))
         ];

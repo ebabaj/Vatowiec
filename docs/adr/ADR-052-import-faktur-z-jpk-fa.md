@@ -132,6 +132,9 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
   EXEMPT_*, NST; pozostałe jako DESC z opisem). Korekta → powiązanie COR
   (numer, przyczyna, okres), zaliczki → ADV; dokument wskazywany, gdy jest
   w kartotece.
+- Stawka niejednoznaczna w stopce (7% czy 8%, 22% czy 23%) nie odrzuca pliku:
+  dokument zapisuje się bez stawki, z opisem w „Wymaga uwagi” (2026-12-24,
+  ADR-051 §4 pkt 2).
 - Faktura bez NIP nabywcy — dokument bez nabywcy, nazwa i adres w uwagach.
 - Próba na plikach właściciela (wycofana): 34 faktury, 26 kontrahentów
   z adresami, bez ostrzeżeń o stawkach i walutach.

@@ -77,7 +77,7 @@ public sealed class KsefFaWriterTests
         Assert.Equal("8", parsed.Lines[1].Rate);
         Assert.Equal(166.666667m, parsed.Lines[1].UnitNet);
         Assert.Equal("GTU_06", parsed.Lines[1].Gtu);
-        Assert.Equal(new DateOnly(2026, 12, 14), parsed.DueDate);
+        Assert.Equal(new DateOnly(2026, 12, 14), Assert.Single(parsed.Due).Date);
     }
 
     [Fact]

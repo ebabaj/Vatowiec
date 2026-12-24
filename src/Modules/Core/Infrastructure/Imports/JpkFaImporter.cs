@@ -70,8 +70,8 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             var matches = existing[JpkFaMapping.Normalize(invoice.Number)].ToList();
             if (matches.Count > 1) return (null, [$"Konflikt importu — kilka dokumentów o numerze {invoice.Number}."]);
             var found = matches.SingleOrDefault();
-            if (found?.Lines != true && JpkFaMapping.Summary(invoice).Any(x => x.Category == "KR" && x.Rate is null))
-                return (null, [$"Dokument {invoice.Number} — niejednoznaczna stawka VAT w stopce (7/8% lub 22/23%)."]);
+            if (found?.Lines != true && Unclear(invoice) is not null)
+                plan.Warnings.Add($"Faktura {invoice.Number}: z kwot stopki nie wynika jedna stawka VAT (7% czy 8%, 22% czy 23%). Dokument zapisze się bez stawki, z opisem w „Wymaga uwagi”.");
             plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found?.Id, found?.Lines == true));
         }
         if (index.Planned.Any(x => x.Ambiguous)) return (null, ["Konflikt importu — kilku kontrahentów ma ten sam identyfikator."]);
@@ -219,6 +219,8 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             document.IssueDate ??= invoice.IssueDate;
             document.SaleDate ??= invoice.SaleDate;
             document.CurrencyCode ??= invoice.Currency is { } c && currencies.Contains(c) ? c : null;
+            if (Unclear(invoice) is { } unclear && document.Attention?.Contains(unclear, StringComparison.Ordinal) != true)
+                document.Attention = Clip($"{document.Attention} {unclear}", DocumentValidation.AttentionLength);
             document.TotalAmount ??= invoice.Amounts.TryGetValue("P_15", out var total) ? total : null;
             db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
             await AddChildren(planned, lookups, byNumber, replaceSummary: true, ct);
@@ -230,6 +232,9 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         await db.SaveChangesAsync(ct);
         return import;
     }
+
+    private static string? Unclear(JpkFaInvoice invoice) => JpkFaMapping.Summary(invoice).Where(x => x.Category == "KR" && x.Rate is null)
+        .Select(x => JpkVatMapping.RateUnclear(x.Net, x.Vat)).ToArray() is { Length: > 0 } found ? string.Join(" ", found) : null;
 
     private sealed record Lookups(Dictionary<string, int> Rates, Dictionary<string, int> Categories, Dictionary<string, int> Descriptions,
         Dictionary<string, int> Relations)

@@ -268,7 +268,8 @@ produkcyjne wykonuje właściciel po wpisaniu tokenu.
     termin i forma płatności (`FaPaymentForm`), dodatkowy opis, stopka,
     adnotacje P_16/P_17/P_18A/P_23; data otrzymania kosztu = data nadania
     numeru KSeF w czasie polskim;
-  - dokument już jest (powiązany, ten sam numer KSeF albo autor i numer) —
+  - dokument już jest (powiązany, ten sam numer KSeF albo ten sam wystawca,
+    numer, data i kwota — pkt 12) —
     treść z KSeF go zastępuje, chyba że po ostatnim zapisie z importu był
     poprawiany ręcznie (zmiana spoza znaczników `ksef`, `fakturaxl`,
     `vat-import`, `jpk`) — wtedy zostaje i jest widoczny w podglądzie;
@@ -384,3 +385,31 @@ kasowała numer, który dokument już miał.
 
 Testy: `KsefApiSqlTests`, `FakturaXlSqlTests`,
 `KsefDesktopTests.Ksef_BadgeCountsMissingAndLinkAsksFirst`.
+
+## 12. Kiedy to ta sama faktura i co przechodzi z pliku (2026-12-24)
+
+**Ta sama faktura** (decyzja właściciela 2026-12-24, przegląd kodu, G1). „Dodaj do
+dokumentów” zastępuje dokument bez numeru KSeF tylko wtedy, gdy zgadza się wystawca,
+numer, **data wystawienia i kwota brutto**. Wcześniej faktura „1” z 2026 r. mogła
+zastąpić fakturę „1” z 2025 r.
+
+- Przy różnicy powstaje osobny dokument, a „Wymaga uwagi” podaje datę i kwotę tamtego.
+- Brak daty albo kwoty w dokumencie nie jest różnicą. Bez kwoty w nagłówku program
+  porównuje sumę stopki VAT. Stopki w złotych nie porównuje z fakturą walutową.
+- Ten sam numer KSeF rozstrzyga zawsze, bez porównywania.
+- Regułę ma wyłącznie `SameInvoice`, wspólna z FakturaXL (ADR-053). Powiązanie bez
+  zmiany treści (pkt 11) wymaga dodatkowo, żeby dokument miał datę i kwotę.
+
+**Co przechodzi z pliku FA(3)** (C1). Wcześniej te dane ginęły bez uwagi:
+
+- wszystkie terminy płatności, także opisowe („14 dni od otrzymania faktury”). Przy
+  kilku terminach kwota raty zostaje pusta, bo faktura jej nie podaje,
+- zapłaty częściowe z datą, kwotą i formą,
+- wszystkie faktury korygowane, a przy nich typ skutku korekty, okres, poprawny numer
+  i kwota przed korektą. Typ skutku podpowiada miesiąc w ewidencji VAT (ADR-069 §7.12),
+- kurs waluty pozycji i kurs faktury zaliczkowej.
+
+Kursu sprzed korekty (`KursWalutyZK`) dokument nie ma gdzie zapisać, więc podaje go
+„Wymaga uwagi”.
+
+Testy: `Review20261224SqlTests` (C1, G1), `KsefTests`.

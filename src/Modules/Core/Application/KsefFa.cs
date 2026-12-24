@@ -10,13 +10,21 @@ namespace Vatowiec.Core.Application;
 // Elementy czytamy po nazwie lokalnej w przestrzeni nazw dokumentu (FA(2) ma te same nazwy pól).
 public sealed record KsefFaLine(int Index, string? Name, string? Code, string? Gtin, string? Pkwiu, string? Cn, string? Pkob, string? Unit,
     decimal? Quantity, decimal? UnitNet, decimal? UnitGross, decimal? Discount, decimal? Net, decimal? Gross, decimal? Vat, string? Rate,
-    decimal? OssRate, bool Annex15, decimal? Excise, string? Gtu, DateOnly? Date, string? Uid, bool BeforeCorrection);
+    decimal? OssRate, bool Annex15, decimal? Excise, string? Gtu, DateOnly? Date, string? Uid, bool BeforeCorrection, decimal? ExchangeRate = null);
+
+// Termin płatności: data albo opis („14 dni od otrzymania faktury”) — każda rata osobno.
+public sealed record KsefFaDue(DateOnly? Date, int? Count = null, string? Unit = null, string? Event = null);
+public sealed record KsefFaPartialPayment(DateOnly? Date, decimal? Amount, string? Form);
+public sealed record KsefFaCorrected(string? Number, string? KsefNumber, DateOnly? IssueDate);
+// Dane wspólne korekty: przyczyna, typ skutku w ewidencji VAT (TypKorekty 1–3), okres, poprawny numer i kwota przed korektą.
+public sealed record KsefFaCorrection(IReadOnlyList<KsefFaCorrected> Invoices, string? Reason = null, byte? Effect = null, string? Period = null,
+    string? NumberFixed = null, decimal? TotalBefore = null, decimal? RateBefore = null);
 
 public sealed record KsefFaInvoice(string Kind, string? Number, DateOnly? IssueDate, string? IssuePlace, DateOnly? SaleDate,
     DateOnly? PeriodFrom, DateOnly? PeriodTo, string? Currency, decimal? Total, FxlParty Seller, FxlParty Buyer,
     IReadOnlyList<KsefFaLine> Lines, IReadOnlyDictionary<string, decimal> Amounts, IReadOnlySet<string> Annotations,
-    DateOnly? DueDate, string? PaymentForm, bool Paid, DateOnly? PaidDate, string? BankAccount,
-    string? CorrectedNumber, string? CorrectedKsefNumber, DateOnly? CorrectedIssueDate, string? CorrectionReason,
+    IReadOnlyList<KsefFaDue> Due, IReadOnlyList<KsefFaPartialPayment> PartialPayments, string? PaymentForm, bool Paid, DateOnly? PaidDate, string? BankAccount,
+    KsefFaCorrection Correction, decimal? AdvanceRate,
     IReadOnlyList<(string Key, string Value)> Descriptions, string? Footer);
 
 public static class KsefFa
@@ -65,9 +73,13 @@ public static class KsefFa
         var lines = fa.Elements(ns + "FaWiersz").Select((x, i) => new KsefFaLine(
             int.TryParse(T(x, "NrWierszaFa"), out var nr) ? nr : i + 1, T(x, "P_7"), T(x, "Indeks"), T(x, "GTIN"), T(x, "PKWiU"), T(x, "CN"), T(x, "PKOB"),
             T(x, "P_8A"), D(x, "P_8B"), D(x, "P_9A"), D(x, "P_9B"), D(x, "P_10"), D(x, "P_11"), D(x, "P_11A"), D(x, "P_11Vat"), T(x, "P_12"),
-            D(x, "P_12_XII"), T(x, "P_12_Zal_15") == "1", D(x, "KwotaAkcyzy"), T(x, "GTU"), Date(x, "P_6A"), T(x, "UU_ID"), T(x, "StanPrzed") == "1")).ToList();
+            D(x, "P_12_XII"), T(x, "P_12_Zal_15") == "1", D(x, "KwotaAkcyzy"), T(x, "GTU"), Date(x, "P_6A"), T(x, "UU_ID"), T(x, "StanPrzed") == "1", D(x, "KursWaluty"))).ToList();
         var payment = E(fa, "Platnosc");
-        var corrected = E(fa, "DaneFaKorygowanej");
+        var correction = new KsefFaCorrection([.. fa.Elements(ns + "DaneFaKorygowanej").Select(x => new KsefFaCorrected(T(x, "NrFaKorygowanej"), T(x, "NrKSeFFaKorygowanej"), Date(x, "DataWystFaKorygowanej")))],
+            T(fa, "PrzyczynaKorekty"), byte.TryParse(T(fa, "TypKorekty"), out var effect) && effect is >= 1 and <= 3 ? effect : null, T(fa, "OkresFaKorygowanej"), T(fa, "NrFaKorygowany"),
+            D(fa, "P_15ZK"), D(fa, "KursWalutyZK"));
+        KsefFaDue Due(XElement x) => new(Date(x, "Termin"), int.TryParse(T(E(x, "TerminOpis"), "Ilosc"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : null,
+            T(E(x, "TerminOpis"), "Jednostka"), T(E(x, "TerminOpis"), "ZdarzeniePoczatkowe"));
         var descriptions = fa.Elements(ns + "DodatkowyOpis").Select(x => (Key: T(x, "Klucz") ?? "", Value: T(x, "Wartosc") ?? ""))
             .Where(x => x.Key.Length > 0 || x.Value.Length > 0).ToList();
         var footer = string.Join(Environment.NewLine, E(root, "Stopka")?.Elements(ns + "Informacje").Select(x => T(x, "StopkaFaktury")).OfType<string>() ?? []);
@@ -75,10 +87,11 @@ public static class KsefFa
             T(fa, "RodzajFaktury") ?? "VAT", T(fa, "P_2"), Date(fa, "P_1"), T(fa, "P_1M"),
             Date(fa, "P_6") ?? Date(E(fa, "OkresFa"), "P_6_Do"), Date(E(fa, "OkresFa"), "P_6_Od"), Date(E(fa, "OkresFa"), "P_6_Do"),
             T(fa, "KodWaluty"), D(fa, "P_15"), Party(E(root, "Podmiot1"), ns), Party(E(root, "Podmiot2"), ns), lines, amounts, annotations,
-            payment?.Elements(ns + "TerminPlatnosci").Select(x => Date(x, "Termin")).FirstOrDefault(x => x is not null),
+            [.. (payment?.Elements(ns + "TerminPlatnosci") ?? []).Select(Due).Where(x => x != new KsefFaDue(null))],
+            [.. (payment?.Elements(ns + "ZaplataCzesciowa") ?? []).Select(x => new KsefFaPartialPayment(Date(x, "DataZaplatyCzesciowej"), D(x, "KwotaZaplatyCzesciowej"), T(x, "FormaPlatnosci")))],
             T(payment, "FormaPlatnosci"), T(payment, "Zaplacono") == "1", Date(payment, "DataZaplaty"),
             T(E(payment, "RachunekBankowy"), "NrRB"),
-            T(corrected, "NrFaKorygowanej"), T(corrected, "NrKSeFFaKorygowanej"), Date(corrected, "DataWystFaKorygowanej"), T(fa, "PrzyczynaKorekty"),
+            correction, D(fa, "KursWalutyZ"),
             descriptions, footer.Length > 0 ? footer : null);
     }
 

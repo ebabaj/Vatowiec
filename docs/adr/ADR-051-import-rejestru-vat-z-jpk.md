@@ -157,6 +157,10 @@ zostają.
 2. Dokumenty sprzedaży dostają przy imporcie stopkę VAT wyliczoną z pól K
    (stawka 23% albo 8% z proporcji). Zakupy stopki nie dostają, bo plik
    nie ma stawek.
+   Uzupełnienie 2026-12-24 (przegląd kodu, C4): stawka musi się zgadzać co do
+   grosza, a bez tego w granicach 5 groszy (zaokrąglenia pozycji). Gdy pasują
+   obie stawki albo żadna, dokument zapisuje się bez stawki, z opisem w „Wymaga
+   uwagi”. Podgląd wymienia takie faktury, a plik nie jest już odrzucany.
 
 3. Ponowny import tego samego okresu zastępuje wiersze rejestru
    z poprzedniego importu (pkt 3.4). Oba pliki właściciel ma u siebie

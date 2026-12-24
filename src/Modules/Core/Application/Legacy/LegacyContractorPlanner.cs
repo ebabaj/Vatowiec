@@ -158,6 +158,26 @@ public static class LegacyContractorPlanner
             if (item.Choice is not null) item.Choice = wanted;
             if (item.Proposal is not null) item.Proposal = wanted;
         }
+        // Kilka starych kart jednego kontrahenta: kod dostaje raz. Ten sam kod nadaje pierwsza karta, a różne kody wybiera użytkownik.
+        foreach (var group in open.Where(x => TakesCode(x) && x.Any is { Action: LegacyContractorActions.Link, Code: not null }).GroupBy(x => x.Any!.ContractorId!.Value).Where(x => x.Count() > 1).ToArray())
+        {
+            var decided = group.Where(x => x.IsDecided).ToArray();
+            var keeps = decided.FirstOrDefault() ?? group.FirstOrDefault(x => x.Choice is not null) ?? group.First();
+            var differ = decided.Length != 1 && group.Select(x => x.Any!.Code!).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
+            var codes = string.Join(", ", group.Select(x => $"{x.Source.Key} — {x.Any!.Code}").Take(5));
+            foreach (var item in group.ToArray())
+            {
+                if (item != keeps)
+                {
+                    if (item.Proposal is not null || differ) item.Proposal = item.Any! with { Code = null };
+                    if (item.Choice is not null) item.Choice = item.Choice with { Code = null };
+                }
+                if (!differ) continue;
+                item.Reasons.Add($"Ten kontrahent ma w starym programie karty z różnymi kodami ({codes}). Wybierz, który kod zostaje.");
+                if (item == keeps) item.Proposal = item.Any;
+                (item.Choice, item.IsDecided) = (null, false);
+            }
+        }
         foreach (var group in open.Where(TakesCode).Where(x => x.Any!.Code is not null).GroupBy(x => x.Any!.Code!, StringComparer.OrdinalIgnoreCase).ToArray())
         {
             var isTaken = taken.Contains(group.Key);

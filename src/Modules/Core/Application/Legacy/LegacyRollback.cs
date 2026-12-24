@@ -16,7 +16,7 @@ public sealed record LegacyRollbackDocument(int Id, string Label, bool Touched, 
 
 // Wpis ewidencji, księgi, remanent albo środek trwały. Imported — założony przez import (nieimportowany wpis zawsze zostaje); Documents — dokumenty, które wskazuje;
 // Area i Periods — miesiące, których dotyczy usunięcie (ClosedPeriodAreas); RelatedId — wiersz ewidencji VAT, na który wskazuje (np. zapłata po uldze na złe długi).
-public sealed record LegacyRollbackItem(string Kind, int Id, string Label, int[] Documents, string? Area, int[] Periods, bool Imported, bool Touched, int? RelatedId = null);
+public sealed record LegacyRollbackItem(string Kind, int Id, string Label, int[] Documents, string? Area, int[] Periods, bool Imported, bool Touched, int? RelatedId = null, bool HasOwnFields = false);
 
 // Relation — dokument From wskazuje na To (np. korekta na fakturę).
 public sealed record LegacyRollbackRelation(int From, int To);
@@ -32,6 +32,7 @@ public static class LegacyRollback
     public const string HasOwn = "ma wpis dodany albo zmieniony w Vatowcu (ewidencja VAT, księga albo środek trwały)";
     public const string Referenced = "wskazuje na niego dokument, który zostaje (np. korekta)";
     public const string EntryUsed = "wskazuje na niego wiersz ewidencji, który zostaje";
+    public const string OwnFields = "ma wartości pól własnych wpisane w Vatowcu";
     public const string AssetTouched = "zmieniony w Vatowcu albo ma odpisy zatwierdzone w Vatowcu";
     public const string ProductTouched = "zmieniony w Vatowcu albo użyty w pozycji dokumentu";
 
@@ -41,8 +42,9 @@ public static class LegacyRollback
         var kept = new Dictionary<int, string>();
         foreach (var x in documents.Where(x => x.Touched || x.Used)) kept[x.Id] = x.Touched ? Touched : Used;
         var stays = new Dictionary<(string, int), string>();
-        foreach (var x in items.Where(x => x.Imported && x.Touched)) stays[(x.Kind, x.Id)] = x.Kind switch
+        foreach (var x in items.Where(x => x.Imported && (x.Touched || x.HasOwnFields))) stays[(x.Kind, x.Id)] = x.Kind switch
         {
+            _ when !x.Touched => OwnFields,
             LegacyRollbackKinds.Asset => AssetTouched,
             LegacyRollbackKinds.Product => ProductTouched,
             _ => Touched

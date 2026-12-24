@@ -130,4 +130,104 @@ public sealed class Review20261224SqlTests
         Assert.NotNull(await VatRegisterImporter.ReplacementConflict(f.Db, [kpir], false, default));
         Assert.NotNull(await VatRegisterImporter.ReplacementConflict(f.Db, [revenue], false, default));
     }
+
+    // Faktura kosztowa FA(3) w skrzynce i dokument zapisany z niej importem.
+    private static async Task<DocumentResponse> FromKsef(Fixture f, string number, DateOnly issued, Func<string, string> change, decimal gross = 123m)
+    {
+        const string supplier = "5555555555";
+        var download = new KsefDownload { Status = KsefDownloadStatus.Done, RequestedAtUtc = DateTimeOffset.UtcNow };
+        f.Db.KsefDownloads.Add(download);
+        await f.Db.SaveChangesAsync();
+        var xml = change(Encoding.UTF8.GetString(KsefApiSqlTests.Fa(supplier, "Fikcyjny Dostawca", KsefTests.CompanyNip, "Firma testowa", number, issued.ToString("yyyy-MM-dd", null))));
+        var row = new KsefInvoice
+        {
+            KsefNumber = $"{supplier}-{issued:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}-01",
+            Role = KsefRoles.Buyer,
+            Content = Encoding.UTF8.GetBytes(xml),
+            InvoiceNumber = number,
+            FormCode = "FA (3)",
+            IssueDate = issued,
+            SellerNip = supplier,
+            GrossAmount = gross,
+            Currency = "PLN",
+            DownloadId = download.Id
+        };
+        f.Db.KsefInvoices.Add(row);
+        var import = new VatRegisterImport { Period = 209901, FormCode = "KSEF", FileName = "KSeF", FileHash = new string('A', 64), ActorId = f.Owner.Id, ActorIssuerId = Guid.NewGuid(), ActorName = "Fikcyjny" };
+        f.Db.VatRegisterImports.Add(import);
+        await f.Db.SaveChangesAsync();
+        var importer = new KsefDocumentImporter(f.Db, new IbanNetBankAccountValidator());
+        var (plan, error) = await importer.Analyze([row.Id], default);
+        Assert.Null(error);
+        await importer.Execute(plan!, import.Id, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "ksef-test", DateTimeOffset.UtcNow, default);
+        var item = Assert.Single(plan!.Items);
+        Assert.Null(item.Problem);
+        f.Db.ChangeTracker.Clear();
+        return await Ok<DocumentResponse>(f.Edit.GetAsync(Root + $"/documents/{item.DocumentId}"));
+    }
+
+    // C1: raty, kilka faktur korygowanych, typ i okres korekty oraz kurs waluty trafiają do dokumentu.
+    [PreservedVatSqlFact]
+    public async Task C1_InvoiceFromKsef_KeepsTermsCorrectionsAndRate()
+    {
+        await using var f = await Fixture.Open();
+        var terms = await FromKsef(f, "RATY/" + Guid.NewGuid().ToString("N")[..6], new(2099, 1, 5), xml => xml.Replace("<TerminPlatnosci><Termin>2099-01-20</Termin></TerminPlatnosci>",
+            "<TerminPlatnosci><Termin>2099-01-10</Termin></TerminPlatnosci><TerminPlatnosci><Termin>2099-03-10</Termin></TerminPlatnosci>"));
+        var found = new List<string>();
+        if (terms.Data.Payments!.Where(x => x.PaymentKind == DocumentPaymentKind.Due).Select(x => x.Date).Contains(new DateOnly(2099, 3, 10))) found.Add("drugi termin");
+
+        var euro = await FromKsef(f, "EUR/" + Guid.NewGuid().ToString("N")[..6], new(2099, 1, 5), xml => xml.Replace("<KodWaluty>PLN</KodWaluty>", "<KodWaluty>EUR</KodWaluty>")
+            .Replace("<GTU>GTU_12</GTU>", "<GTU>GTU_12</GTU><KursWaluty>4.2512</KursWaluty>"));
+        if (euro.Data.ExchangeRates is { Length: > 0 } rates && rates[0].Rate == 4.2512m) found.Add("kurs");
+
+        var correction = await FromKsef(f, "KOR/" + Guid.NewGuid().ToString("N")[..6], new(2099, 1, 5), xml => xml.Replace("<RodzajFaktury>VAT</RodzajFaktury>",
+            "<RodzajFaktury>KOR</RodzajFaktury><PrzyczynaKorekty>Rabat</PrzyczynaKorekty><TypKorekty>2</TypKorekty>" +
+            "<DaneFaKorygowanej><DataWystFaKorygowanej>2098-12-02</DataWystFaKorygowanej><NrFaKorygowanej>FV 1/2098</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>" +
+            "<DaneFaKorygowanej><DataWystFaKorygowanej>2098-12-03</DataWystFaKorygowanej><NrFaKorygowanej>FV 2/2098</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>" +
+            "<OkresFaKorygowanej>grudzień 2098</OkresFaKorygowanej>"));
+        var relations = correction.Data.Relations!;
+        if (relations.Any(x => x.RelatedNumber == "FV 2/2098")) found.Add("druga faktura korygowana");
+        if (relations.Length > 0 && relations[0].CorrectionEffect == 2) found.Add("typ korekty");
+        if (relations.Length > 0 && relations[0].CorrectedPeriod == "grudzień 2098") found.Add("okres korekty");
+        Assert.Equal(["drugi termin", "kurs", "druga faktura korygowana", "typ korekty", "okres korekty"], found);
+    }
+
+    // G1 (decyzja właściciela 2026-12-24): ten sam wystawca i numer, ale inna data i kwota — to inna faktura.
+    [PreservedVatSqlFact]
+    public async Task G1_SameNumberOtherDateAndAmount_IsSeparateDocument()
+    {
+        await using var f = await Fixture.Open();
+        var number = "G1/" + Guid.NewGuid().ToString("N")[..6];
+        var older = await FromKsef(f, number, new(2098, 1, 5), xml => xml);
+        await f.Db.KsefInvoices.Where(x => x.DocumentId == older.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.DocumentId, (int?)null));
+        await f.Db.Documents.Where(x => x.Id == older.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.KsefNumber, (string?)null));
+        var newer = await FromKsef(f, number, new(2099, 1, 5), xml => xml.Replace("<P_15>123.00</P_15>", "<P_15>124.00</P_15>"), 124m);
+        Assert.NotEqual(older.Id, newer.Id);
+        Assert.False(string.IsNullOrEmpty((await f.Db.Documents.AsNoTracking().SingleAsync(x => x.Id == newer.Id)).Attention));
+        Assert.Equal(123m, (await f.Db.Documents.AsNoTracking().SingleAsync(x => x.Id == older.Id)).TotalAmount);
+    }
+
+    // C2: wpis księgi z importu, przy którym użytkownik zapisał pole własne, zostaje po „Wycofaj import”.
+    [PreservedVatSqlFact]
+    public async Task C2_RecordWithOwnFields_StaysAfterRollback()
+    {
+        await using var f = await Fixture.Open();
+        var batch = new LegacyImportBatch { SourceName = "FIX", ContentSha256 = Guid.NewGuid().ToByteArray().Concat(new byte[16]).ToArray(), FileSha256 = new byte[32], FileSize = 1, FileStoreYear = 2099, ActorId = f.Owner.Id, ActorIssuerId = Guid.NewGuid(), ActorName = "Fikcyjny" };
+        var document = new Document { DocumentKindId = f.Sale, AuthorContractorId = Contractor.OwnCompanyId, Number = "FIX-C2/" + Guid.NewGuid().ToString("N")[..8], IssueDate = new(2099, 3, 5) };
+        f.Db.LegacyImportBatches.Add(batch); f.Db.Documents.Add(document);
+        await f.Db.SaveChangesAsync();
+        var entry = new KpirEntry { DocumentId = document.Id, Period = 209903, EventDate = new(2099, 3, 5), SalesRevenue = 1000 };
+        f.Db.KpirEntries.Add(entry);
+        await f.Db.SaveChangesAsync();
+        LegacyRecordLink Link(string table, string type, int id) => new() { SourceTable = table, SourceKey = "FIX-" + id, SourceHash = new byte[32], TargetType = type, TargetId = id, IsCreated = true, ImportBatchId = batch.Id };
+        f.Db.LegacyRecordLinks.AddRange(Link("KD", "Document", document.Id), Link("KP", "KpirEntry", entry.Id));
+        await f.Db.SaveChangesAsync();
+        var service = new LegacyRollbackService(f.Db, TaxRuleBook.BuiltIn, TimeProvider.System);
+        var before = await service.View(default);
+        f.Db.OwnFieldValues.Add(new OwnFieldValue { Name = "projekt", KpirEntryId = entry.Id, Text = "Wpis użytkownika" });
+        f.Db.DocumentChanges.Add(new DocumentChange("OwnFields:Kpir", entry.Id, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", DateTimeOffset.UtcNow, "test", null, "[]"));
+        await f.Db.SaveChangesAsync();
+        var after = await service.View(default);
+        Assert.Equal((before.LedgerEntries - 1, before.Documents - 1), (after.LedgerEntries, after.Documents));
+    }
 }

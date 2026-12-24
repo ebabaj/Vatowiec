@@ -158,8 +158,8 @@ public sealed class KsefTests
         Assert.Equal((100m, 23m, 123m), (fa.Amounts["P_13_1"], fa.Amounts["P_14_1"], fa.Amounts["P_15"]));
         Assert.Contains("P_18A", fa.Annotations);
         Assert.DoesNotContain("P_16", fa.Annotations); // 2 = nie
-        Assert.Equal((new DateOnly(2099, 1, 20), "6", false, "73111111111111111111111111"), (fa.DueDate!.Value, fa.PaymentForm, fa.Paid, fa.BankAccount));
-        Assert.Equal(("FV 0/2099", "4444444444-20990107-0123456789AB-03", "Rabat"), (fa.CorrectedNumber, fa.CorrectedKsefNumber, fa.CorrectionReason));
+        Assert.Equal((new DateOnly(2099, 1, 20), "6", false, "73111111111111111111111111"), (Assert.Single(fa.Due).Date!.Value, fa.PaymentForm, fa.Paid, fa.BankAccount));
+        Assert.Equal(("FV 0/2099", "4444444444-20990107-0123456789AB-03", "Rabat"), (Assert.Single(fa.Correction.Invoices).Number, fa.Correction.Invoices[0].KsefNumber, fa.Correction.Reason));
         Assert.Equal(("Zamówienie", "ZAM/7"), Assert.Single(fa.Descriptions));
         Assert.Equal("Kapitał zakładowy fikcyjny", fa.Footer);
         Assert.Equal(("FKZ", "FS", "FUZ"), (KsefFa.KindSymbol("KOR", true), KsefFa.KindSymbol("VAT", false), KsefFa.KindSymbol("UPR", true)));

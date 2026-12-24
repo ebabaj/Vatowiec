@@ -170,7 +170,7 @@ Nie widać potrzeby zmiany struktury baz.
 |---|---|---|---|
 | 1 | A1–A7 | `Kpir`, `VatEntryApi`, `Declaration`, `JpkSubmission`, `CompanyRestore` (z `VATOWIEC_PROVISIONING_SQL=1`) | wdrożony 2026-12-24 |
 | 2 | B1–B6 i G3 | `VatEntryApi`, `IncomeTaxApi`, `JpkLedgerFile`, `AssetApi`, `FakturaXl`, `KsefApi`, `VatRegisterImport`, `JpkFaImport` | wdrożony 2026-12-24 |
-| 3 | C1–C4 i G1 | `KsefApi`, `FakturaXl`, `LegacyImport`, `VatRegisterImport` | do wdrożenia |
+| 3 | C1–C4 i G1 | `KsefApi`, `KsefSql`, `FakturaXl`, `LegacyImport`, `VatRegisterImport`, `JpkFaImport` | wdrożony 2026-12-24 |
 | 4 | D1–D3 | `KsefSql`, `KsefApi`, `FakturaXl`, `CompanyRestore`, `CompanyDeletion` | do wdrożenia |
 | 5 | E1–E5, F1–F2 i G2 | `JpkVatFile`, `DocumentFieldsApi`; testy okna z `VATOWIEC_REAL_UI=1` | do wdrożenia |
 

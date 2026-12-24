@@ -179,13 +179,24 @@ public static class JpkVatMapping
         return lines;
     }
 
-    // ADR-051 — proporcja musi potwierdzić dokładnie jedną stawkę po zaokrągleniu.
+    // Suma zaokrągleń kilku pozycji faktury — o tyle VAT może się różnić od stawki liczonej od łącznego netto.
+    private const decimal RoundingTolerance = 0.05m;
+
+    // ADR-051 — kwoty muszą wskazywać dokładnie jedną stawkę: najpierw co do grosza, a bez tego w granicach zaokrągleń pozycji. Inaczej null.
     internal static string? Pick(decimal net, decimal vat, decimal main, decimal other)
     {
         var current = VatEntryCalculator.Round(net * main / 100) == vat;
         var historical = VatEntryCalculator.Round(net * other / 100) == vat;
+        if (!current && !historical)
+        {
+            current = Math.Abs(net * main / 100 - vat) <= RoundingTolerance;
+            historical = Math.Abs(net * other / 100 - vat) <= RoundingTolerance;
+        }
         return current == historical ? null : (current ? main : other).ToString(CultureInfo.InvariantCulture);
     }
+
+    public static string RateUnclear(decimal net, decimal? vat) =>
+        FormattableString.Invariant($"Stopka VAT: z kwot netto {net:0.00} i VAT {vat ?? 0:0.00} nie wynika jedna stawka (7% czy 8%, 22% czy 23%)").Replace('.', ',') + " — wybierz stawkę w stopce VAT.";
 
     public static string Normalize(string? number) => (number ?? "").Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
 

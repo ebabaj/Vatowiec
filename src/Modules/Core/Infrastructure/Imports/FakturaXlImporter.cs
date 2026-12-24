@@ -32,6 +32,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         public FakturaXlDocumentLink? Link { get; set; }
         // Problem — dokument pominięty (zapis zmieniłby albo zdublował dane firmy); reszta pobrania zapisuje się dalej.
         public string? Problem { get; set; }
+        // Opis do pola „Wymaga uwagi” nowego dokumentu.
+        public string? Attention { get; set; }
         // Rachunek sprzedawcy z faktury (numer poprawny według wspólnego walidatora) — do kartoteki i dokumentu.
         public FxlParty? AccountParty { get; set; }
         public string? Account { get; set; }
@@ -102,7 +104,19 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         var ksefs = plan.Items.Select(x => x.Doc.KsefNumber).OfType<string>().Distinct().ToList();
         var candidates = await db.Documents.AsNoTracking()
             .Where(x => (x.NumberNormalized != null && numbers.Contains(x.NumberNormalized)) || (x.KsefNumber != null && ksefs.Contains(x.KsefNumber)))
-            .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) })
+            .Select(x => new
+            {
+                x.Id,
+                x.AuthorContractorId,
+                x.NumberNormalized,
+                x.KsefNumber,
+                x.IssueDate,
+                x.TotalAmount,
+                x.CurrencyCode,
+                // Suma pustego zbioru to w EF 0, a dokument bez stopki nie ma kwoty do porównania.
+                Footer = db.DocumentVatSummaries.Any(s => s.DocumentId == x.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == x.Id).Sum(s => (s.NetAmount ?? 0) + (s.VatAmount ?? 0)) : (decimal?)null,
+                Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id)
+            })
             .ToListAsync(ct);
         var linkedIds = await db.FakturaXlDocumentLinks.Select(x => x.DocumentId).ToListAsync(ct);
         var linkedNumbers = await db.Documents.AsNoTracking().Where(x => linkedDocs.Contains(x.Id) && x.KsefNumber != null).ToDictionaryAsync(x => x.Id, x => x.KsefNumber!, ct);
@@ -122,6 +136,12 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             var number = FakturaXlMapping.Normalize(item.Doc.Number);
             var matches = candidates.Where(x => item.Doc.KsefNumber is { } k && x.KsefNumber == k ||
                 author is not null && number.Length > 0 && x.AuthorContractorId == author && x.NumberNormalized == number).ToList();
+            // Ten sam wystawca i numer, ale inna data albo kwota — to inna faktura (decyzja właściciela 2026-12-24); ten sam numer KSeF rozstrzyga zawsze.
+            var others = matches.Where(x => item.Doc.KsefNumber is null || x.KsefNumber != item.Doc.KsefNumber)
+                .Select(x => (Row: x, Text: SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency)))
+                .Where(x => x.Text is not null).ToList();
+            matches = [.. matches.Except(others.Select(x => x.Row))];
+            if (matches.Count == 0 && others.Count > 0) item.Attention = SameInvoice.Attention([.. others.Select(x => x.Text!)]);
             if (matches.Count > 1) { item.Problem = "W Vatowcu jest kilka dokumentów pasujących do tej faktury — sprawdź je."; continue; }
             var found = matches.SingleOrDefault();
             if (found is not null && (linkedIds.Contains(found.Id) || found.KsefNumber is { } known && item.Doc.KsefNumber is { } incoming && known != incoming ||
@@ -169,7 +189,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         [.. plan.Items.OrderBy(x => x.Doc.IsCost).ThenBy(x => x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate).ThenBy(x => x.Doc.Number)
             .Select(x => new FakturaXlPreviewRow(x.Staged.ExternalId, x.Doc.Number, x.Doc.IsCost, Party(x.Doc, companyNip).Name ?? "(brak kontrahenta)",
                 x.Doc.IsCost ? x.Doc.ReceivedDate ?? x.Doc.IssueDate : x.Doc.IssueDate, x.Doc.Gross, x.Doc.Currency, x.Problem is null ? x.Action : "Skip", x.DocumentId,
-                x.Problem ?? (x.Saves ? x.Doc.Remark : null)))],
+                x.Problem ?? (x.Saves ? x.Attention ?? x.Doc.Remark : null)))],
         plan.Contractors.Count(x => x.ExistingId is null), plan.Addresses.Count, [.. plan.Warnings]);
 
     public async Task<string?> CompanyNip(CancellationToken ct)
@@ -238,7 +258,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             string? before = null;
             if (item.Action == "New")
             {
-                document = new Document();
+                document = new Document { Attention = Clip(item.Attention, DocumentValidation.AttentionLength) };
                 db.Documents.Add(document);
             }
             else
