@@ -603,3 +603,5 @@ i księga dopiero po zapisaniu. Zmiany:
 - **Seria dokumentów.** „Zapisz i następny” zapisuje i otwiera pusty formularz z tym samym rodzajem i rejestrem VAT.
 - Niewypełnione wiersze prostego formularza nie są zapisywane. Gdy dokument ma dane, których ten formularz nie pokazuje
   (np. rachunki, kursy, powiązania), wymienia je pod wierszami.
+- Uwaga pod wierszami wymienia także dane nagłówka (wystawcę, miejsce wystawienia, okres, numer KSeF i datę jego nadania), pola
+  ukryte w ustawieniach firmy oraz dodatkowe dane płatności (2026-12-24).

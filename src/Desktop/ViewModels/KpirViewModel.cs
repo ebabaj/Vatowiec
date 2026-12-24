@@ -419,7 +419,8 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
 
     public void SelectAllPending(bool value)
     {
-        foreach (var row in pendingRows) row.Selected = value;
+        // „Odznacz” dotyczy wszystkich, także ukrytych przez filtr — „Do księgi” bierze każdy zaznaczony wiersz.
+        foreach (var row in value ? pendingRows : pendingAll) row.Selected = value;
         ChangedAll();
     }
 
@@ -427,12 +428,13 @@ public sealed class KpirViewModel : INotifyPropertyChanged, ICountedTable
     // z uwagą wymagającą decyzji (brak kategorii, waluta, brak ewidencji VAT…) pomija z powodem — widać go w kolumnie „Stan”.
     public Task BookSelected() => !CanBook ? Task.CompletedTask : run(async () =>
     {
-        var chosen = pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToArray();
+        var chosen = pendingAll.Where(x => x.Selected).Select(x => x.Item).ToArray();
         var saved = 0;
         var results = new Dictionary<int, string>();
         foreach (var part in chosen.Chunk(KpirBatchLimit))
         {
-            var response = await api.KpirBatch(companyId, new KpirBatchRequest(part));
+            var response = await api.KpirBatch(companyId, new KpirBatchRequest([.. part.Select(x => x.DocumentId)],
+                [.. part.Where(x => x.RowVersion is not null).Select(x => new PendingDocumentSeen(x.DocumentId, x.RowVersion!))]));
             saved += response.Saved;
             foreach (var skipped in response.Skipped) results[skipped.DocumentId] = "pominięty — " + skipped.Reason;
         }

@@ -171,4 +171,68 @@ public sealed class Review98c977dSqlTests
         // Zatwierdzona stawka nie jest pytaniem przy kolejnych zmianach tej samej pozycji.
         await f.Patch(sale.Id, DocumentFields.IssuePlace, "Miasto", null);
     }
+
+    // R12: odliczenie VAT zmienione po przygotowaniu propozycji nie trafia do księgi starą kwotą; R27: wpis zbiorczy pomija dokument
+    // zmieniony po wczytaniu listy.
+    [PreservedVatSqlFact]
+    public async Task R12_R27_Kpir_ChangedVatOrDocument_IsNotBookedFromOldData()
+    {
+        await using var f = await Fixture.Open();
+        await f.Form(2099, IncomeTaxForms.Scale);
+        var document = await f.Create(f.Data(f.Purchase, new(2099, 4, 5), null, f.Line(1, 100, 23) with { AccountingCategoryId = f.CostBook }));
+        var (vat, kpir) = (Root + $"/documents/{document.Id}/vat-register", Root + $"/documents/{document.Id}/kpir");
+        var entry = await Ok<VatEntryProposal>(f.Edit.PostAsJsonAsync(vat + "/proposal", new VatEntryProposalRequest(), Web));
+        var register = await Ok<VatDocumentRegister>(f.Edit.PostAsJsonAsync(vat, new VatEntrySaveRequest(Guid.NewGuid(), entry.DocumentRowVersion, entry.Entries, entry.RegisterState), Web));
+        Task<KpirProposal> Propose() => Ok<KpirProposal>(f.Edit.PostAsJsonAsync(kpir + "/proposal", new { }, Web));
+        Task<HttpResponseMessage> Save(KpirProposal x) => f.Edit.PostAsJsonAsync(kpir, new KpirSaveRequest(Guid.NewGuid(), x.DocumentRowVersion, x.Entries, x.VatState), Web);
+        var before = await Propose();
+        Assert.Equal(("23.00", 100m), (before.VatState, before.Entries[0].OtherExpenses));
+
+        // Odliczenie poprawione do połowy — koszt rośnie o nieodliczony VAT.
+        var saved = register.Entries.Single();
+        await Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + $"/vat-register/entries/{saved.Id}", new VatEntryUpdateRequest(saved.RowVersion, saved.Period, saved.VatRegisterId, saved.SaleDate,
+            [new("K_42", 100m), new("K_43", 11.5m)], saved.Markers), Web));
+        await Refused(Save(before), "kpir_vat_changed");
+        Assert.False(await f.Db.KpirEntries.AnyAsync(x => x.DocumentId == document.Id));
+        var pending = (await Ok<KpirPendingDocument[]>(f.Read.GetAsync(Root + "/kpir/209904/pending"))).Single(x => x.DocumentId == document.Id);
+        await f.Patch(document.Id, DocumentFields.IssuePlace, "Miasto", null);
+        Task<KpirBatchResponse> Batch(string version) =>
+            Ok<KpirBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/kpir/batch", new KpirBatchRequest([document.Id], [new(document.Id, version)]), Web));
+        Assert.Equal(PendingDocumentSeen.ChangedText, Assert.Single((await Batch(pending.RowVersion!)).Skipped).Reason);
+        Assert.Equal(1, (await Batch(await f.Version(document.Id))).Saved);
+        Assert.Equal(111.5m, (await f.Db.KpirEntries.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id)).OtherExpenses);
+    }
+
+    // R27: stawka zatwierdzona na liście jest inna niż przy zapisie; R26: wpis pozycji, której zmieniono datę, zachowuje uwagi.
+    [PreservedVatSqlFact]
+    public async Task R26_R27_Revenue_ChangedRateIsSkipped_AndNotesFollowMovedLine()
+    {
+        await using var f = await Fixture.Open();
+        Task Default(decimal rate, string? version) => Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + "/tax-settings/years/2027/1",
+            new TaxYearSettingRequest(IncomeTaxForms.LumpSum, AdvancePaymentModes.Monthly, VatStatuses.Active, version, LumpSumRate: rate), Web));
+        await Default(8.5m, null);
+        var rated = await f.Db.AccountingCategories.AsNoTracking().Where(x => x.LumpSumRate == 12m).OrderBy(x => x.Id).FirstAsync();
+        var data = f.Data(f.Sale, new(2027, 6, 30), null,
+            f.Line(1, 100, 23) with { LineSaleDate = new(2027, 6, 3), AccountingCategoryId = rated.Id }, f.Line(2, 200, 46) with { LineSaleDate = new(2027, 6, 10), AccountingCategoryId = rated.Id });
+        var document = await f.Create(data);
+        Task<RevenueBatchResponse> Batch(decimal rate) => Ok<RevenueBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/revenue-entries/batch",
+            new RevenueBatchRequest([document.Id], [new(document.Id, document.RowVersion, [rate])]), Web));
+        Assert.Contains("Stawka ryczałtu zmieniła się", Assert.Single((await Batch(8.5m)).Skipped).Reason);
+        Assert.Equal(1, (await Batch(12m)).Saved);
+        var second = await f.Db.RevenueEntries.SingleAsync(x => x.DocumentId == document.Id && x.RevenueDate == new DateOnly(2027, 6, 10));
+        second.Notes = "Uwaga użytkownika";
+        await f.Db.SaveChangesAsync();
+
+        var changed = data with { Lines = [data.Lines![0], data.Lines[1] with { LineSaleDate = new(2027, 6, 12) }] };
+        var request = new DocumentWriteRequest(changed, RowVersion: await f.Version(document.Id));
+        using var asked = await f.Edit.PutAsJsonAsync(Root + $"/documents/{document.Id}", request, Web);
+        if (!asked.IsSuccessStatusCode)
+        {
+            var refusal = await Refused(f.Edit.PutAsJsonAsync(Root + $"/documents/{document.Id}", request, Web), DocumentConfirmation.Code);
+            await Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + $"/documents/{document.Id}", request with { Agreement = refusal.Confirmation!.Token }, Web));
+        }
+        var entries = await f.Db.RevenueEntries.AsNoTracking().Where(x => x.DocumentId == document.Id).OrderBy(x => x.RevenueDate).ToListAsync();
+        Assert.Equal([(new DateOnly(2027, 6, 3), null), (new DateOnly(2027, 6, 12), "Uwaga użytkownika")], entries.Select(x => (x.RevenueDate, x.Notes)));
+        Assert.Equal(second.Id, entries[1].Id);
+    }
 }

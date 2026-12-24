@@ -75,3 +75,9 @@ w PDF). Arkusz `upo.xsl` z repozytorium wlodekf/wjpk nie ma licencji — nie kop
 4. HTML tworzy API na żądanie (`GET …/declarations/{id}/files/UpoHtml`, prawa jak pobranie pliku), nic nie zapisuje
    w bazie. „Pokaż UPO” (RAPORTY → Deklaracje): PDF dołączony przez użytkownika, inaczej ta wizualizacja zapisana obok
    UPO (`…_UPO.html` / `UPO_….html`, odświeżana przy każdym otwarciu); UPO nieczytelne jako poświadczenie — otwiera XML.
+
+## 6. UPO dołączone ręcznie (2026-12-24)
+
+Dołączone UPO przechodzi te same porównania co pobrane z bramki: numer referencyjny i skrót pliku muszą zgadzać się z deklaracją
+(409 `upo_mismatch`). UPO pobranego z bramki nie zastępuje się innym plikiem ani nie zmienia się wtedy numeru referencyjnego
+(409 `upo_confirmed`). Skrót zapisany w UPO inaczej niż jako SHA-256 nie jest porównywany.

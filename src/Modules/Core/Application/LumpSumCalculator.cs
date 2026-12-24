@@ -57,6 +57,8 @@ public static class LumpSumCalculator
         [$"Nie ma reguł ryczałtu na {ClosedPeriodAreas.Month(period)} — dodaj zestaw (Ustawienia instalacji → Reguły podatkowe)."], []);
 
     // Podział kwoty proporcjonalnie do przychodów według stawek; ostatnia stawka dostaje resztę z zaokrągleń (art. 11 ust. 3 ustawy).
+    // Część nigdy nie przekracza tego, co zostało do podziału: przy kwocie rzędu groszy zaokrąglenia w górę wcześniejszych stawek
+    // dawałyby ostatniej odliczenie z przeciwnym znakiem.
     private static void Split(decimal amount, List<Row> rows, Action<Row, decimal> set)
     {
         var weighted = rows.Where(x => x.Weight > 0).ToList();
@@ -64,7 +66,8 @@ public static class LumpSumCalculator
         var left = amount;
         for (var i = 0; i < weighted.Count; i++)
         {
-            var part = i == weighted.Count - 1 ? left : Cents(amount * weighted[i].Weight / total);
+            var part = i == weighted.Count - 1 ? left
+                : Math.Clamp(Cents(amount * weighted[i].Weight / total), Math.Min(0, left), Math.Max(0, left));
             set(weighted[i], part);
             left -= part;
         }

@@ -21,7 +21,9 @@ public sealed partial class PersonalInstallation
         await using (var guard = await Open(Target.System)) { } // Potwierdza instancję i znacznik własności tej instalacji.
         await using var system = SystemDb();
         var systemPending = Pending(system.Database.GetMigrations(), await system.Database.GetAppliedMigrationsAsync());
-        if (!systemPending && !await CompaniesPending(system)) return;
+        // Najpierw historie wszystkich baz: baza z nowszej wersji ma zatrzymać aktualizację, zanim cokolwiek się zmieni.
+        var companiesPending = await CompaniesPending(system);
+        if (!systemPending && !companiesPending) return;
 
         await progress(new(true, "Aktualizacja: kopia zapasowa danych przed zmianą…", "update", Final: false));
         var folder = Path.Combine(BackupRoot, UpdateBackupFolder, DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture));
@@ -62,17 +64,18 @@ public sealed partial class PersonalInstallation
 
     private async Task<bool> CompaniesPending(SystemDbContext system)
     {
+        var pending = false;
         foreach (var company in await Registrations(system))
         {
-            if (company.Database == Target.LegacyCompany) return true;
+            if (company.Database == Target.LegacyCompany) pending = true;
             if (!await IsOnline(company.Database)) continue;
             await using (var db = CompanyDb(company.Database, company.CompanyId))
-                if (Pending(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync())) return true;
+                pending |= Pending(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
             foreach (var store in await FileStores(company.Database))
                 await using (var files = FilesDb(store))
-                    if (Pending(files.Database.GetMigrations(), await files.Database.GetAppliedMigrationsAsync())) return true;
+                    pending |= Pending(files.Database.GetMigrations(), await files.Database.GetAppliedMigrationsAsync());
         }
-        return false;
+        return pending;
     }
 
     // Instalacje 0.1.x nadawały bazie pierwszej firmy nazwę zastrzeżoną dla Personal, której nie obsługują kopie

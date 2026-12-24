@@ -75,18 +75,6 @@ public sealed partial class CompanyOperationExecutor
         return [.. result];
     }
 
-    // Ponowienie po zapisanym manifeście: komplet baz plików z manifestu musi nadal być na dysku.
-    private static async Task<FileStoreBackup[]> FileStoresFromManifest(string companyBackupPath, CancellationToken ct)
-    {
-        var manifestPath = BackupStorage.ManifestPath(companyBackupPath);
-        if (!File.Exists(manifestPath)) throw new OperationFailure("backup_manifest_missing", reconcile: true);
-        var manifest = await ReadManifest(manifestPath, ct);
-        var stores = manifest?.FileStores ?? [];
-        if (stores.Any(x => !File.Exists(Path.Combine(Path.GetDirectoryName(companyBackupPath)!, Path.GetFileName(x.FileName)))))
-            throw new OperationFailure("backup_file_missing", reconcile: true);
-        return stores;
-    }
-
     // Odtworzenie baz plików z kompletu (w bazie roboczej firmy, przed przełączeniem nazw).
     private async Task RestoreFileStores(CompanyOperation operation, string source, string working, string target, CancellationToken ct)
     {

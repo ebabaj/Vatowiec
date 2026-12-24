@@ -309,3 +309,11 @@ lub prawo `ManageCompanyBackups`.
 Przy akceptacji 2026-11-22 właściciel potwierdził kolejność wdrożenia (tworzenie
 firmy → kopia z rotacją i harmonogramem → odtworzenie, każdy krok osobno
 z testami) i ustawił domyślny harmonogram nowej firmy: co 30 dni, przypomnienie.
+
+## Ponowienie po sprawdzeniu kopii (2026-12-24)
+
+Przerwana operacja, która doszła już do sprawdzonej kopii, przy wznowieniu nie zapisuje manifestu od nowa. `VerifiedBackup`
+porównuje plik główny i bazy plików z zapisanym manifestem (firma, instalacja, operacja, rozmiar, SHA-256). Brak pliku albo
+manifestu, albo inna treść (`backup_file_missing`, `backup_manifest_missing`, `backup_manifest_invalid`,
+`backup_checksum_mismatch`) zatrzymuje operację stanem „wymaga wyjaśnienia”. Wcześniej skrót liczono drugi raz z pliku,
+więc uszkodzona kopia dostawała poprawny manifest.

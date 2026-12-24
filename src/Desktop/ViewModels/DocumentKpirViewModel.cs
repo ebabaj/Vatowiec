@@ -24,6 +24,8 @@ public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId
         x => $"Razem przychód: {DocumentText.Amount(x.TotalRevenue)}   Razem wydatki: {DocumentText.Amount(x.TotalExpenses)}",
         x => x.Validate(), x => x.Period, date => new KpirEntryDraft(date.Year * 100 + date.Month, date, KpirEntryKinds.Manual));
 
+    private string? vatState;
+
     public Task Apply(KpirDocumentEntries state) => Accept(Items(state));
 
     private static LedgerItem<KpirEntryDraft>[] Items(KpirDocumentEntries state) => [.. state.Entries.Select(x => new LedgerItem<KpirEntryDraft>(x.Id, x.RowVersion, x.Lp, x.Entry))];
@@ -33,11 +35,12 @@ public sealed class DocumentKpirViewModel(IVatowiecApiClient api, Guid companyId
     protected override async Task<LedgerProposal<KpirEntryDraft>> ReadProposal()
     {
         var x = await api.KpirPropose(companyId, documentId);
+        vatState = x.VatState;
         return new(x.DocumentRowVersion, x.Entries, x.Blocking, x.Info);
     }
 
     protected override async Task<LedgerItem<KpirEntryDraft>[]> WriteEntries(Guid operation, string documentRowVersion, KpirEntryDraft[] drafts) =>
-        Items(await api.KpirSave(companyId, documentId, new KpirSaveRequest(operation, documentRowVersion, drafts)));
+        Items(await api.KpirSave(companyId, documentId, new KpirSaveRequest(operation, documentRowVersion, drafts, vatState)));
 
     protected override Task UpdateEntry(LedgerItem<KpirEntryDraft> item, KpirEntryDraft draft) => api.UpdateKpirEntry(companyId, item.Id, new KpirUpdateRequest(item.RowVersion, draft));
 

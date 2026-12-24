@@ -38,7 +38,7 @@ Budujemy wyłącznie standardową konfigurację Debug, bez własnych `OutputPath
 ```powershell
 dotnet restore Vatowiec.slnx
 dotnet build Vatowiec.slnx -c Debug --no-restore
-dotnet test Vatowiec.slnx -c Debug --no-build --filter "FullyQualifiedName!~Personal"
+dotnet test Vatowiec.slnx -c Debug --no-build
 dotnet format Vatowiec.slnx --verify-no-changes --no-restore
 ```
 
@@ -56,7 +56,7 @@ Testy bez SQL uruchamiają się zawsze. Pozostałe są jawnie włączane zmienny
 | `VATOWIEC_PRESERVED_VAT_SQL=1` | Niedestrukcyjne testy SQL z wycofywanymi transakcjami |
 | `VATOWIEC_PROVISIONING_SQL=1` | Tworzenie firmy i kopie: tworzy i usuwa własne bazy i podkatalogi kopii (`VATOWIEC_BACKUP_ROOT`, domyślnie `C:\ProgramData\Vatowiec\Backups`), zmiany w System wycofuje |
 | `VATOWIEC_REAL_UI=1` | Natywne testy okna Avalonia (Windows) |
-| `VATOWIEC_PERSONAL_SETUP_TESTS=1` | Testy LocalDB edycji Personal (prace wstrzymane) |
+| `VATOWIEC_PERSONAL_SETUP_TESTS=1` | Testy instalacji na jednym komputerze (Personal, ADR-091) — wymagają LocalDB 2025; tworzą własne bazy |
 | `VATOWIEC_REAL_POLICY_API=1` | W natywnym teście okna (`VATOWIEC_REAL_UI=1`) dodatkowo sprawdza politykę haseł przez prawdziwe API na wycofywanej transakcji; wymaga też `VATOWIEC_PRESERVED_VAT_SQL=1` |
 | `VATOWIEC_POLICY_TRACE=ścieżka` | Plik, do którego powyższa próba dopisuje przebieg kroków (diagnostyka, opcjonalnie) |
 | `VATOWIEC_KSEF_PDF=1` | Testy wizualizacji PDF faktur KSeF; wymagają zbudowanego `artifacts\ksef-pdf\ksef-pdf.exe` (`tools/ksef-pdf/Build-KsefPdf.ps1`, ADR-064) |

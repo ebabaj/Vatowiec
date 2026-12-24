@@ -350,3 +350,8 @@ filtr formularza i pustego GUS, status, podsumowanie), `TableFilterTests.LocalTa
 liście wartości, data z godziną po dniu lokalnym, zakresy); HTTP (SQL, transakcja wycofywana):
 `DocumentApiSqlTests` — widok `Users` 403 bez roli i 200 z rolą, `VatImports` dla prawa do
 dokumentów; natywne: `InstallationSecurityUiTests`, `VatImportUiTests` (zrzut `vat-import-problems.png`).
+
+### Doczytywanie z zakładką (2026-12-24)
+
+Kolejna porcja zaczyna się od ostatniego wczytanego wiersza (`TableChunks`, wspólne dla wszystkich list). Gdy serwer podaje w tym
+miejscu inny wiersz, lista zmieniła się w trakcie wczytywania (`Shifted`) i nie zapisuje się jej do arkusza (ADR-094).

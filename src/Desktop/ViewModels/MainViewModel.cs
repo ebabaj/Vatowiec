@@ -180,6 +180,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     // dopisuje kolejną porcję przy przewijaniu (ten sam filtr i sortowanie, zaznaczenie zostaje).
     public Task LoadMoreContractors() =>
         hasNextPage && contractorsLoaded && !IsContractorLoading && !busy ? LoadPage(contractors.Count) : Task.CompletedTask;
+    private readonly TableChunks contractorChunks = new();
     private async Task LoadPage(int offset)
     {
         CancelContractorLoading();
@@ -199,7 +200,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var request = new ContractorSearchRequest(filter.Item1, Active: FilterActivity == 0 ? null : FilterActivity == 1,
-                Offset: offset, Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
+                Offset: TableChunks.Offset(offset), Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
                 Sort: ContractorSort.Length == 0 ? null : ContractorSort, Filters: ContractorFilters.Length == 0 ? null : ContractorFilters,
                 IncludeOutside: ShowOutsideContractors);
             var rows = await client.SearchContractors(companyId, request, token);
@@ -208,9 +209,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (offset == 0) contractorCount = await TableCounts.Read(() => client.CountContractors(companyId, request with { Offset = 0, Limit = 1 }));
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
-            foreach (var row in rows.Take(TableChunk)) contractors.Add(row);
+            foreach (var row in contractorChunks.Accept(rows, offset, x => x.Id == contractors[^1].Id)) contractors.Add(row);
             if (offset == 0 && reselectContractorId is { } reselect) { selectedContractor = contractors.FirstOrDefault(x => x.Id == reselect); reselectContractorId = null; }
-            hasNextPage = rows.Length > TableChunk; loadedFilter = filter; contractorsLoaded = true;
+            hasNextPage = contractorChunks.More; loadedFilter = filter; contractorsLoaded = true;
             if (offset == 0) _ = LoadCellDictionaries(client, companyId);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

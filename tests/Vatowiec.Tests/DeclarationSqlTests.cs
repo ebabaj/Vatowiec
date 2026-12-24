@@ -206,6 +206,23 @@ public sealed class DeclarationSqlTests
             clock.Advance(TimeSpan.FromMinutes(3));
             Assert.Equal(1, await Sync());
             Assert.Equal(["ref1", "ref2", "ref1"], asked);
+
+            // Przegląd 98c977d, R11: UPO dołączone ręcznie nie może dotyczyć innej deklaracji ani zastąpić dowodu z bramki.
+            async Task<string> Attach(int id, string upo)
+            {
+                await using var db = tx.Context();
+                await using var data = Company();
+                var service = new Vatowiec.Core.Infrastructure.Persistence.DeclarationService(data,
+                    new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, provision.CompanyId, clock), clock);
+                var version = Convert.ToBase64String((await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == id)).RowVersion);
+                try { return (await service.AttachUpo(id, new("UpoXml", "UPO.xml", Convert.ToBase64String(Encoding.UTF8.GetBytes(upo)), version), actor, default)).UpoFileName!; }
+                catch (Vatowiec.Core.Infrastructure.Persistence.DeclarationException error) { return error.Code; }
+            }
+            Assert.Equal("validation_failed", await Attach(second.Id, "<JPK/>"));
+            Assert.Equal("upo_mismatch", await Attach(second.Id, JpkGatewayTests.Upo("ref1", other)));
+            Assert.Equal("upo_mismatch", await Attach(second.Id, JpkGatewayTests.Upo("ref2", xml)));
+            Assert.Equal("UPO.xml", await Attach(second.Id, JpkGatewayTests.Upo("ref2", other)));
+            Assert.Equal("upo_confirmed", await Attach(first.Id, JpkGatewayTests.Upo("ref1", xml, accepted: false)));
             await using (var data = Company())
             {
                 var a = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == first.Id);
@@ -215,7 +232,7 @@ public sealed class DeclarationSqlTests
                 Assert.NotNull(a.UpoSha256);
                 Assert.True(await data.DocumentChanges.AnyAsync(x => x.RecordType == "Declaration" && x.RecordId == a.Id && x.ActorId == Vatowiec.Operations.JpkGatewaySyncService.ActorId));
             }
-            Assert.Equal(3, await Scalar(fileStore, "SELECT COUNT(*) FROM files.Files")); // dwa pliki JPK i UPO
+            Assert.Equal(4, await Scalar(fileStore, "SELECT COUNT(*) FROM files.Files")); // dwa pliki JPK, UPO z bramki i UPO dołączone wyżej
             clock.Advance(TimeSpan.FromMinutes(3));
             Assert.Equal(0, await Sync()); // wszystko zakończone — bramka nie jest pytana
             Assert.Equal(3, asked.Count);

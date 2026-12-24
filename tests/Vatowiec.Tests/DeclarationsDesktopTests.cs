@@ -292,7 +292,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public bool UpoUnreadable;
 
         public static DeclarationResponse Item(int id, string? path) => new(id, "JPK_V7M", "3", 202611, 1, $"JPK_V7M/2026/11/{id}", "6666666666", "1471",
-            "Test", true, path is null ? "JPK.xml" : Path.GetFileName(path), path, "PC", "AB", 10, null, "Tester", DateTimeOffset.UtcNow,
+            "Test", true, path is null ? "JPK.xml" : Path.GetFileName(path), path, "PC", Sha("<pobrany/>"), 10, null, "Tester", DateTimeOffset.UtcNow,
             DeclarationStatuses.Created, null, null, null, null, null, null, null, null, null, null, null, null, 100m, null, null, null, null, true, "AAAAAAAAAAE=");
 
         public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult(Items.ToArray());
@@ -361,5 +361,51 @@ public sealed class DeclarationsDesktopTests : IDisposable
         await screen.WriteCell(screen.Rows[0], "Status", "wysł");
         Assert.Empty(screen.CellStates);
         Assert.Single(api.Fields);
+    }
+
+    // Przegląd 98c977d, R22: plik o tej samej nazwie i innej treści (druga firma o tej nazwie, zmiana poza programem) nie jest deklaracją.
+    [Fact]
+    public async Task Open_FileWithOtherContent_StaysAndOriginalIsSavedBeside()
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var path = Path.Combine(folder, "JPK_V7M.xml");
+        await File.WriteAllTextAsync(path, "<inny/>");
+        api.Items.Add(FakeApi.Item(4, path) with { UpoFileName = "UPO_abc.xml", UpoSha256 = Sha("<pobrany/>") });
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        var own = Path.Combine(folder, "JPK_V7M (2).xml");
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal(own, opened[^1]);
+        Assert.Equal(("<inny/>", "<pobrany/>"), (await File.ReadAllTextAsync(path), await File.ReadAllTextAsync(own)));
+        await screen.Open(DeclarationFileKinds.Xml); // drugi raz — bez pobierania i bez kolejnej kopii
+        Assert.Equal((own, 1, 2), (opened[^1], api.Downloads, Directory.GetFiles(folder).Length));
+
+        // Podgląd starszy niż plik XML należy do poprzedniej treści; bez JpkViewer otwiera się XML.
+        var html = Path.ChangeExtension(own, ".html");
+        await File.WriteAllTextAsync(html, "stary podgląd");
+        File.SetLastWriteTimeUtc(html, File.GetLastWriteTimeUtc(own).AddMinutes(-1));
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal(own, opened[^1]);
+        File.SetLastWriteTimeUtc(html, File.GetLastWriteTimeUtc(own).AddMinutes(1));
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal(html, opened[^1]);
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc.xml"), "<cudze/>");
+        await screen.OpenUpo();
+        Assert.Equal(Path.Combine(folder, "UPO_abc (2).html"), opened[^1]);
+        Assert.Equal("<cudze/>", await File.ReadAllTextAsync(Path.Combine(folder, "UPO_abc.xml")));
+    }
+
+    [Fact]
+    public async Task GeneratedFile_NeverOverwritesOtherContent()
+    {
+        Screen();
+        string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+        var first = await GeneratedJpk.Save("Firma: Test", "JPK_V7M.xml", Base64("<pierwszy/>"));
+        var second = await GeneratedJpk.Save("Firma: Test", "JPK_V7M.xml", Base64("<drugi/>"));
+        Assert.Equal(first, await GeneratedJpk.Save("Firma: Test", "JPK_V7M.xml", Base64("<pierwszy/>")));
+        Assert.Equal(("JPK_V7M.xml", "JPK_V7M (2).xml"), (Path.GetFileName(first), Path.GetFileName(second)));
+        Assert.Equal(("<pierwszy/>", "<drugi/>"), (await File.ReadAllTextAsync(first), await File.ReadAllTextAsync(second)));
     }
 }

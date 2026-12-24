@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Vatowiec.Desktop.Services;
 using Vatowiec.SharedContracts;
 
@@ -23,10 +24,54 @@ public static class GeneratedJpk
 
     public static async Task<string> Save(string companyName, string fileName, string contentBase64)
     {
-        var path = Path.Combine(ReportFolders.EnsureJpk(companyName), DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "JPK"));
         var content = Convert.FromBase64String(contentBase64);
-        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(content)) await File.WriteAllBytesAsync(path, content);
-        return path;
+        return await SaveBeside(Path.Combine(ReportFolders.EnsureJpk(companyName), DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "JPK")), content);
+    }
+
+    // Plik o tej nazwie i innej treści (np. dwóch firm o takiej samej nazwie albo zmieniony przez użytkownika) zostaje: nowy dostaje
+    // kolejny numer „(2)”, „(3)”. Zwraca ścieżkę pliku o podanej treści.
+    public static async Task<string> SaveBeside(string path, byte[] content)
+    {
+        var target = Unique(path, content);
+        if (!File.Exists(target)) await File.WriteAllBytesAsync(target, content);
+        return target;
+    }
+
+    public static string Unique(string path, byte[] content)
+    {
+        var sha = Convert.ToHexString(SHA256.HashData(content));
+        return Names(path).First(x => !File.Exists(x) || Hash(x) == sha);
+    }
+
+    // Plik na dysku o treści deklaracji (SHA-256) — pod tą nazwą albo z numerem; null — nie ma go. Bez znanego skrótu decyduje nazwa.
+    public static string? Existing(string path, string? sha256)
+    {
+        if (sha256 is null) return File.Exists(path) ? path : null;
+        return Names(path).TakeWhile(File.Exists).FirstOrDefault(x => string.Equals(Hash(x), sha256, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static IEnumerable<string> Names(string path)
+    {
+        yield return path;
+        for (var n = 2; ; n++) yield return Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
+    }
+
+    // null — pliku nie da się odczytać (np. otwarty na wyłączność), więc nie wiadomo, czy to ta treść.
+    private static string? Hash(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Convert.ToHexString(SHA256.HashData(file));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // Podgląd HTML pliku XML: istniejący tylko wtedy, gdy powstał po nim; inaczej tworzony od nowa. null — nie ma czym go utworzyć.
+    public static async Task<string?> Html(string xml)
+    {
+        var html = Path.ChangeExtension(xml, ".html");
+        return File.Exists(html) && File.GetLastWriteTimeUtc(html) >= File.GetLastWriteTimeUtc(xml) ? html : await JpkViewerRunner.Render(xml);
     }
 
     public static async Task WritePath(IVatowiecApiClient api, Guid companyId, DeclarationResponse declaration, string path, Action<string> report)

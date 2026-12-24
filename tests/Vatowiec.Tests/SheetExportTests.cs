@@ -111,6 +111,27 @@ public sealed class SheetExportTests : IDisposable
         Assert.False(Directory.Exists(root));
     }
 
+    // Przegląd 98c977d, R24: ktoś dodał albo usunął dokument między porcjami — wiersze się przesunęły, więc arkusz byłby niepełny.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListChangedBetweenChunks_IsNotSaved(bool added)
+    {
+        var api = new ChangingApi();
+        api.DocumentList = [.. Enumerable.Range(1, 250).Select(i => api.DocumentList[0] with { Id = i })];
+        using var model = await Open(api);
+        await model.OpenDocuments();
+        api.DocumentList = added ? [api.DocumentList[0] with { Id = 999 }, .. api.DocumentList] : [.. api.DocumentList.Skip(1)];
+        await model.SaveTableToSheet("Documents", model.DocumentColumns, () => model.Documents!.Rows);
+        Assert.Empty(opened);
+        Assert.Contains("tabela zmieniła się w trakcie wczytywania", model.Message);
+        // Po odświeżeniu lista jest spójna i arkusz powstaje.
+        await model.Documents!.Load();
+        await model.SaveTableToSheet("Documents", model.DocumentColumns, () => model.Documents!.Rows);
+        Assert.Single(opened);
+        Assert.Equal(api.DocumentList.Select(x => x.Id), model.Documents!.Rows.Select(x => x.Id));
+    }
+
     [Fact]
     public async Task VatRegister_TotalComesFromServer_AndNamesReceiptInvoices()
     {
@@ -148,6 +169,8 @@ public sealed class SheetExportTests : IDisposable
         public VatEntryTotals Sums = new(0, 0, [], 0);
         public override Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(Sums);
     }
+
+    private sealed class ChangingApi : WorkspaceTestApi;
 
     private sealed class FailingChunkApi : WorkspaceTestApi
     {

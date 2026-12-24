@@ -42,16 +42,16 @@ public sealed partial class CompanyOperationExecutor
             throw new OperationFailure("database_missing", reconcile: true); // Bez bazy nie da się wykonać archiwum.
 
         string? archivePath = null;
+        long? archiveSize = null; string? archiveSha = null;
         if (operation.CreateArchive == true)
         {
             archivePath = storage.FullPath(operation.BackupFileName ?? throw new OperationFailure("backup_path_invalid", reconcile: true));
-            if (databaseExists || !HasReached(operation, CompanyOperationStages.ArchiveVerified))
-            {
-                await Renew(operation, LongLease, ct);
-                await WriteVerifiedBackup(operation, archivePath, CompanyOperationStages.ArchiveWritten,
-                    CompanyOperationStages.ArchiveVerified, "Archive", migrations, ct);
-            }
-            else if (!File.Exists(archivePath)) throw new OperationFailure("archive_file_missing", reconcile: true);
+            if (HasReached(operation, CompanyOperationStages.ArchiveVerified) && !File.Exists(archivePath))
+                throw new OperationFailure("archive_file_missing", reconcile: true);
+            await Renew(operation, LongLease, ct);
+            // Także po usunięciu bazy: archiwum jest wtedy jedyną kopią danych firmy, więc sprawdzamy je z jego manifestem.
+            (archiveSize, archiveSha, _) = await WriteVerifiedBackup(operation, archivePath, CompanyOperationStages.ArchiveWritten,
+                CompanyOperationStages.ArchiveVerified, "Archive", migrations, ct);
         }
         else
         {
@@ -80,8 +80,6 @@ public sealed partial class CompanyOperationExecutor
             if (await DeleteOwnedBackupFiles(backup, operation.ActorIssuerId, ct) == BackupFiles.NotOwned)
                 logger.LogWarning("Company operation {OperationId}: backup {BackupId} file kept (not confirmed)", operation.Id, backup.Id);
 
-        long? archiveSize = null; string? archiveSha = null;
-        if (archivePath is not null) (archiveSize, archiveSha) = await Hash(archivePath, ct);
         await Renew(operation, Lease, ct); // Potwierdza dzierżawę tuż przed czyszczeniem.
         await Purge(operation, nip, regon, archivePath, archiveSize, archiveSha, ct);
     }

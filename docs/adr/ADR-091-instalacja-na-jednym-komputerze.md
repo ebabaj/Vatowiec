@@ -203,3 +203,6 @@ i podsystem plików `.exe` jak w 0.1.4. `Test-PersonalRelease.ps1` — 24/24: ak
 dokładny układ katalogu programu, każdy z trzech procesów wczytuje swoją bibliotekę z `lib\` i .NET z systemu; testy Personal
 18/18. Nie uruchamiano w zainstalowanym programie wizualizacji PDF, JpkViewer i POMOC → Licencje (sprawdzono obecność plików
 w miejscach, w których szuka ich kod).
+
+**Sprawdzenie przed aktualizacją (2026-12-24):** `PersonalInstallation.Update` sprawdza historię migracji wszystkich baz, zanim
+zrobi kopię i pierwszą zmianę. Baza firmy z nowszej wersji zatrzymuje aktualizację bez zmian w bazie programu.

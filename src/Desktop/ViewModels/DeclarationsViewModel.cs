@@ -188,8 +188,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         var pdf = string.Equals(Path.GetExtension(fileName), ".pdf", StringComparison.OrdinalIgnoreCase);
         var target = UpoPath(row.Item, pdf);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        target = Unique(target, content);
-        if (!File.Exists(target)) await File.WriteAllBytesAsync(target, content);
+        target = await GeneratedJpk.SaveBeside(target, content);
         var updated = await GeneratedJpk.Pending(() => api.AttachDeclarationUpo(companyId, row.Item.Id,
             new DeclarationUpoRequest(pdf ? DeclarationFileKinds.UpoPdf : DeclarationFileKinds.UpoXml, Path.GetFileName(target), Convert.ToBase64String(content), row.Item.RowVersion)), report);
         Replace(updated);
@@ -202,27 +201,25 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private async Task OpenFile(DeclarationRow row, string kind)
     {
         var local = await Ensure(row, kind);
-        if (kind == DeclarationFileKinds.Xml && !row.IsLedger && Path.ChangeExtension(local, ".html") is var html && (File.Exists(html) || await JpkViewerRunner.Render(local) is not null))
-            Shell(html);
-        else Shell(local);
+        Shell(kind == DeclarationFileKinds.Xml && !row.IsLedger && await GeneratedJpk.Html(local) is { } html ? html : local);
     }
 
-    // Plik deklaracji albo UPO na dysku: istniejący albo pobrany z bazy plików (bez otwierania).
+    // Plik deklaracji albo UPO na dysku: istniejący o treści zapisanej w bazie albo pobrany z bazy plików (bez otwierania).
+    // Sama nazwa nie wystarcza — dwie firmy mogą mieć ten sam katalog, a plik mógł zostać zmieniony poza programem.
     private async Task<string> Ensure(DeclarationRow row, string kind)
     {
-        var local = kind switch
+        if (kind == DeclarationFileKinds.Xml && LocalXml(row.Item) is { } own) return own;
+        var (path, sha) = kind switch
         {
-            DeclarationFileKinds.Xml => LocalXml(row.Item) ?? Path.Combine(Folder, DeclarationFileNames.Safe(row.Item.FileName, DeclarationFileNames.Xml, $"{row.Item.Id}")),
-            DeclarationFileKinds.UpoPdf => UpoPath(row.Item, true),
-            _ => UpoPath(row.Item, false)
+            DeclarationFileKinds.Xml => (Path.Combine(Folder, DeclarationFileNames.Safe(row.Item.FileName, DeclarationFileNames.Xml, $"{row.Item.Id}")), row.Item.FileSha256),
+            DeclarationFileKinds.UpoPdf => (UpoPath(row.Item, true), row.Item.UpoPdfSha256),
+            _ => (UpoPath(row.Item, false), row.Item.UpoSha256)
         };
-        if (!File.Exists(local))
-        {
-            var file = await api.DeclarationFile(companyId, row.Item.Id, kind);
-            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
-            await File.WriteAllBytesAsync(local, Convert.FromBase64String(file.ContentBase64));
-            report($"Pobrano plik z bazy: {local}.");
-        }
+        if (GeneratedJpk.Existing(path, sha) is { } existing) return existing;
+        var file = await api.DeclarationFile(companyId, row.Item.Id, kind);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var local = await GeneratedJpk.SaveBeside(path, Convert.FromBase64String(file.ContentBase64));
+        report($"Pobrano plik z bazy: {local}.");
         return local;
     }
 
@@ -242,7 +239,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         var item = row.Item;
         return run(async () =>
         {
-            await Ensure(row, DeclarationFileKinds.UpoXml);
+            var xml = await Ensure(row, DeclarationFileKinds.UpoXml);
             DeclarationFileResponse file;
             try { file = await api.DeclarationFile(companyId, item.Id, DeclarationFileKinds.UpoHtml); }
             catch (ApiException error) when (error.Code == "upo_unreadable")
@@ -251,8 +248,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
                 await OpenFile(row, DeclarationFileKinds.UpoXml);
                 return;
             }
-            var html = Path.ChangeExtension(UpoPath(item, false), ".html");
-            Directory.CreateDirectory(Path.GetDirectoryName(html)!);
+            var html = Path.ChangeExtension(xml, ".html");
             await File.WriteAllBytesAsync(html, Convert.FromBase64String(file.ContentBase64));
             Shell(html);
         });
@@ -339,17 +335,9 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     {
         var folder = ReportFolders.EnsureJpk(companyName);
         if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath)) return Path.GetFullPath(sourcePath);
-        var target = Unique(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
+        var target = GeneratedJpk.Unique(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
         if (!File.Exists(target)) File.WriteAllBytes(target, content);
         return target;
-    }
-
-    private static string Unique(string path, byte[] content)
-    {
-        var candidate = path;
-        for (var n = 2; File.Exists(candidate) && !File.ReadAllBytes(candidate).AsSpan().SequenceEqual(content); n++)
-            candidate = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
-        return candidate;
     }
 
     // Nazwy i ścieżki z tabeli deklaracji mógł wpisać inny użytkownik, więc program ich nie używa wprost: nazwa jest oczyszczona,
@@ -366,16 +354,15 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private bool InFolder(string path) => string.Equals(Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'),
         Path.GetFullPath(Folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    // Plik ze ścieżki deklaracji: z katalogu Raporty\JPK, a z innego miejsca tylko na dysku tego komputera i tylko o treści
+    // Plik ze ścieżki deklaracji: z katalogu Raporty\JPK, a z innego miejsca tylko na dysku tego komputera, zawsze o treści
     // deklaracji (SHA-256). Ścieżki sieciowej spoza katalogu raportów program nawet nie sprawdza.
     private string? LocalXml(DeclarationResponse item)
     {
         if (item.FilePath is not { } path || !DeclarationFileNames.IsXmlPath(path)) return null;
         try
         {
-            if (InFolder(path)) return File.Exists(path) ? path : null;
-            return DeclarationFileNames.IsLocal(path) && item.FileSha256 is { } sha && File.Exists(path)
-                && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))), sha, StringComparison.OrdinalIgnoreCase) ? path : null;
+            if (InFolder(path)) return GeneratedJpk.Existing(path, item.FileSha256);
+            return DeclarationFileNames.IsLocal(path) && item.FileSha256 is { } sha && GeneratedJpk.Existing(path, sha) == path ? path : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }

@@ -21,3 +21,23 @@ następnie etap 2 i 3”, 2026-12-24).
 
 Testy: `Review98c977dSqlTests` (na kodzie sprzed poprawek nie przechodzi żaden) oraz przypadki w testach kalkulatorów,
 importu ze starego programu i formularza.
+
+## Etap 2 — zgodność zapisu z tym, co widział użytkownik, kopie i pliki (wdrożony 2026-12-24)
+
+| | Co było źle | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| R01 | CI pomijało testy instalacji na jednym komputerze, które nie potrzebują LocalDB. | Uruchamia je. | `CONTRIBUTING.md` |
+| R05 | Podział groszy odliczenia mógł dać stawce kwotę ujemną. | Dzieli tylko to, co zostało. | ADR-085 §9 |
+| R11 | Do deklaracji dało się dołączyć UPO innej deklaracji. | Porównuje numer i skrót pliku. | ADR-074 §6 |
+| R12 | Koszt trafiał do księgi z kwotą VAT sprzed zmiany ewidencji. | Odrzuca zapis i prosi o nową propozycję. | ADR-082 §10 |
+| R15 | Wznowiona kopia dostawała nowy skrót, także gdy plik się zmienił. | Sprawdza plik z zapisanym manifestem. | ADR-044, ADR-045 |
+| R18 | Aktualizacja mogła zmienić bazę programu, zanim znalazła niezgodną bazę firmy. | Najpierw sprawdza wszystkie bazy. | ADR-091 |
+| R20 | Prosty formularz nie wymieniał wszystkich niewidocznych danych. | Wymienia je. | ADR-092 §11.18 |
+| R22 | Program mógł otworzyć albo nadpisać cudzy plik o tej samej nazwie. | Porównuje SHA-256 i zapisuje obok. | ADR-072 |
+| R24 | Arkusz mógł mieć powtórzone albo brakujące wiersze. | Wykrywa zmianę listy i nie zapisuje arkusza. | ADR-057, ADR-094 |
+| R26 | Zmiana daty pozycji przenosiła uwagi do innego wpisu przychodu. | Dopasowuje wpis po dacie i kwotach. | ADR-085 §9 |
+| R27 | Wpis zbiorczy zapisywał dokument zmieniony po wczytaniu listy. | Pomija go z opisem. | ADR-082 §10, ADR-085 §9 |
+| R28 | „Odznacz” zostawiało zaznaczone wiersze ukryte przez filtr. | Odznacza wszystkie. | ADR-082 §10 |
+
+Testy: `Review98c977dSqlTests`, `CompanyBackupSqlTests`, `CompanyDeletionSqlTests`, `DeclarationSqlTests`, `PersonalSetupTests` oraz
+testy kalkulatorów i ekranów.

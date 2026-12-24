@@ -335,7 +335,7 @@ public sealed class DocumentDesktopTests
             Assert.Equal(100, screen.Rows.Count); Assert.True(screen.HasMore);
             Assert.Equal("Dokumenty: 100+", screen.CountText); Assert.Contains("kolejne wczytują się przy przewijaniu", screen.CountHint);
             await screen.LoadMore();
-            Assert.Equal((100, 150, false), (api.DocumentSearches[^1].Offset, screen.Rows.Count, screen.HasMore));
+            Assert.Equal((99, 150, false), (api.DocumentSearches[^1].Offset, screen.Rows.Count, screen.HasMore));
             Assert.Equal("FV 150/2026", screen.Rows[^1].Number);
 
             // Zakres miesięcy i data operacji; zmiana czyta listę od początku.

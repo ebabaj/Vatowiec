@@ -45,7 +45,9 @@ public sealed record DeclarationResponse(
     DateOnly? PeriodFrom = null,
     DateOnly? PeriodTo = null,
     bool IsOnDemand = false,
-    string? CaseNumber = null);
+    string? CaseNumber = null,
+    string? UpoSha256 = null,
+    string? UpoPdfSha256 = null);
 
 // Dopisanie deklaracji z pliku XML (także wytworzonej i wysłanej poza Vatowcem, ADR-072 §2.4).
 public sealed record DeclarationAddRequest(

@@ -36,3 +36,5 @@ programu przenoszą rejestry do arkusza i tam je sprawdzają, sumują i porównu
 - Lista doczytywana porcjami musi być w `HasMoreRows` i `LoadMoreRows` (`MainViewModel.Sheets.cs`), inaczej arkusz byłby niepełny.
 - Sumę dodawaj w `SheetTotals` tylko, gdy każdy widoczny wiersz do niej wchodzi albo podaje ją serwer.
 - Testy: `SheetExportTests` i `PilotScreensUiTests` (menu w prawdziwym oknie).
+- Lista zmieniona w trakcie wczytywania porcji (`TableChunks.Shifted`) nie trafia do arkusza. Program prosi o odświeżenie. Nowa lista
+  porcjami musi używać `TableChunks` i być w `IsShifted` (2026-12-24).

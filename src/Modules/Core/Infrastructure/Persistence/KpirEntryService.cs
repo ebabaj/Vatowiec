@@ -83,8 +83,11 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             return new(documentId, row, [], ["Dokument jest już w księdze — zmień istniejący wpis albo wycofaj go z księgi."], []);
         if (await db.RevenueEntries.AnyAsync(x => x.DocumentId == documentId, ct)) return new(documentId, row, [], [InRevenueRecords], []);
         var result = KpirEntryCalculator.Propose(source, await Context(ct));
-        return new(documentId, row, result.Entries, result.Blocking, result.Info);
+        return new(documentId, row, result.Entries, result.Blocking, result.Info, VatState(source.DeductedVat));
     }
+
+    // Odliczony VAT z ewidencji zakupu jako znacznik: „-” — dokumentu nie ma w ewidencji.
+    private static string VatState(decimal? deducted) => deducted?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
 
     public async Task<KpirDocumentEntries> Read(int documentId, CancellationToken ct)
     {
@@ -184,18 +187,28 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
         Validate(request.Entries);
         var hash = Hash(new { documentId, request.DocumentRowVersion, request.Entries });
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await CompanyWriteLock.Acquire(db, LockResource, ct);
+        await LockWithVat(ct);
         var previous = await db.IdempotentOperations.AsNoTracking().SingleOrDefaultAsync(x =>
             x.ActorId == actor.Id && x.ActorIssuerId == actor.Issuer && x.OperationKind == OperationKind && x.OperationId == request.OperationId, ct);
         if (previous is not null)
             return previous.RequestHash == hash ? (JsonSerializer.Deserialize<KpirDocumentEntries>(previous.ResponseJson, Json)!, true)
                 : throw Error(409, "operation_payload_mismatch", "Ta operacja została już zapisana z innymi danymi.");
         await EnsureNotStatement(documentId, ct);
+        // Koszt zależy od odliczonego VAT, a ewidencja VAT nie zmienia wersji dokumentu — sprawdzamy ją osobno, pod jej blokadą.
+        if (request.VatState is { } state && await Source(documentId, ct) is { } now && VatState(now.Source.DeductedVat) != state)
+            throw Error(409, "kpir_vat_changed", "Ewidencja VAT tego dokumentu zmieniła się po przygotowaniu propozycji, więc kwota kosztu może być inna — przygotuj propozycję ponownie.");
         var result = await Insert(documentId, request.DocumentRowVersion, request.Entries, actor, ct);
         db.IdempotentOperations.Add(new IdempotentOperation(request.OperationId, actor.Id, actor.Issuer, hash, null, JsonSerializer.Serialize(result, Json), OperationKind));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (result, false);
+    }
+
+    // Blokady w ustalonej kolejności (ADR-092): ewidencja VAT, potem księga.
+    private async Task LockWithVat(CancellationToken ct)
+    {
+        await CompanyWriteLock.Acquire(db, VatEntryService.LockResource, ct);
+        await CompanyWriteLock.Acquire(db, LockResource, ct);
     }
 
     // Wspólny zapis wpisu (pod blokadą i w transakcji wywołującego): wersja dokumentu, okres, forma, bez drugiego zwykłego wpisu.
@@ -356,6 +369,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
                               x.Date,
                               k.Direction,
                               d.AuthorContractorId,
+                              d.RowVersion,
                               Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
                               Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
                               Counterparty = (from p in db.DocumentParties
@@ -369,7 +383,7 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             foreach (var view in await DocumentStore.PartyViews(db, group.Select(x => x.Counterparty!.Value), group.Key, ct))
                 foreach (var row in group.Where(x => x.Counterparty == view.ContractorId)) names[row.Id] = view.Name;
         return [.. rows.Select(x => new KpirPendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, x.Direction, names.GetValueOrDefault(x.Id),
-            x.Net, x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0)))];
+            x.Net, x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0), Convert.ToBase64String(x.RowVersion)))];
     }
 
     private async Task<IQueryable<PendingDocument>> Waiting(int from, int? to, CancellationToken ct)
@@ -401,19 +415,26 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             throw new VatEntryException(400, "validation_failed", $"Wybierz od 1 do {BatchLimit} dokumentów.", new() { ["DocumentIds"] = [$"Od 1 do {BatchLimit} dokumentów."] });
         var saved = 0;
         var skipped = new List<KpirBatchSkipped>();
+        var seen = (request.Seen ?? []).DistinctBy(x => x.DocumentId).ToDictionary(x => x.DocumentId);
         foreach (var id in ids.Distinct())
         {
             var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
             try
             {
+                // Propozycja powstaje pod blokadami: między wyliczeniem a zapisem nie zmieni się ani dokument, ani odliczenie VAT.
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                await LockWithVat(ct);
                 var proposal = await Propose(id, ct);
+                if (seen.TryGetValue(id, out var before) && before.RowVersion != proposal.DocumentRowVersion)
+                {
+                    skipped.Add(new(id, number, PendingDocumentSeen.ChangedText));
+                    continue;
+                }
                 if (proposal.Blocking.Length > 0 || proposal.Entries.Length == 0)
                 {
                     skipped.Add(new(id, number, proposal.Blocking.FirstOrDefault() ?? "Brak kwot do księgi."));
                     continue;
                 }
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                await CompanyWriteLock.Acquire(db, LockResource, ct);
                 await Insert(id, proposal.DocumentRowVersion, proposal.Entries, actor, ct);
                 await transaction.CommitAsync(ct);
                 saved++;

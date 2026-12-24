@@ -73,6 +73,27 @@ public sealed class KpirDesktopTests
         Assert.Equal("Zakup", left.Cell("Direction"));
     }
 
+    // Przegląd 98c977d, R28: „Odznacz” odznacza też wiersze ukryte przez filtr; R27: zapis podaje wersję dokumentu z listy.
+    [Fact]
+    public async Task Pending_UnselectCoversHiddenRows_AndSendsSeenVersions()
+    {
+        var api = new FakeApi();
+        TableFilter[] filter = [];
+        var model = new KpirViewModel(api, Company, true, action => action(), _ => { }, filters: id => id == KpirViewModel.PendingTableId ? filter : [], today: new DateOnly(2026, 12, 14));
+        await model.Load();
+        model.View = KpirViewModel.Views.Single(x => x.Code == "Pending");
+        model.SelectAllPending(true);
+        filter = [new("Number", Values: ["FZ/9"])];
+        await model.ArrangePending();
+        Assert.Single(model.PendingRows);
+        model.SelectAllPending(false);
+        Assert.False(model.CanBook);
+        model.SelectAllPending(true);
+        await model.BookSelected();
+        Assert.Equal([11], api.Batches.Single());
+        Assert.Equal([(11, "v11")], api.Seen.Select(x => (x.DocumentId, x.RowVersion)));
+    }
+
     [Fact]
     public async Task WithoutPermissionNothingIsSent()
     {
@@ -116,13 +137,14 @@ public sealed class KpirDesktopTests
         public readonly List<(int From, int To)> Months = [];
         public readonly List<(int Id, KpirUpdateRequest Value)> Updated = [];
         public readonly List<int[]> Batches = [];
+        public PendingDocumentSeen[] Seen = [];
         public (int Id, string RowVersion)? Withdrawn;
         private readonly List<KpirEntryItem> entries = [new(1, 10, new KpirEntryDraft(202611, new DateOnly(2026, 11, 28), ProofNumber: "FS 1/2026",
             CounterpartyName: "Fikcyjna Sp. z o.o.", Description: "Usługa", SalesRevenue: 1000m), "AAE=", 1, "FS")];
         private readonly List<KpirPendingDocument> pending =
         [
             new(10, "FS", "FS 2/2026", new DateOnly(2026, 11, 20), new DateOnly(2026, 11, 20), "Sale", "Fikcyjna Sp. z o.o.", 100m, 123m),
-            new(11, "FZ", "FZ/9", new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 4), "Purchase", "Dostawca fikcyjny", 50m, 61.5m)
+            new(11, "FZ", "FZ/9", new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 4), "Purchase", "Dostawca fikcyjny", 50m, 61.5m, "v11")
         ];
         private int version = 1;
 
@@ -155,6 +177,7 @@ public sealed class KpirDesktopTests
         public Task<KpirBatchResponse> KpirBatch(Guid companyId, KpirBatchRequest value)
         {
             Batches.Add(value.DocumentIds);
+            Seen = value.Seen ?? [];
             pending.RemoveAll(x => x.DocumentId == 10);
             return Task.FromResult(new KpirBatchResponse(1, [new(11, "FZ/9", "Przypisz kategorię księgową pozycjom: Usługa.")]));
         }

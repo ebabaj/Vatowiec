@@ -41,10 +41,14 @@ public static class JpkUpoReader
 
     // Skrót z UPO zgodny z SHA-256 pliku deklaracji zapisanym w tabeli.
     public static bool Matches(JpkUpo upo, byte[]? fileSha256)
+        => fileSha256 is not null && HashOf(upo) is { } hash && hash.AsSpan().SequenceEqual(fileSha256);
+
+    // SHA-256 pliku podany w UPO; null — brak skrótu albo inny zapis (nie da się porównać).
+    public static byte[]? HashOf(JpkUpo upo)
     {
-        if (fileSha256 is null || upo.DocumentHash is null) return false;
-        try { return Convert.FromBase64String(upo.DocumentHash).AsSpan().SequenceEqual(fileSha256); }
-        catch (FormatException) { return false; }
+        if (upo.DocumentHash is null) return null;
+        try { return Convert.FromBase64String(upo.DocumentHash) is { Length: 32 } hash ? hash : null; }
+        catch (FormatException) { return null; }
     }
 }
 

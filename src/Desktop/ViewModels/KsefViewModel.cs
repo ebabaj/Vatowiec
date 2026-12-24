@@ -208,16 +208,20 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.KsefColumnValues(companyId, new(Request(others, true), column, search));
 
+    private readonly TableChunks chunks = new();
+    public bool IsShifted => chunks.Shifted;
+
     private async Task ReadInvoices(int start)
     {
         var request = Request();
         var key = JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchKsefInvoices(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        var found = await api.SearchKsefInvoices(companyId, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
+        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Item.Id);
         if (start == 0) count = await TableCounts.Read(() => api.CountKsefInvoices(companyId, request with { Offset = 0, Limit = 1 }));
         var shown = current?.Item.Id;
         if (start == 0) { await ReadPending(); Rows.Clear(); current = null; preview = null; xml = ""; unclear = []; }
-        foreach (var item in found.Take(Chunk))
+        foreach (var item in next)
         {
             var row = new KsefInvoiceRow(item);
             row.PropertyChanged += (_, e) =>
@@ -227,7 +231,7 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
             };
             Rows.Add(row);
         }
-        hasMore = found.Length > Chunk; loadedKey = key;
+        hasMore = chunks.More; loadedKey = key;
         if (start > 0) return;
         current = Rows.FirstOrDefault(x => x.Item.Id == shown);
         Follow(); Linked?.Refresh();

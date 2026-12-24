@@ -182,3 +182,9 @@ Ustalenia z wdrożenia:
   „Zaliczek na podatek dochodowy” i „Księgi”, więc poprawiono wszystkie trzy ekrany.
 - Nie ma listy podpowiedzi korekt za niezapłacone faktury (jest w zaliczkach, ADR-084). Przy ryczałcie korektę wpisuje się ręcznie.
 - Obliczenie sprawdzono na przykładach z §4.3 i danych fikcyjnych. Porównania z rozliczeniem rzeczywistej firmy jeszcze nie było.
+
+Poprawki po przeglądzie 98c977d (2026-12-24):
+
+- Podział odliczenia między stawki nie daje części o przeciwnym znaku; ostatnia stawka dostaje tylko to, co zostało.
+- Wpis zbiorczy porównuje wersję dokumentu i stawki, które użytkownik widział na liście. Przy różnicy dokument jest pominięty z opisem.
+- Po zmianie daty pozycji jej wpis zachowuje uwagi i datę wpisu. Wpisy dopasowuje się po dacie, potem po kwotach, na końcu w kolejności dat.

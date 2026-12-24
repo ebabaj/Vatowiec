@@ -83,3 +83,7 @@ potem żona, potem sp. z o.o. — kolejno, nie jednocześnie).
   (AGENTS.md §3). Dotyczy wyłącznie danych usuwanej firmy i jest wykonywane jednym,
   autoryzowanym zleceniem.
 - Bazy utworzone wcześniej z nazwą `Vatowiec_Company_{guid}` pozostają poprawne (wzorzec je obejmuje).
+
+**Archiwum sprawdzane przed czyszczeniem (2026-12-24):** po wznowieniu usuwania, także po usunięciu bazy, usługa sprawdza
+archiwum z jego manifestem (ADR-044, „Ponowienie po sprawdzeniu kopii”). Przy niezgodności firma zostaje w katalogu, a operacja
+wymaga wyjaśnienia.

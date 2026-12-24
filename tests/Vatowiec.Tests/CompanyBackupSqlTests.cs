@@ -185,6 +185,64 @@ public sealed class CompanyBackupSqlTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    // Plik kopii zapisuje SQL Server, a konto testu może go tylko czytać i usuwać — podmieniamy go na zmienioną kopię.
+    internal static async Task Damage(string path)
+    {
+        var content = await File.ReadAllBytesAsync(path);
+        content[^1] ^= 1;
+        File.Delete(path);
+        await File.WriteAllBytesAsync(path, content);
+    }
+
+    // Przegląd 98c977d, R15: ponowienie po sprawdzeniu kopii nie zapisuje nowego skrótu dla zmienionego pliku.
+    [ProvisioningSqlFact]
+    public async Task ResumeAfterVerification_KeepsManifest_AndRejectsChangedFile()
+    {
+        await using var tx = await PreservedSystemTransaction.Open(); using var app = App(tx);
+        using var scope = app.Services.CreateScope();
+        var admin = await Account(scope.ServiceProvider, true, "Fixture!1a-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(BackupBase, "tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var clock = new MutableClock(DateTimeOffset.UtcNow);
+        try
+        {
+            await using (var db = tx.Context()) { db.CompanyAccesses.Add(new CompanyAccess(admin.Id, A, CompanyPermission.ViewProfile)); await db.SaveChangesAsync(); }
+            foreach (var damaged in new[] { false, true })
+            {
+                Guid id; string path;
+                await using (var db = tx.Context()) id = (await new CompanyBackupService(db, clock).Request(new(admin.Id, admin.UserName!), A, Guid.NewGuid(), default)).Operation.Id;
+                await using (var db = tx.Context())
+                    Assert.True(await Executor(db, clock, "worker", stage => stage == CompanyOperationStages.BackupVerified ? throw new InvalidOperationException("injected") : Task.CompletedTask, root).RunNext(default));
+                await using (var db = tx.Context())
+                {
+                    var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
+                    Assert.Equal((CompanyOperationStages.BackupVerified, CompanyOperationStatuses.Pending), (state.Stage, state.Status));
+                    path = Path.Combine(root, state.BackupFileName!);
+                    clock.Advance(state.NextAttemptAtUtc!.Value - clock.GetUtcNow() + TimeSpan.FromMinutes(1));
+                }
+                var manifest = await File.ReadAllTextAsync(BackupStorage.ManifestPath(path));
+                if (damaged) await Damage(path);
+                await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker", backupRoot: root).RunNext(default));
+                Assert.Equal(manifest, await File.ReadAllTextAsync(BackupStorage.ManifestPath(path)));
+                await using (var db = tx.Context())
+                {
+                    var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
+                    var backup = await db.CompanyBackups.AsNoTracking().SingleOrDefaultAsync(x => x.OperationId == id);
+                    if (damaged)
+                    {
+                        Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "backup_checksum_mismatch"), (state.Status, state.LastErrorCode));
+                        Assert.Null(backup);
+                        continue;
+                    }
+                    Assert.Equal(CompanyOperationStatuses.Completed, state.Status);
+                    var written = JsonDocument.Parse(manifest).RootElement;
+                    Assert.Equal((written.GetProperty("sha256").GetString(), written.GetProperty("createdAtUtc").GetDateTimeOffset()), (backup!.Sha256, backup.CreatedAtUtc));
+                }
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [ProvisioningSqlFact]
     public async Task Scheduler_QueuesAutomaticBackupsOnlyWhenDueAndInWindow()
     {

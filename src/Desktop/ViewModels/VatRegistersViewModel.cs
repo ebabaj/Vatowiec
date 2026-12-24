@@ -414,13 +414,17 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.VatEntryColumnValues(companyId, new(Request(others, true), column, search));
 
+    private readonly TableChunks chunks = new();
+    public bool IsShifted => chunks.Shifted;
+
     private async Task ReadRows(int start)
     {
         reads++;
         var request = Request();
         var key = JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchVatEntries(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        var found = await api.SearchVatEntries(companyId, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
+        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Item.Id);
         var shown = start == 0 ? current?.Item.Id : null;
         if (start == 0)
         {
@@ -430,9 +434,9 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             allEntries = request.OnlyJpk || request.Filters is { Length: > 0 }
                 ? (await api.VatEntryTotals(companyId, request with { OnlyJpk = false, Filters = null })).Rows : null;
         }
-        foreach (var item in found.Take(Chunk)) Rows.Add(new VatEntryTableRowView(item));
+        foreach (var item in next) Rows.Add(new VatEntryTableRowView(item));
         if (shown is { } same) current = Rows.FirstOrDefault(x => x.Item.Id == same);
-        hasMore = found.Length > Chunk; loadedKey = key;
+        hasMore = chunks.More; loadedKey = key;
     }
 
     private async Task ReadTotals() { totals = await api.VatEntryTotals(companyId, Request()); Changed(nameof(TotalsText)); }

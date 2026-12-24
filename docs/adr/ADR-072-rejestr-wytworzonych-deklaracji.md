@@ -128,3 +128,7 @@ kanałami** („bardzo mi zależy”). Propozycja:
   [ADR-074](ADR-074-status-i-upo-z-bramki-jpk.md).
 - **Czego nie zrobiono:** Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie
   JPK przez Vatowiec — osobne kroki.
+
+**Plik na dysku musi być plikiem deklaracji (2026-12-24):** program otwiera i wysyła plik lokalny tylko wtedy, gdy jego SHA-256
+zgadza się z deklaracją. Plik o tej samej nazwie i innej treści zostaje, a właściwy zapisuje się obok z numerem, np. „(2)”
+(`GeneratedJpk.SaveBeside`, `Existing`). Podgląd HTML starszy niż plik XML powstaje od nowa.

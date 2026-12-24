@@ -497,12 +497,12 @@ __EFMigrationsHistory. Dane demonstracyjne nie zawierają autentycznych identyfi
 
 ```powershell
 dotnet build Vatowiec.slnx -c Debug --no-restore
-dotnet test Vatowiec.slnx -c Debug --no-build --filter "FullyQualifiedName!~Personal"
+dotnet test Vatowiec.slnx -c Debug --no-build
 dotnet format Vatowiec.slnx --verify-no-changes --no-restore
 ```
 
-To ten sam zestaw, który wykonuje [CI](.github/workflows/ci.yml); filtr pomija
-testy instalacji na jednym komputerze (wymagają LocalDB 2025). Testy offline weryfikują rozłączne modele,
+To ten sam zestaw, który wykonuje [CI](.github/workflows/ci.yml); testy
+LocalDB (instalacja na jednym komputerze) pomijają się same. Testy offline weryfikują rozłączne modele,
 lokalny profil/FK, historie i SQL migracji, zgodność snapshotów, odmowę bez
 wyboru bazy, izolację scope, politykę połączeń, filtry, kontrolę zapisu i host API.
 Testy wymagające SQL, natywnego okna lub LocalDB są pomijane bez jawnych zmiennych

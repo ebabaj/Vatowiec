@@ -225,22 +225,26 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.DocumentDictionaryColumnValues(companyId, definition!.Name, new(Request(others, true), column, search));
 
+    private readonly TableChunks chunks = new();
+    public bool IsShifted => chunks.Shifted;
+
     private async Task ReadRows(int start)
     {
         var request = Request();
         var key = definition!.Name + System.Text.Json.JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchDocumentDictionary(companyId, definition.Name, request with { Offset = start, Limit = Chunk + 1 });
+        var found = await api.SearchDocumentDictionary(companyId, definition.Name, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
+        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Id);
         var kept = marked.OfType<DictionaryTableRow>().Select(x => x.Key("")).ToHashSet();
         replacing = start == 0;
         try
         {
             if (start == 0) { Rows.Clear(); cells?.Reloaded(); }
-            foreach (var row in found.Take(Chunk)) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
+            foreach (var row in next) Rows.Add(new DictionaryTableRow(definition, row, referenceLabels));
         }
         finally { replacing = false; }
         if (start == 0) marked = [.. Rows.Where(x => kept.Contains(x.Key("")))];
-        hasMore = found.Length > Chunk; loadedKey = key;
+        hasMore = chunks.More; loadedKey = key;
         if (start == 0) count = await TableCounts.Read(() => api.CountDocumentDictionary(companyId, definition.Name, request with { Offset = 0, Limit = 1 }));
         ChangedAll();
     }

@@ -374,7 +374,9 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         set { if (value is not { } chosen || chosen.Id == kindFilter.Id) return; kindFilter = chosen; Changed(); _ = Search(); }
     }
     public string ContractorSearch { get => contractorSearch; set { contractorSearch = value; Changed(); } }
+    private readonly TableChunks chunks = new();
     public bool HasMore => hasMore;
+    public bool IsShifted => chunks.Shifted;
     // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba dokumentów — na pasku stanu okna, pod tabelą tylko brak wyników.
     public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." : "";
     private TableCountResponse? count;
@@ -475,16 +477,17 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         var key = JsonSerializer.Serialize(request);
         // Doczytujemy tylko do tej samej listy; po zmianie kryteriów — od początku.
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchDocuments(companyId, request with { Offset = start, Limit = Chunk + 1 });
+        var found = await api.SearchDocuments(companyId, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
+        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Id);
         var kept = marked.OfType<DocumentListItem>().Select(x => x.Id).ToHashSet();
         replacing = start == 0;
         try
         {
             if (start == 0) { Rows.Clear(); selected = null; pdf = null; cells?.KeepFailed(); }
-            foreach (var row in found.Take(Chunk)) Rows.Add(row);
+            foreach (var row in next) Rows.Add(row);
         }
         finally { replacing = false; }
-        hasMore = found.Length > Chunk; loadedKey = key;
+        hasMore = chunks.More; loadedKey = key;
         if (start == 0)
         {
             // Zaznaczony dokument zostaje zaznaczony, jeśli nadal jest na liście.

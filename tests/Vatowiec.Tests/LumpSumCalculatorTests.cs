@@ -142,4 +142,15 @@ public sealed class LumpSumCalculatorTests
         Assert.Throws<ArgumentException>(() => LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, Input(1, [], 2028)));
         Assert.Equal([17m, 15m, 14m, 12.5m, 12m, 10m, 8.5m, 5.5m, 3m], TaxRuleBook.BuiltIn.LumpSumRates(202601).Where(x => x.Evidence).Select(x => x.Rate));
     }
+
+    // Przegląd 98c977d, R05: grosze do podziału na kilka stawek — żadna nie dostaje odliczenia z przeciwnym znakiem.
+    [Fact]
+    public void SplitOfFewCentsNeverReversesSign()
+    {
+        var x = LumpSumCalculator.Calculate(TaxRuleBook.BuiltIn, Input(1, [M(202601, (12, 100.49m), (8.5m, 100.49m), (5.5m, 100.49m), (3, 100.49m))],
+            contributions: [Zus(SocialContributionKinds.Social, 1, 0.02m)])).Single();
+        Assert.All(x.Rows, r => Assert.True(r.Social >= 0));
+        Assert.Equal(0.02m, x.Rows.Sum(r => r.Social));
+        Assert.Equal(0.02m, x.SocialDeduction);
+    }
 }

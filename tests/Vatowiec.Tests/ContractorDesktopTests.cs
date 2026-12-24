@@ -126,9 +126,9 @@ public sealed partial class DesktopTests
     {
         var api = new FakeApi
         {
-            Pending = Task.FromResult(Enumerable.Range(0, 101)
-            .Select(i => new ContractorResponse(1, A, $"T{i}", "Fikcyjny", "PL")).ToArray())
+            Pending = Task.FromResult(Rows(1))
         };
+        static ContractorResponse[] Rows(int first) => [.. Enumerable.Range(first, 101).Select(i => new ContractorResponse(i, A, $"T{i}", "Fikcyjny", "PL"))];
         using var model = await Open(api);
         model.SearchText = "demo & test";
         model.FilterCountry = "PL";
@@ -138,9 +138,10 @@ public sealed partial class DesktopTests
         Assert.True(model.HasMoreContractors);
         Assert.Equal(("demo & test", null, false, 0, 101), api.LastQuery);
         var selected = model.Contractors[3]; model.SelectedContractor = selected;
+        api.Pending = Task.FromResult(Rows(100));
         await model.LoadMoreContractors();
-        Assert.Equal(100, api.LastQuery.Offset);
-        Assert.Equal(200, model.Contractors.Count); Assert.Same(selected, model.SelectedContractor);
+        Assert.Equal(99, api.LastQuery.Offset); // od ostatniego wczytanego wiersza (TableChunks)
+        Assert.Equal(Enumerable.Range(1, 199), model.Contractors.Select(x => x.Id)); Assert.Same(selected, model.SelectedContractor);
         model.SearchText = "nowe";
         Assert.Equal(0, api.LastQuery.Offset); // Zmiana filtra wczytuje listę od początku.
         Assert.Equal(100, model.Contractors.Count); Assert.Null(model.SelectedContractor);

@@ -218,4 +218,16 @@ public sealed class JpkGatewayTests
         Assert.False(JpkUploadRules.IsDelivered(300));
         Assert.True(JpkUploadRules.IsDelivered(401));
     }
+
+    // Przegląd 98c977d, R11: porównywalny jest tylko skrót SHA-256; dawny albo uszkodzony zapis nie jest „innym plikiem”.
+    [Fact]
+    public void UpoHash_OnlySha256IsComparable()
+    {
+        byte[] file = [1, 2, 3];
+        var upo = JpkUpoReader.Read(Upo("ref1", file))!;
+        Assert.Equal(SHA256.HashData(file), JpkUpoReader.HashOf(upo));
+        Assert.Null(JpkUpoReader.HashOf(upo with { DocumentHash = "AAAA" }));
+        Assert.Null(JpkUpoReader.HashOf(upo with { DocumentHash = "nie base64" }));
+        Assert.False(JpkUpoReader.Matches(upo with { DocumentHash = null }, SHA256.HashData(file)));
+    }
 }

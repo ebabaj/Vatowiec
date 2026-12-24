@@ -171,19 +171,28 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     }
 
     // ADR-092: przeliczenie wpisów dokumentu po jego zmianie (pod blokadą i w transakcji wywołującego): wpis tej samej daty zostaje z uwagami
-    // i datą wpisu, nadmiarowe są wycofane, brakujące dodane. Puste drafts — wycofanie wszystkich.
+    // i datą wpisu, nadmiarowe są wycofane, brakujące dodane. Puste drafts — wycofanie wszystkich. Zmiana daty jednej z kilku pozycji to ten
+    // sam wpis z nową datą: resztę dobieramy po tych samych kwotach, a gdy zostaje tyle samo wpisów co projektów — w kolejności dat.
     internal async Task Replace(int documentId, RevenueEntryDraft[] drafts, VatEntryActor actor, CancellationToken ct)
     {
         var entries = await db.RevenueEntries.AsTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.RevenueDate).ThenBy(x => x.Id).ToListAsync(ct);
         await EnsureWritable(entries.Select(x => x.Period).Concat(drafts.Select(x => x.Period)), drafts, ct);
         var open = drafts.ToList();
-        var pairs = new List<(RevenueEntry Entry, RevenueEntryDraft? Draft)>();
-        foreach (var entry in entries)
+        var matched = new Dictionary<RevenueEntry, RevenueEntryDraft>();
+        void Match(Func<RevenueEntry, RevenueEntryDraft, bool> same)
         {
-            var draft = open.FirstOrDefault(x => x.RevenueDate == entry.RevenueDate) ?? (entries.Count == 1 && open.Count == 1 ? open[0] : null);
-            if (draft is not null) open.Remove(draft);
-            pairs.Add((entry, draft));
+            foreach (var entry in entries.Where(x => !matched.ContainsKey(x)))
+                if (open.FirstOrDefault(x => same(entry, x)) is { } draft)
+                {
+                    matched[entry] = draft;
+                    open.Remove(draft);
+                }
         }
+        static LumpSumAmount[] Sums(RevenueEntryDraft x) => LumpSumAmount.Sum(x.Amounts ?? []);
+        Match((entry, draft) => draft.RevenueDate == entry.RevenueDate);
+        Match((entry, draft) => Sums(Draft(entry)).SequenceEqual(Sums(draft)));
+        if (entries.Count - matched.Count == open.Count) Match((_, _) => true);
+        var pairs = entries.Select(x => (Entry: x, Draft: matched.GetValueOrDefault(x))).ToList();
         foreach (var (entry, draft) in pairs)
         {
             var before = Snapshot(entry);
@@ -303,6 +312,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                               d.SaleDate,
                               d.CurrencyCode,
                               d.Attention,
+                              d.RowVersion,
                               x.Date,
                               Net = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount),
                               Vat = db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount),
@@ -325,9 +335,12 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                 [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id), x.Attention), context);
             return new RevenuePendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, names.GetValueOrDefault(x.Id), x.Net,
                 x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0),
-                [.. proposal.Entries.SelectMany(e => e.Amounts!).Select(a => a.Rate).Distinct().OrderDescending()], proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault());
+                Rates(proposal.Entries), proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault(),
+                Convert.ToBase64String(x.RowVersion));
         })];
     }
+
+    private static decimal[] Rates(RevenueEntryDraft[] entries) => [.. entries.SelectMany(e => e.Amounts!).Select(a => a.Rate).Distinct().OrderDescending()];
 
     private IQueryable<PendingDocument> Waiting(int from, int? to, RevenueContext context)
     {
@@ -353,22 +366,34 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     public async Task<RevenueBatchResponse> Batch(RevenueBatchRequest? request, VatEntryActor actor, CancellationToken ct)
     {
         if (request?.DocumentIds is not { Length: > 0 } ids || ids.Length > BatchLimit) throw Invalid($"Wybierz od 1 do {BatchLimit} dokumentów.", "DocumentIds");
-        var context = await Context(ct);
         var (saved, defaults) = (0, 0);
         var skipped = new List<KpirBatchSkipped>();
+        var seen = (request.Seen ?? []).DistinctBy(x => x.DocumentId).ToDictionary(x => x.DocumentId);
         foreach (var id in ids.Distinct())
         {
             var number = await db.Documents.AsNoTracking().Where(x => x.Id == id).Select(x => x.Number).FirstOrDefaultAsync(ct);
             try
             {
-                var proposal = await Propose(id, context, ct);
+                // Propozycja i ustawienia firmy (stawka podstawowa) — pod blokadą, razem z zapisem.
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+                var proposal = await Propose(id, await Context(ct), ct);
+                if (seen.TryGetValue(id, out var before) && before.RowVersion != proposal.DocumentRowVersion)
+                {
+                    skipped.Add(new(id, number, PendingDocumentSeen.ChangedText));
+                    continue;
+                }
                 if (proposal.Blocking.Length > 0 || proposal.Entries.Length == 0)
                 {
                     skipped.Add(new(id, number, proposal.Blocking.FirstOrDefault() ?? "Brak kwot do ewidencji."));
                     continue;
                 }
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                await CompanyWriteLock.Acquire(db, KpirEntryService.LockResource, ct);
+                // Stawka na liście jest zatwierdzana razem z dokumentem — inna (nowa kategoria, stawka podstawowa) wymaga ponownego zaznaczenia.
+                if (before?.Rates is { } rates && !rates.OrderDescending().SequenceEqual(Rates(proposal.Entries)))
+                {
+                    skipped.Add(new(id, number, "Stawka ryczałtu zmieniła się po wczytaniu listy — sprawdź ją i zaznacz dokument ponownie."));
+                    continue;
+                }
                 await Insert(id, proposal.DocumentRowVersion, proposal.Entries, actor, ct);
                 await transaction.CommitAsync(ct);
                 saved++;

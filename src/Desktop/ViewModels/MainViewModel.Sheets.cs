@@ -26,6 +26,11 @@ public sealed partial class MainViewModel
             if (message.Length == 0) Report("Nie zapisano arkusza — nie udało się wczytać wszystkich wierszy tabeli. Spróbuj ponownie.");
             return;
         }
+        if (IsShifted(tableId))
+        {
+            Report("Nie zapisano arkusza — tabela zmieniła się w trakcie wczytywania, więc część wierszy mogłaby się powtórzyć albo zniknąć. Odśwież tabelę i zapisz ją ponownie.");
+            return;
+        }
         await Run(async () =>
         {
             var shown = rows().ToArray();
@@ -51,6 +56,18 @@ public sealed partial class MainViewModel
         "KsefInvoices" => Ksef?.HasMore == true,
         _ when IsVatEntryTable(tableId) => vatRegisters?.HasMore == true,
         _ when tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => DocumentDictionaries?.HasMore == true,
+        _ => false
+    };
+
+    // Wiersze przesunęły się na serwerze między porcjami (TableChunks) — lista może mieć powtórzenia albo braki.
+    private bool IsShifted(string tableId) => tableId switch
+    {
+        "Contractors" => contractorChunks.Shifted,
+        "CurrencyRates" => Currencies?.IsRatesShifted == true,
+        "Documents" => documents?.IsShifted == true,
+        "KsefInvoices" => Ksef?.IsShifted == true,
+        _ when IsVatEntryTable(tableId) => vatRegisters?.IsShifted == true,
+        _ when tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => DocumentDictionaries?.IsShifted == true,
         _ => false
     };
 

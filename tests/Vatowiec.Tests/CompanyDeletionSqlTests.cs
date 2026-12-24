@@ -164,6 +164,50 @@ public sealed class CompanyDeletionSqlTests
         }
     }
 
+    // Przegląd 98c977d, R15: po usunięciu bazy archiwum jest jedyną kopią — uszkodzone wstrzymuje czyszczenie, a skrót pochodzi z manifestu.
+    [ProvisioningSqlFact]
+    public async Task Delete_ResumedAfterDrop_ChecksArchiveBeforePurge()
+    {
+        await using var tx = await PreservedSystemTransaction.Open(); using var app = App(tx);
+        using var scope = app.Services.CreateScope();
+        var admin = await Account(scope.ServiceProvider, true, "Fixture!1a-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(BackupBase, "tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var clock = new MutableClock(DateTimeOffset.UtcNow);
+        CompanyOperation? provisioned = null;
+        try
+        {
+            provisioned = await Provision(tx, admin, clock, "Firma do usuniecia " + Guid.NewGuid().ToString("N")[..8]);
+            Guid id; string archive;
+            await using (var db = tx.Context()) id = (await new CompanyOperationRequests(db, clock).RequestDelete(new(admin.Id, admin.UserName!), Guid.NewGuid(), provisioned.CompanyId, true, false, default)).Operation.Id;
+            await using (var db = tx.Context())
+                Assert.True(await Executor(db, clock, "worker", stage => stage == CompanyOperationStages.DatabaseDropped ? throw new InvalidOperationException("injected") : Task.CompletedTask, root).RunNext(default));
+            Assert.False(await DatabaseExists(provisioned.DatabaseName));
+            await using (var db = tx.Context())
+            {
+                var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
+                archive = Path.Combine(root, state.BackupFileName!);
+                clock.Advance(state.NextAttemptAtUtc!.Value - clock.GetUtcNow() + TimeSpan.FromMinutes(1));
+            }
+            var manifest = await File.ReadAllTextAsync(BackupStorage.ManifestPath(archive));
+            await CompanyBackupSqlTests.Damage(archive);
+            await using (var db = tx.Context()) Assert.True(await Executor(db, clock, "worker", backupRoot: root).RunNext(default));
+            Assert.Equal(manifest, await File.ReadAllTextAsync(BackupStorage.ManifestPath(archive)));
+            await using (var db = tx.Context())
+            {
+                var state = await db.CompanyOperations.AsNoTracking().SingleAsync(x => x.Id == id);
+                Assert.Equal((CompanyOperationStatuses.NeedsReconciliation, "backup_checksum_mismatch"), (state.Status, state.LastErrorCode));
+                Assert.True(await db.Companies.AnyAsync(x => x.Id == provisioned.CompanyId));
+                Assert.False(await db.DeletedCompanies.AnyAsync(x => x.CompanyId == provisioned.CompanyId));
+            }
+        }
+        finally
+        {
+            if (provisioned is not null) await DropOwned(provisioned);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [ProvisioningSqlFact]
     public async Task Delete_WithoutArchiveWaitsTenMinutes_CancelRestoresAccess_FailureCanBeCancelled_ThenDeletesWithoutHistoryFile()
     {

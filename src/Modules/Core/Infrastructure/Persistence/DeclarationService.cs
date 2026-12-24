@@ -55,7 +55,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.UpoReceiptDate, x.UpoReferenceNumber, x.UpoDocumentHash, x.UpoTaxOfficeCode, x.UpoFileName, x.UpoPdfFileName, x.TaxDue,
         x.Surplus, x.CarryForward, x.PreviousSurplus, x.Notes,
         x.FileSha256 is not null && x.FileStoreYear is { } year && activeYears.Contains(year), Convert.ToBase64String(x.RowVersion), x.GatewayCheckedAtUtc, x.GatewayEnvironment,
-        x.PeriodFrom, x.PeriodTo, x.IsOnDemand, x.CaseNumber);
+        x.PeriodFrom, x.PeriodTo, x.IsOnDemand, x.CaseNumber,
+        x.UpoSha256 is null ? null : Convert.ToHexString(x.UpoSha256), x.UpoPdfSha256 is null ? null : Convert.ToHexString(x.UpoPdfSha256));
 
     private static byte[] Content(string? base64, string what)
     {
@@ -303,6 +304,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             case DeclarationFields.ReferenceNumber:
                 var reference = Limit(text, 100);
                 // ADR-076: numer wpisany ręcznie sprawdza się jak w ADR-074 (środowisko z konfiguracji usługi Operations).
+                if (reference != row.ReferenceNumber && ConfirmedByGateway(row))
+                    throw Error(409, "upo_confirmed", "Numer referencyjny potwierdza UPO pobrane z bramki Ministerstwa Finansów — nie można go zmienić.");
                 if (reference != row.ReferenceNumber)
                     (row.ReferenceNumber, row.GatewayStatusCode, row.GatewayStatusText, row.GatewayCheckedAtUtc, row.GatewayEnvironment) = (reference, null, null, null, null);
                 break;
@@ -363,6 +366,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
         var year = row.FileStoreYear ?? (short)((row.Period ?? clock.GetUtcNow().Year * 100) / 100);
         var pdf = request.Kind == DeclarationFileKinds.UpoPdf;
+        if (!pdf) EnsureOwnUpo(row, content);
         var sha = await files.Put(year, content, fileName, pdf ? "application/pdf" : "application/xml", actor.File, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -370,6 +374,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         var tracked = await db.Declarations.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
         if (Convert.ToBase64String(tracked.RowVersion) != request.RowVersion)
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
+        if (!pdf) EnsureOwnUpo(tracked, content);
         var before = Snapshot(tracked);
         tracked.FileStoreYear ??= year;
         if (pdf) { tracked.UpoPdfSha256 = sha; tracked.UpoPdfFileName = fileName; }
@@ -379,6 +384,24 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Response(tracked, await ActiveYears(ct));
+    }
+
+    // Dowód przyjęcia pobrany z bramki MF (ADR-074) — zgodny z numerem i plikiem deklaracji.
+    private static bool ConfirmedByGateway(Declaration row) => row is { UpoSha256: not null, UpoReferenceNumber: not null, GatewayStatusCode: JpkGatewayRules.Accepted };
+
+    // ADR-074 §2: UPO dołączone ręcznie przechodzi tę samą próbę co pobrane z bramki — numer referencyjny i skrót pliku nie mogą
+    // wskazywać innej deklaracji. Czego nie da się porównać (deklaracja wysłana poza programem bez numeru, skrót w dawnym zapisie),
+    // o tym decyduje użytkownik. UPO potwierdzonego przez bramkę inny plik nie zastępuje.
+    private static void EnsureOwnUpo(Declaration row, byte[] content)
+    {
+        if (JpkUpoReader.Read(Encoding.UTF8.GetString(content).TrimStart('\uFEFF')) is not { } upo)
+            throw Error(400, "validation_failed", "Wskazany plik XML nie jest urzędowym poświadczeniem odbioru (UPO).");
+        if (ConfirmedByGateway(row) && !SHA256.HashData(content).AsSpan().SequenceEqual(row.UpoSha256))
+            throw Error(409, "upo_confirmed", "Deklaracja ma już UPO pobrane z bramki Ministerstwa Finansów — nie można go zastąpić innym plikiem.");
+        if (row.ReferenceNumber is { } reference && !string.Equals(reference.Trim(), upo.ReferenceNumber, StringComparison.OrdinalIgnoreCase))
+            throw Error(409, "upo_mismatch", $"To UPO dotyczy innego numeru referencyjnego ({upo.ReferenceNumber}) niż deklaracja ({reference}).");
+        if (row.FileSha256 is { } file && JpkUpoReader.HashOf(upo) is { } hash && !hash.AsSpan().SequenceEqual(file))
+            throw Error(409, "upo_mismatch", "To UPO dotyczy innego pliku — skrót dokumentu w UPO nie zgadza się z plikiem deklaracji.");
     }
 
     // Nagłówek PDF stoi na początku pliku, najwyżej za krótkim wstępem.

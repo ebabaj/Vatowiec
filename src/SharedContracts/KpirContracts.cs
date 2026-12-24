@@ -80,9 +80,10 @@ public sealed record KpirEntryDraft(int Period, DateOnly? EventDate, string? Ent
 public sealed record KpirEntryItem(int Id, int DocumentId, KpirEntryDraft Entry, string RowVersion, int Lp = 0, string? DocumentKind = null);
 
 // Propozycja „Do księgi” (nic nie zapisuje). Blocking — uwagi wstrzymujące zapis propozycji; Info — przypomnienia.
-public sealed record KpirProposal(int DocumentId, string DocumentRowVersion, KpirEntryDraft[] Entries, string[] Blocking, string[] Info);
+// VatState — odliczenie VAT, z którego policzono koszt; zapis podaje je z powrotem, a zmienione w tym czasie wstrzymuje wpis.
+public sealed record KpirProposal(int DocumentId, string DocumentRowVersion, KpirEntryDraft[] Entries, string[] Blocking, string[] Info, string? VatState = null);
 
-public sealed record KpirSaveRequest(Guid OperationId, string DocumentRowVersion, KpirEntryDraft[] Entries);
+public sealed record KpirSaveRequest(Guid OperationId, string DocumentRowVersion, KpirEntryDraft[] Entries, string? VatState = null);
 
 public sealed record KpirUpdateRequest(string RowVersion, KpirEntryDraft Entry);
 
@@ -108,9 +109,16 @@ public sealed record KpirMonthResponse(int Period, KpirEntryItem[] Entries, Kpir
 
 // „Dokumenty do ujęcia” w miesiącu (sprzedaż — data sprzedaży albo wystawienia, zakup — data wpływu albo wystawienia).
 public sealed record KpirPendingDocument(int DocumentId, string? KindSymbol, string? Number, DateOnly? IssueDate, DateOnly? Date, string Direction,
-    string? CounterpartyName, decimal? NetAmount, decimal? GrossAmount);
+    string? CounterpartyName, decimal? NetAmount, decimal? GrossAmount, string? RowVersion = null);
 
-public sealed record KpirBatchRequest(int[] DocumentIds);
+// Dokument w postaci, w jakiej użytkownik widział go na liście „do ujęcia” (Rates — tylko ewidencja przychodów): zmieniony później
+// jest we wpisie zbiorczym pomijany z opisem.
+public sealed record PendingDocumentSeen(int DocumentId, string RowVersion, decimal[]? Rates = null)
+{
+    public const string ChangedText = "Dokument zmienił się po wczytaniu listy — sprawdź go i zaznacz ponownie.";
+}
+
+public sealed record KpirBatchRequest(int[] DocumentIds, PendingDocumentSeen[]? Seen = null);
 
 public sealed record KpirBatchSkipped(int DocumentId, string? Number, string Reason);
 

@@ -52,15 +52,34 @@ public sealed partial class DocumentEditor
             var list = new List<string>();
             if (Lines.Any(Extra)) list.Add("szczegóły pozycji");
             if (Parties.Count > new[] { Seller, Buyer }.Count(x => x.HasContractor)) list.Add("dodatkowe strony");
-            if (Payments.Count > 1 || Payments.Count == 1 && DueRow is null) list.Add("płatności");
+            // Z jednej płatności widać formę i termin; kwota i opis terminu (np. „14 dni od dostawy”) są tylko na zakładce.
+            if (Payments.Count > 1 || Payments.Count == 1 && DueRow is not { Amount: "", TermCount: "", TermUnit: "", TermEvent: "" }) list.Add("płatności");
             if (BankAccounts.Count > 0) list.Add("rachunki bankowe");
             if (Descriptions.Count > 0) list.Add("opisy");
             if (Settlements.Count > 0) list.Add("rozliczenie");
             if (Relations.Count > 0) list.Add("powiązania");
             if (ExchangeRates.Count > 0) list.Add("kursy");
             if (Notes.Length > 0) list.Add("uwagi");
+            list.AddRange(HiddenHeader());
             return list.Count == 0 ? "" : $"Dokument ma też: {string.Join(", ", list)}. Zobaczysz je po wybraniu „Wszystkie pola”.";
         }
+    }
+    // Pola nagłówka, których prosty formularz nie ma, oraz te, które firma ukryła w ustawieniach dokumentów.
+    private IEnumerable<string> HiddenHeader()
+    {
+        if (Author.Id is not null) yield return "wystawcę";
+        if (IssuePlace.Length > 0) yield return "miejsce wystawienia";
+        if (PeriodFrom is not null || PeriodTo is not null) yield return "okres";
+        if (KsefNumber.Length > 0) yield return "numer KSeF";
+        if (KsefAssignedAt.Length > 0) yield return "datę nadania numeru KSeF";
+        if (!ShowInternalNumber && InternalNumber.Length > 0) yield return "numer ewidencyjny";
+        if (!ShowNumber && Number.Length > 0) yield return "numer faktury";
+        if (!ShowIssueDate && IssueDate is not null) yield return "datę wystawienia";
+        if (!ShowSaleDate && SaleDate is not null) yield return "datę operacji";
+        if (!ShowReceivedDate && ReceivedDate is not null) yield return "datę otrzymania";
+        if (!ShowCurrency && Currency.Code is { } currency && currency != "PLN") yield return "walutę";
+        if (!ShowPaymentMethod && HeaderMethod.Code is not null) yield return "formę płatności";
+        if (!ShowDueDate && HeaderDueDate is not null) yield return "termin płatności";
     }
     public bool HasHiddenNotice => HiddenNotice.Length > 0;
 

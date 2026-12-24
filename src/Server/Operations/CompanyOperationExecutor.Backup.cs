@@ -44,22 +44,22 @@ public sealed partial class CompanyOperationExecutor
     private async Task<(long Size, string Sha, DateTimeOffset CreatedAt)> WriteVerifiedBackup(CompanyOperation operation, string path,
         string writtenStage, string verifiedStage, string kind, string[] migrations, CancellationToken ct)
     {
-        FileStoreBackup[] fileStores;
-        if (!HasReached(operation, verifiedStage))
+        // Kopia sprawdzona w poprzednim przebiegu: ma być tą samą kopią, więc jej skrótów i manifestu nie zapisujemy od nowa.
+        if (HasReached(operation, verifiedStage))
         {
-            if (!HasReached(operation, writtenStage) || !File.Exists(path))
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                // Nazwa bazy z rejestracji, sprawdzona ścisłym wzorcem identyfikatora.
-                await ExecuteMaster(operation, $"BACKUP DATABASE [{operation.DatabaseName}] TO DISK = @path WITH COPY_ONLY, CHECKSUM, INIT, FORMAT, NAME = @name;",
-                    path, ct, ("@name", ("VATowiec " + operation.CompanyName)[..Math.Min(128, 9 + operation.CompanyName.Length)]));
-            }
-            await Checkpoint(operation, writtenStage, ct);
-            await ExecuteMaster(operation, "RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM;", path, ct);
-            fileStores = await BackupFileStores(operation, path, ct); // ADR-073: komplet z bazami plików firmy.
+            var verified = await VerifiedBackup(operation, path, ct);
+            return (verified.SizeBytes, verified.Sha256, verified.CreatedAtUtc);
         }
-        else if (!File.Exists(path)) throw new OperationFailure("backup_file_missing", reconcile: true);
-        else fileStores = await FileStoresFromManifest(path, ct);
+        if (!HasReached(operation, writtenStage) || !File.Exists(path))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Nazwa bazy z rejestracji, sprawdzona ścisłym wzorcem identyfikatora.
+            await ExecuteMaster(operation, $"BACKUP DATABASE [{operation.DatabaseName}] TO DISK = @path WITH COPY_ONLY, CHECKSUM, INIT, FORMAT, NAME = @name;",
+                path, ct, ("@name", ("VATowiec " + operation.CompanyName)[..Math.Min(128, 9 + operation.CompanyName.Length)]));
+        }
+        await Checkpoint(operation, writtenStage, ct);
+        await ExecuteMaster(operation, "RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM;", path, ct);
+        var fileStores = await BackupFileStores(operation, path, ct); // ADR-073: komplet z bazami plików firmy.
         var (size, sha) = await Hash(path, ct);
         var createdAt = clock.GetUtcNow();
         var manifest = new BackupManifest(ManifestFormat, kind, operation.ActorIssuerId, operation.CompanyId, operation.CompanyName,
@@ -68,6 +68,29 @@ public sealed partial class CompanyOperationExecutor
         await File.WriteAllTextAsync(BackupStorage.ManifestPath(path), JsonSerializer.Serialize(manifest, ManifestJson), ct);
         await Checkpoint(operation, verifiedStage, ct);
         return (size, sha, createdAt);
+    }
+
+    // Ponowienie po zapisanym manifeście: kopia bazy firmy i komplet baz plików muszą mieć na dysku rozmiary i skróty z manifestu
+    // tej operacji. Plik zmieniony po sprawdzeniu nie staje się dobrą kopią przez przeliczenie skrótu — operacja wymaga uzgodnienia.
+    private static async Task<BackupManifest> VerifiedBackup(CompanyOperation operation, string path, CancellationToken ct)
+    {
+        if (!File.Exists(path)) throw new OperationFailure("backup_file_missing", reconcile: true);
+        var manifestPath = BackupStorage.ManifestPath(path);
+        if (!File.Exists(manifestPath)) throw new OperationFailure("backup_manifest_missing", reconcile: true);
+        var manifest = await ReadManifest(manifestPath, ct);
+        if (manifest is null || manifest.Format != ManifestFormat || manifest.InstallationId != operation.ActorIssuerId ||
+            manifest.CompanyId != operation.CompanyId || manifest.OperationId != operation.Id)
+            throw new OperationFailure("backup_manifest_invalid", reconcile: true);
+        var directory = Path.GetDirectoryName(path)!;
+        foreach (var (file, size, sha) in (manifest.FileStores ?? []).Select(x => (Path.Combine(directory, Path.GetFileName(x.FileName)), x.SizeBytes, x.Sha256))
+                     .Prepend((path, manifest.SizeBytes, manifest.Sha256)))
+        {
+            if (!File.Exists(file)) throw new OperationFailure("backup_file_missing", reconcile: true);
+            var (actualSize, actualSha) = await Hash(file, ct);
+            if (actualSize != size || !string.Equals(actualSha, sha, StringComparison.OrdinalIgnoreCase))
+                throw new OperationFailure("backup_checksum_mismatch", reconcile: true);
+        }
+        return manifest;
     }
 
     // Źródło kopii musi nadal być zarejestrowaną bazą tej firmy, z jej własnym profilem.

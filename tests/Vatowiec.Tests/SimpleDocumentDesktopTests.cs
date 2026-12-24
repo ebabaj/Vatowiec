@@ -199,4 +199,48 @@ public sealed class SimpleDocumentDesktopTests
         await model.OpenContractorFromDocument(9, false); model.CancelEditor();
         Assert.Equal(31, screen.Editor.CounterpartyId);
     }
+
+    // Przegląd 98c977d, R20: każde pole nagłówka i płatności, którego prosty formularz nie pokazuje, jest wymienione w uwadze.
+    [Theory]
+    [InlineData("Author", "wystawcę")]
+    [InlineData("IssuePlace", "miejsce wystawienia")]
+    [InlineData("PeriodFrom", "okres")]
+    [InlineData("PeriodTo", "okres")]
+    [InlineData("KsefNumber", "numer KSeF")]
+    [InlineData("KsefAssignedAt", "datę nadania numeru KSeF")]
+    [InlineData("Notes", "uwagi")]
+    [InlineData("PaymentAmount", "płatności")]
+    [InlineData("PaymentTerm", "płatności")]
+    public void HiddenNotice_NamesDataNotShown(string field, string text)
+    {
+        var date = new DateOnly(2026, 11, 2);
+        var header = new DocumentHeaderData(Sale, Number: "FS 1", IssueDate: date);
+        DocumentPaymentData[] payments = [new("DUE", date)];
+        switch (field)
+        {
+            case "Author": header = header with { AuthorContractorId = 8 }; break;
+            case "IssuePlace": header = header with { IssuePlace = "Miasto" }; break;
+            case "PeriodFrom": header = header with { PeriodFrom = date }; break;
+            case "PeriodTo": header = header with { PeriodTo = date }; break;
+            case "KsefNumber": header = header with { KsefNumber = "fikcyjny" }; break;
+            case "KsefAssignedAt": header = header with { KsefAssignedAt = DateTimeOffset.UnixEpoch }; break;
+            case "Notes": header = header with { Notes = "x" }; break;
+            case "PaymentAmount": payments = [payments[0] with { Amount = 10m }]; break;
+            case "PaymentTerm": payments = [payments[0] with { TermCount = 14, TermUnit = "dni" }]; break;
+        }
+        var editor = Editor(new DocumentData(header, Payments: payments));
+        editor.IsSimple = true;
+        Assert.Equal($"Dokument ma też: {text}. Zobaczysz je po wybraniu „Wszystkie pola”.", editor.HiddenNotice);
+        Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
+    public void HiddenNotice_NamesHeaderFieldsHiddenByCompany()
+    {
+        var editor = Editor(new DocumentData(new DocumentHeaderData(Sale, Number: "FS 1", InternalNumber: "1/2026", IssueDate: new(2026, 11, 2))));
+        editor.IsSimple = true;
+        Assert.Equal("", editor.HiddenNotice);
+        editor.Choices.Display = DocumentDisplaySettings.Default with { Hidden = new HashSet<string> { "InternalNumber", "IssueDate" } };
+        Assert.Contains("numer ewidencyjny, datę wystawienia", editor.HiddenNotice);
+    }
 }

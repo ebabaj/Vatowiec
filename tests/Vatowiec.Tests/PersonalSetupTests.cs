@@ -193,6 +193,33 @@ public sealed class PersonalSetupTests
         await PersonalInstallation.LocalDb("stop", target.Instance);
         Report(root, target, "interruption-after-commit, authoritative SQL seal recovery, no duplicate accounts or company");
     }
+
+    // Przegląd 98c977d, R18: baza firmy z nowszej wersji zatrzymuje aktualizację, zanim zmieni się baza programu.
+    [PersonalLocalDbFact]
+    public async Task RealLocalDb_UpdateChecksEveryDatabaseBeforeFirstChange()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var root = NewRoot();
+        using var setup = new PersonalInstallation(root);
+        await setup.Initialize(Input(), _ => Task.CompletedTask);
+        await using var system = System(setup.Target);
+        var last = (await system.Database.GetAppliedMigrationsAsync()).Order(StringComparer.Ordinal).Last();
+        async Task Execute(string database, string sql, string id)
+        {
+            await using var connection = new SqlConnection(setup.Target.Connection(database)); await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection); command.Parameters.AddWithValue("@id", id);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        }
+        await Execute(setup.Target.System, "DELETE FROM dbo.__EFMigrationsHistory WHERE MigrationId = @id", last);
+        await Execute(FixtureDatabase, "INSERT INTO dbo.__EFMigrationsHistory (MigrationId, ProductVersion) VALUES (@id, N'99.0.0')", "99991231000000_Nowsza");
+        var error = await Assert.ThrowsAsync<PersonalSetupException>(() => setup.Update(_ => Task.CompletedTask));
+        Assert.Contains("Niczego nie zmieniono", error.Message);
+        Assert.False(Directory.Exists(Path.Combine(setup.BackupRoot, "_aktualizacja")));
+        Assert.DoesNotContain(last, await system.Database.GetAppliedMigrationsAsync());
+        Report(root, setup.Target, "update: every migration history checked before the first change");
+        await PersonalInstallation.LocalDb("stop", setup.Target.Instance);
+    }
+
     private static SystemDbContext System(PersonalDatabaseTarget target) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(target.Connection(target.System)).Options);
     private sealed class SimulatedInterruption : Exception;
     private static void Report(string root, PersonalDatabaseTarget target, string checks)

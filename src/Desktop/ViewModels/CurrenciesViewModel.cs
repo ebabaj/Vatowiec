@@ -306,6 +306,8 @@ public sealed class CurrenciesViewModel(
     { if (!host.IsBusy()) { RateCurrencyFilter = null; RateTableFilter = 0; RateFromFilter = RateToFilter = null; PublishRateChoices(); host.ChangedAll(); } }
     private static DateOnly? Date(DateTimeOffset? value) => value == null ? null : DateOnly.FromDateTime(value.Value.Date);
     private string? RateTableCode => RateTableFilter == 0 ? null : new[] { "A", "B", "C" }[RateTableFilter - 1];
+    private readonly TableChunks rateChunks = new();
+    public bool IsRatesShifted => rateChunks.Shifted;
     private async Task ReadRates(int offset)
     {
         if (!isOpen()) return;
@@ -313,13 +315,14 @@ public sealed class CurrenciesViewModel(
         var filter = JsonSerializer.Serialize(new { RateCurrencyFilter?.Code, RateTableFilter, From = Date(RateFromFilter), To = Date(RateToFilter), RateDescending, Sort = TableSorts.Format(rateSort), Filters = rateTable.FilterKey });
         if (loadedRateFilter != filter || offset != RateRows.Count) offset = 0;
         var page = await api.Rates(companyId, RateCurrencyFilter?.Code, RateTableCode,
-            Date(RateFromFilter), Date(RateToFilter), offset, RateDescending, rateSort, MainViewModel.TableChunk + 1, rateFilters.Length == 0 ? null : rateFilters);
+            Date(RateFromFilter), Date(RateToFilter), TableChunks.Offset(offset), RateDescending, rateSort, MainViewModel.TableChunk + 1, rateFilters.Length == 0 ? null : rateFilters);
         if (page.CompanyId != companyId || page.Items.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "Kursy dotyczą innej firmy.");
+        var next = rateChunks.Accept(page.Items, offset, x => x.Id == RateRows[^1].Id);
         if (offset == 0) RateRows.Clear();
-        foreach (var row in page.Items.Take(MainViewModel.TableChunk)) RateRows.Add(row);
+        foreach (var row in next) RateRows.Add(row);
         if (offset == 0) rateCount = await TableCounts.Read(() => api.CountRates(companyId, RateCurrencyFilter?.Code, RateTableCode, Date(RateFromFilter), Date(RateToFilter),
             rateFilters.Length == 0 ? null : rateFilters));
-        HasNextRates = page.Items.Length > MainViewModel.TableChunk;
+        HasNextRates = rateChunks.More;
         loadedRateFilter = filter;
         StoredRateDates = (page.Sync?.Summary ?? $"Ostatnie tabele NBP: A {page.LastA:dd.MM.yyyy} · B {page.LastB:dd.MM.yyyy} · C {page.LastC:dd.MM.yyyy}.") +
             "\nKursy NBP są wspólne dla wszystkich firm instalacji; pobiera je codziennie około 13:00 usługa VATowiec Operations.";

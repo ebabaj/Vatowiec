@@ -255,9 +255,10 @@ public sealed class RevenueViewModel : INotifyPropertyChanged, ICountedTable
     {
         int saved = 0, withDefault = 0;
         var results = new Dictionary<int, string>();
-        foreach (var part in pendingAll.Where(x => x.Selected).Select(x => x.Item.DocumentId).ToArray().Chunk(BatchLimit))
+        foreach (var part in pendingAll.Where(x => x.Selected).Select(x => x.Item).ToArray().Chunk(BatchLimit))
         {
-            var response = await api.RevenueBatch(companyId, new RevenueBatchRequest(part));
+            var response = await api.RevenueBatch(companyId, new RevenueBatchRequest([.. part.Select(x => x.DocumentId)],
+                [.. part.Where(x => x.RowVersion is not null).Select(x => new PendingDocumentSeen(x.DocumentId, x.RowVersion!, x.Rates))]));
             saved += response.Saved; withDefault += response.WithDefaultRate;
             foreach (var skipped in response.Skipped) results[skipped.DocumentId] = "pominięty — " + skipped.Reason;
         }

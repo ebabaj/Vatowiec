@@ -142,7 +142,9 @@ wydaniem poprawki.
 **Przegląd zmiany 98c977d (polecenie właściciela 2026-12-24, [raport](docs/przeglad-kodu-98c977d.md)):** poprawki w trzech etapach, w tym zakresie agent sam robi
 commity i push. Etap 1: dokument bez wystawcy rozpoznaje po sprzedawcy wyłącznie `SameInvoice.Unsigned` — import nie wpisuje wystawcy sam i nie zakłada drugiego dokumentu
 (nowy import robi tak samo); brak kwoty netto w pozycji nigdy nie jest zerem w księdze; limit ulg na złe długi ma wyłącznie `VatBadDebtCalculator.Exceeded`; pozycja, która dopiero
-po zmianie dokumentu wchodzi według stawki podstawowej ryczałtu, wymaga zgody (`ledger_rate`).
+po zmianie dokumentu wchodzi według stawki podstawowej ryczałtu, wymaga zgody (`ledger_rate`). Etap 2: wznowiona kopia nigdy nie zapisuje nowego manifestu — sprawdza ją
+`VerifiedBackup`; lista porcjami używa `TableChunks`; plik wytworzony zapisuje i odnajduje wyłącznie `GeneratedJpk` (`SaveBeside`, `Existing` — zgodność SHA-256);
+zapis księgi porównuje `VatState`, a wpis zbiorczy `PendingDocumentSeen` — nowy wpis zbiorczy ma robić tak samo.
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze

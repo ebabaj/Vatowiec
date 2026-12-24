@@ -159,8 +159,8 @@ public sealed record RevenueMonthResponse(int Period, RevenueEntryItem[] Entries
 
 // Rates — stawki, które program zaproponuje; DefaultRate — pozycje bez stawki dostaną stawkę podstawową; Problem — co wstrzyma wpis zbiorczy.
 public sealed record RevenuePendingDocument(int DocumentId, string? KindSymbol, string? Number, DateOnly? IssueDate, DateOnly? Date,
-    string? CounterpartyName, decimal? NetAmount, decimal? GrossAmount, decimal[] Rates, bool DefaultRate, string? Problem);
+    string? CounterpartyName, decimal? NetAmount, decimal? GrossAmount, decimal[] Rates, bool DefaultRate, string? Problem, string? RowVersion = null);
 
-public sealed record RevenueBatchRequest(int[] DocumentIds);
+public sealed record RevenueBatchRequest(int[] DocumentIds, PendingDocumentSeen[]? Seen = null);
 
 public sealed record RevenueBatchResponse(int Saved, int WithDefaultRate, KpirBatchSkipped[] Skipped);
