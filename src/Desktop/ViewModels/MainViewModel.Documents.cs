@@ -161,6 +161,8 @@ public sealed partial class MainViewModel
         DocumentOperation("Karta kontrahenta", "DocumentCounterpartyCard", () => Fire(() => d.OpenContractorCard(d.Editor?.CounterpartyId, false)),
             () => d.CanOpenContractorCard && d.Editor != null, hint: "Kontrahent dokumentu — przy zakupie sprzedawca, przy sprzedaży nabywca"),
         DocumentOperation("Dodaj pozycję", "AddDocumentLineOperation", () => d.Editor?.AddLine(), () => d.CanEdit && d.Editor != null),
+        DocumentOperation("Przelicz podsumowanie", "RecalculateDocument", () => d.Editor?.Recalculate(), () => d.CanEdit && d.Editor is { CanRecalculate: true },
+            hint: "Liczy podsumowanie VAT i kwotę ogółem z pozycji — zastępuje to, co w nich wpisano."),
         .. d.Editor is { HasAttention: true } marked ? new[] { DocumentOperation("Usuń oznaczenie uwagi", "ClearDocumentAttention", marked.ClearAttention, () => d.CanEdit,
             hint: "Gdy dokument jest już sprawdzony i poprawiony. Oznaczenie zniknie po zapisaniu dokumentu.") } : [],
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),

@@ -179,6 +179,8 @@
                     <TextBlock Text="brutto"/><TextBlock Text="{Binding GrossTotal}" Classes="sum" AutomationProperties.AutomationId="DocumentGrossTotal"/>
                   </WrapPanel>
                 </Grid>
+                <SelectableTextBlock Text="{Binding AmountsNotice}" IsVisible="{Binding HasAmountsNotice}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"
+                                     AutomationProperties.AutomationId="DocumentAmountsNotice"/>
                 <!-- Szczegóły zaznaczonej pozycji (panel jednego elementu — może mieć własne przyciski, ADR-079 §10). -->
                 <Border Classes="lineDetails" IsVisible="{Binding HasSelectedLine}">
                   <StackPanel Spacing="4" DataContext="{Binding SelectedLine}" x:DataType="vm:LineRow">

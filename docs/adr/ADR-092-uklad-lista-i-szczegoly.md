@@ -496,3 +496,23 @@ Polecenie właściciela 2026-12-23: „Kółeczko ma powstać gdy w tabeli SQL K
 - Kółko pozycji menu ustawia właściwość `SideMenu.Badge`; dymek opisuje, co jest liczone (`MainViewModel.KsefPending.cs`).
 - Lista firm (wybór firmy i menu) zawiera tylko firmy, do których konto ma dostęp z prawem odczytu firmy (`ViewProfile`). Rola administratora
   instalacji sama nie daje dostępu do firmy.
+
+### 11.11 Kwoty liczone przy wpisywaniu dokumentu
+
+Uwaga użytkowniczki (przekazana przez właściciela 2026-12-24): „przy dodawaniu ręcznie dokumentu […] nie liczy ani wartości netto ani podatku ani wartości
+brutto samodzielnie”, a w zakładce rejestru i księgi „trzeba od nowa wpisywać te kwoty”. Polecenie właściciela: „zacznij od liczenia kwot […] akceptuję
+wszystkie 5 punktów”.
+
+- Regułę ma wyłącznie `DocumentAmounts` (SharedContracts). Zaokrąglenie do grosza od pół grosza w górę (art. 106e ust. 11 ustawy o VAT).
+  - Pozycja: wartość = ilość × cena (bez ilości program wartości nie liczy), VAT od wartości netto albo — przy cenie brutto — z wartości brutto.
+  - Podsumowanie VAT: grupa to kategoria VAT i stawka, podatek od sumy wartości netto grupy (art. 106e ust. 1 pkt 14), a gdy wszystkie pozycje grupy
+    są w cenach brutto — od sumy wartości brutto (art. 106e ust. 7 i 8). Pozycja „stan przed korektą” wchodzi ze znakiem minus.
+  - Kwota należności ogółem = suma netto i VAT podsumowania.
+- Formularz (`DocumentEditor`) liczy tylko w odpowiedzi na zmianę wpisaną przez użytkownika — **nigdy przy odczycie**. Faktura z KSeF czy z importu
+  zostaje taka, jak ją wystawiono (ADR-049), dopóki użytkownik czegoś w niej nie zmieni.
+  - Ilość, cena netto, stawka → wartość netto, VAT i brutto; cena brutto → brutto, VAT i netto; wpisana wartość netto albo brutto zostaje, a pozostałe
+    kwoty pozycji wynikają z niej; wpisany VAT zmienia tylko brutto. Pole właśnie wpisywane nie jest przepisywane.
+  - Podsumowanie VAT i kwota ogółem idą za pozycjami, dopóki były puste albo zgodne z pozycjami. Poprawione ręcznie (albo inne u wystawcy) zostają; wtedy
+    formularz pokazuje uwagę, a operacja „Przelicz podsumowanie” zastępuje je wyliczeniem z pozycji. Kwotę w złotych przy walucie obcej program zostawia.
+  - Pozycja bez kategorii VAT: podsumowanie czeka, formularz prosi o kategorię (podsumowanie bez kategorii nie istnieje — ADR-049).
+- Kwoty ewidencji VAT i księgi biorą się z podsumowania i pozycji (ADR-069 §7.13), więc po zapisie nie trzeba ich wpisywać drugi raz.

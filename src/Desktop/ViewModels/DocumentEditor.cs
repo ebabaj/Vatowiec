@@ -148,6 +148,8 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
     private Choice category = DocumentChoices.None, rate = DocumentChoices.None, accounting = DocumentChoices.None, gtu = DocumentChoices.None, procedure = DocumentChoices.None, product = DocumentChoices.None;
     private DateTime? saleDate; private bool annex15, before;
     public DocumentChoices Choices { get; } = choices;
+    // ADR-092 §11.11: pozycja liczona od ceny brutto (ostatnio wpisano cenę brutto albo wartość brutto). Nie jest polem dokumentu.
+    public bool FromGross { get; set; }
     public string LineNumber { get => lineNumber; set => Set(ref lineNumber, value); }
     public string Name { get => name; set { Set(ref name, value); Notify(nameof(CanSaveAsProduct)); } }
     public string Unit { get => unit; set => Set(ref unit, value); }
@@ -253,7 +255,8 @@ public sealed class LineRow(DocumentChoices choices) : EditorRow, ITableRowValue
         OssVatRate = DocumentText.Format(x.OssVatRate),
         Annex15 = x.Annex15,
         ExciseAmount = DocumentText.Format(x.ExciseAmount),
-        IsBeforeCorrection = x.IsBeforeCorrection
+        IsBeforeCorrection = x.IsBeforeCorrection,
+        FromGross = x.UnitPriceNet is null && (x.UnitPriceGross is not null || x.NetAmount is null && x.GrossAmount is not null)
     };
 
     public DocumentLineData Data(int row)
@@ -508,6 +511,15 @@ public sealed class DocumentEditor : EditorRow
         WatchLines();
         ArrangeLines();
         WatchPayments();
+        followed = LineSummaries();
+        void SummaryChanged(object? sender, PropertyChangedEventArgs e) => NotifyAmounts();
+        foreach (var row in VatSummaries) row.PropertyChanged += SummaryChanged;
+        VatSummaries.CollectionChanged += (_, e) =>
+        {
+            foreach (var row in e.NewItems?.OfType<VatSummaryRow>() ?? []) row.PropertyChanged += SummaryChanged;
+            foreach (var row in e.OldItems?.OfType<VatSummaryRow>() ?? []) row.PropertyChanged -= SummaryChanged;
+            NotifyAmounts();
+        };
         original = Snapshot();
     }
 
@@ -551,7 +563,7 @@ public sealed class DocumentEditor : EditorRow
     public DateTime? SaleDate { get => saleDate; set => Set(ref saleDate, value); }
     public DateTime? PeriodFrom { get => periodFrom; set => Set(ref periodFrom, value); }
     public DateTime? PeriodTo { get => periodTo; set => Set(ref periodTo, value); }
-    public string TotalAmount { get => total; set => Set(ref total, value); }
+    public string TotalAmount { get => total; set { Set(ref total, value); NotifyAmounts(); } }
     public string KsefAssignedAt { get => ksefAt; set => Set(ref ksefAt, value); }
     public DateTime? ReceivedDate { get => receivedDate; set => Set(ref receivedDate, value); }
     public string Notes { get => notes; set => Set(ref notes, value); }
@@ -790,15 +802,141 @@ public sealed class DocumentEditor : EditorRow
 
     private void LineChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount) or nameof(LineRow.IsBeforeCorrection))
+        if (computing) return;
+        if (sender is LineRow row && e.PropertyName is nameof(LineRow.Quantity) or nameof(LineRow.UnitPriceNet) or nameof(LineRow.UnitPriceGross) or nameof(LineRow.VatRate)
+                or nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount))
+        {
+            computing = true;
+            try { Compute(row, e.PropertyName!); }
+            finally { computing = false; }
+        }
+        if (e.PropertyName is nameof(LineRow.NetAmount) or nameof(LineRow.VatAmount) or nameof(LineRow.GrossAmount) or nameof(LineRow.IsBeforeCorrection)
+            or nameof(LineRow.Quantity) or nameof(LineRow.UnitPriceNet) or nameof(LineRow.UnitPriceGross) or nameof(LineRow.VatRate) or nameof(LineRow.VatCategory))
             LinesChanged();
     }
 
     private void LinesChanged()
     {
+        FollowLines();
         Notify(nameof(NetTotal)); Notify(nameof(VatTotal)); Notify(nameof(GrossTotal));
         Notify(nameof(HasCorrectionLines)); Notify(nameof(TotalLabel));
     }
+
+    // --- ADR-092 §11.11: kwoty liczone przy wpisywaniu ---
+    // Program liczy tylko w odpowiedzi na zmianę wpisaną przez użytkownika, nigdy przy odczycie dokumentu. Pole, które użytkownik właśnie wpisał,
+    // zostaje takie, jak je wpisał; zmieniają się pola z niego wynikające.
+    private bool computing;
+    private DocumentAmounts.Summary[]? followed;
+
+    private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
+    private static decimal? Read(string text) => string.IsNullOrWhiteSpace(text) ? null
+        : UserNumbers.TryDecimal(UserNumbers.WithoutDigitSpaces(text), out var value) ? value : null;
+    private IReadOnlyDictionary<int, decimal?> Percents => Choices.Lookups.VatRates.ToDictionary(x => x.Id, x => x.Rate);
+
+    private void Compute(LineRow row, string field)
+    {
+        var percents = Percents;
+        var known = row.VatRate.Id is { } rate && percents.ContainsKey(rate);
+        var percent = known ? percents[row.VatRate.Id!.Value] : null;
+        void Apply(DocumentAmounts.LineAmounts? a)
+        {
+            if (a is null) return;
+            if (field != nameof(LineRow.NetAmount)) row.NetAmount = Money(a.Net);
+            if (a.Vat is { } vat) row.VatAmount = Money(vat);
+            if (a.Gross is { } gross && field != nameof(LineRow.GrossAmount)) row.GrossAmount = Money(gross);
+        }
+        void FromAmount()
+        {
+            if (row.FromGross && Read(row.GrossAmount) is { } gross) Apply(DocumentAmounts.FromGross(gross, known, percent));
+            else if (!row.FromGross && Read(row.NetAmount) is { } net) Apply(DocumentAmounts.FromNet(net, known, percent));
+        }
+        void FromPrice()
+        {
+            var price = Read(row.FromGross ? row.UnitPriceGross : row.UnitPriceNet);
+            if (Read(row.Quantity) is not { } quantity || price is null) { if (field == nameof(LineRow.VatRate)) FromAmount(); return; }
+            if (!row.FromGross) Apply(DocumentAmounts.FromNetPrice(quantity, price.Value, known, percent));
+            else if (DocumentAmounts.FromGrossPrice(quantity, price.Value, known, percent) is { } a) Apply(a);
+            else row.GrossAmount = Money(DocumentAmounts.Round(quantity * price.Value));
+        }
+        switch (field)
+        {
+            case nameof(LineRow.UnitPriceNet): row.FromGross = false; FromPrice(); break;
+            case nameof(LineRow.UnitPriceGross): row.FromGross = true; FromPrice(); break;
+            case nameof(LineRow.Quantity): case nameof(LineRow.VatRate): FromPrice(); break;
+            case nameof(LineRow.NetAmount): row.FromGross = false; FromAmount(); break;
+            case nameof(LineRow.GrossAmount): row.FromGross = true; FromAmount(); break;
+            default: if (Read(row.NetAmount) is { } n && Read(row.VatAmount) is { } v) row.GrossAmount = Money(n + v); break;
+        }
+    }
+
+    private DocumentAmounts.Summary[]? LineSummaries() => DocumentAmounts.Summaries([.. Lines.Select(x => new DocumentAmounts.Line(x.VatCategory.Id, x.VatRate.Id,
+        Read(x.NetAmount), Read(x.VatAmount), Read(x.GrossAmount), x.FromGross, x.IsBeforeCorrection))], Percents);
+
+    // Podsumowanie VAT w formularzu (bez kwoty w złotych) — null, gdy wiersza nie da się odczytać.
+    private DocumentAmounts.Summary[]? Footer()
+    {
+        var rows = new List<DocumentAmounts.Summary>();
+        foreach (var x in VatSummaries)
+        {
+            if (x.VatCategory.Id is not { } category || Read(x.NetAmount) is not { } net || Read(x.VatAmount) is not { } vat) return null;
+            rows.Add(new(category, x.VatRate.Id, net, vat));
+        }
+        return [.. rows.OrderBy(x => x.CategoryId).ThenBy(x => x.RateId)];
+    }
+
+    private static bool Same(DocumentAmounts.Summary[]? a, DocumentAmounts.Summary[]? b) => a is not null && b is not null && a.SequenceEqual(b);
+
+    // Podsumowanie VAT i kwota ogółem idą za pozycjami, dopóki się z nimi zgadzały (albo są puste). Poprawione ręcznie zostają — wtedy
+    // „Przelicz podsumowanie” zastępuje je na żądanie.
+    private void FollowLines()
+    {
+        if (computing) return;
+        if (LineSummaries() is not { } now) { NotifyAmounts(); return; }
+        var footer = Footer();
+        if (VatSummaries.Count == 0 || Same(footer, followed)) Replace(now, followed);
+        followed = now;
+        NotifyAmounts();
+    }
+
+    private void Replace(DocumentAmounts.Summary[] now, DocumentAmounts.Summary[]? before)
+    {
+        var total = Read(TotalAmount);
+        var pln = VatSummaries.Where(x => x.VatCategory.Id is not null).GroupBy(x => (x.VatCategory.Id, x.VatRate.Id)).ToDictionary(g => g.Key, g => g.First().VatAmountPLN);
+        VatSummaries.Clear();
+        foreach (var x in now)
+            VatSummaries.Add(new VatSummaryRow(Choices)
+            {
+                VatCategory = Choices.Find(Choices.VatCategories, x.CategoryId),
+                VatRate = Choices.Find(Choices.VatRates, x.RateId),
+                NetAmount = Money(x.Net),
+                VatAmount = Money(x.Vat),
+                VatAmountPLN = pln.GetValueOrDefault((x.CategoryId, x.RateId)) ?? ""
+            });
+        if (string.IsNullOrWhiteSpace(TotalAmount) || before is not null && total == DocumentAmounts.Total(before)) TotalAmount = Money(DocumentAmounts.Total(now));
+    }
+
+    public bool CanRecalculate => LineSummaries() is { } now && (!Same(Footer(), now) || Read(TotalAmount) != DocumentAmounts.Total(now));
+    public void Recalculate()
+    {
+        if (LineSummaries() is not { } now) return;
+        Replace(now, null);
+        TotalAmount = Money(DocumentAmounts.Total(now));
+        followed = now;
+        NotifyAmounts();
+    }
+
+    public string AmountsNotice
+    {
+        get
+        {
+            var used = Lines.Where(x => Read(x.NetAmount) is not null || Read(x.GrossAmount) is not null).ToArray();
+            if (used.Length > 0 && used.Any(x => x.VatCategory.Id is null) && VatSummaries.Count == 0)
+                return "Wybierz kategorię VAT pozycji — wtedy program policzy podsumowanie VAT i kwotę ogółem.";
+            return CanRecalculate ? "Podsumowanie VAT albo kwota ogółem różni się od pozycji. „Przelicz podsumowanie” policzy je z pozycji." : "";
+        }
+    }
+    public bool HasAmountsNotice => AmountsNotice.Length > 0;
+    private void NotifyAmounts() { Notify(nameof(AmountsNotice)); Notify(nameof(HasAmountsNotice)); Notify(nameof(CanRecalculate)); }
 
     private void WatchPayments()
     {
