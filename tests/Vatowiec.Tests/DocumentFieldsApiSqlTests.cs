@@ -34,9 +34,10 @@ public sealed class DocumentFieldsApiSqlTests
             new(new DbContextOptionsBuilder<CompanyDbContext>(a.CompanyOptions).Options, new CompanyContext(companyId));
     }
 
-    private sealed record Refusal(string Code, string? Message, DocumentConfirmation? Confirmation);
+    internal sealed record Refusal(string Code, string? Message, DocumentConfirmation? Confirmation);
 
-    private sealed class Fixture : IAsyncDisposable
+    // Wspólne z Review20261224SqlTests.
+    internal sealed class Fixture : IAsyncDisposable
     {
         private readonly List<IAsyncDisposable> _resources = [];
         public HttpClient Edit { get; private set; } = null!;
@@ -148,7 +149,7 @@ public sealed class DocumentFieldsApiSqlTests
         }
     }
 
-    private static async Task<T> Ok<T>(Task<HttpResponseMessage> request)
+    internal static async Task<T> Ok<T>(Task<HttpResponseMessage> request)
     {
         using var response = await request;
         var text = await response.Content.ReadAsStringAsync();
@@ -156,7 +157,7 @@ public sealed class DocumentFieldsApiSqlTests
         return JsonSerializer.Deserialize<T>(text, Web)!;
     }
 
-    private static async Task<Refusal> Refused(Task<HttpResponseMessage> request, string code, HttpStatusCode status = HttpStatusCode.Conflict)
+    internal static async Task<Refusal> Refused(Task<HttpResponseMessage> request, string code, HttpStatusCode status = HttpStatusCode.Conflict)
     {
         using var response = await request;
         var text = await response.Content.ReadAsStringAsync();

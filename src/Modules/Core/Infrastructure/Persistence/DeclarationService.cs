@@ -79,6 +79,8 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             : DeclarationStatus.All.Contains(request.Status) ? request.Status : throw Error(400, "validation_failed", "Nieznany status deklaracji.");
         var read = JpkDeclarationReader.Read(content);
         if (read.Info is not { } info) throw Error(400, "declaration_file_invalid", string.Join(" ", read.Errors));
+        var fileName = Clean(request.FileName, DeclarationFileNames.MaxLength) is { } given ? DeclarationFileNames.Safe(given, DeclarationFileNames.Xml, "deklaracja") : null;
+        var filePath = XmlPath(Clean(request.FilePath, 1000));
         var sha = CompanyFileStorage.Sha256(content);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
@@ -97,7 +99,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "declaration_duplicate", $"Ten plik jest już w tabeli deklaracji (pozycja {existing}).");
         var year = (short)(info.Period!.Value / 100);
         // Najpierw plik w bazie plików roku (może zlecić jej założenie — FileStorePendingException), potem wiersz.
-        await files.Put(year, content, Clean(request.FileName, 260), "application/xml", actor.File, ct);
+        await files.Put(year, content, fileName, "application/xml", actor.File, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
@@ -106,7 +108,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         var now = clock.GetUtcNow();
         var row = await NewRow(info, sha, content.LongLength, year, actor, now, ct);
         (row.IsExternal, row.FileName, row.FilePath, row.ComputerName, row.Status) =
-            (request.IsExternal, Clean(request.FileName, 260), Clean(request.FilePath, 1000), Clean(request.ComputerName, 100), status);
+            (request.IsExternal, fileName, filePath, Clean(request.ComputerName, 100), status);
         (row.ReferenceNumber, row.Notes) = (Clean(request.ReferenceNumber, 100), Clean(request.Notes, 2000));
         db.Declarations.Add(row);
         try { await db.SaveChangesAsync(ct); }
@@ -318,10 +320,14 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
                 row.CaseNumber = Limit(text, 100);
                 break;
             case DeclarationFields.Notes: row.Notes = Limit(text, 2000); break;
-            case DeclarationFields.FilePath: row.FilePath = Limit(text, 1000); break;
+            case DeclarationFields.FilePath: row.FilePath = XmlPath(Limit(text, 1000)); break;
             case DeclarationFields.ComputerName: row.ComputerName = Limit(text, 100); break;
         }
     }
+
+    // Położenie pliku deklaracji: program otwiera z niego plik, więc przyjmujemy tylko pełną ścieżkę pliku XML.
+    private static string? XmlPath(string? path) => path is null || DeclarationFileNames.IsXmlPath(path) ? path
+        : throw Error(400, "validation_failed", "Ścieżka pliku musi być pełną ścieżką pliku XML, np. C:\\Raporty\\JPK.xml.");
 
     private static string? Limit(string? text, int max) => text is null ? null : text.Length <= max ? text
         : throw Error(400, "validation_failed", $"Najwyżej {max} znaków.");
@@ -347,12 +353,17 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         if (request is null || request.Kind is not (DeclarationFileKinds.UpoXml or DeclarationFileKinds.UpoPdf))
             throw Error(400, "validation_failed", "Wskaż plik UPO w postaci XML albo PDF.");
         var content = Content(request.ContentBase64, "UPO");
+        var fileName = request.FileName?.Trim();
+        if (!DeclarationFileNames.IsValid(fileName, DeclarationFileNames.Extension(request.Kind)))
+            throw Error(400, "validation_failed", $"Nazwa pliku UPO musi być zwykłą nazwą z rozszerzeniem {DeclarationFileNames.Extension(request.Kind)}, bez katalogu.");
+        if (request.Kind == DeclarationFileKinds.UpoPdf ? !IsPdf(content) : JpkV7Compare.Load(content) is null)
+            throw Error(400, "validation_failed", request.Kind == DeclarationFileKinds.UpoPdf ? "Wskazany plik UPO nie jest plikiem PDF." : "Wskazany plik UPO nie jest poprawnym plikiem XML.");
         var row = await db.Declarations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw NotFound();
         if (Convert.ToBase64String(row.RowVersion) != request.RowVersion)
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
         var year = row.FileStoreYear ?? (short)((row.Period ?? clock.GetUtcNow().Year * 100) / 100);
         var pdf = request.Kind == DeclarationFileKinds.UpoPdf;
-        var sha = await files.Put(year, content, Clean(request.FileName, 260), pdf ? "application/pdf" : "application/xml", actor.File, ct);
+        var sha = await files.Put(year, content, fileName, pdf ? "application/pdf" : "application/xml", actor.File, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await CompanyWriteLock.Acquire(db, "Declarations", ct);
@@ -361,14 +372,17 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
             throw Error(409, "declaration_changed", "Deklaracja zmieniła się w tym czasie. Odśwież listę i dołącz UPO ponownie.");
         var before = Snapshot(tracked);
         tracked.FileStoreYear ??= year;
-        if (pdf) { tracked.UpoPdfSha256 = sha; tracked.UpoPdfFileName = Clean(request.FileName, 260); }
-        else { tracked.UpoSha256 = sha; tracked.UpoFileName = Clean(request.FileName, 260); }
+        if (pdf) { tracked.UpoPdfSha256 = sha; tracked.UpoPdfFileName = fileName; }
+        else { tracked.UpoSha256 = sha; tracked.UpoFileName = fileName; }
         tracked.UpoReceivedAtUtc ??= clock.GetUtcNow();
         db.DocumentChanges.Add(new DocumentChange(RecordType, tracked.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(tracked)));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Response(tracked, await ActiveYears(ct));
     }
+
+    // Nagłówek PDF stoi na początku pliku, najwyżej za krótkim wstępem.
+    private static bool IsPdf(byte[] content) => content.AsSpan(0, Math.Min(content.Length, 1024)).IndexOf("%PDF-"u8) >= 0;
 
     // ADR-074: deklaracje do sprawdzenia w bramce JPK — z numerem referencyjnym, bez UPO, bez kodu końcowego.
     public static async Task<Declaration[]> GatewayPending(CompanyDbContext db, DateTimeOffset now, TimeSpan interval, CancellationToken ct)

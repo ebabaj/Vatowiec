@@ -110,6 +110,18 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
 
     private static VatStoredLine Stored(VatRegisterEntryLine x) => new(x.Ordinal, x.LineNumber, x.LineUid, x.NetAmount, x.VatAmount, x.VatCategoryId, x.VatRateId);
 
+    // Znacznik stanu ewidencji dokumentu: wiersze i ich wersje.
+    private static string State(List<StoredEntry> stored) => Hash(stored.OrderBy(x => x.Entry.Id).Select(x => new { x.Entry.Id, x.Entry.RowVersion }));
+
+    // Zapis według propozycji sprzed zmiany ewidencji dokumentu (np. przez drugą osobę) zdublowałby wiersze. Bez znacznika — wiersze bez
+    // przypisanych pozycji przyjmujemy tylko, gdy ta strona ewidencji jest pusta; pozycje sprawdza dalej osobna kontrola.
+    private static void EnsureState(VatEntrySaveRequest request, List<StoredEntry> stored)
+    {
+        var changed = request.RegisterState is { } seen ? seen != State(stored)
+            : request.Entries.Any(x => x.EventKind is null or VatEntryEventKind.Regular or VatEntryEventKind.Correction && x.Lines is not { Length: > 0 } && stored.Any(y => y.Entry.Register == x.Register));
+        if (changed) throw Error(409, "vat_register_changed", "Ewidencja VAT tego dokumentu zmieniła się po przygotowaniu propozycji. Odśwież dokument i przygotuj ją ponownie.");
+    }
+
     // Pozycje ujęte po każdej stronie (tylko zwykłe wiersze, przypisania dopasowane). Strona z wierszem bez przypisanych
     // pozycji (np. import JPK) — wszystkie pozycje uznane za ujęte, żeby propozycja nie zdublowała dokumentu.
     private static (Dictionary<string, IReadOnlySet<int>> Registered, HashSet<string> Sides) Registered(VatEntrySource source, List<StoredEntry> stored)
@@ -153,7 +165,8 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         var stored = await Stored(documentId, ct);
         var result = VatEntryCalculator.Propose(loaded.Source, await Context(loaded.Source, stored, ct), request);
-        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking, result.HasBuyerRate, result.HasMargin);
+        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking, result.HasBuyerRate, result.HasMargin,
+            State(stored));
     }
 
     // §7.11: propozycja wiersza ulgi na złe długi (wierzyciel) albo korekty dłużnika i zwiększeń po zapłacie. Nic nie zapisuje.
@@ -165,14 +178,16 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
             throw new VatEntryException(400, "validation_failed", "Miesiąc w postaci RRRRMM.", new() { ["Period"] = ["Miesiąc w postaci RRRRMM."] });
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         var source = loaded.Source;
-        var entries = (await Stored(documentId, ct)).Select(x => new VatAdjustmentEntry(x.Entry.Id, x.Entry.Register, x.Entry.EventKind,
+        var stored = await Stored(documentId, ct);
+        var entries = stored.Select(x => new VatAdjustmentEntry(x.Entry.Id, x.Entry.Register, x.Entry.EventKind,
             x.Entry.VatRegisterId, x.Entry.Period, x.Entry.RelatedEntryId, [.. x.Amounts.Select(a => new VatRegisterAmountItem(a.Field, a.Amount))],
             x.Entry.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase)).ToList();
         var dues = await db.DocumentPayments.AsNoTracking()
             .Where(x => x.DocumentId == documentId && x.PaymentKind == DocumentPaymentKind.Due && x.Date != null)
             .Select(x => x.Date!.Value).Distinct().ToListAsync(ct);
         var result = VatBadDebtCalculator.Propose(source, entries, request, dues, Today);
-        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking);
+        return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking,
+            RegisterState: State(stored));
     }
 
     public async Task<VatDocumentRegister> Read(int documentId, CancellationToken ct)
@@ -266,6 +281,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         await EnsureOpen(request.Entries.Select(x => x.Period), ct);
         var source = loaded.Source;
         var storedEntries = await Stored(documentId, ct);
+        EnsureState(request, storedEntries);
         var (registered, _) = Registered(source, storedEntries);
         // Starszy klient mógł wysłać wyliczenie z domyślną stawką bez decyzji operatora.
         var ordinary = request.Entries.Where(x => x.EventKind is null or VatEntryEventKind.Regular or VatEntryEventKind.Correction).ToArray();

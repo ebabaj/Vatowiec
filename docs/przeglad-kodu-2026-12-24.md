@@ -47,7 +47,8 @@ go tu uzupełnić.
 **A4. Księga: faktura rozliczająca zaliczkę zawyża koszt.** `KpirEntryCalculator.Propose`
 - Pozycje mają pełną wartość, a stopka i odliczenie tylko resztę po zaliczce. Różnica, czyli VAT zaliczki, trafia do kosztu.
 - Przykład: pozycje 3000 + 690, stopka 2000 + 460. Koszt 3230 zł zamiast 3000 zł.
-- Poprawka: uwaga wstrzymująca, gdy VAT pozycji różni się od VAT stopki o więcej niż zaokrąglenia.
+- Poprawka: przy odliczeniu całego VAT stopki kosztem jest netto pozycji; w pozostałych przypadkach uwaga wstrzymująca, gdy
+  VAT pozycji różni się od VAT stopki o więcej niż zaokrąglenia.
 
 **A5. Dokument bez pozycji można wpisać do ewidencji VAT dwa razy.** [VatEntryService.cs:300](../src/Modules/Core/Infrastructure/Persistence/VatEntryService.cs#L300)
 - Ochrona przed powtórzeniem porównuje tylko numery pozycji, a wpis nie zmienia wersji dokumentu.
@@ -167,7 +168,7 @@ Nie widać potrzeby zmiany struktury baz.
 
 | Etap | Zakres | Testy SQL do uruchomienia (`DatabaseTools test <fragment>`), zawsze także `Review20261224` | Stan |
 |---|---|---|---|
-| 1 | A1–A7 | `Kpir`, `VatEntryApi`, `Declaration`, `JpkSubmission`, `CompanyRestore` (z `VATOWIEC_PROVISIONING_SQL=1`) | do wdrożenia |
+| 1 | A1–A7 | `Kpir`, `VatEntryApi`, `Declaration`, `JpkSubmission`, `CompanyRestore` (z `VATOWIEC_PROVISIONING_SQL=1`) | wdrożony 2026-12-24 |
 | 2 | B1–B6 i G3 | `VatEntryApi`, `IncomeTaxApi`, `JpkLedgerFile`, `AssetApi`, `FakturaXl`, `KsefApi`, `VatRegisterImport`, `JpkFaImport` | do wdrożenia |
 | 3 | C1–C4 i G1 | `KsefApi`, `FakturaXl`, `LegacyImport`, `VatRegisterImport` | do wdrożenia |
 | 4 | D1–D3 | `KsefSql`, `KsefApi`, `FakturaXl`, `CompanyRestore`, `CompanyDeletion` | do wdrożenia |

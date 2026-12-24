@@ -222,7 +222,18 @@ public sealed class JpkSubmissionSqlTests
                 Assert.True(await data.DocumentChanges.AnyAsync(x => x.RecordType == DeclarationSubmissionService.RecordType &&
                     x.RecordId == interrupted.Id && x.ActorId == actor.Id && x.AfterJson!.Contains("Failed")));
             Assert.Equal("declaration_submission_state", (await Assert.ThrowsAsync<DeclarationException>(() => Abandon("ponownie"))).Code);
-            Assert.Equal(DeclarationSubmissionStatus.Ready, (await Signed(JpkGatewayEnvironment.Test)).Status); // nowa wysyłka dozwolona
+            var last = await Signed(JpkGatewayEnvironment.Test);
+            Assert.Equal(DeclarationSubmissionStatus.Ready, last.Status); // nowa wysyłka dozwolona
+
+            // Przegląd 2026-12-24, A6: odmowa FinishUpload bez kodu (HTTP 400) — plik mógł dotrzeć, więc wynik ustala dopiero Status.
+            var opened = sessions;
+            gateway.Finish = (_, _, _) => throw new JpkGatewayRejectedException(null, "Bramka MF (FinishUpload): HTTP 400");
+            statuses.Enqueue(new(120, "Trwa weryfikacja dokumentu", null, null, null)); // interrupted albo test3 — wcześniejsze wysyłki TEST
+            statuses.Enqueue(new(120, "Trwa weryfikacja dokumentu", null, null, null));
+            await Run();
+            row = await Submission(last.Id);
+            Assert.Equal((DeclarationSubmissionStatus.Sending, "ref" + (opened + 1)), (row.Status, row.ReferenceNumber));
+            Assert.NotNull(row.NextAttemptAtUtc);
         }
         finally
         {

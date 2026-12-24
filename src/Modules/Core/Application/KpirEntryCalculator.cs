@@ -13,7 +13,21 @@ public sealed record KpirCounterparty(string? CountryCode, string? TaxId, string
 public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrection, string? Number, string? KsefNumber, DateOnly? IssueDate,
     DateOnly? SaleDate, DateOnly? ReceivedDate, string? CurrencyCode, string? Description, IReadOnlyList<KpirSourceLine> Lines,
     KpirCounterparty? Counterparty, decimal? DeductedVat, string? InvoiceKind = null, bool IsInvoiceToReceipt = false,
-    string? Attention = null);
+    string? Attention = null, decimal? SummaryVat = null)
+{
+    // Dopuszczalna różnica między VAT pozycji a VAT stopki (zaokrąglenia pozycji).
+    public decimal VatTolerance => Math.Max(0.05m, 0.01m * Lines.Count);
+
+    // Sprzedaż, której nie wolno samoczynnie uznać za przychód — wspólne dla księgi (ADR-082) i ewidencji przychodów (ADR-085).
+    public IEnumerable<string> RevenueProblems()
+    {
+        if (Direction == DocumentDirection.Purchase) yield break;
+        if (InvoiceKind is "ZAL" or "KOR_ZAL")
+            yield return "Faktura zaliczkowa: wpłata na poczet przyszłej dostawy nie jest przychodem (art. 14 ust. 3 pkt 1 ustawy o PIT) — ujmij fakturę końcową. Wyjątek, np. zaliczkę zarejestrowaną w kasie, wpisz ręcznie.";
+        if (IsInvoiceToReceipt)
+            yield return "Faktura do paragonu: sprzedaż jest już w raporcie kasy fiskalnej, więc drugi raz się jej nie wpisuje.";
+    }
+}
 
 public sealed record KpirCategory(int Id, string Code, string? Name, string? KpirField, bool ResearchCost, decimal? LumpSumRate = null);
 
@@ -29,6 +43,7 @@ public static class KpirEntryCalculator
         var blocking = new List<string>();
         var info = new List<string>();
         if (source.Attention is { } attention) blocking.Add(DocumentAttention.Blocking(attention));
+        blocking.AddRange(source.RevenueProblems());
         if (source.Lines.Count == 0)
             blocking.Add("Dokument nie ma pozycji — dodaj pozycje z kategorią księgową (kolumną księgi).");
         if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")
@@ -70,7 +85,9 @@ public static class KpirEntryCalculator
                 blocking.Add($"W {ClosedPeriodAreas.Month(period)} forma opodatkowania to „{IncomeTaxForms.Label(form)}” — firma nie prowadzi wtedy księgi.");
         }
 
-        // Koszt = netto + nieodliczony VAT. VAT odliczony z ewidencji VAT zakupu dzielimy na pozycje proporcjonalnie do VAT.
+        // Koszt = netto + nieodliczony VAT. VAT odliczony z ewidencji VAT zakupu dotyczy całego dokumentu, więc dzielimy go na wszystkie
+        // pozycje proporcjonalnie do VAT, także na pominięte w księdze. Gdy odliczono cały VAT stopki, kosztem jest samo netto — również przy
+        // fakturze rozliczającej zaliczkę, której pozycje mają pełną wartość, a stopka tylko resztę.
         var status = period == 0 ? null : context.VatStatusFor(period);
         var signedVat = booked.Where(x => IncomeTaxRules.IsCostField(x.Category.KpirField)).Select(x => Sign(x.Line) * (x.Line.Vat ?? 0)).ToList();
         var costVat = signedVat.Sum();
@@ -82,8 +99,19 @@ public static class KpirEntryCalculator
         if (hasCostVat && status is null && source.DeductedVat is not null)
             info.Add("Nie ustalono statusu VAT firmy — nieodliczony VAT policzono z ewidencji VAT zakupu dokumentu.");
         var deducted = status == VatStatuses.Exempt ? 0m : source.DeductedVat ?? 0m;
+        var skippedVat = lines.Where(x => !IncomeTaxRules.IsKpirField(x.Category.KpirField)).Select(x => x.Line).Concat(uncategorized).Select(x => Sign(x) * (x.Vat ?? 0)).ToList();
+        var totalVat = costVat + skippedVat.Sum();
+        var fullyDeducted = deducted != 0 && Math.Abs(deducted - (source.SummaryVat ?? totalVat)) <= source.VatTolerance;
+        if (status != VatStatuses.Exempt && source.DeductedVat is not null && !fullyDeducted && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
+        {
+            if (source.SummaryVat is { } summary && Math.Abs(summary - totalVat) > source.VatTolerance)
+                blocking.Add($"VAT pozycji ({totalVat:N2}) różni się od VAT stopki dokumentu ({summary:N2}), a VAT nie jest odliczony w całości — program nie ustali kosztu. Wpisz kwoty ręcznie.");
+            else if (deducted != 0 && skippedVat.Any(x => x != 0))
+                blocking.Add("VAT odliczono tylko w części, a dokument ma też pozycje spoza księgi — program nie wie, których pozycji dotyczy odliczenie. Sprawdź kwotę kosztu i wpisz ją ręcznie.");
+        }
         var remaining = deducted;
-        var costLines = booked.Count(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && (x.Line.Vat ?? 0) != 0);
+        // Ostatnia pozycja kosztowa przejmuje resztę z zaokrągleń, chyba że część odliczenia należy do pozycji pominiętych.
+        var costLines = skippedVat.Any(x => x != 0) ? 0 : booked.Count(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && (x.Line.Vat ?? 0) != 0);
 
         var amounts = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var research = 0m;
@@ -95,10 +123,10 @@ public static class KpirEntryCalculator
             var vat = sign * (line.Vat ?? 0);
             var net = sign * (line.Net ?? (line.Gross is { } g ? g - (line.Vat ?? 0) : 0));
             var amount = net;
-            if (IncomeTaxRules.IsCostField(category.KpirField) && vat != 0)
+            if (IncomeTaxRules.IsCostField(category.KpirField) && vat != 0 && !fullyDeducted)
             {
                 seenCost++;
-                var share = seenCost == costLines ? remaining : costVat == 0 ? 0 : decimal.Round(deducted * vat / costVat, 2, MidpointRounding.AwayFromZero);
+                var share = seenCost == costLines ? remaining : totalVat == 0 ? 0 : decimal.Round(deducted * vat / totalVat, 2, MidpointRounding.AwayFromZero);
                 remaining -= share;
                 amount = net + vat - share;
             }

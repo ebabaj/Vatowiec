@@ -25,10 +25,7 @@ public static class RevenueEntryCalculator
         if (source.Direction == DocumentDirection.Purchase)
             return new([], ["Dokument zakupu nie trafia do ewidencji przychodów."], []);
         if (source.Attention is { } attention) blocking.Add(DocumentAttention.Blocking(attention));
-        if (source.InvoiceKind is "ZAL" or "KOR_ZAL")
-            blocking.Add("Faktura zaliczkowa: wpłata na poczet przyszłej dostawy nie jest przychodem (art. 14 ust. 3 pkt 1 ustawy o PIT) — ujmij fakturę końcową. Wyjątek, np. zaliczkę zarejestrowaną w kasie, wpisz ręcznie.");
-        if (source.IsInvoiceToReceipt)
-            blocking.Add("Faktura do paragonu: sprzedaż jest już w raporcie kasy fiskalnej, więc drugi raz się jej nie wpisuje.");
+        blocking.AddRange(source.RevenueProblems());
         if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")
             blocking.Add($"Dokument w walucie {currency}: kwoty w złotych według kursu z art. 11a ustawy o PIT wpisz ręcznie.");
         if (source.Lines.Count == 0) blocking.Add("Dokument nie ma pozycji — dodaj pozycje albo wpisz kwoty ręcznie.");

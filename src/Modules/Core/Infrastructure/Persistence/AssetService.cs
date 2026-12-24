@@ -165,7 +165,8 @@ public sealed partial class AssetService(CompanyDbContext db, TimeProvider clock
             items.Add(new(line.Name?.Trim() is { Length: > 0 } name ? name[..Math.Min(name.Length, 256)] : "Cena zakupu", net, source.DocumentId, source.Number));
             var vat = line.VatAmount ?? 0;
             var nonDeducted = 0m;
-            var total = source.Lines.Where(x => !x.IsBeforeCorrection).Sum(x => x.Vat ?? 0);
+            // Odliczenie odnosi się do stopki: przy fakturze rozliczającej zaliczkę pozycje mają pełną wartość, a stopka tylko resztę.
+            var total = source.SummaryVat is { } summary && !source.Lines.Any(x => x.IsBeforeCorrection) ? summary : source.Lines.Where(x => !x.IsBeforeCorrection).Sum(x => x.Vat ?? 0);
             if ((await _kpir.Context(ct)).VatStatusFor(acquired is { } day ? TablePeriods.Of(day) : Today) == VatStatuses.Exempt) nonDeducted = vat;
             else if (source.DeductedVat is { } allowed && total > 0) nonDeducted = decimal.Round(vat * Math.Clamp(1 - allowed / total, 0, 1), 2, MidpointRounding.AwayFromZero);
             else if (vat != 0) info.Add("Faktury nie ma jeszcze w rejestrze VAT — jeśli VAT nie podlega odliczeniu w całości, dolicz tę część do wartości początkowej.");

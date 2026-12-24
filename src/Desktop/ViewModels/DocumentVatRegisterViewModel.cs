@@ -237,7 +237,7 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
                 return;
             }
         }
-        Apply(await api.VatEntrySave(companyId, documentId, new VatEntrySaveRequest(operationId, current.DocumentRowVersion, current.Entries)));
+        Apply(await api.VatEntrySave(companyId, documentId, new VatEntrySaveRequest(operationId, current.DocumentRowVersion, current.Entries, current.RegisterState)));
         report($"Zapisano w ewidencji: {current.Entries.Length} wierszy.");
         CancelProposal();
     });

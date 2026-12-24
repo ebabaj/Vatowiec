@@ -212,7 +212,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     {
         var local = kind switch
         {
-            DeclarationFileKinds.Xml => row.Item.FilePath is { } p && File.Exists(p) ? p : Path.Combine(Folder, row.Item.FileName ?? $"{row.Item.Id}.xml"),
+            DeclarationFileKinds.Xml => LocalXml(row.Item) ?? Path.Combine(Folder, DeclarationFileNames.Safe(row.Item.FileName, DeclarationFileNames.Xml, $"{row.Item.Id}")),
             DeclarationFileKinds.UpoPdf => UpoPath(row.Item, true),
             _ => UpoPath(row.Item, false)
         };
@@ -338,10 +338,8 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private string Place(string fileName, byte[] content, string? sourcePath)
     {
         var folder = ReportFolders.EnsureJpk(companyName);
-        if (sourcePath is not null && string.Equals(Path.GetFullPath(Path.GetDirectoryName(sourcePath)!).TrimEnd('\\'),
-                Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
-            return Path.GetFullPath(sourcePath);
-        var target = Unique(Path.Combine(folder, Path.GetFileName(fileName)), content);
+        if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath)) return Path.GetFullPath(sourcePath);
+        var target = Unique(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
         if (!File.Exists(target)) File.WriteAllBytes(target, content);
         return target;
     }
@@ -354,19 +352,41 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
         return candidate;
     }
 
+    // Nazwy i ścieżki z tabeli deklaracji mógł wpisać inny użytkownik, więc program ich nie używa wprost: nazwa jest oczyszczona,
+    // rozszerzenie wynika z rodzaju pliku, a katalogiem jest Raporty\JPK albo miejsce sprawdzonego pliku deklaracji.
     private string UpoPath(DeclarationResponse item, bool pdf)
     {
-        var name = pdf ? item.UpoPdfFileName : item.UpoFileName;
-        var baseName = Path.GetFileNameWithoutExtension(item.FilePath ?? item.FileName ?? $"deklaracja_{item.Id}");
-        var directory = item.FilePath is { } p && Path.GetDirectoryName(p) is { Length: > 0 } d && Directory.Exists(d) ? d : Folder;
-        return Path.Combine(directory, name ?? $"{baseName}_UPO{(pdf ? ".pdf" : ".xml")}");
+        var extension = pdf ? DeclarationFileNames.Pdf : DeclarationFileNames.Xml;
+        var baseName = Path.GetFileNameWithoutExtension(DeclarationFileNames.Safe(item.FilePath ?? item.FileName, DeclarationFileNames.Xml, $"deklaracja_{item.Id}"));
+        var directory = LocalXml(item) is { } xml ? Path.GetDirectoryName(xml)! : Folder;
+        return Path.Combine(directory, (pdf ? item.UpoPdfFileName : item.UpoFileName) is { } name
+            ? DeclarationFileNames.Safe(name, extension, baseName + "_UPO") : baseName + "_UPO" + extension);
+    }
+
+    private bool InFolder(string path) => string.Equals(Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'),
+        Path.GetFullPath(Folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    // Plik ze ścieżki deklaracji: z katalogu Raporty\JPK, a z innego miejsca tylko na dysku tego komputera i tylko o treści
+    // deklaracji (SHA-256). Ścieżki sieciowej spoza katalogu raportów program nawet nie sprawdza.
+    private string? LocalXml(DeclarationResponse item)
+    {
+        if (item.FilePath is not { } path || !DeclarationFileNames.IsXmlPath(path)) return null;
+        try
+        {
+            if (InFolder(path)) return File.Exists(path) ? path : null;
+            return DeclarationFileNames.IsLocal(path) && item.FileSha256 is { } sha && File.Exists(path)
+                && string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))), sha, StringComparison.OrdinalIgnoreCase) ? path : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     // Testy podmieniają otwieranie plików (bez uruchamiania przeglądarki).
     public static readonly AsyncLocal<Action<string>?> LauncherForTests = new();
 
+    // Otwierane są wyłącznie katalogi oraz pliki XML, HTML i PDF.
     private static void Shell(string path)
     {
+        if (!Directory.Exists(path) && Path.GetExtension(path).ToLowerInvariant() is not (".xml" or ".html" or ".pdf")) return;
         if (LauncherForTests.Value is { } launch) { launch(path); return; }
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception) { }

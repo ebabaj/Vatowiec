@@ -290,6 +290,10 @@ kopia bezpieczeństwa jako rodzaj `PreRestore` w rejestrze kopii (2 ostatnie), u
 firmy usuwa też jej bazy `…_przed_…`/`…_odtwarzanie_…` po potwierdzeniu profilu, pliki
 `_import` ograniczone do tego podkatalogu. Instrukcja: [docs/company-restore.md](../company-restore.md).
 
+Od 2026-12-24: błąd przed zmianą nazwy dotychczasowej bazy (np. brak miejsca na kopię bezpieczeństwa) przywraca dostęp do firmy —
+baza jest nietknięta. Ponowienie znów wyłącza firmę na czas przełączenia; zapisy z przerwy między próbami zostają w bazie
+`…_przed_…`.
+
 ## Pytania do właściciela
 
 Rozstrzygnięte 2026-11-22 (patrz „Decyzje właściciela”): wykonawca — usługa

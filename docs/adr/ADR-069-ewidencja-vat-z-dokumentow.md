@@ -1407,3 +1407,11 @@ odsyłaczem do przepisu przy `K_36` i redakcją opisu `ZakupVAT_Marza`). Wdroże
   `MPP` wzoru (1) program nie wylicza ani nie przyjmuje — okresy 2020–2021 wymagałyby osobnej decyzji. Zapisanych wierszy
   zmiana nie przelicza (wiersz zapisuje wyliczone kwoty, §4) — pusty wiersz sprzed zmiany poprawia się w komórkach albo
   wycofuje i wpisuje ponownie.
+
+### 14.7. Ta sama propozycja zapisywana dwa razy (2026-12-24)
+
+Propozycja niesie znacznik stanu ewidencji dokumentu (`RegisterState`: wiersze i ich wersje), a zapis porównuje go pod blokadą
+„VatRegister”. Gdy ktoś w międzyczasie wpisał, zmienił albo wycofał wiersz tego dokumentu — 409 `vat_register_changed` i nowa
+propozycja. Chroni to dokumenty bez pozycji (wcześniej druga osoba mogła zapisać ten sam wpis drugi raz) i ulgę na złe długi.
+Żądanie bez znacznika przyjmuje wiersze bez przypisanych pozycji tylko, gdy ta strona ewidencji jest pusta. Świadomy podział kwot
+na kilka miesięcy działa bez zmian: kolejny wpis zaczyna się od nowej propozycji.

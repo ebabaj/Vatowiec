@@ -221,6 +221,8 @@ Wdrożone kroki 1–5 z §9. Odstępstwa od propozycji — świadome, z uzasadni
    wygaśnięcia sesji (`TimeoutInSec`) próbujemy `FinishUpload`, potem nowa sesja; 300 — błąd. Najwyżej 5 prób, przerwa
    2 min. Odrzucenie bramki (400, kody MF np. 120/130/136/170) kończy wysyłkę błędem z komunikatem MF. Zmiana roku przed
    wysłaniem danych autoryzujących kończy wysyłkę błędem (inny rok zeznania).
+   Od 2026-12-24: wyjątkiem jest `FinishUpload` — po jego rozpoczęciu plik mógł już dotrzeć, więc każda odmowa (także HTTP 400
+   bez kodu MF) prowadzi do sprawdzenia `Status`, nie do stanu „Nieudana”.
 7. **Put Blob tylko do magazynu MF:** host `taxdocumentstorageNN.blob.core.windows.net` (na TEST `…NNtst…`), HTTPS,
    metoda PUT, z nagłówków odpowiedzi tylko `Content-MD5` (musi równać się skrótowi części z paczki) i `x-ms-*`.
 8. **Rodzaj pliku:** paczka przyjmuje każdy plik JPK z `KodFormularza` (atrybuty `kodSystemowy`, `wersjaSchemy`) —

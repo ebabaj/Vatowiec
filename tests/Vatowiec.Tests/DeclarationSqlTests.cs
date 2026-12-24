@@ -94,7 +94,21 @@ public sealed class DeclarationSqlTests
                 Assert.Equal(new DateTimeOffset(2026, 11, 24, 13, 40, 0, TimeSpan.FromHours(1)), row.UpoReceiptDate);
             }
 
+            // Serwer przyjmuje UPO tylko jako PDF albo XML o zwykłej nazwie, a jako położenie pliku tylko pełną ścieżkę XML.
             var pdf = Encoding.ASCII.GetBytes("%PDF-1.4 fikcyjne UPO");
+            var wrong = new List<string>();
+            foreach (var (kind, name, body) in new[] { ("UpoPdf", "UPO.exe", pdf), ("UpoPdf", @"..\UPO.pdf", pdf), ("UpoPdf", @"C:\Raporty\UPO.pdf", pdf), ("UpoPdf", "UPO.pdf", Encoding.ASCII.GetBytes("MZ")),
+                ("UpoXml", "UPO.pdf", Encoding.UTF8.GetBytes("<UPO/>")), ("UpoXml", "UPO.xml", Encoding.UTF8.GetBytes("to nie XML")) })
+            {
+                using var refused = await client.PostAsJsonAsync($"{route}/{row.Id}/upo", new DeclarationUpoRequest(kind, name, Convert.ToBase64String(body), row.RowVersion));
+                if (refused.StatusCode != HttpStatusCode.BadRequest) wrong.Add(name);
+            }
+            foreach (var path in new[] { @"C:\Raporty\program.exe", @"C:\Raporty\..\JPK.xml", "JPK.xml" })
+            {
+                using var refused = await client.PatchAsJsonAsync($"{route}/{row.Id}/fields", new DeclarationFieldRequest("FilePath", path, row.FilePath));
+                if (refused.StatusCode != HttpStatusCode.BadRequest) wrong.Add(path);
+            }
+            Assert.Empty(wrong);
             using (var upo = await client.PostAsJsonAsync($"{route}/{row.Id}/upo", new DeclarationUpoRequest("UpoPdf", "UPO.pdf", Convert.ToBase64String(pdf), row.RowVersion)))
             {
                 Assert.Equal(HttpStatusCode.OK, upo.StatusCode);

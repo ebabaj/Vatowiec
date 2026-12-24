@@ -120,6 +120,10 @@ kanałami** („bardzo mi zależy”). Propozycja:
   ma. Tak samo przy zastąpieniu niewysłanego pliku w oknie „Plik JPK_VAT” (ADR-075) — tylko dla deklaracji, których po
   zapisie nie ma już w tabeli. Kopia w bazie plików na serwerze zostaje (ADR-073, pliki niezmienne).
   `DeclarationsViewModel.RemoveLocalFiles`.
+- **Nazwy i położenie plików** (uzupełnienie 2026-12-24): jedna reguła serwera i programu w `DeclarationFileNames`
+  (SharedContracts). Nazwa UPO jest zwykłą nazwą, rozszerzenie wynika z rodzaju pliku, a treść musi być plikiem PDF albo XML;
+  ścieżka pliku deklaracji — pełna ścieżka pliku XML. Program zapisuje i otwiera pliki z katalogu `Raporty\JPK`, a spoza
+  niego tylko plik XML z dysku komputera o skrócie SHA-256 deklaracji.
 - **UPO z bramki MF** (uzupełnienie 2026-12-11): status i UPO pobiera sama usługa Operations po numerze referencyjnym —
   [ADR-074](ADR-074-status-i-upo-z-bramki-jpk.md).
 - **Czego nie zrobiono:** Podpowiedź dopisania pliku przy imporcie JPK_V7 (§2.4) i wytwarzanie

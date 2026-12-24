@@ -114,6 +114,35 @@ public sealed class CompanyRestoreSqlTests
         return names.ToArray();
     }
 
+    // Przegląd 2026-12-24, A7: nieudana kopia bezpieczeństwa (tu: zajęta nazwa katalogu) nie zostawia firmy wyłączonej; baza jest nietknięta,
+    // a po usunięciu przyczyny ponowienie kończy odtwarzanie.
+    [ProvisioningSqlFact]
+    public async Task Existing_FailedSafetyCopyKeepsCompanyActive()
+    {
+        await using var s = await Start();
+        var provisioned = await Provision(s, "Nieudana kopia " + Guid.NewGuid().ToString("N")[..8]);
+        var company = provisioned.CompanyId;
+        await AddContractor(provisioned.DatabaseName, company, "PRZED");
+        var backup = await Backup(s, company);
+        await AddContractor(provisioned.DatabaseName, company, "PO");
+        var blocker = Path.Combine(s.Root, "_prerestore");
+        await File.WriteAllTextAsync(blocker, "");
+        Guid restore;
+        await using (var db = s.Tx.Context())
+            restore = (await new CompanyOperationRequests(db, s.Clock).RequestRestore(s.Requester,
+                new RestoreCompanyRequest(Guid.NewGuid(), "Backup", backup, null, null, true), Server, "LocalWindows", default)).Operation.Id;
+        var failed = await Run(s, restore);
+        Assert.NotEqual(CompanyOperationStatuses.Completed, failed.Status);
+        Assert.Equal(["PO", "PRZED"], await Codes(provisioned.DatabaseName, company));
+        await using (var db = s.Tx.Context()) Assert.True((await db.Companies.AsNoTracking().SingleAsync(x => x.Id == company)).IsActive);
+
+        File.Delete(blocker);
+        s.Clock.Advance(TimeSpan.FromMinutes(20)); // usługa ponawia sama
+        Assert.Equal(CompanyOperationStatuses.Completed, (await Run(s, restore)).Status);
+        Assert.Equal(["PRZED"], await Codes(provisioned.DatabaseName, company));
+        await using (var db = s.Tx.Context()) Assert.True((await db.Companies.AsNoTracking().SingleAsync(x => x.Id == company)).IsActive);
+    }
+
     [ProvisioningSqlFact]
     public async Task Existing_RestoreKeepsPreviousDatabaseAndSafetyCopy_ThenDeletedCompanyComesBackFromArchive()
     {

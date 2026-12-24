@@ -104,10 +104,17 @@ Wyliczenie wyłącznie w `KpirEntryCalculator` (Core.Application, bez EF):
    ze znakiem minus.
 2. Kwota pozycji: przychód — netto. Koszt — netto plus **nieodliczony VAT**: status VAT `Exempt` (ADR-081) → brutto;
    `Active` → netto + (VAT pozycji − VAT odliczony), gdzie VAT odliczony to suma VAT naliczonego z wierszy ewidencji
-   VAT zakupu tego dokumentu (pola VAT naliczonego `K_41` i `K_43`, wiersze zwykłe i korekty) rozdzielona na pozycje
-   proporcjonalnie do VAT;
+   VAT zakupu tego dokumentu (pola VAT naliczonego `K_41` i `K_43`, wiersze zwykłe i korekty) rozdzielona na
+   **wszystkie** pozycje dokumentu proporcjonalnie do VAT — część przypadająca na pozycje bez kolumny księgi nie
+   zmniejsza kosztu pozostałych;
    dokument zakupu z VAT bez wierszy ewidencji VAT przy statusie `Active` albo bez ustalonego statusu — uwaga
    wstrzymująca („najpierw ewidencja VAT albo wpisz kwoty ręcznie”). Program nie zgaduje prawa do odliczenia.
+   Od 2026-12-24 ([przegląd kodu](../przeglad-kodu-2026-12-24.md), A2 i A4): gdy odliczono cały VAT stopki, kosztem jest netto
+   pozycji (także przy fakturze rozliczającej zaliczkę, której pozycje mają pełną wartość, a stopka tylko resztę). Gdy VAT nie jest
+   odliczony w całości, uwagę wstrzymującą dostaje dokument, którego VAT pozycji różni się od VAT stopki, oraz dokument
+   odliczony częściowo z pozycjami spoza księgi — program nie wie, których pozycji dotyczy odliczenie.
+   Faktura zaliczkowa sprzedaży i faktura do paragonu mają te same uwagi wstrzymujące co w ewidencji przychodów (ADR-085,
+   `KpirSource.RevenueProblems`): zaliczka nie jest przychodem, a sprzedaż z paragonu jest już w raporcie kasy.
 3. Dokument w walucie obcej — uwaga wstrzymująca: przeliczenie według art. 11a ustawy o PIT (kurs z dnia
    poprzedzającego) wpisuje użytkownik; automatyczny kurs — osobna decyzja.
 4. Kategoria z `ResearchCost` — kwota także w `ResearchAmount`, opis = nazwa pozycji.

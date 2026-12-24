@@ -14,7 +14,7 @@ public sealed record VatEntryLineDate(int Ordinal, DateOnly Date);
 
 // Blocking — uwagi wymagające decyzji użytkownika (podzbiór Warnings); brak listy = każda uwaga wymaga decyzji.
 public sealed record VatEntryProposal(int DocumentId, string DocumentRowVersion, VatEntryDraft[] Entries, VatEntryProposalLine[] Lines, string[] Warnings,
-    string[]? Blocking = null, bool HasBuyerRate = false, bool HasMargin = false);
+    string[]? Blocking = null, bool HasBuyerRate = false, bool HasMargin = false, string? RegisterState = null);
 
 // Pozycja dokumentu w oknie „Do ewidencji”: data z dokumentu, data do ewidencji i strony, w których już jest ujęta.
 public sealed record VatEntryProposalLine(int Ordinal, int? LineNumber, string? Name, decimal? NetAmount, decimal? VatAmount, int? VatCategoryId,
@@ -41,8 +41,9 @@ public sealed record VatEntryLineItem(int Ordinal, int? LineNumber, string? Line
     int? VatCategoryId, int? VatRateId, bool IsBeforeCorrection, decimal? ExchangeRate, string? ExchangeRateSource, decimal? NetAmountPln,
     decimal? VatAmountPln);
 
-// Zapis wierszy dokumentu: klucz operacji (ponowienie nie tworzy drugiego wpisu) i wersja dokumentu z chwili propozycji.
-public sealed record VatEntrySaveRequest(Guid OperationId, string DocumentRowVersion, VatEntryDraft[] Entries);
+// Zapis wierszy dokumentu: klucz operacji (ponowienie nie tworzy drugiego wpisu), wersja dokumentu i stan jego ewidencji z chwili
+// propozycji (RegisterState) — wpis zapisany w międzyczasie przez kogoś innego wymaga nowej propozycji.
+public sealed record VatEntrySaveRequest(Guid OperationId, string DocumentRowVersion, VatEntryDraft[] Entries, string? RegisterState = null);
 
 // Zmiana wiersza (miesiąc, rejestr, data, kwoty, oznaczenia). Bases null — objęta część bez zmian.
 public sealed record VatEntryUpdateRequest(string RowVersion, int Period, int VatRegisterId, DateOnly? SaleDate, VatRegisterAmountItem[] Amounts,

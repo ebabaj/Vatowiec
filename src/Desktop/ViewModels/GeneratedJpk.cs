@@ -23,7 +23,7 @@ public static class GeneratedJpk
 
     public static async Task<string> Save(string companyName, string fileName, string contentBase64)
     {
-        var path = Path.Combine(ReportFolders.EnsureJpk(companyName), fileName);
+        var path = Path.Combine(ReportFolders.EnsureJpk(companyName), DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "JPK"));
         var content = Convert.FromBase64String(contentBase64);
         if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(content)) await File.WriteAllBytesAsync(path, content);
         return path;

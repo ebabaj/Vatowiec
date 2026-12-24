@@ -47,10 +47,12 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             .Where(x => x.DocumentId == documentId && x.Register == VatRegisterKind.Purchase).Select(x => x.Id).ToListAsync(ct);
         decimal? deducted = purchaseEntries.Count == 0 ? null : await db.VatRegisterAmounts.AsNoTracking()
             .Where(x => purchaseEntries.Contains(x.EntryId) && JpkV7Fields.DeductedTax.Contains(x.Field)).SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
+        var summaryVat = await db.DocumentVatSummaries.AsNoTracking().Where(x => x.DocumentId == documentId).SumAsync(x => x.VatAmount, ct);
+        if (!await db.DocumentVatSummaries.AnyAsync(x => x.DocumentId == documentId && x.VatAmount != null, ct)) summaryVat = null;
         var source = new KpirSource(document.Id, kind.Direction, kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true,
             document.Number, document.KsefNumber, document.IssueDate, document.SaleDate, document.ReceivedDate, document.CurrencyCode,
             document.Description, lines, counterparty, deducted, kind.InvoiceKind,
-            await IsInvoiceToReceipt([documentId]).AnyAsync(ct), document.Attention);
+            await IsInvoiceToReceipt([documentId]).AnyAsync(ct), document.Attention, summaryVat);
         return (source, document.RowVersion);
     }
 

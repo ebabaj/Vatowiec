@@ -165,6 +165,37 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.Contains(messages, m => m.Contains("Otwieram plik XML", StringComparison.Ordinal));
     }
 
+    // Program otwiera wyłącznie plik XML, HTML albo PDF z katalogu Raporty\JPK, bez względu na nazwę i ścieżkę zapisaną w tabeli deklaracji.
+    [Theory]
+    [InlineData("UPO.exe", null)]
+    [InlineData(@"..\..\UPO.pdf", null)]
+    [InlineData("UPO.pdf ", null)]
+    [InlineData("*\\obcy.bat", null)]
+    [InlineData(null, "*\\program.exe")]
+    [InlineData(null, "*\\inny.xml")]
+    [InlineData(null, @"\\serwer-ktorego-nie-ma\udzial\JPK.xml")]
+    public async Task Open_UsesOnlyDocumentsFromReportsFolder(string? upoName, string? path)
+    {
+        var screen = Screen();
+        var folder = ReportFolders.EnsureJpk("Firma: Test");
+        var other = Path.Combine(root, "inne");
+        Directory.CreateDirectory(other);
+        foreach (var name in new[] { "program.exe", "inny.xml" }) await File.WriteAllTextAsync(Path.Combine(other, name), "obca treść");
+        var before = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(x => !x.StartsWith(folder, StringComparison.OrdinalIgnoreCase)).Order().ToArray();
+        api.Items.Add(FakeApi.Item(5, path?.Replace("*", other)) with { UpoPdfFileName = upoName?.Replace("*", other), FileSha256 = Sha("<pobrany/>") });
+        await screen.Load();
+        screen.Selected = screen.Rows[0];
+        if (upoName is not null) await screen.OpenUpo();
+        else await screen.Open(DeclarationFileKinds.Xml);
+        Assert.All(opened, x =>
+        {
+            Assert.Equal(folder.TrimEnd('\\'), Path.GetDirectoryName(x), ignoreCase: true);
+            Assert.Contains(Path.GetExtension(x).ToLowerInvariant(), new[] { ".xml", ".html", ".pdf" });
+        });
+        Assert.Single(opened);
+        Assert.Equal(before, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(x => !x.StartsWith(folder, StringComparison.OrdinalIgnoreCase)).Order());
+    }
+
     [Fact]
     public async Task Delete_OnlyNotSentDeclaration()
     {

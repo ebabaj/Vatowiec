@@ -226,15 +226,18 @@ public sealed class JpkSubmissionService(SystemDbContext system, OperationsConne
             await Fail(service, s.Id, DeclarationSubmissionStatus.Sending, "Lista plików w odpowiedzi bramki MF różni się od przygotowanej paczki.", actor, ct);
             return;
         }
+        var finishing = false;
         try
         {
             foreach (var part in parts)
                 await client.PutBlob(s.Environment, session.Files.Single(f => f.FileName == part.FileName), part.Content, part.Md5Base64, ct);
+            finishing = true;
             await client.FinishUpload(s.Environment, session.ReferenceNumber, [.. session.Files.Select(f => f.BlobName)], ct);
         }
-        catch (JpkGatewayRejectedException error) when (error.Code is null)
+        catch (JpkGatewayRejectedException error) when (error.Code is null && !finishing)
         {
             // Adres magazynu spoza listy albo inny skrót części — nie wysyłamy, sesja wygaśnie bez pliku.
+            // Po rozpoczęciu FinishUpload plik mógł już dotrzeć, więc każda odmowa prowadzi do sprawdzenia Status.
             await Fail(service, s.Id, DeclarationSubmissionStatus.Sending, error.Message, actor, ct);
             return;
         }

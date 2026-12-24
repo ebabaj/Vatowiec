@@ -546,7 +546,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             var blocking = proposal.Blocking ?? proposal.Warnings;
             if (blocking.Length > 0) { row.Result = "pominięty — wymaga decyzji: " + string.Join(" ", blocking); return false; }
             writing();
-            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries));
+            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries, proposal.RegisterState));
             row.Result = $"zapisano ({entries.Length} {(entries.Length == 1 ? "wiersz" : "wierszy")})" +
                 (proposal.Warnings.Length > 0 ? "; uwagi: " + string.Join(" ", proposal.Warnings) : "");
             return true;
@@ -647,7 +647,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
                 return false;
             }
             writing();
-            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries));
+            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries, proposal.RegisterState));
             var entry = proposal.Entries[0];
             row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{VatEntryTable.Label(a.Field)} {DocumentText.Amount(a.Amount)}"));
             return true;

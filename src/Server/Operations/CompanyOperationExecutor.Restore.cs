@@ -145,10 +145,18 @@ public sealed partial class CompanyOperationExecutor
             await system.SaveChangesAsync(ct);
             if (targetExists && !targetIsRestored)
             {
-                await PreRestoreBackup(operation, target, ct);
-                var previous = operation.PreviousDatabaseName!;
-                if (await DatabaseExists(operation, previous, ct)) throw new OperationFailure("previous_database_name_taken", reconcile: true);
-                await Rename(operation, target, previous, ct);
+                try
+                {
+                    await PreRestoreBackup(operation, target, ct);
+                    var previous = operation.PreviousDatabaseName!;
+                    if (await DatabaseExists(operation, previous, ct)) throw new OperationFailure("previous_database_name_taken", reconcile: true);
+                    await Rename(operation, target, previous, ct);
+                }
+                catch (Exception error) when (error is not DbUpdateConcurrencyException && !ct.IsCancellationRequested) // utrata dzierżawy: operację prowadzi już inny wykonawca
+                {
+                    await KeepAvailable(operation, target, ct);
+                    throw;
+                }
                 targetExists = false;
             }
         }
@@ -157,6 +165,27 @@ public sealed partial class CompanyOperationExecutor
         {
             if (!await DatabaseExists(operation, working, ct)) throw new OperationFailure("working_database_missing", reconcile: true);
             await Rename(operation, working, target, ct);
+        }
+    }
+
+    // Błąd przed zmianą nazwy bazy (np. brak miejsca na kopię): baza firmy jest nietknięta, więc firma wraca do pracy, a ponowienie
+    // znów ją wyłączy. Zapisy z tego czasu zostają w dotychczasowej bazie („…_przed_…”).
+    private async Task KeepAvailable(CompanyOperation operation, string target, CancellationToken ct)
+    {
+        try
+        {
+            if (!await DatabaseExists(operation, target, ct)) return;
+            await using (var master = new SqlConnection(connections.Master(operation)))
+            {
+                await master.OpenAsync(ct);
+                await using var open = new SqlCommand($"ALTER DATABASE [{target}] SET MULTI_USER;", master); // po przerwanej zmianie nazwy
+                await open.ExecuteNonQueryAsync(ct);
+            }
+            await system.Companies.Where(x => x.Id == operation.CompanyId).ExecuteUpdateAsync(x => x.SetProperty(c => c.IsActive, true), ct);
+        }
+        catch (SqlException error)
+        {
+            logger.LogError("Company operation {OperationId} could not reactivate the company ({ErrorType})", operation.Id, WorkerGuard.Describe(error));
         }
     }
 

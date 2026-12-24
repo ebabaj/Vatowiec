@@ -120,7 +120,7 @@ public sealed class DeclarationSubmissionViewModel(IVatowiecApiClient api, Guid 
     {
         var file = await api.DeclarationSubmissionInitUpload(companyId, submission.Id);
         var folder = ReportFolders.EnsureJpk(companyName);
-        var path = Path.Combine(folder, Path.GetFileName(file.FileName));
+        var path = Path.Combine(folder, DeclarationFileNames.Safe(file.FileName, DeclarationFileNames.Xml, "JPK_metadane_do_podpisu"));
         await File.WriteAllBytesAsync(path, Convert.FromBase64String(file.ContentBase64));
         LastSavedPath = path;
         Changed(nameof(LastSavedPath));
