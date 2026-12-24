@@ -105,7 +105,10 @@ public static class TableCatalog
         // ADR-055 §10: widoczna od razu — dokumenty z błędem wystawcy albo niepełnym importem (znak ⚠ jest też przy numerze).
         new("Attention", "Wymaga uwagi", "Text", 44, true, Width: 260),
         new(DocumentFields.PaymentMethod, "Forma płatności", "Text", 45, Width: 120),
-        new(DocumentFields.PaymentDue, "Termin płatności", "Date", 46, Format: "dd.MM.yyyy", Width: 120)]);
+        new(DocumentFields.PaymentDue, "Termin płatności", "Date", 46, Format: "dd.MM.yyyy", Width: 120),
+        // ADR-092 §11.14 (uwaga użytkowniczki: „co jest w księdze, co nie, tego już nie wiadomo”): widoczna od razu, także w zapisanych układach.
+        new("InLedger", "W księdze", "Boolean", 47, true, Format: "YesNo", Width: 90,
+            Hint: "Czy dokument jest wpisany do księgi przychodów i rozchodów albo do ewidencji przychodów (ryczałt). Wpisuje go wybór kategorii księgowej.")]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

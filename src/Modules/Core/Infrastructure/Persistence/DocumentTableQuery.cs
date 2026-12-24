@@ -20,6 +20,8 @@ public sealed class DocumentTableRow
     public decimal? VatTotal { get; init; }
     public decimal? VatTotalPln { get; init; }
     public bool InVatRegister { get; init; }
+    // ADR-092 §11.14: wpis w księdze przychodów i rozchodów albo w ewidencji przychodów (ryczałt).
+    public bool InLedger { get; init; }
     public string? CounterpartyCode { get; init; }
     public string? CounterpartyTaxId { get; init; }
     public string? CounterpartyCountry { get; init; }
@@ -97,6 +99,7 @@ public static partial class DocumentTableQuery
                    VatTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount) : null,
                    VatTotalPln = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmountPLN) : null,
                    InVatRegister = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id),
+                   InLedger = db.KpirEntries.Any(e => e.DocumentId == d.Id) || db.RevenueEntries.Any(e => e.DocumentId == d.Id),
                    CounterpartyCode = contractor!.Code,
                    CounterpartyTaxId = contractor.TaxId,
                    CounterpartyCountry = contractor.CountryCode,
@@ -176,6 +179,7 @@ public static partial class DocumentTableQuery
         "VatTotal" => Key(x => x.VatTotal),
         "VatTotalPln" => Key(x => x.VatTotalPln),
         "InVatRegister" => Key(x => x.InVatRegister),
+        "InLedger" => Key(x => x.InLedger),
         "CounterpartyCode" => Key(x => x.CounterpartyCode),
         "CounterpartyTaxId" => Key(x => x.CounterpartyTaxId),
         "CounterpartyCountry" => Key(x => x.CounterpartyCountry),

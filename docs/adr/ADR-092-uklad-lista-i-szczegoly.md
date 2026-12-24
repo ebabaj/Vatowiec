@@ -536,3 +536,11 @@ Uwaga użytkowniczki: „daty przy każdej pozycji — jeżeli to musi być, nie
   z nagłówka (ADR-069 §7.2). Pusta data w tabeli pozycji (formularz i szczegóły pod listą) pokazuje więc datę sprzedaży z nagłówka, a bez niej datę
   wystawienia, i zmienia się razem z nimi.
 - To tylko wyświetlanie: dokument dostaje datę pozycji wyłącznie wpisaną przez użytkownika (`LineRow.HeaderDate`). Dymek kolumny to wyjaśnia.
+
+### 11.14 Kolumna „W księdze”
+
+Uwaga użytkowniczki po pobraniu z KSeF: „co jest w księdze, co nie, tego już nie wiadomo”.
+
+- Lista dokumentów ma kolumnę „W księdze” (Tak/Nie, domyślnie widoczna, także w zapisanych wcześniej układach): dokument ma wpis w księdze przychodów i rozchodów
+  albo w ewidencji przychodów (ryczałt). Liczy ją serwer (`DocumentTableQuery`), kolumna sortuje się i filtruje jak pozostałe.
+- Wpis powstaje jak dotąd — wyborem kategorii księgowej w tabeli, hurtowo albo w zakładce „Księga” dokumentu; kolumna niczego nie zapisuje.

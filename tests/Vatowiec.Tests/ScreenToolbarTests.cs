@@ -158,10 +158,11 @@ public sealed class ScreenToolbarTests
         Assert.False(TableLayouts.ValidWidth(10));
         var ids = TableCatalog.Documents.Columns.Select(c => c.Id).ToArray();
         foreach (var id in new[] { "IssuePlace", "Notes", "PeriodFrom", "NetTotal", "VatTotal", "CounterpartyTaxId", "CounterpartyApartmentNo",
-            "CounterpartyCity", "FirstLineName", "FirstLineQuantity", "FirstLineUnitPriceNet", "LineCount", "InVatRegister" })
+            "CounterpartyCity", "FirstLineName", "FirstLineQuantity", "FirstLineUnitPriceNet", "LineCount", "InVatRegister", "InLedger" })
             Assert.Contains(id, ids);
         // „Wymaga uwagi” (ADR-055 §10) widać od razu, tak jak kategorie i ewidencja VAT (ADR-092 §4.1). Pozostałe kolumny są ukryte do czasu wyboru, a każda ma pole w wierszu listy (komórka czyta je po nazwie).
-        Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 14 && c.Id != "Attention"), c => Assert.False(c.DefaultVisible));
+        // „W księdze” (ADR-092 §11.14) — też od razu.
+        Assert.All(TableCatalog.Documents.Columns.Where(c => c.Order > 14 && c.Id is not ("Attention" or "InLedger")), c => Assert.False(c.DefaultVisible));
         Assert.All(TableCatalog.Documents.Columns, c => Assert.NotNull(typeof(DocumentListItem).GetProperty(c.Id)));
     }
 

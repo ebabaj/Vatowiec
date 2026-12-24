@@ -79,7 +79,7 @@ public sealed class DocumentTableSqlTests
         Assert.Equal(("Fikcyjna", "1", "7", "Testowo"), (row.CounterpartyStreet, row.CounterpartyBuildingNo, row.CounterpartyApartmentNo, row.CounterpartyCity));
         Assert.Equal((buyer.Code, "PL", "Sprzedaż"), (row.CounterpartyCode, row.CounterpartyCountry, row.DirectionName));
         Assert.Equal(("Usługa pierwsza", 2.5m, "h", 80m, 200m, 2), (row.FirstLineName, row.FirstLineQuantity, row.FirstLineUnit, row.FirstLineUnitPriceNet, row.FirstLineNetAmount, row.LineCount));
-        Assert.Equal((200m, 46m, false), (row.NetTotal, row.VatTotal, row.InVatRegister));
+        Assert.Equal((200m, 46m, false, false), (row.NetTotal, row.VatTotal, row.InVatRegister, row.InLedger));
         var bare = await DocumentTableQuery.Rows(db).SingleAsync(x => x.Document.Id == november.Id);
         Assert.Equal(((decimal?)null, 0, (string?)null, (string?)null), (bare.NetTotal, bare.LineCount, bare.FirstLineName, bare.CounterpartyApartmentNo));
         Assert.Equal(new[] { N(2) }, await Numbers(TablePeriods.Issue, 209911, 209912, filters: [new("CounterpartyApartmentNo", ["7"])]));

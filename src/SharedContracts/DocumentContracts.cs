@@ -164,6 +164,7 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public decimal? VatTotal { get; init; }
     public decimal? VatTotalPln { get; init; }
     public bool? InVatRegister { get; init; }
+    public bool? InLedger { get; init; }
     public string? CounterpartyCode { get; init; }
     public string? CounterpartyTaxId { get; init; }
     public string? CounterpartyCountry { get; init; }

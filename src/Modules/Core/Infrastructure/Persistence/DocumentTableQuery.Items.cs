@@ -165,6 +165,7 @@ public static partial class DocumentTableQuery
                 VatTotal = x.VatTotal,
                 VatTotalPln = x.VatTotalPln,
                 InVatRegister = x.InVatRegister,
+                InLedger = x.InLedger,
                 CounterpartyCode = x.CounterpartyCode,
                 CounterpartyTaxId = x.CounterpartyTaxId,
                 CounterpartyCountry = x.CounterpartyCountry,
