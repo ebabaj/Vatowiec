@@ -89,6 +89,24 @@ public sealed class LegacyDocumentTests
         Assert.Contains("poza ewidencją", Assert.Single(outside.Remarks), StringComparison.Ordinal);
     }
 
+    // §10.13: faktura do paragonu — według zatwierdzonego rodzaju dokumentu albo oznaczenia ze starego programu; oznaczenie ma dokument i wiersz ewidencji.
+    [Fact]
+    public void ReceiptInvoice_IsMarkedByDocumentKind_OrByOldMarker()
+    {
+        LegacyDocument Read(LegacyFixture data, bool byKind = false, int? description = 20) => LegacyDocuments.Read(Package(data), Setup with
+        { ReceiptInvoices = byKind ? new HashSet<string> { "FS|S" } : new HashSet<string>(), ReceiptInvoiceDescription = description }).Single(x => x.Key == "X00001");
+        var plain = Read(Add("2023.06.01", "S", "N"));
+        Assert.Equal((0, 0), (plain.Data!.Descriptions!.Length, Assert.Single(plain.Entries).Markers.Length));
+        foreach (var marked in new[] { Read(Add("2023.06.01", "S", "N"), true), Read(Add("2023.06.01", "S", "N").Add("RVJ", ("NR_DOK", "X00001"), ("KOD", "FP"), ("STAN", "T"))) })
+        {
+            Assert.Equal(new DocumentDescriptionData(20), Assert.Single(marked.Data!.Descriptions!));
+            Assert.Equal(["FP"], Assert.Single(marked.Entries).Markers);
+            Assert.Equal([new("K_19", 100m), new("K_20", 23m)], marked.Entries[0].Amounts); // kwoty bez zmian — z sum wyłącza je oznaczenie
+        }
+        Assert.Empty(Read(Add("2023.06.01", "Z", "A"), true).Data!.Descriptions!);
+        Assert.Contains("brakuje kodu FP", Assert.Single(Read(Add("2023.06.01", "S", "N"), true, null).Waits), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void MissingDecisionsAndDoubtfulData_HoldOnlyThatDocument()
     {

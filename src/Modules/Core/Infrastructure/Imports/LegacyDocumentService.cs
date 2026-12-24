@@ -40,6 +40,8 @@ public sealed class LegacyDocumentService(CompanyDbContext db, LegacyImportServi
             await db.VatFaMappings.AsNoTracking().Where(x => x.SchemaVersion == JpkV7Fields.SchemaVersion).OrderBy(x => x.Id)
                 .Select(x => new VatMapRow(x.VatCategoryId, x.VatRateId, x.NetField, x.VatField, x.NetSubsetField, x.BuyerNetField, x.BuyerVatField, x.AnnotationField, x.OutsideJpk)).ToListAsync(ct))
         {
+            ReceiptInvoices = mappings.Where(x => x.IsReceiptInvoice).Select(x => x.SourceKey).ToHashSet(StringComparer.Ordinal),
+            ReceiptInvoiceDescription = await db.DocumentDescriptionKinds.AsNoTracking().Where(x => x.Code == JpkV7Fields.InvoiceToReceipt).Select(x => (int?)x.Id).SingleOrDefaultAsync(ct),
             SkippedContractors = (await db.LegacyContractorDecisions.AsNoTracking().Where(x => x.Action == LegacyContractorActions.Skip).Select(x => x.SourceKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal)
         };
     }

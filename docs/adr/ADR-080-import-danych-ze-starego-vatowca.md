@@ -598,3 +598,13 @@ Wpisy zastępcze (nazwa od „!”) nie są towarami — nie ma ich na liście. 
 `Product`. „Wycofaj import” (§10.11) usuwa też towary i usługi założone przez import, chyba że ktoś je zmienił albo użył w pozycji dokumentu.
 
 **Zakończony import.** Jak pozostałe kroki — zakończony import wstrzymuje też osobne przenoszenie kartotek; „Wznów import” na zakładce „Zakończenie” pełnego importu.
+
+### 10.13. Faktury do paragonów — wdrożone 2026-12-24
+
+Polecenie właściciela 2026-12-24: import ma przypisywać oznaczenie `FP` według rodzaju dokumentu, bo dotąd przenosił tylko oznaczenia zapisane w starym programie (`RVJ`, `RVP`).
+
+- Odpowiednik rodzaju dokumentu sprzedaży ma znacznik „Faktury do paragonów” (`legacy.Mappings.IsReceiptInvoice`, `LegacyTarget.IsReceiptInvoice`). Program proponuje go dla skrótu
+  `FP` i opisu „… do paragon…”, z rodzajem `FS`; zatwierdza użytkownik. Przy zakupie i dokumencie wewnętrznym znacznika nie ma.
+- Dokument takiego rodzaju dostaje opis `FP`, a jego wiersz sprzedaży — oznaczenie `FP`. Kwoty zostają bez zmian; z sum rejestru, deklaracji i wydruków wyłącza je oznaczenie (ADR-069 §7.10).
+- Oznaczenie `FP` zapisane w starym programie też trafia teraz do dokumentu, nie tylko do wiersza ewidencji — inaczej dokument i ewidencja różniłyby się po „Pobierz z dokumentu”.
+- Zmiana znacznika działa dla dokumentów jeszcze nieprzeniesionych. Dokumenty przeniesione wcześniej zostają bez zmian (można je poprawić w Vatowcu albo wycofać import i przenieść jeszcze raz).

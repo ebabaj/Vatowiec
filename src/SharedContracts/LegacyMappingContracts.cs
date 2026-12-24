@@ -13,14 +13,17 @@ public static class LegacyMappingKinds
 
 // Odpowiednik. Pola zależą od rodzaju: rodzaj dokumentu (DocumentKindId albo NewSymbol — nowy rodzaj), kategoria (AccountingCategoryId; brak — kwoty nie
 // wchodzą do księgi ani ewidencji przychodów), VAT (kategoria, stawka, rejestr; brak rejestru — poza ewidencją VAT), kraj.
+// IsReceiptInvoice — tylko przy rodzaju dokumentu sprzedaży: to faktury do paragonów, dokumenty dostają oznaczenie FP (ADR-080 §10.13).
 public sealed record LegacyTarget(int? DocumentKindId = null, string? NewSymbol = null, int? AccountingCategoryId = null,
-    int? VatCategoryId = null, int? VatRateId = null, int? VatRegisterId = null, string? CountryCode = null);
+    int? VatCategoryId = null, int? VatRateId = null, int? VatRegisterId = null, string? CountryCode = null, bool IsReceiptInvoice = false);
 
 // Uses — ile rekordów starego programu używa tej pozycji. Target — zatwierdzony odpowiednik, Proposal — propozycja programu.
 public sealed record LegacyMappingRow(string Kind, string Key, string Source, string Description, int Uses, int? FirstYear, int? LastYear,
     LegacyTarget? Target, LegacyTarget? Proposal, string? Remark, string? RowVersion)
 {
     public bool IsApproved => Target is not null;
+    // Fakturę do paragonu wystawia się tylko przy sprzedaży.
+    public bool CanBeReceiptInvoice => Kind == LegacyMappingKinds.DocumentKind && Key.EndsWith("|S", StringComparison.Ordinal);
     // Rekordy starego programu z tą pozycją (numery wewnętrzne dokumentów, dla kraju — numery kontrahentów) i kilka pierwszych z opisem.
     public string[] Records { get; init; } = [];
     public LegacyRecordRef[] Examples { get; init; } = [];

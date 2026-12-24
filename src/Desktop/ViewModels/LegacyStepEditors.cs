@@ -13,6 +13,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
     public const string NewKindText = "Nowy rodzaj…", NoEntryText = "— bez ujęcia w księdze —", NoRateText = "— bez stawki —", NoRegisterText = "— poza ewidencją VAT —";
     private LegacyPick? kind, category, vatCategory, vatRate, vatRegister;
     private string newSymbol = "", country = "";
+    private bool isReceiptInvoice;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public LegacyMappingEditor(LegacyMappingRow row, LegacyMappingView view)
@@ -32,6 +33,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
         vatRate = VatRates.FirstOrDefault(x => x.Id == start.VatRateId);
         vatRegister = VatRegisters.FirstOrDefault(x => x.Id == start.VatRegisterId);
         country = start.CountryCode ?? "";
+        isReceiptInvoice = start.IsReceiptInvoice;
     }
 
     public LegacyMappingRow Row { get; }
@@ -55,6 +57,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
 
     public LegacyPick? Kind { get => kind; set => Set(ref kind, value); }
     public string NewSymbol { get => newSymbol; set => Set(ref newSymbol, value ?? ""); }
+    public bool IsReceiptInvoice { get => isReceiptInvoice; set => Set(ref isReceiptInvoice, value); }
     public LegacyPick? Category { get => category; set => Set(ref category, value); }
     public LegacyPick? VatCategory { get => vatCategory; set => Set(ref vatCategory, value); }
     public LegacyPick? VatRate { get => vatRate; set => Set(ref vatRate, value); }
@@ -64,7 +67,7 @@ public sealed class LegacyMappingEditor : INotifyPropertyChanged
     // null — użytkownik jeszcze nie wybrał odpowiednika.
     public LegacyTarget? Target => Row.Kind switch
     {
-        LegacyMappingKinds.DocumentKind => kind is null || (IsNewKind && newSymbol.Trim().Length == 0) ? null : IsNewKind ? new(NewSymbol: newSymbol.Trim()) : new(DocumentKindId: kind.Id),
+        LegacyMappingKinds.DocumentKind => kind is null || (IsNewKind && newSymbol.Trim().Length == 0) ? null : new(IsNewKind ? null : kind.Id, IsNewKind ? newSymbol.Trim() : null, IsReceiptInvoice: isReceiptInvoice && Row.CanBeReceiptInvoice),
         LegacyMappingKinds.Category => category is null ? null : new(AccountingCategoryId: category.Id),
         LegacyMappingKinds.Vat => vatCategory is null || vatRate is null || vatRegister is null ? null : new(VatCategoryId: vatCategory.Id, VatRateId: vatRate.Id, VatRegisterId: vatRegister.Id),
         _ => country.Trim().Length == 2 ? new(CountryCode: country.Trim().ToUpperInvariant()) : null

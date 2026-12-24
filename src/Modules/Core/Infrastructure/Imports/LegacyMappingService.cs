@@ -14,7 +14,7 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static VatEntryException Error(int status, string code, string message) => new(status, code, message);
-    private static LegacyTarget Target(LegacyMapping x) => new(x.DocumentKindId, null, x.AccountingCategoryId, x.VatCategoryId, x.VatRateId, x.VatRegisterId, x.CountryCode);
+    private static LegacyTarget Target(LegacyMapping x) => new(x.DocumentKindId, null, x.AccountingCategoryId, x.VatCategoryId, x.VatRateId, x.VatRegisterId, x.CountryCode, x.IsReceiptInvoice);
 
     public async Task<LegacyMappingView> View(int batchId, CancellationToken ct)
     {
@@ -73,6 +73,7 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
             if (row is null) db.LegacyMappings.Add(row = new LegacyMapping { Kind = value.Kind, SourceKey = value.Key });
             (row.DocumentKindId, row.AccountingCategoryId, row.VatCategoryId, row.VatRateId, row.VatRegisterId, row.CountryCode) =
                 (target.DocumentKindId, target.AccountingCategoryId, target.VatCategoryId, target.VatRateId, target.VatRegisterId, target.CountryCode);
+            row.IsReceiptInvoice = target.IsReceiptInvoice;
             changed.Add((row, before));
         }
         await db.SaveChangesAsync(ct);
@@ -87,21 +88,25 @@ public sealed class LegacyMappingService(CompanyDbContext db, LegacyImportServic
     private async Task<LegacyTarget> Validated(LegacyDictionaryItem item, LegacyTarget x, LegacyTargets targets, List<DocumentKind> created, CancellationToken ct)
     {
         VatEntryException Invalid(string message) => Error(400, "validation_failed", $"„{item.Source}”: {message}");
+        var isReceipt = x.IsReceiptInvoice && item.Kind == LegacyMappingKinds.DocumentKind;
+        if (isReceipt && item.Side != "S") throw Invalid("fakturą do paragonu może być tylko dokument sprzedaży.");
+        if (isReceipt && !await db.DocumentDescriptionKinds.AnyAsync(k => k.Code == JpkV7Fields.InvoiceToReceipt, ct))
+            throw Invalid($"w słowniku rodzajów opisów dokumentu nie ma kodu {JpkV7Fields.InvoiceToReceipt} — dodaj go, żeby oznaczać faktury do paragonów.");
         switch (item.Kind)
         {
             case LegacyMappingKinds.DocumentKind when x.NewSymbol is { } wanted:
                 var symbol = wanted.Trim().ToUpperInvariant();
                 if (symbol.Length is 0 or > 16) throw Invalid("symbol nowego rodzaju ma od 1 do 16 znaków.");
                 var direction = LegacyDictionaries.Direction(item.Side);
-                if (created.Find(k => k.Symbol == symbol) is { } twin) return twin.Direction == direction ? new(twin.Id) : throw Invalid($"rodzaj {symbol} powstaje już dla innej strony — podaj inny symbol.");
+                if (created.Find(k => k.Symbol == symbol) is { } twin) return twin.Direction == direction ? new(twin.Id, IsReceiptInvoice: isReceipt) : throw Invalid($"rodzaj {symbol} powstaje już dla innej strony — podaj inny symbol.");
                 if (targets.Kinds.Any(k => k.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase))) throw Invalid($"rodzaj {symbol} już istnieje — wybierz go z listy albo podaj inny symbol.");
                 var kind = new DocumentKind { Symbol = symbol, Name = item.Description.Length is > 0 and <= 100 ? item.Description : $"{symbol} — rodzaj ze starego programu", Direction = direction };
                 db.DocumentKinds.Add(kind);
                 await db.SaveChangesAsync(ct);
                 created.Add(kind);
-                return new(kind.Id);
+                return new(kind.Id, IsReceiptInvoice: isReceipt);
             case LegacyMappingKinds.DocumentKind:
-                return targets.Kinds.Any(k => k.Id == x.DocumentKindId) ? new(x.DocumentKindId) : throw Invalid("wybierz rodzaj dokumentu.");
+                return targets.Kinds.Any(k => k.Id == x.DocumentKindId) ? new(x.DocumentKindId, IsReceiptInvoice: isReceipt) : throw Invalid("wybierz rodzaj dokumentu.");
             case LegacyMappingKinds.Category:
                 return x.AccountingCategoryId is null || targets.Categories.Any(c => c.Id == x.AccountingCategoryId) ? new(AccountingCategoryId: x.AccountingCategoryId) : throw Invalid("nie ma takiej kategorii księgowej.");
             case LegacyMappingKinds.Vat:

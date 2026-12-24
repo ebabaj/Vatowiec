@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(32, system.Database.GetMigrations().Count());
         Assert.EndsWith("_JpkDefinitionsAdr089", system.Database.GetMigrations().Last());
-        Assert.Equal(48, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_KpirCostPercentAdr082", company.Database.GetMigrations().Last());
+        Assert.Equal(49, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_LegacyReceiptInvoicesAdr080", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -155,6 +155,9 @@ public sealed class CompanyModelTests
         // ADR-082 §9: procent kosztu — nowa kolumna i dwie kategorie samochodowe, tylko gdy kodu jeszcze nie ma.
         var percentSql = Script("_KpirCostPercentAdr082");
         Assert.Contains("AUTO-75", percentSql); Assert.Contains("WHERE NOT EXISTS", percentSql); Assert.DoesNotContain("DROP ", percentSql); Assert.DoesNotContain("UPDATE [ref]", percentSql);
+        // ADR-080 §10.13: znacznik faktur do paragonów — sama nowa kolumna, dotychczasowe odpowiedniki bez znacznika.
+        var receiptSql = Script("_LegacyReceiptInvoicesAdr080");
+        Assert.Contains("ADD [IsReceiptInvoice] bit NOT NULL DEFAULT CAST(0 AS bit)", receiptSql); Assert.DoesNotContain("DROP ", receiptSql);
         // ADR-081: same nowe tabele (forma opodatkowania, zamknięte okresy, składki) — bez zmian istniejących.
         var periodsSql = Script("_TaxYearClosedPeriodsAdr081");
         Assert.Contains("CREATE TABLE [core].[ClosedPeriods]", periodsSql); Assert.DoesNotContain("DROP ", periodsSql); Assert.DoesNotContain("ALTER TABLE", periodsSql);

@@ -41,6 +41,9 @@ Na liście są tylko pozycje użyte w danych.
 2. Wiersze „do decyzji” zaznaczaj po kolei, wybierz odpowiednik pod tabelą i kliknij **Zatwierdź**.
 3. Gdy rodzaju dokumentu nie ma w Vatowcu, wybierz „Nowy rodzaj…” i podaj symbol.
 4. Zakup środków trwałych wymaga rejestru VAT dla środków trwałych. Najpierw dodaj go w słowniku rejestrów VAT, potem kliknij **Odśwież**.
+5. **Faktury do paragonów** — przy rodzaju dokumentu sprzedaży zaznacz pod tabelą „Faktury do paragonów (oznaczenie FP)”. Każdy przenoszony dokument tego rodzaju dostanie
+   oznaczenie FP: jest w ewidencji VAT, ale nie wchodzi do sum, bo tę sprzedaż ujmuje raport z kasy fiskalnej. Gdy rodzaj nazywa się „FP” albo jego opis mówi o fakturach do
+   paragonów, program sam proponuje to oznaczenie. Zaznacz je przed przeniesieniem dokumentów — już przeniesionych nie zmienia.
 
 Zatwierdzony odpowiednik możesz zmienić w ten sam sposób.
 

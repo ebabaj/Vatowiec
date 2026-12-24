@@ -40,6 +40,7 @@ internal sealed class LegacyMappingConfiguration : IEntityTypeConfiguration<Lega
                 " OR ([Kind] = 'AccountingCategory' AND [DocumentKindId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL AND [CountryCode] IS NULL)" +
                 " OR ([Kind] = 'Vat' AND [VatCategoryId] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [CountryCode] IS NULL)" +
                 " OR ([Kind] = 'Country' AND [CountryCode] IS NOT NULL AND [DocumentKindId] IS NULL AND [AccountingCategoryId] IS NULL AND [VatCategoryId] IS NULL AND [VatRateId] IS NULL AND [VatRegisterId] IS NULL)");
+            t.HasCheckConstraint("CK_Mappings_ReceiptInvoice", "[IsReceiptInvoice] = 0 OR [Kind] = 'DocumentKind'");
             t.HasCheckConstraint("CK_Mappings_CountryCode", "[CountryCode] IS NULL OR [CountryCode] LIKE '[A-Z][A-Z]'");
         });
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();

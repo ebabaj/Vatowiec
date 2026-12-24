@@ -70,6 +70,8 @@
               <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind, Mode=TwoWay}" Width="340" AutomationProperties.AutomationId="LegacyMappingKind"/></StackPanel>
               <StackPanel Spacing="2" IsVisible="{Binding IsNewKind}"><TextBlock Text="Symbol nowego rodzaju" Classes="cardHint"/>
                 <TextBox Text="{Binding NewSymbol, Mode=TwoWay}" Width="140" MaxLength="16" AutomationProperties.AutomationId="LegacyMappingSymbol"/></StackPanel>
+              <CheckBox Content="Faktury do paragonów (oznaczenie FP)" IsChecked="{Binding IsReceiptInvoice, Mode=TwoWay}" IsVisible="{Binding Row.CanBeReceiptInvoice}" VerticalAlignment="Bottom" Margin="10,0,0,0"
+                        ToolTip.Tip="Dokumenty tego rodzaju dostaną oznaczenie FP: są w ewidencji VAT, ale nie wchodzą drugi raz do sum, bo sprzedaż ujmuje raport kasowy." AutomationProperties.AutomationId="LegacyMappingReceiptInvoice"/>
             </WrapPanel>
             <WrapPanel IsVisible="{Binding IsCategory}">
               <StackPanel Spacing="2" Margin="0,0,10,0"><TextBlock Text="Kategoria księgowa w Vatowcu" Classes="cardHint"/>

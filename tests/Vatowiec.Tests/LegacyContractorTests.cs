@@ -42,6 +42,20 @@ public sealed class LegacyContractorTests
         Assert.Equal((id, symbol), (target?.DocumentKindId, target?.NewSymbol));
     }
 
+    [Theory]
+    [InlineData("FP", "S", "", 1, null, true)]
+    [InlineData("FV", "S", "Faktura VAT do paragonu", 1, null, true)]
+    [InlineData("FD", "S", "Faktury do paragonów", 1, null, true)]
+    [InlineData("FP", "Z", "", null, "FP", false)]      // zakup — zwykły nowy rodzaj
+    [InlineData("PF", "S", "Paragon fiskalny", null, "PF", false)]
+    public void ReceiptInvoiceKinds_AreProposedWithMarker(string kind, string side, string text, int? id, string? symbol, bool marked)
+    {
+        var data = LegacyFixture.Company().Document("X00001", "2023.06.01", kind, "1", "0001", side, "S1", "N", 10, 0).Add("RD", ("RD", kind), ("ZN", side), ("OPIS", text));
+        var (target, remark) = Propose(data, LegacyMappingKinds.DocumentKind, LegacyDictionaries.KindKey(kind, side));
+        Assert.Equal((id, symbol, marked), (target!.DocumentKindId, target.NewSymbol, target.IsReceiptInvoice));
+        Assert.Equal(marked, remark?.Contains("oznaczenie FP", StringComparison.Ordinal) == true);
+    }
+
     [Fact]
     public void NewKindUsedOnBothSides_WaitsForUser_SoProposalsCanBeApprovedTogether()
     {

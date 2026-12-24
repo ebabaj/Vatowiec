@@ -14,6 +14,9 @@ public sealed record LegacyDocumentSetup(IReadOnlyDictionary<string, int> Kinds,
 {
     // Kontrahenci z decyzją „nie przenoś”.
     public IReadOnlySet<string> SkippedContractors { get; init; } = new HashSet<string>();
+    // Rodzaje dokumentów zatwierdzone jako faktury do paragonów i rodzaj opisu dokumentu z kodem FP.
+    public IReadOnlySet<string> ReceiptInvoices { get; init; } = new HashSet<string>();
+    public int? ReceiptInvoiceDescription { get; init; }
 }
 
 // Wiersz ewidencji VAT do zapisu: kwoty dokładnie ze starego programu, bez ponownego liczenia odliczenia.
@@ -96,6 +99,9 @@ public static class LegacyDocuments
         int? period = periods.Length == 1 ? periods[0] : periods.Cast<int?>().FirstOrDefault();
 
         if (!setup.Kinds.TryGetValue(LegacyDictionaries.KindKey(kind, side), out var kindId)) waits.Add("Najpierw zatwierdź rodzaj dokumentu w zakładce „Słowniki”.");
+        // Faktura do paragonu: według zatwierdzonego rodzaju dokumentu albo oznaczenia z ewidencji starego programu. Oznaczenie dostaje i dokument, i jego wiersz ewidencji.
+        var isReceiptInvoice = setup.ReceiptInvoices.Contains(LegacyDictionaries.KindKey(kind, side)) || (side == "S" && Codes(s).Contains(JpkV7Fields.InvoiceToReceipt));
+        if (isReceiptInvoice && setup.ReceiptInvoiceDescription is null) waits.Add($"W słowniku rodzajów opisów dokumentu brakuje kodu {JpkV7Fields.InvoiceToReceipt} (faktura do paragonu) — dodaj go.");
         var direction = setup.Directions.GetValueOrDefault(kindId) ?? DocumentDirection.Internal;
         int? contractorId = setup.Contractors.TryGetValue(contractor, out var known) ? known : null;
         if (contractorId is null && contractor.Length > 0)
@@ -135,7 +141,7 @@ public static class LegacyDocuments
         DocumentVatSummaryData[] footer = [.. summaries.Select(x => !isForeign ? new DocumentVatSummaryData(x.CategoryId, x.RateId, x.Net, x.Vat)
             : isCertain ? new(x.CategoryId, x.RateId, total, 0, 0) : new(x.CategoryId, x.RateId, null, null, x.Vat))];
 
-        var entries = waits.Count == 0 ? Entries(s, setup, targets.Select(x => (x.Row, x.Net, x.Vat, x.Target!)).ToArray(), isCertain ? (total, rate) : null, issued, sold, received, waits, remarks) : [];
+        var entries = waits.Count == 0 ? Entries(s, setup, targets.Select(x => (x.Row, x.Net, x.Vat, x.Target!)).ToArray(), isCertain ? (total, rate) : null, issued, sold, received, isReceiptInvoice, waits, remarks) : [];
         if (waits.Count == 0 && s.Register.Any(x => !s.Footers.Any(f => f["ZRV"] == x["ZRV"]))) remarks.Add("W rejestrze VAT starego programu dokument nie ma kwot według stawek — nie będzie miał wiersza ewidencji.");
         if (s.Register.Any(x => x.IsTrue("MARZA"))) waits.Add("Procedury marży import nie obsługuje — wpisz dokument ręcznie.");
 
@@ -158,7 +164,7 @@ public static class LegacyDocuments
         int? author = direction == DocumentDirection.Sale ? 0 : direction == DocumentDirection.Purchase ? contractorId : contractorId == 0 ? 0 : null;
         var data = waits.Count > 0 ? null : new DocumentData(
             new(kindId, ksef, currency, author, issued, null, Clip(number, 256), sold, null, null, total, null, received, Clip(notes, 2000), Clip((book ?? tax)![book is null ? "PRZEDMIOT" : "OPIS_ZG"], 256)),
-            Lines(s, setup, goods, remarks), footer, [.. parties], relation is null ? [] : [relation], [], [], [.. payments], [],
+            Lines(s, setup, goods, remarks), footer, [.. parties], relation is null ? [] : [relation], isReceiptInvoice ? [new(setup.ReceiptInvoiceDescription!.Value)] : [], [], [.. payments], [],
             rate is { } r ? [new(DocumentRateKind, r)] : []);
         return new(s.Key, Hash(s), main.Date("DATA")!.Value, kind, direction, number, contractor, contractorName, total, s.Register.Length == 0 ? null : period, net, vat, data, entries, corrected,
             [.. waits.Distinct()], [.. remarks.Distinct()]);
@@ -185,7 +191,7 @@ public static class LegacyDocuments
     }
 
     private static LegacyVatEntry[] Entries(Source s, LegacyDocumentSetup setup, (DbfRecord Row, decimal Net, decimal Vat, LegacyVatTarget Target)[] footers, (decimal Net, decimal? Rate)? foreign,
-        DateOnly? issued, DateOnly? sold, DateOnly? received, List<string> waits, List<string> remarks)
+        DateOnly? issued, DateOnly? sold, DateOnly? received, bool isReceiptInvoice, List<string> waits, List<string> remarks)
     {
         var entries = new List<LegacyVatEntry>();
         foreach (var head in s.Register)
@@ -213,7 +219,7 @@ public static class LegacyDocuments
                     isExcluded ? VatEntryExclusion.NoDeduction : isOutside ? VatEntryExclusion.OutsideJpk : isComputed ? null : VatEntryExclusion.Archive,
                     kind == VatRegisterKind.Sale ? null : isExcluded ? 0 : LegacyRows.Value(head, "VPRC") is > 0 and <= 100 and var percent ? percent : register.DeductionPercent ?? 100m,
                     foreign?.Rate, [.. amounts.OrderBy(x => JpkV7Fields.Order(x.Key)).Select(x => new VatRegisterAmountItem(x.Key, x.Value))],
-                    isComputed ? Markers(s, kind, period, remarks) : [], bases));
+                    isComputed ? Markers(s, kind, period, isReceiptInvoice, remarks) : [], bases));
             }
         }
         return [.. entries];
@@ -249,11 +255,16 @@ public static class LegacyDocuments
         return null;
     }
 
-    private static string[] Markers(Source s, string kind, int period, List<string> remarks)
+    // Oznaczenia JPK zapisane w starym programie przy dokumencie i jego pozycjach.
+    private static string[] Codes(Source s) =>
+        [.. s.Marks.Where(x => x.Has("KOD") && (!x.Has("STAN") || x.IsTrue("STAN"))).Select(x => x["KOD"]).Concat(s.Lines.SelectMany(x => x["JPK_VAT"].Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)))
+            .Select(x => x.ToUpperInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    private static string[] Markers(Source s, string kind, int period, bool isReceiptInvoice, List<string> remarks)
     {
         var allowed = kind == VatRegisterKind.Sale ? JpkV7Fields.SaleMarkers : JpkV7Fields.PurchaseMarkers;
-        var codes = s.Marks.Where(x => x.Has("KOD") && (!x.Has("STAN") || x.IsTrue("STAN"))).Select(x => x["KOD"]).Concat(s.Lines.SelectMany(x => x["JPK_VAT"].Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)))
-            .Select(x => x.ToUpperInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var codes = Codes(s);
+        if (isReceiptInvoice && kind == VatRegisterKind.Sale && !codes.Contains(JpkV7Fields.InvoiceToReceipt)) codes = [.. codes.Append(JpkV7Fields.InvoiceToReceipt).Order(StringComparer.Ordinal)];
         var result = new List<string>();
         foreach (var code in codes)
             if (allowed.Contains(code) && JpkV7Fields.MissingMarker(code, period) is null) result.Add(code);

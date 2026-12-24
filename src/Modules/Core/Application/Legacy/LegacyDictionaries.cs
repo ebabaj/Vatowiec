@@ -180,11 +180,23 @@ public static class LegacyDictionaries
 
     public static string Direction(string side) => side switch { "S" => "Sale", "Z" => "Purchase", _ => "Internal" };
 
-    // Najpierw ten sam symbol i ta sama strona, potem zwykłe skróty faktur i rachunków; inny skrót — nowy rodzaj o dotychczasowym symbolu.
+    // Faktura do paragonu po skrócie albo opisie ze słownika starego programu.
+    private static bool IsReceiptInvoice(LegacyDictionaryItem x) => x.Side == "S"
+        && (x.Code.Equals(JpkV7Fields.InvoiceToReceipt, StringComparison.OrdinalIgnoreCase) || Fold(x.Description).Contains("DO PARAGON", StringComparison.Ordinal));
+
     private static (LegacyTarget?, string?) Kind(LegacyDictionaryItem x, LegacyKindOption[] kinds)
     {
+        var (target, remark) = KindBySymbol(x, kinds);
+        if (!IsReceiptInvoice(x)) return (target, remark);
+        const string receipt = "Faktury do paragonów — dokumenty dostaną oznaczenie FP. Odznacz je, jeżeli to inne faktury.";
+        return (target is null ? null : target with { IsReceiptInvoice = true }, remark is null ? receipt : $"{remark} {receipt}");
+    }
+
+    // Najpierw ten sam symbol i ta sama strona, potem zwykłe skróty faktur i rachunków; inny skrót — nowy rodzaj o dotychczasowym symbolu.
+    private static (LegacyTarget?, string?) KindBySymbol(LegacyDictionaryItem x, LegacyKindOption[] kinds)
+    {
         LegacyKindOption? Find(string symbol) => kinds.FirstOrDefault(k => k.IsActive && k.Direction == Direction(x.Side) && k.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase));
-        var usual = (x.Code.ToUpperInvariant(), x.Side) switch { ("FA" or "FV", "S") => "FS", ("FA" or "FV", "Z") => "FZ", ("RA", "S") => "RS", ("RA", "Z") => "RZ", _ => null };
+        var usual = IsReceiptInvoice(x) ? "FS" : (x.Code.ToUpperInvariant(), x.Side) switch { ("FA" or "FV", "S") => "FS", ("FA" or "FV", "Z") => "FZ", ("RA", "S") => "RS", ("RA", "Z") => "RZ", _ => null };
         if ((Find(x.Code) ?? (usual is null ? null : Find(usual))) is { } found) return (new(DocumentKindId: found.Id), null);
         if (x.Code.Length is 0 or > 16) return (null, "Dokumenty bez rodzaju — wybierz go.");
         var symbol = x.Code.ToUpperInvariant();

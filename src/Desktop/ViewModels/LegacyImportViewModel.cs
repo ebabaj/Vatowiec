@@ -336,7 +336,7 @@ public sealed partial class LegacyImportViewModel : INotifyPropertyChanged, ICou
         static string Option(LegacyOption[] options, int? id, string none) => id is null ? none : options.FirstOrDefault(o => o.Id == id)?.Text ?? $"{id}";
         return target is null || mappings is not { } view ? "" : x.Kind switch
         {
-            LegacyMappingKinds.DocumentKind => target.NewSymbol is { } symbol ? $"nowy rodzaj {symbol}" : Option(view.DocumentKinds, target.DocumentKindId, ""),
+            LegacyMappingKinds.DocumentKind => (target.NewSymbol is { } symbol ? $"nowy rodzaj {symbol}" : Option(view.DocumentKinds, target.DocumentKindId, "")) + (target.IsReceiptInvoice ? ", faktury do paragonów (FP)" : ""),
             LegacyMappingKinds.Category => Option(view.Categories, target.AccountingCategoryId, "bez ujęcia w księdze"),
             LegacyMappingKinds.Vat => string.Join(", ", Option(view.VatCategories, target.VatCategoryId, ""), Option(view.VatRates, target.VatRateId, "bez stawki"), Option(view.VatRegisters, target.VatRegisterId, "poza ewidencją VAT")),
             _ => target.CountryCode ?? ""

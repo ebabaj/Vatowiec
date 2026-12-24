@@ -146,7 +146,8 @@ wprowadzanie dokumentów. W tym zakresie agent sam robi commit i push po każdym
 wspólne jest tylko logowanie (`SharedConnection`). Listę okien ma wyłącznie `ProgramWindows`. Stan statyczny i pliki lokalne muszą działać przy kilku oknach naraz;
 ustawienia lokalne zmieniaj tylko przez `ProfileFor` + `SaveLoginProfile` (świeży odczyt pliku), a połączenia nie zwalniaj z ekranu (`api.Dispose()`).
 **Procent kosztu (ADR-082 §9):** `AccountingCategories.CostPercent` — liczy go wyłącznie `KpirEntryCalculator`, od netto razem z nieodliczonym VAT; importowanych
-kwot księgi nie zmniejsza się drugi raz. Baza firmy ma nową migrację — przy wydaniu zwiększ `VatowiecSchema`.
+kwot księgi nie zmniejsza się drugi raz. **Faktury do paragonów w imporcie (ADR-080 §10.13):** oznaczenie `FP` wynika ze znacznika przy zatwierdzonym rodzaju
+dokumentu i trafia zawsze razem do dokumentu i wiersza ewidencji. Baza firmy ma nowe migracje — przy wydaniu zwiększ `VatowiecSchema`.
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

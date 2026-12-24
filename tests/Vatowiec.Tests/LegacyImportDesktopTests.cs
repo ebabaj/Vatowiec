@@ -141,6 +141,14 @@ public sealed class LegacyImportDesktopTests : IDisposable
         screen.Mapping.NewSymbol = " FSX ";
         await screen.ApproveMapping();
         Assert.Equal(new LegacyTarget(NewSymbol: "FSX"), api.SavedMappings[^1].Target);
+        // Rodzaj sprzedaży da się oznaczyć jako faktury do paragonów także po zatwierdzeniu.
+        screen.Current = screen.Rows[0];
+        Assert.True(screen.Mapping!.Row.CanBeReceiptInvoice);
+        screen.Mapping.IsReceiptInvoice = true;
+        Assert.True(screen.CanApproveMapping);
+        await screen.ApproveMapping();
+        Assert.True(api.SavedMappings[^1].Target.IsReceiptInvoice);
+        Assert.EndsWith(", faktury do paragonów (FP)", (string?)screen.Rows[0].Cell("Target"), StringComparison.Ordinal);
 
         var reader = await Accepted(LegacyImportViewModel.MappingsTab, false);
         reader.Current = reader.Rows[2];

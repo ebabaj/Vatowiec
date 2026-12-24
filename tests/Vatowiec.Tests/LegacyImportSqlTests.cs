@@ -339,7 +339,8 @@ public sealed class LegacyImportSqlTests
         await Fails(client.PutAsJsonAsync(route, new[] { new LegacyMappingWrite(LegacyMappingKinds.Category, "X|0", new(), null) }), HttpStatusCode.Conflict, "legacy_mapping_unknown");
         // Jeden błędny odpowiednik wycofuje cały zapis, także nowy rodzaj dokumentu.
         await Fails(client.PutAsJsonAsync(route, new[] { Write(kind, new(NewSymbol: "STARY")), Write(country, new()) }), HttpStatusCode.BadRequest, "validation_failed");
-        var writes = new[] { Write(kind, new(NewSymbol: "stary")), Write(category, new()), Write(country, new(CountryCode: "pl")) };
+        await Fails(client.PutAsJsonAsync(route, new[] { Write(view.Rows.Single(x => x.Key == "FZ|Z"), new(NewSymbol: "ZAK", IsReceiptInvoice: true)) }), HttpStatusCode.BadRequest, "validation_failed"); // tylko sprzedaż
+        var writes = new[] { Write(kind, new(NewSymbol: "stary", IsReceiptInvoice: true)), Write(category, new()), Write(country, new(CountryCode: "pl")) };
         view = await Ok<LegacyMappingView>(client.PutAsJsonAsync(route, writes));
         Assert.Equal(3, view.Rows.Count(x => x.IsApproved));
         var saved = view.Rows.Single(x => x.Key == category.Key);
@@ -347,7 +348,7 @@ public sealed class LegacyImportSqlTests
         await using (var db = company())
         {
             var created = await db.DocumentKinds.SingleAsync(x => x.Symbol == "STARY");
-            Assert.Equal(("Sale", created.Id), (created.Direction, view.Rows.Single(x => x.Key == "FS|S").Target!.DocumentKindId!.Value));
+            Assert.Equal(("Sale", new LegacyTarget(created.Id, IsReceiptInvoice: true)), (created.Direction, view.Rows.Single(x => x.Key == "FS|S").Target));
             Assert.Equal((3, 1), (await db.DocumentChanges.CountAsync(x => x.RecordType == "LegacyMapping"), await db.DocumentChanges.CountAsync(x => x.RecordType == "DocumentKind" && x.RecordId == created.Id)));
         }
         await Ok<LegacyMappingView>(client.PutAsJsonAsync(route, new[] { Write(category, new()) }));  // ta sama treść drugi raz — bez zmian
@@ -537,6 +538,9 @@ public sealed class LegacyImportSqlTests
             Assert.Equal(1230m, (await db.Documents.SingleAsync(x => x.Id == sale)).TotalAmount);
             var entry = await db.VatRegisterEntries.SingleAsync(x => x.DocumentId == sale);
             Assert.Equal((202305, VatEntryEventKind.Imported, true), (entry.Period, entry.EventKind, entry.ExportToJpk));
+            // Rodzaj zatwierdzony jako faktury do paragonów: oznaczenie FP ma dokument i wiersz ewidencji.
+            Assert.Equal([JpkV7Fields.InvoiceToReceipt], await db.VatRegisterMarkers.Where(x => x.EntryId == entry.Id).Select(x => x.Code).ToListAsync());
+            Assert.Equal(20, (await db.DocumentDescriptions.SingleAsync(x => x.DocumentId == sale)).DescriptionKindId);
             Assert.Equal([("K_19", 1000m), ("K_20", 230m)], (await db.VatRegisterAmounts.Where(x => x.EntryId == entry.Id).OrderBy(x => x.Field).ToListAsync()).Select(x => (x.Field, x.Amount)));
             Assert.StartsWith("legacy-", (await db.DocumentChanges.SingleAsync(x => x.RecordType == "Document" && x.RecordId == sale)).CorrelationId, StringComparison.Ordinal);
             Assert.False(await db.LegacyDocumentDecisions.AnyAsync());

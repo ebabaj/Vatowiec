@@ -8,6 +8,8 @@ public sealed class LegacyMapping : ITrackedEntity
     public string Kind { get; set; } = "";
     public string SourceKey { get; set; } = "";
     public int? DocumentKindId { get; set; }
+    // Faktury do paragonów — dokumenty tego rodzaju dostają oznaczenie FP.
+    public bool IsReceiptInvoice { get; set; }
     public int? AccountingCategoryId { get; set; }
     public int? VatCategoryId { get; set; }
     public int? VatRateId { get; set; }
