@@ -223,6 +223,35 @@ public sealed class DeclarationSqlTests
             Assert.Equal("upo_mismatch", await Attach(second.Id, JpkGatewayTests.Upo("ref2", xml)));
             Assert.Equal("UPO.xml", await Attach(second.Id, JpkGatewayTests.Upo("ref2", other)));
             Assert.Equal("upo_confirmed", await Attach(first.Id, JpkGatewayTests.Upo("ref1", xml, accepted: false)));
+
+            // Dane UPO z bramki i jego numer się nie zmieniają; UPO dołączone ręcznie do innego numeru odłącza dopiero zgoda użytkownika.
+            async Task<(string Result, string? Token)> Write(int id, string field, string? value, string? seen, string? agreement = null)
+            {
+                await using var db = tx.Context();
+                await using var data = Company();
+                var service = new Vatowiec.Core.Infrastructure.Persistence.DeclarationService(data,
+                    new Vatowiec.Core.Infrastructure.Persistence.Files.CompanyFileStorage(data, db, provision.CompanyId, clock), clock);
+                try { await service.UpdateField(id, new(field, value, seen, agreement), actor, default); return ("OK", null); }
+                catch (Vatowiec.Core.Infrastructure.Persistence.DeclarationException error) { return (error.Code, null); }
+                catch (Vatowiec.Core.Infrastructure.Documents.DocumentConfirmationException asked) { return (asked.Confirmation.Questions.Single().Code, asked.Confirmation.Token); }
+            }
+            Assert.Equal("upo_confirmed", (await Write(first.Id, DeclarationFields.UpoReferenceNumber, null, "ref1")).Result);
+            Assert.Equal("upo_confirmed", (await Write(first.Id, DeclarationFields.ReferenceNumber, "ref9", "ref1")).Result);
+            var other9 = await Write(second.Id, DeclarationFields.ReferenceNumber, "ref9", "ref2");
+            Assert.Equal("upo_other_number", other9.Result);
+            await using (var data = Company())
+                Assert.Equal(("ref2", "UPO.xml"), await data.Declarations.AsNoTracking().Where(x => x.Id == second.Id).Select(x => ValueTuple.Create(x.ReferenceNumber, x.UpoFileName)).SingleAsync());
+            Assert.Equal("OK", (await Write(second.Id, DeclarationFields.ReferenceNumber, "ref9", "ref2", other9.Token)).Result);
+            await using (var data = Company())
+            {
+                var changed = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == second.Id);
+                Assert.Equal(("ref9", null, null, (int?)null), (changed.ReferenceNumber, changed.UpoSha256, changed.UpoFileName, changed.GatewayStatusCode));
+                Assert.Contains(await Vatowiec.Core.Infrastructure.Persistence.DeclarationService.GatewayPending(data, clock.GetUtcNow(), TimeSpan.Zero, default), x => x.Id == second.Id);
+            }
+            // Powrót do właściwego numeru: UPO dołącza się od nowa, a zgodny numer nie wymaga pytania.
+            Assert.Equal("OK", (await Write(second.Id, DeclarationFields.ReferenceNumber, null, "ref9")).Result);
+            Assert.Equal("UPO.xml", await Attach(second.Id, JpkGatewayTests.Upo("ref2", other)));
+            Assert.Equal("OK", (await Write(second.Id, DeclarationFields.ReferenceNumber, "ref2", null)).Result);
             await using (var data = Company())
             {
                 var a = await data.Declarations.AsNoTracking().SingleAsync(x => x.Id == first.Id);

@@ -62,7 +62,8 @@ public sealed record DeclarationAddRequest(
     string? Notes);
 
 // Edycja jednego pola w komórce tabeli (ADR-057): konflikt tylko, gdy bieżąca wartość pola różni się od widzianej.
-public sealed record DeclarationFieldRequest(string Field, string? Value, string? Seen);
+// Agreement — zgoda na pytanie serwera (409 confirmation_required), np. o odłączenie UPO innego numeru referencyjnego.
+public sealed record DeclarationFieldRequest(string Field, string? Value, string? Seen, string? Agreement = null);
 
 // Dołączenie pliku UPO (XML albo PDF) do deklaracji.
 public sealed record DeclarationUpoRequest(string Kind, string? FileName, string? ContentBase64, string RowVersion);

@@ -15,7 +15,8 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
     // Follows — wpis zgodny z wyliczeniem dla treści dokumentu z tej chwili; taki nadąża za dokumentem, inny zostaje bez zmian.
     internal sealed record LedgerState(KpirEntryDraft[] Kpir, RevenueEntryDraft[] Revenue, bool Follows, string[] Accepted, object? Calculated)
     {
-        // Pozycje policzone stawką podstawową firmy, które użytkownik zatwierdził razem z zapisanym wpisem.
+        // Pozycje dokumentu i te z nich, które policzono stawką podstawową firmy, a użytkownik zatwierdził razem z zapisanym wpisem.
+        public IReadOnlyList<KpirSourceLine> Lines { get; init; } = [];
         public IReadOnlyCollection<(int Line, decimal Rate)> Defaulted { get; init; } = [];
         public bool Empty => Kpir.Length == 0 && Revenue.Length == 0;
         public IEnumerable<int> Periods => Kpir.Select(x => x.Period).Concat(Revenue.Select(x => x.Period));
@@ -54,7 +55,7 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
         }
         var proposal = RevenueEntryCalculator.Propose(source, await _revenue.Context(ct));
         return new(book, records, revenue.All(x => x.LegacyNumber is null) && Same(proposal.Entries, records), proposal.Blocking, proposal.Entries)
-        { Defaulted = proposal.Defaulted };
+        { Lines = source.Lines, Defaulted = proposal.Defaulted };
     }
 
     // Propozycja w postaci po zapisie (obcięte odstępy, kod kraju); bez daty nie da się jej zapisać.
@@ -85,7 +86,7 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
         {
             var result = RevenueEntryCalculator.Propose(source, await _revenue.Context(ct));
             (revenue, blocking) = (result.Entries, result.Blocking);
-            defaulted = [.. result.Defaulted.Except(before.Defaulted)];
+            defaulted = DefaultRateConsent.Missing(before.Lines, before.Defaulted, source.Lines, result.Defaulted);
         }
         if (!before.Follows)
         {
@@ -126,7 +127,13 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
             questions.Add(new("ledger_rate", $"Pozycje bez stawki ryczałtu ({KpirEntryCalculator.Names(defaulted.Select(x => source.Lines[x.Line]))}) wejdą do ewidencji przychodów " +
                 $"według stawki podstawowej firmy {RevenueRecordRules.RatesText(defaulted.Select(x => x.Rate))}. Zapisać?"));
         if (book) await _kpir.Overwrite(documentId, kpir[0], actor, ct);
-        else await _revenue.Replace(documentId, revenue, actor, ct);
+        else
+        {
+            // Połączenie dat zostawia jeden wpis: uwagi i daty wpisu pozostałych wpisał użytkownik, więc nie znikają bez jego zgody.
+            foreach (var lost in await _revenue.Replace(documentId, revenue, actor, ct))
+                questions.Add(new("ledger_merged", $"Z ewidencji przychodów zniknie wpis z datą przychodu {lost.RevenueDate:dd.MM.yyyy}, bo dokument nie ma już osobnej kwoty z tej daty. " +
+                    $"Data wpisu: {lost.EntryDate:dd.MM.yyyy}{(string.IsNullOrWhiteSpace(lost.Notes) ? "" : $", uwagi: „{lost.Notes}”")}. Jeśli są potrzebne, przenieś je najpierw do wpisu, który zostaje. Zapisać?"));
+        }
         messages.Add(book ? $"Przeliczono wpis w księdze za {Months(periods)}." : $"Przeliczono wpis w ewidencji przychodów za {Months(periods)}.");
     }
 

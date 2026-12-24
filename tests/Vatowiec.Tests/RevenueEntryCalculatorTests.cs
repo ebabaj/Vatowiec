@@ -118,4 +118,23 @@ public sealed class RevenueEntryCalculatorTests
         Assert.Contains("Amounts", (draft with { Amounts = [new(12, 1.001m)] }).Validate().Keys);
         Assert.Equal((150m, (decimal?)null), (draft.WithAmount(3, 50).Total, draft.WithAmount(12, null).Amount(12)));
     }
+
+    // Weryfikacja 98c977d, R25: zgoda na stawkę podstawową należy do pozycji, nie do jej miejsca na liście.
+    [Fact]
+    public void DefaultRateConsent_FollowsLine_NotItsPlace()
+    {
+        static KpirSourceLine X(string? name, decimal net, int? category = 1) => new(name, net, null, null, category, false);
+        static (int, decimal)[] Missing(KpirSourceLine[] before, int[] approved, KpirSourceLine[] after, int[] defaulted) =>
+            DefaultRateConsent.Missing(before, approved.Select(x => (x, 8.5m)), after, defaulted.Select(x => (x, 8.5m)));
+        // Usunięta zatwierdzona pozycja, a następna straciła swoją stawkę — także przy tej samej nazwie obu pozycji.
+        Assert.Equal([(0, 8.5m)], Missing([X("A", 100), X("B", 200, 2)], [0], [X("B", 200)], [0]));
+        Assert.Equal([(0, 8.5m)], Missing([X("Usługa", 100), X("Usługa", 200, 2)], [0], [X("Usługa", 200)], [0]));
+        // Ta sama pozycja po przesunięciu, zmianie kwoty albo kategorii jest już zatwierdzona.
+        Assert.Empty(Missing([X("A", 100, 2), X("B", 200)], [1], [X("B", 200)], [0]));
+        Assert.Empty(Missing([X("A", 100)], [0], [X("A", 150, 3)], [0]));
+        Assert.Empty(Missing([X(null, 100)], [0], [X(null, 150)], [0]));
+        // Dwie jednakowe pozycje potrzebują dwóch zgód, a inna stawka — nowej.
+        Assert.Equal([(1, 8.5m)], Missing([X("A", 100)], [0], [X("A", 100), X("A", 100)], [0, 1]));
+        Assert.Single(DefaultRateConsent.Missing([X("A", 100)], [(0, 8.5m)], [X("A", 100)], [(0, 12m)]));
+    }
 }

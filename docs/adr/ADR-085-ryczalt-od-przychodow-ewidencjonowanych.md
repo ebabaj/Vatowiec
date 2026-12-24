@@ -59,7 +59,8 @@ Lp. liczy wyłącznie `RevenueOrder`: od 1 w każdym roku, według miesiąca, da
 - Stawka z kategorii księgowej pozycji (`LumpSumRate`); bez niej — stawka podstawowa firmy z uwagą, których pozycji dotyczy.
   Jedna faktura może mieć kilka stawek. Pozycje kategorii bez przychodu są pominięte z wyjaśnieniem.
   Gdy zmiana ujętego dokumentu sprawia, że kolejna pozycja wchodzi według stawki podstawowej, program pyta o zgodę
-  (pytanie `ledger_rate`, przegląd `98c977d`, R25, 2026-12-24). Stawek zatwierdzonych wcześniej drugi raz nie zatwierdza się.
+  (pytanie `ledger_rate`, przegląd `98c977d`, R25, 2026-12-24). Stawek zatwierdzonych wcześniej drugi raz nie zatwierdza się:
+  zatwierdzoną pozycję rozpoznaje `DefaultRateConsent` po treści albo po jedynej takiej nazwie, nigdy po miejscu na fakturze.
 - Data: data sprzedaży pozycji (P_6A), bez niej — z nagłówka, nie późniejsza niż data wystawienia. Każda data to osobny wiersz.
   Korekta — data wystawienia korekty, z przypomnieniem, że poprawka błędu należy do okresu pierwotnego.
 - Propozycję wstrzymują: waluta obca, faktura zaliczkowa, faktura do paragonu (sprzedaż jest w raporcie kasy), stawka 2%
@@ -188,3 +189,5 @@ Poprawki po przeglądzie 98c977d (2026-12-24):
 - Podział odliczenia między stawki nie daje części o przeciwnym znaku; ostatnia stawka dostaje tylko to, co zostało.
 - Wpis zbiorczy porównuje wersję dokumentu i stawki, które użytkownik widział na liście. Przy różnicy dokument jest pominięty z opisem.
 - Po zmianie daty pozycji jej wpis zachowuje uwagi i datę wpisu. Wpisy dopasowuje się po dacie, potem po kwotach, na końcu w kolejności dat.
+- Gdy po zmianie dokumentu wpisów jest mniej, a wycofywany miał uwagi albo datę wpisu, której nie ma żaden pozostały, program
+  pokazuje te dane i pyta o zgodę (pytanie `ledger_merged`).

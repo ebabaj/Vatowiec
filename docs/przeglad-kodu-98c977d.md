@@ -62,3 +62,20 @@ testy kalkulatorów i ekranów.
 
 Testy: `Review98c977dTests`, `Review98c977dSqlTests`, `CompanyRestoreSqlTests`, `CompanyDeletionSqlTests`,
 `DeclarationSubmissionApiSqlTests` i `KpirEntryCalculatorTests`. Migracja bazy System: `CompanyOperationIdentifiers`.
+
+# Poprawki po weryfikacji (2026-12-24)
+
+Weryfikacja stanu `a151d04` wykazała, że część poprawek była niepełna. Na polecenie właściciela („Tak, wdrażaj”) uzupełniamy je w trzech
+etapach.
+
+## Etap 1 — ulga, stawki, UPO i kwoty (wdrożony 2026-12-24)
+
+| | Czego brakowało | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| R04 | Bez stopki VAT odliczenie części VAT nadal mogło uchodzić za pełne. | Porównuje odliczenie z VAT pozycji. Gdy pozycje nie mają kwoty VAT, wstrzymuje wpis. | ADR-082 §4 |
+| R06 | Po ujęciu ulgi dało się zmniejszyć albo wycofać wiersz, z którego wynikała. | Odrzuca zmianę, po której ulga przekraczałaby kwotę faktury. | ADR-069 §7.11 |
+| R11 | Numer referencyjny dało się zmienić przy UPO dołączonym do poprzedniego numeru. | Pyta, czy odłączyć niepasujące UPO. Danych z bramki nie zmienia. | ADR-074 §6 |
+| R25 | Zgoda na stawkę podstawową jednej pozycji obejmowała też nową pozycję, jeśli zmienił się układ faktury. | Rozpoznaje pozycję po treści i pyta o każdą nową. | ADR-085 §3.2 |
+| R26 | Przy łączeniu wpisów przychodu uwagi znikały bez pytania. | Pokazuje, co by zniknęło, i czeka na zgodę. | ADR-085 §9 |
+
+Migracja bazy firmy: `DeclarationUpoSource`.

@@ -6,6 +6,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
 using Vatowiec.SharedContracts;
 
@@ -260,6 +261,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         if (!string.Equals(current ?? "", request.Seen ?? "", StringComparison.Ordinal))
             throw Error(409, "declaration_field_conflict", $"Ktoś zmienił to pole w tym czasie (obecnie: „{current ?? ""}”). Odśwież listę.");
         var before = Snapshot(row);
+        if (request.Field == DeclarationFields.ReferenceNumber) await DetachOtherUpo(row, request, ct);
         Apply(row, request.Field, request.Value);
         if (FieldText(row, request.Field) == current) return Response(row, await ActiveYears(ct));
         db.DocumentChanges.Add(new DocumentChange(RecordType, row.Id, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId, before, Snapshot(row)));
@@ -267,6 +269,27 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         if (accepted) await PersistKsefMarkers(row.Id, ct);
         await transaction.CommitAsync(ct);
         return Response(row, await ActiveYears(ct));
+    }
+
+    // UPO dołączone ręcznie do poprzedniego numeru referencyjnego nie potwierdza nowego, a jego obecność wyłącza sprawdzanie w bramce
+    // (GatewayPending). O odłączeniu decyduje użytkownik; plik zostaje w bazie plików, a poprzednie dane w historii zmian.
+    private async Task DetachOtherUpo(Declaration row, DeclarationFieldRequest request, CancellationToken ct)
+    {
+        var number = Limit(request.Value?.Trim() is { Length: > 0 } text ? text : null, 100);
+        if (number is null || number == row.ReferenceNumber || ConfirmedByGateway(row) || row is { UpoSha256: null, UpoPdfSha256: null }) return;
+        string? known = null;
+        if (row is { UpoSha256: { } sha, FileStoreYear: { } year })
+            try { known = await files.Get(year, sha, ct) is { } file ? JpkUpoReader.Read(Encoding.UTF8.GetString(file.Content).TrimStart('\uFEFF'))?.ReferenceNumber : null; }
+            catch (Exception error) when (error is FileStorePendingException or FileStoreUnavailableException or StoredFileCorruptException) { }
+        if (string.Equals(known, number, StringComparison.OrdinalIgnoreCase)) return;
+        // Numer wpisany pierwszy raz do UPO, z którego nie da się go odczytać (np. PDF) — nic mu nie przeczy.
+        if ((known ?? row.ReferenceNumber) is not { } other) return;
+        DocumentQuestion[] questions = [new("upo_other_number", $"Do deklaracji dołączono UPO numeru {other}, a wpisujesz numer {number}. UPO innego numeru nie potwierdza tej deklaracji, " +
+            "więc zostanie od niej odłączone razem z jego danymi (plik zostanie w bazie plików), a program sprawdzi nowy numer w bramce MF. Status deklaracji się nie zmieni — sprawdź go. Zmienić numer?")];
+        var token = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { row.Id, Version = row.RowVersion, number, questions }, Json))));
+        if (request.Agreement != token) throw new DocumentConfirmationException(new(token, questions));
+        (row.UpoSha256, row.UpoFileName, row.UpoPdfSha256, row.UpoPdfFileName, row.UpoReceivedAtUtc) = (null, null, null, null, null);
+        (row.UpoReceiptDate, row.UpoReferenceNumber, row.UpoDocumentHash, row.UpoTaxOfficeCode) = (null, null, null, null);
     }
 
     private async Task<HashSet<short>> ActiveYears(CancellationToken ct) =>
@@ -295,6 +318,10 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     private void Apply(Declaration row, string field, string? value)
     {
         var text = value?.Trim() is { Length: > 0 } t ? t : null;
+        // Dane UPO z bramki są częścią dowodu przyjęcia; uzupełnić można tylko to, czego bramka nie podała.
+        if (ConfirmedByGateway(row) && field is DeclarationFields.UpoReceiptDate or DeclarationFields.UpoReferenceNumber or DeclarationFields.UpoDocumentHash
+                or DeclarationFields.UpoTaxOfficeCode && FieldText(row, field) is not null)
+            throw Error(409, "upo_confirmed", "Dane UPO pobranego z bramki Ministerstwa Finansów nie zmienia się ręcznie.");
         switch (field)
         {
             case DeclarationFields.Status:
@@ -387,7 +414,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
     }
 
     // Dowód przyjęcia pobrany z bramki MF (ADR-074) — zgodny z numerem i plikiem deklaracji.
-    private static bool ConfirmedByGateway(Declaration row) => row is { UpoSha256: not null, UpoReferenceNumber: not null, GatewayStatusCode: JpkGatewayRules.Accepted };
+    private static bool ConfirmedByGateway(Declaration row) => row is { UpoFromGateway: true, UpoSha256: not null };
 
     // ADR-074 §2: UPO dołączone ręcznie przechodzi tę samą próbę co pobrane z bramki — numer referencyjny i skrót pliku nie mogą
     // wskazywać innej deklaracji. Czego nie da się porównać (deklaracja wysłana poza programem bez numeru, skrót w dawnym zapisie),
@@ -449,7 +476,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         if (matches)
         {
             row.FileStoreYear ??= year;
-            (row.UpoSha256, row.UpoFileName, row.UpoReceivedAtUtc) = (sha, upoName, now);
+            (row.UpoSha256, row.UpoFileName, row.UpoReceivedAtUtc, row.UpoFromGateway) = (sha, upoName, now, true);
             row.UpoReceiptDate = upo!.ReceivedAt;
             row.UpoReferenceNumber = upo.ReferenceNumber;
             row.UpoDocumentHash = upo.DocumentHash;
@@ -577,6 +604,7 @@ public sealed class DeclarationService(CompanyDbContext db, CompanyFileStorage f
         x.UpoTaxOfficeCode,
         x.UpoFileName,
         UpoSha256 = x.UpoSha256 is null ? null : Convert.ToHexString(x.UpoSha256),
+        x.UpoFromGateway,
         x.UpoPdfFileName,
         UpoPdfSha256 = x.UpoPdfSha256 is null ? null : Convert.ToHexString(x.UpoPdfSha256),
         x.TaxDue,

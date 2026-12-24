@@ -756,6 +756,8 @@ Działania w programie (prawo `EditDocuments`, audyt jak każdy wiersz, §7.1):
   2026-12-24). Bez podanej kwoty program proponuje resztę. Zapłata po uldze nie odnawia limitu, bo zapłaconej części nie
   zalicza się do ulgi drugi raz. Limit sprawdza też serwer przy zapisie i przy poprawce wiersza (409
   `vat_bad_debt_exceeded`), regułę ma wyłącznie `VatBadDebtCalculator.Exceeded`;
+- wierszy, z których wynika podstawa ulgi, nie zmienia się ani nie wycofuje tak, żeby ujęta ulga przekroczyła kwotę faktury
+  (409 `vat_bad_debt_basis`, `VatBadDebtCalculator.BasisProblem`) — najpierw trzeba poprawić albo wycofać ulgę;
 - **zwiększenie jest powiązane z wierszem zmniejszenia** (`RelatedEntryId`, §9 pkt 13) i ograniczone **pozostałą**
   kwotą: zmniejszenie 100 zł, zwiększenia 60 zł i 60 zł → drugie zwiększenie najwyżej 40 zł (program pokazuje
   przekroczenie 20 zł). Saldo liczy się według stawek;

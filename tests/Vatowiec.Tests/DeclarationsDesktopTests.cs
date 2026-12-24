@@ -112,6 +112,24 @@ public sealed class DeclarationsDesktopTests : IDisposable
     }
 
     [Fact]
+    public async Task WriteCell_AsksBeforeDetachingUpoOfAnotherNumber()
+    {
+        ReportFolders.DocumentsRootForTests.Value = Path.Combine(root, "Dokumenty");
+        var (answer, asked) = (false, new List<string>());
+        var screen = new DeclarationsViewModel(api, Guid.NewGuid(), "Firma: Test", true, f => f(), messages.Add) { Confirm = x => { asked.Add(x); return Task.FromResult(answer); } };
+        api.Items.Add(FakeApi.Item(7, null) with { ReferenceNumber = "ref1", UpoFileName = "UPO.xml" });
+        await screen.Load();
+        await screen.WriteCell(screen.Rows[0], "ReferenceNumber", "ref2");
+        Assert.Equal(("ref1", "UPO.xml"), (screen.Rows[0].Item.ReferenceNumber, screen.Rows[0].Item.UpoFileName));
+        Assert.Contains("Nic nie zmieniono", messages[^1]);
+        answer = true;
+        await screen.WriteCell(screen.Rows[0], "ReferenceNumber", "ref2");
+        Assert.Equal(("ref2", null), (screen.Rows[0].Item.ReferenceNumber, screen.Rows[0].Item.UpoFileName));
+        Assert.Equal(["Odłączyć UPO?", "Odłączyć UPO?"], asked);
+        Assert.Equal("zgoda", api.Fields[^1].Value.Agreement);
+    }
+
+    [Fact]
     public async Task AttachUpo_SavesNextToDeclaration_AndOpenDownloadsMissingFileFromDatabase()
     {
         var screen = Screen();
@@ -307,7 +325,10 @@ public sealed class DeclarationsDesktopTests : IDisposable
         public Task<DeclarationResponse> WriteDeclarationField(Guid companyId, int id, DeclarationFieldRequest value)
         {
             Fields.Add((id, value));
+            if (value.Field == "ReferenceNumber" && value.Agreement is null)
+                throw new ApiException(409, "Pytanie") { Confirmation = new("zgoda", [new("upo_other_number", "Odłączyć UPO?")]) };
             var index = Items.FindIndex(x => x.Id == id);
+            if (value.Field == "ReferenceNumber") Items[index] = Items[index] with { ReferenceNumber = value.Value, UpoFileName = null };
             Items[index] = value.Field == "Status" ? Items[index] with { Status = DeclarationStatuses.FromLabel(value.Value)! } : Items[index];
             return Task.FromResult(Items[index]);
         }

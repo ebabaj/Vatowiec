@@ -25,7 +25,8 @@ public sealed partial class MainViewModel
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         declarations = new DeclarationsViewModel(api, selectedCompany.CompanyId, CurrentCompany, CanEditDocuments, Run, Report,
-            () => DeclarationSort, () => DeclarationFilters);
+            () => DeclarationSort, () => DeclarationFilters)
+        { Confirm = text => AdministrationPrompts?.Confirm(text) ?? Task.FromResult(false) };
         var opened = declarations;
         WatchScreen(opened, () => declarations == opened, nameof(DeclarationOperations));
         ChangedAll();

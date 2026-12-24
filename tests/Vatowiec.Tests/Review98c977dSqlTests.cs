@@ -141,6 +141,18 @@ public sealed class Review98c977dSqlTests
         Assert.NotEmpty((await Propose(1)).Blocking!);
         await Refused(f.Edit.PutAsJsonAsync(Root + $"/vat-register/entries/{last.Id}", new VatEntryUpdateRequest(last.RowVersion, last.Period, last.VatRegisterId, last.SaleDate,
             [new("K_19", -201m), new("K_20", -46.23m)], last.Markers), Web), "vat_bad_debt_exceeded");
+
+        // Wiersz, od którego policzono ulgę, nie może spaść poniżej niej ani zniknąć; sama uwaga się zapisuje, a po wycofaniu ulg — także kwoty.
+        var basis = saved.Entries.Single(x => x.EventKind == VatEntryEventKinds.Regular);
+        Task<HttpResponseMessage> Update(VatRegisterEntryItem x, decimal net, decimal vat, string? notes = null) => f.Edit.PutAsJsonAsync(Root + $"/vat-register/entries/{x.Id}",
+            new VatEntryUpdateRequest(x.RowVersion, x.Period, x.VatRegisterId, x.SaleDate, [new("K_19", net), new("K_20", vat)], x.Markers, Notes: notes), Web);
+        Task<HttpResponseMessage> Withdraw(VatRegisterEntryItem x) => f.Edit.DeleteAsync(Root + $"/vat-register/entries/{x.Id}?rowVersion={Uri.EscapeDataString(x.RowVersion)}");
+        await Refused(Update(basis, 500m, 115m), "vat_bad_debt_basis");
+        await Refused(Withdraw(basis), "vat_bad_debt_basis");
+        var state = await Ok<VatDocumentRegister>(Update(basis, 1000m, 230m, "Uwaga"));
+        Assert.Equal([("K_19", 1000m), ("K_20", 230m)], state.Entries.Single(x => x.Id == basis.Id).Amounts.Select(x => (x.Field, x.Amount)));
+        foreach (var debt in state.Entries.Where(x => x.EventKind == VatEntryEventKinds.BadDebt)) state = await Ok<VatDocumentRegister>(Withdraw(debt));
+        await Ok<VatDocumentRegister>(Update(state.Entries.Single(), 500m, 115m));
     }
 
     // R03: pozycja kosztowa z samym brutto, bez stawki i VAT, nie trafia do księgi po cichu.
@@ -172,6 +184,21 @@ public sealed class Review98c977dSqlTests
         Assert.Equal([(8.5m, 100m)], entry.Amounts.Select(x => (x.Rate, x.Amount)));
         // Zatwierdzona stawka nie jest pytaniem przy kolejnych zmianach tej samej pozycji.
         await f.Patch(sale.Id, DocumentFields.IssuePlace, "Miasto", null);
+
+        // Usunięcie zatwierdzonej pozycji i utrata stawki przez następną to nowe pytanie, choć zajęła jej miejsce; odmowa niczego nie zapisuje.
+        var data = f.Data(f.Sale, new(2027, 6, 7), null, f.Line(1, 100, 23) with { Name = "A", AccountingCategoryId = f.SalesBook },
+            f.Line(2, 200, 46) with { Name = "B", AccountingCategoryId = rated.Id });
+        var two = await f.Create(data);
+        await Ok<RevenueBatchResponse>(f.Edit.PostAsJsonAsync(Root + "/revenue-entries/batch", new RevenueBatchRequest([two.Id], [new(two.Id, two.RowVersion, [12m, 8.5m])]), Web));
+        async Task<(decimal, decimal)[]> Amounts() => [.. (await f.Db.RevenueEntries.AsNoTracking().Include(x => x.Amounts).SingleAsync(x => x.DocumentId == two.Id))
+            .Amounts.OrderBy(x => x.Rate).Select(x => (x.Rate, x.Amount))];
+        Assert.Equal([(8.5m, 100m), (12m, 200m)], await Amounts());
+        var request = new DocumentWriteRequest(data with { Lines = [data.Lines![1] with { AccountingCategoryId = f.SalesBook }] }, RowVersion: await f.Version(two.Id));
+        var asked = await Refused(f.Edit.PutAsJsonAsync(Root + $"/documents/{two.Id}", request, Web), DocumentConfirmation.Code);
+        Assert.Contains(asked.Confirmation!.Questions, x => x.Code == "ledger_rate" && x.Message.Contains("B"));
+        Assert.Equal([(8.5m, 100m), (12m, 200m)], await Amounts());
+        await Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + $"/documents/{two.Id}", request with { Agreement = asked.Confirmation.Token }, Web));
+        Assert.Equal([(8.5m, 200m)], await Amounts());
     }
 
     // R12: odliczenie VAT zmienione po przygotowaniu propozycji nie trafia do księgi starą kwotą; R27: wpis zbiorczy pomija dokument
@@ -236,6 +263,14 @@ public sealed class Review98c977dSqlTests
         var entries = await f.Db.RevenueEntries.AsNoTracking().Where(x => x.DocumentId == document.Id).OrderBy(x => x.RevenueDate).ToListAsync();
         Assert.Equal([(new DateOnly(2027, 6, 3), null), (new DateOnly(2027, 6, 12), "Uwaga użytkownika")], entries.Select(x => (x.RevenueDate, x.Notes)));
         Assert.Equal(second.Id, entries[1].Id);
+
+        // Połączenie obu dat w jeden wpis usuwa uwagę drugiego — dopiero po zgodzie.
+        var merged = new DocumentWriteRequest(data with { Lines = [data.Lines![0], data.Lines[1] with { LineSaleDate = new(2027, 6, 3) }] }, RowVersion: await f.Version(document.Id));
+        var question = await Refused(f.Edit.PutAsJsonAsync(Root + $"/documents/{document.Id}", merged, Web), DocumentConfirmation.Code);
+        Assert.Contains(question.Confirmation!.Questions, x => x.Code == "ledger_merged" && x.Message.Contains("12.06.2027") && x.Message.Contains("Uwaga użytkownika"));
+        Assert.Equal(2, await f.Db.RevenueEntries.AsNoTracking().CountAsync(x => x.DocumentId == document.Id));
+        await Ok<JsonElement>(f.Edit.PutAsJsonAsync(Root + $"/documents/{document.Id}", merged with { Agreement = question.Confirmation.Token }, Web));
+        Assert.Equal(new DateOnly(2027, 6, 3), (await f.Db.RevenueEntries.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id)).RevenueDate);
     }
 
     // R08: dokument z kwotą 246 zł i stopką 123 zł nie jest fakturą na 123 zł — powstaje osobny dokument z opisem różnicy.

@@ -318,6 +318,8 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
 
     // Edycja w komórce (ADR-057): zapis jednego pola; konflikt tylko, gdy ktoś zmienił to samo pole.
     private readonly CellEdits edits = new(run, report);
+    // Pytanie serwera przed zmianą numeru referencyjnego deklaracji z dołączonym UPO.
+    public Func<string, Task<bool>>? Confirm { get; init; }
     public IReadOnlyDictionary<string, TableCellState> CellStates => edits.States;
 
     public Task WriteCell(DeclarationRow row, string column, string? text) => !canEdit || !EditableColumns.Contains(column) ? Task.CompletedTask :
@@ -325,7 +327,11 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     {
         var before = TableFilters.Canonical(row.Cell(column)) ?? "";
         if ((text ?? "").Trim() == before) return;
-        var updated = await api.WriteDeclarationField(companyId, row.Item.Id, new DeclarationFieldRequest(column, text, row.Seen(column)));
+        if (await DocumentQuestions.Ask(x => api.WriteDeclarationField(companyId, row.Item.Id, new DeclarationFieldRequest(column, text, row.Seen(column), x)), Confirm) is not { } updated)
+        {
+            report("Nic nie zmieniono — numer referencyjny i dołączone UPO zostają.");
+            return;
+        }
         Replace(updated);
         report("Zapisano zmianę deklaracji.");
     });

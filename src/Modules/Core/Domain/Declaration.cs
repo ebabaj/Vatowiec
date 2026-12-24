@@ -62,6 +62,8 @@ public sealed class Declaration : ITrackedEntity
     public string? UpoTaxOfficeCode { get; set; }
     public string? UpoFileName { get; set; }
     public byte[]? UpoSha256 { get; set; }
+    // UPO XML pobrane z bramki MF (ADR-074), a nie dołączone ręcznie — dowód, którego nie zmienia się ani nie odłącza.
+    public bool UpoFromGateway { get; set; }
     public string? UpoPdfFileName { get; set; }
     public byte[]? UpoPdfSha256 { get; set; }
     public decimal? TaxDue { get; set; }

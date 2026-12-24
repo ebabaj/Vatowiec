@@ -173,7 +173,8 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
     // ADR-092: przeliczenie wpisów dokumentu po jego zmianie (pod blokadą i w transakcji wywołującego): wpis tej samej daty zostaje z uwagami
     // i datą wpisu, nadmiarowe są wycofane, brakujące dodane. Puste drafts — wycofanie wszystkich. Zmiana daty jednej z kilku pozycji to ten
     // sam wpis z nową datą: resztę dobieramy po tych samych kwotach, a gdy zostaje tyle samo wpisów co projektów — w kolejności dat.
-    internal async Task Replace(int documentId, RevenueEntryDraft[] drafts, VatEntryActor actor, CancellationToken ct)
+    // Zwraca wycofane wpisy z uwagami albo datą wpisu, których nie ma żaden pozostały — o ich utracie decyduje użytkownik.
+    internal async Task<RevenueEntryDraft[]> Replace(int documentId, RevenueEntryDraft[] drafts, VatEntryActor actor, CancellationToken ct)
     {
         var entries = await db.RevenueEntries.AsTracking().Where(x => x.DocumentId == documentId).OrderBy(x => x.RevenueDate).ThenBy(x => x.Id).ToListAsync(ct);
         await EnsureWritable(entries.Select(x => x.Period).Concat(drafts.Select(x => x.Period)), drafts, ct);
@@ -193,6 +194,8 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         Match((entry, draft) => Sums(Draft(entry)).SequenceEqual(Sums(draft)));
         if (entries.Count - matched.Count == open.Count) Match((_, _) => true);
         var pairs = entries.Select(x => (Entry: x, Draft: matched.GetValueOrDefault(x))).ToList();
+        var dates = matched.Keys.Select(x => x.EntryDate).ToHashSet();
+        RevenueEntryDraft[] lost = [.. entries.Where(x => !matched.ContainsKey(x) && (!string.IsNullOrWhiteSpace(x.Notes) || !dates.Contains(x.EntryDate))).Select(Draft)];
         foreach (var (entry, draft) in pairs)
         {
             var before = Snapshot(entry);
@@ -204,6 +207,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         }
         await db.SaveChangesAsync(ct);
         if (open.Count > 0) await Add(documentId, [.. open], actor, ct);
+        return lost;
     }
 
     private async Task<List<RevenueEntry>> Add(int? documentId, RevenueEntryDraft[] entries, VatEntryActor actor, CancellationToken ct)

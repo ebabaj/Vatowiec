@@ -148,6 +148,9 @@ zapis księgi porównuje `VatState`, a wpis zbiorczy `PendingDocumentSeen` — n
 Etap 3: kwotę faktury rozstrzyga nagłówek, stopka tylko przy korekcie (`SameInvoice.Difference`); plik z bazy plików czyta wyłącznie `CompanyFileStorage.Get`, które sprawdza SHA-256;
 ponowienie z tym samym kluczem operacji i innymi danymi to zawsze 409 `operation_payload_mismatch`; numery usuwanej firmy bierze się ze zlecenia (`RememberCompany`), a nie z jej bazy;
 odczyt listy `LatestRead` dostaje `Abandoned`; zależności skanuje wyłącznie `tools/ci/Test-VulnerablePackages.ps1`.
+Poprawki po weryfikacji (właściciel 2026-12-24: „Tak, wdrażaj”) — trzy etapy, w tym zakresie agent sam robi commity i push. Etap 1: wierszy, z których wynika
+ulga na złe długi, nie zmniejsza się poniżej ulgi (`VatBadDebtCalculator.BasisProblem`); zgodę na stawkę podstawową rozpoznaje wyłącznie `DefaultRateConsent`; uwagi wpisu
+przychodu nie znikają bez pytania (`ledger_merged`); pochodzenie UPO z bramki to `UpoFromGateway`, a niepasujące UPO odłącza się tylko za zgodą (`upo_other_number`).
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze

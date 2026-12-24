@@ -113,6 +113,29 @@ public static class RevenueEntryCalculator
     }
 }
 
+// ADR-085: zgoda na stawkę podstawową firmy dotyczy konkretnej pozycji dokumentu, a nie jej miejsca na liście.
+public static class DefaultRateConsent
+{
+    /// <summary>Pozycje policzone stawką podstawową, których użytkownik jeszcze nie zatwierdził. Zatwierdzona jest pozycja o tej samej treści
+    /// albo — po zmianie kwoty lub kategorii — jedyna o tej nazwie przed zmianą i po niej. Gdy nie da się jej rozpoznać, program pyta ponownie.</summary>
+    public static (int Line, decimal Rate)[] Missing(IReadOnlyList<KpirSourceLine> before, IEnumerable<(int Line, decimal Rate)> approved,
+        IReadOnlyList<KpirSourceLine> after, IEnumerable<(int Line, decimal Rate)> defaulted)
+    {
+        var known = approved.ToList();
+        var open = new List<(int Line, decimal Rate)>();
+        foreach (var item in defaulted)
+        {
+            var same = known.FindIndex(x => x.Rate == item.Rate && before[x.Line] == after[item.Line]);
+            if (same >= 0) known.RemoveAt(same);
+            else open.Add(item);
+        }
+        static (string, bool) Key(KpirSourceLine x) => (x.Name?.Trim() ?? "", x.IsBeforeCorrection);
+        static bool Only(IReadOnlyList<KpirSourceLine> lines, KpirSourceLine line) => lines.Count(x => Key(x) == Key(line)) == 1;
+        return [.. open.Where(item => !(Only(after, after[item.Line]) &&
+            known.Any(x => x.Rate == item.Rate && Key(before[x.Line]) == Key(after[item.Line]) && Only(before, before[x.Line]))))];
+    }
+}
+
 // ADR-085 §3.1: Lp. ewidencji przychodów — od 1 w każdym roku, kolejność: miesiąc, data uzyskania przychodu, Id. Jedyne miejsce liczenia Lp.
 public static class RevenueOrder
 {

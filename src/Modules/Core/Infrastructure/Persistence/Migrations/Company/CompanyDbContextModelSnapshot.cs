@@ -2531,6 +2531,9 @@ namespace Vatowiec.Core.Infrastructure.Persistence.Migrations.Company
                         .HasMaxLength(260)
                         .HasColumnType("nvarchar(260)");
 
+                    b.Property<bool>("UpoFromGateway")
+                        .HasColumnType("bit");
+
                     b.Property<string>("UpoPdfFileName")
                         .HasMaxLength(260)
                         .HasColumnType("nvarchar(260)");

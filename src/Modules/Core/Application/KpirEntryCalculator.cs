@@ -113,14 +113,18 @@ public static class KpirEntryCalculator
         var deducted = status == VatStatuses.Exempt ? 0m : source.DeductedVat ?? 0m;
         var skippedVat = lines.Where(x => !IncomeTaxRules.IsKpirField(x.Category.KpirField)).Select(x => x.Line).Concat(uncategorized).Select(x => Sign(x) * (x.Vat ?? 0)).ToList();
         var totalVat = costVat + skippedVat.Sum();
-        // Znana stopka: odliczenie w całości to jej VAT co do grosza — tolerancja dotyczy tylko sumy pozycji. Kilka groszy ponad stopkę nie zmniejsza kosztu.
-        var fullyDeducted = deducted != 0 && (source.SummaryVat is { } footer
-            ? deducted == footer || Math.Sign(deducted) == Math.Sign(footer) && Math.Abs(deducted) > Math.Abs(footer) && Math.Abs(deducted - footer) <= source.VatTolerance
-            : Math.Abs(deducted - totalVat) <= source.VatTolerance);
+        // Odliczenie w całości to VAT stopki (bez stopki — suma VAT pozycji) co do grosza: tolerancja nie może ukryć odliczenia części małej kwoty.
+        // Kilka groszy ponad tę kwotę nie zmniejsza kosztu.
+        var withoutVat = source.SummaryVat is null ? source.Lines.Where(x => x.Vat is null).ToList() : [];
+        var invoiceVat = source.SummaryVat ?? totalVat;
+        var fullyDeducted = deducted != 0 && (deducted == invoiceVat || withoutVat.Count == 0 && Math.Sign(deducted) == Math.Sign(invoiceVat) &&
+            Math.Abs(deducted) > Math.Abs(invoiceVat) && Math.Abs(deducted - invoiceVat) <= source.VatTolerance);
         if (status != VatStatuses.Exempt && source.DeductedVat is not null && !fullyDeducted && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
         {
             if (source.SummaryVat is { } summary && Math.Abs(summary - totalVat) > source.VatTolerance)
                 blocking.Add(string.Create(Polish, $"VAT pozycji ({totalVat:N2}) różni się od VAT stopki dokumentu ({summary:N2}), a VAT nie jest odliczony w całości — program nie ustali kosztu. Wpisz kwoty ręcznie."));
+            else if (deducted != 0 && hasCostVat && withoutVat.Count > 0)
+                blocking.Add($"VAT odliczono tylko w części, a pozycje nie mają kwoty VAT ({Names(withoutVat)}) i dokument nie ma stopki VAT — uzupełnij VAT pozycji albo wpisz koszt ręcznie.");
             else if (deducted != 0 && skippedVat.Any(x => x != 0))
                 blocking.Add("VAT odliczono tylko w części, a dokument ma też pozycje spoza księgi — program nie wie, których pozycji dotyczy odliczenie. Sprawdź kwotę kosztu i wpisz ją ręcznie.");
         }

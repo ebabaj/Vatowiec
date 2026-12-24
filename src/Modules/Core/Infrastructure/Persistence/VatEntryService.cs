@@ -226,6 +226,18 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         if (VatBadDebtCalculator.Exceeded([.. entries]) is { } problem) throw Error(409, "vat_bad_debt_exceeded", problem);
     }
 
+    // §7.11: zmiana wierszy, od których policzono ulgę — kwoty wiersza (null: wiersz znika) porównujemy z ulgami pod tą samą blokadą.
+    private async Task EnsureBadDebtBasis(int entryId, VatRegisterAmountItem[]? amounts, VatEntrySource source, CancellationToken ct)
+    {
+        var before = (await Stored(source.DocumentId, ct)).Select(x => Adjustment(x, source)).ToList();
+        EnsureBadDebtBasis(before, [.. before.Where(x => x.Id != entryId || amounts is not null).Select(x => x.Id == entryId ? x with { Amounts = amounts! } : x)]);
+    }
+
+    private static void EnsureBadDebtBasis(IReadOnlyList<VatAdjustmentEntry> before, IReadOnlyList<VatAdjustmentEntry> after)
+    {
+        if (VatBadDebtCalculator.BasisProblem(before, after) is { } problem) throw Error(409, "vat_bad_debt_basis", problem);
+    }
+
     public async Task<VatDocumentRegister> Read(int documentId, CancellationToken ct)
     {
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
@@ -346,9 +358,11 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                 throw new VatEntryException(400, "validation_failed", "Zapłata musi wskazywać korektę tej faktury.",
                     new() { [$"Entries[{i}].RelatedEntryId"] = ["Wskaż wiersz ulgi albo korekty tej faktury."] });
         }
-        if (request.Entries.Any(x => VatBadDebtCalculator.Kinds.Contains(x.EventKind ?? "")))
-            EnsureBadDebtLimit(storedEntries.Select(x => Adjustment(x, source)).Concat(request.Entries.Select(x => new VatAdjustmentEntry(0, x.Register, x.EventKind ?? VatEntryEventKind.Regular,
-                x.VatRegisterId, x.Period, x.RelatedEntryId, x.Amounts ?? [], x.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase))));
+        List<VatAdjustmentEntry> adjustments = [.. storedEntries.Select(x => Adjustment(x, source))];
+        List<VatAdjustmentEntry> saved = [.. adjustments, .. request.Entries.Select(x => new VatAdjustmentEntry(0, x.Register, x.EventKind ?? VatEntryEventKind.Regular,
+            x.VatRegisterId, x.Period, x.RelatedEntryId, x.Amounts ?? [], x.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase))];
+        if (request.Entries.Any(x => VatBadDebtCalculator.Kinds.Contains(x.EventKind ?? ""))) EnsureBadDebtLimit(saved);
+        else EnsureBadDebtBasis(adjustments, saved);
         foreach (var side in request.Entries.GroupBy(x => x.Register))
         {
             var ordinals = side.SelectMany(x => x.Lines ?? []).Select(x => x.Ordinal).ToList();
@@ -476,6 +490,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         var amountsChanged = !before.Amounts.OrderBy(x => x.Field).SequenceEqual(amounts.OrderBy(x => x.Field));
         if (amountsChanged && VatBadDebtCalculator.Kinds.Contains(entry.EventKind))
             EnsureBadDebtLimit((await Stored(entry.DocumentId, ct)).Select(x => Adjustment(x, source)).Select(x => x.Id == entryId ? x with { Amounts = amounts } : x));
+        else if (amountsChanged) await EnsureBadDebtBasis(entryId, amounts, source, ct);
         entry.Period = value.Period;
         entry.VatRegisterId = value.VatRegisterId;
         entry.SaleDate = value.SaleDate;
@@ -520,6 +535,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         if (await db.VatRegisterEntries.AnyAsync(x => x.RelatedEntryId == entryId, ct))
             throw Error(409, "vat_entry_related", "Z tym wierszem są powiązane późniejsze wiersze (np. zwiększenie po zapłacie) — najpierw wycofaj je.");
         await EnsureOpen([entry.Period], ct);
+        await EnsureBadDebtBasis(entryId, null, source, ct);
         await Consent(entry.DocumentId, entry.ExportToJpk ? [entry.Period] : [], new { Withdrawn = entryId, rowVersion }, agreement, actor, ct);
         await Remove(entry, before, actor, ct);
         await transaction.CommitAsync(ct);

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Persistence.Files;
 using Vatowiec.SharedContracts;
@@ -41,6 +42,7 @@ public static class DeclarationEndpoints
     {
         try { return await action(); }
         catch (DeclarationException error) { return Error(error.Status, error.Code, error.Message); }
+        catch (DocumentConfirmationException question) { return DocumentEndpoints.Question(question.Confirmation); }
         catch (FileStorePendingException error)
         {
             return Error(409, "file_store_pending", $"Przygotowuję bazę plików za rok {error.Year}. Spróbuj ponownie za kilka sekund.");

@@ -81,3 +81,7 @@ w PDF). Arkusz `upo.xsl` z repozytorium wlodekf/wjpk nie ma licencji — nie kop
 Dołączone UPO przechodzi te same porównania co pobrane z bramki: numer referencyjny i skrót pliku muszą zgadzać się z deklaracją
 (409 `upo_mismatch`). UPO pobranego z bramki nie zastępuje się innym plikiem ani nie zmienia się wtedy numeru referencyjnego
 (409 `upo_confirmed`). Skrót zapisany w UPO inaczej niż jako SHA-256 nie jest porównywany.
+
+O tym, że UPO pochodzi z bramki, mówi kolumna `UpoFromGateway` (nie kod stanu, który może wpisać użytkownik). Zmiana numeru
+referencyjnego deklaracji z UPO dołączonym ręcznie wymaga zgody (pytanie `upo_other_number`), jeżeli UPO dotyczy innego numeru.
+Po zgodzie program odłącza UPO od deklaracji; plik zostaje w bazie plików.

@@ -41,6 +41,23 @@ public static class VatBadDebtCalculator
             : new() { [JpkV7Fields.DebtorReduction] = Deducted.Sum(f => Sum(basis, f)) + Sum(reductions, JpkV7Fields.DebtorReduction) };
     }
 
+    /// <summary>O ile zmniejszenia faktury przekraczają kwoty ujęte w ewidencji (grosz zaokrąglenia na wiersz jest dozwolony).</summary>
+    private static decimal Over(IReadOnlyList<VatAdjustmentEntry> entries, bool sale)
+    {
+        var count = entries.Count(x => x.EventKind == (sale ? VatEntryEventKind.BadDebt : VatEntryEventKind.DebtorCorr));
+        return count == 0 ? 0 : Reducible(entries, sale).Where(x => x.Value < -0.01m * count).Sum(x => -x.Value);
+    }
+
+    /// <summary>Zmiana albo wycofanie wiersza, od którego policzono ulgę: podstawa nie może spaść poniżej ujętych zmniejszeń. Przekroczenie
+    /// sprzed zmiany (np. z importu) nie wstrzymuje zapisu, który go nie powiększa.</summary>
+    public static string? BasisProblem(IReadOnlyList<VatAdjustmentEntry> before, IReadOnlyList<VatAdjustmentEntry> after)
+    {
+        foreach (var sale in new[] { true, false })
+            if (Over(after, sale) is var over && over > Over(before, sale))
+                return string.Create(Polish, $"Od tego wiersza policzono {(sale ? "ulgę na złe długi" : "korektę za niezapłaconą fakturę")}, która po zmianie przekraczałaby kwoty ujęte w ewidencji VAT o {over:0.00} — najpierw ją wycofaj albo zmniejsz.");
+        return null;
+    }
+
     /// <summary>Limity wszystkich korekt dokumentu po zapisie (§7.11): suma zmniejszeń najwyżej do kwot ujętych w ewidencji, suma zwiększeń —
     /// do kwot wskazanego zmniejszenia. Kwoty wpisane ręcznie mogą się różnić o grosz zaokrąglenia na wiersz.</summary>
     public static string? Exceeded(IReadOnlyList<VatAdjustmentEntry> entries)
@@ -50,8 +67,7 @@ public static class VatBadDebtCalculator
             var sale = kind == VatEntryEventKind.BadDebt;
             var reductions = entries.Where(x => x.EventKind == kind).ToList();
             if (reductions.Count == 0) continue;
-            var over = Reducible(entries, sale).Where(x => x.Value < -0.01m * reductions.Count).Sum(x => -x.Value);
-            if (over > 0) return string.Create(Polish, $"Korekty tej faktury przekraczają razem kwoty ujęte w ewidencji VAT o {over:0.00} — zmniejsz kwotę korekty.");
+            if (Over(entries, sale) is > 0 and var over) return string.Create(Polish, $"Korekty tej faktury przekraczają razem kwoty ujęte w ewidencji VAT o {over:0.00} — zmniejsz kwotę korekty.");
             foreach (var reduction in reductions.Where(x => x.Id != 0))
             {
                 var increases = entries.Where(x => x.EventKind == paid && x.RelatedEntryId == reduction.Id).ToList();

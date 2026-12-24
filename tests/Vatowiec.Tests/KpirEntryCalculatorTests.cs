@@ -213,5 +213,19 @@ public sealed class KpirEntryCalculatorTests
         Assert.Equal(4.79m, Cost(Purchase(0.50m, three) with { SummaryVat = 1.00m }));
         Assert.Equal(4.29m, Cost(Purchase(1.00m, three) with { SummaryVat = 1.00m }));
         Assert.Equal(5.29m, Cost(Purchase(0m, three) with { SummaryVat = 1.00m }));
+
+        // Bez stopki to samo wynika z sumy pozycji: połowa, całość, grosz ponad sumę i korekta.
+        Assert.Equal(0.48m, Cost(Purchase(0.05m, one)));
+        Assert.Equal(0.43m, Cost(Purchase(0.10m, one)));
+        Assert.Equal(0.43m, Cost(Purchase(0.11m, one)));
+        Assert.Equal(0.53m, Cost(Purchase(0m, one)));
+        Assert.Equal(-0.48m, Cost(Purchase(-0.05m, one with { IsBeforeCorrection = true }) with { IsCorrection = true }));
+        Assert.Equal(-0.43m, Cost(Purchase(-0.10m, one with { IsBeforeCorrection = true }) with { IsCorrection = true }));
+        Assert.Equal(4.78m, Cost(Purchase(0.50m, three)));
+
+        // Pozycja bez kwoty VAT i bez stopki: odliczenia części nie da się rozdzielić, więc program nie podaje kosztu.
+        var unknown = new KpirSourceLine("Bez VAT", 1.00m, null, null, 2, false);
+        Assert.Contains(KpirEntryCalculator.Propose(Purchase(0.05m, one, unknown), Context()).Blocking, x => x.Contains("nie mają kwoty VAT (Bez VAT)"));
+        Assert.Equal(1.43m, Cost(Purchase(0.10m, one, unknown)));
     }
 }
