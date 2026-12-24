@@ -30,7 +30,7 @@ public sealed class DocumentConfirmationException(DocumentConfirmation confirmat
 public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProvider clock, TaxRuleBook rules)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const string OperationKind = "Document", FieldOperationKind = "DocumentField", ConsentRecord = "DocumentConsent";
+    private const string OperationKind = "Document", FieldOperationKind = "DocumentField", ConsentRecord = VatEntryService.ConsentRecord;
     public const int MaxChanges = 500;
     private const string InAssets = "To zestawienie odpisów amortyzacyjnych — zmienia się je i wycofuje na ekranie „Środki trwałe”.";
 
@@ -356,9 +356,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         // Numer, numer KSeF i kontrahenta plik JPK bierze z dokumentu — ich zmiana dotyczy miesiąca także bez zmiany wierszy.
         static string Identity(DocumentData x) => JsonSerializer.Serialize(new { x.Header.Number, x.Header.KsefNumber, x.Parties }, Json);
         if (Identity(old) != Identity(data)) months.UnionWith(VatEntryService.Exported(before.Vat));
-        var sent = await Sent(months, ct);
-        foreach (var month in sent)
-            questions.Add(new("vat_sent", $"Ewidencja za {ClosedPeriodAreas.Month(month)} została wysłana. Zmiana będzie wymagała korekty JPK. Zmienić?"));
+        var sent = await _vat.SentMonths(months, ct);
+        questions.AddRange(sent.Select(VatEntryService.SentQuestion));
         if (questions.Count == 0) return outcome.Messages;
         var token = Hash(new { documentId, data, questions, sent, Vat = await _vat.Snapshot(documentId, ct), Ledger = await _ledger.Snapshot(documentId, ct) });
         if (agreement != token) throw new DocumentConfirmationException(new(token, [.. questions]));
@@ -396,16 +395,6 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         await KsefDocumentLinks.Set(db, invoiceId, documentId, ct);
         if (preview) await transaction.RollbackAsync(ct);
         else await transaction.CommitAsync(ct);
-    }
-
-    // §4.4: o wysłaniu świadczy wyłącznie status w tabeli Deklaracje.
-    private async Task<int[]> Sent(HashSet<int> months, CancellationToken ct)
-    {
-        if (months.Count == 0) return [];
-        int?[] wanted = [.. months.Select(x => (int?)x)];
-        string[] statuses = [DeclarationStatus.Sent, DeclarationStatus.Processing, DeclarationStatus.Accepted];
-        return [.. (await db.Declarations.AsNoTracking().Where(x => wanted.Contains(x.Period) && x.FormCode.StartsWith("JPK_V7") && statuses.Contains(x.Status))
-            .Select(x => x.Period!.Value).Distinct().ToListAsync(ct)).Order()];
     }
 
     private DocumentChange Change(string record, int id, VatEntryActor actor, string? before, string? after) =>

@@ -1415,3 +1415,9 @@ Propozycja niesie znacznik stanu ewidencji dokumentu (`RegisterState`: wiersze i
 propozycja. Chroni to dokumenty bez pozycji (wcześniej druga osoba mogła zapisać ten sam wpis drugi raz) i ulgę na złe długi.
 Żądanie bez znacznika przyjmuje wiersze bez przypisanych pozycji tylko, gdy ta strona ewidencji jest pusta. Świadomy podział kwot
 na kilka miesięcy działa bez zmian: kolejny wpis zaczyna się od nowej propozycji.
+
+### 14.8. Wysłany miesiąc i ostatnia rata zapłaty (2026-12-24)
+
+- Zapis, zmiana i wycofanie wierszy miesiąca z wysłanym JPK wymagają zgody użytkownika (ADR-092 §4.4), nigdy nie są blokowane.
+- Zwiększenie po zapłacie przy uldze na złe długi (§7.11): zapłata reszty bierze dokładnie pozostałe kwoty pól. Przy zapłacie części
+  grosze ponad pozostałą kwotę jednego pola przechodzą do drugiego. Wcześniej ostatnia rata bywała odrzucana o grosz.

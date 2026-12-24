@@ -79,6 +79,8 @@ programu JpkViewer, i dopisujemy do tabeli deklaracji (RAPORTY → Deklaracje).
    `K_40`/`K_41`, `K_42`/`K_43`) idą razem: brakujące z pary = 0.00. Pole z kwotą 0.00 spoza pary — pomijane.
 7. **Złe długi** (ADR-069 §7.11): wiersze `BadDebt` → `KorektaPodstawyOpodt` + `TerminPlatnosci`, `BadDebtPaid` →
    `KorektaPodstawyOpodt` + `DataZaplaty`; wiersze dłużnika — kwoty `K_46`/`K_47` bez tych elementów.
+   Lp. zaczyna się od 1 w każdym miesiącu (`VatJpkOrder`), więc wiersz pliku wyznacza miesiąc razem z Lp.; plik obejmujący kilka
+   miesięcy (własna definicja, ADR-089) numeruje wiersze po kolei i nie łączy faktur różnych miesięcy (poprawka 2026-12-24).
 8. **Sumy kontrolne** — liczba wierszy pliku (po łączeniu, także `FP`); `PodatekNalezny` — suma `K_16`, `K_18`, `K_20`,
    `K_24`, `K_26`, `K_28`, `K_30`, `K_32`, `K_33`, `K_34` minus `K_35`, `K_36`, `K_360`, **bez wierszy `FP`**;
    `PodatekNaliczony` — suma `K_41`, `K_43`, `K_44`–`K_47` (opisy elementów w XSD).

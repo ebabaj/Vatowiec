@@ -33,10 +33,13 @@ public static class DepreciationCalculator
         if (regular.Length == 0) return actual;
         // Ile należało odpisać według zasad do ostatniego zapisanego miesiąca. Stan początkowy przyjmuje się bez sprawdzania (§3.1).
         var opening = booked.Where(x => x.Kind == AssetWriteOffKinds.Opening).ToArray();
-        var last = regular.Max(x => x.Period);
+        // Korekta nie jest ratą: nie przesuwa granicy, do której odpisy powinny być zrobione.
+        var last = LastInstallment(regular);
         var expected = Run(input, opening).Rows.Where(x => x.Period <= last && x.Kind != AssetWriteOffKinds.Residual).ToArray();
         return actual with { Difference = expected.Sum(x => x.Amount) - regular.Sum(x => x.Amount), CostDifference = expected.Sum(x => x.Cost) - regular.Sum(x => x.Cost) };
     }
+
+    private static int LastInstallment(DepreciationBooked[] booked) => booked.Where(x => x.Kind != AssetWriteOffKinds.Correction).Select(x => x.Period).DefaultIfEmpty(0).Max();
 
     private static string[] Problems(DepreciationInput input)
     {
@@ -79,6 +82,7 @@ public static class DepreciationCalculator
         var terms = input.Terms.OrderBy(x => x.FromPeriod).ToArray();
         var byPeriod = booked.GroupBy(x => x.Period).ToDictionary(x => x.Key, x => x.ToArray());
         var lastBooked = booked.Length == 0 ? 0 : booked.Max(x => x.Period);
+        var lastInstallment = LastInstallment(booked);
         var first = terms[0];
         var oneOff = first.Method == DepreciationMethods.OneOff ? first.OneOffPeriod ?? input.EntryPeriod : 0;
         decimal total = 0, exactCost = 0, cost = 0, accrued = 0, accruedCost = 0;
@@ -96,7 +100,7 @@ public static class DepreciationCalculator
             var share = input.NotCost?.Invoke(period) == true ? 0 : CostShare(input, current, value);
 
             // Odpis jednorazowy — poza kolejnością rat; reszta wartości od stycznia następnego roku.
-            if (period == oneOff && !booked.Any(x => x.Period >= period && x.Kind == AssetWriteOffKinds.Regular) && lastBooked < period)
+            if (period == oneOff && !booked.Any(x => x.Period >= period && x.Kind == AssetWriteOffKinds.Regular) && lastInstallment < period)
                 Post(period, AssetWriteOffKinds.Regular, Math.Min(first.OneOffAmount ?? value, value - total), share, value, "odpis jednorazowy");
 
             // Należny odpis miesiąca.
@@ -129,11 +133,11 @@ public static class DepreciationCalculator
                     rows.Add(new(period, x.Kind, x.Amount, x.Cost, true, value, total));
                 }
             }
-            if (period <= lastBooked)
+            if (period <= lastInstallment)
             {
                 // Raty kwartalne i roczne: miesiące bez własnego odpisu czekają na ratę, która już jest zapisana.
                 accrued = accruedCost = 0;
-                if (period < lastBooked) continue;
+                if (period < lastInstallment) continue;
             }
             else
             {

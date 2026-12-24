@@ -69,6 +69,7 @@ public static class VatBadDebtCalculator
 
         // Zapłata dotyczy wcześniejszego zmniejszenia; zwiększenia są ograniczone pozostałą kwotą (§7.11).
         VatAdjustmentEntry? related = null;
+        var paidBefore = 0;
         var remaining = new Dictionary<string, decimal>();
         if (!reduction)
         {
@@ -82,6 +83,7 @@ public static class VatBadDebtCalculator
                 return Result();
             }
             var increases = entries.Where(x => x.RelatedEntryId == related.Id).ToList();
+            paidBefore = increases.Count;
             foreach (var amount in related.Amounts)
             {
                 var up = sale ? amount.Field : JpkV7Fields.DebtorPaidIncrease;
@@ -90,7 +92,8 @@ public static class VatBadDebtCalculator
         }
 
         var remainingTax = sale ? SalePairs.Sum(p => remaining.GetValueOrDefault(p.Vat)) : remaining.GetValueOrDefault(JpkV7Fields.DebtorPaidIncrease);
-        var value = request.Amount ?? (reduction ? gross : VatEntryCalculator.Round(gross * remainingTax / basisTax));
+        var left = sale ? remaining.Values.Sum() : 0; // sprzedaż: pola netto i VAT razem dają brutto
+        var value = request.Amount ?? (reduction ? gross : sale ? left : VatEntryCalculator.Round(gross * remainingTax / basisTax));
         if (value <= 0) { Block("Kwota korekty musi być większa od zera."); return Result(); }
         if (value > gross) Block($"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}.");
         var factor = value / gross;
@@ -116,6 +119,7 @@ public static class VatBadDebtCalculator
         amounts = [.. amounts.Where(x => x.Amount != 0)];
         if (!reduction)
         {
+            Settle(amounts, remaining, sale && value == left, 0.01m * (paidBefore + 1));
             var excess = amounts.Sum(x => Math.Max(0, x.Amount - remaining.GetValueOrDefault(x.Field)));
             if (excess > 0) Block($"Zwiększenie przekracza pozostałą kwotę zmniejszenia o {excess:0.00} — sprawdź kwotę zapłaty.");
         }
@@ -166,5 +170,26 @@ public static class VatBadDebtCalculator
             EventKind: request.Kind, RelatedEntryId: related?.Id, PaymentDueDate: due, PaidDate: paid,
             Notes: $"Kwota {(reduction ? "niezapłacona" : "zapłacona")}: {value:0.00} z {gross:0.00} brutto.");
         return Result(draft);
+    }
+
+    // Kolejne zapłaty zaokrąglają się osobno. Zapłata reszty bierze dokładnie pozostałe kwoty pól, a przy zapłacie części grosze ponad
+    // pozostałą kwotę jednego pola przechodzą do drugiego — inaczej ostatniej raty nie dałoby się ująć.
+    private static void Settle(List<VatRegisterAmountItem> amounts, Dictionary<string, decimal> remaining, bool rest, decimal slack)
+    {
+        if (rest || (amounts.Count == 1 && remaining.Count == 1 && Math.Abs(remaining.GetValueOrDefault(amounts[0].Field) - amounts[0].Amount) <= slack))
+        {
+            amounts.Clear();
+            amounts.AddRange(remaining.Where(x => x.Value != 0).Select(x => new VatRegisterAmountItem(x.Key, x.Value)));
+            return;
+        }
+        for (var i = 0; i < amounts.Count; i++)
+        {
+            var over = amounts[i].Amount - remaining.GetValueOrDefault(amounts[i].Field);
+            if (over <= 0 || over > slack) continue;
+            var other = amounts.FindIndex(x => x.Field != amounts[i].Field && x.Amount + over <= remaining.GetValueOrDefault(x.Field));
+            if (other < 0) continue;
+            amounts[i] = amounts[i] with { Amount = amounts[i].Amount - over };
+            amounts[other] = amounts[other] with { Amount = amounts[other].Amount + over };
+        }
     }
 }

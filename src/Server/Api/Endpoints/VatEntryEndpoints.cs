@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Api.Hosting;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.Core.Infrastructure.Persistence;
 using Vatowiec.Core.Infrastructure.Printing;
 using Vatowiec.SharedContracts;
@@ -136,6 +137,7 @@ public static class VatEntryEndpoints
     private static async Task<IResult> Run(Func<Task<IResult>> action)
     {
         try { return await action(); }
+        catch (DocumentConfirmationException question) { return DocumentEndpoints.Question(question.Confirmation); }
         catch (VatEntryException error) { return Failed(error); }
         catch (PrintTemplateException error)
         {
@@ -196,13 +198,13 @@ public static class VatEntryEndpoints
         return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Update(entryId, value, actor, http.RequestAborted)));
     }
 
-    private static async Task<IResult> Withdraw(Guid companyId, int entryId, string? rowVersion, HttpContext http, CompanyDatabaseResolver resolver,
+    private static async Task<IResult> Withdraw(Guid companyId, int entryId, string? rowVersion, string? agreement, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf, SystemDbContext system, TimeProvider clock)
     {
         await using var access = await Resolve(companyId, http, resolver, env, true);
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         if (await Actor(http, system) is not { } actor) return NoActor();
-        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Withdraw(entryId, rowVersion, actor, http.RequestAborted)));
+        return await Run(async () => Results.Ok(await new VatEntryService(access.Context, clock).Withdraw(entryId, rowVersion, actor, http.RequestAborted, agreement)));
     }
 
     private static async Task<IResult> Review(Guid companyId, int documentId, string register, VatCoverageRequest? value, HttpContext http,

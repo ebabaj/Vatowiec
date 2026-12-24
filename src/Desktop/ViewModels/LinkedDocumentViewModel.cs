@@ -34,6 +34,7 @@ public sealed class LinkedDocumentViewModel(LinkedDocumentAccess access) : INoti
     public DocumentDetailsViewModel Details => details ??= new(access.Api, access.CompanyId, access.CanEdit, () => Choices, access.Run, access.Report, Reread, access.Lines, access.Summaries)
     {
         Writer = () => Cells,
+        Confirm = access.Confirm,
         Current = id => item?.Id == id ? item : null
     };
 

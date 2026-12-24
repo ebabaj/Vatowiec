@@ -254,7 +254,7 @@ public interface IVatowiecApiClient : IDisposable
     Task<VatEntryProposal> VatBadDebtPropose(Guid companyId, int documentId, VatBadDebtRequest value) => throw new NotSupportedException();
     Task<VatDocumentRegister> VatEntrySave(Guid companyId, int documentId, VatEntrySaveRequest value) => throw new NotSupportedException();
     Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value) => throw new NotSupportedException();
-    Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion) => throw new NotSupportedException();
+    Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion, string? agreement = null) => throw new NotSupportedException();
     Task<VatDocumentRegister> VatCoverageReview(Guid companyId, int documentId, string register, VatCoverageRequest value) => throw new NotSupportedException();
     Task<VatDocumentRegister> VatCoverageUnreview(Guid companyId, int documentId, string register, string rowVersion) => throw new NotSupportedException();
     // ADR-069 §8: ekran DOKUMENTY → Rejestry VAT.
@@ -580,8 +580,9 @@ public sealed class VatowiecApiClient : IVatowiecApiClient
         Post<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register", value);
     public Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value) =>
         Write<VatDocumentRegister>($"api/v1/companies/{companyId}/vat-register/entries/{entryId}", value, true);
-    public Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion) =>
-        Remove<VatDocumentRegister>($"api/v1/companies/{companyId}/vat-register/entries/{entryId}?rowVersion={Uri.EscapeDataString(rowVersion)}");
+    public Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion, string? agreement = null) =>
+        Remove<VatDocumentRegister>($"api/v1/companies/{companyId}/vat-register/entries/{entryId}?rowVersion={Uri.EscapeDataString(rowVersion)}" +
+            (agreement is null ? "" : $"&agreement={Uri.EscapeDataString(agreement)}"));
     public Task<VatDocumentRegister> VatCoverageReview(Guid companyId, int documentId, string register, VatCoverageRequest value) =>
         Write<VatDocumentRegister>($"api/v1/companies/{companyId}/documents/{documentId}/vat-register/coverage/{register}", value, true);
     public Task<VatDocumentRegister> VatCoverageUnreview(Guid companyId, int documentId, string register, string rowVersion) =>

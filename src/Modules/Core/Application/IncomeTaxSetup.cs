@@ -54,6 +54,10 @@ public static class IncomeTaxSetup
         // Księga w miesiącach bez ustalonej formy (przed pierwszym okresem) nie może po cichu wypaść z obliczenia.
         if (source.Ledger.Where(x => x.Period < first && Form(x.Period) is null && (x.Revenue != 0 || x.Costs != 0)).Select(x => x.Period).Order().ToArray() is { Length: > 0 } unset)
             problems.Add(new(first, $"Księga ma wpisy w miesiącach bez ustalonej formy opodatkowania ({string.Join(", ", unset.Select(ClosedPeriodAreas.Month))}) — uzupełnij Ustawienia firmy → Podatki."));
+        // Tak samo wpisy w miesiącach innej formy (np. ryczałtu) — jak LumpSumSetup przy ewidencji przychodów.
+        if (source.Ledger.Where(x => x.Period / 100 == year && !active.Contains(x.Period) && Form(x.Period) is not null && (x.Revenue != 0 || x.Costs != 0))
+            .Select(x => x.Period).Order().ToArray() is { Length: > 0 } outside)
+            problems.Add(new(Math.Max(first, outside[0]), $"Księga ma wpisy w miesiącach, w których forma opodatkowania to nie skala ani podatek liniowy ({string.Join(", ", outside.Select(ClosedPeriodAreas.Month))}) — popraw wpisy albo formę opodatkowania (Ustawienia firmy → Podatki)."));
 
         // Udziały: w każdym miesiącu razem 100 %.
         var all = source.Owners.Select(x => (OwnerTaxTerms[]?)x.Terms).ToList();
@@ -90,13 +94,17 @@ public static class IncomeTaxSetup
         foreach (var item in source.Inventories.Where(x => x.Date.Year == year && x.Date.AddDays(1).Day == 1).OrderBy(x => x.Date).ThenBy(x => x.Id))
         {
             if (item.Reason is KpirInventoryReasons.Monthly or KpirInventoryReasons.TaxOffice or KpirInventoryReasons.YearEnd)
+            {
                 closing.Add(new(Month(item.Date), item.Reason, item.Total));
+                if (KpirInventoryRules.UnpricedText(item) is { } missing) problems.Add(new(Month(item.Date), missing, false));
+            }
             else if (item.Reason is KpirInventoryReasons.Liquidation or KpirInventoryReasons.PartnerChange or KpirInventoryReasons.ShareChange)
                 problems.Add(new(Month(item.Date), $"Spis z natury z {item.Date:dd.MM.yyyy} ({KpirInventoryReasons.Label(item.Reason)}) nie wchodzi do zaliczki; program włącza spisy miesięczne i zarządzone przez urząd.", false));
         }
         var opening = KpirInventoryRules.Opening(year, source.Inventories)
             ?? source.Inventories.Where(x => x.Date.Year == year && x.Reason is KpirInventoryReasons.BusinessStart or KpirInventoryReasons.LumpSumLoss)
                 .OrderBy(x => x.Date).ThenBy(x => x.Id).LastOrDefault(x => x.Date.Year == year);
+        if (opening is not null && KpirInventoryRules.UnpricedText(opening) is { } unpriced) problems.Add(new(first, unpriced, false));
 
         return (null, new IncomeTaxInput(year, form, modes[0]!, first, last, ledger, [.. contributions], source.Adjustments, source.Payments,
             source.LossDeduction, opening?.Total, [.. closing], source.YearEndInventory, source.SimplifiedBases, [.. problems], source.Own));

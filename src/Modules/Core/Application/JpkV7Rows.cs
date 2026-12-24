@@ -74,11 +74,13 @@ public static class JpkV7Rows
             x.EventKind, true, JpkV7Fields.DocumentTypes.FirstOrDefault(x.Markers.Contains), markers[x.Id])).ToList();
         var positions = VatJpkOrder.Positions(order, mergeParts);
         var rows = new List<JpkV7Row>();
-        foreach (var group in list.GroupBy(x => positions[x.Id].Lp).OrderBy(x => x.Key))
+        // Lp. zaczyna się od 1 w każdym miesiącu, więc wiersz wskazuje miesiąc razem z Lp.; plik z kilku miesięcy numeruje je po kolei.
+        var lp = 0;
+        foreach (var group in list.GroupBy(x => (positions[x.Id].Period, positions[x.Id].Lp)).OrderBy(x => x.Key))
         {
             var parts = group.OrderBy(x => x.Id).ToList();
             var first = parts[0];
-            var lp = group.Key;
+            lp++;
             var side = first.Register == VatRegisterKind.Purchase ? "zakup" : "sprzedaż";
             if (first.IssueDate is not { } issued)
             {

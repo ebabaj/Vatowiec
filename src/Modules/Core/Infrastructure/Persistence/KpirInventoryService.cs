@@ -36,7 +36,7 @@ public sealed class KpirInventoryService(CompanyDbContext db, TimeProvider clock
         {
             var draft = Draft(x, [.. byInventory[x.Id].Select(i => new KpirInventoryItemDraft(Quantity: i.Quantity, UnitPrice: i.UnitPrice, IsForeign: i.IsForeign))]);
             return new KpirInventorySummary(x.Id, x.Date, x.Reason, x.OwnerName, draft.Items!.Length, draft.ItemsValue, draft.Reductions, draft.Total,
-                x.Notes, Convert.ToBase64String(x.RowVersion));
+                x.Notes, Convert.ToBase64String(x.RowVersion), draft.Unpriced);
         })];
     }
 

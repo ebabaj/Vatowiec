@@ -106,6 +106,11 @@ odliczonych wcześniej od ryczałtu nie wolno odliczyć drugi raz, a program nie
 składki zapłacone przed zmianą wskazuje użytkownik. Przejście między skalą a liniowym w środku roku program traktuje
 jako błąd ustawienia i wstrzymuje obliczenie.
 
+**Wpisy księgi w miesiącach innej formy** (np. ryczałtu) wstrzymują zapis i są wymienione z nazwy miesiąca, tak samo jak wpisy
+w miesiącach bez ustalonej formy (2026-12-24).
+
+**Niepełny spis z natury** (decyzja właściciela 2026-12-24): pozycja bez ceny albo ilości liczy się jako 0 zł, a program tylko ostrzega.
+
 **PIT kasowy** (art. 14c) nie wymaga osobnego obliczenia: o miesiącu przychodu decyduje miesiąc wpisu w księdze,
 który ustala użytkownik. Osobnego ustawienia teraz nie dodajemy.
 

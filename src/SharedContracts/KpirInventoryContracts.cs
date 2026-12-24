@@ -88,6 +88,8 @@ public sealed record KpirInventoryDraft(DateOnly? Date, string? Reason, string? 
     public decimal ItemsValue => (Items ?? []).Sum(x => x.Value ?? 0);
     public decimal Reductions => (Reduction22p ?? 0) + (ReductionUnpaid ?? 0);
     public decimal Total => ItemsValue - Reductions;
+    // Pozycje własne bez ceny albo ilości — w wartości spisu liczą się jako 0 zł.
+    public int Unpriced => (Items ?? []).Count(x => !x.IsForeign && x.Value is null);
 
     public Dictionary<string, string[]> Validate()
     {
@@ -153,7 +155,7 @@ public sealed record KpirInventoryResponse(int Id, KpirInventoryDraft Inventory,
 
 // Lista spisów: bez pozycji (spis może mieć tysiące pozycji), z liczbą pozycji i wartościami.
 public sealed record KpirInventorySummary(int Id, DateOnly Date, string Reason, string? OwnerName, int ItemCount, decimal ItemsValue,
-    decimal Reductions, decimal Total, string? Notes, string RowVersion);
+    decimal Reductions, decimal Total, string? Notes, string RowVersion, int Unpriced = 0);
 
 public sealed record KpirInventoryDeleted(int Deleted);
 
@@ -171,6 +173,10 @@ public static class KpirInventoryRules
     public static string Regulation(DateOnly date) => date >= Regulation2025From
         ? "rozporządzenie MFiG z 6 września 2025 r. (Dz.U. 2025 poz. 1299), §20–22"
         : "rozporządzenie MF z 23 grudnia 2019 r. (Dz.U. 2019 poz. 2544), §24–26";
+
+    // Decyzja właściciela 2026-12-24: niepełny spis tylko ostrzega, zaliczka i plik JPK liczą się dalej.
+    public static string? UnpricedText(KpirInventorySummary x) => x.Unpriced == 0 ? null
+        : $"Spis z natury z {x.Date:dd.MM.yyyy}: pozycje bez ceny albo ilości: {x.Unpriced}. Liczą się jako 0 zł — uzupełnij je, żeby dochód był prawidłowy.";
 
     public static decimal? Rate(decimal purchaseGoods, decimal incidentalCosts) =>
         purchaseGoods == 0 ? null : decimal.Round(incidentalCosts * 100 / purchaseGoods, 2, MidpointRounding.AwayFromZero);

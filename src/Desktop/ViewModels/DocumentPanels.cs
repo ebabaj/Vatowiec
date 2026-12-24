@@ -5,14 +5,15 @@ namespace Vatowiec.Desktop.ViewModels;
 
 // Zakładki ewidencji dokumentu (Rejestr VAT — ADR-069, Księga — ADR-082, Ewidencja przychodów — ADR-085) — wspólne dla formularza
 // i szczegółów pod listą. Brak odpowiedzi nie blokuje dokumentu; odmowa i błąd są zgłaszane, bo nie mogą wyglądać jak „brak wpisów”.
-public sealed class DocumentPanels(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report)
+public sealed class DocumentPanels(IVatowiecApiClient api, Guid companyId, bool canEdit, Func<Func<Task>, Task> run, Action<string> report,
+    Func<string, Task<bool>>? confirm = null)
 {
     // null — starsze API bez działań ewidencji.
     public async Task<DocumentVatRegisterViewModel?> Vat(int id, Action<VatDocumentRegister>? changed = null)
     {
         try
         {
-            var panel = new DocumentVatRegisterViewModel(api, companyId, id, canEdit, run, report, changed);
+            var panel = new DocumentVatRegisterViewModel(api, companyId, id, canEdit, run, report, changed) { Confirm = confirm };
             panel.Apply(await api.VatEntryState(companyId, id));
             await panel.LoadRegisters();
             return panel;

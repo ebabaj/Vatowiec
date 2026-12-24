@@ -207,6 +207,9 @@ Reguła działa jednakowo dla komórki, szczegółów i pełnego formularza. Imp
 - O wysłaniu świadczy wyłącznie status w tabeli Deklaracje. Program nie wnioskuje o nim z kalendarza. Wysyłka na środowisko
   TEST nie zmienia statusu, więc nie wywołuje pytania. Status sprawdza serwer w chwili zapisu.
 - Zmiana miesiąca sprawdza oba miesiące: dotychczasowy i nowy.
+- **To samo pytanie obowiązuje przy każdej zmianie wierszy ewidencji** (2026-12-24): „Do ewidencji”, zmiana wiersza i wycofanie na
+  zakładce „Rejestr VAT” i na ekranie Rejestry VAT, wpis zbiorczy i złe długi. Pytanie dotyczy tylko wierszy, które trafiają do JPK;
+  zmiana samej uwagi nie pyta. Wpis zbiorczy pyta raz o dany miesiąc, a dokumenty bez zgody pomija z wyjaśnieniem.
 - **Na przyszłość** (właściciel 2026-12-23): gdy program będzie przypominał o wysłaniu JPK, np. za 11.2026, taka zmiana ma
   przestawić stan miesiąca z „wysłany” na „wymaga korekty” albo „niewysłany”. Propozycja: „wymaga korekty”, jako stan
   **miesiąca**; status wysłanej deklaracji i jej UPO zostają, bo tamten plik naprawdę wysłano. Zapisana w historii zgoda

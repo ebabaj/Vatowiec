@@ -305,6 +305,7 @@ porównanie; metod innych niż liniowa nie było z czym porównać, sprawdzają 
 7. Niezamortyzowana część jest osobnym wierszem zestawienia tego samego miesiąca, nie osobnym dokumentem.
 8. Koszt samochodu ponad limit liczy się narastająco, więc suma kosztów równa się limitowi co do grosza.
 9. Zestawienie wycofuje się tylko od ostatniego i w otwartym okresie. Korektę zapisuje się dopiero, gdy nie ma niezatwierdzonych miesięcy do jej okresu.
+   Korekta nie jest ratą: zapisana w środku kwartału albo roku nie zmniejsza następnej raty kwartalnej lub rocznej (poprawka 2026-12-24).
 
 **Nadal niepotwierdzone** (§12 „Do sprawdzenia”). Program stosuje przyjęte zasady, ale nie znaleźliśmy dla nich przepisu ani interpretacji KIS:
 

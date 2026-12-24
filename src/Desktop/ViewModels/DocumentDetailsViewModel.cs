@@ -78,6 +78,8 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
     // Zapis komórek — jeden dla listy i szczegółów ekranu (podaje ekran).
     public Func<DocumentCellWriter>? Writer { get; init; }
     public Func<int, DocumentListItem?>? Current { get; init; }
+    // Pytanie serwera o zmianę miesiąca z wysłanym JPK (ADR-092 §4.4).
+    public Func<string, Task<bool>>? Confirm { get; init; }
     private DocumentCellWriter? Cells => Writer?.Invoke();
     public IReadOnlyDictionary<string, TableCellState>? CellStates => Cells?.States;
     public Func<object, string, string?>? CellLock => Cells?.CellLock;
@@ -248,7 +250,7 @@ public sealed class DocumentDetailsViewModel(IVatowiecApiClient api, Guid compan
 
     private async Task LoadPanels(int id)
     {
-        var source = new DocumentPanels(api, companyId, canEdit, work => run(async () => { await work(); await changed(id); }), report);
+        var source = new DocumentPanels(api, companyId, canEdit, work => run(async () => { await work(); await changed(id); }), report, Confirm);
         try
         {
             var issued = loaded?.Data.Header.IssueDate;

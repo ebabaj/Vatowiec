@@ -188,6 +188,14 @@ public static class DocumentEndpoints
     private static Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action) =>
         Save(companyId, http, s, (_, writer, actor, ct) => action(writer, actor, ct));
 
+    // ADR-092 §4.3–4.4: zapis czeka na zgodę użytkownika — 409 z pytaniami i znacznikiem do ponowienia (Agreement).
+    internal static IResult Question(DocumentConfirmation confirmation) => Results.Json(new
+    {
+        code = DocumentConfirmation.Code,
+        message = string.Join(Environment.NewLine, confirmation.Questions.Select(x => x.Message)),
+        confirmation
+    }, Json, statusCode: 409);
+
     internal static async Task<IResult> Save(Guid companyId, HttpContext http, IncomeTaxRequestServices s, Func<CompanyDbContext, DocumentWriter, VatEntryActor, CancellationToken, Task<IResult>> action)
     {
         await using var access = await Resolve(companyId, http, s.Resolver, s.Env, true);
@@ -199,15 +207,7 @@ public static class DocumentEndpoints
             return await action(db, new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
         }
         catch (DocumentConflictException conflict) { return Conflict(conflict.Current); }
-        catch (DocumentConfirmationException question)
-        {
-            return Results.Json(new
-            {
-                code = DocumentConfirmation.Code,
-                message = string.Join(Environment.NewLine, question.Confirmation.Questions.Select(x => x.Message)),
-                confirmation = question.Confirmation
-            }, Json, statusCode: 409);
-        }
+        catch (DocumentConfirmationException question) { return Question(question.Confirmation); }
         catch (VatEntryException error)
         {
             return error.Errors is { } errors ? Results.Json(new { code = error.Code, message = error.Message, errors }, statusCode: error.Status) : Error(error.Status, error.Code, error.Message);

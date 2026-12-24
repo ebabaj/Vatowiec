@@ -147,6 +147,8 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanEdit { get; } = canEdit;
+    // Pytanie serwera o zmianę miesiąca z wysłanym JPK (ADR-092 §4.4).
+    public Func<string, Task<bool>>? Confirm { get; set; }
     public TextChoice[] Registers => registers;
     public TextChoice Register
     {
@@ -441,8 +443,12 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             if (value is { } amount && amount != 0) amounts.Add(new VatRegisterAmountItem(column, amount));
         }
         if (period == e.Period && column == "Period") return;
-        var saved = await api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate,
-            [.. amounts.OrderBy(a => JpkV7Fields.Order(a.Field))], e.Markers, e.ExportToJpk, e.ExclusionReason, notes));
+        if (await DocumentQuestions.Ask(x => api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate,
+            [.. amounts.OrderBy(a => JpkV7Fields.Order(a.Field))], e.Markers, e.ExportToJpk, e.ExclusionReason, notes, Agreement: x)), Confirm) is not { } saved)
+        {
+            report(DocumentQuestions.Declined);
+            return;
+        }
         var manual = false;
         if (saved.Entries.FirstOrDefault(x => x.Id == e.Id) is { } updated)
         {
@@ -483,7 +489,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 
     public Task Withdraw() => current is not { } row || !CanEdit ? Task.CompletedTask : run(async () =>
     {
-        await api.VatEntryWithdraw(companyId, row.Item.Id, row.Item.RowVersion);
+        if (await DocumentQuestions.Ask(x => api.VatEntryWithdraw(companyId, row.Item.Id, row.Item.RowVersion, x), Confirm) is null) { report(DocumentQuestions.Declined); return; }
         report($"Wiersz dokumentu {row.Item.DocumentNumber} wycofano z ewidencji. Dokument zostaje; zmiana jest w historii.");
         await ReadRows(0);
         ChangedAll();
@@ -532,6 +538,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     {
         var side = Side(register);
         var selected = pendingAll.Where(x => x.Selected).ToList();
+        var confirm = DocumentQuestions.Once(Confirm);
         await Batch("Do ewidencji", selected, async (row, writing) =>
         {
             var proposal = await api.VatEntryPropose(companyId, row.Item.DocumentId, new VatEntryProposalRequest());
@@ -546,7 +553,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             var blocking = proposal.Blocking ?? proposal.Warnings;
             if (blocking.Length > 0) { row.Result = "pominięty — wymaga decyzji: " + string.Join(" ", blocking); return false; }
             writing();
-            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, entries, proposal.RegisterState));
+            if (!await SaveEntries(row.Item.DocumentId, proposal, entries, confirm)) { row.Result = NotAgreed; return false; }
             row.Result = $"zapisano ({entries.Length} {(entries.Length == 1 ? "wiersz" : "wierszy")})" +
                 (proposal.Warnings.Length > 0 ? "; uwagi: " + string.Join(" ", proposal.Warnings) : "");
             return true;
@@ -638,6 +645,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     {
         var kind = IsSale ? VatEntryEventKinds.BadDebt : VatEntryEventKinds.DebtorCorr;
         var selected = badDebtAll.Where(x => x.Selected).ToList();
+        var confirm = DocumentQuestions.Once(Confirm);
         await Batch("Korekty złych długów", selected, async (row, writing) =>
         {
             var proposal = await api.VatBadDebtPropose(companyId, row.Item.DocumentId, new VatBadDebtRequest(kind, null, row.Item.DueDate, null, null, null));
@@ -647,7 +655,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
                 return false;
             }
             writing();
-            await api.VatEntrySave(companyId, row.Item.DocumentId, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries, proposal.RegisterState));
+            if (!await SaveEntries(row.Item.DocumentId, proposal, proposal.Entries, confirm)) { row.Result = NotAgreed; return false; }
             var entry = proposal.Entries[0];
             row.Result = $"zapisano w miesiącu {VatRegisterText.Period(entry.Period)}: " + string.Join(", ", entry.Amounts.Select(a => $"{VatEntryTable.Label(a.Field)} {DocumentText.Amount(a.Amount)}"));
             return true;
@@ -661,6 +669,15 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
 
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private void ChangedAll() => Changed(string.Empty);
+
+    private const string NotAgreed = "pominięty — ewidencja tego miesiąca jest wysłana, a zmiany nie zatwierdzono";
+
+    private async Task<bool> SaveEntries(int documentId, VatEntryProposal proposal, VatEntryDraft[] entries, Func<string, Task<bool>>? confirm)
+    {
+        var operation = Guid.NewGuid();
+        return await DocumentQuestions.Ask(x => api.VatEntrySave(companyId, documentId,
+            new VatEntrySaveRequest(operation, proposal.DocumentRowVersion, entries, proposal.RegisterState, x)), confirm) is not null;
+    }
 
     private async Task Batch<T>(string title, List<T> selected, Func<T, Action, Task<bool>> apply) where T : IVatBatchRow
     {

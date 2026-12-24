@@ -16,6 +16,8 @@ public sealed class DocumentVatRegisterDesktopTests
         public readonly List<int> Withdrawn = [];
         public VatCoverageRequest? Reviewed;
         public bool Batch { get; init; }
+        public bool Sent { get; init; }
+        private static ApiException Question(string token) => new(409, "Pytanie") { Confirmation = new(token, [new("vat_sent", "Ewidencja za 11.2026 została wysłana.")]) };
         public Task<VatPendingDocument[]> VatPending(Guid companyId, VatPendingRequest value) =>
             Task.FromResult(Enumerable.Range(1, 5).Select(id => new VatPendingDocument(id, "FS", $"FV{id}", null, null, null, null, null, "None", 0, 0)).ToArray());
         public void Dispose() { }
@@ -45,7 +47,9 @@ public sealed class DocumentVatRegisterDesktopTests
         }
         public Task<VatDocumentRegister> VatEntrySave(Guid companyId, int documentId, VatEntrySaveRequest value)
         {
+            if (Sent && value.Agreement != "zgoda" + documentId) throw Question("zgoda" + documentId);
             Saves.Add(value);
+            if (Sent) return Task.FromResult(State(Entry(5, 202611)));
             if (Batch && documentId == 3) throw new ApiException(409, "Konflikt");
             if (Batch && documentId == 4) throw new TaskCanceledException();
             if (!Batch && Saves.Count == 1) throw new ApiException(503, "Utracono połączenie.");
@@ -53,10 +57,12 @@ public sealed class DocumentVatRegisterDesktopTests
         }
         public Task<VatDocumentRegister> VatEntryUpdate(Guid companyId, int entryId, VatEntryUpdateRequest value)
         {
+            if (Sent && value.Agreement != "zgoda") throw Question("zgoda");
             Updates.Add((entryId, value));
             return Task.FromResult(State(Entry(entryId, value.Period)));
         }
-        public Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion) { Withdrawn.Add(entryId); return Task.FromResult(State()); }
+        public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
+        public Task<VatDocumentRegister> VatEntryWithdraw(Guid companyId, int entryId, string rowVersion, string? agreement = null) { Withdrawn.Add(entryId); return Task.FromResult(State()); }
         public Task<VatDocumentRegister> VatCoverageReview(Guid companyId, int documentId, string register, VatCoverageRequest value)
         {
             Reviewed = value;
@@ -180,6 +186,27 @@ public sealed class DocumentVatRegisterDesktopTests
         Assert.All(screen.PendingRows, row => Assert.NotNull(row.Result));
         foreach (var phrase in new[] { "zapisano 1", "pominięto 1", "błędy 1", "nieustalony 1", "niewykonane 1" })
             Assert.Contains(phrase, messages.Last());
+    }
+
+    // Przegląd 2026-12-24, B1: miesiąc z wysłanym JPK — wpis zbiorczy pyta raz na miesiąc, a odmowa niczego nie zapisuje.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task SentMonth_AsksOnceForBatch_AndRefusalWritesNothing(bool agree)
+    {
+        var api = new FakeApi { Sent = true };
+        var questions = new List<string>();
+        var messages = new List<string>();
+        var screen = new VatRegistersViewModel(api, Guid.Empty, true, f => f(), messages.Add) { Confirm = text => { questions.Add(text); return Task.FromResult(agree); } };
+        await screen.LoadPending();
+        screen.SelectAllPending(true);
+        await screen.RegisterSelected();
+        Assert.Single(questions);
+        Assert.Equal(agree ? 5 : 0, api.Saves.Count);
+        Assert.Contains(agree ? "zapisano 5" : "pominięto 5", messages.Last());
+        var row = new VatEntryTableRowView(new(1, 1, "Sale", 1, null, 202611, null, null, "FS", "1", null, null, null,
+            null, null, "Regular", true, null, false, null, "AA==", [new("K_19", 1m)], [], 0));
+        await screen.WriteCell(row, "K_19", "2,00");
+        Assert.Equal(2, questions.Count);
+        Assert.Equal(agree ? 1 : 0, api.Updates.Count);
     }
 
     [Fact]

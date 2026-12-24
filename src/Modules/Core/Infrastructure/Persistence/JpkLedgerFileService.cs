@@ -286,14 +286,23 @@ public sealed class JpkLedgerFileService(CompanyDbContext db, CompanyFileStorage
             : inventories.LastOrDefault(x => x.Date == scope.To && x.Id != opening?.Id);
         (decimal Value, string? Source) Inventory(KpirInventorySummary? found, decimal? typed, string when, DateOnly day)
         {
-            if (found is not null) return (found.Total, $"spis z {found.Date:dd.MM.yyyy}");
+            if (found is not null)
+            {
+                if (KpirInventoryRules.UnpricedText(found) is { } unpriced) remarks.Add(Remind(unpriced));
+                return (found.Total, $"spis z {found.Date:dd.MM.yyyy}");
+            }
             if (typed is { } value) return (value, "kwota wpisana w danych pliku");
             remarks.Add(Block($"Brak spisu z natury {when} ({day:dd.MM.yyyy}). Dodaj spis w księdze albo wpisz jego wartość w danych pliku — 0,00, gdy towarów i materiałów nie było."));
             return (0, null);
         }
         var (openingValue, openingSource) = Inventory(opening, input.Opening, "na początek", start);
         var (closingValue, closingSource) = Inventory(closing, input.Closing, "na koniec okresu", scope.To);
-        var counted = all.Where(x => scope.UpToEnd(x.Period, x.EventDate)).Select(Row).ToArray();
+        // Dochód roku tylko z miesięcy, w których firma prowadziła księgę — wpisy z miesięcy ryczałtu do niego nie wchodzą.
+        bool Kept(int period) => !scope.DependsOnTaxForm || scope.TaxFormFor(period) is not { } form || IncomeTaxForms.KeepsKpir(form);
+        var year = all.Where(x => scope.UpToEnd(x.Period, x.EventDate)).ToArray();
+        if (year.Where(x => !Kept(x.Period)).Select(x => x.Period).Distinct().Order().ToArray() is { Length: > 0 } skipped)
+            remarks.Add(Remind($"Dochód w pliku nie obejmuje wpisów księgi z miesięcy, w których firma jej nie prowadziła ({string.Join(", ", skipped.Select(ClosedPeriodAreas.Month))}). Sprawdź te wpisy albo formę opodatkowania."));
+        var counted = year.Where(x => Kept(x.Period)).Select(Row).ToArray();
         if (input.InKindWages is null && counted.Any(x => x.Salaries is not null))
             remarks.Add(Remind("Wynagrodzenia w naturze ujęte też w innych kolumnach: przyjęto 0,00. Jeżeli były, wpisz ich kwotę w danych pliku."));
         var advances = await Advances(scope.Last, ct);

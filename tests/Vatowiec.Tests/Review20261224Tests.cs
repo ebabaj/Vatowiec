@@ -59,4 +59,73 @@ public sealed class Review20261224Tests
         // Odliczenie częściowe: z faktury nie wynika VAT zaliczki, więc kwotę wpisuje użytkownik.
         Assert.Contains(KpirEntryCalculator.Propose(source with { DeductedVat = 230m }, Ledger).Blocking, y => y.Contains("różni się od VAT stopki"));
     }
+
+    [Fact]
+    public void B2_LedgerOfLumpSumMonthsIsReported()
+    {
+        var source = new IncomeTaxSource(2026, 202604, 1, [new(1, "Jan Fikcyjny", [])],
+            [new(202601, IncomeTaxForms.LumpSum, AdvancePaymentModes.Monthly), new(202604, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly)],
+            [new(202601, 10_000, 0)], [], [], [], 0, [], [], false);
+        var (problem, input) = IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, source);
+        Assert.Null(problem);
+        Assert.Contains(input!.Problems!, x => x.Text.Contains("01.2026", StringComparison.Ordinal));
+    }
+
+    // G3 (decyzja właściciela): spis z pozycją bez ceny ostrzega, a zaliczka liczy się dalej.
+    [Fact]
+    public void G3_UnpricedInventoryOnlyWarns()
+    {
+        var draft = new KpirInventoryDraft(new(2026, 1, 1), KpirInventoryReasons.YearStart,
+            Items: [new(Name: "Towar", Quantity: 2, UnitPrice: 10), new(Name: "Bez ceny", Quantity: 5), new(Name: "Cudzy", Quantity: 1, IsForeign: true)]);
+        Assert.Equal((1, 20m), (draft.Unpriced, draft.Total));
+        var source = new IncomeTaxSource(2026, 202604, 1, [new(1, "Jan Fikcyjny", [])], [new(202601, IncomeTaxForms.Scale, AdvancePaymentModes.Monthly)],
+            [new(202601, 10_000, 0)], [], [], [], 0, [new(1, draft.Date!.Value, draft.Reason!, null, 3, draft.ItemsValue, 0, draft.Total, null, "", draft.Unpriced)], [], false);
+        var (problem, input) = IncomeTaxSetup.Build(TaxRuleBook.BuiltIn, source);
+        Assert.Null(problem);
+        Assert.Contains(input!.Problems!, x => !x.Blocking && x.Text.Contains("bez ceny albo ilości: 1", StringComparison.Ordinal));
+        Assert.DoesNotContain(input.Problems!, x => x.Blocking);
+    }
+
+    [Fact]
+    public void B3_CorrectionInsideQuarterKeepsInstallment()
+    {
+        // 12 000 zł, 20% rocznie = 200 zł miesięcznie; rata kwartalna 600 zł.
+        AssetTerms[] terms = [new(202512, DepreciationMethods.Linear, 20, Frequency: DepreciationFrequencies.Quarterly)];
+        AssetPlan Plan(params DepreciationBooked[] booked) => DepreciationCalculator.Calculate(new(202512, 12_000, terms, null, null, booked, null, null, 0));
+        decimal March(AssetPlan plan) => plan.Rows.Single(x => x.Period == 202603 && x.Kind == AssetWriteOffKinds.Regular).Amount;
+        Assert.Equal(600m, March(Plan()));
+        Assert.Equal(600m, March(Plan(new DepreciationBooked(202602, AssetWriteOffKinds.Correction, 10, 10))));
+    }
+
+    [Fact]
+    public void B4_LastInstallmentIsNotRejectedByRounding()
+    {
+        static VatAdjustmentEntry Row(int id, string kind, int? related, decimal net, decimal vat) =>
+            new(id, "Sale", kind, 1, 202606, related, [new("K_19", net), new("K_20", vat)], false);
+        var doc = new VatEntrySource(1, DocumentDirection.Sale, new(2026, 6, 1), new(2026, 6, 1), null, null, "PLN", null, null, null, null, [],
+            [new(1, 1, 1000, 230, null)], new HashSet<string>());
+        var rows = new List<VatAdjustmentEntry> { Row(1, "Regular", null, 1000, 230) };
+        VatEntryCalculation Propose(string kind, decimal amount) => VatBadDebtCalculator.Propose(doc, rows,
+            new(kind, null, new(2026, 7, 1), kind == "BadDebtPaid" ? new(2026, 12, 3) : null, amount, null), [new(2026, 7, 1)], new(2026, 12, 24));
+        void Save(int id, VatEntryCalculation x, int? related)
+        {
+            Assert.Empty(x.Blocking);
+            rows.Add(new(id, "Sale", x.Entries[0].EventKind!, 1, 202612, related, x.Entries[0].Amounts, false));
+        }
+        Save(2, Propose("BadDebt", 100m), null);
+        Save(3, Propose("BadDebtPaid", 33.33m), 2);
+        Save(4, Propose("BadDebtPaid", 33.33m), 2);
+        Save(5, Propose("BadDebtPaid", 33.34m), 2);
+        foreach (var field in new[] { "K_19", "K_20" }) Assert.Equal(0m, rows.Skip(1).SelectMany(x => x.Amounts).Where(x => x.Field == field).Sum(x => x.Amount));
+    }
+
+    [Fact]
+    public void B5_FirstInvoicesOfTwoMonthsStaySeparate()
+    {
+        static JpkV7Entry Entry(int id, int month) => new(id, id, VatRegisterKind.Sale, 202600 + month, VatEntryEventKind.Regular, new(2026, month, 5), new(2026, month, 5), null,
+            "PL", "1111111111", null, "Kontrahent", $"F {month}/2026", null, null, "BFK", [], new Dictionary<string, decimal> { ["K_19"] = 100 }, null, null);
+        var x = JpkV7Rows.Build([Entry(1, 1), Entry(2, 2)], true);
+        Assert.Equal(["F 1/2026", "F 2/2026"], x.Rows.Select(r => r.DocumentNumber));
+        Assert.Equal([1, 2], x.Rows.Select(r => r.Lp));
+    }
 }

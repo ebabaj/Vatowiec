@@ -211,6 +211,8 @@ liczy `KpirInventoryDraft` (SharedContracts). Spis nie ma FK do księgi ani doku
 1 stycznia / koniec roku musi mieć datę 1.01 / 31.12; towar obcy nie może mieć ceny; pomniejszenie o koszty
 nieuregulowane — tylko w spisach od 2026 r. Braki wobec minimalnej treści (§21: właściciel, jednostka, ilość, cena,
 właściciel towaru obcego) to **przypomnienie pod tabelą, nie blokada** — spis zapisuje się w trakcie liczenia.
+Taki spis wchodzi do zaliczek i pliku JPK_PKPIR z wartością 0 zł za pozycje bez ceny albo ilości, a program przy obliczeniu i w podglądzie
+pliku podaje ich liczbę (`KpirInventorySummary.Unpriced`). Decyzja właściciela 2026-12-24: tylko ostrzegać, nie wstrzymywać.
 
 **API (`KpirInventoryService`, blokada „Kpir” — ta sama co wpisy księgi):** `GET …/kpir/inventories?from=RRRR&to=RRRR`
 (spisy z lat i spis z 31 grudnia roku poprzedniego, najwyżej 11 lat, bez pozycji), `GET/PUT/DELETE

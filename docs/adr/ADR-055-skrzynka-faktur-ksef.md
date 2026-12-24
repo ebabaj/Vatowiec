@@ -326,7 +326,7 @@ błędna faktura nie zostanie ujęta w ewidencji”.
    | dane spoza zakresu tabel dokumentu | dokument bez tej części |
 
 2. **Pominięta jest tylko faktura, która już ma swój dokument**, a jego treści
-   nie wolno zastąpić (jest w ewidencji VAT, był poprawiany ręcznie, ma inny
+   nie wolno zastąpić (jest w ewidencji VAT, w księdze albo w ewidencji przychodów, był poprawiany ręcznie, ma inny
    numer KSeF albo wystawcę). Wynik podaje powód przy tej fakturze; pozostałe
    zapisują się normalnie. Całość wstrzymuje tylko brak konfiguracji firmy
    (rodzajów dokumentów FS i FZ).

@@ -195,6 +195,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         new(LineSort ?? (() => []), LineFilters ?? (() => [])), new(SummarySort ?? (() => []), SummaryFilters ?? (() => [])))
     {
         Writer = () => Cells,
+        Confirm = text => Confirm?.Invoke(text) ?? Task.FromResult(false),
         Current = id => Rows.FirstOrDefault(r => r.Id == id)
     };
     public Func<TableSort[]>? SummarySort { get; init; }
@@ -596,7 +597,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     });
 
     // ADR-051/069/082/085: zakładki ewidencji dokumentu; brak odpowiedzi nie blokuje formularza dokumentu.
-    private DocumentPanels Panels => new(api, companyId, CanEdit, run, report);
+    private DocumentPanels Panels => new(api, companyId, CanEdit, run, report, text => Confirm?.Invoke(text) ?? Task.FromResult(false));
     private async Task LoadPanels(DocumentEditor target, int id)
     {
         var issued = target.Response?.Data.Header.IssueDate;

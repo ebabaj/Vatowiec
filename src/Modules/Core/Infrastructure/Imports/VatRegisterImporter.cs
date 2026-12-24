@@ -447,6 +447,10 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             .Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct);
         if (registered is not null)
             return $"Konflikt importu — dokument {registered.DocumentId} jest w ewidencji VAT za {registered.Period}. Sprawdź dokument i wpis przed zastąpieniem treści.";
+        if (await db.KpirEntries.Where(x => ids.Contains(x.DocumentId)).OrderBy(x => x.DocumentId).Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct) is { } booked)
+            return $"Konflikt importu — dokument {booked.DocumentId} jest w księdze za {ClosedPeriodAreas.Month(booked.Period)}. Sprawdź dokument i wpis przed zastąpieniem treści.";
+        if (await db.RevenueEntries.Where(x => x.DocumentId != null && ids.Contains(x.DocumentId.Value)).OrderBy(x => x.DocumentId).Select(x => new { x.DocumentId, x.Period }).FirstOrDefaultAsync(ct) is { } recorded)
+            return $"Konflikt importu — dokument {recorded.DocumentId} jest w ewidencji przychodów za {ClosedPeriodAreas.Month(recorded.Period)}. Sprawdź dokument i wpis przed zastąpieniem treści.";
         var history = (await db.DocumentChanges.AsNoTracking().Where(x => x.RecordType == "Document" && ids.Contains(x.RecordId))
             .Select(x => new { x.RecordId, x.CorrelationId }).ToListAsync(ct)).ToLookup(x => x.RecordId, x => x.CorrelationId);
         foreach (var id in ids)

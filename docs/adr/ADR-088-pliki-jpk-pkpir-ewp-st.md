@@ -110,6 +110,9 @@ kolumnach. Dochód = przychód − koszty (może być ujemny).
 - Przykład z rozporządzenia (przychód 455 600,75, koszty 385 265,01, dochód 70 335,74) będzie testem wzorcowym.
 - **Część roku (tylko na żądanie).** Te cztery pola są obowiązkowe, choć opisują rok podatkowy, a MF nie wyjaśnia, co wtedy wpisać. Program policzy kwoty od
   początku roku do końca okresu: ze spisem na ten dzień, a gdy go nie ma, z kwotą, którą użytkownik wpisze i potwierdzi. Kwot niczym nie zastępuje po cichu.
+- Dochód roku liczy się tylko z miesięcy, w których firma prowadziła księgę. Wpisy z miesięcy innej formy (np. ryczałtu) do niego nie
+  wchodzą, a program je wymienia (2026-12-24).
+- Spis z pozycją bez ceny albo ilości nie wstrzymuje pliku — pozycja liczy się jako 0 zł, a program ostrzega (decyzja właściciela 2026-12-24).
 - Obok program pokaże dochód z zapisanych zaliczek. Różnica jest informacją, bo zaliczki obejmują też korekty spoza księgi.
 
 ### 4.2. Kraj i numer kontrahenta

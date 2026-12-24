@@ -125,7 +125,8 @@ oferta, noty) też są na liście.
 5. **Ponowne pobranie miesiąca nadpisuje** dokumenty pobrane wcześniej
    z FakturaXL, jeśli zmieniły się w FakturaXL, a w Vatowcu nikt ich nie
    edytował (historia zmian dokumentu). Dokument poprawiony ręcznie
-   w Vatowcu zostaje bez zmian, a podgląd go wskazuje. Przy dokumencie
+   w Vatowcu albo ujęty w ewidencji VAT, w księdze lub w ewidencji przychodów
+   zostaje bez zmian, a podgląd go wskazuje. Przy dokumencie
    zapamiętujemy id dokumentu FakturaXL i skrót pobranej treści.
 
 6. **Faktury z KSeF czekające na dodanie do kosztów** (zmienia decyzję 1 —

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Documents;
 using Vatowiec.SharedContracts;
 
 namespace Vatowiec.Core.Infrastructure.Persistence;
@@ -109,6 +110,33 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
     }
 
     private static VatStoredLine Stored(VatRegisterEntryLine x) => new(x.Ordinal, x.LineNumber, x.LineUid, x.NetAmount, x.VatAmount, x.VatCategoryId, x.VatRateId);
+
+    internal const string ConsentRecord = "DocumentConsent";
+
+    // ADR-092 §4.4: o wysłaniu świadczy wyłącznie status w tabeli Deklaracje.
+    internal async Task<int[]> SentMonths(IReadOnlyCollection<int> months, CancellationToken ct)
+    {
+        if (months.Count == 0) return [];
+        int?[] wanted = [.. months.Select(x => (int?)x)];
+        string[] statuses = [DeclarationStatus.Sent, DeclarationStatus.Processing, DeclarationStatus.Accepted];
+        return [.. (await db.Declarations.AsNoTracking().Where(x => wanted.Contains(x.Period) && x.FormCode.StartsWith("JPK_V7") && statuses.Contains(x.Status))
+            .Select(x => x.Period!.Value).Distinct().ToListAsync(ct)).Order()];
+    }
+
+    internal static DocumentQuestion SentQuestion(int month) =>
+        new("vat_sent", $"Ewidencja za {ClosedPeriodAreas.Month(month)} została wysłana. Zmiana będzie wymagała korekty JPK. Zmienić?");
+
+    // Zmiana wierszy trafiających do JPK w miesiącu z wysłanym plikiem pyta o zgodę, nigdy nie blokuje; zgoda dotyczy dokładnie tej zmiany.
+    private async Task Consent(int documentId, IEnumerable<int> months, object change, string? agreement, VatEntryActor actor, CancellationToken ct)
+    {
+        var sent = await SentMonths([.. months.Distinct()], ct);
+        if (sent.Length == 0) return;
+        DocumentQuestion[] questions = [.. sent.Select(SentQuestion)];
+        var token = Hash(new { documentId, sent, change });
+        if (agreement != token) throw new DocumentConfirmationException(new(token, questions));
+        db.DocumentChanges.Add(new DocumentChange(ConsentRecord, documentId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
+            null, JsonSerializer.Serialize(new { Questions = questions, SentMonths = sent }, Json)));
+    }
 
     // Znacznik stanu ewidencji dokumentu: wiersze i ich wersje.
     private static string State(List<StoredEntry> stored) => Hash(stored.OrderBy(x => x.Entry.Id).Select(x => new { x.Entry.Id, x.Entry.RowVersion }));
@@ -322,6 +350,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                     throw Error(409, "document_changed", "Pozycje dokumentu zmieniły się po przygotowaniu propozycji — przygotuj ją ponownie.");
             }
         }
+        await Consent(documentId, request.Entries.Where(x => x.ExportToJpk).Select(x => x.Period), new { hash, State = State(storedEntries) }, request.Agreement, actor, ct);
         var created = await Insert(source, request.Entries, ct);
         var result = await Read(source, ct);
         AuditCreated(created, result, actor);
@@ -453,6 +482,10 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         var after = result.Entries.Single(x => x.Id == entryId);
         if (Snapshot(before) != Snapshot(after with { ManualChangedAtUtc = before.ManualChangedAtUtc }))
         {
+            // Sama uwaga nie zmienia pliku JPK.
+            if (Snapshot(before with { Notes = null }) != Snapshot(after with { Notes = null, ManualChangedAtUtc = before.ManualChangedAtUtc }))
+                await Consent(source.DocumentId, new[] { before, after }.Where(x => x.ExportToJpk).Select(x => x.Period), new { entryId, value.RowVersion, After = Snapshot(after with { ManualChangedAtUtc = null }) },
+                    value.Agreement, actor, ct);
             db.DocumentChanges.Add(new DocumentChange("VatRegisterEntry", entryId, actor.Id, actor.Issuer, actor.Name, clock.GetUtcNow(), actor.CorrelationId,
                 Snapshot(before), Snapshot(after)));
             await db.SaveChangesAsync(ct);
@@ -467,13 +500,14 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
 
     // „Wycofaj z ewidencji” — usuwa wiersz, dokument zostaje; historia w audycie. Zmniejszenia wskazywanego przez
     // zwiększenie (ulga na złe długi) nie wycofuje się (§7.1, §7.11).
-    public async Task<VatDocumentRegister> Withdraw(int entryId, string? rowVersion, VatEntryActor actor, CancellationToken ct)
+    public async Task<VatDocumentRegister> Withdraw(int entryId, string? rowVersion, VatEntryActor actor, CancellationToken ct, string? agreement = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var (entry, source, before) = await Locked(entryId, rowVersion, ct);
         if (await db.VatRegisterEntries.AnyAsync(x => x.RelatedEntryId == entryId, ct))
             throw Error(409, "vat_entry_related", "Z tym wierszem są powiązane późniejsze wiersze (np. zwiększenie po zapłacie) — najpierw wycofaj je.");
         await EnsureOpen([entry.Period], ct);
+        await Consent(entry.DocumentId, entry.ExportToJpk ? [entry.Period] : [], new { Withdrawn = entryId, rowVersion }, agreement, actor, ct);
         await Remove(entry, before, actor, ct);
         await transaction.CommitAsync(ct);
         return await Read(source, ct);

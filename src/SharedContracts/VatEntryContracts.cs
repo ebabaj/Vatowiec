@@ -43,11 +43,14 @@ public sealed record VatEntryLineItem(int Ordinal, int? LineNumber, string? Line
 
 // Zapis wierszy dokumentu: klucz operacji (ponowienie nie tworzy drugiego wpisu), wersja dokumentu i stan jego ewidencji z chwili
 // propozycji (RegisterState) — wpis zapisany w międzyczasie przez kogoś innego wymaga nowej propozycji.
-public sealed record VatEntrySaveRequest(Guid OperationId, string DocumentRowVersion, VatEntryDraft[] Entries, string? RegisterState = null);
+public sealed record VatEntrySaveRequest(Guid OperationId, string DocumentRowVersion, VatEntryDraft[] Entries, string? RegisterState = null,
+    string? Agreement = null);
 
-// Zmiana wiersza (miesiąc, rejestr, data, kwoty, oznaczenia). Bases null — objęta część bez zmian.
+// Zmiana wiersza (miesiąc, rejestr, data, kwoty, oznaczenia). Bases null — objęta część bez zmian. Agreement — zgoda na pytanie serwera
+// (409 confirmation_required), gdy miesiąc ma wysłany JPK (ADR-092 §4.4).
 public sealed record VatEntryUpdateRequest(string RowVersion, int Period, int VatRegisterId, DateOnly? SaleDate, VatRegisterAmountItem[] Amounts,
-    string[] Markers, bool ExportToJpk = true, string? ExclusionReason = null, string? Notes = null, VatEntryBaseItem[]? Bases = null);
+    string[] Markers, bool ExportToJpk = true, string? ExclusionReason = null, string? Notes = null, VatEntryBaseItem[]? Bases = null,
+    string? Agreement = null);
 
 // Kompletność dokumentu po jednej stronie (§7.1): None — poza ewidencją, Partial — ujęty częściowo, Full — w całości,
 // Unknown — nie ustalono (wiersze z importu), Check — do sprawdzenia (ręczna zmiana kwot), Reviewed — „rozpatrzono w całości”,

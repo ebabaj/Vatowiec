@@ -23,6 +23,8 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanEdit { get; } = canEdit;
+    // Pytanie serwera o zmianę miesiąca z wysłanym JPK (ADR-092 §4.4).
+    public Func<string, Task<bool>>? Confirm { get; init; }
     public ObservableCollection<VatEntryRow> Entries { get; } = [];
     public ObservableCollection<VatCoverageRow> Coverage { get; } = [];
     public ObservableCollection<VatProposalEntryRow> ProposalEntries { get; } = [];
@@ -237,7 +239,9 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
                 return;
             }
         }
-        Apply(await api.VatEntrySave(companyId, documentId, new VatEntrySaveRequest(operationId, current.DocumentRowVersion, current.Entries, current.RegisterState)));
+        if (await DocumentQuestions.Ask(x => api.VatEntrySave(companyId, documentId,
+            new VatEntrySaveRequest(operationId, current.DocumentRowVersion, current.Entries, current.RegisterState, x)), Confirm) is not { } saved) { report(DocumentQuestions.Declined); return; }
+        Apply(saved);
         report($"Zapisano w ewidencji: {current.Entries.Length} wierszy.");
         CancelProposal();
     });
@@ -255,15 +259,17 @@ public sealed class DocumentVatRegisterViewModel(IVatowiecApiClient api, Guid co
         if (!CanEdit) return;
         if (ParsePeriod(row.PeriodText) is not { } period) { report("Podaj miesiąc jako RRRR-MM."); return; }
         var e = row.Item;
-        Apply(await api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate, e.Amounts, e.Markers,
-            e.ExportToJpk, e.ExclusionReason, e.Notes)));
+        if (await DocumentQuestions.Ask(x => api.VatEntryUpdate(companyId, e.Id, new VatEntryUpdateRequest(e.RowVersion, period, e.VatRegisterId, e.SaleDate, e.Amounts,
+            e.Markers, e.ExportToJpk, e.ExclusionReason, e.Notes, Agreement: x)), Confirm) is not { } saved) { report(DocumentQuestions.Declined); return; }
+        Apply(saved);
         report($"Wiersz przeniesiony do miesiąca {VatRegisterText.Period(period)}.");
     });
 
     public Task Withdraw(VatEntryRow row) => run(async () =>
     {
         if (!CanEdit) return;
-        Apply(await api.VatEntryWithdraw(companyId, row.Item.Id, row.Item.RowVersion));
+        if (await DocumentQuestions.Ask(x => api.VatEntryWithdraw(companyId, row.Item.Id, row.Item.RowVersion, x), Confirm) is not { } saved) { report(DocumentQuestions.Declined); return; }
+        Apply(saved);
         report("Wiersz wycofano z ewidencji. Dokument zostaje; zmiana jest w historii.");
     });
 
