@@ -135,4 +135,44 @@ public sealed class DocumentAmountsTests
         Assert.Equal("11,49", editor.VatSummaries[0].VatAmount);
         Assert.True(editor.HasAmountsNotice);
     }
+
+    [Fact]
+    public void CopyOfDocument_IsNewAndUnsaved_AmountsFollowNewPrices()
+    {
+        var data = new DocumentData(new DocumentHeaderData(1, Number: "FV 1/2026", TotalAmount: 123m),
+            [new DocumentLineData(1, null, "Usługa", null, 1m, 100m, null, Taxable, Rate23, null, 100m, 23m, 123m)],
+            [new DocumentVatSummaryData(Taxable, Rate23, 100m, 23m, null)]);
+        var copy = DocumentEditor.Copy(Choices(), new DocumentResponse(7, Guid.Empty, data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AA=="));
+        Assert.Equal((true, true, "", true), (copy.IsNew, copy.IsDirty, copy.Number, copy.HasCopyNotice));
+        Assert.Contains("FV 1/2026", copy.CopyNotice, StringComparison.Ordinal);
+        copy.Lines[0].UnitPriceNet = "200";
+        Assert.Equal(("200,00", "46,00", "246,00"), (copy.VatSummaries[0].NetAmount, copy.VatSummaries[0].VatAmount, copy.TotalAmount));
+    }
+}
+
+// ADR-092 §11.12: kopia dokumentu. Dane fikcyjne.
+public sealed class DocumentCopyTests
+{
+    [Fact]
+    public void Copy_KeepsContent_DropsWhatBelongsToSource()
+    {
+        var source = new DocumentData(
+            new DocumentHeaderData(1, "1234563218-20261201-ABCDEF-01", "PLN", null, new DateOnly(2026, 12, 1), "Kraków", "FV 1/12/2026", new DateOnly(2026, 12, 1),
+                TotalAmount: 123m, KsefAssignedAt: DateTimeOffset.UtcNow, Description: "Usługi", InternalNumber: "S/1/2026", Attention: "Sprawdź"),
+            [new DocumentLineData(1, null, "Usługa", "usł", 1m, 100m, null, 1, 1, 4, 100m, 23m, 123m, LineUid: "uid-1")],
+            [new DocumentVatSummaryData(1, 1, 100m, 23m, null)],
+            [new DocumentPartyData(1, 0), new DocumentPartyData(2, 5)],
+            [new DocumentRelationData(1, RelatedNumber: "FV 0/2026")],
+            Payments: [new DocumentPaymentData("DUE", new DateOnly(2026, 12, 15)), new DocumentPaymentData("PAID", new DateOnly(2026, 12, 10), 123m)],
+            ExchangeRates: [new DocumentExchangeRateData(1, 4.2m)]);
+        var copy = DocumentCopy.Of(source);
+        Assert.Equal((null, null, null, null, (string?)null), (copy.Header.KsefNumber, copy.Header.Number, copy.Header.InternalNumber, copy.Header.Attention, copy.Header.KsefAssignedAt?.ToString()));
+        Assert.Equal((new DateOnly(2026, 12, 1), "Usługi", 123m, "Kraków"), (copy.Header.IssueDate!.Value, copy.Header.Description!, copy.Header.TotalAmount!.Value, copy.Header.IssuePlace!));
+        Assert.Equal(("Usługa", 100m, (string?)null), (copy.Lines![0].Name!, copy.Lines[0].NetAmount!.Value, copy.Lines[0].LineUid));
+        Assert.Equal(source.VatSummaries, copy.VatSummaries);
+        Assert.Equal(source.Parties, copy.Parties);
+        Assert.Empty(copy.Relations!);
+        Assert.Empty(copy.ExchangeRates!);
+        Assert.Equal("DUE", Assert.Single(copy.Payments!).PaymentKind);
+    }
 }

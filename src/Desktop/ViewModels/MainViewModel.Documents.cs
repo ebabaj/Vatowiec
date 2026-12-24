@@ -165,6 +165,7 @@ public sealed partial class MainViewModel
             hint: "Liczy podsumowanie VAT i kwotę ogółem z pozycji — zastępuje to, co w nich wpisano."),
         .. d.Editor is { HasAttention: true } marked ? new[] { DocumentOperation("Usuń oznaczenie uwagi", "ClearDocumentAttention", marked.ClearAttention, () => d.CanEdit,
             hint: "Gdy dokument jest już sprawdzony i poprawiony. Oznaczenie zniknie po zapisaniu dokumentu.") } : [],
+        DocumentOperation("Kopiuj dokument", "CopyOpenDocument", () => Fire(d.Copy), () => d.CanCopy, gap: true, hint: d.CopyHint),
         DocumentOperation("Odśwież z bazy", "ReloadDocument", () => Fire(d.Reload), () => d.Editor is { IsNew: false }, gap: true),
         DocumentOperation("Usuń dokument", "DeleteDocument", () => Fire(d.Delete), () => d.CanDelete, gap: true,
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
@@ -175,6 +176,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true),
         // ADR-092 §3.3: druga grupa — zaznaczony dokument.
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen, gap: true),
+        DocumentOperation("Kopiuj dokument", "CopyDocument", () => Fire(d.Copy), () => d.CanCopy, hint: d.CopyHint),
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Rozlicz VAT ręcznie…", "SettleDocumentVat", () => Fire(d.Details.SettleVat), () => d.CanEdit && d.CanOpen,
             hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),

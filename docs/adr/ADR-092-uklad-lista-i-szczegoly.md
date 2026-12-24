@@ -516,3 +516,14 @@ wszystkie 5 punktów”.
     formularz pokazuje uwagę, a operacja „Przelicz podsumowanie” zastępuje je wyliczeniem z pozycji. Kwotę w złotych przy walucie obcej program zostawia.
   - Pozycja bez kategorii VAT: podsumowanie czeka, formularz prosi o kategorię (podsumowanie bez kategorii nie istnieje — ADR-049).
 - Kwoty ewidencji VAT i księgi biorą się z podsumowania i pozycji (ADR-069 §7.13), więc po zapisie nie trzeba ich wpisywać drugi raz.
+
+### 11.12 Kopiuj dokument
+
+Ta sama uwaga użytkowniczki: „W starym [VATowcu] dodaję nowy lub najczęściej kopiuję stary wpis […], zmieniam ceny, daty, zamykam i gotowe”.
+
+- Operacja „Kopiuj dokument” — na liście dla zaznaczonego dokumentu, w formularzu dla otwartego (formularz ze zmianami najpierw się zapisuje). Otwiera
+  formularz nowego dokumentu z treścią źródła; zapis — zwykłe „Zapisz”, z nowym kluczem operacji. Zamknięcie bez zapisu pyta o porzucenie.
+- Co kopia bierze, ustala wyłącznie `DocumentCopy` (SharedContracts). Nie bierze tego, co należy tylko do źródła: numeru dokumentu i numeru ewidencyjnego
+  (nada go seria), numeru i daty nadania KSeF, oznaczenia „Wymaga uwagi”, identyfikatorów pozycji (UU_ID), powiązań z innymi dokumentami (korekty), zapłat
+  i zaliczek (zostają termin i forma płatności) oraz kursów walut. Daty zostają — formularz prosi o ich sprawdzenie; program ich nie zmienia sam.
+- Ewidencja VAT i księga nie są częścią dokumentu: kopia trafia do nich po zapisie, jak każdy nowy dokument. Kwoty kopii idą za zmienionymi cenami (§11.11).

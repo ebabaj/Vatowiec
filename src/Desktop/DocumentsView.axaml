@@ -117,6 +117,8 @@
       <ScrollViewer>
         <StackPanel Spacing="10" DataContext="{Binding Editor}" x:DataType="vm:DocumentEditor">
           <!-- Polecenie właściciela 2026-12-14: nowy dokument — informacja o niepełnych danych własnej firmy (brak NIP). -->
+          <SelectableTextBlock Text="{Binding CopyNotice}" IsVisible="{Binding HasCopyNotice}" Foreground="{DynamicResource AppWarningTextBrush}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentCopyNotice"/>
           <SelectableTextBlock Text="{Binding CompanyDataNotice}" IsVisible="{Binding HasCompanyDataNotice}" Foreground="{DynamicResource AppWarningTextBrush}" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.AutomationId="DocumentCompanyDataNotice"/>
           <!-- ADR-055 §10: co wymaga uwagi (np. błędna faktura z KSeF); oznaczenie usuwa „Usuń oznaczenie uwagi” w kolumnie operacji. -->

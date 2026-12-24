@@ -551,6 +551,21 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         OwnCompanyChecking = CheckOwnCompany(editor);
     }
 
+    // ADR-092 §11.12: „Kopiuj dokument” — z listy zaznaczony, z formularza — zapisana wersja otwartego (formularz ze zmianami najpierw się zapisuje).
+    public bool CanCopy => CanEdit && choices is not null && (editor is null ? selected is not null : editor is { IsNew: false, IsDirty: false });
+    public string CopyHint => editor is { IsDirty: true } ? "Najpierw zapisz zmiany dokumentu." : "Nowy dokument z treścią tego dokumentu — zmień numer, daty i kwoty, potem zapisz.";
+    public Task Copy() => run(async () =>
+    {
+        if (!CanCopy) return;
+        var source = editor?.Response ?? await api.Document(companyId, selected!.Id);
+        editor = Edit(DocumentEditor.Copy(choices!, source));
+        confirmDelete = false;
+        ChangedAll();
+        pdf = null; PdfTargetChanged();
+        OwnCompanyChecking = CheckOwnCompany(editor);
+        report(editor.CopyNotice);
+    });
+
     // Polecenie właściciela 2026-12-14: przy dodawaniu dokumentu — informacja o niepełnych danych własnej firmy
     // (kontrahent 0, dane na dziś z kartoteki). Nieudane sprawdzenie nie przeszkadza w pracy z dokumentem.
     public Task OwnCompanyChecking { get; private set; } = Task.CompletedTask;

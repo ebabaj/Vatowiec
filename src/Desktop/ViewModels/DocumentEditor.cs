@@ -480,14 +480,18 @@ public sealed class DocumentEditor : EditorRow
     private DateTime? issueDate, saleDate, periodFrom, periodTo, receivedDate;
     private readonly string original;
 
-    public DocumentEditor(DocumentChoices choices, DocumentResponse? response, int? defaultKindId = null)
+    // ADR-092 §11.12: kopia zapisanego dokumentu — nowy dokument (bez Response) z treścią według DocumentCopy.
+    public static DocumentEditor Copy(DocumentChoices choices, DocumentResponse source) => new(choices, null, null, source);
+
+    public DocumentEditor(DocumentChoices choices, DocumentResponse? response, int? defaultKindId = null, DocumentResponse? copyOf = null)
     {
         Choices = choices; Response = response;
         currency = choices.Currencies[0];
-        var data = response?.Data ?? new DocumentData(new DocumentHeaderData(defaultKindId ?? 0));
+        var from = response ?? copyOf;
+        var data = response?.Data ?? (copyOf is null ? new DocumentData(new DocumentHeaderData(defaultKindId ?? 0)) : DocumentCopy.Of(copyOf.Data));
         var h = data.Header;
         var lineIds = response?.LineIds ?? [];
-        foreach (var (line, i) in (data.Lines ?? []).Select((x, i) => (x, i))) Lines.Add(LineRow.From(choices, line, i < lineIds.Length ? lineIds[i] : null, response?.Products));
+        foreach (var (line, i) in (data.Lines ?? []).Select((x, i) => (x, i))) Lines.Add(LineRow.From(choices, line, i < lineIds.Length ? lineIds[i] : null, from?.Products));
         RefreshLineChoices();
         foreach (var payment in data.Payments ?? []) Payments.Add(PaymentRow.From(choices, payment));
         RefreshPaymentChoices();
@@ -503,10 +507,10 @@ public sealed class DocumentEditor : EditorRow
         foreach (var x in data.Relations ?? []) Relations.Add(RelationRow.From(choices, x));
         foreach (var x in data.Descriptions ?? []) Descriptions.Add(DescriptionRow.From(choices, x));
         foreach (var x in data.BankAccounts ?? [])
-            BankAccounts.Add(BankAccountRow.From(choices, x, response?.BankAccountViews.FirstOrDefault(v => v.ContractorBankAccountId == x.ContractorBankAccountId)));
+            BankAccounts.Add(BankAccountRow.From(choices, x, from?.BankAccountViews.FirstOrDefault(v => v.ContractorBankAccountId == x.ContractorBankAccountId)));
         foreach (var x in data.Settlements ?? []) Settlements.Add(SettlementRow.From(choices, x));
         foreach (var x in data.ExchangeRates ?? []) ExchangeRates.Add(RateRow.From(choices, x));
-        WatchParties(response);
+        WatchParties(from);
         WatchBankAccounts();
         WatchLines();
         ArrangeLines();
@@ -520,7 +524,12 @@ public sealed class DocumentEditor : EditorRow
             foreach (var row in e.OldItems?.OfType<VatSummaryRow>() ?? []) row.PropertyChanged -= SummaryChanged;
             NotifyAmounts();
         };
-        original = Snapshot();
+        // Kopia jest zmianą od początku — zamknięcie bez zapisu pyta o porzucenie.
+        original = copyOf is null ? Snapshot() : "";
+        if (copyOf is not null)
+            CopyNotice = $"Kopia dokumentu {copyOf.Data.Header.Number ?? copyOf.Data.Header.InternalNumber ?? $"nr {copyOf.Id}"}. Wpisz numer i sprawdź daty"
+                + (copyOf.Data.Header.Number is null ? "" : $" ({DocumentText.Date(copyOf.Data.Header.IssueDate, "bez daty wystawienia")})")
+                + ", potem zapisz. Zapłaty, kursy walut, powiązania z innymi dokumentami i numer KSeF nie zostały skopiowane.";
     }
 
     public DocumentChoices Choices { get; }
@@ -532,6 +541,8 @@ public sealed class DocumentEditor : EditorRow
         ? $"Dane stron na dzień wystawienia {d:yyyy-MM-dd} (z historii kartoteki, stan zapisanego dokumentu):"
         : "Dane stron na dziś — dokument nie ma daty wystawienia (z historii kartoteki, stan zapisanego dokumentu):";
     public bool IsNew => Response is null;
+    public string CopyNotice { get; } = "";
+    public bool HasCopyNotice => CopyNotice.Length > 0;
     public string Title => IsNew ? "Nowy dokument" : "Dokument " + (Response!.Data.Header.InternalNumber ?? Response.Data.Header.Number ?? $"nr {Response.Id}");
     public string Technical => Response is null ? "Numer ewidencyjny nada program przy zapisie, jeśli rodzaj ma serię numeracji, a pole jest puste."
         : $"Utworzono {Response.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}, zmieniono {Response.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}" +
