@@ -72,7 +72,8 @@ public sealed partial class MainViewModel
             DocumentOperation("Drukuj ewidencję VAT (HTML)", "VatRecordsPrint", () => Fire(() => PrintVatRecords(v)), () => FileOpener != null, gap: true,
                 hint: "Cała ewidencja VAT wybranych miesięcy: sprzedaż i zakup ze wszystkich rejestrów w kolejności pliku JPK (bez filtrów tabeli) i podsumowanie pól deklaracji JPK_V7 w pełnych złotych. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."),
             DocumentOperation("Drukuj rejestr (HTML)", "VatRegisterPrint", () => Fire(() => PrintVatRegister(v)), () => FileOpener != null,
-                hint: "Ewidencja z ekranu — rejestr, miesiące, „tylko do JPK”, filtry i kolejność tabeli — z sumą strony, przeniesieniem i podsumowaniem miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki.") },
+                hint: "Ewidencja z ekranu — rejestr, miesiące, „tylko do JPK”, filtry i kolejność tabeli — z sumą strony, przeniesieniem i podsumowaniem miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\Rejestry VAT. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."),
+            SheetOperation("VatRegisterSheet", v.TableId, () => VatEntryColumns, () => v.Rows) },
         .. UndoOperation(v.Linked, "VatRegisterUndoDocument"),
         DocumentOperation("Odśwież", "VatRegisterShow", () => Fire(v.Show), () => true, gap: true),
         CloseOperation("VatRegisterClose", CloseDocumentArea)

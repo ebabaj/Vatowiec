@@ -184,6 +184,7 @@ public sealed partial class MainViewModel
         DocumentOperation("Przypisz kategorie…", "AssignDocumentCategories", d.Assign, () => d.CanAssign, gap: true, hint: d.AssignHint),
         DocumentOperation("Uzupełnij z kartoteki", "FillDocumentsFromCatalog", () => Fire(d.FillFromCatalog), () => d.CanFillFromCatalog,
             hint: "Puste pola pozycji zaznaczonych dokumentów z kartoteki towarów i usług; wypełnionych nie zastępuje. Najpierw pokazuje, co się zmieni."),
+        SheetOperation("DocumentsSheet", "Documents", () => DocumentColumns, () => d.Rows, gap: true),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];
 

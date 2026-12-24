@@ -74,7 +74,8 @@ public sealed partial class MainViewModel
             DocumentOperation("Drukuj księgę (HTML)", "KpirPrint", () => Fire(() => PrintKpirBook(k)), () => FileOpener != null && k.Period.From / 100 == k.Period.To / 100, gap: true,
                 hint: k.Period.From / 100 == k.Period.To / 100
                     ? "Księga wybranych miesięcy według wzoru roku: strona tytułowa, sumy stron, przeniesienia i podsumowania miesięcy. Plik w Dokumenty\\[Firma]\\Raporty\\KPiR. Wygląd wydruku ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
-                    : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku.") },
+                    : "Wydruk obejmuje miesiące jednego roku — wybierz okres w jednym roku."),
+            SheetOperation("KpirSheet", KpirViewModel.TableId, () => KpirColumns, () => k.Rows) },
         .. k.ShowsDetails ? UndoOperation(k.Linked, "KpirUndoDocument") : [],
         DocumentOperation("Odśwież", "KpirRefresh", () => Fire(k.Refresh), () => true, gap: true),
         CloseOperation("KpirClose", CloseDocumentArea)

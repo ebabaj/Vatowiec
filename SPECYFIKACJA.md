@@ -802,7 +802,7 @@ wyłącznie przez usługę Operations do bazy systemowej; program odpytuje API c
 | AST-002 | Generowanie zapisów KPiR i danych JPK_ST zgodnie z okresem — zapisy KPiR wdrożone (ADR-087), plik JPK_ST wdrożony (ADR-088) | P1 |
 | REP-001 | Podstawowe zestawienia księgi, VAT, przychodów, sald i podatków | P1 |
 | REP-002 | Raporty definiowane: pola, filtry, sortowanie, grupowanie, sumy, obliczenia | P1 |
-| REP-003 | Eksport CSV/XLSX/XML/PDF z opisanymi formatami | P1 |
+| REP-003 | Eksport CSV/XLSX/XML/PDF z opisanymi formatami — zapis każdej tabeli do XLSX wdrożony 2026-12-24, [ADR-094](docs/adr/ADR-094-zapis-tabeli-do-arkusza.md) | P1 |
 | REP-004 | Własne kolumny w tabelach, widoki użytkownika, skróty klawiaturowe | P1 |
 
 ---

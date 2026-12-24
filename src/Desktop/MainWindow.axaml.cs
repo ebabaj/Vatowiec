@@ -94,6 +94,7 @@ public partial class MainWindow : Window, IProgramWindow
             TableMenuAction.ResetMine => model.SaveTableLayoutAs(e.TableId, installation: false, reset: true),
             TableMenuAction.SaveInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: false),
             TableMenuAction.ResetInstallation => model.SaveTableLayoutAs(e.TableId, installation: true, reset: true),
+            TableMenuAction.SaveSheet when e.Source is ConfigurableTable table => model.SaveTableToSheet(e.TableId, table.Columns ?? [], () => TableRows(table)),
             _ => Task.CompletedTask
         }));
         // ADR-079: zmiana firmy — lokalne stany walidacji komórek dotyczą wierszy poprzedniej bazy.
@@ -410,16 +411,9 @@ public partial class MainWindow : Window, IProgramWindow
     {
         if (sender is ConfigurableTable table) await model.ChangeSort(table.TableId, e.ColumnId, e.Add);
     });
-    private void TableMoreRowsRequested(object? sender, EventArgs e) => Run(() => (sender as ConfigurableTable)?.TableId switch
-    {
-        "Contractors" => model.LoadMoreContractors(),
-        "CurrencyRates" => model.Currencies?.LoadMoreRates() ?? Task.CompletedTask,
-        "Documents" => model.Documents?.LoadMore() ?? Task.CompletedTask,
-        "KsefInvoices" => model.Ksef?.LoadMore() ?? Task.CompletedTask,
-        VatEntryTable.SaleTableId or VatEntryTable.PurchaseTableId => model.VatRegisters?.LoadMore() ?? Task.CompletedTask,
-        { } id when id.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => model.DocumentDictionaries?.LoadMore() ?? Task.CompletedTask,
-        _ => Task.CompletedTask
-    });
+    private void TableMoreRowsRequested(object? sender, EventArgs e) => Run(() => model.LoadMoreRows((sender as ConfigurableTable)?.TableId));
+    private static IEnumerable<object> TableRows(ConfigurableTable table) =>
+        ((table.Rows as ItemsControl ?? table.Rows?.GetVisualDescendants().OfType<ListBox>().FirstOrDefault())?.ItemsView ?? Enumerable.Empty<object?>()).OfType<object>();
     private async Task<string?> PickFolder(string title)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
@@ -446,7 +440,7 @@ public partial class MainWindow : Window, IProgramWindow
     private async Task OpenInDefaultProgram(string path)
     {
         if (Launcher is not { } launcher || !await launcher.LaunchFileInfoAsync(new FileInfo(path)))
-            model.ReportNotice($"Nie udało się otworzyć pliku PDF w domyślnym programie (czy jest zainstalowany program do plików PDF?). Plik zapisano: {path}");
+            model.ReportNotice($"Nie udało się otworzyć pliku w domyślnym programie (czy jest zainstalowany program do {(Path.GetExtension(path).ToLowerInvariant() switch { ".pdf" => "plików PDF", ".xlsx" => "arkuszy, np. LibreOffice", _ => "takich plików" })}?). Plik zapisano: {path}");
     }
     // Zaznaczony wiersz najbliższej listy (tabeli) — źródłem jest sama lista albo kontrolka w jej wierszu; inne pola nie zmieniają ID.
     private void ShowRecordOf(object? source)

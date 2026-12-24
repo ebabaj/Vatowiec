@@ -659,7 +659,8 @@ public sealed class TableCells : StackPanel
         if (value is ContractorResponse && id == "LegalForm") id = nameof(ContractorResponse.LegalFormName);
         return value.GetType().GetProperty(id)?.GetValue(value);
     }
-    private static string Format(object? value, TableColumn column) => value switch
+    // Tekst komórki — wspólny z zapisem tabeli do arkusza (ADR-094).
+    internal static string Format(object? value, TableColumn column) => value switch
     {
         null => "",
         bool active when column.Format == "Activity" => active ? "Aktywny" : "Nieaktywny",

@@ -59,7 +59,8 @@ public sealed partial class MainViewModel
             DocumentOperation("Drukuj ewidencję (HTML)", "RevenuePrint", () => Fire(() => PrintRevenue(r)), () => FileOpener != null && r.CanPrint, gap: true,
                 hint: r.CanPrint
                     ? "Ewidencja wybranych miesięcy według wzoru: strona tytułowa, podsumowania stron i sumy od początku miesiąca. Plik w Dokumenty\\[Firma]\\Raporty\\Ewidencja przychodów. Wygląd ustawia administrator instalacji: Ustawienia instalacji → Wydruki."
-                    : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres.") },
+                    : $"Wydruk obejmuje miesiące jednego roku, od {ClosedPeriodAreas.Month(RevenueRecordRules.FirstPeriod)} — zmień okres."),
+            SheetOperation("RevenueSheet", RevenueViewModel.TableId, () => RevenueColumns, () => r.Rows) },
         .. UndoOperation(r.Linked, "RevenueUndoDocument"),
         DocumentOperation("Odśwież", "RevenueRefresh", () => Fire(r.Refresh), () => true, gap: true),
         CloseOperation("RevenueClose", CloseDocumentArea)

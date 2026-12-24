@@ -148,6 +148,8 @@ ustawienia lokalne zmieniaj tylko przez `ProfileFor` + `SaveLoginProfile` (świe
 **Procent kosztu (ADR-082 §9):** `AccountingCategories.CostPercent` — liczy go wyłącznie `KpirEntryCalculator`, od netto razem z nieodliczonym VAT; importowanych
 kwot księgi nie zmniejsza się drugi raz. **Faktury do paragonów w imporcie (ADR-080 §10.13):** oznaczenie `FP` wynika ze znacznika przy zatwierdzonym rodzaju
 dokumentu i trafia zawsze razem do dokumentu i wiersza ewidencji. Baza firmy ma nowe migracje — przy wydaniu zwiększ `VatowiecSchema`.
+**Arkusz ([ADR-094](docs/adr/ADR-094-zapis-tabeli-do-arkusza.md)):** każdą tabelę zapisuje do XLSX wyłącznie `MainViewModel.SaveTableToSheet` (menu nagłówka); lista
+doczytywana porcjami musi być w `HasMoreRows`/`LoadMoreRows`, a wiersz „Razem” dodaje się w `SheetTotals` tylko przy sumie o jednym znaczeniu (VAT — sumy serwera, bez FP).
 
 **Dyktowanie zmian (2026-12-05):** właściciel opisuje zmiany skrótowo. Nie dopytuj o pisownię,
 wielkość liter ani typografię — program nazywa się **VATowiec**, w tekstach stosuj przyjętą

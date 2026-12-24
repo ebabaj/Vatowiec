@@ -259,7 +259,7 @@ public sealed class TableViewTests
     }
 }
 
-internal sealed class WorkspaceTestApi : IVatowiecApiClient
+internal class WorkspaceTestApi : IVatowiecApiClient
 {
     public readonly OwnFieldFake Own = new();
     public Task<OwnFieldsResponse> OwnFields(Guid companyId, string place, int? recordId = null) => Own.Read(place, recordId);
@@ -394,7 +394,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public DocumentLookupItem[] AccountingCategoryList = [];
     public List<DocumentSearchRequest> DocumentSearches = [];
     public List<DocumentColumnValuesRequest> DocumentValueRequests = [];
-    public Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value)
+    public virtual Task<DocumentListItem[]> SearchDocuments(Guid companyId, DocumentSearchRequest value)
     {
         DocumentSearches.Add(value);
         return Task.FromResult(DocumentList.Skip(value.Offset).Take(value.Limit).ToArray());
@@ -517,7 +517,7 @@ internal sealed class WorkspaceTestApi : IVatowiecApiClient
     public Task<DocumentMonthCount[]> KpirPendingMonths(Guid companyId, int from, int to) => Task.FromResult(PendingMonths);
     public Task<DocumentMonthCount[]> RevenuePendingMonths(Guid companyId, int from, int to) => Task.FromResult(PendingMonths);
     public Task<DocumentMonthCount[]> KsefInvoiceMonths(Guid companyId, KsefInvoiceSearchRequest value) => Task.FromResult(PendingMonths);
-    public Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
+    public virtual Task<VatEntryTotals> VatEntryTotals(Guid companyId, VatEntrySearchRequest value) => Task.FromResult(new VatEntryTotals(0, 0, [], 0));
     public DeclarationResponse[] DeclarationList = [];
     public Task<DeclarationResponse[]> Declarations(Guid companyId) => Task.FromResult(DeclarationList);
     public Task<DeclarationSubmissionOptionsResponse> DeclarationSubmissionOptions(Guid companyId, int id) => Task.FromResult(new DeclarationSubmissionOptionsResponse(id,

@@ -29,7 +29,7 @@ public sealed class ColumnFilterEventArgs(TableColumn column, Control anchor) : 
 
 // ADR-079 §9: polecenia z menu nagłówka tabeli (ptaszki kolumn, autofiltr, układ domyślny) — zdarzenie bąbelkowe,
 // obsługuje je raz okno (MainWindow) dla wszystkich tabel.
-public enum TableMenuAction { Column, AutoFilter, ResetMine, SaveInstallation, ResetInstallation }
+public enum TableMenuAction { Column, AutoFilter, ResetMine, SaveInstallation, ResetInstallation, SaveSheet }
 public sealed class TableMenuEventArgs(RoutedEvent routedEvent, string tableId, TableMenuAction action, string? columnId = null, bool on = false)
     : RoutedEventArgs(routedEvent)
 {
@@ -261,6 +261,9 @@ public sealed class ConfigurableTable : Grid
         AutomationProperties.SetAutomationId(clear, id + "ClearFilters");
         clear.Click += (_, _) => ClearFiltersRequested?.Invoke(this, EventArgs.Empty);
         menu.Items.Add(clear);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Command("Zapisz do arkusza (XLSX)", id + "SaveSheet", TableMenuAction.SaveSheet,
+            "Widoczne kolumny i wszystkie wiersze tabeli z jej filtrami i kolejnością — plik dla LibreOffice, OpenOffice i Excela"));
         menu.Items.Add(new Separator());
         menu.Items.Add(Command("Przywróć domyślny układ", id + "ResetLayout", TableMenuAction.ResetMine,
             "Usuwa mój układ tej tabeli — obowiązuje domyślny układ instalacji albo fabryczny"));

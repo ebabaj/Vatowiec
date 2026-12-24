@@ -259,6 +259,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public bool HasMore => hasMore;
     // ADR-079 §10: pod tabelą tylko brak wierszy (i sumy); liczba wierszy — na pasku stanu okna.
     public string ListStatus => Rows.Count == 0 ? $"Brak wierszy ewidencji ({Period.Label})." : "";
+    public VatEntryTotals? Totals => totals;
     public string TotalsText
     {
         get

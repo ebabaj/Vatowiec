@@ -518,7 +518,7 @@ public sealed class PilotScreensUiTests
         var menu = await TableUi.OpenHeaderMenu(table);
         // Konto testu jest administratorem instalacji — ma też układ domyślny dla wszystkich.
         Assert.True(model.IsInstallationAdministrator);
-        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Przywróć domyślny układ",
+        Assert.Equal(["Kolumny", "Autofiltr", "Usuń wszystkie filtry", "Zapisz do arkusza (XLSX)", "Przywróć domyślny układ",
             "Zapisz układ jako domyślny dla wszystkich", "Usuń domyślny układ instalacji"], menu.Items.OfType<MenuItem>().Select(x => x.Header as string));
         var columns = TableUi.ColumnsSubmenu(menu, table);
         columns.IsSubMenuOpen = true; await Task.Delay(250);
@@ -622,6 +622,17 @@ public sealed class PilotScreensUiTests
         await model.SetAutoFilter("Documents", true);
         await Until(() => table.HeaderCells.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("tableFilterButton")));
         await Task.Delay(150); Save(window, Path.Combine(output, "columns-after-menu-changes.png"), 1);
+        // ADR-094: ta sama tabela jako arkusz — polecenie z menu nagłówka.
+        var opener = model.FileOpener; string? sheet = null;
+        Vatowiec.Desktop.Services.ReportFolders.DocumentsRootForTests.Value = Path.Combine(output, "Dokumenty");
+        model.FileOpener = path => { sheet = path; return Task.CompletedTask; };
+        menu = await TableUi.OpenHeaderMenu(table);
+        menu.Items.OfType<MenuItem>().Single(x => AutomationProperties.GetAutomationId(x) == (table.SettingsId ?? table.TableId) + "SaveSheet")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        await Until(() => sheet != null && !model.IsBusy);
+        Assert.StartsWith(output, sheet); Assert.True(new FileInfo(sheet!).Length > 500);
+        model.FileOpener = opener; Vatowiec.Desktop.Services.ReportFolders.DocumentsRootForTests.Value = null;
         model.CloseDocumentArea(); await Task.Delay(100);
     }
 

@@ -4,6 +4,13 @@ Zmiana zlecona jako „ADR-041 — przebudowa interfejsu” ma numer
 [ADR-042](adr/ADR-042-interfejs-i-widoki-tabel.md), ponieważ ADR-041 już opisuje
 ustawienia początkowe Personal. Obie decyzje obowiązują niezależnie.
 
+## Tabela w arkuszu (LibreOffice, OpenOffice, Excel)
+
+Kliknij nagłówek tabeli prawym przyciskiem i wybierz „Zapisz do arkusza (XLSX)”. W Rejestrach VAT, księdze, ewidencji przychodów
+i na liście dokumentów to samo robi „Zapisz do arkusza” po prawej. Arkusz ma widoczne kolumny i wszystkie wiersze z filtrami
+i kolejnością tabeli; brakującą kolumnę włącz najpierw w „Kolumny”. Plik otwiera się od razu, a zostaje w
+`Dokumenty\[Firma]\Raporty\Arkusze`. Każdy zapis to nowy plik. Szczegóły: [ADR-094](adr/ADR-094-zapis-tabeli-do-arkusza.md).
+
 ## Korzystanie z interfejsu
 
 Network rozpoczyna logowanie ze zwiniętym „Ustawienia połączenia” pod formularzem.
