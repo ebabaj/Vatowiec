@@ -544,3 +544,13 @@ Uwaga użytkowniczki po pobraniu z KSeF: „co jest w księdze, co nie, tego ju�
 - Lista dokumentów ma kolumnę „W księdze” (Tak/Nie, domyślnie widoczna, także w zapisanych wcześniej układach): dokument ma wpis w księdze przychodów i rozchodów
   albo w ewidencji przychodów (ryczałt). Liczy ją serwer (`DocumentTableQuery`), kolumna sortuje się i filtruje jak pozostałe.
 - Wpis powstaje jak dotąd — wyborem kategorii księgowej w tabeli, hurtowo albo w zakładce „Księga” dokumentu; kolumna niczego nie zapisuje.
+
+### 11.15 Opis hurtowo
+
+Uwaga użytkowniczki: hurtowo chce nadawać nie tylko kategorię i rejestr, ale też opis.
+
+- Panel „Przypisz kategorie” (kilka zaznaczonych dokumentów, §11.3) ma pole „Opis”. Puste niczego nie zmienia — opisu nie czyści się hurtowo.
+- Domyślnie opis dostają tylko dokumenty bez opisu; „Zastąp też wypełnione” zmienia także wpisane, z konfliktem, gdy ktoś w tym czasie zmienił opis.
+  Opis jest klasyfikacją w VATowcu, więc wpisuje się także na fakturze z KSeF.
+- Ctrl+Enter w komórce „Opis” przy kilku zaznaczonych wierszach przenosi wpisany tekst do panelu, jak przy kategoriach.
+- Serwer: `POST …/documents/fields/batch` z `OnlyEmpty` przyjmuje pole `Description`; uzupełnianie pustego opisu ma wyłącznie `DocumentFieldEdits.Fill`.

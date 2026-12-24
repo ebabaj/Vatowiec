@@ -503,8 +503,15 @@ public sealed class DocumentFieldsApiSqlTests
         Assert.Null(undone[0].Saved!.Item.VatRegisterIds); Assert.Null(undone[0].Saved!.Item.AccountingCategoryIds);
         Assert.Empty(await f.Entries(open.Id));
 
+        // §11.15: opis „tylko puste” — wpisuje się dokumentowi bez opisu, wpisany zostaje.
+        var described = await Send(false, Item(open.Id, new DocumentFieldChange(DocumentFields.Description, "Opis hurtowy", null)));
+        Assert.Equal("Opis hurtowy", described[0].Saved!.Item.Description);
+        var kept = await Send(false, Item(open.Id, new DocumentFieldChange(DocumentFields.Description, "Inny opis", null)));
+        Assert.Null(kept[0].Saved!.Undo);
+        Assert.Equal("Opis hurtowy", await f.Db.Documents.AsNoTracking().Where(x => x.Id == open.Id).Select(x => x.Description).SingleAsync());
+
         // Tryb „tylko puste” nie czyści i nie zmienia innych pól; za dużo dokumentów i brak prawa — odmowa całości.
-        await Refused(f.Send(open.Id, new(Guid.NewGuid(), [new(DocumentFields.Description, "x", null)], OnlyEmpty: true)), "validation_failed", HttpStatusCode.BadRequest);
+        await Refused(f.Send(open.Id, new(Guid.NewGuid(), [new(DocumentFields.Notes, "x", null)], OnlyEmpty: true)), "validation_failed", HttpStatusCode.BadRequest);
         await Refused(f.Edit.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([.. Enumerable.Range(1, 51).Select(x => Item(x, sale))]), Web), "document_batch_invalid", HttpStatusCode.BadRequest);
         Assert.Equal(HttpStatusCode.Forbidden, (await f.Read.PostAsJsonAsync(Root + "/documents/fields/batch", new DocumentBatchRequest([items[0]]), Web)).StatusCode);
     }

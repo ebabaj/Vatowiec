@@ -178,8 +178,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request is null || request.OperationId == Guid.Empty) throw Invalid("OperationId", "Brak klucza operacji.");
         if (request.Changes is null || request.Changes.Length > MaxChanges || request.Changes.Length == 0 && request.RestoreChangeId is null)
             throw Invalid("Changes", $"Podaj od 1 do {MaxChanges} zmian.");
-        if (request.OnlyEmpty && request.Changes.Any(x => x is null || x.Line is not null || string.IsNullOrWhiteSpace(x.Value) || x.Field is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister)))
-            throw Invalid("Changes", "Tylko puste pola uzupełnia się kategorią VAT, kategorią księgową albo rejestrem VAT.");
+        if (request.OnlyEmpty && request.Changes.Any(x => x is null || x.Line is not null || string.IsNullOrWhiteSpace(x.Value) || x.Field is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister or DocumentFields.Description)))
+            throw Invalid("Changes", "Tylko puste pola uzupełnia się kategorią VAT, kategorią księgową, rejestrem VAT albo opisem.");
         foreach (var change in request.Changes)
             if (change?.Field is null || change.Field == DocumentFields.FromCatalog && (change.Line is not null || !string.IsNullOrWhiteSpace(change.Value))
                 || change.Field != DocumentFields.FromCatalog && (DocumentRowFields.Is(change.Field) ? change.Line is null

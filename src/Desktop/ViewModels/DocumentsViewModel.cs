@@ -407,13 +407,13 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public Func<object, TableColumn, CellEditorSpec?> CellEditor => Cells.CellEditor;
     // Zapis w toku albo wartość odrzucona w komórce — wyjście z ekranu pyta o porzucenie.
     public bool HasPendingCells => cells?.States.Values.Any(s => s.Kind != "Saved") == true;
-    // toMarked — Ctrl+Enter: kategoria albo rejestr dla wszystkich zaznaczonych, po sprawdzeniu skutków w panelu.
+    // toMarked — Ctrl+Enter: kategoria, rejestr albo opis dla wszystkich zaznaczonych, po sprawdzeniu skutków w panelu.
     public Task WriteCell(DocumentListItem row, string column, string? text, CellChoice? choice, bool toMarked = false)
     {
         if (!toMarked || !IsMany) return Cells.Write(row, column, text, choice, () => Rows.FirstOrDefault(r => r.Id == row.Id));
-        if (column is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister))
-        { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT i kategorię księgową. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
-        if (text is not { Length: > 0 } value) { report("Kategorię i rejestr czyści się w pojedynczych dokumentach."); return Task.CompletedTask; }
+        if (column is not (DocumentFields.VatCategory or DocumentFields.AccountingCategory or DocumentFields.VatRegister or DocumentFields.Description))
+        { report("Dla wielu dokumentów naraz ustawia się kategorię VAT, rejestr VAT, kategorię księgową i opis. Pozostałe pola zmieniaj pojedynczo."); return Task.CompletedTask; }
+        if (string.IsNullOrWhiteSpace(text) || text is not { } value) { report("Kategorię, rejestr i opis czyści się w pojedynczych dokumentach."); return Task.CompletedTask; }
         ShowCatalog(false);
         return Assignment.Fill(column, DocumentAssignmentViewModel.Side(row), value);
     }

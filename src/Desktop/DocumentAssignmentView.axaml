@@ -3,7 +3,7 @@
              xmlns:vm="using:Vatowiec.Desktop.ViewModels"
              x:Class="Vatowiec.Desktop.DocumentAssignmentView" x:DataType="vm:DocumentAssignmentViewModel"
              AutomationProperties.AutomationId="DocumentAssignment">
-  <!-- ADR-092 §4.7 A: kategorie i rejestr dla kilku zaznaczonych dokumentów; „Sprawdź” niczego nie zapisuje. -->
+  <!-- ADR-092 §4.7 A i §11.15: kategorie, rejestr i opis dla kilku zaznaczonych dokumentów; „Sprawdź” niczego nie zapisuje. -->
   <UserControl.Styles>
     <StyleInclude Source="/DocumentPanelStyles.axaml"/>
     <Style Selector="StackPanel.field"><Setter Property="Width" Value="200"/><Setter Property="Margin" Value="0,0,8,6"/></Style>
@@ -16,6 +16,7 @@
       <StackPanel Classes="field" IsVisible="{Binding HasSale}"><TextBlock Text="Kategoria księgowa — sprzedaż"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding SaleAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignSaleAccounting"/></StackPanel>
       <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Rejestr VAT — zakup"/><ComboBox ItemsSource="{Binding PurchaseRegisters}" SelectedItem="{Binding PurchaseRegister, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseRegister"/></StackPanel>
       <StackPanel Classes="field" IsVisible="{Binding HasPurchase}"><TextBlock Text="Kategoria księgowa — zakup"/><ComboBox ItemsSource="{Binding AccountingCategories}" SelectedItem="{Binding PurchaseAccounting, Mode=TwoWay}" AutomationProperties.AutomationId="AssignPurchaseAccounting"/></StackPanel>
+      <StackPanel Classes="field" Width="408"><TextBlock Text="Opis"/><TextBox Text="{Binding Description, Mode=TwoWay}" Watermark="(bez zmian)" ToolTip.Tip="Krótki opis dokumentu. Puste — opis zostaje bez zmian." AutomationProperties.AutomationId="AssignDescription"/></StackPanel>
     </WrapPanel>
     <WrapPanel DockPanel.Dock="Top">
       <CheckBox Content="Zastąp też wypełnione" IsChecked="{Binding Replace, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" Margin="0,0,16,4" ToolTip.Tip="Bez zaznaczenia program uzupełnia tylko puste pola." AutomationProperties.AutomationId="AssignReplace"/>

@@ -121,6 +121,28 @@ public sealed class DocumentAssignmentDesktopTests
         Assert.Equal(new DocumentFieldChange(DocumentFields.VatRegister, "1", "1"), item.Changes.Single(x => x.Field == DocumentFields.VatRegister));
     }
 
+    // §11.15: opis dla wszystkich zaznaczonych; pusty niczego nie zmienia.
+    [Fact]
+    public async Task Description_GoesToAllMarked_EmptyMeansNoChange()
+    {
+        var api = Api(sales: true);
+        var (model, screen, _) = await Open(api);
+        using var _m = model;
+        screen.Marked = [.. screen.Rows];
+        var panel = screen.Assignment;
+        panel.Description = "   ";
+        Assert.False(panel.CanCheck);
+        panel.Description = " Usługi księgowe ";
+        await panel.Check();
+        var item = api.DocumentBatches[^1].Items[0].Request;
+        Assert.True(item.OnlyEmpty);
+        Assert.Equal(new DocumentFieldChange(DocumentFields.Description, "Usługi księgowe", null), Assert.Single(item.Changes));
+        // Ctrl+Enter w kolumnie opisu: wpisany tekst dla wszystkich zaznaczonych, wcześniejszy wybór kategorii znika.
+        panel.VatCategory = Pick(panel.VatCategories, "1");
+        await screen.WriteCell(screen.Rows[0], DocumentFields.Description, "Najem", null, toMarked: true);
+        Assert.Equal(("Najem", (string?)null), (panel.Description, panel.VatCategory.Value));
+    }
+
     [Fact]
     public async Task Questions_AreAskedOnce_AndRefusalOfOneDocument_DoesNotStopOthers()
     {
@@ -190,7 +212,7 @@ public sealed class DocumentAssignmentDesktopTests
     }
 
     [Fact]
-    public async Task CtrlEnterInCell_FillsMarked_AfterCheck_AndOnlyCategoriesAndRegister()
+    public async Task CtrlEnterInCell_FillsMarked_AfterCheck_AndOnlyCategoriesRegisterAndDescription()
     {
         var api = Api();
         var (model, screen, _) = await Open(api);
@@ -205,7 +227,7 @@ public sealed class DocumentAssignmentDesktopTests
         Assert.Equal(1, focused);
         Assert.Empty(api.DocumentPatches);
 
-        await screen.WriteCell(screen.Rows[0], DocumentFields.Description, "opis", null, true);
+        await screen.WriteCell(screen.Rows[0], DocumentFields.Notes, "uwaga", null, true);
         Assert.Contains("pojedynczo", model.Message);
         Assert.Empty(api.DocumentPatches);
         // Zwykły Enter zmienia tylko swój wiersz.

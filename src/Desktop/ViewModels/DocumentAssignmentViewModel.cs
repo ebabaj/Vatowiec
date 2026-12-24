@@ -13,6 +13,8 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
     public static readonly CellChoice Keep = new(null, "(bez zmian)");
 
     private bool replace;
+    // Opis (§11.15): pusty — bez zmian; opisu nie czyści się hurtowo.
+    private string description = "";
     private CellChoice vatCategory = Keep, saleRegister = Keep, purchaseRegister = Keep, saleAccounting = Keep, purchaseAccounting = Keep;
 
     // Kursor: pierwsze pole panelu.
@@ -31,6 +33,7 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
     public CellChoice PurchaseRegister { get => purchaseRegister; set => Set(ref purchaseRegister, value); }
     public CellChoice SaleAccounting { get => saleAccounting; set => Set(ref saleAccounting, value); }
     public CellChoice PurchaseAccounting { get => purchaseAccounting; set => Set(ref purchaseAccounting, value); }
+    public string Description { get => description; set { value ??= ""; if (description == value) return; description = value; Forget(); Changed(); } }
     // Domyślnie uzupełniamy tylko puste pola.
     public bool Replace { get => replace; set { if (replace == value) return; replace = value; Forget(); Changed(); } }
 
@@ -45,7 +48,7 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
         var next = documents.ToArray();
         var same = next.Select(x => x.Id).SequenceEqual(Rows.Select(x => x.Id));
         // Zupełnie inne dokumenty: poprzedni wybór nie przechodzi na nie po cichu.
-        if (!next.Select(x => x.Id).Intersect(Rows.Select(x => x.Id)).Any()) { vatCategory = saleRegister = purchaseRegister = saleAccounting = purchaseAccounting = Keep; replace = false; }
+        if (!next.Select(x => x.Id).Intersect(Rows.Select(x => x.Id)).Any()) { vatCategory = saleRegister = purchaseRegister = saleAccounting = purchaseAccounting = Keep; description = ""; replace = false; }
         Rows = next;
         if (same && next.Length > 0) { Changed(nameof(Rows)); return; }
         VatCategories = [Keep, .. choices(DocumentFields.VatCategory, VatRegisterSides.Sale)];
@@ -59,7 +62,7 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
     // „Przypisz kategorie…” z kolumny operacji.
     public void Focus() => FieldsFocusRequested?.Invoke();
 
-    // Ctrl+Enter w komórce: wybrana wartość dla wszystkich zaznaczonych; rejestr i kategoria księgowa — dla strony tego dokumentu.
+    // Ctrl+Enter w komórce: wybrana wartość dla wszystkich zaznaczonych; rejestr i kategoria księgowa — dla strony tego dokumentu, opis — wpisany tekst.
     public async Task Fill(string column, string side, string value)
     {
         if (IsResuming) { Report("Najpierw dokończ przerwany zapis — naciśnij „Zapisz” w panelu „Przypisz kategorie”."); return; }
@@ -70,6 +73,7 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
         purchaseRegister = Pick(PurchaseRegisters, column == DocumentFields.VatRegister && purchase);
         saleAccounting = Pick(AccountingCategories, column == DocumentFields.AccountingCategory && !purchase);
         purchaseAccounting = Pick(AccountingCategories, column == DocumentFields.AccountingCategory && purchase);
+        description = column == DocumentFields.Description ? value : "";
         Forget();
         ChangedAll();
         await Check();
@@ -82,9 +86,12 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
         field = value; Forget(); Changed(name);
     }
 
+    private string? Text => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+
     private IEnumerable<string> Chosen()
     {
         if (vatCategory.Value is { } category) yield return category;
+        if (Text is { } text) yield return text;
         if (HasSale) foreach (var x in new[] { saleRegister, saleAccounting }) if (x.Value is { } value) yield return value;
         if (HasPurchase) foreach (var x in new[] { purchaseRegister, purchaseAccounting }) if (x.Value is { } value) yield return value;
     }
@@ -97,6 +104,7 @@ public sealed class DocumentAssignmentViewModel(IVatowiecApiClient api, Guid com
         Add(DocumentFields.VatCategory, vatCategory, row.VatCategoryIds);
         Add(DocumentFields.AccountingCategory, purchase ? purchaseAccounting : saleAccounting, row.AccountingCategoryIds);
         Add(DocumentFields.VatRegister, purchase ? purchaseRegister : saleRegister, row.VatRegisterIds);
+        if (Text is { } text) changes.Add(new(DocumentFields.Description, text, row.Description));
         return changes.Count == 0 ? null : new(Guid.NewGuid(), [.. changes], OnlyEmpty: !replace);
     }
 }

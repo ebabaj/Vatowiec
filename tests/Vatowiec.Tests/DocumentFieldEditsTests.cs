@@ -31,6 +31,17 @@ public sealed class DocumentFieldEditsTests
         Assert.Equal("7", Current(Apply(split, DocumentFields.VatCategory, "7"), DocumentFields.VatCategory));
     }
 
+    // §11.15: „tylko puste” wpisuje opis wyłącznie dokumentowi bez opisu.
+    [Fact]
+    public void Fill_DescriptionOnlyWhenEmpty()
+    {
+        var data = Data(Line(1, 100, 23));
+        Assert.Equal("Najem", DocumentFieldEdits.Fill(data, DocumentFields.Description, "Najem").Header.Description);
+        var described = data with { Header = data.Header with { Description = "Własny" } };
+        Assert.Equal(described, DocumentFieldEdits.Fill(described, DocumentFields.Description, "Najem"));
+        Assert.Equal(data, DocumentFieldEdits.Fill(data, DocumentFields.Description, null));
+    }
+
     // §4.7: „tylko puste” nie zastępuje żadnej wypełnionej kategorii, także pojedynczej pozycji.
     [Fact]
     public void Fill_CompletesOnlyEmptyCategories()
