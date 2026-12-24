@@ -225,16 +225,18 @@ public sealed class DocumentDictionariesViewModel(IVatowiecApiClient api, Guid c
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.DocumentDictionaryColumnValues(companyId, definition!.Name, new(Request(others, true), column, search));
 
-    private readonly TableChunks chunks = new();
+    private readonly TableChunks<DocumentDictionaryRow> chunks = new(x => x.Id, x => x.RowVersion);
     public bool IsShifted => chunks.Shifted;
+    public Task<bool> IsCurrent() => chunks.IsCurrent(Rows.Select(x => x.Row));
 
     private async Task ReadRows(int start)
     {
         var request = Request();
         var key = definition!.Name + System.Text.Json.JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchDocumentDictionary(companyId, definition.Name, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
-        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Id);
+        var name = definition.Name;
+        Task<DocumentDictionaryRow[]> Page(int offset, int limit) => api.SearchDocumentDictionary(companyId, name, request with { Offset = offset, Limit = limit });
+        var next = chunks.Accept(await Page(TableChunks.Offset(start), Chunk + 1), start, Rows.Select(x => x.Row), Page);
         var kept = marked.OfType<DictionaryTableRow>().Select(x => x.Key("")).ToHashSet();
         replacing = start == 0;
         try

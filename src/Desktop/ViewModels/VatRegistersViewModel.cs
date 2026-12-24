@@ -416,8 +416,12 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.VatEntryColumnValues(companyId, new(Request(others, true), column, search));
 
-    private readonly TableChunks chunks = new();
+    private readonly TableChunks<VatEntryTableItem> chunks = new(x => x.Id, x => x.RowVersion);
+    private VatEntrySearchRequest? totalsRequest;
     public bool IsShifted => chunks.Shifted;
+    // Sumy są osobnym zapytaniem, więc sprawdzamy je razem z wierszami — także przy liście z jednej porcji.
+    public async Task<bool> IsCurrent() => await chunks.IsCurrent(Rows.Select(x => x.Item)) &&
+        (totals is null || totalsRequest is null || JsonSerializer.Serialize(await api.VatEntryTotals(companyId, totalsRequest)) == JsonSerializer.Serialize(totals));
 
     private async Task ReadRows(int start)
     {
@@ -425,13 +429,13 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         var request = Request();
         var key = JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchVatEntries(companyId, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
-        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Item.Id);
+        Task<VatEntryTableItem[]> Page(int offset, int limit) => api.SearchVatEntries(companyId, request with { Offset = offset, Limit = limit });
+        var next = chunks.Accept(await Page(TableChunks.Offset(start), Chunk + 1), start, Rows.Select(x => x.Item), Page);
         var shown = start == 0 ? current?.Item.Id : null;
         if (start == 0)
         {
             Rows.Clear(); current = null;
-            totals = await api.VatEntryTotals(companyId, request);
+            totals = await api.VatEntryTotals(companyId, totalsRequest = request);
             // Wszystkie wiersze rejestru w okresie (bez „tylko do pliku JPK” i autofiltru) — do „M z T” na pasku stanu.
             allEntries = request.OnlyJpk || request.Filters is { Length: > 0 }
                 ? (await api.VatEntryTotals(companyId, request with { OnlyJpk = false, Filters = null })).Rows : null;
@@ -441,7 +445,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         hasMore = chunks.More; loadedKey = key;
     }
 
-    private async Task ReadTotals() { totals = await api.VatEntryTotals(companyId, Request()); Changed(nameof(TotalsText)); }
+    private async Task ReadTotals() { totals = await api.VatEntryTotals(companyId, totalsRequest = Request()); Changed(nameof(TotalsText)); }
 
     // ---- Edycja w komórkach ----
     public string[] EditableColumns => !CanEdit ? [] : ["Period", "Notes", .. VatEntryTable.Fields(IsSale)];

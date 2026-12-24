@@ -154,6 +154,8 @@ przychodu nie znikają bez pytania (`ledger_merged`); pochodzenie UPO z bramki t
 Etap 2: dane kontrolne zapisu są obowiązkowe — propozycja księgi bez `VatState` jest odrzucana (wyjątek: wpis ręczny), a dokument wpisu zbiorczego bez jednej wersji
 z `PendingDocumentSeen.Of` pomijany; przed usunięciem baz firmy `EnsureFileStoresArchived` sprawdza lata plików w archiwum; plik o uszkodzonej treści naprawia wyłącznie
 odtworzenie kopii (`MergeFileStore`) i ponowne dodanie tego samego pliku (`CompanyFileStorage.Put`).
+Etap 3: podgląd HTML deklaracji tworzy przy każdym otwarciu `JpkViewerRunner.Render` — ani nazwa, ani czas zastanego pliku niczego nie potwierdzają; lista porcjami podaje
+`TableChunks<T>` identyfikator i wersję wiersza, a arkusz powstaje dopiero po `IsCurrent` (nowa lista porcjami musi tam trafić).
 
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze

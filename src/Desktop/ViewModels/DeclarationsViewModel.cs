@@ -167,7 +167,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     // ADR-072 §2.4: deklaracja z pliku XML — kopia w Raporty\JPK (gdy plik leży gdzie indziej), zapis w bazie, podgląd HTML.
     public Task AddFromFile(string fileName, byte[] content, string? sourcePath, bool isExternal) => !canEdit ? Task.CompletedTask : run(async () =>
     {
-        var path = Place(fileName, content, sourcePath);
+        var path = await Place(fileName, content, sourcePath);
         var request = new DeclarationAddRequest(Guid.NewGuid(), Path.GetFileName(path), Convert.ToBase64String(content), path,
             Environment.MachineName, isExternal, null, null, null);
         var added = await GeneratedJpk.Pending(() => api.AddDeclaration(companyId, request), report);
@@ -201,7 +201,7 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     private async Task OpenFile(DeclarationRow row, string kind)
     {
         var local = await Ensure(row, kind);
-        Shell(kind == DeclarationFileKinds.Xml && !row.IsLedger && await GeneratedJpk.Html(local) is { } html ? html : local);
+        Shell(kind == DeclarationFileKinds.Xml && !row.IsLedger && await JpkViewerRunner.Render(local) is { } html ? html : local);
     }
 
     // Plik deklaracji albo UPO na dysku: istniejący o treści zapisanej w bazie albo pobrany z bazy plików (bez otwierania).
@@ -337,13 +337,11 @@ public sealed class DeclarationsViewModel(IVatowiecApiClient api, Guid companyId
     });
 
     // Plik spoza katalogu raportów trafia do Raporty\JPK (bez nadpisywania innego pliku o tej samej nazwie).
-    private string Place(string fileName, byte[] content, string? sourcePath)
+    private async Task<string> Place(string fileName, byte[] content, string? sourcePath)
     {
         var folder = ReportFolders.EnsureJpk(companyName);
         if (sourcePath is not null && DeclarationFileNames.IsXmlPath(sourcePath) && InFolder(sourcePath)) return Path.GetFullPath(sourcePath);
-        var target = GeneratedJpk.Unique(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
-        if (!File.Exists(target)) File.WriteAllBytes(target, content);
-        return target;
+        return await GeneratedJpk.SaveBeside(Path.Combine(folder, DeclarationFileNames.Safe(fileName, DeclarationFileNames.Xml, "deklaracja")), content);
     }
 
     // Nazwy i ścieżki z tabeli deklaracji mógł wpisać inny użytkownik, więc program ich nie używa wprost: nazwa jest oczyszczona,

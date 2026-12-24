@@ -180,7 +180,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     // dopisuje kolejną porcję przy przewijaniu (ten sam filtr i sortowanie, zaznaczenie zostaje).
     public Task LoadMoreContractors() =>
         hasNextPage && contractorsLoaded && !IsContractorLoading && !busy ? LoadPage(contractors.Count) : Task.CompletedTask;
-    private readonly TableChunks contractorChunks = new();
+    private readonly TableChunks<ContractorResponse> contractorChunks = new(x => x.Id, x => x.RowVersion);
     private async Task LoadPage(int offset)
     {
         CancelContractorLoading();
@@ -203,13 +203,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 Offset: TableChunks.Offset(offset), Limit: TableChunk + 1, VisibleColumns: ContractorTable.VisibleColumns,
                 Sort: ContractorSort.Length == 0 ? null : ContractorSort, Filters: ContractorFilters.Length == 0 ? null : ContractorFilters,
                 IncludeOutside: ShowOutsideContractors);
+            Task<ContractorResponse[]> Page(int start, int limit) => client.SearchContractors(companyId, request with { Offset = start, Limit = limit }, CancellationToken.None);
             var rows = await client.SearchContractors(companyId, request, token);
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             // ADR-079 §10: liczba kontrahentów na pasku stanu (te same kryteria co lista).
             if (offset == 0) contractorCount = await TableCounts.Read(() => client.CountContractors(companyId, request with { Offset = 0, Limit = 1 }));
             if (token.IsCancellationRequested || generation != contractorLoadGeneration || profile?.CompanyId != companyId || session?.UserId != identity) return;
             if (rows.Any(x => x.CompanyId != companyId)) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
-            foreach (var row in contractorChunks.Accept(rows, offset, x => x.Id == contractors[^1].Id)) contractors.Add(row);
+            foreach (var row in contractorChunks.Accept(rows, offset, contractors, Page)) contractors.Add(row);
             if (offset == 0 && reselectContractorId is { } reselect) { selectedContractor = contractors.FirstOrDefault(x => x.Id == reselect); reselectContractorId = null; }
             hasNextPage = contractorChunks.More; loadedFilter = filter; contractorsLoaded = true;
             if (offset == 0) _ = LoadCellDictionaries(client, companyId);

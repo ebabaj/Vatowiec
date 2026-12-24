@@ -132,6 +132,46 @@ public sealed class SheetExportTests : IDisposable
         Assert.Equal(api.DocumentList.Select(x => x.Id), model.Documents!.Rows.Select(x => x.Id));
     }
 
+    // Weryfikacja przeglądu 98c977d, R24: dwa wiersze zamieniły się miejscami po dwóch stronach granicy porcji — ostatni wczytany wiersz jest
+    // ten sam, więc widać to po powtórzeniu (103 wiersze) albo dopiero po ponownym odczycie (zmiana w porcji już wczytanej).
+    [Theory]
+    [InlineData(0, 102, 103)]
+    [InlineData(3, 7, 103)]
+    [InlineData(0, 249, 250)]
+    public async Task RowsSwappedBetweenChunks_AreNotSaved(int first, int second, int count)
+    {
+        var api = new ChangingApi();
+        api.DocumentList = [.. Enumerable.Range(1, count).Select(i => api.DocumentList[0] with { Id = i })];
+        using var model = await Open(api);
+        await model.OpenDocuments();
+        var changed = api.DocumentList.ToArray();
+        (changed[first], changed[second]) = (changed[second], changed[first]);
+        api.DocumentList = changed;
+        await model.SaveTableToSheet("Documents", model.DocumentColumns, () => model.Documents!.Rows);
+        Assert.Empty(opened);
+        Assert.Contains("tabela zmieniła się w trakcie wczytywania", model.Message);
+        Assert.Equal(model.Documents!.Rows.Count, model.Documents.Rows.Select(x => x.Id).Distinct().Count());
+        await model.Documents.Load();
+        await model.SaveTableToSheet("Documents", model.DocumentColumns, () => model.Documents!.Rows);
+        Assert.Single(opened);
+        Assert.Equal(changed.Select(x => x.Id), model.Documents.Rows.Select(x => x.Id));
+    }
+
+    // Suma ewidencji VAT jest osobnym odczytem — zmieniona po wczytaniu listy nie trafia do arkusza.
+    [Fact]
+    public async Task VatRegister_TotalChangedOnServer_IsNotSaved()
+    {
+        var item = new VatEntryTableItem(1, 7, "Sale", 1, "Sprzedaż", 202611, 1, null, "FS", "FS 1", new(2026, 11, 2), new(2026, 11, 2), null, "Klient fikcyjny", null,
+            "Regular", true, null, false, null, "AAAAAAAAAAE=", [new("K_19", 100m), new("K_20", 23m)], [], 23m);
+        var api = new VatApi { VatEntryRows = [item], Sums = new(1, 1, [new("K_19", 100m), new("K_20", 23m)], 23m) };
+        using var model = await Open(api);
+        await model.OpenVatRegisters();
+        api.Sums = new(2, 2, [new("K_19", 200m), new("K_20", 46m)], 46m);
+        await model.SaveTableToSheet(model.VatEntryTableId, model.VatEntryColumns, () => model.VatRegisters!.Rows);
+        Assert.Empty(opened);
+        Assert.Contains("tabela zmieniła się w trakcie wczytywania", model.Message);
+    }
+
     [Fact]
     public async Task VatRegister_TotalComesFromServer_AndNamesReceiptInvoices()
     {

@@ -18,7 +18,7 @@ namespace Vatowiec.Tests;
 public sealed class PersonalFullProgramTests
 {
     [PersonalLocalDbFact]
-    public Task CompaniesBackupsRestoreDeleteAndFileStoreWorkOnOneComputer() => Isolated(async (root, installed) =>
+    public Task CompaniesBackupsRestoreDeleteAndFileStoreWorkOnOneComputer() => Isolated(async root =>
     {
         PersonalDatabaseTarget target; int operationsProcess;
         using (var backend = new PersonalBackend(root))
@@ -26,7 +26,7 @@ public sealed class PersonalFullProgramTests
             var input = PersonalSetupTests.Input("a"); input.Nip = "5260250274";
             var created = await backend.Send(input); Assert.True(created.Success, created.Message);
             var ready = await backend.Send(new() { Operation = "serve" }); Assert.True(ready.Success, ready.Message);
-            installed(target = new(backend.Connection!.InstallationId));
+            target = new(backend.Connection!.InstallationId);
             using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
             var first = Assert.Single(await api.Companies()).CompanyId;
             // Własna firma (kontrahent 0) ma nazwę i NIP z kreatora — bez nich dokument i JPK nie mają danych firmy.
@@ -84,7 +84,7 @@ public sealed class PersonalFullProgramTests
 
     // Instalacja założona opublikowanym wydaniem 0.1.1-preview (jego prawdziwy serwer) otwiera się w bieżącym programie z danymi.
     [PersonalLocalDbFact]
-    public Task DataOfThePublishedPreviewAreBackedUpAndUpdated() => Isolated(async (root, installed) =>
+    public Task DataOfThePublishedPreviewAreBackedUpAndUpdated() => Isolated(async root =>
     {
         await CreateWithPublishedPreview(root);
         PersonalDatabaseTarget target; Guid company;
@@ -94,7 +94,7 @@ public sealed class PersonalFullProgramTests
             var stages = new List<string>();
             var ready = await backend.Send(new() { Operation = "serve" }, x => stages.Add(x.Stage)); Assert.True(ready.Success, ready.Message);
             Assert.Contains("update", stages);
-            installed(target = new(backend.Connection!.InstallationId));
+            target = new(backend.Connection!.InstallationId);
             using var api = backend.Connect(ready.ApiAddress!); await api.Login("wizard.fixture", "a");
             company = Assert.Single(await api.Companies()).CompanyId;
             Assert.Equal("Firma fikcyjna kreatora", (await api.Profile(company)).Name);
@@ -112,17 +112,46 @@ public sealed class PersonalFullProgramTests
         }
     });
 
-    // Sprzątanie także po nieudanej próbie; jego błąd nie przesłania wtedy błędu testu.
-    private static async Task Isolated(Func<string, Action<PersonalDatabaseTarget>, Task> test)
+    // Sprzątanie także po nieudanej próbie, na każdym jej etapie; jego błąd nie przesłania wtedy błędu testu.
+    private static async Task Isolated(Func<string, Task> test)
     {
-        var root = PersonalSetupTests.NewRoot(); PersonalDatabaseTarget? target = null; var passed = false;
-        try { await test(root, x => target = x); passed = true; }
+        var root = PersonalSetupTests.NewRoot(); var passed = false;
+        try { await test(root); passed = true; }
         finally
         {
-            if (target is { } own)
-                try { await Clean(root, own); }
-                catch (Exception) when (!passed) { }
+            try { await Clean(root); }
+            catch (Exception) when (!passed) { }
         }
+    }
+
+    // Weryfikacja przeglądu 98c977d, R31: próba przerwana zaraz po założeniu instalacji i przed nim nie zostawia instancji ani katalogu.
+    [PersonalLocalDbFact]
+    public async Task FailedTestLeavesNoInstanceAndNoDirectory()
+    {
+        string root = ""; PersonalDatabaseTarget? target = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Isolated(async path =>
+        {
+            root = path;
+            using (var setup = new PersonalInstallation(path))
+            {
+                target = setup.Target;
+                // Błąd już po utworzeniu instancji (pierwszy etap), zanim instalacja jest gotowa.
+                await setup.Initialize(PersonalSetupTests.Input(), async status =>
+                {
+                    if (status.Stage == "instance") return;
+                    Assert.Contains(target.Instance, await PersonalInstallation.LocalDb("info"));
+                    throw new InvalidOperationException("Celowy błąd próby.");
+                });
+            }
+        }));
+        Assert.False(Directory.Exists(root));
+        Assert.DoesNotContain(target!.Instance, await PersonalInstallation.LocalDb("info"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Isolated(path =>
+        {
+            root = path;
+            using (new PersonalInstallation(path)) throw new InvalidOperationException("Celowy błąd próby.");
+        }));
+        Assert.False(Directory.Exists(root));
     }
 
     // Usługa Operations tej instalacji to proces potomny jej serwera. Po samej nazwie trafiłby się też proces instalacji sieciowej.
@@ -180,12 +209,21 @@ public sealed class PersonalFullProgramTests
     private static SystemDbContext System(PersonalDatabaseTarget t) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(t.Connection(t.System)).Options);
     private static CompanyDbContext Company(PersonalDatabaseTarget t, Guid id, string database) => CompanyDatabaseContextFactory.For(t.Connection(database), id);
 
-    // Tylko katalog i instancja utworzone przez ten test (nazwy z jego GUID).
-    internal static async Task Clean(string root, PersonalDatabaseTarget target)
+    // Tylko katalog i instancja utworzone przez ten test: katalog ma nazwę z jego GUID, a instancję wskazuje zapis instalacji w tym katalogu.
+    private static async Task Clean(string root)
     {
-        SqlConnection.ClearAllPools();
-        await PersonalInstallation.LocalDb("stop", target.Instance, "-k");
-        await PersonalInstallation.LocalDb("delete", target.Instance);
-        Directory.Delete(PersonalInstallation.ValidateRoot(root), recursive: true);
+        if (!Directory.Exists(root)) return;
+        var file = Path.Combine(PersonalInstallation.ValidateRoot(root), "installation.json");
+        if (File.Exists(file) && JsonSerializer.Deserialize<PersonalInstallationState>(await File.ReadAllTextAsync(file)) is { InstanceReserved: true } state)
+        {
+            var instance = new PersonalDatabaseTarget(state.InstallationId).Instance;
+            SqlConnection.ClearAllPools();
+            if ((await PersonalInstallation.LocalDb("info")).Split('\n').Any(x => string.Equals(x.Trim(), instance, StringComparison.OrdinalIgnoreCase)))
+            {
+                await PersonalInstallation.LocalDb("stop", instance, "-k");
+                await PersonalInstallation.LocalDb("delete", instance);
+            }
+        }
+        Directory.Delete(root, recursive: true);
     }
 }

@@ -16,7 +16,7 @@ public sealed partial class MainViewModel
     {
         if (!CanInteract || FileOpener is not { } open) return;
         var company = selectedCompany?.CompanyId;
-        while (HasMoreRows(tableId))
+        while (!IsShifted(tableId) && HasMoreRows(tableId))
         {
             var before = rows().Count();
             await LoadMoreRows(tableId);
@@ -26,13 +26,13 @@ public sealed partial class MainViewModel
             if (message.Length == 0) Report("Nie zapisano arkusza — nie udało się wczytać wszystkich wierszy tabeli. Spróbuj ponownie.");
             return;
         }
-        if (IsShifted(tableId))
-        {
-            Report("Nie zapisano arkusza — tabela zmieniła się w trakcie wczytywania, więc część wierszy mogłaby się powtórzyć albo zniknąć. Odśwież tabelę i zapisz ją ponownie.");
-            return;
-        }
         await Run(async () =>
         {
+            if (IsShifted(tableId) || !await IsCurrent(tableId))
+            {
+                Report("Nie zapisano arkusza — tabela zmieniła się w trakcie wczytywania, więc część wierszy mogłaby się powtórzyć albo zniknąć. Odśwież tabelę i zapisz ją ponownie.");
+                return;
+            }
             var shown = rows().ToArray();
             if (shown.Length == 0) { Report("Nie zapisano arkusza — tabela nie ma wierszy."); return; }
             if (shown.Length > SpreadsheetFile.MaxRows) { Report($"Nie zapisano arkusza — tabela ma {shown.Length} wierszy, a arkusz mieści najwyżej {SpreadsheetFile.MaxRows}. Zawęź ją filtrem."); return; }
@@ -70,6 +70,18 @@ public sealed partial class MainViewModel
         _ when tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => DocumentDictionaries?.IsShifted == true,
         _ => false
     };
+
+    // Przed zapisem: wczytana lista (i jej suma) jest taka sama jak na serwerze. Tabele czytane w całości są jedną odpowiedzią serwera.
+    private Task<bool> IsCurrent(string tableId) => tableId switch
+    {
+        "Contractors" => contractorChunks.IsCurrent(contractors),
+        "CurrencyRates" => Currencies?.AreRatesCurrent(),
+        "Documents" => documents?.IsCurrent(),
+        "KsefInvoices" => Ksef?.IsCurrent(),
+        _ when IsVatEntryTable(tableId) => vatRegisters?.IsCurrent(),
+        _ when tableId.StartsWith(TableCatalog.DictionaryPrefix, StringComparison.Ordinal) => DocumentDictionaries?.IsCurrent(),
+        _ => null
+    } ?? Task.FromResult(true);
 
     // ADR-057: kolejna porcja listy — przy przewinięciu tabeli do końca i przed zapisem do arkusza.
     public Task LoadMoreRows(string? tableId) => tableId switch

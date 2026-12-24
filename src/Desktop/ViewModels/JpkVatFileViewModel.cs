@@ -233,7 +233,7 @@ public sealed class JpkVatFileViewModel : INotifyPropertyChanged
         confirmReplace = false;
         var removedFiles = await GeneratedJpk.RemoveReplaced(api, companyId, companyName, replaced);
         var path = await GeneratedJpk.Save(companyName, result.FileName, result.ContentBase64);
-        htmlPath = await GeneratedJpk.Html(path);
+        htmlPath = await JpkViewerRunner.Render(path);
         await GeneratedJpk.WritePath(api, companyId, result.Declaration, path, report);
         resultText = $"Wytworzono {result.Declaration.DocumentNumber}: {path}" + (htmlPath is null
             ? JpkViewerRunner.Executable() is null ? " (podglądu HTML nie utworzono: brak programu JpkViewer)." : " (podglądu HTML nie udało się utworzyć)."

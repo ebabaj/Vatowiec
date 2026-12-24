@@ -90,3 +90,14 @@ Migracja bazy firmy: `DeclarationUpoSource`.
 | R27 | Wpis zbiorczy bez wersji dokumentu zapisywał go bez sprawdzenia. | Pomija taki dokument z opisem. | ADR-082 §10, ADR-085 §9 |
 
 Testy: `CompanyRestoreSqlTests`, `Review98c977dSqlTests`.
+
+## Etap 3 — podgląd, arkusz i testy (wdrożony 2026-12-24)
+
+| | Czego brakowało | Co robi program teraz | Opis reguły |
+|---|---|---|---|
+| R22 | Podgląd HTML wybierała godzina zapisu, a plik bez skrótu — sama nazwa. | Tworzy podgląd przy każdym otwarciu, a plik bez skrótu pobiera z bazy. | ADR-072 |
+| R24 | Zamiana wierszy po dwóch stronach granicy porcji nie była widoczna. | Odrzuca powtórzony wiersz i przed zapisem arkusza sprawdza całą listę drugi raz. | ADR-057, ADR-094 |
+| R31 | Wczesna awaria testu instalacji zostawiała instancję i katalog. | Sprząta według zapisu instalacji w katalogu testu. | — |
+| R33 | Zgodność reguły „różni się” nie była sprawdzana bez stopki VAT i dla korekt. | Sprawdza ją test. Dwa zapisy reguły zostają świadomie: jeden w SQL dla listy, drugi dla dokumentu. | ADR-092 §5 |
+
+Testy: `SheetExportTests`, `DeclarationsDesktopTests`, `PersonalFullProgramTests`, `Review98c977dSqlTests`.

@@ -354,4 +354,5 @@ dokumentów; natywne: `InstallationSecurityUiTests`, `VatImportUiTests` (zrzut `
 ### Doczytywanie z zakładką (2026-12-24)
 
 Kolejna porcja zaczyna się od ostatniego wczytanego wiersza (`TableChunks`, wspólne dla wszystkich list). Gdy serwer podaje w tym
-miejscu inny wiersz, lista zmieniła się w trakcie wczytywania (`Shifted`) i nie zapisuje się jej do arkusza (ADR-094).
+miejscu inny wiersz albo powtarza już wczytany, lista zmieniła się w trakcie wczytywania (`Shifted`) i nie zapisuje się jej do arkusza
+(ADR-094). Powtórzony wiersz nie trafia na listę.

@@ -131,4 +131,6 @@ kanałami** („bardzo mi zależy”). Propozycja:
 
 **Plik na dysku musi być plikiem deklaracji (2026-12-24):** program otwiera i wysyła plik lokalny tylko wtedy, gdy jego SHA-256
 zgadza się z deklaracją. Plik o tej samej nazwie i innej treści zostaje, a właściwy zapisuje się obok z numerem, np. „(2)”
-(`GeneratedJpk.SaveBeside`, `Existing`). Podgląd HTML starszy niż plik XML powstaje od nowa.
+(`GeneratedJpk.SaveBeside`, `Existing`). Podgląd HTML powstaje od nowa przy każdym otwarciu (`JpkViewerRunner.Render`), bo ani nazwa, ani
+czas zapisu zastanego pliku nie potwierdzają, że dotyczy tej deklaracji. Plik bez zapisanego skrótu program pobiera z bazy. Nazwę nowego
+pliku zajmuje samo jego utworzenie, więc dwa okna programu nie zapiszą do tego samego.

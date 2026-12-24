@@ -210,16 +210,17 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
         api.KsefColumnValues(companyId, new(Request(others, true), column, search));
 
-    private readonly TableChunks chunks = new();
+    private readonly TableChunks<KsefInvoiceItem> chunks = new(x => x.Id);
     public bool IsShifted => chunks.Shifted;
+    public Task<bool> IsCurrent() => chunks.IsCurrent(Rows.Select(x => x.Item));
 
     private async Task ReadInvoices(int start)
     {
         var request = Request();
         var key = JsonSerializer.Serialize(request);
         if (key != loadedKey || start != Rows.Count) start = 0;
-        var found = await api.SearchKsefInvoices(companyId, request with { Offset = TableChunks.Offset(start), Limit = Chunk + 1 });
-        var next = chunks.Accept(found, start, x => x.Id == Rows[^1].Item.Id);
+        Task<KsefInvoiceItem[]> Page(int offset, int limit) => api.SearchKsefInvoices(companyId, request with { Offset = offset, Limit = limit });
+        var next = chunks.Accept(await Page(TableChunks.Offset(start), Chunk + 1), start, Rows.Select(x => x.Item), Page);
         if (start == 0) count = await TableCounts.Read(() => api.CountKsefInvoices(companyId, request with { Offset = 0, Limit = 1 }));
         var shown = current?.Item.Id;
         if (start == 0) { await ReadPending(); Rows.Clear(); current = null; preview = null; xml = ""; unclear = []; }

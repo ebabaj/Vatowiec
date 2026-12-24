@@ -408,6 +408,35 @@ public sealed class Review98c977dSqlTests
         await f.Patch(split.Id, DocumentFields.VatRegister, VatRegister.SaleId, null);
         await Changes("dwie daty", split.Id);
 
+        // Dokument bez stopki VAT: wiersz powstał z pozycji. Różnicą jest dopiero stawka, której pozycje już nie mają — nie sama kwota pozycji.
+        var plain = await f.Create(Two(f.Sale) with { VatSummaries = null });
+        await f.Patch(plain.Id, DocumentFields.VatRegister, VatRegister.SaleId, null);
+        var line = f.Db.DocumentLines.Where(x => x.DocumentId == plain.Id && x.VatRateId == other);
+        await Check("bez stopki, bez zmian", plain.Id, false);
+        await line.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, x => x.NetAmount + 10m).SetProperty(x => x.VatAmount, x => x.VatAmount + 0.8m));
+        await Check("bez stopki, kwota pozycji", plain.Id, false);
+        await line.ExecuteUpdateAsync(u => u.SetProperty(x => x.NetAmount, (decimal?)null).SetProperty(x => x.VatAmount, (decimal?)null));
+        await Check("bez stopki, pozycja bez kwot", plain.Id, false);
+        await line.ExecuteUpdateAsync(u => u.SetProperty(x => x.VatRateId, f.Rate));
+        await Check("bez stopki, inna stawka pozycji", plain.Id, true);
+
+        // Korekty sprzedaży i zakupu: stopka to różnica (kwoty ujemne), pozycje mają stan przed zmianą i po niej.
+        foreach (var (name, symbol, register) in new[] { ("korekta sprzedaży", "FKS", VatRegister.SaleId), ("korekta zakupu", "FKZ", VatRegister.PurchaseId) })
+        {
+            var kind = await f.Db.DocumentKinds.AsNoTracking().SingleAsync(x => x.Symbol == symbol);
+            var data = f.Data(kind.Id, new(2099, 3, 5), null, f.Line(1, 100, 23) with { IsBeforeCorrection = true }, f.Line(2, 80, 18.4m));
+            var correction = await f.Create(data with
+            {
+                Header = data.Header with { ReceivedDate = symbol == "FKZ" ? new(2099, 3, 5) : null },
+                VatSummaries = [new(f.Kr, f.Rate, -20, -4.6m)]
+            });
+            var route = Root + $"/documents/{correction.Id}/vat-register";
+            var proposal = await Ok<VatEntryProposal>(f.Edit.PostAsJsonAsync(route + "/proposal", new VatEntryProposalRequest(), Web));
+            Assert.Equal(VatEntryEventKind.Correction, Assert.Single(proposal.Entries).EventKind);
+            await Ok<VatDocumentRegister>(f.Edit.PostAsJsonAsync(route, new VatEntrySaveRequest(Guid.NewGuid(), proposal.DocumentRowVersion, proposal.Entries, proposal.RegisterState), Web));
+            await Changes(name, correction.Id);
+        }
+
         // Stawka objęta wierszem zniknęła z dokumentu; dokument bez wiersza; wiersz przeniesiony ze starego programu.
         await f.Db.DocumentLines.Where(x => x.DocumentId == sale.Id && x.VatRateId == other).ExecuteDeleteAsync();
         await f.Db.DocumentVatSummaries.Where(x => x.DocumentId == sale.Id && x.VatRateId == other).ExecuteDeleteAsync();

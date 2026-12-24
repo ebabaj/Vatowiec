@@ -32,21 +32,25 @@ public static class GeneratedJpk
     // kolejny numer „(2)”, „(3)”. Zwraca ścieżkę pliku o podanej treści.
     public static async Task<string> SaveBeside(string path, byte[] content)
     {
-        var target = Unique(path, content);
-        if (!File.Exists(target)) await File.WriteAllBytesAsync(target, content);
-        return target;
-    }
-
-    public static string Unique(string path, byte[] content)
-    {
         var sha = Convert.ToHexString(SHA256.HashData(content));
-        return Names(path).First(x => !File.Exists(x) || Hash(x) == sha);
+        foreach (var target in Names(path))
+        {
+            if (File.Exists(target)) { if (Hash(target) == sha) return target; continue; }
+            FileStream file;
+            // Nazwę zajmuje samo utworzenie pliku, więc dwa okna programu nie zapiszą do tego samego.
+            try { file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+            catch (IOException) when (File.Exists(target)) { if (Hash(target) == sha) return target; continue; }
+            try { await using (file) await file.WriteAsync(content); }
+            catch { File.Delete(target); throw; } // Niepełny plik (np. brak miejsca) nie zostaje pod nazwą deklaracji.
+            return target;
+        }
+        throw new InvalidOperationException();
     }
 
-    // Plik na dysku o treści deklaracji (SHA-256) — pod tą nazwą albo z numerem; null — nie ma go. Bez znanego skrótu decyduje nazwa.
+    // Plik na dysku o treści deklaracji (SHA-256) — pod tą nazwą albo z numerem; null — nie ma go albo nie wiadomo, czy to ta treść.
     public static string? Existing(string path, string? sha256)
     {
-        if (sha256 is null) return File.Exists(path) ? path : null;
+        if (sha256 is null) return null;
         return Names(path).TakeWhile(File.Exists).FirstOrDefault(x => string.Equals(Hash(x), sha256, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -65,13 +69,6 @@ public static class GeneratedJpk
             return Convert.ToHexString(SHA256.HashData(file));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
-    }
-
-    // Podgląd HTML pliku XML: istniejący tylko wtedy, gdy powstał po nim; inaczej tworzony od nowa. null — nie ma czym go utworzyć.
-    public static async Task<string?> Html(string xml)
-    {
-        var html = Path.ChangeExtension(xml, ".html");
-        return File.Exists(html) && File.GetLastWriteTimeUtc(html) >= File.GetLastWriteTimeUtc(xml) ? html : await JpkViewerRunner.Render(xml);
     }
 
     public static async Task WritePath(IVatowiecApiClient api, Guid companyId, DeclarationResponse declaration, string path, Action<string> report)

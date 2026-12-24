@@ -37,4 +37,6 @@ programu przenoszą rejestry do arkusza i tam je sprawdzają, sumują i porównu
 - Sumę dodawaj w `SheetTotals` tylko, gdy każdy widoczny wiersz do niej wchodzi albo podaje ją serwer.
 - Testy: `SheetExportTests` i `PilotScreensUiTests` (menu w prawdziwym oknie).
 - Lista zmieniona w trakcie wczytywania porcji (`TableChunks.Shifted`) nie trafia do arkusza. Program prosi o odświeżenie. Nowa lista
-  porcjami musi używać `TableChunks` i być w `IsShifted` (2026-12-24).
+  porcjami musi używać `TableChunks<T>` i być w `IsShifted` oraz `IsCurrent` (2026-12-24).
+- Lista z kilku porcji jest przed zapisem czytana drugi raz: kolejność i wersje wierszy muszą być takie same jak na ekranie (`IsCurrent`).
+  Przy ewidencji VAT porównuje się też sumy.

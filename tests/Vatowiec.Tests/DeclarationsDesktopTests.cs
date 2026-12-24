@@ -163,7 +163,7 @@ public sealed class DeclarationsDesktopTests : IDisposable
     {
         var screen = Screen();
         var folder = ReportFolders.EnsureJpk("Firma: Test");
-        api.Items.Add(FakeApi.Item(4, Path.Combine(folder, "JPK_V7M.xml")) with { UpoFileName = "UPO_abc.xml" });
+        api.Items.Add(FakeApi.Item(4, Path.Combine(folder, "JPK_V7M.xml")) with { UpoFileName = "UPO_abc.xml", UpoSha256 = Sha("<pobrany/>") });
         await screen.Load();
         screen.Selected = screen.Rows[0];
         Assert.True(screen.CanOpenUpo);
@@ -336,7 +336,11 @@ public sealed class DeclarationsDesktopTests : IDisposable
         {
             Upos.Add((id, value));
             var index = Items.FindIndex(x => x.Id == id);
-            Items[index] = Items[index] with { UpoPdfFileName = value.FileName };
+            Items[index] = Items[index] with
+            {
+                UpoPdfFileName = value.FileName,
+                UpoPdfSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(value.ContentBase64!)))
+            };
             return Task.FromResult(Items[index]);
         }
         public Task DeleteDeclaration(Guid companyId, int id, string rowVersion)
@@ -402,15 +406,25 @@ public sealed class DeclarationsDesktopTests : IDisposable
         await screen.Open(DeclarationFileKinds.Xml); // drugi raz — bez pobierania i bez kolejnej kopii
         Assert.Equal((own, 1, 2), (opened[^1], api.Downloads, Directory.GetFiles(folder).Length));
 
-        // Podgląd starszy niż plik XML należy do poprzedniej treści; bez JpkViewer otwiera się XML.
+        // Zastany podgląd HTML, także nowszy niż XML, może dotyczyć innego pliku: bez JpkViewer otwiera się XML, a z nim — nowy podgląd.
         var html = Path.ChangeExtension(own, ".html");
-        await File.WriteAllTextAsync(html, "stary podgląd");
-        File.SetLastWriteTimeUtc(html, File.GetLastWriteTimeUtc(own).AddMinutes(-1));
-        await screen.Open(DeclarationFileKinds.Xml);
-        Assert.Equal(own, opened[^1]);
+        await File.WriteAllTextAsync(html, "cudzy podgląd");
         File.SetLastWriteTimeUtc(html, File.GetLastWriteTimeUtc(own).AddMinutes(1));
         await screen.Open(DeclarationFileKinds.Xml);
-        Assert.Equal(html, opened[^1]);
+        Assert.Equal(own, opened[^1]);
+        void Viewer(string command) // Bez async: wartość ustawiona w metodzie asynchronicznej nie wraca do testu.
+        {
+            var viewer = Path.Combine(root, "JpkViewer.cmd");
+            File.WriteAllText(viewer, "@echo off\r\n" + command + "\r\n");
+            JpkViewerRunner.ExecutableForTests.Value = viewer;
+        }
+        Viewer("echo nowy> \"%~dpn2.html\"");
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal((html, "nowy"), (opened[^1], (await File.ReadAllTextAsync(html)).Trim()));
+        // Program podglądu niczego nie zapisał — stary podgląd nie udaje nowego.
+        Viewer("exit /b 0");
+        await screen.Open(DeclarationFileKinds.Xml);
+        Assert.Equal(own, opened[^1]);
 
         await File.WriteAllTextAsync(Path.Combine(folder, "UPO_abc.xml"), "<cudze/>");
         await screen.OpenUpo();
@@ -428,5 +442,14 @@ public sealed class DeclarationsDesktopTests : IDisposable
         Assert.Equal(first, await GeneratedJpk.Save("Firma: Test", "JPK_V7M.xml", Base64("<pierwszy/>")));
         Assert.Equal(("JPK_V7M.xml", "JPK_V7M (2).xml"), (Path.GetFileName(first), Path.GetFileName(second)));
         Assert.Equal(("<pierwszy/>", "<drugi/>"), (await File.ReadAllTextAsync(first), await File.ReadAllTextAsync(second)));
+        // Plik bez zapisanego skrótu: nazwa nie potwierdza, że to plik deklaracji.
+        Assert.Null(GeneratedJpk.Existing(first, null));
+        Assert.Equal(second, GeneratedJpk.Existing(first, Sha("<drugi/>")));
+
+        // Równoległy zapis pod tą samą nazwą (kilka okien programu): każda treść ma własny plik.
+        var texts = Enumerable.Range(1, 12).Select(i => $"<plik nr='{i}'/>").ToArray();
+        var paths = await Task.WhenAll(texts.Select(x => Task.Run(() => GeneratedJpk.SaveBeside(Path.Combine(Path.GetDirectoryName(first)!, "Rownolegle.xml"), Encoding.UTF8.GetBytes(x)))));
+        Assert.Equal(texts.Length, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        for (var i = 0; i < texts.Length; i++) Assert.Equal(texts[i], await File.ReadAllTextAsync(paths[i]));
     }
 }
