@@ -113,7 +113,7 @@ public sealed class PersonalFullProgramTests
     });
 
     // Sprzątanie także po nieudanej próbie, na każdym jej etapie; jego błąd nie przesłania wtedy błędu testu.
-    private static async Task Isolated(Func<string, Task> test)
+    internal static async Task Isolated(Func<string, Task> test)
     {
         var root = PersonalSetupTests.NewRoot(); var passed = false;
         try { await test(root); passed = true; }

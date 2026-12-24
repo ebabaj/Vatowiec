@@ -73,10 +73,10 @@ public sealed class PersonalSetupTests
     }
 
     [PersonalLocalDbFact]
-    public async Task RealLocalDb_InterruptedInitializationResumes_LoginRestartAndPermanentSeal()
+    public Task RealLocalDb_InterruptedInitializationResumes_LoginRestartAndPermanentSeal() => PersonalFullProgramTests.Isolated(async root =>
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var root = NewRoot(); PersonalDatabaseTarget target; Guid company;
+        PersonalDatabaseTarget target; Guid company;
         using (var setup = new PersonalInstallation(root))
         {
             target = setup.Target; company = setup.State.CompanyId;
@@ -132,12 +132,12 @@ public sealed class PersonalSetupTests
         Assert.DoesNotContain("Fictional-Setup-42!", await File.ReadAllTextAsync(Path.Combine(root, "installation.json")));
         await PersonalInstallation.LocalDb("stop", target.Instance);
         Report(root, target, "interruption-before-administrator, atomic audit, validation, pipe isolation, real HTTPS login, restart, permanent seal");
-    }
+    });
 
     [PersonalLocalDbFact]
-    public async Task RealLocalDb_KilledWorkerResumesSameInstallationWithoutReset()
+    public Task RealLocalDb_KilledWorkerResumesSameInstallationWithoutReset() => PersonalFullProgramTests.Isolated(async root =>
     {
-        var root = NewRoot(); var interrupted = false;
+        var interrupted = false;
         using (var backend = new PersonalBackend(root))
         {
             Assert.True((await backend.Send(new())).Success);
@@ -170,13 +170,13 @@ public sealed class PersonalSetupTests
             Report(root, setup.Target, "actual worker process terminated during company provisioning; restart and same-identity recovery, no reset");
             await PersonalInstallation.LocalDb("stop", setup.Target.Instance);
         }
-    }
+    });
 
     [PersonalLocalDbFact]
-    public async Task RealLocalDb_CrashAfterCommitDoesNotRecreateAdministratorOrCompany()
+    public Task RealLocalDb_CrashAfterCommitDoesNotRecreateAdministratorOrCompany() => PersonalFullProgramTests.Isolated(async root =>
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var root = NewRoot(); PersonalDatabaseTarget target;
+        PersonalDatabaseTarget target;
         using (var setup = new PersonalInstallation(root))
         {
             target = setup.Target;
@@ -192,14 +192,13 @@ public sealed class PersonalSetupTests
         }
         await PersonalInstallation.LocalDb("stop", target.Instance);
         Report(root, target, "interruption-after-commit, authoritative SQL seal recovery, no duplicate accounts or company");
-    }
+    });
 
     // Przegląd 98c977d, R18: baza firmy z nowszej wersji zatrzymuje aktualizację, zanim zmieni się baza programu.
     [PersonalLocalDbFact]
-    public async Task RealLocalDb_UpdateChecksEveryDatabaseBeforeFirstChange()
+    public Task RealLocalDb_UpdateChecksEveryDatabaseBeforeFirstChange() => PersonalFullProgramTests.Isolated(async root =>
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var root = NewRoot();
         using var setup = new PersonalInstallation(root);
         await setup.Initialize(Input(), _ => Task.CompletedTask);
         await using var system = System(setup.Target);
@@ -218,7 +217,7 @@ public sealed class PersonalSetupTests
         Assert.DoesNotContain(last, await system.Database.GetAppliedMigrationsAsync());
         Report(root, setup.Target, "update: every migration history checked before the first change");
         await PersonalInstallation.LocalDb("stop", setup.Target.Instance);
-    }
+    });
 
     private static SystemDbContext System(PersonalDatabaseTarget target) => new(new DbContextOptionsBuilder<SystemDbContext>().UseSqlServer(target.Connection(target.System)).Options);
     private sealed class SimulatedInterruption : Exception;
