@@ -543,6 +543,36 @@ public sealed class VatEntryCalculatorTests
         Assert.Contains(VatBadDebtCalculator.Propose(doc, [], BadDebt("BadDebt"), [new(2026, 7, 1)], Today).Blocking, x => x.Contains("najpierw ujmij"));
     }
 
+    // Przegląd 98c977d, R06: kolejna ulga obejmuje najwyżej to, czego nie objęły wcześniejsze.
+    [Fact]
+    public void BadDebt_NextReduction_IsLimitedByEarlierOnes()
+    {
+        var doc = BadDebtSale();
+        var rows = new List<VatAdjustmentEntry> { SaleRow(1, "Regular", 202606, null, 50, 4, 100, 23) };
+        VatEntryCalculation Next(decimal? amount = null) => VatBadDebtCalculator.Propose(doc, rows, BadDebt("BadDebt", new(2026, 7, 1), amount: amount), [new(2026, 6, 1), new(2026, 7, 1)], Today);
+        rows.Add(new(2, "Sale", "BadDebt", 1, 202608, null, Next(100m).Entries.Single().Amounts, false));
+        Assert.Contains(Next(100m).Blocking, x => x.Contains("zostało 77,00 brutto"));
+        // Bez podanej kwoty — dokładnie reszta, co do grosza w każdym polu.
+        var rest = Assert.Single(Next().Entries);
+        rows.Add(new(3, "Sale", "BadDebt", 1, 202609, null, rest.Amounts, false));
+        Assert.Equal([-50m, -4m, -100m, -23m], new[] { "K_17", "K_18", "K_19", "K_20" }.Select(f => rows.Skip(1).SelectMany(x => x.Amounts).Where(x => x.Field == f).Sum(x => x.Amount)));
+        Assert.Null(VatBadDebtCalculator.Exceeded(rows));
+        // Zapłata nie odnawia limitu: zapłaconej należności nie zalicza się drugi raz do ulgi.
+        rows.Add(SaleRow(4, "BadDebtPaid", 202612, 3, 1, 0, 1, 0));
+        Assert.Contains(Next(1m).Blocking, x => x.Contains("całą fakturę"));
+
+        // Zapis sprawdza sumę wszystkich wierszy: dwie raty naraz i zapłatę większą niż zmniejszenie.
+        VatAdjustmentEntry[] basis = [rows[0]];
+        Assert.Contains("o 88,50", VatBadDebtCalculator.Exceeded([.. basis, SaleRow(0, "BadDebt", 202608, null, -50, -4, -100, -23), SaleRow(0, "BadDebt", 202609, null, -25, -2, -50, -11.50m)]));
+        Assert.Null(VatBadDebtCalculator.Exceeded([.. basis, SaleRow(0, "BadDebt", 202608, null, -25, -2, -50, -11.50m), SaleRow(0, "BadDebt", 202609, null, -25, -2, -50, -11.50m)]));
+        Assert.Contains("po zapłacie", VatBadDebtCalculator.Exceeded([.. basis, SaleRow(2, "BadDebt", 202608, null, 0, 0, -50, -11.50m), SaleRow(0, "BadDebtPaid", 202612, 2, 0, 0, 60, 13.80m)]));
+
+        var purchase = Purchase([new(Kr, Rate23, 100, 23, null)], new(2026, 6, 1), new(2026, 6, 3));
+        VatAdjustmentEntry[] bought = [new(1, "Purchase", "Regular", 3, 202606, null, [new("K_42", 50), new("K_43", 11.50m)], false), new(2, "Purchase", "DebtorCorr", 3, 202608, null, [new("K_46", -4m)], false)];
+        Assert.Equal([new VatRegisterAmountItem("K_46", -7.50m)], VatBadDebtCalculator.Propose(purchase, bought, BadDebt("DebtorCorr", new(2026, 7, 1)), [], Today).Entries.Single().Amounts);
+        Assert.NotNull(VatBadDebtCalculator.Exceeded([.. bought, new(0, "Purchase", "DebtorCorr", 3, 202609, null, [new("K_46", -11.50m)], false)]));
+    }
+
     [Fact]
     public void BadDebt_SalePaid_IncreasesInPaymentMonth_LimitedByRemainingReduction()
     {

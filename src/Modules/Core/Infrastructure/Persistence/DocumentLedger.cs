@@ -15,6 +15,8 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
     // Follows — wpis zgodny z wyliczeniem dla treści dokumentu z tej chwili; taki nadąża za dokumentem, inny zostaje bez zmian.
     internal sealed record LedgerState(KpirEntryDraft[] Kpir, RevenueEntryDraft[] Revenue, bool Follows, string[] Accepted, object? Calculated)
     {
+        // Pozycje policzone stawką podstawową firmy, które użytkownik zatwierdził razem z zapisanym wpisem.
+        public IReadOnlyCollection<(int Line, decimal Rate)> Defaulted { get; init; } = [];
         public bool Empty => Kpir.Length == 0 && Revenue.Length == 0;
         public IEnumerable<int> Periods => Kpir.Select(x => x.Period).Concat(Revenue.Select(x => x.Period));
     }
@@ -51,7 +53,8 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
             return new(book, records, revenue.Count == 0 && kpir is [{ LegacyNumber: null }] && calculated is [{ } one] && Same(one, book[0]), result.Blocking, calculated);
         }
         var proposal = RevenueEntryCalculator.Propose(source, await _revenue.Context(ct));
-        return new(book, records, revenue.All(x => x.LegacyNumber is null) && Same(proposal.Entries, records), proposal.Blocking, proposal.Entries);
+        return new(book, records, revenue.All(x => x.LegacyNumber is null) && Same(proposal.Entries, records), proposal.Blocking, proposal.Entries)
+        { Defaulted = proposal.Defaulted };
     }
 
     // Propozycja w postaci po zapisie (obcięte odstępy, kod kraju); bez daty nie da się jej zapisać.
@@ -72,6 +75,7 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
         KpirEntryDraft[] kpir = [];
         RevenueEntryDraft[] revenue = [];
         string[] blocking;
+        (int Line, decimal Rate)[] defaulted = [];
         if (book)
         {
             var result = KpirEntryCalculator.Propose(source, await _kpir.Context(ct));
@@ -81,6 +85,7 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
         {
             var result = RevenueEntryCalculator.Propose(source, await _revenue.Context(ct));
             (revenue, blocking) = (result.Entries, result.Blocking);
+            defaulted = [.. result.Defaulted.Except(before.Defaulted)];
         }
         if (!before.Follows)
         {
@@ -116,6 +121,10 @@ internal sealed class DocumentLedger(CompanyDbContext db, TimeProvider clock, Ta
         var periods = book ? kpir.Select(x => x.Period) : revenue.Select(x => x.Period);
         if (!before.Periods.ToHashSet().SetEquals(periods))
             questions.Add(new("ledger_period", $"Wpis w {name} przejdzie z {Months(before.Periods)} do {Months(periods)}. Zapisać?"));
+        // ADR-085: stawkę podstawową zatwierdza użytkownik — także wtedy, gdy zmiana dokumentu dopiero teraz obejmuje nią kolejną pozycję.
+        if (defaulted.Length > 0)
+            questions.Add(new("ledger_rate", $"Pozycje bez stawki ryczałtu ({KpirEntryCalculator.Names(defaulted.Select(x => source.Lines[x.Line]))}) wejdą do ewidencji przychodów " +
+                $"według stawki podstawowej firmy {RevenueRecordRules.RatesText(defaulted.Select(x => x.Rate))}. Zapisać?"));
         if (book) await _kpir.Overwrite(documentId, kpir[0], actor, ct);
         else await _revenue.Replace(documentId, revenue, actor, ct);
         messages.Add(book ? $"Przeliczono wpis w księdze za {Months(periods)}." : $"Przeliczono wpis w ewidencji przychodów za {Months(periods)}.");

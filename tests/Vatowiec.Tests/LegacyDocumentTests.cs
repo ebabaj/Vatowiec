@@ -271,6 +271,22 @@ public sealed class LegacyDocumentTests
         Assert.Equal([new(202305, false, 330m, 46m, 0m), new(202306, true, 0m, 0m, 5m)], LegacyVatComparison.Settlements(Package(data)));
     }
 
+    // Przegląd 98c977d, R10: strona albo miesiąc obecne tylko w Vatowcu też są różnicą — inaczej program proponowałby zamknięcie miesiąca.
+    [Fact]
+    public void VatComparison_IncludesSidesAndMonthsOnlyInVatowiec()
+    {
+        var data = LegacyFixture.Company().Document("S00002", "2023.07.03", "FS", "FS/2/2023", "0001", "S", "S1", "N", 100m, 23m);
+        LegacyVatNewEntry[] entries = [new(8, VatRegisterKind.Purchase, 202307, 200m, 46m), new(9, VatRegisterKind.Sale, 202306, 10m, 2.3m),
+            new(10, VatRegisterKind.Sale, 202304, 1m, 0.23m), new(11, VatRegisterKind.Sale, 202308, 1m, 0.23m)];
+        LegacyVatCheckRow[] Compare(int? year) => LegacyVatComparison.Compare(Package(data), Plan(data), entries, year);
+        var rows = Compare(null);
+        Assert.Equal([(202305, VatRegisterKind.Sale), (202305, VatRegisterKind.Purchase), (202306, VatRegisterKind.Sale), (202307, VatRegisterKind.Sale), (202307, VatRegisterKind.Purchase)],
+            rows.Select(x => (x.Period, x.Register)));
+        Assert.Equal((0, 0m, 200m, 46m, "Dokumenty tylko w Vatowcu: 1."), (rows[4].OldDocuments, rows[4].OldNet, rows[4].NetDifference, rows[4].VatDifference, rows[4].Remark));
+        Assert.Equal(LegacyClosingStates.Differs, LegacyClosing.Plan([.. rows.Where(x => x.Period == 202306)], [], [], 202612).Single().State);
+        Assert.Equal(202304, Compare(2023)[0].Period); // rok wybrany w imporcie liczy się od stycznia
+    }
+
     [Fact]
     public void RegisterAmounts_UseRatesWithExchangeRate_OrJpkFields()
     {

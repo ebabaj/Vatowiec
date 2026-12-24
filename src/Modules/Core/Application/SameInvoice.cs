@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vatowiec.Core.Domain;
 
 namespace Vatowiec.Core.Application;
 
@@ -21,6 +22,11 @@ public static class SameInvoice
         if (currency is not null && newCurrency is not null && currency != newCurrency) parts.Add($"waluta {currency} zamiast {newCurrency}");
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
+
+    // Dokument wpisany ręcznie często nie ma wystawcy (pole nieobowiązkowe, ADR-049). Rozpoznajemy go wtedy po sprzedawcy, ale wystawcy nie
+    // wpisujemy sami: przy samofakturowaniu wystawia nabywca. Sprzedaż bez stron to sprzedaż własnej firmy. author — wystawca szukanej faktury.
+    public static bool Unsigned(int? documentAuthor, int? documentSeller, string? direction, int? author) =>
+        documentAuthor is null && author is { } expected && (documentSeller ?? (direction == DocumentDirection.Sale ? Contractor.OwnCompanyId : null)) == expected;
 
     public static string Attention(IReadOnlyList<string> differences) =>
         $"W dokumentach jest już dokument tego wystawcy o tym samym numerze, ale z innymi danymi ({string.Join("; ", differences.Take(3))}). Zapisano osobny dokument — sprawdź, czy to nie duplikat.";

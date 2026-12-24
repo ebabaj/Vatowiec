@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Vatowiec.Core.Application;
 using Vatowiec.Core.Domain;
+using Vatowiec.Core.Infrastructure.Imports;
 using Vatowiec.Core.Infrastructure.Persistence;
 
 namespace Vatowiec.Core.Infrastructure.Documents;
@@ -12,7 +13,13 @@ namespace Vatowiec.Core.Infrastructure.Documents;
 public static class KsefDocumentLinks
 {
     public sealed record Match(int InvoiceId, string KsefNumber, string? Number, string Role, string? Counterparty, DateTimeOffset? AcquiredAt,
-        int DocumentId, bool AddsNumber, string? Problem);
+        int DocumentId, bool AddsNumber, string? Problem)
+    {
+        // Dokument nie ma wystawcy, a zgadza się sprzedawca (SameInvoice.Unsigned). AuthorId — kogo wpisze zatwierdzone powiązanie; null przy
+        // samofakturowaniu albo gdy KSeF tego nie podał: wystawcę wskazuje wtedy użytkownik.
+        public bool MissingAuthor { get; init; }
+        public int? AuthorId { get; init; }
+    }
 
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
 
@@ -56,6 +63,10 @@ public static class KsefDocumentLinks
                 x.IssueDate,
                 x.TotalAmount,
                 x.CurrencyCode,
+                SellerId = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == VatRegisterImporter.SellerRole).Select(p => (int?)p.ContractorId).FirstOrDefault(),
+                SellerTaxId = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == VatRegisterImporter.SellerRole)
+                    .Select(p => db.Contractors.Where(c => c.Id == p.ContractorId).Select(c => c.TaxId).FirstOrDefault()).FirstOrDefault(),
+                Direction = db.DocumentKinds.Where(k => k.Id == x.DocumentKindId).Select(k => k.Direction).FirstOrDefault(),
                 AuthorTaxId = db.Contractors.Where(c => c.Id == x.AuthorContractorId).Select(c => c.TaxId).FirstOrDefault()
             }).ToListAsync(ct);
         var byKsef = documents.Where(x => x.KsefNumber is not null).ToLookup(x => x.KsefNumber!, StringComparer.Ordinal);
@@ -77,15 +88,19 @@ public static class KsefDocumentLinks
                 continue;
             }
             var found = byNumber[FakturaXlMapping.Normalize(x.InvoiceNumber)]
-                .Where(d => sale ? d.AuthorContractorId == Contractor.OwnCompanyId : d.AuthorContractorId != Contractor.OwnCompanyId && nip.Length > 0 && Digits(d.AuthorTaxId) == nip).ToList();
-            foreach (var d in found)
+                .Select(d => (Document: d, Unsigned: sale ? SameInvoice.Unsigned(d.AuthorContractorId, d.SellerId, d.Direction, Contractor.OwnCompanyId)
+                    : d.SellerId != Contractor.OwnCompanyId && nip.Length > 0 && Digits(d.SellerTaxId) == nip && SameInvoice.Unsigned(d.AuthorContractorId, d.SellerId, d.Direction, d.SellerId)))
+                .Where(x => x.Unsigned || (sale ? x.Document.AuthorContractorId == Contractor.OwnCompanyId
+                    : x.Document.AuthorContractorId is not (null or Contractor.OwnCompanyId) && nip.Length > 0 && Digits(x.Document.AuthorTaxId) == nip)).ToList();
+            foreach (var (d, unsigned) in found)
             {
                 var different = new List<string>();
                 if (d.IssueDate != x.IssueDate) different.Add($"data wystawienia (KSeF {Date(x.IssueDate)}, dokument {Date(d.IssueDate)})");
                 if (d.TotalAmount != x.GrossAmount) different.Add($"kwota brutto (KSeF {Amount(x.GrossAmount)}, dokument {Amount(d.TotalAmount)})");
                 if (d.CurrencyCode is { } currency && x.Currency is { } invoiced && currency != invoiced) different.Add($"waluta (KSeF {invoiced}, dokument {currency})");
                 matches.Add(Row(d.Id, true, found.Count > 1 ? "Kilka dokumentów tego wystawcy ma ten sam numer — wpisz numer KSeF we właściwym dokumencie."
-                    : different.Count > 0 ? $"Różni się {string.Join(" i ", different)}. Jeżeli to ta sama faktura, wpisz numer KSeF w dokumencie." : null));
+                    : different.Count > 0 ? $"Różni się {string.Join(" i ", different)}. Jeżeli to ta sama faktura, wpisz numer KSeF w dokumencie." : null) with
+                { MissingAuthor = unsigned, AuthorId = unsigned && x.IsSelfInvoicing == false ? sale ? Contractor.OwnCompanyId : d.SellerId : null });
             }
         }
         // Dwie faktury pasujące do jednego dokumentu: z tym samym numerem KSeF rozstrzyga rola, inaczej — użytkownik.

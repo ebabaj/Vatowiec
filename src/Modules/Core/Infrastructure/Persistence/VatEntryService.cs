@@ -207,15 +207,23 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         var loaded = await Source(documentId, ct) ?? throw Error(404, "document_not_found", "Nie znaleziono dokumentu.");
         var source = loaded.Source;
         var stored = await Stored(documentId, ct);
-        var entries = stored.Select(x => new VatAdjustmentEntry(x.Entry.Id, x.Entry.Register, x.Entry.EventKind,
-            x.Entry.VatRegisterId, x.Entry.Period, x.Entry.RelatedEntryId, [.. x.Amounts.Select(a => new VatRegisterAmountItem(a.Field, a.Amount))],
-            x.Entry.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase)).ToList();
+        var entries = stored.Select(x => Adjustment(x, source)).ToList();
         var dues = await db.DocumentPayments.AsNoTracking()
             .Where(x => x.DocumentId == documentId && x.PaymentKind == DocumentPaymentKind.Due && x.Date != null)
             .Select(x => x.Date!.Value).Distinct().ToListAsync(ct);
         var result = VatBadDebtCalculator.Propose(source, entries, request, dues, Today);
         return new(documentId, Convert.ToBase64String(loaded.RowVersion), result.Entries, result.Lines, result.Warnings, result.Blocking,
             RegisterState: State(stored));
+    }
+
+    private static VatAdjustmentEntry Adjustment(StoredEntry x, VatEntrySource source) => new(x.Entry.Id, x.Entry.Register, x.Entry.EventKind,
+        x.Entry.VatRegisterId, x.Entry.Period, x.Entry.RelatedEntryId, [.. x.Amounts.Select(a => new VatRegisterAmountItem(a.Field, a.Amount))],
+        x.Entry.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase);
+
+    // §7.11: propozycja mogła powstać przed innym zapisem, a kwoty da się poprawić ręcznie — sumę korekt sprawdzamy na tym, co zostanie w ewidencji.
+    private static void EnsureBadDebtLimit(IEnumerable<VatAdjustmentEntry> entries)
+    {
+        if (VatBadDebtCalculator.Exceeded([.. entries]) is { } problem) throw Error(409, "vat_bad_debt_exceeded", problem);
     }
 
     public async Task<VatDocumentRegister> Read(int documentId, CancellationToken ct)
@@ -338,6 +346,9 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                 throw new VatEntryException(400, "validation_failed", "Zapłata musi wskazywać korektę tej faktury.",
                     new() { [$"Entries[{i}].RelatedEntryId"] = ["Wskaż wiersz ulgi albo korekty tej faktury."] });
         }
+        if (request.Entries.Any(x => VatBadDebtCalculator.Kinds.Contains(x.EventKind ?? "")))
+            EnsureBadDebtLimit(storedEntries.Select(x => Adjustment(x, source)).Concat(request.Entries.Select(x => new VatAdjustmentEntry(0, x.Register, x.EventKind ?? VatEntryEventKind.Regular,
+                x.VatRegisterId, x.Period, x.RelatedEntryId, x.Amounts ?? [], x.Register == VatRegisterKind.Sale && source.Direction == DocumentDirection.Purchase))));
         foreach (var side in request.Entries.GroupBy(x => x.Register))
         {
             var ordinals = side.SelectMany(x => x.Lines ?? []).Select(x => x.Ordinal).ToList();
@@ -463,6 +474,8 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                 throw Error(400, "validation_failed", problem);
         }
         var amountsChanged = !before.Amounts.OrderBy(x => x.Field).SequenceEqual(amounts.OrderBy(x => x.Field));
+        if (amountsChanged && VatBadDebtCalculator.Kinds.Contains(entry.EventKind))
+            EnsureBadDebtLimit((await Stored(entry.DocumentId, ct)).Select(x => Adjustment(x, source)).Select(x => x.Id == entryId ? x with { Amounts = amounts } : x));
         entry.Period = value.Period;
         entry.VatRegisterId = value.VatRegisterId;
         entry.SaleDate = value.SaleDate;

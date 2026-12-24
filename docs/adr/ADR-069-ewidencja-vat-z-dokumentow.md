@@ -752,6 +752,10 @@ Działania w programie (prawo `EditDocuments`, audyt jak każdy wiersz, §7.1):
   wpisuje kwoty stawek sam;
 - podstawą wyliczenia są wiersze ewidencji dokumentu (to, co faktycznie ujęto i odliczono), nie sama stopka — przy
   zakupie z odliczeniem 50% korekta dotyczy odliczonej połowy;
+- kolejna ulga tej samej faktury obejmuje najwyżej kwotę, której nie objęły wcześniejsze (przegląd `98c977d`, R06,
+  2026-12-24). Bez podanej kwoty program proponuje resztę. Zapłata po uldze nie odnawia limitu, bo zapłaconej części nie
+  zalicza się do ulgi drugi raz. Limit sprawdza też serwer przy zapisie i przy poprawce wiersza (409
+  `vat_bad_debt_exceeded`), regułę ma wyłącznie `VatBadDebtCalculator.Exceeded`;
 - **zwiększenie jest powiązane z wierszem zmniejszenia** (`RelatedEntryId`, §9 pkt 13) i ograniczone **pozostałą**
   kwotą: zmniejszenie 100 zł, zwiększenia 60 zł i 60 zł → drugie zwiększenie najwyżej 40 zł (program pokazuje
   przekroczenie 20 zł). Saldo liczy się według stawek;

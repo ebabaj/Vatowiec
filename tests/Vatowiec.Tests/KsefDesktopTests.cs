@@ -161,6 +161,13 @@ public sealed class KsefScreenTests
         Assert.Empty(api.KsefLinked);
         Assert.Contains("FV 1/2099 — Nabywca fikcyjny", prompts[0]); Assert.Contains("została wysłana", prompts[0]); Assert.DoesNotContain("FZ 3/2099", prompts[0]);
         Assert.Contains("FZ 3/2099: Różni się kwota brutto.", screen.UnclearText);
+        // R21: dokumenty bez wystawcy są nazwane w pytaniu — zgoda użytkownika potwierdza wystawcę.
+        var known = api.KsefLinkRows;
+        api.KsefLinkRows = [known[0] with { MissingAuthor = true, AddsAuthor = true }, new(14, 74, "K-14", "FV 4/2099", "Seller", null, true, null) { MissingAuthor = true }];
+        await screen.Link();
+        Assert.Contains("FV 1/2099 — Nabywca fikcyjny (bez wystawcy)", prompts[^1]); Assert.Contains("według faktury w KSeF (sprzedawca): 1.", prompts[^1]);
+        Assert.Contains("wystawca zostanie pusty", prompts[^1]);
+        api.KsefLinkRows = known;
         answer = true;
         await screen.Link();
         Assert.Equal([new(11, 71, "zgoda"), new(12, 72)], api.KsefLinked);

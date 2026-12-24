@@ -401,7 +401,15 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         {
             var old = (await Load(db, companyId, documentId, ct))!.Data;
             var state = await State(documentId, ct);
-            var (data, _) = await Store(documentId, old, old with { Header = old.Header with { KsefNumber = match.KsefNumber, KsefAssignedAt = match.AcquiredAt ?? old.Header.KsefAssignedAt } }, actor, ct);
+            var (data, _) = await Store(documentId, old, old with
+            {
+                Header = old.Header with
+                {
+                    KsefNumber = match.KsefNumber,
+                    KsefAssignedAt = match.AcquiredAt ?? old.Header.KsefAssignedAt,
+                    AuthorContractorId = old.Header.AuthorContractorId ?? match.AuthorId
+                }
+            }, actor, ct);
             await Effects(documentId, state, old, data, new(), new(), [], agreement, actor, ct);
         }
         await KsefDocumentLinks.Set(db, invoiceId, documentId, ct);

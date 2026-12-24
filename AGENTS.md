@@ -139,6 +139,11 @@ ilości **tylko ostrzega** — zaliczka i plik JPK liczą się dalej. Etapy 1–
 właściciel, filtry) czyta w kliencie wyłącznie `LatestRead` — samo `run(Read)` gubiło zmianę zrobioną w trakcie odczytu. Szczegółów podatności nie wpisuj do repozytorium (jest publiczne) przed
 wydaniem poprawki.
 
+**Przegląd zmiany 98c977d (polecenie właściciela 2026-12-24, [raport](docs/przeglad-kodu-98c977d.md)):** poprawki w trzech etapach, w tym zakresie agent sam robi
+commity i push. Etap 1: dokument bez wystawcy rozpoznaje po sprzedawcy wyłącznie `SameInvoice.Unsigned` — import nie wpisuje wystawcy sam i nie zakłada drugiego dokumentu
+(nowy import robi tak samo); brak kwoty netto w pozycji nigdy nie jest zerem w księdze; limit ulg na złe długi ma wyłącznie `VatBadDebtCalculator.Exceeded`; pozycja, która dopiero
+po zmianie dokumentu wchodzi według stawki podstawowej ryczałtu, wymaga zgody (`ledger_rate`).
+
 **Osiem usprawnień po uwagach użytkownika starego programu (polecenie właściciela 2026-12-24):** kilka firm w osobnych oknach, procent kosztów
 w KPiR, FP przy imporcie, eksport tabel do arkusza, „Dodaj firmę” na ekranie wyboru, odsyłacze dokument → wpis, jednoznaczne nazwy kolumn, prostsze
 wprowadzanie dokumentów. W tym zakresie agent sam robi commit i push po każdym punkcie, a po ostatnim — pełną baterię testów; bez wydania.

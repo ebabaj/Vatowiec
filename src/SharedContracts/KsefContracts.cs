@@ -44,6 +44,9 @@ public sealed record KsefLinkRow(int InvoiceId, int DocumentId, string KsefNumbe
 {
     public string[] Questions { get; init; } = [];
     public string? Agreement { get; init; }
+    // Dokument nie ma wystawcy (zgadza się sprzedawca); AddsAuthor — powiązanie wpisze też wystawcę według faktury.
+    public bool MissingAuthor { get; init; }
+    public bool AddsAuthor { get; init; }
 }
 public sealed record KsefLinkItem(int InvoiceId, int DocumentId, string? Agreement = null);
 public sealed record KsefLinkRequest(KsefLinkItem[] Items)

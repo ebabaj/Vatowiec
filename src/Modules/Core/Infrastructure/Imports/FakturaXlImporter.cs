@@ -108,6 +108,8 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
             {
                 x.Id,
                 x.AuthorContractorId,
+                Seller = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == SellerRole).Select(p => (int?)p.ContractorId).FirstOrDefault(),
+                Direction = db.DocumentKinds.Where(k => k.Id == x.DocumentKindId).Select(k => k.Direction).FirstOrDefault(),
                 x.NumberNormalized,
                 x.KsefNumber,
                 x.IssueDate,
@@ -141,6 +143,13 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
                 .Select(x => (Row: x, Text: SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency)))
                 .Where(x => x.Text is not null).ToList();
             matches = [.. matches.Except(others.Select(x => x.Row))];
+            // Dokument bez wystawcy, ale z tym samym sprzedawcą, numerem, datą i kwotą: wystawcę wpisuje użytkownik, a drugi dokument nie powstaje.
+            foreach (var x in candidates.Where(x => number.Length > 0 && x.NumberNormalized == number && !(x.KsefNumber is { } a && item.Doc.KsefNumber is { } b && a != b) &&
+                         matches.All(m => m.Id != x.Id) && SameInvoice.Unsigned(x.AuthorContractorId, x.Seller, x.Direction, author)))
+                if (SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Doc.IssueDate, item.Doc.Gross, item.Doc.Currency) is { } text) others.Add((x, text));
+                else if (matches.Count == 0)
+                    item.Problem = "Ta faktura jest już w Vatowcu, ale bez wystawcy — wpisz go w dokumencie (Wszystkie pola → Szczegóły) i pobierz fakturę ponownie.";
+            if (item.Problem is not null) continue;
             if (matches.Count == 0 && others.Count > 0) item.Attention = SameInvoice.Attention([.. others.Select(x => x.Text!)]);
             if (matches.Count > 1) { item.Problem = "W Vatowcu jest kilka dokumentów pasujących do tej faktury — sprawdź je."; continue; }
             var found = matches.SingleOrDefault();

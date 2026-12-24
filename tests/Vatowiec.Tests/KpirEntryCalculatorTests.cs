@@ -114,6 +114,23 @@ public sealed class KpirEntryCalculatorTests
         Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Opłata", 10m, 0m, 10m, 5, false)), Context()).Blocking, x => x.Contains("nie trafia do księgi"));
     }
 
+    // Przegląd 98c977d, R03: brak kwoty nie jest zerem, a samo brutto bez znanego VAT nie jest netto.
+    [Fact]
+    public void LineWithoutKnownNet_WaitsForUser()
+    {
+        KpirSourceLine Line(string name, decimal? net, decimal? vat, decimal? gross) => new(name, net, vat, gross, 2, false);
+        string[] Blocking(KpirSource source, string? status = VatStatuses.Active) => KpirEntryCalculator.Propose(source, Context(status)).Blocking;
+        Assert.Contains("Papier", Assert.Single(Blocking(Purchase(null, Line("Papier", null, null, 123m)))));
+        Assert.Contains("Toner", Assert.Single(Blocking(Purchase(null, Line("Papier", 100m, 0m, 100m), Line("Toner", null, null, null)))));
+        Assert.Contains("Usługa", Assert.Single(Blocking(Sale(Line("Usługa", null, null, 123m) with { CategoryId = 1 }))));
+        // Kwoty jednoznaczne: brutto z VAT, jawne zero i brutto w firmie zwolnionej z VAT.
+        Assert.Empty(Blocking(Purchase(23m, Line("Papier", null, 23m, 123m), Line("Rabat", 0m, 0m, 0m))));
+        var exempt = KpirEntryCalculator.Propose(Purchase(null, Line("Papier", null, null, 123m)), Context(VatStatuses.Exempt));
+        Assert.Empty(exempt.Blocking); Assert.Equal(123m, exempt.Entries[0].OtherExpenses);
+        // Pozycja bez VAT na dokumencie, którego stopka ma VAT: prawo do odliczenia rozstrzyga ewidencja VAT.
+        Assert.Contains(Blocking(Purchase(null, Line("Papier", 100m, null, null)) with { SummaryVat = 23m }), x => x.Contains("ewidencji VAT"));
+    }
+
     [Fact]
     public void ResearchCostCorrectionsAndInternalDocuments()
     {

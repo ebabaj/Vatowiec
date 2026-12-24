@@ -7,7 +7,11 @@ namespace Vatowiec.Core.Application;
 public sealed record RevenueContext(IReadOnlyDictionary<int, KpirCategory> Categories, Func<int, string?> VatStatusFor, Func<int, string?> IncomeTaxFormFor,
     Func<int, decimal?> DefaultRateFor, TaxRuleBook Rules);
 
-public sealed record RevenueCalculation(RevenueEntryDraft[] Entries, string[] Blocking, string[] Info, decimal? DefaultRate = null);
+public sealed record RevenueCalculation(RevenueEntryDraft[] Entries, string[] Blocking, string[] Info, decimal? DefaultRate = null)
+{
+    // Pozycje dokumentu (numer od 0) policzone stawką podstawową firmy — zatwierdza je użytkownik (ADR-085 §3.2).
+    public IReadOnlyCollection<(int Line, decimal Rate)> Defaulted { get; init; } = [];
+}
 
 // ADR-085 §3.2: propozycja „Do ewidencji” z pozycji dokumentu — przychód netto według stawek, osobny wiersz na każdą datę sprzedaży.
 public static class RevenueEntryCalculator
@@ -62,6 +66,7 @@ public static class RevenueEntryCalculator
         var defaulted = new List<KpirSourceLine>();
         var grossOnly = new List<KpirSourceLine>();
         var defaults = new List<decimal>();
+        var approvals = new List<(int, decimal)>();
         foreach (var group in booked.GroupBy(x => Date(x.Line)!.Value).OrderBy(x => x.Key))
         {
             var period = Month(group.Key);
@@ -83,6 +88,7 @@ public static class RevenueEntryCalculator
                     if (context.DefaultRateFor(period) is not { } fallback) { withoutRate.Add(line); continue; }
                     defaulted.Add(line);
                     defaults.Add(fallback);
+                    approvals.Add((source.Lines.Index().First(x => ReferenceEquals(x.Item, line)).Index, fallback));
                     rate = fallback;
                 }
                 amounts.Add(new(rate, line.IsBeforeCorrection ? -net : net));
@@ -102,7 +108,8 @@ public static class RevenueEntryCalculator
         if (blocking.Count == 0 && entries.All(x => x.Amounts!.Length == 0)) blocking.Add("Przychód z pozycji dokumentu wynosi zero.");
         if (string.IsNullOrWhiteSpace(source.Number)) blocking.Add("Dokument nie ma numeru — wpisz numer dowodu.");
         return new([.. entries.Where(x => x.Amounts!.Length > 0 || entries.Count == 1)], [.. blocking.Distinct()], [.. info.Distinct()],
-            defaults.Count > 0 ? defaults[^1] : null);
+            defaults.Count > 0 ? defaults[^1] : null)
+        { Defaulted = approvals };
     }
 }
 

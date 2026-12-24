@@ -79,7 +79,7 @@ public sealed class JpkFaImportSqlTests
         db.Documents.AddRange(fromV7, manual); await db.SaveChangesAsync();
         db.DocumentChanges.Add(new DocumentChange("Document", fromV7.Id, owner.Id, Guid.NewGuid(), "jpk", DateTimeOffset.UtcNow.AddHours(-2), "jpk-test", null, "{}"));
         await db.SaveChangesAsync();
-        db.DocumentVatSummaries.Add(new DocumentVatSummary { DocumentId = fromV7.Id, VatCategoryId = kr, NetAmount = 999m, VatAmount = 229.77m });
+        db.DocumentVatSummaries.Add(new DocumentVatSummary { DocumentId = fromV7.Id, VatCategoryId = kr, NetAmount = 999m, VatAmount = 231m });
         db.DocumentLines.Add(new DocumentLine { DocumentId = manual.Id, LineNumber = 1, Name = "Pozycja ręczna", NetAmount = 1m });
         await db.SaveChangesAsync();
         var contractorsBefore = await db.Contractors.CountAsync();

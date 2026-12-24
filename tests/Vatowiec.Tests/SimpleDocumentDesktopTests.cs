@@ -45,6 +45,22 @@ public sealed class SimpleDocumentDesktopTests
         Assert.False(editor.PicksCounterparty);
     }
 
+    // Przegląd 98c977d, R19: pole kontrahenta pokazuje tego, kto jest w dokumencie, także po zmianie na zakładce „Strony”.
+    [Fact]
+    public void Counterparty_ShowsPartyChangedOnPartiesTab()
+    {
+        var editor = Editor();
+        editor.SetCounterparty(8, "Fikcyjna Alfa · 1234563218");
+        var buyer = editor.Parties.Single(x => x.Role!.Id == Buyer);
+        buyer.Contractor = editor.Choices.Contractor(9, "Fikcyjna Beta");
+        Assert.Equal([(Seller, 0), (Buyer, 9)], Parties(editor));
+        Assert.Equal((9, "Fikcyjna Beta"), (editor.CounterpartyId, editor.CounterpartyText));
+        editor.IsSimple = true;
+        Assert.Equal("Fikcyjna Beta", editor.CounterpartyText);
+        editor.SetCounterparty(8, "Fikcyjna Alfa · 1234563218");
+        Assert.Equal((8, "Fikcyjna Alfa · 1234563218"), (buyer.Contractor!.Id, editor.CounterpartyText));
+    }
+
     // Strony wpisane na zakładce „Strony” (np. samofakturowanie) należą do użytkownika — zmiana rodzaju ich nie zamienia.
     [Fact]
     public void Kind_LeavesPartiesEnteredByHand()

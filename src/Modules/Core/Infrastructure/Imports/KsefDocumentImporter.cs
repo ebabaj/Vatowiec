@@ -94,6 +94,8 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             {
                 x.Id,
                 x.AuthorContractorId,
+                Seller = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == SellerRole).Select(p => (int?)p.ContractorId).FirstOrDefault(),
+                Direction = db.DocumentKinds.Where(k => k.Id == x.DocumentKindId).Select(k => k.Direction).FirstOrDefault(),
                 x.NumberNormalized,
                 x.KsefNumber,
                 x.IssueDate,
@@ -113,6 +115,16 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
             // Decyzja właściciela 2026-12-24 (ADR-055 §12): ten sam wystawca i numer to ta sama faktura tylko przy zgodnej dacie i kwocie.
             var others = same.Where(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency) is not null).ToList();
             same = [.. same.Except(others)];
+            // Dokument bez wystawcy, ale z tym samym sprzedawcą, numerem, datą i kwotą: wystawcę potwierdza użytkownik, a drugi dokument nie powstaje.
+            var unsigned = number.Length == 0 || own.Count > 0 ? [] : candidates.Where(x => x.NumberNormalized == number && x.KsefNumber is null && !taken.Contains(x.Id) &&
+                SameInvoice.Unsigned(x.AuthorContractorId, x.Seller, x.Direction, author)).ToList();
+            var otherUnsigned = unsigned.Where(x => SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode, item.Fa.IssueDate, item.Fa.Total, item.Fa.Currency) is not null).ToList();
+            if (same.Count == 0 && unsigned.Count > otherUnsigned.Count)
+            {
+                item.Problem = "Ta faktura jest już w dokumentach, ale bez wystawcy — wybierz „Powiąż z dokumentami”. Jeżeli to inna faktura, wpisz wystawcę w tamtym dokumencie i dodaj ją ponownie.";
+                continue;
+            }
+            others.AddRange(otherUnsigned);
             if (own.Count > 0)
             {
                 var found = own[0];

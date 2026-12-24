@@ -318,7 +318,8 @@ public static class KsefEndpoints
             var rows = new List<KsefLinkRow>();
             foreach (var x in found.Where(x => x.Problem is not null || !x.AddsNumber).Concat(found.Where(x => x.Problem is null && x.AddsNumber).Take(KsefLinkRequest.MaxNumbers)))
             {
-                var row = new KsefLinkRow(x.InvoiceId, x.DocumentId, x.KsefNumber, numbers.GetValueOrDefault(x.DocumentId) ?? x.Number, x.Role, x.Counterparty, x.AddsNumber, x.Problem);
+                var row = new KsefLinkRow(x.InvoiceId, x.DocumentId, x.KsefNumber, numbers.GetValueOrDefault(x.DocumentId) ?? x.Number, x.Role, x.Counterparty, x.AddsNumber, x.Problem)
+                { MissingAuthor = x.MissingAuthor, AddsAuthor = x.AuthorId is not null };
                 if (x is { Problem: null, AddsNumber: true })
                 {
                     var (problem, question) = await DocumentEndpoints.Attempt(writer, () => writer.AssignKsef(x.DocumentId, x.InvoiceId, null, actor, ct, preview: true));

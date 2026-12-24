@@ -76,9 +76,11 @@ public sealed partial class DocumentEditor
     public bool PicksCounterparty => KindDirection is "Sale" or "Purchase" && RoleOf(CounterpartyRole) is not null && RowsOf(CounterpartyRole).Length <= 1;
     public string CounterpartyLabel => IsPurchase ? "Kontrahent (sprzedawca)" : "Kontrahent (nabywca)";
 
-    private string? counterpartyTyped, counterpartyPicked;
+    private string? counterpartyTyped;
+    // Opis z listy podpowiedzi należy do wybranego kontrahenta; po zmianie strony na zakładce „Strony” pole pokazuje nowego.
+    private (int Id, string Label)? counterpartyPicked;
     private bool counterpartyChosen;
-    private string CounterpartyName => RowsOf(CounterpartyRole).FirstOrDefault()?.Contractor is { Id: not null } chosen ? counterpartyPicked ?? chosen.Label : "";
+    private string CounterpartyName => RowsOf(CounterpartyRole).FirstOrDefault()?.Contractor is { Id: not null } chosen ? counterpartyPicked is { } picked && picked.Id == chosen.Id ? picked.Label : chosen.Label : "";
 
     // Tekst wpisany bez wybrania z listy nie jest kontrahentem: zostaje w polu, a „Zapisz” prosi o wybór. Puste pole usuwa kontrahenta.
     public string CounterpartyText
@@ -98,7 +100,7 @@ public sealed partial class DocumentEditor
 
     public void SetCounterparty(int? id, string? label)
     {
-        counterpartyTyped = null; counterpartyPicked = label;
+        counterpartyTyped = null; counterpartyPicked = id is { } known && label is not null ? (known, label) : null;
         var rows = RowsOf(CounterpartyRole);
         if (PicksCounterparty)
         {

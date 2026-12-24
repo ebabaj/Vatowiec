@@ -121,12 +121,16 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
         if (ready.Length > adds.Length) text.Add($"Mają ten sam numer KSeF i zostaną tylko powiązane: {ready.Length - adds.Length}.");
         if (adds.Length > 0)
         {
-            text.Add($"Dostaną numer KSeF (ten sam wystawca, numer, data i kwota): {adds.Length}");
-            text.AddRange(adds.Take(15).Select(x => $"• {x.Number}{(x.Counterparty is { } name ? $" — {name}" : "")}"));
+            text.Add($"Dostaną numer KSeF (ten sam wystawca albo sprzedawca, numer, data i kwota): {adds.Length}");
+            text.AddRange(adds.Take(15).Select(x => $"• {x.Number}{(x.Counterparty is { } name ? $" — {name}" : "")}{(x.MissingAuthor ? " (bez wystawcy)" : "")}"));
             if (adds.Length > 15) text.Add($"… i {adds.Length - 15} kolejnych");
         }
+        // Dokument wpisany bez wystawcy: zgoda użytkownika potwierdza go; przy samofakturowaniu wystawia nabywca, więc pole zostaje puste.
+        if (adds.Count(x => x.AddsAuthor) is > 0 and var authors) text.Add($"Dokumenty bez wystawcy, które dostaną go według faktury w KSeF (sprzedawca): {authors}.");
+        if (adds.Count(x => x is { MissingAuthor: true, AddsAuthor: false }) is > 0 and var open)
+            text.Add($"Dokumenty, w których wystawca zostanie pusty — KSeF nie rozstrzyga, czy to samofakturowanie: {open}. Uzupełnij go w dokumencie.");
         text.AddRange(adds.SelectMany(x => x.Questions).Distinct());
-        text.Add("Treść dokumentów się nie zmieni. Powiązać?");
+        text.Add("Pozostała treść dokumentów się nie zmieni. Powiązać?");
         return string.Join(Environment.NewLine, text);
     }
 

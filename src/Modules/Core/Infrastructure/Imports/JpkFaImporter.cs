@@ -18,8 +18,10 @@ public sealed class JpkFaImporter(CompanyDbContext db)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public sealed class PlannedInvoice(JpkFaInvoice invoice, PlannedContractor? buyer, int? existingId, bool complete)
+    public sealed class PlannedInvoice(JpkFaInvoice invoice, PlannedContractor? buyer, int? existingId, bool complete, string? attention = null)
     {
+        // Opis do „Wymaga uwagi” nowego dokumentu: w kartotece jest inny o tym samym numerze.
+        public string? Attention { get; } = attention;
         public JpkFaInvoice Invoice { get; } = invoice;
         public PlannedContractor? Buyer { get; } = buyer;
         public int? ExistingId { get; } = existingId;
@@ -61,18 +63,44 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         var index = await ContractorIndex.Load(db, ct);
         var numbers = file.Invoices.Select(x => JpkFaMapping.Normalize(x.Number)).Distinct().ToList();
         var existing = (await db.Documents.AsNoTracking()
-                .Where(x => x.AuthorContractorId == Contractor.OwnCompanyId && x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
-                .Select(x => new { x.Id, x.NumberNormalized, Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id) }).ToListAsync(ct))
+                .Where(x => (x.AuthorContractorId == null || x.AuthorContractorId == Contractor.OwnCompanyId) && x.NumberNormalized != null && numbers.Contains(x.NumberNormalized))
+                .Select(x => new
+                {
+                    x.Id,
+                    x.NumberNormalized,
+                    x.AuthorContractorId,
+                    Seller = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == SellerRole).Select(p => (int?)p.ContractorId).FirstOrDefault(),
+                    Direction = db.DocumentKinds.Where(k => k.Id == x.DocumentKindId).Select(k => k.Direction).FirstOrDefault(),
+                    x.IssueDate,
+                    x.TotalAmount,
+                    x.CurrencyCode,
+                    // Suma pustego zbioru to w EF 0, a dokument bez stopki nie ma kwoty do porównania.
+                    Footer = db.DocumentVatSummaries.Any(s => s.DocumentId == x.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == x.Id).Sum(s => (s.NetAmount ?? 0) + (s.VatAmount ?? 0)) : (decimal?)null,
+                    Lines = db.DocumentLines.Any(l => l.DocumentId == x.Id)
+                }).ToListAsync(ct))
+            .Where(x => x.AuthorContractorId is not null || SameInvoice.Unsigned(null, x.Seller, x.Direction, Contractor.OwnCompanyId))
             .ToLookup(x => x.NumberNormalized!);
         foreach (var invoice in file.Invoices)
         {
             var buyer = index.For(JpkFaMapping.Buyer(invoice), invoice.BuyerName, invoice.IssueDate);
-            var matches = existing[JpkFaMapping.Normalize(invoice.Number)].ToList();
-            if (matches.Count > 1) return (null, [$"Konflikt importu — kilka dokumentów o numerze {invoice.Number}."]);
+            // Ten sam numer to ta sama faktura tylko przy zgodnej dacie i kwocie (decyzja właściciela 2026-12-24, ADR-052 §6.2).
+            var compared = existing[JpkFaMapping.Normalize(invoice.Number)].Select(x => (Row: x, Text: SameInvoice.Difference(x.IssueDate, x.TotalAmount, x.Footer, x.CurrencyCode,
+                invoice.IssueDate, invoice.Amounts.TryGetValue("P_15", out var total) ? total : null, invoice.Currency))).ToList();
+            var matches = compared.Where(x => x.Text is null).Select(x => x.Row).ToList();
+            if (matches.Count > 1) return (null, [$"Konflikt importu — kilka dokumentów o numerze {invoice.Number} z tą samą datą i kwotą."]);
             var found = matches.SingleOrDefault();
+            var attention = found is null && compared.Count > 0 ? SameInvoice.Attention([.. compared.Select(x => x.Text!)]) : null;
+            if (attention is not null) plan.Warnings.Add($"Faktura {invoice.Number}: {attention}");
+            // Dokument bez wystawcy: nie zmieniamy go i nie zakładamy drugiego.
+            if (found is { AuthorContractorId: null })
+            {
+                plan.Warnings.Add($"Faktura {invoice.Number} jest już w dokumentach, ale bez wystawcy — nie zmieniono jej. Wpisz wystawcę w dokumencie{(found.Lines ? "" : " i powtórz import, żeby uzupełnić pozycje")}.");
+                plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found.Id, true));
+                continue;
+            }
             if (found?.Lines != true && Unclear(invoice) is not null)
                 plan.Warnings.Add($"Faktura {invoice.Number}: z kwot stopki nie wynika jedna stawka VAT (7% czy 8%, 22% czy 23%). Dokument zapisze się bez stawki, z opisem w „Wymaga uwagi”.");
-            plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found?.Id, found?.Lines == true));
+            plan.Invoices.Add(new PlannedInvoice(invoice, buyer, found?.Id, found?.Lines == true, attention));
         }
         if (index.Planned.Any(x => x.Ambiguous)) return (null, ["Konflikt importu — kilku kontrahentów ma ten sam identyfikator."]);
         plan.Contractors.AddRange(index.Planned);
@@ -184,24 +212,24 @@ public sealed class JpkFaImporter(CompanyDbContext db)
                 SaleDate = invoice.SaleDate,
                 CurrencyCode = invoice.Currency is { } c && currencies.Contains(c) ? c : null,
                 TotalAmount = invoice.Amounts.TryGetValue("P_15", out var total) ? total : null,
-                Notes = BuyerNote(planned)
+                Notes = BuyerNote(planned),
+                Attention = Clip($"{planned.Attention} {Unclear(invoice)}", DocumentValidation.AttentionLength)
             };
             db.Documents.Add(planned.Created);
         }
         await db.SaveChangesAsync(ct);
 
-        // Powiązania wskazują dokumenty sprzedaży firmy po numerze (także te z tego importu).
-        var byNumber = plan.Invoices.ToDictionary(x => JpkFaMapping.Normalize(x.Invoice.Number), x => x.Id, StringComparer.Ordinal);
-        var related = plan.Invoices.SelectMany(x => x.Invoice.AdvanceNumbers.Append(x.Invoice.CorrectedNumber ?? ""))
-            .Select(JpkFaMapping.Normalize).Where(x => x.Length > 0 && !byNumber.ContainsKey(x)).Distinct().ToList();
-        foreach (var x in await db.Documents.AsNoTracking().Where(d => d.AuthorContractorId == Contractor.OwnCompanyId && d.NumberNormalized != null && related.Contains(d.NumberNormalized))
-                     .Select(d => new { d.Id, d.NumberNormalized }).ToListAsync(ct))
-            byNumber.TryAdd(x.NumberNormalized!, x.Id);
+        // Powiązania wskazują dokumenty sprzedaży firmy po numerze (także te z tego importu) — tylko gdy numer ma jeden dokument.
+        var related = plan.Invoices.SelectMany(x => References(x.Invoice)).Select(JpkFaMapping.Normalize).Distinct().ToList();
+        var byNumber = plan.Invoices.Select(x => (Number: JpkFaMapping.Normalize(x.Invoice.Number), x.Id))
+            .Concat((await db.Documents.AsNoTracking().Where(d => d.AuthorContractorId == Contractor.OwnCompanyId && d.NumberNormalized != null && related.Contains(d.NumberNormalized))
+                .Select(d => new { d.Id, d.NumberNormalized }).ToListAsync(ct)).Select(x => (Number: x.NumberNormalized!, x.Id)))
+            .Distinct().ToLookup(x => x.Number, x => x.Id, StringComparer.Ordinal);
 
         var lookups = await Lookups.Load(db, ct);
         foreach (var planned in plan.Invoices.Where(x => x.ExistingId is null))
         {
-            await AddChildren(planned, lookups, byNumber, replaceSummary: false, ct);
+            await AddChildren(planned, planned.Created!, lookups, byNumber, replaceSummary: false, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
             var data = (await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data;
@@ -219,11 +247,10 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             document.IssueDate ??= invoice.IssueDate;
             document.SaleDate ??= invoice.SaleDate;
             document.CurrencyCode ??= invoice.Currency is { } c && currencies.Contains(c) ? c : null;
-            if (Unclear(invoice) is { } unclear && document.Attention?.Contains(unclear, StringComparison.Ordinal) != true)
-                document.Attention = Clip($"{document.Attention} {unclear}", DocumentValidation.AttentionLength);
+            if (Unclear(invoice) is { } unclear) Note(document, unclear);
             document.TotalAmount ??= invoice.Amounts.TryGetValue("P_15", out var total) ? total : null;
             db.Entry(document).Property(x => x.UpdatedAtUtc).IsModified = true;
-            await AddChildren(planned, lookups, byNumber, replaceSummary: true, ct);
+            await AddChildren(planned, document, lookups, byNumber, replaceSummary: true, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
             var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
@@ -232,6 +259,15 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         await db.SaveChangesAsync(ct);
         return import;
     }
+
+    private static void Note(Document document, string text)
+    {
+        if (document.Attention?.Contains(text, StringComparison.Ordinal) != true) document.Attention = Clip($"{document.Attention} {text}", DocumentValidation.AttentionLength);
+    }
+
+    // Numery faktur wskazanych przez fakturę: korygowana i zaliczkowe.
+    private static IEnumerable<string> References(JpkFaInvoice invoice) =>
+        invoice.AdvanceNumbers.Append(invoice.CorrectedNumber ?? "").Where(x => JpkFaMapping.Normalize(x).Length > 0);
 
     private static string? Unclear(JpkFaInvoice invoice) => JpkFaMapping.Summary(invoice).Where(x => x.Category == "KR" && x.Rate is null)
         .Select(x => JpkVatMapping.RateUnclear(x.Net, x.Vat)).ToArray() is { Length: > 0 } found ? string.Join(" ", found) : null;
@@ -246,7 +282,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             await db.DocumentRelationKinds.AsNoTracking().ToDictionaryAsync(x => x.Code, x => x.Id, ct));
     }
 
-    private async Task AddChildren(PlannedInvoice planned, Lookups lookups, Dictionary<string, int> byNumber, bool replaceSummary, CancellationToken ct)
+    private async Task AddChildren(PlannedInvoice planned, Document document, Lookups lookups, ILookup<string, int> byNumber, bool replaceSummary, CancellationToken ct)
     {
         var id = planned.Id; var invoice = planned.Invoice;
         db.DocumentLines.AddRange(invoice.Lines.Select(x => new DocumentLine
@@ -280,6 +316,13 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             foreach (var (kind, value) in JpkFaMapping.Descriptions(invoice))
                 if (lookups.Descriptions.TryGetValue(kind, out var kindId))
                     db.DocumentDescriptions.Add(new DocumentDescription { DocumentId = id, DescriptionKindId = kindId, Value = Clip(value, 3500) });
+        // Kilka dokumentów o tym numerze (np. z różnych lat): zostaje sam numer, a właściwy wskazuje użytkownik.
+        int? Related(string number)
+        {
+            var found = byNumber[JpkFaMapping.Normalize(number)].Where(x => x != id).ToList();
+            if (found.Count > 1) Note(document, $"Dokumentów o numerze {number} jest kilka — wskaż właściwy na zakładce „Powiązania”.");
+            return found.Count == 1 ? found[0] : null;
+        }
         var hasRelations = planned.ExistingId is not null && await db.DocumentRelations.AnyAsync(x => x.DocumentId == id, ct);
         if (!hasRelations)
         {
@@ -289,7 +332,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
                     DocumentId = id,
                     RelationKindId = correctionKind,
                     RelatedNumber = Clip(corrected, 256),
-                    RelatedDocumentId = byNumber.TryGetValue(JpkFaMapping.Normalize(corrected), out var c) && c != id ? c : null,
+                    RelatedDocumentId = Related(corrected),
                     CorrectionReason = Clip(invoice.CorrectionReason, 256),
                     CorrectedPeriod = Clip(invoice.CorrectedPeriod, 256)
                 });
@@ -299,7 +342,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
                     DocumentId = id,
                     RelationKindId = advanceKind,
                     RelatedNumber = Clip(advance, 256),
-                    RelatedDocumentId = byNumber.TryGetValue(JpkFaMapping.Normalize(advance), out var a) && a != id ? a : null
+                    RelatedDocumentId = Related(advance)
                 });
         }
         if (!await db.DocumentParties.AnyAsync(x => x.DocumentId == id, ct))

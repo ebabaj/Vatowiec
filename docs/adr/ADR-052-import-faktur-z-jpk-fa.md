@@ -123,6 +123,11 @@ w tej samej historii co JPK_V7 (`FormCode = JPK_FA (4)`, `Period` = miesiąc
   istniejąca bez pozycji — uzupełnienie (rodzaj z JPK_FA, puste pola
   nagłówka, pozycje, stopka zastąpiona, opisy i powiązania gdy brak, strony
   gdy brak; historia zmian „Update”); z pozycjami — bez zmian.
+  Od 2026-12-24 (przegląd `98c977d`, R07 i R09): ten sam numer to ta sama faktura
+  tylko przy zgodnej dacie i kwocie (`SameInvoice`, ADR-055 §12); przy różnicy powstaje
+  osobny dokument z opisem w „Wymaga uwagi”. Gdy dokumentów o numerze faktury
+  korygowanej albo zaliczkowej jest kilka, powiązanie ma sam numer, a właściwy
+  dokument wskazuje użytkownik.
 - Rozstrzygnięcia pól wieloznacznych w stopce: `P_13_4` — odwrotne
   obciążenie, gdy pozycje mają „oo” albo VAT 0, inaczej ryczałt taksówek 4%;
   `P_13_5` — OSS, gdy `P_14_5` ≠ 0, inaczej usługi UE (prefiks VAT UE

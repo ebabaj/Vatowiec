@@ -97,9 +97,13 @@ public static class KpirEntryCalculator
         // pozycje proporcjonalnie do VAT, także na pominięte w księdze. Gdy odliczono cały VAT stopki, kosztem jest samo netto — również przy
         // fakturze rozliczającej zaliczkę, której pozycje mają pełną wartość, a stopka tylko resztę.
         var status = period == 0 ? null : context.VatStatusFor(period);
+        // Brak kwoty to nie zero, a samo brutto to nie netto (ADR-082 §4): bez kwoty choć jednej pozycji wpis byłby niepełny.
+        var unpriced = booked.Select(x => x.Line).Where(x => x.Net is null && (x.Gross is null || x.Vat is null && status != VatStatuses.Exempt)).ToList();
+        if (unpriced.Count > 0) blocking.Add("Pozycje bez kwoty netto — uzupełnij netto albo stawkę VAT w dokumencie: " + Names(unpriced) + ".");
         var signedVat = booked.Where(x => IncomeTaxRules.IsCostField(x.Category.KpirField)).Select(x => Sign(x.Line) * (x.Line.Vat ?? 0)).ToList();
         var costVat = signedVat.Sum();
-        var hasCostVat = signedVat.Any(x => x != 0);
+        var hasCostVat = signedVat.Any(x => x != 0) ||
+            source.SummaryVat is not (null or 0) && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField) && x.Line.Vat is null);
         if (hasCostVat && status != VatStatuses.Exempt && source.DeductedVat is null)
             blocking.Add(status is null
                 ? "Nie ustalono statusu VAT firmy, a dokument nie jest w ewidencji VAT zakupu — wpisz status w Ustawieniach firmy → Podatki albo najpierw ujmij dokument w ewidencji VAT."
@@ -186,7 +190,7 @@ public static class KpirEntryCalculator
     private static decimal? Amount(Dictionary<string, decimal> amounts, string field) =>
         amounts.TryGetValue(field, out var value) ? decimal.Round(value, 2, MidpointRounding.AwayFromZero) : null;
 
-    internal static string Names(IEnumerable<KpirSourceLine> lines)
+    public static string Names(IEnumerable<KpirSourceLine> lines)
     {
         var names = lines.Select((x, i) => string.IsNullOrWhiteSpace(x.Name) ? $"pozycja bez nazwy" : x.Name.Trim()).Distinct().ToList();
         return string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" i {names.Count - 5} innych" : "");

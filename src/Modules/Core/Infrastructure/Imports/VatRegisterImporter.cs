@@ -85,12 +85,22 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
         var ksefNumbers = file.Sales.Concat(file.Purchases).Select(x => x.KsefNumber).OfType<string>().Distinct().ToList();
         var candidates = await db.Documents.AsNoTracking().Where(x => x.NumberNormalized != null && numbers.Contains(x.NumberNormalized) ||
                 x.KsefNumber != null && ksefNumbers.Contains(x.KsefNumber))
-            .Select(x => new { x.Id, x.AuthorContractorId, x.NumberNormalized, x.KsefNumber }).ToListAsync(ct);
+            .Select(x => new
+            {
+                x.Id,
+                x.AuthorContractorId,
+                x.NumberNormalized,
+                x.KsefNumber,
+                x.IssueDate,
+                Seller = db.DocumentParties.Where(p => p.DocumentId == x.Id && p.PartyRoleId == SellerRole).Select(p => (int?)p.ContractorId).FirstOrDefault(),
+                Direction = db.DocumentKinds.Where(k => k.Id == x.DocumentKindId).Select(k => k.Direction).FirstOrDefault()
+            }).ToListAsync(ct);
         var documents = candidates.ToLookup(x => (x.AuthorContractorId, x.NumberNormalized));
         // Numer KSeF jest unikalny w bazie, więc dopasowujemy także po nim.
         var byKsef = candidates.Where(x => x.KsefNumber != null).ToDictionary(x => x.KsefNumber!, StringComparer.Ordinal);
         // Kluczem źródłowym zakupu jest kraj i identyfikator sprzedawcy, także przed nadaniem Id w bazie firmy.
         var planned = new Dictionary<(ContractorKey? Seller, string Number), PlannedDocument>();
+        var unsigned = new List<string>();
         var plannedKsef = new Dictionary<string, PlannedDocument>(StringComparer.Ordinal);
         var linked = new Dictionary<int, PlannedDocument>();
         foreach (var row in file.Sales.Concat(file.Purchases))
@@ -107,8 +117,15 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
             if (number.Length == 0) return (null, [$"{label} — brak numeru dowodu."]);
             int? authorId = purchase ? contractor!.ExistingId : Contractor.OwnCompanyId;
             var hits = documents[(authorId, number)].Where(_ => authorId.HasValue).ToArray();
+            // Dokument bez wystawcy rozpoznajemy po sprzedawcy, numerze i dacie; wystawcy import nie wpisuje, tylko o nim mówi.
+            if (hits.Length == 0)
+            {
+                hits = [.. documents[(null, number)].Where(x => SameInvoice.Unsigned(x.AuthorContractorId, x.Seller, x.Direction, authorId) &&
+                    (x.IssueDate is null || row.IssueDate is null || x.IssueDate == row.IssueDate))];
+                if (hits.Length == 1) unsigned.Add(row.DocumentNumber ?? number);
+            }
             var invoice = row.KsefNumber is { } k ? byKsef.GetValueOrDefault(k) : null;
-            if (hits.Length > 1 || invoice is not null && (invoice.AuthorContractorId != authorId || authorId is null ||
+            if (hits.Length > 1 || invoice is not null && (authorId is null || invoice.AuthorContractorId != authorId && !SameInvoice.Unsigned(invoice.AuthorContractorId, invoice.Seller, invoice.Direction, authorId) ||
                 invoice.NumberNormalized != number || hits.Length == 1 && invoice.Id != hits[0].Id) ||
                 hits.Length == 1 && hits[0].KsefNumber is { } known && row.KsefNumber is { } incoming && known != incoming)
                 return (null, [$"{label} — konflikt numeru dowodu, numeru KSeF lub sprzedawcy z dokumentami firmy."]);
@@ -130,6 +147,8 @@ public sealed class VatRegisterImporter(CompanyDbContext db)
         var unclear = plan.Rows.Where(x => x.Document is { ExistingId: null, Purchase: false } && Unclear(x.Row).Length > 0).Select(x => x.Row.DocumentNumber).Distinct().ToList();
         if (unclear.Count > 0)
             plan.Warnings.Add($"Faktury, w których z kwot nie wynika jedna stawka VAT: {unclear.Count} ({string.Join(", ", unclear.Take(10))}{(unclear.Count > 10 ? "…" : "")}). Dokumenty zapiszą się bez stawki, z opisem w „Wymaga uwagi”.");
+        if (unsigned.Distinct().ToList() is { Count: > 0 } open)
+            plan.Warnings.Add($"Faktury, które są już w dokumentach, ale bez wystawcy: {open.Count} ({string.Join(", ", open.Take(10))}{(open.Count > 10 ? "…" : "")}). Rozpoznano je po sprzedawcy, numerze i dacie — uzupełnij wystawcę w dokumentach.");
         plan.Contractors.AddRange(index.Planned);
         // Zastępujemy tylko poprzednie importy rejestru VAT (JPK_V7) tego okresu, nie importy JPK_FA.
         plan.PreviousImports = await db.VatRegisterImports.AsNoTracking()

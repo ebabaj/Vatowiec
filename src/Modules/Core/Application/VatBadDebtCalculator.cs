@@ -28,6 +28,44 @@ public static class VatBadDebtCalculator
     // 90. dzień od upływu terminu płatności (art. 89a ust. 1a, art. 89b ust. 1).
     public static DateOnly Day90(DateOnly due) => due.AddDays(90);
 
+    // Ile zmniejszenia każdego pola zostaje do ujęcia: podstawa z ewidencji bez wcześniejszych zmniejszeń (§7.11). Część zapłacona po uldze
+    // nie wraca do limitu — zapłaconej należności nie da się drugi raz uznać za nieściągalną.
+    private static Dictionary<string, decimal> Reducible(IEnumerable<VatAdjustmentEntry> entries, bool sale)
+    {
+        var side = sale ? Sale : Purchase;
+        var own = entries.Where(x => x.Register == side && !x.BuyerSide).ToList();
+        decimal Sum(IEnumerable<VatAdjustmentEntry> rows, string field) => rows.SelectMany(x => x.Amounts).Where(x => x.Field == field).Sum(x => x.Amount);
+        var basis = own.Where(x => x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction or VatEntryEventKind.Imported).ToList();
+        var reductions = own.Where(x => x.EventKind == (sale ? VatEntryEventKind.BadDebt : VatEntryEventKind.DebtorCorr)).ToList();
+        return sale ? SalePairs.SelectMany(p => new[] { p.Net, p.Vat }).ToDictionary(f => f, f => Sum(basis, f) + Sum(reductions, f))
+            : new() { [JpkV7Fields.DebtorReduction] = Deducted.Sum(f => Sum(basis, f)) + Sum(reductions, JpkV7Fields.DebtorReduction) };
+    }
+
+    /// <summary>Limity wszystkich korekt dokumentu po zapisie (§7.11): suma zmniejszeń najwyżej do kwot ujętych w ewidencji, suma zwiększeń —
+    /// do kwot wskazanego zmniejszenia. Kwoty wpisane ręcznie mogą się różnić o grosz zaokrąglenia na wiersz.</summary>
+    public static string? Exceeded(IReadOnlyList<VatAdjustmentEntry> entries)
+    {
+        foreach (var (kind, paid) in new[] { (VatEntryEventKind.BadDebt, VatEntryEventKind.BadDebtPaid), (VatEntryEventKind.DebtorCorr, VatEntryEventKind.DebtorPaid) })
+        {
+            var sale = kind == VatEntryEventKind.BadDebt;
+            var reductions = entries.Where(x => x.EventKind == kind).ToList();
+            if (reductions.Count == 0) continue;
+            var over = Reducible(entries, sale).Where(x => x.Value < -0.01m * reductions.Count).Sum(x => -x.Value);
+            if (over > 0) return string.Create(Polish, $"Korekty tej faktury przekraczają razem kwoty ujęte w ewidencji VAT o {over:0.00} — zmniejsz kwotę korekty.");
+            foreach (var reduction in reductions.Where(x => x.Id != 0))
+            {
+                var increases = entries.Where(x => x.EventKind == paid && x.RelatedEntryId == reduction.Id).ToList();
+                foreach (var field in increases.SelectMany(x => x.Amounts).Select(x => x.Field).Distinct())
+                {
+                    var limit = -reduction.Amounts.Where(x => x.Field == (sale ? field : JpkV7Fields.DebtorReduction)).Sum(x => x.Amount);
+                    var excess = increases.SelectMany(x => x.Amounts).Where(x => x.Field == field).Sum(x => x.Amount) - limit;
+                    if (excess > 0.01m * increases.Count) return string.Create(Polish, $"Zwiększenia po zapłacie przekraczają kwotę zmniejszenia o {excess:0.00} — sprawdź kwotę zapłaty.");
+                }
+            }
+        }
+        return null;
+    }
+
     public static VatEntryCalculation Propose(VatEntrySource doc, IReadOnlyList<VatAdjustmentEntry> entries, VatBadDebtRequest request,
         IReadOnlyList<DateOnly> dueDates, DateOnly today)
     {
@@ -95,9 +133,20 @@ public static class VatBadDebtCalculator
             }
         }
 
+        // Kolejne zmniejszenie (np. następna rata) obejmuje najwyżej to, czego nie objęły wcześniejsze.
+        var before = reduction ? entries.Count(x => x.EventKind == request.Kind) : 0;
+        var open = gross;
+        if (before > 0)
+        {
+            remaining = Reducible(entries, sale);
+            var whole = sale ? SalePairs.Sum(p => Sum(basis, p.Net) + Sum(basis, p.Vat)) : basisTax;
+            open = VatEntryCalculator.Round(gross * remaining.Values.Sum() / whole);
+            if (open <= 0) { Block("Wcześniejsze korekty objęły już całą fakturę — nie ma czego zmniejszyć."); return Result(); }
+        }
+
         var remainingTax = sale ? SalePairs.Sum(p => remaining.GetValueOrDefault(p.Vat)) : remaining.GetValueOrDefault(JpkV7Fields.DebtorPaidIncrease);
         var left = sale ? remaining.Values.Sum() : 0; // sprzedaż: pola netto i VAT razem dają brutto
-        var value = request.Amount ?? (reduction ? gross : sale ? left : VatEntryCalculator.Round(gross * remainingTax / basisTax));
+        var value = request.Amount ?? (reduction ? open : sale ? left : VatEntryCalculator.Round(gross * remainingTax / basisTax));
         if (value <= 0) { Block("Kwota korekty musi być większa od zera."); return Result(); }
         if (value > gross) Block(string.Create(Polish, $"Kwota {value:0.00} przekracza brutto faktury {gross:0.00}."));
         var factor = value / gross;
@@ -121,6 +170,14 @@ public static class VatBadDebtCalculator
         }
         else amounts.Add(new(reduction ? JpkV7Fields.DebtorReduction : JpkV7Fields.DebtorPaidIncrease, sign * VatEntryCalculator.Round(basisTax * factor)));
         amounts = [.. amounts.Where(x => x.Amount != 0)];
+        if (before > 0)
+        {
+            amounts = [.. amounts.Select(x => x with { Amount = -x.Amount })];
+            Settle(amounts, remaining, value == open, 0.01m * (before + 1));
+            var excess = amounts.Sum(x => Math.Max(0, x.Amount - remaining.GetValueOrDefault(x.Field)));
+            if (excess > 0) Block(string.Create(Polish, $"Zmniejszenie przekracza o {excess:0.00} kwoty, których nie objęły wcześniejsze korekty tej faktury — zostało {open:0.00} brutto."));
+            amounts = [.. amounts.Select(x => x with { Amount = -x.Amount })];
+        }
         if (!reduction)
         {
             Settle(amounts, remaining, sale && value == left, 0.01m * (paidBefore + 1));

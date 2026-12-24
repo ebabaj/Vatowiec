@@ -421,3 +421,18 @@ Kursu sprzed korekty (`KursWalutyZK`) dokument nie ma gdzie zapisać, więc poda
 „Wymaga uwagi”.
 
 Testy: `Review20261224SqlTests` (C1, G1), `KsefTests`.
+
+**Dokument bez wystawcy** (przegląd `98c977d`, R21). Dokument wpisany ręcznie może nie
+mieć wystawcy. Wcześniej import go nie rozpoznawał i zakładał drugi. Teraz program szuka
+także po sprzedawcy, a przy sprzedaży bez wpisanych stron — po rodzaju dokumentu
+(`SameInvoice.Unsigned`). Numer, data i kwota muszą się zgadzać. Wystawcy program sam nie
+wpisuje, bo przy samofakturowaniu wystawia nabywca:
+
+- „Powiąż z dokumentami” pokazuje taki dokument z dopiskiem „bez wystawcy”. Po zgodzie
+  dopisuje numer KSeF i wystawcę z faktury; przy samofakturowaniu wystawca zostaje pusty.
+- „Dodaj do dokumentów”, FakturaXL i JPK_FA nie zmieniają dokumentu ani nie zakładają
+  drugiego. Mówią, co uzupełnić.
+- JPK_V7 przypisuje wiersz ewidencji do tego dokumentu (po sprzedawcy, numerze i dacie)
+  i podaje go w ostrzeżeniach.
+
+Testy: `Review98c977dSqlTests` (R21), `KsefApiSqlTests`, `KsefDesktopTests`.

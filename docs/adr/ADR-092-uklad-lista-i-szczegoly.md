@@ -594,7 +594,8 @@ i księga dopiero po zapisaniu. Zmiany:
 - **Kontrahent jednym polem** (nazwa, kod albo NIP), w obu formularzach. Drugą stroną zostaje własna firma, widoczna w okienku.
   Zmiana rodzaju ze sprzedaży na zakup zamienia strony tylko wtedy, gdy kontrahenta wybrano w tym polu. Sam wpisany tekst nie jest
   kontrahentem — „Zapisz” prosi o wybór z listy. „Nowy kontrahent…” otwiera kartę w miejscu dokumentu, a po powrocie zapisany
-  kontrahent jest już wybrany.
+  kontrahent jest już wybrany. Pole pokazuje zawsze kontrahenta z dokumentu, także po zmianie na zakładce „Strony”
+  (przegląd `98c977d`, R19).
 - **Ewidencje razem z zapisem.** Wybrany rejestr VAT i kategoria księgowa trafiają z nowym dokumentem do ewidencji VAT i księgi
   w jednej transakcji (`DocumentWriteRequest.Entry`), tymi samymi regułami i pytaniami co wybór w tabeli (§4.3–4.4). Odmowa ewidencji
   nie zapisuje też dokumentu, a formularz zostaje. Rejestru program sam nie wybiera: domyślnie „(nie teraz)” (ADR-069 §7.1).

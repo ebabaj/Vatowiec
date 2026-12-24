@@ -58,6 +58,8 @@ Lp. liczy wyłącznie `RevenueOrder`: od 1 w każdym roku, według miesiąca, da
 - Przychód to kwota **netto** pozycji. Pozycja tylko z kwotą brutto wstrzymuje propozycję, chyba że firma jest zwolniona z VAT.
 - Stawka z kategorii księgowej pozycji (`LumpSumRate`); bez niej — stawka podstawowa firmy z uwagą, których pozycji dotyczy.
   Jedna faktura może mieć kilka stawek. Pozycje kategorii bez przychodu są pominięte z wyjaśnieniem.
+  Gdy zmiana ujętego dokumentu sprawia, że kolejna pozycja wchodzi według stawki podstawowej, program pyta o zgodę
+  (pytanie `ledger_rate`, przegląd `98c977d`, R25, 2026-12-24). Stawek zatwierdzonych wcześniej drugi raz nie zatwierdza się.
 - Data: data sprzedaży pozycji (P_6A), bez niej — z nagłówka, nie późniejsza niż data wystawienia. Każda data to osobny wiersz.
   Korekta — data wystawienia korekty, z przypomnieniem, że poprawka błędu należy do okresu pierwotnego.
 - Propozycję wstrzymują: waluta obca, faktura zaliczkowa, faktura do paragonu (sprzedaż jest w raporcie kasy), stawka 2%

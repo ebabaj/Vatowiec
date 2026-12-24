@@ -169,6 +169,9 @@ Raport porównuje — dla każdego miesiąca i roku — nowy program ze starym:
 - przychód, koszt, dochód, zaliczki z `PD` (gdy moduł rozliczeń istnieje);
 - liczby dokumentów, kontrahentów, środków i odpisów.
 
+Uzgodnienie VAT obejmuje też miesiące i strony rejestru obecne tylko w Vatowcu (przegląd `98c977d`, R10, 2026-12-24) —
+od początku importu do ostatniego miesiąca starego programu. Miesiąca z taką różnicą program nie proponuje do zamknięcia.
+
 Różnice są wymienione z dokumentami, których dotyczą. Program ich nie usuwa sam; operator zapisuje wyjaśnienie albo
 poprawia dane świadomie, z audytem.
 

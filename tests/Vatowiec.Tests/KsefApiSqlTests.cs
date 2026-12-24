@@ -509,6 +509,33 @@ public sealed class KsefApiSqlTests
         Assert.Equal(other.Id, await Linked(different));
         using (var agreed = await Number(null, confirmation.Token)) Assert.Equal(HttpStatusCode.OK, agreed.StatusCode);
         Assert.Null(await Linked(different));
+
+        // Przegląd 98c977d, R21: dokument wpisany bez wystawcy rozpoznaje sprzedawca; wystawcę potwierdza zgoda na powiązanie, a przy
+        // samofakturowaniu zostaje pusty. „Dodaj do dokumentów” nie zakłada drugiego dokumentu, chyba że różni się data albo kwota.
+        Document Unsigned(string number, decimal total) { var x = Existing(number, total); x.AuthorContractorId = null; return x; }
+        var (typedIn, selfIssued, unlike) = (Unsigned("FV 31/2099", 123m), Unsigned("FV 32/2099", 123m), Unsigned("FV 33/2099", 500m));
+        db.Documents.AddRange(typedIn, selfIssued, unlike); await db.SaveChangesAsync();
+        db.DocumentParties.Add(new() { DocumentId = typedIn.Id, PartyRoleId = 1, ContractorId = Contractor.OwnCompanyId });
+        var (ordinary, self, mismatch) = (Fresh(31), Fresh(32), Fresh(33));
+        KsefInvoice Fresh(int n)
+        {
+            var x = inbox(6, file($"FV {n}/2099", ""), $"FV {n}/2099");
+            (x.KsefNumber, x.IsSelfInvoicing) = ($"4444444444-20990108-0123456789AB-{n}", n == 32);
+            return x;
+        }
+        db.KsefInvoices.AddRange(ordinary, self, mismatch); await db.SaveChangesAsync();
+        using (var add = await client.PostAsJsonAsync(root + "/ksef/documents", new KsefDocumentsRequest([ordinary.Id, mismatch.Id])))
+        {
+            var result = (await add.Content.ReadFromJsonAsync<KsefDocumentsResult>(Web))!;
+            Assert.Contains("bez wystawcy", result.Rows.Single(x => x.InvoiceId == ordinary.Id).Problem);
+            Assert.Contains("kwota 500,00", result.Rows.Single(x => x.InvoiceId == mismatch.Id).Attention!.Replace('\u00a0', ' '));
+        }
+        Assert.Equal((1, 2), (await db.Documents.CountAsync(x => x.Number == "FV 31/2099"), await db.Documents.CountAsync(x => x.Number == "FV 33/2099")));
+        rows = [.. (await Post("/preview", new { })).Rows.Where(x => x.DocumentId == typedIn.Id || x.DocumentId == selfIssued.Id)];
+        Assert.Equal([(typedIn.Id, true, true, null), (selfIssued.Id, true, false, (string?)null)], rows.OrderBy(x => x.DocumentId).Select(x => (x.DocumentId, x.MissingAuthor, x.AddsAuthor, x.Problem)));
+        Assert.Equal(2, (await Post("", new KsefLinkRequest([new(ordinary.Id, typedIn.Id), new(self.Id, selfIssued.Id)]))).Linked);
+        var authors = await db.Documents.AsNoTracking().Where(x => x.Id == typedIn.Id || x.Id == selfIssued.Id).OrderBy(x => x.Id).Select(x => new { x.AuthorContractorId, x.KsefNumber }).ToListAsync();
+        Assert.Equal([(Contractor.OwnCompanyId, ordinary.KsefNumber), ((int?)null, self.KsefNumber)], authors.Select(x => (x.AuthorContractorId, x.KsefNumber!)));
     }
 
     private sealed class FakePdf : IKsefPdfRenderer

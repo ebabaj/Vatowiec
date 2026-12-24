@@ -267,3 +267,9 @@ Migracja firm `FakturaXlIntegration`:
 - Pierwsza próba na koncie właściciela (2026-11-30): pobrane miesiące 2026-02,
   2026-03 i 2026-04 bez błędów, 2026-03 zapisany. Wylogowanie w trakcie próby
   wynikało ze sztywnego terminu sesji — zmienione w ADR-054.
+
+### 6.4. Dokument bez wystawcy (2026-12-24)
+
+Faktura, która jest już w Vatowcu bez wystawcy (ten sam sprzedawca, numer, data i kwota),
+nie tworzy drugiego dokumentu. Podgląd pobrania prosi o wpisanie wystawcy; po ponownym
+pobraniu dokument się uzupełni. Reguła: ADR-055 §12.

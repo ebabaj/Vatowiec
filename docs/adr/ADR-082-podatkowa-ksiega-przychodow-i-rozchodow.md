@@ -116,6 +116,9 @@ Wyliczenie wyłącznie w `KpirEntryCalculator` (Core.Application, bez EF):
    odliczony częściowo z pozycjami spoza księgi — program nie wie, których pozycji dotyczy odliczenie.
    Faktura zaliczkowa sprzedaży i faktura do paragonu mają te same uwagi wstrzymujące co w ewidencji przychodów (ADR-085,
    `KpirSource.RevenueProblems`): zaliczka nie jest przychodem, a sprzedaż z paragonu jest już w raporcie kasy.
+   Od 2026-12-24 (przegląd `98c977d`, R03): pozycja bez kwoty netto, której nie da się wyliczyć (np. samo brutto bez VAT
+   i stawki), wstrzymuje propozycję z nazwą pozycji. Brak kwoty nie jest zerem, a brutto nie jest netto. Wyjątkiem jest
+   firma zwolniona z VAT, u której kosztem jest brutto. Gdy VAT ma tylko stopka, dokument czeka na ewidencję VAT.
 3. Dokument w walucie obcej — uwaga wstrzymująca: przeliczenie według art. 11a ustawy o PIT (kurs z dnia
    poprzedzającego) wpisuje użytkownik; automatyczny kurs — osobna decyzja.
 4. Kategoria z `ResearchCost` — kwota także w `ResearchAmount`, opis = nazwa pozycji.

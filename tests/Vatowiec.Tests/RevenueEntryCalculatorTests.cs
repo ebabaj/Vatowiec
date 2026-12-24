@@ -51,6 +51,8 @@ public sealed class RevenueEntryCalculatorTests
         Assert.Empty(x.Blocking);
         Assert.Equal([(8.5m, 300m)], Amounts(x.Entries.Single()));
         Assert.Equal(8.5m, x.DefaultRate);
+        Assert.Equal([(0, 8.5m), (1, 8.5m)], x.Defaulted);
+        Assert.Equal([(1, 8.5m)], RevenueEntryCalculator.Propose(Sale(L("Program", 1_000, 2), L("Towar", 200, 1)), Context(8.5m)).Defaulted);
         Assert.Contains(x.Info, t => t.Contains("8,5%") && t.Contains("Usługa, Towar"));
         Assert.Contains(RevenueEntryCalculator.Propose(Sale(lines), Context()).Blocking, t => t.Contains("stawkę podstawową"));
     }
