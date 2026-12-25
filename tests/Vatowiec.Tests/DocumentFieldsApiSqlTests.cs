@@ -43,6 +43,8 @@ public sealed class DocumentFieldsApiSqlTests
         public HttpClient Edit { get; private set; } = null!;
         public HttpClient Read { get; private set; } = null!;
         public CompanyDbContext Db { get; private set; } = null!;
+        // Baza systemowa tej samej transakcji (kursy NBP — DocumentRatesSqlTests).
+        public Func<SystemDbContext> Central { get; private set; } = null!;
         public ApplicationUser Owner { get; private set; } = null!;
         public Guid Issuer { get; private set; }
         public int Kr, Rate, Sale, Purchase, SalesBook, CostBook;
@@ -50,7 +52,7 @@ public sealed class DocumentFieldsApiSqlTests
         public static async Task<Fixture> Open()
         {
             var f = new Fixture();
-            var central = await PreservedSystemTransaction.Open(); f._resources.Add(central);
+            var central = await PreservedSystemTransaction.Open(); f._resources.Add(central); f.Central = central.Context;
             var first = await PreservedSystemTransaction.Open("Vatowiec_Company_A_Dev"); f._resources.Add(first);
             var factory = new Contexts(first);
             var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

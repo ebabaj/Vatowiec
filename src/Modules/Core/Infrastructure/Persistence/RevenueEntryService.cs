@@ -328,6 +328,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
                           }).Take(2000).ToListAsync(ct);
         var ids = rows.Select(x => x.Id).ToList();
         var lines = await LedgerLines.Read(db, ids, ct);
+        var rates = await _ledger.IncomeRates([.. rows.Where(x => x.CurrencyCode is not (null or "PLN")).Select(x => x.Id)], ct);
         var receipts = (await _ledger.IsInvoiceToReceipt(ids).ToListAsync(ct)).ToHashSet();
         var names = new Dictionary<int, string?>();
         foreach (var group in rows.Where(x => x.Counterparty is not null && x.Direction != DocumentDirection.Internal).GroupBy(x => x.IssueDate))
@@ -336,7 +337,7 @@ public sealed class RevenueEntryService(CompanyDbContext db, TimeProvider clock,
         return [.. rows.Select(x =>
         {
             var proposal = RevenueEntryCalculator.Propose(new(x.Id, x.Direction, x.Correction, x.Number, null, x.IssueDate, x.SaleDate, null, x.CurrencyCode, null,
-                [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id), x.Attention), context);
+                [.. lines[x.Id]], null, null, x.InvoiceKind, receipts.Contains(x.Id), x.Attention, null, rates.GetValueOrDefault(x.Id)), context);
             return new RevenuePendingDocument(x.Id, x.Symbol, x.Number, x.IssueDate, x.Date, names.GetValueOrDefault(x.Id), x.Net,
                 x.Net is null && x.Vat is null ? null : (x.Net ?? 0) + (x.Vat ?? 0),
                 Rates(proposal.Entries), proposal.DefaultRate is not null, proposal.Blocking.FirstOrDefault(),

@@ -58,7 +58,11 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
                                   join k in db.DocumentDescriptionKinds.AsNoTracking() on d.DescriptionKindId equals k.Id
                                   where d.DocumentId == documentId && d.DocumentLineId == null
                                   select new { k.Code, d.Value }).ToListAsync(ct);
-        var documentRate = rates.FirstOrDefault(x => x.DocumentLineId is null && x.DocumentPaymentId is null && x.Rate is not null)?.Rate;
+        // ADR-095: do VAT wyłącznie kurs dokumentu albo — na fakturze zaliczkowej z KSeF — jej kurs; nigdy kurs do podatku dochodowego.
+        var rateKinds = await db.ExchangeRateKinds.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Code, ct);
+        decimal? RateOf(string code, int? line = null) =>
+            rates.FirstOrDefault(x => x.DocumentLineId == line && x.DocumentPaymentId is null && x.Rate is not null && rateKinds.GetValueOrDefault(x.ExchangeRateKindId) == code)?.Rate;
+        var documentRate = RateOf(DocumentRateKinds.Document) ?? RateOf(DocumentRateKinds.Advance);
         VatCorrectionSource? correction = null;
         if (kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true)
         {
@@ -75,7 +79,7 @@ public sealed partial class VatEntryService(CompanyDbContext db, TimeProvider cl
         var source = new VatEntrySource(document.Id, kind.Direction, document.IssueDate, document.SaleDate, document.ReceivedDate, document.KsefAssignedAt,
             document.CurrencyCode, documentRate, kind.JpkProofCode, kind.DefaultSaleVatRegisterId, kind.DefaultPurchaseVatRegisterId,
             [.. lines.Select((x, i) => new VatSourceLine(i + 1, x.LineNumber, x.LineUid, x.Name, x.VatCategoryId, x.VatRateId, x.NetAmount, x.VatAmount,
-                x.LineSaleDate, x.IsBeforeCorrection, rates.FirstOrDefault(r => r.DocumentLineId == x.Id && r.Rate is not null)?.Rate,
+                x.LineSaleDate, x.IsBeforeCorrection, RateOf(DocumentRateKinds.Line, x.Id),
                 x.GtuCodeId is { } g && gtu.TryGetValue(g, out var gc) ? gc : null,
                 x.ProcedureCodeId is { } p && procedures.TryGetValue(p, out var pc) ? pc : null, x.GrossAmount))],
             summaries, descriptions.Where(x => IsSet(x.Value)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal), kind.InvoiceKind, correction,

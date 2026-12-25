@@ -261,7 +261,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
     private static int? Common(IReadOnlyList<Mapping> candidates) =>
         candidates.Select(x => x.CategoryId).Distinct().ToList() is [var one] ? one : null;
 
-    public async Task<(int Created, int Replaced)> Execute(Plan plan, int importId, Guid actor, Guid issuer, string actorName,
+    public async Task<(int Created, int Replaced)> Execute(Plan plan, IExchangeRateReader tables, int importId, Guid actor, Guid issuer, string actorName,
         string correlation, DateTimeOffset now, CancellationToken ct)
     {
         await CreateContractors(db, plan.Contractors, importId, false, actor, issuer, actorName, correlation, now, ct);
@@ -289,6 +289,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
         var byKsef = (await db.Documents.AsNoTracking().Where(x => x.KsefNumber != null && corrected.Contains(x.KsefNumber))
             .Select(x => new { x.Id, x.KsefNumber }).ToListAsync(ct)).GroupBy(x => x.KsefNumber!).ToDictionary(x => x.Key, x => x.Min(y => y.Id));
         int created = 0, replaced = 0;
+        var rates = new DocumentRates(db, tables);
         foreach (var item in plan.Items.Where(x => x.Writes))
         {
             var data = await RelatedPartyMarker.Apply(db, Data(item, lookups, byKsef), ct);
@@ -308,6 +309,7 @@ public sealed class KsefDocumentImporter(CompanyDbContext db, IBankAccountValida
                     continue;
                 }
             }
+            data = await rates.Assign(null, data, [], false, ct);
             Document document;
             string? before = null;
             if (item.Action == "New")

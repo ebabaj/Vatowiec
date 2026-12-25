@@ -58,7 +58,7 @@ public sealed partial class DocumentEditor
             if (Descriptions.Count > 0) list.Add("opisy");
             if (Settlements.Count > 0) list.Add("rozliczenie");
             if (Relations.Count > 0) list.Add("powiązania");
-            if (ExchangeRates.Count > 0) list.Add("kursy");
+            if (ExchangeRates.Any(x => !x.IsAutomatic)) list.Add("kursy");
             if (Notes.Length > 0) list.Add("uwagi");
             list.AddRange(HiddenHeader());
             return list.Count == 0 ? "" : $"Dokument ma też: {string.Join(", ", list)}. Zobaczysz je po wybraniu „Wszystkie pola”.";

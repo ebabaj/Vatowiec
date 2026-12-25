@@ -117,7 +117,7 @@ public static class VatRegisterEndpoints
                     var (invoicePlan, invoiceErrors) = await new JpkFaImporter(db).Analyze(invoiceData, invoiceBytes!, ct);
                     if (invoicePlan is null) return Rejected(invoiceErrors);
                     // ADR-055: znacznik importu w historii zmian (odróżnia import od ręcznej poprawki).
-                    import = await new JpkFaImporter(db).Execute(invoicePlan, value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
+                    import = await new JpkFaImporter(db).Execute(invoicePlan, new ExchangeRateReader(system), value.FileName ?? "", value.EnrichFromGus, actor, issuer, actorName,
                         $"jpk-{http.TraceIdentifier}", clock.GetUtcNow(), ct);
                 }
                 else

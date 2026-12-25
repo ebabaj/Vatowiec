@@ -452,6 +452,9 @@ public sealed class SettlementRow(DocumentChoices choices) : EditorRow
 public sealed class RateRow(DocumentChoices choices) : EditorRow
 {
     private Choice? kind; private Choice line = DocumentChoices.None, payment = DocumentChoices.None; private string rate = "", table = ""; private DateTime? date;
+    // ADR-095: kurs wpisany przez program — oznaczenie zostaje tylko przy niezmienionym wierszu.
+    private DocumentExchangeRateData? automatic;
+    public bool IsAutomatic => automatic is not null;
     public DocumentChoices Choices { get; } = choices;
     public Choice? Kind { get => kind; set => Set(ref kind, value); }
     public string Rate { get => rate; set => Set(ref rate, value); }
@@ -466,13 +469,15 @@ public sealed class RateRow(DocumentChoices choices) : EditorRow
         Line = c.Find(c.LineChoices, x.LineIndex),
         Payment = c.Find(c.PaymentChoices, x.PaymentIndex),
         RateDate = DocumentText.Date(x.RateDate),
-        RateTable = x.RateTable ?? ""
+        RateTable = x.RateTable ?? "",
+        automatic = x.IsAutomatic ? x : null
     };
     public DocumentExchangeRateData Data(int row)
     {
         var p = $"Kursy, wiersz {row + 1}: ";
-        return new(Kind?.Id ?? throw new ArgumentException(p + "wybierz rodzaj kursu."), DocumentText.Decimal(Rate, p + "kurs"), Line.Id, Payment.Id,
+        var data = new DocumentExchangeRateData(Kind?.Id ?? throw new ArgumentException(p + "wybierz rodzaj kursu."), DocumentText.Decimal(Rate, p + "kurs"), Line.Id, Payment.Id,
             DocumentText.Date(RateDate), DocumentText.Text(RateTable));
+        return automatic is { } own && own with { IsAutomatic = false } == data ? own : data;
     }
 }
 

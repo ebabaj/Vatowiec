@@ -12,8 +12,8 @@ sprawdzono 2026-11-22.
 **Gdzie są dane.** Kursy NBP są jedną, wspólną kopią dla wszystkich firm instalacji:
 `Vatowiec_System.ref.ExchangeRates` (FK do wspólnego słownika ISO `ref.Currencies`).
 Baza firmy ma wyłącznie słownik walut z aktywnością (`ref.Currencies`, cel FK kartoteki)
-i historię zmian aktywności (`audit.CurrencyOperations`). Przyszły dokument zapisze kopię
-zastosowanego kursu, dlatego kopia zapasowa firmy nie potrzebuje kursów.
+i historię zmian aktywności (`audit.CurrencyOperations`). Dokument zapisuje kopię
+zastosowanego kursu ([ADR-095](adr/ADR-095-kurs-waluty-dokumentu.md)), dlatego kopia zapasowa firmy nie potrzebuje kursów.
 
 **Kto i kiedy pobiera.** Wyłącznie usługa VATowiec Operations (API nie łączy się z NBP).
 Zawsze wszystkie waluty tabel A, B i C. NBP publikuje A w dni robocze 11:45–12:15,

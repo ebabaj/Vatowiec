@@ -151,7 +151,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
         DateTo = plan.File.DateTo
     };
 
-    public async Task<VatRegisterImport> Execute(Plan plan, string fileName, bool enrich, Guid actor, Guid issuer, string actorName,
+    public async Task<VatRegisterImport> Execute(Plan plan, IExchangeRateReader tables, string fileName, bool enrich, Guid actor, Guid issuer, string actorName,
         string correlation, DateTimeOffset now, CancellationToken ct)
     {
         var file = plan.File;
@@ -227,11 +227,13 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             .Distinct().ToLookup(x => x.Number, x => x.Id, StringComparer.Ordinal);
 
         var lookups = await Lookups.Load(db, ct);
+        var rates = new DocumentRates(db, tables);
         foreach (var planned in plan.Invoices.Where(x => x.ExistingId is null))
         {
             await AddChildren(planned, planned.Created!, lookups, byNumber, replaceSummary: false, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
+            await rates.AssignStored(planned.Id, ct);
             var data = (await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data;
             db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, null, JsonSerializer.Serialize(data, Json)));
         }
@@ -253,6 +255,7 @@ public sealed class JpkFaImporter(CompanyDbContext db)
             await AddChildren(planned, document, lookups, byNumber, replaceSummary: true, ct);
             await db.SaveChangesAsync(ct);
             await RelatedPartyMarker.ApplyStored(db, planned.Id, ct);
+            await rates.AssignStored(planned.Id, ct);
             var after = JsonSerializer.Serialize((await DocumentStore.Load(db, Guid.Empty, planned.Id, ct))!.Data, Json);
             if (before != after) db.DocumentChanges.Add(new DocumentChange("Document", planned.Id, actor, issuer, actorName, now, correlation, before, after));
         }

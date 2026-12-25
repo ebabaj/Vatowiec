@@ -111,7 +111,14 @@ public static class TableCatalog
         new(DocumentFields.PaymentDue, "Termin płatności", "Date", 47, Format: "dd.MM.yyyy", Width: 120),
         // ADR-092 §11.14 (uwaga użytkownika: „co jest w księdze, co nie, tego już nie wiadomo”): widoczna od razu, także w zapisanych układach.
         new("InLedger", "W księdze", "Boolean", 48, true, Format: "YesNo", Width: 90,
-            Hint: "Czy dokument jest wpisany do księgi przychodów i rozchodów albo do ewidencji przychodów (ryczałt). Wpisuje go wybór kategorii księgowej.")]);
+            Hint: "Czy dokument jest wpisany do księgi przychodów i rozchodów albo do ewidencji przychodów (ryczałt). Wpisuje go wybór kategorii księgowej."),
+        // ADR-095: kursy dokumentu w walucie obcej.
+        new("RateVat", "Kurs VAT", "Decimal", 49, Format: "0.0000####", Width: 90,
+            Hint: "Kurs, po którym VATowiec liczy VAT dokumentu w walucie obcej. Dobiera go z tabel NBP; można wpisać własny."),
+        new("RateIncome", "Kurs PIT", "Decimal", 50, Format: "0.0000####", Width: 90,
+            Hint: "Kurs do podatku dochodowego (księga albo ewidencja przychodów). Bywa inny niż kurs VAT. Dobiera go VATowiec z tabel NBP; można wpisać własny."),
+        new("GrossPln", "Wartość brutto w zł", "Decimal", 51, Format: "N2", Width: 130,
+            Hint: "Wartość brutto przeliczona po kursie VAT, a gdy go nie ma — po kursie PIT.")]);
     public static readonly TableDefinition KsefInvoices = new("KsefInvoices", "ViewDocuments", [
         new("InvoiceNumber", "Numer faktury", "Text", 0, true), new("InvoiceType", "Rodzaj", "Text", 1, Width: 90),
         new("IssueDate", "Data wystawienia", "Date", 2, true, Format: "dd.MM.yyyy", Width: 120),

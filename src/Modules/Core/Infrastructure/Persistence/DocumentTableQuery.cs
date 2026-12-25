@@ -19,6 +19,10 @@ public sealed class DocumentTableRow
     public decimal? NetTotal { get; init; }
     public decimal? VatTotal { get; init; }
     public decimal? VatTotalPln { get; init; }
+    // ADR-095 §3.8: kurs do VAT i do podatku dochodowego (jak DocumentRates.Shown) i wartość brutto w złotych.
+    public decimal? RateVat { get; init; }
+    public decimal? RateIncome { get; init; }
+    public decimal? GrossPln { get; init; }
     public bool InVatRegister { get; init; }
     // ADR-092 §11.14: wpis w księdze przychodów i rozchodów albo w ewidencji przychodów (ryczałt).
     public bool InLedger { get; init; }
@@ -58,6 +62,10 @@ public static partial class DocumentTableQuery
     {
         var today = PolishTime.Today(TimeProvider.System);
         var always = ContractorName.Always;
+        IQueryable<DocumentExchangeRate> Rates(string code) => db.DocumentExchangeRates.AsNoTracking()
+            .Where(x => x.DocumentPaymentId == null && x.Rate != null && db.ExchangeRateKinds.Any(t => t.Id == x.ExchangeRateKindId && t.Code == code));
+        var (vatRates, incomeRates) = (Rates(DocumentRateKinds.Document), Rates(DocumentRateKinds.Income));
+        var (advanceRates, lineRates) = (Rates(DocumentRateKinds.Advance), Rates(DocumentRateKinds.Line));
         return from d in db.Documents.AsNoTracking()
                join k in db.DocumentKinds.AsNoTracking() on d.DocumentKindId equals k.Id
                let party = k.Direction == "Internal" ? null : (from p in db.DocumentParties
@@ -90,6 +98,14 @@ public static partial class DocumentTableQuery
                let registerLast = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Max(e => (int?)e.VatRegisterId)
                let method = db.DocumentPayments.Where(p => p.DocumentId == d.Id && p.PaymentMethodCode != null)
                    .OrderBy(p => p.PaymentKind == DocumentPaymentKind.Due ? 0 : 1).ThenBy(p => p.Id).Select(p => p.PaymentMethodCode).FirstOrDefault()
+               let foreign = d.CurrencyCode != null && d.CurrencyCode != "PLN"
+               let rateVat = !foreign ? null
+                   : vatRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId == null).OrderBy(x => x.Id).Select(x => x.Rate).FirstOrDefault()
+                   ?? advanceRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId == null).OrderBy(x => x.Id).Select(x => x.Rate).FirstOrDefault()
+                   ?? (lineRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId != null).Min(x => x.Rate) == lineRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId != null).Max(x => x.Rate)
+                       ? lineRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId != null).Min(x => x.Rate) : null)
+               let rateIncome = !foreign ? null
+                   : incomeRates.Where(x => x.DocumentId == d.Id && x.DocumentLineId == null).OrderBy(x => x.Id).Select(x => x.Rate).FirstOrDefault()
                select new DocumentTableRow
                {
                    Document = d,
@@ -103,6 +119,9 @@ public static partial class DocumentTableQuery
                    NetTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount) : only ? line!.NetAmount ?? line.GrossAmount - line.VatAmount : null,
                    VatTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount) : only ? line!.VatAmount : null,
                    VatTotalPln = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmountPLN) : null,
+                   RateVat = rateVat,
+                   RateIncome = rateIncome,
+                   GrossPln = d.CurrencyCode == null ? null : !foreign ? d.TotalAmount : (decimal?)Math.Round((d.TotalAmount * (rateVat ?? rateIncome))!.Value, 2),
                    InVatRegister = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id),
                    InLedger = db.KpirEntries.Any(e => e.DocumentId == d.Id) || db.RevenueEntries.Any(e => e.DocumentId == d.Id),
                    CounterpartyCode = contractor!.Code,
@@ -186,6 +205,9 @@ public static partial class DocumentTableQuery
         "NetTotal" => Key(x => x.NetTotal),
         "VatTotal" => Key(x => x.VatTotal),
         "VatTotalPln" => Key(x => x.VatTotalPln),
+        DocumentFields.RateVat => Key(x => x.RateVat),
+        DocumentFields.RateIncome => Key(x => x.RateIncome),
+        "GrossPln" => Key(x => x.GrossPln),
         "InVatRegister" => Key(x => x.InVatRegister),
         "InLedger" => Key(x => x.InLedger),
         "CounterpartyCode" => Key(x => x.CounterpartyCode),

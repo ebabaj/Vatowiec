@@ -14,8 +14,10 @@ public sealed record KpirCounterparty(string? CountryCode, string? TaxId, string
 public sealed record KpirSource(int DocumentId, string Direction, bool IsCorrection, string? Number, string? KsefNumber, DateOnly? IssueDate,
     DateOnly? SaleDate, DateOnly? ReceivedDate, string? CurrencyCode, string? Description, IReadOnlyList<KpirSourceLine> Lines,
     KpirCounterparty? Counterparty, decimal? DeductedVat, string? InvoiceKind = null, bool IsInvoiceToReceipt = false,
-    string? Attention = null, decimal? SummaryVat = null)
+    string? Attention = null, decimal? SummaryVat = null, LedgerRate? Currency = null, decimal? DueVat = null)
 {
+    // DueVat — VAT należny, który firma sama nalicza od tego zakupu (WNT, import usług), z wiersza sprzedaży ewidencji VAT.
+
     // Dopuszczalna różnica między VAT pozycji a VAT stopki (zaokrąglenia pozycji).
     public decimal VatTolerance => Math.Max(0.05m, 0.01m * Lines.Count);
 
@@ -54,8 +56,7 @@ public static class KpirEntryCalculator
         blocking.AddRange(source.RevenueProblems());
         if (source.Lines.Count == 0)
             blocking.Add("Dokument nie ma pozycji — dodaj pozycje z kategorią księgową (kolumną księgi).");
-        if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")
-            blocking.Add($"Dokument w walucie {currency}: kwoty w złotych według kursu z art. 11a ustawy o PIT (dzień poprzedzający) wpisz w księdze ręcznie.");
+        source = LedgerCurrency.InZloty(source, blocking, info);
         var uncategorized = source.Lines.Where(x => x.CategoryId is null || !context.Categories.ContainsKey(x.CategoryId.Value)).ToList();
         if (uncategorized.Count > 0)
             blocking.Add("Przypisz kategorię księgową pozycjom: " + Names(uncategorized) + ".");
@@ -108,6 +109,8 @@ public static class KpirEntryCalculator
             blocking.Add(status is null
                 ? "Nie ustalono statusu VAT firmy, a dokument nie jest w ewidencji VAT zakupu — wpisz status w Ustawieniach firmy → Podatki albo najpierw ujmij dokument w ewidencji VAT."
                 : "Dokument z VAT nie jest w ewidencji VAT zakupu — najpierw ujmij go w ewidencji VAT (program nie zgaduje prawa do odliczenia) albo wpisz kwoty ręcznie.");
+        if (source is { DueVat: { } due, DeductedVat: { } input } && Math.Abs(due) > Math.Abs(input) && status != VatStatuses.Exempt && booked.Any(x => IncomeTaxRules.IsCostField(x.Category.KpirField)))
+            blocking.Add(string.Create(Polish, $"Z naliczonego przez firmę VAT ({due:N2} zł) odliczono tylko {input:N2} zł — nieodliczona część może być kosztem. Sprawdź kwotę i wpisz koszt ręcznie."));
         if (hasCostVat && status is null && source.DeductedVat is not null)
             info.Add("Nie ustalono statusu VAT firmy — nieodliczony VAT policzono z ewidencji VAT zakupu dokumentu.");
         var deducted = status == VatStatuses.Exempt ? 0m : source.DeductedVat ?? 0m;

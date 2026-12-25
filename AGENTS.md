@@ -186,6 +186,10 @@ do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez
 nie robimy; rozrachunki (a z nimi różnice kursowe zależne od zapłat, przelewy, windykacja) na później — nie dodawaj ich przy okazji. Historia kontaktów należy do
 kartoteki kontrahentów. „Dokumenty kontrahenta” (ADR-092 §11.21) otwiera wyłącznie `MainViewModel.OpenDocumentsOf`: wszystkie okresy, kryterium
 `DocumentSearchRequest.ContractorId` (dowolna rola strony albo wystawca), powrót do tego samego kontrahenta.
+**Kurs waluty dokumentu (właściciel 2026-12-25: „Akceptuję ADR-095, wdrażaj, rób commity i pushe”, [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md) §7):** dokument
+ma dwa kursy całego dokumentu — `DOCUMENT` do VAT i `INCOME` do podatku dochodowego; ewidencja VAT nigdy nie bierze kursu `INCOME`. Dzień i tabelę wskazuje wyłącznie
+`ExchangeRateRules`, kurs wpisuje `DocumentRates` (nowa ścieżka zapisu dokumentu też musi go wywołać), na złote przelicza księgę `LedgerCurrency`. Kursu z faktury
+i wpisanego przez użytkownika program nie zastępuje, a gdy kursu nie da się ustalić — mówi dlaczego, nie bierze starszej tabeli.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

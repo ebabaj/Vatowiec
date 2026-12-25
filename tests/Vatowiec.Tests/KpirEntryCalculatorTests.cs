@@ -105,7 +105,7 @@ public sealed class KpirEntryCalculatorTests
             x => x.Contains("statusu VAT"));
         Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Bez kategorii", 10m, 0m, 10m, null, false)), Context()).Blocking, x => x.Contains("Przypisz kategorię"));
         Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)) with { CurrencyCode = "EUR" }, Context()).Blocking,
-            x => x.Contains("art. 11a"));
+            x => x.Contains("Kurs PIT"));
         Assert.Contains(KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)), Context(form: IncomeTaxForms.LumpSum)).Blocking,
             x => x.Contains("nie prowadzi"));
         var noForm = KpirEntryCalculator.Propose(Sale(L("Usługa", 10m, 0m, 10m, 1, false)), Context(form: null));

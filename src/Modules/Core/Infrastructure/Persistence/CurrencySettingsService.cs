@@ -17,6 +17,9 @@ public sealed class ExchangeRateReader(SystemDbContext db) : IExchangeRateReader
 {
     public Task<PublishedRate?> OnDate(string code, string table, DateOnly date, CancellationToken cancellationToken = default) => Read(code, table, date, false, cancellationToken);
     public Task<PublishedRate?> Before(string code, string table, DateOnly date, CancellationToken cancellationToken = default) => Read(code, table, date, true, cancellationToken);
+    public async Task<(DateOnly? A, DateOnly? B)> CheckedThrough(CancellationToken cancellationToken = default) =>
+        await db.ExchangeRateSyncs.AsNoTracking().Select(x => new { x.CheckedThroughA, x.CheckedThroughB }).FirstOrDefaultAsync(cancellationToken) is { } x
+            ? (x.CheckedThroughA, x.CheckedThroughB) : (null, null);
     private Task<PublishedRate?> Read(string code, string table, DateOnly date, bool before, CancellationToken ct)
     {
         if (table is not ("A" or "B" or "C") || !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}$")) throw new ArgumentException("Nieprawidłowa waluta lub tabela.");

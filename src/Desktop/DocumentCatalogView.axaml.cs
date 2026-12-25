@@ -33,5 +33,5 @@ public partial class DocumentCatalogView : UserControl
     }
     private void CheckClick(object? s, RoutedEventArgs e) => Run(x => x.Check());
     private void SaveClick(object? s, RoutedEventArgs e) => Run(x => x.Save());
-    private void CloseClick(object? s, RoutedEventArgs e) => Main?.Documents?.CloseCatalog();
+    private void CloseClick(object? s, RoutedEventArgs e) => Main?.Documents?.ClosePanel();
 }

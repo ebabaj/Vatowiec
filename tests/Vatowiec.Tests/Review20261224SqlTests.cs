@@ -159,7 +159,7 @@ public sealed class Review20261224SqlTests
         var importer = new KsefDocumentImporter(f.Db, new IbanNetBankAccountValidator());
         var (plan, error) = await importer.Analyze([row.Id], default);
         Assert.Null(error);
-        await importer.Execute(plan!, import.Id, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "ksef-test", DateTimeOffset.UtcNow, default);
+        await importer.Execute(plan!, new FakeRates(), import.Id, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "ksef-test", DateTimeOffset.UtcNow, default);
         var item = Assert.Single(plan!.Items);
         Assert.Null(item.Problem);
         f.Db.ChangeTracker.Clear();

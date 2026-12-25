@@ -181,7 +181,7 @@ public static class FakturaXlEndpoints
             var import = NewImport(fetch.Period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);
-            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, import.Id, http.UserId(), issuer, actorName,
+            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, new ExchangeRateReader(system), import.Id, http.UserId(), issuer, actorName,
                 $"fakturaxl-{fetchId:N}", clock.GetUtcNow(), ct);
             import.DocumentsCreated = created; import.DocumentsCompleted = completed + updated;
             import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);
@@ -274,7 +274,7 @@ public static class FakturaXlEndpoints
             var import = NewImport(period, plan, http.UserId(), issuer, actorName);
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);
-            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, import.Id, http.UserId(), issuer, actorName,
+            var (created, completed, updated) = await new FakturaXlImporter(db, accounts).Execute(plan, new ExchangeRateReader(system), import.Id, http.UserId(), issuer, actorName,
                 $"fakturaxl-ksef-{ksefId}", clock.GetUtcNow(), ct);
             import.DocumentsCreated = created; import.DocumentsCompleted = completed + updated;
             import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);

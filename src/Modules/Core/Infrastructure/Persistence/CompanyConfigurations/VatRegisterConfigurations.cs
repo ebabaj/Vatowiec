@@ -106,7 +106,7 @@ internal sealed class VatRegisterEntryConfiguration : IEntityTypeConfiguration<V
         b.Property(x => x.ExclusionReason).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.DeductionPercent).HasPrecision(5, 2);
         b.Property(x => x.ProportionPercent).HasPrecision(5, 2);
-        b.Property(x => x.ExchangeRate).HasPrecision(18, 6);
+        b.Property(x => x.ExchangeRate).HasPrecision(20, 8);
         b.Property(x => x.KsefMarker).HasColumnType("varchar(64)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.ManualChangedAtUtc).HasColumnType("datetimeoffset(7)");
         b.Property(x => x.MarginPurchaseValue).HasPrecision(18, 2);
@@ -139,7 +139,7 @@ internal sealed class VatRegisterEntryLineConfiguration : IEntityTypeConfigurati
         b.Property(x => x.Name).HasMaxLength(256);
         b.Property(x => x.NetAmount).HasPrecision(18, 2);
         b.Property(x => x.VatAmount).HasPrecision(18, 2);
-        b.Property(x => x.ExchangeRate).HasPrecision(18, 6);
+        b.Property(x => x.ExchangeRate).HasPrecision(20, 8);
         b.Property(x => x.ExchangeRateSource).HasColumnType("varchar(16)").UseCollation(DocumentModel.Bin2);
         b.Property(x => x.NetAmountPln).HasPrecision(18, 2);
         b.Property(x => x.VatAmountPln).HasPrecision(18, 2);

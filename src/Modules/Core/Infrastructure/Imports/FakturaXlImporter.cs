@@ -210,7 +210,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         return profile ?? own;
     }
 
-    public async Task<(int Created, int Completed, int Updated)> Execute(Plan plan, int importId, Guid actor, Guid issuer, string actorName,
+    public async Task<(int Created, int Completed, int Updated)> Execute(Plan plan, IExchangeRateReader tables, int importId, Guid actor, Guid issuer, string actorName,
         string correlation, DateTimeOffset now, CancellationToken ct)
     {
         var companyNip = await CompanyNip(ct);
@@ -237,6 +237,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
         var lookups = await Lookups.Load(db, ct);
         var byExternal = await db.FakturaXlDocumentLinks.AsNoTracking().ToDictionaryAsync(x => x.ExternalId, x => x.DocumentId, ct);
         int created = 0, completed = 0, updated = 0;
+        var rates = new DocumentRates(db, tables);
         foreach (var item in plan.Items.Where(x => x.Saves))
         {
             var accountId = await AccountId(item, actor, issuer, actorName, correlation, now, ct);
@@ -265,6 +266,7 @@ public sealed class FakturaXlImporter(CompanyDbContext db, IBankAccountValidator
                 item.Problem = string.Join("; ", errors.SelectMany(x => x.Value).Take(3));
                 continue;
             }
+            data = await rates.Assign(null, data, [], false, ct);
             Document document;
             string? before = null;
             if (item.Action == "New")

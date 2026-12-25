@@ -37,6 +37,36 @@ public sealed class DocumentAssignmentDesktopTests
         screen.Confirm = text => { asked.Add(text); return Task.FromResult(agree); };
         return (model, screen, asked);
     }
+
+    // ADR-095 §3.9: „Uzupełnij kurs” — sprawdzenie bez zapisu, tylko dokumenty w walucie; kurs dobiera serwer.
+    [Fact]
+    public async Task FillRates_ChecksThenSavesOnlyForeignDocuments()
+    {
+        var api = Api();
+        api.DocumentList = [.. api.DocumentList.Select(x => x.Id <= 2 ? x with { CurrencyCode = "EUR" } : x)];
+        api.BatchAnswer = item => new(item.DocumentId, new DocumentFieldsResponse(api.DocumentList.Single(x => x.Id == item.DocumentId) with { RateVat = 4.25m, RateIncome = 4.25m },
+            item.DocumentId == 1 ? ["Kurs VAT i Kurs PIT: 4,2500 (tabela 1/A).", "Inny komunikat"] : ["Kurs VAT i Kurs PIT: zostaje wpisany wcześniej."],
+            item.DocumentId == 1 ? new(Guid.NewGuid(), []) : null));
+        var (model, screen, _) = await Open(api);
+        using var _m = model;
+        // W złotych kursu nie ma; w walucie można go wpisać w komórce, także przy numerze KSeF.
+        Assert.Equal(DocumentCellWriter.NoRateMessage, screen.CellLock(screen.Rows[3], DocumentFields.RateVat));
+        Assert.Null(screen.CellLock(screen.Rows[0] with { KsefNumber = "0000000000-20261102-AAAAAA-01" }, DocumentFields.RateIncome));
+        screen.Marked = [.. screen.Rows];
+        await screen.FillRates();
+        Assert.True(screen.IsRates); Assert.False(screen.ShowsAssignment); Assert.False(screen.ShowsDetails);
+        Assert.Equal([1, 2], Assert.Single(api.DocumentBatches).Items.Select(x => x.DocumentId));
+        Assert.True(api.DocumentBatches[0].Preview);
+        Assert.Equal($"{screen.Rows.First(x => x.Id == 1).Number} — Kurs VAT i Kurs PIT: 4,2500 (tabela 1/A).", Assert.Single(screen.Rates.Notes));
+        Assert.Contains(screen.Rates.Reasons, x => x.EndsWith("zostaje wpisany wcześniej."));
+        Assert.Equal(2, screen.Rates.Reasons.Count(x => x.EndsWith("nie jest w walucie obcej")));
+        await screen.Rates.Save();
+        Assert.Equal(1, Assert.Single(api.DocumentBatches[1].Items).DocumentId);
+        Assert.Equal(4.25m, screen.Rows.Single(x => x.Id == 1).RateVat);
+        screen.ClosePanel();
+        Assert.True(screen.ShowsAssignment);
+    }
+
     private static CellChoice Pick(CellChoice[] list, string value) => list.Single(x => x.Value == value);
 
     [Fact]

@@ -248,6 +248,8 @@ public sealed class DocumentExchangeRate
     public int? DocumentPaymentId { get; set; }
     public DateOnly? RateDate { get; set; }
     public string? RateTable { get; set; }
+    // ADR-095: kurs wpisany przez program — tylko taki program sam zastępuje.
+    public bool IsAutomatic { get; set; }
 }
 
 public sealed class ExchangeRateKind : ITrackedEntity

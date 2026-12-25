@@ -672,7 +672,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | DOC-003 | Faktury korygujące z połączeniem do dokumentu pierwotnego | P0 |
 | DOC-004 | Wiele dat: wystawienie, zdarzenie, sprzedaż/usługa, zapłata, obowiązek VAT i PIT | P0 |
 | DOC-005 | Unikalne serie numeracyjne, odporność na równoczesne wystawienie | P0 |
-| DOC-006 | Zapisy w walutach obcych, wersjonowane kursy i rozliczenie kwot PLN — dobór kursu: propozycja [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md) | P1 |
+| DOC-006 | Zapisy w walutach obcych, wersjonowane kursy i rozliczenie kwot PLN — dobór kursu do VAT i do podatku dochodowego: [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md), wdrożony 2026-12-25 | P1 |
 | DOC-007 | Powiązane załączniki PDF/XML/obrazy z ograniczeniem dostępu | P1 |
 | DOC-008 | Wydruki faktur i zestawień bez zależności od chmury | P1 |
 | DOC-009 | Import/eksport CSV i XML z mapowaniem i raportem błędów | P1 |

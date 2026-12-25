@@ -12,10 +12,11 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     Func<DocumentChoices?>? choices = null, Func<string, Task<bool>>? confirm = null)
 {
     public const string Counterparty = DocumentFields.Counterparty;
-    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, towar z kartoteki, rejestr i miesiąc VAT, opis i uwagi. Błąd wystawcy poprawia korekta.";
+    public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, towar z kartoteki, rejestr i miesiąc VAT, kurs, opis i uwagi. Błąd wystawcy poprawia korekta.";
     public const string NoRegisterMessage = "Dokument jest poza ewidencją VAT — najpierw wybierz rejestr VAT.";
     public const string NotAgreed = "Nie zapisano zmiany — wartość w komórce została bez zmian.";
     public const string ManyLinesMessage = "Dokument ma kilka pozycji — kwoty i stawki zmień w pozycjach pod listą.";
+    public const string NoRateMessage = "Dokument nie jest w walucie obcej, więc nie ma kursu.";
     public const string OutsideRegister = "poza ewidencją";
 
     // Zapis w toku: kolejna zmiana tej samej komórki widziała już jego wartość.
@@ -49,6 +50,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         DocumentDetailRow detail => detail.Lock(column),
         DocumentListItem { KsefNumber.Length: > 0 } when DocumentFields.Content.Contains(column) => KsefLockMessage,
         DocumentListItem { LineCount: > 1 } when DocumentFields.Amounts.Contains(column) => ManyLinesMessage,
+        DocumentListItem d when DocumentFields.Rates.Contains(column) && !DocumentRatesViewModel.Foreign(d) => NoRateMessage,
         DocumentListItem { VatLock: { } locked } when DocumentFields.Register.Contains(column) => locked,
         DocumentListItem { VatRegisterIds: null } when column == DocumentFields.VatPeriod => NoRegisterMessage,
         _ => null
@@ -187,6 +189,8 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         DocumentFields.NetTotal => Amount(row.NetTotal),
         DocumentFields.VatTotal => Amount(row.VatTotal),
         DocumentFields.TotalAmount => Amount(row.TotalAmount),
+        DocumentFields.RateVat => Amount(row.RateVat),
+        DocumentFields.RateIncome => Amount(row.RateIncome),
         DocumentFields.VatCategory => row.VatCategoryIds,
         DocumentFields.VatRegister => row.VatRegisterIds,
         DocumentFields.VatPeriod => row.VatPeriods,

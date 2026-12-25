@@ -26,6 +26,12 @@ danych i dostosowuje je do nowej wersji.
 - Rejestry VAT: kolumna „W pliku JPK” nazywa się teraz „Do pliku JPK”. „Tak” znaczy, że wiersz wejdzie do pliku, gdy go wytworzysz.
   Gotowe pliki pokazują RAPORTY → Deklaracje.
 
+- **Faktury w walucie obcej.** Program sam wpisuje kurs NBP z właściwego dnia, osobno do VAT i osobno do podatku dochodowego, i mówi, z której tabeli.
+  Kursy widać na liście dokumentów w kolumnach „Kurs VAT” i „Kurs PIT”. Możesz tam wpisać własny kurs, a program go nie zmieni.
+- Księga i ewidencja przychodów przeliczają dokumenty w walucie na złote. Wcześniej trzeba było wpisywać je ręcznie.
+- Dokumenty zapisane wcześniej bez kursu: zaznacz je i wybierz „Uzupełnij kurs”. Zanim cokolwiek się zapisze, zobaczysz, co się zmieni.
+- Gdy kursu nie da się ustalić (brak daty, nieznana faktura pierwotna, import towarów), program mówi dlaczego i czeka na Twój wpis.
+
 ## 0.2.5 — 24 grudnia 2026
 
 ### Nowy wygląd i wygodniejsza praca

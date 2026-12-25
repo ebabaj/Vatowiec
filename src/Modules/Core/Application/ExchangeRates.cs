@@ -8,6 +8,8 @@ public interface IExchangeRateReader
 {
     Task<PublishedRate?> OnDate(string code, string table, DateOnly date, CancellationToken cancellationToken = default);
     Task<PublishedRate?> Before(string code, string table, DateOnly date, CancellationToken cancellationToken = default);
+    // Do którego dnia usługa Operations sprawdziła tabele A i B (null — jeszcze nie pobierała).
+    Task<(DateOnly? A, DateOnly? B)> CheckedThrough(CancellationToken cancellationToken = default);
 }
 
 public static class NbpDates

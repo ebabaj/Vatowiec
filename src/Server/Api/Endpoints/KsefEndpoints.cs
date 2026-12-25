@@ -396,7 +396,7 @@ public static class KsefEndpoints
             };
             db.VatRegisterImports.Add(import);
             await db.SaveChangesAsync(ct);
-            var (created, replaced) = await importer.Execute(plan, import.Id, http.UserId(), issuer, actorName, $"ksef-{http.TraceIdentifier}", now, ct);
+            var (created, replaced) = await importer.Execute(plan, new ExchangeRateReader(system), import.Id, http.UserId(), issuer, actorName, $"ksef-{http.TraceIdentifier}", now, ct);
             import.DocumentsCreated = created; import.DocumentsCompleted = replaced;
             import.ContractorsCreated = plan.Contractors.Count(x => x.ExistingId is null);
             await db.SaveChangesAsync(ct);

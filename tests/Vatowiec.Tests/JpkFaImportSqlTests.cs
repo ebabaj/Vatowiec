@@ -181,7 +181,7 @@ public sealed class JpkFaImportSqlTests
             Assert.Empty(parsed.Errors);
             var (plan, errors) = await new Vatowiec.Core.Infrastructure.Imports.JpkFaImporter(db).Analyze(parsed.File!, bytes, default);
             Assert.Empty(errors);
-            var import = await new Vatowiec.Core.Infrastructure.Imports.JpkFaImporter(db).Execute(plan!, Path.GetFileName(path), false, Guid.NewGuid(), Guid.NewGuid(),
+            var import = await new Vatowiec.Core.Infrastructure.Imports.JpkFaImporter(db).Execute(plan!, new FakeRates(), Path.GetFileName(path), false, Guid.NewGuid(), Guid.NewGuid(),
                 "fixture-jpkfa-sample", "fixture-jpkfa-sample", DateTimeOffset.UtcNow, default);
             Console.WriteLine($"JPK_FA sample {Path.GetFileName(path)}: nowe {import.DocumentsCreated}, uzupełnione {import.DocumentsCompleted}, " +
                 $"kontrahenci {import.ContractorsCreated}, adresy {plan!.Addresses.Count}, ostrzeżenia: {string.Join(" | ", plan.Warnings)}");

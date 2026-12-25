@@ -30,8 +30,7 @@ public static class RevenueEntryCalculator
             return new([], ["Dokument zakupu nie trafia do ewidencji przychodów."], []);
         if (source.Attention is { } attention) blocking.Add(DocumentAttention.Blocking(attention));
         blocking.AddRange(source.RevenueProblems());
-        if (source.CurrencyCode is { Length: > 0 } currency && currency != "PLN")
-            blocking.Add($"Dokument w walucie {currency}: kwoty w złotych według kursu z art. 11a ustawy o PIT wpisz ręcznie.");
+        source = LedgerCurrency.InZloty(source, blocking, info);
         if (source.Lines.Count == 0) blocking.Add("Dokument nie ma pozycji — dodaj pozycje albo wpisz kwoty ręcznie.");
 
         var lines = source.Lines.Select(x => (Line: x, Category: x.CategoryId is { } id ? context.Categories.GetValueOrDefault(id) : null)).ToList();

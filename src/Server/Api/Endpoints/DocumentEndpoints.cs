@@ -204,7 +204,7 @@ public static class DocumentEndpoints
         var db = access.Context; var ct = http.RequestAborted;
         try
         {
-            return await action(db, new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
+            return await action(db, new DocumentWriter(db, companyId, s.Clock, await TaxRuleStore.Book(s.System, ct), new ExchangeRateReader(s.System)), new(actor.Id, actor.Issuer, actor.Name, actor.CorrelationId), ct);
         }
         catch (DocumentConflictException conflict) { return Conflict(conflict.Current); }
         catch (DocumentConfirmationException question) { return Question(question.Confirmation); }

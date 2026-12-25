@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Vatowiec.SharedContracts;
 
 // ADR-049: kontrakty API dokumentów. Dokument zapisujemy w całości (nagłówek i tabele
@@ -57,7 +59,12 @@ public sealed record DocumentPaymentData(string PaymentKind, DateOnly? Date = nu
 public sealed record DocumentSettlementData(string SettlementKind, decimal? Amount = null, string? Reason = null);
 
 public sealed record DocumentExchangeRateData(int ExchangeRateKindId, decimal? Rate = null, int? LineIndex = null, int? PaymentIndex = null,
-    DateOnly? RateDate = null, string? RateTable = null);
+    DateOnly? RateDate = null, string? RateTable = null)
+{
+    // ADR-095: kurs wpisany przez program; bez pola w starszych zapisach historii, żeby „Cofnij” nadal je rozpoznawało.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsAutomatic { get; init; }
+}
 
 public sealed record DocumentData(
     DocumentHeaderData Header,
@@ -169,6 +176,10 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public decimal? NetTotal { get; init; }
     public decimal? VatTotal { get; init; }
     public decimal? VatTotalPln { get; init; }
+    // ADR-095: kursy dokumentu w walucie i wartość brutto przeliczona na złote.
+    public decimal? RateVat { get; init; }
+    public decimal? RateIncome { get; init; }
+    public decimal? GrossPln { get; init; }
     public bool? InVatRegister { get; init; }
     public bool? InLedger { get; init; }
     public string? CounterpartyCode { get; init; }
@@ -322,7 +333,7 @@ public static class DocumentValidation
             if (x.ExchangeRateKindId <= 0) Add(k + ".ExchangeRateKindId", "Wybierz rodzaj kursu.");
             if (x.LineIndex is { } i && (i < 0 || i >= lines)) Add(k + ".LineIndex", "Wskazana pozycja nie istnieje w dokumencie.");
             if (x.PaymentIndex is { } p && (p < 0 || p >= payments)) Add(k + ".PaymentIndex", "Wskazany wiersz płatności nie istnieje w dokumencie.");
-            Amount(k + ".Rate", x.Rate, 22, 6); Text(k + ".RateTable", x.RateTable, 32);
+            Amount(k + ".Rate", x.Rate, 24, 8); Text(k + ".RateTable", x.RateTable, 32);
         });
         return errors;
 

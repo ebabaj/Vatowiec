@@ -41,7 +41,8 @@ public static class DocumentStore
                 .Select(x => new DocumentSettlementData(x.SettlementKind, x.Amount, x.Reason)).ToArrayAsync(ct),
             (await db.DocumentExchangeRates.AsNoTracking().Where(x => x.DocumentId == id).OrderBy(x => x.Id).ToArrayAsync(ct))
                 .Select(x => new DocumentExchangeRateData(x.ExchangeRateKindId, x.Rate, x.DocumentLineId is { } l ? lineIndex[l] : null,
-                    x.DocumentPaymentId is { } p ? paymentIndex[p] : null, x.RateDate, x.RateTable)).ToArray());
+                    x.DocumentPaymentId is { } p ? paymentIndex[p] : null, x.RateDate, x.RateTable)
+                { IsAutomatic = x.IsAutomatic }).ToArray());
         return new DocumentResponse(d.Id, companyId, data, d.NumberNormalized, d.CreatedAtUtc, d.UpdatedAtUtc, Convert.ToBase64String(d.RowVersion))
         {
             PartyViews = await PartyViews(db, d.AuthorContractorId, data.Parties ?? [], d.IssueDate, ct),
@@ -214,7 +215,8 @@ public static class DocumentStore
                 DocumentLineId = x.LineIndex is { } l ? lines[l].Id : null,
                 DocumentPaymentId = x.PaymentIndex is { } p ? payments[p].Id : null,
                 RateDate = x.RateDate,
-                RateTable = Blank(x.RateTable)
+                RateTable = Blank(x.RateTable),
+                IsAutomatic = x.IsAutomatic
             }));
         };
     }

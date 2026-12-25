@@ -58,7 +58,7 @@ public sealed class Review98c977dSqlTests
         var plan = await Analyzed();
         Assert.All(plan.Invoices, x => Assert.Null(x.ExistingId));
         Assert.Contains(plan.Warnings, x => x.Contains("FV/1/2099"));
-        await new JpkFaImporter(f.Db).Execute(plan, "fikcyjny.xml", false, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "jpk-test", DateTimeOffset.UtcNow, default);
+        await new JpkFaImporter(f.Db).Execute(plan, new FakeRates(), "fikcyjny.xml", false, f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "jpk-test", DateTimeOffset.UtcNow, default);
         f.Db.ChangeTracker.Clear();
 
         var sameNumber = await f.Db.Documents.AsNoTracking().Where(x => x.Number == "FV/1/2099").OrderBy(x => x.Id).ToListAsync();
@@ -339,7 +339,7 @@ public sealed class Review98c977dSqlTests
         f.Db.ChangeTracker.Clear();
         var clock = new CompanyProvisioningSqlTests.MutableClock(new(2098, 12, 31, 23, 30, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
         var actor = new VatEntryActor(f.Owner.Id, Guid.NewGuid(), "Fikcyjny", "test");
-        var (saved, _) = await new DocumentWriter(f.Db, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), clock, TaxRuleBook.BuiltIn).Save(null, new(f.Data(f.Sale, new(2098, 12, 31)), OperationId: Guid.NewGuid()), actor, default);
+        var (saved, _) = await new DocumentWriter(f.Db, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), clock, TaxRuleBook.BuiltIn, new FakeRates()).Save(null, new(f.Data(f.Sale, new(2098, 12, 31)), OperationId: Guid.NewGuid()), actor, default);
         Assert.Equal("R29/2099/001", saved.Data.Header.InternalNumber);
     }
 

@@ -84,7 +84,7 @@ public sealed class DocumentCatalogDesktopTests
         await screen.Catalog.Save();
         await screen.CatalogRefreshing;
         Assert.Equal("1", screen.Details.Lines[0].Seen(DocumentFields.AccountingCategory));
-        screen.CloseCatalog();
+        screen.ClosePanel();
         Assert.True(screen.ShowsDetails);
         Assert.Equal(1, screen.Selected!.Id);
     }

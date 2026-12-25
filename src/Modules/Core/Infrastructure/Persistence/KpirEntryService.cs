@@ -49,11 +49,49 @@ public sealed class KpirEntryService(CompanyDbContext db, TimeProvider clock)
             .Where(x => purchaseEntries.Contains(x.EntryId) && JpkV7Fields.DeductedTax.Contains(x.Field)).SumAsync(x => (decimal?)x.Amount, ct) ?? 0m;
         var summaryVat = await db.DocumentVatSummaries.AsNoTracking().Where(x => x.DocumentId == documentId).SumAsync(x => x.VatAmount, ct);
         if (!await db.DocumentVatSummaries.AnyAsync(x => x.DocumentId == documentId && x.VatAmount != null, ct)) summaryVat = null;
+        var currency = document.CurrencyCode is null or "PLN" ? null : await Rate(documentId, summaryVat ?? lines.Sum(x => (x.IsBeforeCorrection ? -1 : 1) * (x.Vat ?? 0)), summaryVat is null, deducted, ct);
         var source = new KpirSource(document.Id, kind.Direction, kind.InvoiceKind?.StartsWith("KOR", StringComparison.Ordinal) == true,
             document.Number, document.KsefNumber, document.IssueDate, document.SaleDate, document.ReceivedDate, document.CurrencyCode,
             document.Description, lines, counterparty, deducted, kind.InvoiceKind,
-            await IsInvoiceToReceipt([documentId]).AnyAsync(ct), document.Attention, summaryVat);
+            await IsInvoiceToReceipt([documentId]).AnyAsync(ct), document.Attention, summaryVat, currency, purchaseEntries.Count == 0 ? null : await DueVat(documentId, ct));
         return (source, document.RowVersion);
+    }
+
+    private async Task<decimal?> DueVat(int documentId, CancellationToken ct)
+    {
+        string[] fields = [.. JpkV7Fields.BuyerVat];
+        return await (from a in db.VatRegisterAmounts.AsNoTracking()
+                      join e in db.VatRegisterEntries.AsNoTracking() on a.EntryId equals e.Id
+                      where e.DocumentId == documentId && e.Register == VatRegisterKind.Sale && fields.Contains(a.Field)
+                      select (decimal?)a.Amount).SumAsync(ct);
+    }
+
+    // Kurs do podatku dochodowego dokumentów w walucie (ADR-095) — rodzaj INCOME całego dokumentu.
+    internal async Task<Dictionary<int, LedgerRate>> IncomeRates(IReadOnlyCollection<int> documentIds, CancellationToken ct) =>
+        (await (from r in db.DocumentExchangeRates.AsNoTracking()
+                join k in db.ExchangeRateKinds.AsNoTracking() on r.ExchangeRateKindId equals k.Id
+                where documentIds.Contains(r.DocumentId) && k.Code == DocumentRateKinds.Income && r.DocumentLineId == null && r.DocumentPaymentId == null && r.Rate != null
+                orderby r.Id
+                select new { r.DocumentId, Item = new LedgerRate(r.Rate, r.RateTable, r.RateDate, null) }).ToListAsync(ct))
+            .GroupBy(x => x.DocumentId).ToDictionary(x => x.Key, x => x.First().Item);
+
+    private async Task<LedgerRate> Rate(int documentId, decimal vat, bool fromLines, decimal? deducted, CancellationToken ct)
+    {
+        var income = (await IncomeRates([documentId], ct)).GetValueOrDefault(documentId) ?? new LedgerRate(null);
+        return deducted is null || vat == 0 ? income : income with { VatPln = await VatInZloty(documentId, vat, fromLines, deducted.Value, ct) };
+    }
+
+    // VAT dokumentu zakupu w złotych tak, jak przyjęła go ewidencja VAT: rejestr z pełnym odliczeniem — kwota odliczona; inaczej kwota z faktury,
+    // a bez niej kursem wiersza ewidencji. fromLines — faktura bez VAT w stopce (np. import usług): VAT policzony z pozycji.
+    private async Task<decimal?> VatInZloty(int documentId, decimal vat, bool fromLines, decimal deducted, CancellationToken ct)
+    {
+        var entries = await db.VatRegisterEntries.AsNoTracking().Where(x => x.DocumentId == documentId && x.Register == VatRegisterKind.Purchase).ToListAsync(ct);
+        if (deducted != 0 && entries.All(x => x is { ImportId: null, ManualChangedAtUtc: null, DeductionPercent: 100m, ProportionYear: null } &&
+            x.EventKind is VatEntryEventKind.Regular or VatEntryEventKind.Correction)) return deducted;
+        var summaries = await db.DocumentVatSummaries.AsNoTracking().Where(x => x.DocumentId == documentId).Select(x => new { x.VatAmount, x.VatAmountPLN }).ToListAsync(ct);
+        if (!fromLines && summaries.All(x => x.VatAmountPLN is not null || x.VatAmount is null or 0)) return summaries.Sum(x => x.VatAmountPLN ?? 0);
+        return entries.Select(x => x.ExchangeRate).Distinct().ToList() is [{ } rate]
+            ? fromLines ? decimal.Round(vat * rate, 2, MidpointRounding.AwayFromZero) : summaries.Sum(x => x.VatAmountPLN ?? decimal.Round((x.VatAmount ?? 0) * rate, 2, MidpointRounding.AwayFromZero)) : null;
     }
 
     // Dokumenty z opisem „faktura do paragonu” (FP) — sprzedaż jest już w raporcie kasy.

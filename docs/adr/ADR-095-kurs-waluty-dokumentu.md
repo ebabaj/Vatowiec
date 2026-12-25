@@ -1,9 +1,9 @@
 # ADR-095 — kurs waluty dokumentu: VAT, księga i ewidencja przychodów
 
-Status: **PROPOZYCJA** (2026-12-25). Podstawa: decyzja właściciela 2026-12-25 „zaczynamy od kursów walut i VAT-UE”; wymaganie `DOC-006`, test `T-008`
+Status: **PRZYJĘTY** 2026-12-25 („Akceptuję ADR-095, wdrażaj, rób commity i pushe”), wdrożony tego samego dnia (§7). Podstawa: decyzja właściciela 2026-12-25 „zaczynamy od kursów walut i VAT-UE”; wymaganie `DOC-006`, test `T-008`
 („dokument walutowy i dwa różne kursy do różnych celów”).
 
-## 1. Stan dzisiejszy
+## 1. Stan przed wdrożeniem
 
 - Kursy NBP są w bazie systemowej i pobierają się same ([ADR-048](ADR-048-publiczne-dane-referencyjne-w-bazie-systemowej.md)), ale dokument ich nie używa.
 - Ewidencja VAT liczy złote tylko z kursu wpisanego ręcznie w pełnym formularzu albo podanego w fakturze.
@@ -34,7 +34,7 @@ Kurs do VAT i kurs do podatku dochodowego mogą być różne dla tej samej faktu
 - Kurs korekty w podatku dochodowym jest sporny. Przeważa kurs pierwotny.
 - Waluty tylko z tabeli B (środy): przyjmujemy ostatnią tabelę B sprzed dnia zdarzenia.
 
-## 3. Propozycja
+## 3. Rozwiązanie
 
 1. **Dwa kursy dokumentu:** do VAT (dzisiejszy `DOCUMENT`) i do podatku dochodowego (nowy rodzaj `INCOME`). Oba są kopią: wartość, numer i data
    tabeli (ADR-048). Zmiana kursu w NBP nie zmienia zapisanego dokumentu.
@@ -78,3 +78,22 @@ Numery i daty tabel sprawdzone w API NBP 2026-12-25.
 | WDT: dostawa w październiku, faktura 2026-11-18, obowiązek 2026-11-15 | 221/A z 2026-11-13 |
 | import usług: faktura 2026-04-29, wykonanie 2026-05-04 | VAT 083/A z 2026-04-30, koszt 081/A z 2026-04-28 |
 | waluta z tabeli B, środa 2026-12-23 | 050/B z 2026-12-16 |
+
+## 7. Wdrożenie (2026-12-25)
+
+- **Reguły:** dzień i powód podaje wyłącznie `ExchangeRateRules`, przelicza na złote wyłącznie `LedgerCurrency` (Core.Application, bez bazy). Kursy
+  wpisuje `DocumentRates`: przy zapisie w `DocumentWriter`, w imporcie z KSeF, FakturaXL i JPK_FA oraz na polecenie `FillRates` („Uzupełnij kurs”).
+- **Kiedy program dobiera kurs:** przy nowym dokumencie, przy zmianie danych, od których kurs zależy (waluta, daty, rodzaj, kategorie VAT, zapłata,
+  powiązanie korekty), i na polecenie. Kursu z faktury i wpisanego przez użytkownika nie zastępuje. Własny kurs, który przestał pasować, a nowego nie ma,
+  usuwa i mówi dlaczego. „Cofnij” przywraca poprzedni kurs. Wyczyszczona komórka zostaje pusta do następnej zmiany danych.
+- **Faktura zaliczkowa z KSeF** ma własny kurs (`ADVANCE`) i to on służy do VAT. Zaliczka na poczet dostawy nie jest przychodem, więc kursu PIT nie dostaje.
+- **Brakujące tabele:** dzień bez tabeli jest dniem wolnym dopiero wtedy, gdy usługa Operations sprawdziła już ten dzień (`CheckedThrough`). Kurs starszy
+  niż 10 dni (tabela A) albo 14 dni (tabela B) program odrzuca, bo NBP mógł przestać ogłaszać tę walutę.
+- **VAT w koszcie:** nieodliczony VAT wchodzi do księgi w złotych z ewidencji VAT, a nie kursem PIT. Tak samo przy imporcie usług bez VAT na fakturze:
+  kosztem jest netto po kursie PIT, bez różnicy między kursami. Gdy firma odlicza tylko część VAT, który sama nalicza, wpis czeka na użytkownika.
+- **Uzupełnienie kursu PIT** dokumentu, który ma już kategorie księgowe, od razu tworzy wpis w księdze (tak jak uzupełnienie daty, ADR-092 §11.19).
+- **Baza firmy:** migracja `DocumentRatesAdr095` dodaje rodzaj kursu `INCOME`, oznaczenie `IsAutomatic` i zapisuje kursy z 8 miejscami po przecinku
+  (waluty takie jak VND). Zapisanych dokumentów nie zmienia.
+- **Lista dokumentów:** „Kurs VAT” i „Kurs PIT” są domyślnie widoczne i można je wpisywać, także na fakturze z KSeF. „Wartość brutto w zł” liczy się
+  po kursie VAT, a bez niego po kursie PIT.
+- **Testy:** `ExchangeRateRulesTests` (przykłady §6 i przeliczenie), `DocumentRatesSqlTests` (zapis, ewidencja, księga, korekta, cofnięcie).

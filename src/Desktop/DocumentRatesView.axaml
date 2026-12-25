@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vatowiec.Desktop.ViewModels"
+             x:Class="Vatowiec.Desktop.DocumentRatesView" x:DataType="vm:DocumentRatesViewModel"
+             AutomationProperties.AutomationId="DocumentRates">
+  <!-- ADR-095 §3.9: brakujące kursy waluty zaznaczonych dokumentów. „Sprawdź” niczego nie zapisuje. -->
+  <Border Classes="surfaceCard"><DockPanel Margin="14,9">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" AutomationProperties.AutomationId="RatesTitle"/>
+    <WrapPanel DockPanel.Dock="Top">
+      <Button Name="CheckButton" Content="Sprawdź" Click="CheckClick" IsEnabled="{Binding CanCheck}" Margin="0,0,8,4" ToolTip.Tip="Pokazuje, ile dokumentów się zmieni i co zostanie pominięte. Niczego nie zapisuje." AutomationProperties.AutomationId="RatesCheck"/>
+      <Button Name="SaveButton" Content="Zapisz" Classes="primary" Click="SaveClick" IsEnabled="{Binding CanSave}" Margin="0,0,8,4" AutomationProperties.AutomationId="RatesSave"/>
+      <Button Content="Wróć" Click="CloseClick" Margin="0,0,16,4" ToolTip.Tip="Zamyka ten panel; bez zapisu dokumenty zostają bez zmian." AutomationProperties.AutomationId="RatesClose"/>
+      <SelectableTextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="RatesStatus"/>
+    </WrapPanel>
+    <ScrollViewer>
+      <StackPanel Spacing="4">
+        <ItemsControl ItemsSource="{Binding Notes}" AutomationProperties.AutomationId="RatesNotes">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" Foreground="{DynamicResource AppWarningTextBrush}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Pominięte:" IsVisible="{Binding HasReasons}" Opacity="0.75" FontSize="12"/>
+        <ItemsControl ItemsSource="{Binding Reasons}" AutomationProperties.AutomationId="RatesReasons">
+          <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel></Border>
+</UserControl>

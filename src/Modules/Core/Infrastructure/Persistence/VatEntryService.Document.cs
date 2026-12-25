@@ -177,6 +177,8 @@ public sealed partial class VatEntryService
             // Wiersze poprawione przez użytkownika zostają (§4.3); samą zmianę miesiąca robi niżej.
             if (Differs(source, rows) && !Differs(before.Source, rows))
                 outcome.Messages.Add("Ewidencja VAT zostaje bez zmian i różni się od dokumentu — sprawdź zakładkę „Rejestr VAT”.");
+            else if (source.DocumentRate != before.Source.DocumentRate)
+                outcome.Messages.Add("Ewidencja VAT zostaje z dotychczasowymi kwotami w złotych, bo różni się od wyliczenia — sprawdź zakładkę „Rejestr VAT”.");
             drafts = [];
             if (!choice.SetPeriod) return outcome;
         }

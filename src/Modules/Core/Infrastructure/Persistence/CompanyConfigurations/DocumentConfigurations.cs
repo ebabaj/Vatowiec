@@ -316,7 +316,8 @@ internal sealed class DocumentExchangeRateConfiguration : IEntityTypeConfigurati
     {
         b.ToTable("DocumentExchangeRates", "doc");
         b.HasKey(x => x.Id); b.Property(x => x.Id).UseIdentityColumn();
-        b.Property(x => x.Rate).HasPrecision(22, 6);
+        // Kursy NBP rupii czy donga mają do 8 miejsc po przecinku.
+        b.Property(x => x.Rate).HasPrecision(24, 8);
         b.Property(x => x.RateDate).HasColumnType("date");
         b.Property(x => x.RateTable).HasMaxLength(32);
         b.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.NoAction);

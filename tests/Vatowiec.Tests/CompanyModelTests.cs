@@ -130,8 +130,8 @@ public sealed class CompanyModelTests
         using var company = new CompanyDbContextFactory().CreateDbContext([]);
         Assert.Equal(34, system.Database.GetMigrations().Count());
         Assert.EndsWith("_ArchiveManifestSha", system.Database.GetMigrations().Last());
-        Assert.Equal(50, company.Database.GetMigrations().Count());
-        Assert.EndsWith("_DeclarationUpoSource", company.Database.GetMigrations().Last());
+        Assert.Equal(51, company.Database.GetMigrations().Count());
+        Assert.EndsWith("_DocumentRatesAdr095", company.Database.GetMigrations().Last());
         Assert.False(system.Database.HasPendingModelChanges());
         Assert.False(company.Database.HasPendingModelChanges());
         // ADR-078: zmiana nazwy tabeli idempotencji — tylko sp_rename i klucze, bez usuwania i tworzenia tabeli (dane zostają).
@@ -158,6 +158,10 @@ public sealed class CompanyModelTests
         // ADR-080 §10.13: znacznik faktur do paragonów — sama nowa kolumna, dotychczasowe odpowiedniki bez znacznika.
         var receiptSql = Script("_LegacyReceiptInvoicesAdr080");
         Assert.Contains("ADD [IsReceiptInvoice] bit NOT NULL DEFAULT CAST(0 AS bit)", receiptSql); Assert.DoesNotContain("DROP ", receiptSql);
+        // ADR-095: kursy tylko z większą dokładnością, a rodzaj INCOME dopisany wyłącznie wtedy, gdy słownik go nie ma.
+        var ratesSql = Script("_DocumentRatesAdr095");
+        Assert.Contains("ADD [IsAutomatic] bit NOT NULL DEFAULT CAST(0 AS bit)", ratesSql); Assert.Contains("IF NOT EXISTS (SELECT 1 FROM [ref].[ExchangeRateKinds]", ratesSql);
+        Assert.DoesNotContain("DROP COLUMN", ratesSql); Assert.DoesNotContain("DROP TABLE", ratesSql); Assert.DoesNotContain("UPDATE ", ratesSql);
         // ADR-081: same nowe tabele (forma opodatkowania, zamknięte okresy, składki) — bez zmian istniejących.
         var periodsSql = Script("_TaxYearClosedPeriodsAdr081");
         Assert.Contains("CREATE TABLE [core].[ClosedPeriods]", periodsSql); Assert.DoesNotContain("DROP ", periodsSql); Assert.DoesNotContain("ALTER TABLE", periodsSql);
