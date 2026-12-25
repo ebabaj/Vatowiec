@@ -47,7 +47,9 @@ public sealed class KsefViewModel(IVatowiecApiClient api, Guid companyId, bool c
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool CanImport { get; } = canImport;
     public TablePeriodState Period => period ??= new TablePeriodState(DateKinds, dateKind, Show, k => dateKindChosen?.Invoke(k));
-    public TextChoice Role { get => role; set { if (value is null || value.Code == role.Code) return; if (refuseChange?.Invoke() == true) { Changed(); return; } role = value; Changed(); _ = Show(); } }
+    private RefusedChoice? choices;
+    private RefusedChoice Choices => choices ??= new(refuseChange, name => Changed(name));
+    public TextChoice Role { get => Choices.Shown(role); set { if (value is null || value.Code == role.Code) return; if (Choices.Refuses(value)) return; role = value; Changed(); _ = Show(); } }
     public ObservableCollection<KsefInvoiceRow> Rows { get; } = [];
     // Wiersz wskazany w tabeli — dla „Oryginał XML”.
     public KsefInvoiceRow? Current

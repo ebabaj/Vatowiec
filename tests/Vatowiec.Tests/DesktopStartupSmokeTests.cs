@@ -65,6 +65,7 @@ public sealed class DesktopStartupSmokeTests
                             await LastRowAboveHorizontalScrollBar();
                             await OversizedWindowFitsScreen(window);
                             await DocumentWindowChecks.SwitchedCompanyKeepsMenu();
+                            await DocumentWindowChecks.RememberedVatRegisterIsShown();
                             await DocumentWindowChecks.CounterpartyIsTakenFromSuggestions();
                             await DocumentWindowChecks.NewDocumentIsTypedInTableRow();
                             await DocumentWindowChecks.EmptyCompanyShowsFirstSteps();

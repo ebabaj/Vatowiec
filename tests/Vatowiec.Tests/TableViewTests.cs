@@ -520,7 +520,14 @@ internal class WorkspaceTestApi : IVatowiecApiClient
         return Task.FromResult(new DocumentPdfFile("%PDF-fikcyjny"u8.ToArray(), DocumentPdfChecks[documentId].Source!));
     }
     public Task<DocumentDictionaryDefinition[]> DocumentDictionaryDefinitions(Guid companyId) => Task.FromResult(Vatowiec.SharedContracts.DocumentDictionaries.All);
-    public Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000) =>
+    // Odpowiedź serwera po narysowaniu ekranu (null — od razu).
+    public TimeSpan? DictionaryDelay;
+    public async Task<DocumentDictionaryRow[]> DocumentDictionaryRows(Guid companyId, string name, string? text = null, int offset = 0, int limit = 1000)
+    {
+        if (DictionaryDelay is { } delay) await Task.Delay(delay);
+        return await DictionaryRows(name);
+    }
+    private Task<DocumentDictionaryRow[]> DictionaryRows(string name) =>
         Task.FromResult<DocumentDictionaryRow[]>(name switch
         {
             "VatRates" => [new(1, new() { ["Code"] = "23", ["Rate"] = "23.00", ["Name"] = "23%", ["IsActive"] = "true" }, "AAAAAAAAAAE=")],

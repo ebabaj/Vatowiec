@@ -149,14 +149,16 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public bool CanEdit { get; } = canEdit;
     // Pytanie serwera o zmianę miesiąca z wysłanym JPK (ADR-092 §4.4).
     public Func<string, Task<bool>>? Confirm { get; set; }
+    private RefusedChoice? choices;
+    private RefusedChoice Choices => choices ??= new(refuseChange, name => Changed(name));
     public TextChoice[] Registers => registers;
     public TextChoice Register
     {
-        get => register;
+        get => Choices.Shown(register);
         set
         {
             if (value is null || value.Code == register.Code) return;
-            if (refuseChange?.Invoke() == true) { Changed(); return; }
+            if (Choices.Refuses(value)) return;
             var sideChanged = Side(value) != Side(register);
             register = value; Changed(); Changed(nameof(TableId)); Changed(nameof(IsSale)); Changed(nameof(IsPurchase));
             if (codes.TryGetValue(value.Code!, out var saved)) choiceSaved?.Invoke(saved);
@@ -168,7 +170,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public string TableId => VatEntryTable.TableId(Side(register));
     public TablePeriodState Period => period ??= new TablePeriodState([TablePeriods.VatPeriod], TablePeriods.VatPeriod, Reload, _ => { },
         (today ?? DateOnly.FromDateTime(DateTime.Today)).AddMonths(-1));
-    public bool OnlyJpk { get => onlyJpk; set { if (onlyJpk == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } onlyJpk = value; Changed(); _ = Show(); } }
+    public bool OnlyJpk { get => Choices.Shown(onlyJpk); set { if (onlyJpk == value) return; if (Choices.Refuses(value)) return; onlyJpk = value; Changed(); _ = Show(); } }
     public ObservableCollection<VatEntryTableRowView> Rows { get; } = [];
     public VatEntryTableRowView? Current
     {
@@ -265,7 +267,7 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
         get
         {
             if (totals is not { } t) return "";
-            var parts = new List<string> { $"Wierszy ewidencji: {t.Rows}", $"wierszy w pliku JPK: {t.JpkRows}" };
+            var parts = new List<string> { $"Wierszy ewidencji: {t.Rows}", $"w tym do pliku JPK: {t.JpkRows}" };
             parts.AddRange(t.Amounts.Where(a => a.Amount != 0).Select(a => $"{VatEntryTable.Label(a.Field)}: {a.Amount.ToString("N2", Polish)}"));
             // Miesiące sprzed JPK_V7 nie mają pól JPK — pokazujemy kwoty według stawek.
             if (t.Amounts.Length == 0 && (t.RateNet != 0 || t.RateVat != 0))
@@ -279,23 +281,24 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
     public bool ShowPending
     {
         get => showPending;
-        set { if (showPending == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } showPending = value; if (value) showBadDebts = false; ChangedModes(); _ = Show(); }
+        set { if (showPending == value) return; if (Choices.Refuses(value)) return; showPending = value; if (value) showBadDebts = false; ChangedModes(); _ = Show(); }
     }
     // §7.11: lista podpowiedzi ulgi na złe długi (sprzedaż) albo korekty niezapłaconego zakupu (zakup).
     public bool ShowBadDebts
     {
         get => showBadDebts;
-        set { if (showBadDebts == value) return; if (refuseChange?.Invoke() == true) { Changed(); return; } showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
+        set { if (showBadDebts == value) return; if (Choices.Refuses(value)) return; showBadDebts = value; if (value) showPending = false; ChangedModes(); _ = Show(); }
     }
     private void ChangedModes() { Changed(nameof(ShowPending)); Changed(nameof(ShowBadDebts)); Changed(nameof(ShowEntries)); Changed(nameof(CanOpenDocument)); Changed(nameof(View)); }
     // ADR-079 §10: widok ekranu w pasku filtrów (jedna lista zamiast przełączników) — ewidencja albo lista pomocnicza.
     public static readonly TextChoice[] Views = [new("Entries", "Ewidencja"), new("Pending", "Dokumenty do ujęcia"), new("BadDebts", "Złe długi (90. dzień)")];
     public TextChoice View
     {
-        get => showPending ? Views[1] : showBadDebts ? Views[2] : Views[0];
+        get => Choices.Shown(showPending ? Views[1] : showBadDebts ? Views[2] : Views[0]);
         set
         {
             if (value is null || value.Code == View.Code) return;
+            if (Choices.Refuses(value)) return;
             if (value.Code == "Pending") ShowPending = true;
             else if (value.Code == "BadDebts") ShowBadDebts = true;
             else if (showPending) ShowPending = false;
@@ -353,7 +356,11 @@ public sealed class VatRegistersViewModel(IVatowiecApiClient api, Guid companyId
             }
             registers = [.. list];
             var remembered = choice is null ? null : codes.FirstOrDefault(x => x.Value == choice).Key;
+            // Najpierw lista, potem rejestr: pole wyboru po podmianie listy odsyła dotychczasową pozycję. Gdyby rejestr był już zmieniony,
+            // powiązanie uznałoby go za pokazany i pole zostałoby przy „Cała sprzedaż”, a tabela czytałaby zapamiętany zakup.
+            Changed(nameof(Registers));
             register = registers.FirstOrDefault(x => x.Code == remembered) ?? WholeSale;
+            Changed(nameof(Register));
         }
         catch (ApiException ex) when (ex.StatusCode is not (401 or 403)) { }
         catch (NotSupportedException) { }

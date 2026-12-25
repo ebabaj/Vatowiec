@@ -53,6 +53,35 @@ internal static class DocumentWindowChecks
         }
     }
 
+    // Zgłoszenie właściciela 2026-12-25: zapamiętany rejestr zakupu — pole wyboru pokazywało „Cała sprzedaż”, a tabela zakup.
+    internal static Task RememberedVatRegisterIsShown() => InWindow(async (window, model, api) =>
+    {
+        foreach (var code in new[] { "Purchase", "Sale:1", "Purchase:5", "Sale" })
+        {
+            if (code == "Purchase") api.MoreRegisters = [new(5, new() { ["Code"] = "ZAKUP", ["Name"] = "Zakup (100%)", ["Kind"] = "Purchase", ["IsActive"] = "true" }, "AAAAAAAAAAE=")];
+            await model.OpenVatRegisters(); await Settle();
+            model.VatRegisters!.Register = model.VatRegisters.Registers.Single(x => x.Code == code); await Settle();
+            model.CloseDocumentArea(); await Settle();
+            // Lista rejestrów przychodzi dopiero po narysowaniu ekranu, jak z prawdziwego serwera.
+            api.DictionaryDelay = TimeSpan.FromMilliseconds(80);
+            var opening = model.OpenVatRegisters(); await Settle(20);
+            await opening; api.DictionaryDelay = null; await Settle();
+            var box = window.GetVisualDescendants().OfType<ComboBox>().Single(x => AutomationProperties.GetAutomationId(x) == "VatRegisterChoice");
+            Assert.Equal(code, model.VatRegisters!.Register.Code);
+            Assert.Equal(model.VatRegisters.Register.Label, (box.SelectedItem as TextChoice)?.Label);
+            Assert.DoesNotContain("Trwa inna operacja", model.Message);
+        }
+        // Wybór w trakcie odczytu jest odrzucony — pole wraca do rejestru, który pokazuje tabela.
+        api.DictionaryDelay = TimeSpan.FromMilliseconds(400);
+        var busy = model.VatRegisters!.Load(); await Settle(20);
+        var choice = window.GetVisualDescendants().OfType<ComboBox>().Single(x => AutomationProperties.GetAutomationId(x) == "VatRegisterChoice");
+        choice.SelectedItem = model.VatRegisters.Registers.Single(x => x.Code == "Purchase"); await Settle(20);
+        Assert.Contains("Trwa inna operacja", model.Message);
+        Assert.Equal("Sale", (choice.SelectedItem as TextChoice)?.Code);
+        await busy; api.DictionaryDelay = null; await Settle();
+        Assert.Equal(model.VatRegisters.Register.Code, (choice.SelectedItem as TextChoice)?.Code);
+    });
+
     private static ListBox List(Window window, string id) => window.GetVisualDescendants().OfType<ListBox>().Single(x => AutomationProperties.GetAutomationId(x) == id);
 
     private static async Task Press(Window window, Key key)

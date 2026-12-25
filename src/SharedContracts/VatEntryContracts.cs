@@ -280,7 +280,8 @@ public static class VatEntryTable
             Hint: "Suma kwot VAT wiersza według stawek, w złotych i przed odliczeniem. Dla miesięcy sprzed października 2020 r. to jedyne kwoty wiersza."));
         columns.Add(new(Markers, "Oznaczenia", "Text", order++, true, Searchable: false, Width: 160));
         columns.Add(new("EventKind", "Zdarzenie", "Text", order++, true, Width: 120));
-        columns.Add(new("ExportToJpk", "W pliku JPK", "Boolean", order++, true, Format: "YesNo", Width: 90));
+        columns.Add(new("ExportToJpk", "Do pliku JPK", "Boolean", order++, true, Format: "YesNo", Width: 90,
+            Hint: "Tak — wiersz wejdzie do pliku JPK_V7 tego miesiąca, gdy go wytworzysz. Czy plik już powstał, pokazują RAPORTY → Deklaracje."));
         columns.Add(new("ManualChanged", "Zmieniony ręcznie", "Boolean", order++, Format: "YesNo", Width: 110));
         columns.Add(new("ImportLineNumber", "Lp. z importu", "Integer", order++, Width: 90));
         columns.Add(new("Notes", "Uwagi", "Text", order++, Width: 200));

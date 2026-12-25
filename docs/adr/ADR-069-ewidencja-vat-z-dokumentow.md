@@ -1432,3 +1432,12 @@ na kilka miesięcy działa bez zmian: kolejny wpis zaczyna się od nowej propozy
 - Zapis, zmiana i wycofanie wierszy miesiąca z wysłanym JPK wymagają zgody użytkownika (ADR-092 §4.4), nigdy nie są blokowane.
 - Zwiększenie po zapłacie przy uldze na złe długi (§7.11): zapłata reszty bierze dokładnie pozostałe kwoty pól. Przy zapłacie części
   grosze ponad pozostałą kwotę jednego pola przechodzą do drugiego. Wcześniej ostatnia rata bywała odrzucana o grosz.
+
+### 14.9. Wybór rejestru i kolumna „Do pliku JPK” (zgłoszenie właściciela 2026-12-25)
+
+- Po otwarciu ekranu z zapamiętanym rejestrem zakupu pole wyboru pokazywało „Cała sprzedaż”, a tabela zakup. Ekran podaje teraz najpierw
+  listę rejestrów, a dopiero potem wybrany rejestr.
+- Wybór odrzucony, bo trwa inna operacja, wraca w polu do obowiązującej wartości. Robi to wyłącznie `RefusedChoice` (Rejestry VAT, Faktury
+  z KSeF): samo powiadomienie o niezmienionej wartości Avalonia pomija, więc nowe pole wyboru z odmową ma użyć tej klasy.
+- `ExportToJpk` znaczy „wiersz wejdzie do pliku JPK”, a nie „plik istnieje”. Kolumna nazywa się „Do pliku JPK”, tak samo mówi suma pod tabelą
+  i wydruk rejestru. Nazwy zmiennych wydruku bez zmian.

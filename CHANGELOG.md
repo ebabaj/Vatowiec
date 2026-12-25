@@ -21,6 +21,10 @@ danych i dostosowuje je do nowej wersji.
   do właściwych miejsc, a lista znika, gdy niczego nie brakuje.
 - „Dokumenty kontrahenta” w kartotece i na karcie kontrahenta pokazuje od razu wszystkie jego dokumenty, ze wszystkich miesięcy, od najnowszych.
   „Zamknij” wraca do tego samego kontrahenta.
+- Rejestry VAT: pole wyboru rejestru zawsze pokazuje to samo co tabela. Wcześniej po otwarciu ekranu mogło pokazywać „Cała sprzedaż”,
+  gdy tabela wyświetlała zakup.
+- Rejestry VAT: kolumna „W pliku JPK” nazywa się teraz „Do pliku JPK”. „Tak” znaczy, że wiersz wejdzie do pliku, gdy go wytworzysz.
+  Gotowe pliki pokazują RAPORTY → Deklaracje.
 
 ## 0.2.5 — 24 grudnia 2026
 
