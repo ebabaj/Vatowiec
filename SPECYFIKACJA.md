@@ -672,7 +672,7 @@ Legenda: **P0** — fundament wymagany przed udostępnieniem produkcyjnym; **P1*
 | DOC-003 | Faktury korygujące z połączeniem do dokumentu pierwotnego | P0 |
 | DOC-004 | Wiele dat: wystawienie, zdarzenie, sprzedaż/usługa, zapłata, obowiązek VAT i PIT | P0 |
 | DOC-005 | Unikalne serie numeracyjne, odporność na równoczesne wystawienie | P0 |
-| DOC-006 | Zapisy w walutach obcych, wersjonowane kursy i rozliczenie kwot PLN | P1 |
+| DOC-006 | Zapisy w walutach obcych, wersjonowane kursy i rozliczenie kwot PLN — dobór kursu: propozycja [ADR-095](docs/adr/ADR-095-kurs-waluty-dokumentu.md) | P1 |
 | DOC-007 | Powiązane załączniki PDF/XML/obrazy z ograniczeniem dostępu | P1 |
 | DOC-008 | Wydruki faktur i zestawień bez zależności od chmury | P1 |
 | DOC-009 | Import/eksport CSV i XML z mapowaniem i raportem błędów | P1 |
@@ -732,7 +732,7 @@ i terminy ryczałtu, skali i podatku liniowego są w zestawach reguł z formuła
 | VAT-006 | Korekty JPK/deklaracji, powiązanie ze złożoną wersją i przyczyną | P1 |
 | VAT-007 | `JPK_PKPIR(3)`, `JPK_EWP(4)`, `JPK_ST(1)` tam, gdzie dotyczą podatnika i okresu — wdrożone, także na żądanie urzędu (ADR-088); definiowanie nowych plików JPK i pól własnych przez administratora — wdrożone (ADR-089, [instrukcja](docs/definicje-plikow-jpk.md)) | P1 |
 | VAT-008 | Rejestr wysyłek, identyfikatory, statusy, UPO, pobieranie i archiwizacja | P1 |
-| VAT-009 | VAT-UE i korekty VAT-UEK | P1* |
+| VAT-009 | VAT-UE i korekty VAT-UEK — propozycja [ADR-096](docs/adr/ADR-096-informacja-podsumowujaca-vat-ue.md) | P1* |
 | VAT-010 | Inne formularze, np. VAT-8, VAT-9M i dokumenty na żądanie | P2 |
 | VAT-011 | JPK_FA / inne struktury na żądanie, jeśli właściwe | P2 |
 
