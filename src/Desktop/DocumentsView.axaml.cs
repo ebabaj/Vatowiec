@@ -33,10 +33,16 @@ public partial class DocumentsView : UserControl
     private DocumentsViewModel? watched;
     private void WatchStart()
     {
-        if (watched is { } old) old.Started -= FocusNumber;
+        if (watched is { } old) { old.Started -= FocusNumber; old.RowAdded -= FocusRow; }
         watched = DocumentsRoot.DataContext as DocumentsViewModel;
-        if (watched is { } model) model.Started += FocusNumber;
+        if (watched is { } model) { model.Started += FocusNumber; model.RowAdded += FocusRow; }
     }
+    // §11.19: nowy wiersz listy — kursor od razu w pierwszej pustej komórce, po narysowaniu wiersza.
+    private void FocusRow(Vatowiec.SharedContracts.DocumentListItem row) => Dispatcher.UIThread.Post(() =>
+    {
+        if (Screen is { IsEditing: false } screen && screen.Rows.FirstOrDefault(x => x.Id == row.Id) is { } shown)
+            DocumentRowsList.FindAncestorOfType<ConfigurableTable>()?.GoToFirstEmpty(shown, screen.EditableColumns, screen.CellLock);
+    }, DispatcherPriority.Background);
     private void FocusNumber() => Dispatcher.UIThread.Post(() => { if (DocumentNumberInput.IsEffectivelyVisible) DocumentNumberInput.Focus(NavigationMethod.Tab); }, DispatcherPriority.Background);
     private MainViewModel Model => (MainViewModel)DataContext!;
     private DocumentsViewModel? Screen => Model.Documents;

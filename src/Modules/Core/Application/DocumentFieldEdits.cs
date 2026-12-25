@@ -67,6 +67,7 @@ public static class DocumentFieldEdits
             DocumentFields.PaymentMethod => Due(data)?.PaymentMethodCode ?? (data.Payments ?? []).FirstOrDefault(x => x.PaymentMethodCode is not null)?.PaymentMethodCode,
             DocumentFields.VatCategory => Join(VatCategories(data)),
             DocumentFields.AccountingCategory => Join(lines.Select(x => x.AccountingCategoryId)),
+            _ when DocumentFields.Amounts.Contains(field) => DocumentListAmounts.Current(data, field),
             _ => throw Invalid("Tego pola nie zmienia się w tabeli.")
         };
     }
@@ -96,7 +97,7 @@ public static class DocumentFieldEdits
             case DocumentFields.Counterparty: return Counterparty(data, Id(value), counterpartyRole);
             case DocumentFields.PaymentDue: return Payment(data, x => x with { Date = Date(value) }, value is null);
             case DocumentFields.PaymentMethod: return Method(data, value);
-            case DocumentFields.VatCategory: return VatCategory(data, Id(value), line);
+            case DocumentFields.VatCategory: return DocumentListAmounts.Complete(VatCategory(data, Id(value), line));
             case DocumentFields.AccountingCategory: return AccountingCategory(data, Id(value), line);
             default: throw Invalid("Tego pola nie zmienia się w tabeli.");
         }
@@ -189,17 +190,34 @@ public static class DocumentFieldEdits
 
     private static DocumentData AccountingCategory(DocumentData data, int? category, int? line)
     {
+        if (WithoutContent(data)) return category is null ? data : data with { Lines = [new(1, AccountingCategoryId: category)] };
         if (data.Lines is not { Length: > 0 } lines)
             throw new DocumentFieldException("document_without_lines", "Dokument nie ma pozycji — kategorię księgową wpisuje się przy pozycjach, dodaj je w formularzu.");
         return data with { Lines = [.. lines.Select((x, i) => line is null || line == i + 1 ? x with { AccountingCategoryId = category } : x)] };
+    }
+
+    private static bool WithoutContent(DocumentData data) => data.Lines is not { Length: > 0 } && data.VatSummaries is not { Length: > 0 };
+
+    /// <summary>Zmiana rodzaju, która zmienia kierunek: własna firma i kontrahent zamieniają się rolami. Inne strony i opisy zmienia się w formularzu.</summary>
+    public static DocumentData Turn(DocumentData data, string direction, int sellerRole, int buyerRole)
+    {
+        var parties = data.Parties ?? [];
+        var own = parties.Where(x => x.ContractorId == Contractor.OwnCompanyId).ToArray();
+        var other = parties.Except(own).ToArray();
+        if (own.Length > 1 || other.Length > 1 || parties.Any(x => x.PartyRoleId != sellerRole && x.PartyRoleId != buyerRole) || data.Descriptions is { Length: > 0 } ||
+            other.Length > 0 && direction == DocumentDirection.Internal)
+            throw new DocumentFieldException("document_field_form", "Ten rodzaj zmienia kierunek dokumentu (sprzedaż, zakup), a z nim strony — zmień go w formularzu dokumentu.");
+        if (direction == DocumentDirection.Internal) return data with { Parties = [] };
+        var (mine, theirs) = direction == DocumentDirection.Sale ? (sellerRole, buyerRole) : (buyerRole, sellerRole);
+        return data with { Parties = [new(mine, Contractor.OwnCompanyId), .. other.Select(x => x with { PartyRoleId = theirs })] };
     }
 
     private static DocumentData VatCategory(DocumentData data, int? category, int? line)
     {
         var lines = data.Lines ?? [];
         var summaries = data.VatSummaries ?? [];
-        if (lines.Length == 0 && summaries.Length == 0)
-            throw new DocumentFieldException("document_without_lines", "Dokument nie ma pozycji ani podsumowania VAT — uzupełnij je w formularzu.");
+        // Dokument dodany jako wiersz listy (§11.19): pierwsza wybrana kategoria zakłada jego jedyną pozycję.
+        if (WithoutContent(data)) return category is null ? data : data with { Lines = [new(1, VatCategoryId: category)] };
         var changed = data with { Lines = data.Lines is null ? null : [.. lines.Select((x, i) => line is null || line == i + 1 ? x with { VatCategoryId = category } : x)] };
         if (category is not { } target)
         {

@@ -442,9 +442,17 @@ internal class WorkspaceTestApi : IVatowiecApiClient
     public Task<DocumentResponse> SaveDocument(Guid companyId, int? documentId, DocumentWriteRequest value)
     {
         SavedDocuments.Add(value);
-        return Task.FromResult(new DocumentResponse(documentId ?? 8, companyId, value.Data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAI="));
+        var saved = new DocumentResponse(documentId ?? 8, companyId, value.Data, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "AAAAAAAAAAI=");
+        if (KeepNewDocuments && documentId is null && DocumentList.All(x => x.Id != 8))
+        {
+            DocumentContents[8] = saved;
+            DocumentList = [DocumentPatchFake.Row(saved, new DocumentListItem(8, 1, "FS", "Sale", null, null, null, null, null, null, null, null, null, null, saved.RowVersion)), .. DocumentList];
+        }
+        return Task.FromResult(saved);
     }
-    public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) => Task.CompletedTask;
+    // ADR-092 §11.19: nowy dokument jest od razu na liście.
+    public bool KeepNewDocuments;
+    public Task DeleteDocument(Guid companyId, int documentId, string rowVersion) { DocumentList = [.. DocumentList.Where(x => x.Id != documentId)]; return Task.CompletedTask; }
     // ADR-092: zapis pojedynczych pól z tabeli i liczby przy miesiącach.
     public List<DocumentFieldsRequest> DocumentPatches = [];
     public Task<DocumentFieldsResponse> PatchDocument(Guid companyId, int documentId, DocumentFieldsRequest value)

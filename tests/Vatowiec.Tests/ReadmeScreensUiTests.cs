@@ -77,6 +77,9 @@ public sealed class ReadmeScreensUiTests
         documents.Selected = documents.Rows.First(x => x.Number == "FV/2026/11/02");
         await Shot("dokumenty");
         await documents.Open(); await Shot("dokument"); documents.Close(); await Settle(model);
+        await documents.Period.Next(); await Settle(model);
+        await documents.AddRow(); await Settle(model); await Shot("nowy-wiersz-pusty");
+        await FillRow(model, documents, seller); await Shot("nowy-wiersz");
         documents.New(); await Settle(model);
         await FillNew(model, documents, seller); await Shot("nowy-dokument");
         documents.Close(); if (model.HasUnsavedChanges) model.ConfirmDiscard(); await Settle(model);
@@ -88,6 +91,26 @@ public sealed class ReadmeScreensUiTests
         model.IncomeTax!.Current = model.IncomeTax.Rows[10]; await Shot("zaliczki"); // listopad
         await model.OpenAssets(); await Shot("srodki-trwale");
         await model.NavigateContractors(); await Shot("kontrahenci");
+    }
+
+    // ADR-092 §11.19: dokument wpisany w komórkach nowego wiersza, bez formularza.
+    private static async Task FillRow(MainViewModel model, DocumentsViewModel documents, int seller)
+    {
+        var id = documents.Selected!.Id;
+        async Task Type(string column, string? text, string? value = null)
+        {
+            var row = documents.Rows.Single(x => x.Id == id);
+            await documents.WriteCell(row, column, value ?? text, value is null ? null : new CellChoice(value, text!)); await Settle(model);
+        }
+        string Choice(string column, string label) => documents.CellEditor(documents.Rows.Single(x => x.Id == id), new(column, "", "Text", 0))!.Choices!.First(x => x.Label.StartsWith(label, StringComparison.Ordinal)).Value!;
+        await Type(DocumentFields.Number, "D/12/1239"); await Type(DocumentFields.IssueDate, "2026-12-21");
+        await Type(DocumentFields.Counterparty, "Hurtownia Drewna Fikcja sp. z o.o.", seller.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Type(DocumentFields.NetTotal, "3300"); await Type(DocumentFields.VatRate, "23%", Choice(DocumentFields.VatRate, "23%"));
+        await Type(DocumentFields.VatCategory, "KR", Choice(DocumentFields.VatCategory, "KR"));
+        await Type(DocumentFields.VatRegister, "Zakup", Choice(DocumentFields.VatRegister, "Zakup"));
+        await Type(DocumentFields.AccountingCategory, "Towary", Choice(DocumentFields.AccountingCategory, "KPIR-TOWARY"));
+        var done = documents.Rows.Single(x => x.Id == id);
+        Assert.Equal((3300m, 759m, 4059m, true, true), (done.NetTotal, done.VatTotal, done.TotalAmount, done.InVatRegister, done.InLedger));
     }
 
     private static async Task FillNew(MainViewModel model, DocumentsViewModel documents, int seller)

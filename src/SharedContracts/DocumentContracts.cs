@@ -189,6 +189,8 @@ public sealed record DocumentListItem(int Id, int DocumentKindId, string KindSym
     public DateTimeOffset? UpdatedAtUtc { get; init; }
     public string? Attention { get; init; }
     // ADR-092 §4.1: pola edytowane na liście. …Ids i VatPeriods — postać kanoniczna (DocumentFields): wartość widziana przez użytkownika.
+    public string? VatRate { get; init; }
+    public string? VatRateIds { get; init; }
     public string? VatCategory { get; init; }
     public string? VatCategoryIds { get; init; }
     public string? VatRegister { get; init; }

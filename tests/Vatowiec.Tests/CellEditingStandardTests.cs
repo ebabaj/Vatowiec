@@ -204,9 +204,9 @@ public sealed class CellEditingStandardTests
         Assert.Empty(new DocumentCellWriter(new DocumentCellApi(), Company, false, true, _ => { }).EditableColumns);
         Assert.DoesNotContain(DocumentCellWriter.Counterparty, new DocumentCellWriter(new DocumentCellApi(), Company, true, false, _ => { }).EditableColumns);
         var columns = new DocumentCellWriter(new DocumentCellApi(), Company, true, true, _ => { }).EditableColumns;
-        // ADR-092 §4.1: wszystko, co da się zmienić w formularzu i jest jedną wartością; sumy i numery nadawane przez program — nie.
+        // ADR-092 §4.1: wszystko, co da się zmienić w formularzu i jest jedną wartością; także kwoty dokumentu z jedną pozycją (§11.19); numery nadawane przez program — nie.
         Assert.Equal(DocumentFields.All, columns);
-        Assert.DoesNotContain("TotalAmount", columns); Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
+        Assert.DoesNotContain("InternalNumber", columns); Assert.DoesNotContain("KsefNumber", columns);
     }
 
     [Fact]

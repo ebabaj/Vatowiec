@@ -60,7 +60,9 @@ public sealed class DocumentFieldEditsTests
         var bare = data with { Lines = [.. data.Lines.Select(x => x with { VatCategoryId = null })] };
         Assert.Equal(bare, Fill(bare, DocumentFields.VatCategory, "7"));
         Assert.Equal("7", Current(Fill(bare with { VatSummaries = null }, DocumentFields.VatCategory, "7"), DocumentFields.VatCategory));
-        Assert.Equal("document_without_lines", Refused(() => Fill(Data(), DocumentFields.AccountingCategory, "9")));
+        // Dokument bez treści (dodany jako wiersz listy) dostaje pierwszą pozycję; z samym podsumowaniem VAT — nie.
+        Assert.Equal(new DocumentLineData(1, AccountingCategoryId: 9), Assert.Single(Fill(Data(), DocumentFields.AccountingCategory, "9").Lines!));
+        Assert.Equal("document_without_lines", Refused(() => Fill(data with { Lines = [] }, DocumentFields.AccountingCategory, "9")));
     }
 
     [Fact]

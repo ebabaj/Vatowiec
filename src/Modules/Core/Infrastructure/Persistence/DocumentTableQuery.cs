@@ -40,6 +40,7 @@ public sealed class DocumentTableRow
     public string? FirstLineVatRate { get; init; }
     // ADR-092 §4.1: kategorie, rejestr i miesiąc ewidencji (kilka wartości — „różne”, miesiąc najwcześniejszy), forma i termin płatności.
     public string? VatCategory { get; init; }
+    public string? VatRate { get; init; }
     public string? VatRegister { get; init; }
     public int? VatPeriod { get; init; }
     public string? AccountingCategory { get; init; }
@@ -79,6 +80,10 @@ public static partial class DocumentTableQuery
                let vatLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatCategoryId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => (int?)s.VatCategoryId)
                let bookFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.AccountingCategoryId)
                let bookLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.AccountingCategoryId)
+               let rateFirst = db.DocumentLines.Where(l => l.DocumentId == d.Id).Min(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Min(s => s.VatRateId)
+               let rateLast = db.DocumentLines.Where(l => l.DocumentId == d.Id).Max(l => l.VatRateId) ?? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Max(s => s.VatRateId)
+               // §11.19: bez podsumowania VAT — kwoty jedynej pozycji (DocumentListAmounts.Current).
+               let only = db.DocumentLines.Where(l => l.DocumentId == d.Id).Count() == 1
                // Strona ewidencji pokazywana na liście — jak VatEntryService.MainSide.
                let side = k.Direction == "Purchase" || k.Direction == "Internal" && !db.VatRegisterEntries.Any(o => o.DocumentId == d.Id && o.Register == "Sale") ? "Purchase" : "Sale"
                let registerFirst = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.VatRegisterId)
@@ -94,9 +99,9 @@ public static partial class DocumentTableQuery
                    CounterpartyName = party == null ? null : CompanyDbContext.ContractorNameOn(party.Value, d.IssueDate),
                    KindName = k.Name,
                    DirectionName = k.Direction == "Sale" ? "Sprzedaż" : k.Direction == "Purchase" ? "Zakup" : "Wewnętrzny",
-                   // Dokument bez stopki VAT — puste, nie 0.
-                   NetTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount) : null,
-                   VatTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount) : null,
+                   // Dokument bez podsumowania VAT i bez kwot jedynej pozycji — puste, nie 0.
+                   NetTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.NetAmount) : only ? line!.NetAmount ?? line.GrossAmount - line.VatAmount : null,
+                   VatTotal = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmount) : only ? line!.VatAmount : null,
                    VatTotalPln = db.DocumentVatSummaries.Any(s => s.DocumentId == d.Id) ? db.DocumentVatSummaries.Where(s => s.DocumentId == d.Id).Sum(s => s.VatAmountPLN) : null,
                    InVatRegister = db.VatRegisterEntries.Any(e => e.DocumentId == d.Id),
                    InLedger = db.KpirEntries.Any(e => e.DocumentId == d.Id) || db.RevenueEntries.Any(e => e.DocumentId == d.Id),
@@ -116,6 +121,7 @@ public static partial class DocumentTableQuery
                    FirstLineUnitPriceGross = line.UnitPriceGross,
                    FirstLineNetAmount = line.NetAmount,
                    FirstLineVatRate = db.VatRates.Where(v => v.Id == line.VatRateId).Select(v => v.Code).FirstOrDefault(),
+                   VatRate = rateFirst != rateLast ? Various : db.VatRates.Where(v => v.Id == rateFirst).Select(v => v.Code).FirstOrDefault(),
                    VatCategory = vatFirst != vatLast ? Various : db.VatCategories.Where(c => c.Id == vatFirst).Select(c => c.Name ?? EF.Functions.Collate(c.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
                    VatRegister = registerFirst != registerLast ? Various : db.VatRegisters.Where(r => r.Id == registerFirst).Select(r => r.Name ?? EF.Functions.Collate(r.Code, "DATABASE_DEFAULT")).FirstOrDefault(),
                    VatPeriod = db.VatRegisterEntries.Where(e => e.DocumentId == d.Id && e.Register == side).Min(e => (int?)e.Period),
@@ -199,6 +205,7 @@ public static partial class DocumentTableQuery
         "CreatedAtUtc" => Key(x => x.Document.CreatedAtUtc),
         "UpdatedAtUtc" => Key(x => x.Document.UpdatedAtUtc),
         "Attention" => Key(x => x.Document.Attention),
+        DocumentFields.VatRate => Key(x => x.VatRate),
         DocumentFields.VatCategory => Key(x => x.VatCategory),
         DocumentFields.VatRegister => Key(x => x.VatRegister),
         DocumentFields.VatPeriod => Key(x => x.VatPeriod),

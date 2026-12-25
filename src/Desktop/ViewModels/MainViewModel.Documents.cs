@@ -189,12 +189,14 @@ public sealed partial class MainViewModel
             hint: d.CanEdit ? "Usunięcie wymaga zaznaczenia „Potwierdzam usunięcie” w formularzu." : null),
         CloseOperation("CloseDocument", CloseDocumentEditor, IsDocumentFromVatRegisters ? "Wróć do rejestru VAT (Esc)" : IsDocumentFromKsef ? "Wróć do faktur z KSeF (Esc)" : IsDocumentFromKpir ? "Wróć do księgi (Esc)" : IsDocumentFromRevenue ? "Wróć do ewidencji przychodów (Esc)" : IsDocumentFromLegacyImport ? "Wróć do importu (Esc)" : IsDocumentFromAssets ? "Wróć do środków trwałych (Esc)" : "Zamknij dokument (Esc)")
     ] : [
-        DocumentOperation("Nowy dokument", "NewDocument", d.New, () => d.CanEdit && d.Choices != null),
+        DocumentOperation("Nowy dokument", "NewDocument", () => Fire(d.AddRow), () => d.CanAddRow,
+            hint: "Dodaje nowy wiersz na górze tabeli — wartości wpisujesz w jego komórkach."),
         DocumentOperation("Cofnij (Ctrl+Z)", "UndoDocumentChange", () => Fire(d.Undo), () => d.CanUndo, hint: d.UndoHint),
         DocumentOperation("Odśwież", "SearchDocuments", () => Fire(d.Search), () => true),
         // ADR-092 §3.3: druga grupa — zaznaczony dokument.
         DocumentOperation("Otwórz (Ctrl+O)", "OpenDocument", () => Fire(d.Open), () => d.CanOpen, gap: true),
         DocumentOperation("Kopiuj dokument", "CopyDocument", () => Fire(d.Copy), () => d.CanCopy, hint: d.CopyHint),
+        DocumentOperation("Usuń dokument", "RemoveDocument", () => Fire(d.Remove), () => d.CanRemove, hint: d.RemoveHint),
         DocumentOperation("Wizualizacja PDF", "DocumentPdfShow", () => Fire(() => ShowDocumentPdf(d)), () => d.CanShowPdf && FileOpener != null, hint: d.PdfHint),
         DocumentOperation("Rozlicz VAT ręcznie…", "SettleDocumentVat", () => Fire(d.Details.SettleVat), () => d.CanEdit && d.CanOpen,
             hint: "Otwiera pod listą zakładkę „Rejestr VAT” z propozycją: kilka rejestrów, części w różnych miesiącach, marża, korekty, złe długi."),
@@ -203,6 +205,9 @@ public sealed partial class MainViewModel
         DocumentOperation("Przypisz kategorie…", "AssignDocumentCategories", d.Assign, () => d.CanAssign, gap: true, hint: d.AssignHint),
         DocumentOperation("Uzupełnij z kartoteki", "FillDocumentsFromCatalog", () => Fire(d.FillFromCatalog), () => d.CanFillFromCatalog,
             hint: "Puste pola pozycji zaznaczonych dokumentów z kartoteki towarów i usług; wypełnionych nie zastępuje. Najpierw pokazuje, co się zmieni."),
+        // §11.19: wystawienie faktury w formularzu to dodatek, nie główna droga wprowadzania.
+        DocumentOperation("Nowy w formularzu…", "NewDocumentForm", d.New, () => d.CanEdit && d.Choices != null, gap: true,
+            hint: "Dodatkowo: cały dokument na jednym formularzu, z ilościami i cenami — na przykład gdy sam wystawiasz fakturę."),
         SheetOperation("DocumentsSheet", "Documents", () => DocumentColumns, () => d.Rows, gap: true),
         CloseOperation("CloseDocuments", CloseDocumentArea)
     ];

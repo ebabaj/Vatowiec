@@ -15,6 +15,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     public const string KsefLockMessage = "Faktura ma numer KSeF — jej treść jest w KSeF. Tu zmienisz tylko kategorie, towar z kartoteki, rejestr i miesiąc VAT, opis i uwagi. Błąd wystawcy poprawia korekta.";
     public const string NoRegisterMessage = "Dokument jest poza ewidencją VAT — najpierw wybierz rejestr VAT.";
     public const string NotAgreed = "Nie zapisano zmiany — wartość w komórce została bez zmian.";
+    public const string ManyLinesMessage = "Dokument ma kilka pozycji — kwoty i stawki zmień w pozycjach pod listą.";
     public const string OutsideRegister = "poza ewidencją";
 
     // Zapis w toku: kolejna zmiana tej samej komórki widziała już jego wartość.
@@ -47,6 +48,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     {
         DocumentDetailRow detail => detail.Lock(column),
         DocumentListItem { KsefNumber.Length: > 0 } when DocumentFields.Content.Contains(column) => KsefLockMessage,
+        DocumentListItem { LineCount: > 1 } when DocumentFields.Amounts.Contains(column) => ManyLinesMessage,
         DocumentListItem { VatLock: { } locked } when DocumentFields.Register.Contains(column) => locked,
         DocumentListItem { VatRegisterIds: null } when column == DocumentFields.VatPeriod => NoRegisterMessage,
         _ => null
@@ -89,6 +91,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         (DocumentFields.Kind, { } x) => List(x.Kinds.Select(k => (Text(k.Id), k.Name is { Length: > 0 } n ? $"{k.Symbol} — {n}" : k.Symbol, k.IsActive)), Text(row.DocumentKindId), false),
         (DocumentFields.Currency, { } x) => List(x.Currencies.Select(c => ((string?)c, c, true)), row.CurrencyCode),
         (DocumentFields.PaymentMethod, { } x) => List(x.PaymentMethods.Select(m => ((string?)m.Code, m.Name, m.IsActive)), row.PaymentMethodCode),
+        (DocumentFields.VatRate, { } x) => List(Rates(x), row.VatRateIds),
         (DocumentFields.VatCategory, { } x) => List(Items(x.VatCategories), row.VatCategoryIds),
         (DocumentFields.AccountingCategory, { } x) => List(Items(x.AccountingCategories), row.AccountingCategoryIds),
         _ => null
@@ -97,7 +100,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
     private CellEditorSpec? LineEditor(DocumentDetailRow row, string column) => (column, choices?.Invoke()?.Lookups) switch
     {
         (ProductSearch.Column, _) => new(CellEditorKinds.Lookup, Search: SearchProducts),
-        ("VatRate", { } x) => List(x.VatRates.Select(r => (Text(r.Id), r.Name is { Length: > 0 } n ? n : r.Code, r.IsActive)), row.Seen(column)),
+        ("VatRate", { } x) => List(Rates(x), row.Seen(column)),
         ("VatCategory", { } x) => List(Items(x.VatCategories), row.Seen(column), !row.IsSummary),
         ("AccountingCategory", { } x) => List(Items(x.AccountingCategories), row.Seen(column)),
         ("GtuCode", { } x) => List(x.GtuCodes.Select(g => (Text(g.Id), g.Code, g.IsActive)), row.Seen(column)),
@@ -105,6 +108,7 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         _ => null
     };
 
+    private static IEnumerable<(string?, string, bool)> Rates(DocumentLookups lookups) => lookups.VatRates.Select(r => (Text(r.Id), r.Name is { Length: > 0 } n ? n : r.Code, r.IsActive));
     private static string? Text(int id) => id.ToString(CultureInfo.InvariantCulture);
     private static IEnumerable<(string?, string, bool)> Items(DocumentLookupItem[] list) => list.Select(x => (Text(x.Id), x.Name is { Length: > 0 } n ? $"{x.Code} — {n}" : x.Code, x.IsActive));
     // Pozycje aktywne i ta, która jest zapisana.
@@ -179,12 +183,18 @@ public sealed class DocumentCellWriter(IVatowiecApiClient api, Guid companyId, b
         Counterparty => row.CounterpartyId?.ToString(CultureInfo.InvariantCulture),
         DocumentFields.Kind => Text(row.DocumentKindId),
         DocumentFields.PaymentMethod => row.PaymentMethodCode,
+        DocumentFields.VatRate => row.VatRateIds,
+        DocumentFields.NetTotal => Amount(row.NetTotal),
+        DocumentFields.VatTotal => Amount(row.VatTotal),
+        DocumentFields.TotalAmount => Amount(row.TotalAmount),
         DocumentFields.VatCategory => row.VatCategoryIds,
         DocumentFields.VatRegister => row.VatRegisterIds,
         DocumentFields.VatPeriod => row.VatPeriods,
         DocumentFields.AccountingCategory => row.AccountingCategoryIds,
         _ => TableFilters.Canonical(TableCells.Cell(row, column))
     };
+
+    private static string? Amount(decimal? value) => value?.ToString("0.#############################", CultureInfo.InvariantCulture);
 
     private static string Kind(string column, string? type) => column == DocumentFields.VatPeriod ? CellEditorKinds.Month
         : type is "Date" or "Decimal" or "Integer" or "Boolean" ? type : CellEditorKinds.Text;

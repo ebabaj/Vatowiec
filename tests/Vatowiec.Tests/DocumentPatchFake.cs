@@ -40,7 +40,8 @@ internal static class DocumentPatchFake
             if (now != change.Seen) throw new ApiException(409, $"Na serwerze jest teraz „{now}”.") { Code = "document_field_conflict" };
             try
             {
-                data = DocumentFieldEdits.Apply(data, change.Field, change.Value, change.Line, BuyerRole);
+                data = DocumentFields.Amounts.Contains(change.Field) ? DocumentListAmounts.Set(data, change.Field, change.Value, new Dictionary<int, decimal?> { [1] = 23, [2] = 8 })
+                    : DocumentFieldEdits.Apply(data, change.Field, change.Value, change.Line, BuyerRole);
                 if (change.Field == DocumentFields.Product) data = data with { Lines = [.. data.Lines!.Select((x, i) => i == change.Line - 1 ? Filled(x) : x)] };
             }
             catch (DocumentFieldException ex) { throw new ApiException(400, ex.Message) { Code = ex.Code }; }
@@ -54,6 +55,11 @@ internal static class DocumentPatchFake
         var version = Convert.FromBase64String(current.RowVersion);
         version[^1]++;
         var saved = current with { Data = data, RowVersion = Convert.ToBase64String(version), Products = [.. current.Products.UnionBy((products ?? []).Select(x => new DocumentProductView(x.Id, x.Code, x.Name)), x => x.Id)] };
+        if (request.Changes.Any(x => DocumentFields.Amounts.Contains(x.Field)))
+        {
+            decimal? Amount(string field) => DocumentListAmounts.Current(data, field) is { } text ? decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture) : null;
+            row = row with { NetTotal = Amount(DocumentFields.NetTotal), VatTotal = Amount(DocumentFields.VatTotal), TotalAmount = data.Header.TotalAmount, VatRateIds = DocumentListAmounts.Current(data, DocumentFields.VatRate), LineCount = data.Lines!.Length };
+        }
         var changeId = Guid.NewGuid();
         Before[changeId] = current.Data;
         return (saved, new(Row(saved, row), [], new(changeId, [.. request.Changes.Where(x => DocumentFields.Register.Contains(x.Field) && (!request.OnlyEmpty || row.VatRegisterIds != before.VatRegisterIds)).Select(x => new DocumentFieldChange(x.Field, x.Seen, x.Value))])));

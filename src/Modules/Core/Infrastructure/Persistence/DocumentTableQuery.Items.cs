@@ -136,16 +136,17 @@ public static partial class DocumentTableQuery
         if (rows.Count == 0) return [];
         var ids = rows.Select(x => x.Document.Id).ToList();
         var lines = (await db.DocumentLines.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
-            .Select(x => new { x.DocumentId, x.VatCategoryId, x.AccountingCategoryId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId);
+            .Select(x => new { x.DocumentId, x.VatCategoryId, x.AccountingCategoryId, x.VatRateId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId);
         var summaries = (await db.DocumentVatSummaries.AsNoTracking().Where(x => ids.Contains(x.DocumentId))
-            .Select(x => new { x.DocumentId, x.VatCategoryId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId, x => (int?)x.VatCategoryId);
+            .Select(x => new { x.DocumentId, x.VatCategoryId, x.VatRateId }).Distinct().ToListAsync(ct)).ToLookup(x => x.DocumentId);
         var entries = (await db.VatRegisterEntries.AsNoTracking().Where(x => ids.Contains(x.DocumentId)).ToListAsync(ct)).ToLookup(x => x.DocumentId);
         var gaps = await Gaps(db, await GapSetup(db, ct)).Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         return [.. rows.Select(x =>
         {
             var d = x.Document;
             var own = lines[d.Id].ToList();
-            var categories = DocumentFieldEdits.Join(own.Any(l => l.VatCategoryId is not null) ? own.Select(l => l.VatCategoryId) : summaries[d.Id]);
+            var categories = DocumentFieldEdits.Join(own.Any(l => l.VatCategoryId is not null) ? own.Select(l => l.VatCategoryId) : summaries[d.Id].Select(s => (int?)s.VatCategoryId));
+            var rates = DocumentFieldEdits.Join(own.Any(l => l.VatRateId is not null) ? own.Select(l => l.VatRateId) : summaries[d.Id].Select(s => s.VatRateId));
             var accounting = DocumentFieldEdits.Join(own.Select(l => l.AccountingCategoryId));
             var stored = entries[d.Id].ToList();
             var side = VatEntryService.MainSide(x.Direction, stored);
@@ -185,6 +186,8 @@ public static partial class DocumentTableQuery
                 CreatedAtUtc = d.CreatedAtUtc,
                 UpdatedAtUtc = d.UpdatedAtUtc,
                 Attention = d.Attention,
+                VatRate = Text(x.VatRate, rates),
+                VatRateIds = rates,
                 VatCategory = Text(x.VatCategory, categories),
                 VatCategoryIds = categories,
                 VatRegister = Text(x.VatRegister, DocumentFieldEdits.Join(main.Select(e => (int?)e.VatRegisterId))),

@@ -8,10 +8,14 @@ public static class DocumentFields
     public const string Number = "Number", IssueDate = "IssueDate", SaleDate = "SaleDate", ReceivedDate = "ReceivedDate", IssuePlace = "IssuePlace",
         Description = "Description", Notes = "Notes", Attention = "Attention", Counterparty = "CounterpartyName", Kind = "KindSymbol",
         Currency = "CurrencyCode", PaymentMethod = "PaymentMethodName", PaymentDue = "PaymentDueDate", VatCategory = "VatCategory",
-        AccountingCategory = "AccountingCategory", VatRegister = "VatRegister", VatPeriod = "VatPeriod";
+        AccountingCategory = "AccountingCategory", VatRegister = "VatRegister", VatPeriod = "VatPeriod",
+        VatRate = "VatRate", NetTotal = "NetTotal", VatTotal = "VatTotal", TotalAmount = "TotalAmount";
+
+    // §11.19: stawka i kwoty wpisywane w wierszu listy — dokument z jedną pozycją (DocumentListAmounts).
+    public static readonly string[] Amounts = [NetTotal, VatRate, VatTotal, TotalAmount];
 
     // Treść faktury: przy numerze KSeF jej nie zmieniamy (ADR-092 §4.1).
-    public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue];
+    public static readonly string[] Content = [Number, IssueDate, SaleDate, ReceivedDate, IssuePlace, Counterparty, Kind, Currency, PaymentMethod, PaymentDue, .. Amounts];
     // Klasyfikacja w VATowcu — także na fakturze z KSeF.
     public static readonly string[] Classification = [VatCategory, VatRegister, VatPeriod, AccountingCategory, Description, Notes, Attention];
     public static readonly string[] All = [.. Content, .. Classification];

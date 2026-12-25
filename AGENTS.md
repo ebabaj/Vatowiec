@@ -177,6 +177,9 @@ doczytywana porcjami musi być w `HasMoreRows`/`LoadMoreRows`, a wiersz „Razem
 **Prosty formularz dokumentu (ADR-092 §11.18):** nowy dokument otwiera się bez zakładek (`SimpleDocumentView`) na tym samym szkicu `DocumentEditor` co pełny formularz („Wszystkie pola”);
 kontrahenta w obu wybiera jedno pole (`SetCounterparty`), a ewidencję VAT i księgę nowego dokumentu zapisuje razem z nim wyłącznie `DocumentWriter` z wyborem użytkownika (`DocumentWriteRequest.Entry`).
 Rejestru program sam nie wybiera; dane, których prosty formularz nie pokazuje, wymienia `HiddenNotice` — nowe pole dokumentu dopisz tam.
+**Nowy dokument to wiersz tabeli (właściciel 2026-12-25, ADR-092 §11.19):** program działa przez edycję tabel — „Nowy dokument” dodaje wiersz na liście (`AddRow`), a treść
+wpisuje się w komórkach. Formularz i wystawianie faktury to **dodatek**, nie główna funkcja; nie rób z formularza głównej drogi na żadnym ekranie. Stawkę i kwoty
+w wierszu listy zmienia wyłącznie `DocumentListAmounts` (dokument z jedną pozycją). W zakresie poleceń z 2026-12-25 agent sam robi commity i push, **bez wydawania nowej wersji**.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

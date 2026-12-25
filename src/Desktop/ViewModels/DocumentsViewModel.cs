@@ -567,6 +567,73 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         report(row.Accounts.Length == 0 ? "Ten kontrahent nie ma rachunków w kartotece." : $"Rachunki kontrahenta: {row.Accounts.Length}.");
     });
 
+    // ADR-092 §11.19 (polecenie właściciela 2026-12-25: „nowy dokument chcę, żeby program dodawał nowy rekord w tabeli”): dokument powstaje od razu
+    // jako wiersz na górze listy, a treść wpisuje się w jego komórkach. Formularz jest dodatkiem („Nowy w formularzu…”).
+    public bool CanAddRow => CanEdit && choices is not null && editor is null;
+    // Wiersz dodany albo wskazany — widok ustawia kursor w pierwszej pustej komórce.
+    public event Action<DocumentListItem>? RowAdded;
+    private DocumentWriteRequest? adding;
+    public Task AddRow()
+    {
+        if (!CanAddRow) return Task.CompletedTask;
+        if (HasDetailsDraft) { Discard?.Invoke(() => { DropDetailsDraft(); _ = AddRow(); }); return Task.CompletedTask; }
+        return run(async () =>
+        {
+            // Pusty wiersz dodany wcześniej wystarczy — kolejne kliknięcia nie mnożą pustych dokumentów.
+            if (Rows.FirstOrDefault(IsBlank) is { } blank) { Select(blank); report(AddedNotice); RowAdded?.Invoke(blank); return; }
+            if (adding is null)
+            {
+                var draft = new DocumentEditor(choices!, null, NewKind());
+                draft.StartWithOwnCompany();
+                adding = new DocumentWriteRequest(draft.Data(), OperationId: draft.OperationId);
+            }
+            // Po utracie odpowiedzi następne kliknięcie ponawia to samo żądanie (ten sam klucz), więc nie powstanie drugi dokument.
+            DocumentResponse saved;
+            try { saved = await api.SaveDocument(companyId, null, adding); }
+            catch (ApiException error) when (error.StatusCode < 500) { adding = null; throw; }
+            var row = await api.DocumentRow(companyId, saved.Id);
+            adding = null;
+            replacing = true;
+            try { if (Rows.All(x => x.Id != row.Id)) Rows.Insert(0, row); }
+            finally { replacing = false; }
+            if (count is { } known) count = new(known.Matching + 1, known.Total + 1);
+            Changed(nameof(Status)); Changed(nameof(CountText)); Changed(nameof(CountHint));
+            Select(Rows.First(x => x.Id == row.Id));
+            report(AddedNotice);
+            RowAdded?.Invoke(selected!);
+            CountMonths();
+            if (await OwnCompanyNotice() is { Length: > 0 } notice) report(notice + " " + AddedNotice);
+        });
+    }
+    public const string AddedNotice = "Nowy dokument jest pierwszym wierszem tabeli. Wpisuj wartości w komórkach: Tab — następne pole, strzałki — dowolne. Każda wartość zapisuje się od razu.";
+    private static bool IsBlank(DocumentListItem x) => x is
+    {
+        Number: null or "", KsefNumber: null or "", IssueDate: null, SaleDate: null, ReceivedDate: null, CounterpartyId: null, TotalAmount: null, NetTotal: null,
+        VatTotal: null, LineCount: null or 0, Description: null or "", Notes: null or "", Attention: null or "", VatRegisterIds: null, VatCategoryIds: null, PaymentDueDate: null, PaymentMethodCode: null
+    };
+    // Rodzaj nowego dokumentu: z filtru rodzaju, jak w zaznaczonym dokumencie (seria podobnych), a w pustej firmie — zwykła faktura (zakupu,
+    // chyba że lista pokazuje sprzedaż). Użytkownik zmienia go w pierwszej komórce wiersza.
+    private int? NewKind()
+    {
+        var active = choices!.Lookups.Kinds.Where(x => x.IsActive && (direction.Code is null || x.Direction == direction.Code)).ToArray();
+        return kindFilter.Id ?? active.FirstOrDefault(x => x.Id == selected?.DocumentKindId)?.Id
+            ?? active.OrderBy(x => x.InvoiceKind == "VAT" ? 0 : 1).ThenBy(x => x.Direction == "Purchase" ? 0 : x.Direction == "Sale" ? 1 : 2).ThenBy(x => x.Id).FirstOrDefault()?.Id
+            ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
+    }
+
+    // Usunięcie zaznaczonego dokumentu z listy; pustego wiersza — bez pytania.
+    public bool CanRemove => CanEdit && editor is null && selected is not null;
+    public string RemoveHint => "Usuwa zaznaczony dokument. Historia zmian zostaje. Dokumentu z ewidencji VAT albo z księgi program nie usunie, dopóki go z nich nie wycofasz.";
+    public Task Remove() => run(async () =>
+    {
+        if (!CanRemove || selected is not { } row) return;
+        if (!IsBlank(row) && !await (Confirm?.Invoke($"Usunąć dokument {row.Number ?? row.InternalNumber ?? $"nr {row.Id}"}{(row.CounterpartyName is { } name ? $" ({name})" : "")}?") ?? Task.FromResult(false))) return;
+        await api.DeleteDocument(companyId, row.Id, row.RowVersion);
+        DropDetailsDraft();
+        report("Usunięto dokument. Historia zmian została zachowana.");
+        await ReadRows(0);
+    });
+
     public void New()
     {
         if (choices is null || !CanEdit) return;
@@ -630,15 +697,21 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     // Polecenie właściciela 2026-12-14: przy dodawaniu dokumentu — informacja o niepełnych danych własnej firmy
     // (kontrahent 0, dane na dziś z kartoteki). Nieudane sprawdzenie nie przeszkadza w pracy z dokumentem.
     public Task OwnCompanyChecking { get; private set; } = Task.CompletedTask;
-    private async Task CheckOwnCompany(DocumentEditor target)
+    private async Task<string> OwnCompanyNotice()
     {
-        DocumentPartyView[] views;
-        try { views = await api.DocumentPartyViews(companyId, new DocumentPartyViewsRequest([OwnCompanyData.ContractorId])); }
+        try
+        {
+            var views = await api.DocumentPartyViews(companyId, new DocumentPartyViewsRequest([OwnCompanyData.ContractorId]));
+            return OwnCompanyData.Notice(OwnCompanyData.Missing(views?.FirstOrDefault(x => x.ContractorId == OwnCompanyData.ContractorId)));
+        }
         catch (Exception ex) when (ex is ApiException or HttpRequestException or NotSupportedException or OperationCanceledException or TimeoutException or JsonException)
         {
-            return;
+            return "";
         }
-        var notice = OwnCompanyData.Notice(OwnCompanyData.Missing(views?.FirstOrDefault(x => x.ContractorId == OwnCompanyData.ContractorId)));
+    }
+    private async Task CheckOwnCompany(DocumentEditor target)
+    {
+        var notice = await OwnCompanyNotice();
         if (notice.Length == 0 || !ReferenceEquals(editor, target)) return;
         target.CompanyDataNotice = notice;
         report(notice);

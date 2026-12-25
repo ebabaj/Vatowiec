@@ -8,6 +8,12 @@ danych i dostosowuje je do nowej wersji.
 
 ## Następne wydanie
 
+- **Nowy dokument to nowy wiersz tabeli.** „Nowy dokument” dodaje wiersz na górze listy i ustawia kursor w pierwszej pustej komórce. Wpisujesz wartości
+  jak w arkuszu, Tab przechodzi do następnego pola, a każda wartość zapisuje się od razu.
+- Wartość netto, stawkę VAT, kwotę VAT i wartość brutto wpisujesz wprost w wierszu. Wystarczy jedna kwota i stawka, resztę program policzy.
+  Dokument z kilkoma pozycjami dalej poprawiasz w pozycjach pod listą.
+- Formularz został jako dodatek pod „Nowy w formularzu…”. Przydaje się, gdy sam wystawiasz fakturę z ilościami i cenami.
+- Rodzaj niezaksięgowanego dokumentu możesz zmienić w tabeli także ze sprzedaży na zakup. Dokument usuniesz wprost z listy.
 - Kontrahent kliknięty myszą na liście podpowiedzi nowego dokumentu jest od razu wybrany. Wcześniej działał tylko wybór klawiszem Enter albo Tab.
 - Po przełączeniu firmy w menu wszystkie pozycje menu działają. Wcześniej menu mogło zostać niedostępne aż do ponownego otwarcia firmy.
 - Twoja firma jest od razu widoczna jako sprzedawca albo nabywca nowego dokumentu.

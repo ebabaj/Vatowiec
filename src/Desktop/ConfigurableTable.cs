@@ -408,6 +408,15 @@ public sealed class ConfigurableTable : Grid
         }
     }
 
+    // ADR-092 §11.19: nowy wiersz tabeli — kursor w jego pierwszej pustej komórce, którą można wpisać.
+    internal void GoToFirstEmpty(object row, IReadOnlyCollection<string> editable, Func<object, string, string?>? locked)
+    {
+        if (body.Content is not ListBox list || Columns is not { Length: > 0 } columns) return;
+        bool Open(TableColumn c) => editable.Contains(c.Id) && locked?.Invoke(row, c.Id) is null;
+        var column = columns.FirstOrDefault(c => Open(c) && TableCells.Cell(row, c.Id) is null or "") ?? columns.FirstOrDefault(Open) ?? columns[0];
+        Go(list, new(row, list.Items.IndexOf(row), column.Id));
+    }
+
     // Po zatwierdzeniu komórki albo przejściu klawiszem: zaznaczony wiersz, aktywna kolumna i fokus na wierszu. Kolejna komórka
     // jest zaznaczona, a nie otwarta do edycji — pisanie od razu zastępuje jej treść (jak w Excelu).
     internal void Go(TableCells? cells, CellTarget target) { if (body.Content is ListBox list) Go(list, target, cells); }

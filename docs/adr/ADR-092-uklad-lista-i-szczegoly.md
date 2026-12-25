@@ -610,3 +610,28 @@ i księga dopiero po zapisaniu. Zmiany:
   (np. rachunki, kursy, powiązania), wymienia je pod wierszami.
 - Uwaga pod wierszami wymienia także dane nagłówka (wystawcę, miejsce wystawienia, okres, numer KSeF i datę jego nadania), pola
   ukryte w ustawieniach firmy oraz dodatkowe dane płatności (2026-12-24).
+
+### 11.19 Nowy dokument jako wiersz tabeli (2026-12-25)
+
+Polecenia właściciela 2026-12-25: „program ma działać przez edycję table, a więc nowy dokument chcę, żeby program dodawał nowy rekord
+w tabeli i możliwość edycji tylko wcześniej zdefiniowanych pól”; „Formularz może zostać, ale jako dodatek, to nie jest program do
+wystawiania faktur! Możliwość wystawienia faktury jest dodatkiem, a nie jego główną funkcją”.
+
+- **„Nowy dokument” dodaje wiersz.** Dokument z samym rodzajem i własną firmą jako stroną powstaje od razu (`DocumentsViewModel.AddRow`,
+  zwykły zapis `DocumentWriter`), stoi na górze listy także wbrew filtrom, a kursor jest w pierwszej pustej komórce. Tab prowadzi po
+  edytowalnych kolumnach układu użytkownika — to one są „wcześniej zdefiniowanymi polami”. Istniejący pusty wiersz program wskazuje, zamiast
+  dodawać następny. Po utracie odpowiedzi kolejne kliknięcie ponawia to samo żądanie. Rodzaj: z filtru, potem jak w zaznaczonym dokumencie,
+  a w pustej firmie zwykła faktura.
+- **Formularz jest dodatkiem:** „Nowy w formularzu…” niżej w kolumnie operacji; „Otwórz” bez zmian. Nie przywracaj go jako głównej drogi.
+- **Stawka i kwoty w wierszu** (`DocumentFields.Amounts`: netto, stawka VAT, VAT, brutto) — tylko dokument z najwyżej jedną pozycją. Reguły ma
+  wyłącznie `DocumentListAmounts`, liczy `DocumentAmounts`. Podstawą jest kwota wpisana: pozycja „od brutto” nie ma wartości netto (jak P_11A),
+  więc zmiana stawki zachowuje brutto. Kwota VAT wpisana ręcznie przed wyborem stawki zostaje. Bez stawki program nie dzieli kwoty — odmawia
+  z wyjaśnieniem. Kwoty zablokowane: kilka pozycji albo stawek, pozycja z ceną lub rabatem, VAT przeliczony na złote, kwoty niezgodne między
+  sobą, faktura z KSeF. Bez podsumowania VAT lista pokazuje kwoty jedynej pozycji.
+- **Pierwsza kategoria albo kwota zakłada jedyną pozycję** dokumentu bez treści. Podsumowanie VAT powstaje, gdy są obie kwoty i kategoria VAT.
+- **Kategoria księgowa wybrana przed datą lub kwotami** nie przepada: wpis księgi powstaje, gdy dokument da się już ująć (`Completed`).
+- **Rodzaj o innym kierunku** (sprzedaż ↔ zakup) można wybrać w tabeli, dopóki dokument jest poza ewidencją VAT i księgą, a stronami są tylko
+  własna firma i kontrahent (`DocumentFieldEdits.Turn`).
+- **„Usuń dokument” na liście** — z pytaniem, pusty wiersz bez pytania. Dokumentu z ewidencji VAT serwer nie usuwa jak dotąd.
+- Kolumny netto, stawka VAT i kwota VAT są domyślnie widoczne, w kolejności wpisywania; waluta stoi za kategoriami. Zapisane układy zostają,
+  dochodzi w nich tylko nowa kolumna „Stawka VAT”.

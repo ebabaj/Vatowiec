@@ -151,7 +151,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var questions = new List<DocumentQuestion>();
         var data = request.RestoreChangeId is { } changeId ? await Restored(documentId, changeId, old, actor, ct) : old;
         var notes = new List<string>();
-        data = await Edited(data, request.Changes, request.OnlyEmpty, questions, notes, ct);
+        data = await Edited(data, request.Changes, request.OnlyEmpty, questions, notes, state.Vat.Entries.Count == 0 && state.Ledger.Empty, ct);
         var (register, period) = VatEntryService.Shown(state.Vat);
         var choice = await Choice(request.Changes, request.OnlyEmpty, register, period, ct);
         var changed = JsonSerializer.Serialize(data, Json) != JsonSerializer.Serialize(old, Json);
@@ -165,7 +165,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (!changed && !choice.SetRegister && !choice.SetPeriod) return new(await Item(documentId, ct), [.. notes], null);
         var categories = !(old.Lines ?? []).Select(x => x.AccountingCategoryId).SequenceEqual((data.Lines ?? []).Select(x => x.AccountingCategoryId));
         var cleared = (old.Lines ?? []).Count(x => x.AccountingCategoryId is null) < (data.Lines ?? []).Count(x => x.AccountingCategoryId is null);
-        var ledger = new DocumentLedger.LedgerChoice(categories || choice.RegisterId is not null && state.Vat.Entries.Count == 0, cleared,
+        var ledger = new DocumentLedger.LedgerChoice(categories || Completed(old, data) || choice.RegisterId is not null && state.Vat.Entries.Count == 0, cleared,
             choice is { SetRegister: true, RegisterId: null });
         var messages = await Effects(documentId, state, old, data, choice, ledger, questions, request.Agreement, actor, ct);
         var (newRegister, newPeriod) = VatEntryService.Shown(await _vat.State(documentId, ct));
@@ -185,6 +185,13 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         return response;
     }
 
+    // Kategorię księgową wybrano, zanim dokument miał datę albo kwoty, więc wpis nie mógł powstać (§11.19): powstaje, gdy je uzupełniono.
+    private static bool Completed(DocumentData old, DocumentData data)
+    {
+        static bool Open(DocumentData x) => x.VatSummaries is not { Length: > 0 } || (x.Header.IssueDate ?? x.Header.SaleDate ?? x.Header.ReceivedDate) is null;
+        return Open(old) && !Open(data);
+    }
+
     private static void Check(DocumentFieldsRequest? request)
     {
         if (request is null || request.OperationId == Guid.Empty) throw Invalid("OperationId", "Brak klucza operacji.");
@@ -200,7 +207,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         if (request.Changes.GroupBy(x => (x.Field, x.Line)).Any(x => x.Count() > 1)) throw Invalid("Changes", "To samo pole podano dwa razy.");
     }
 
-    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, List<DocumentQuestion> questions, List<string> notes, CancellationToken ct)
+    private async Task<DocumentData> Edited(DocumentData data, DocumentFieldChange[] changes, bool onlyEmpty, List<DocumentQuestion> questions, List<string> notes, bool free, CancellationToken ct)
     {
         var fields = changes.Where(x => !DocumentFields.Register.Contains(x.Field)).ToList();
         if (fields.Count == 0) return data;
@@ -208,6 +215,7 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
         var code = direction switch { DocumentDirection.Sale => "Buyer", DocumentDirection.Purchase => "Seller", _ => null };
         var role = code is null ? null : await db.DocumentPartyRoles.AsNoTracking().Where(x => x.Code == code).Select(x => (int?)x.Id).FirstOrDefaultAsync(ct);
         var ksef = data.Header.KsefNumber is { Length: > 0 };
+        var rates = fields.Any(x => DocumentFields.Amounts.Contains(x.Field)) ? await db.VatRates.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Rate, ct) : [];
         var fill = await Filler(data, fields, direction, ksef, notes, ct);
         foreach (var change in fields)
         {
@@ -223,7 +231,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
                 if (Blank(current) != Blank(change.Seen)) throw Changed(await Display(change.Field, current, data.Header.IssueDate, ct));
                 if (change.Line is null && value is not null && DocumentFields.Lines.Contains(change.Field) && current?.Contains(',') == true)
                     questions.Add(new("mixed_values", $"Pozycje dokumentu mają różne kategorie {(change.Field == DocumentFields.VatCategory ? "VAT" : "księgowe")} ({current.Split(',').Length}). Zastąpić wszystkie jedną?"));
-                data = DocumentFieldEdits.Apply(data, change.Field, value, change.Line, role);
+                data = DocumentFields.Amounts.Contains(change.Field) ? DocumentListAmounts.Set(data, change.Field, value, rates)
+                    : DocumentFieldEdits.Apply(data, change.Field, value, change.Line, role);
                 if (change.Field == DocumentFields.Product && value is not null) data = fill(data, change.Line!.Value);
             }
             catch (DocumentFieldException error)
@@ -231,9 +240,12 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
                 throw error.Code == "validation_failed" ? Invalid(change.Field, error.Message) : Error(409, error.Code, error.Message);
             }
         }
-        if (fields.Any(x => x.Field == DocumentFields.Kind) && await Direction(data.Header.DocumentKindId, ct) != direction)
-            throw Error(409, "document_field_form", "Ten rodzaj zmienia kierunek dokumentu (sprzedaż, zakup), a z nim strony — zmień go w formularzu dokumentu.");
-        return data;
+        if (!fields.Any(x => x.Field == DocumentFields.Kind) || await Direction(data.Header.DocumentKindId, ct) is var turned && turned == direction) return data;
+        // Dokument z ewidencji albo księgi zostaje po swojej stronie.
+        if (!free) throw Error(409, "document_field_form", "Ten rodzaj zmienia kierunek dokumentu (sprzedaż, zakup), a dokument jest już w ewidencji VAT albo w księdze — najpierw go z nich wycofaj.");
+        var roles = await db.DocumentPartyRoles.AsNoTracking().Where(x => x.Code == "Seller" || x.Code == "Buyer").ToDictionaryAsync(x => x.Code, x => x.Id, ct);
+        try { return DocumentFieldEdits.Turn(data, turned, roles.GetValueOrDefault("Seller"), roles.GetValueOrDefault("Buyer")); }
+        catch (DocumentFieldException error) { throw Error(409, error.Code, error.Message); }
     }
 
     // §4.7 B: puste pola pozycji z kartoteki towarów i usług. Kategorii VAT nie dostaje pozycja dokumentu, który ma ją w samym podsumowaniu
@@ -283,6 +295,8 @@ public sealed class DocumentWriter(CompanyDbContext db, Guid companyId, TimeProv
             DocumentFields.VatPeriod => ClosedPeriodAreas.Month(id),
             DocumentFields.Counterparty => (await PartyViews(db, [id], issued, ct)).FirstOrDefault()?.Name ?? value,
             DocumentFields.Kind => await db.DocumentKinds.Where(x => x.Id == id).Select(x => x.Symbol).FirstOrDefaultAsync(ct) ?? value,
+            DocumentFields.VatRate => await db.VatRates.Where(x => x.Id == id).Select(x => x.Name ?? EF.Functions.Collate(x.Code, "DATABASE_DEFAULT")).FirstOrDefaultAsync(ct) ?? value,
+            DocumentFields.NetTotal or DocumentFields.VatTotal or DocumentFields.TotalAmount => value,
             DocumentFields.VatCategory => await db.VatCategories.Where(x => x.Id == id).Select(x => x.Name ?? EF.Functions.Collate(x.Code, "DATABASE_DEFAULT")).FirstOrDefaultAsync(ct) ?? value,
             DocumentFields.AccountingCategory => await db.AccountingCategories.Where(x => x.Id == id).Select(x => x.Name ?? EF.Functions.Collate(x.Code, "DATABASE_DEFAULT")).FirstOrDefaultAsync(ct) ?? value,
             DocumentFields.VatRegister => await db.VatRegisters.Where(x => x.Id == id).Select(x => x.Name ?? EF.Functions.Collate(x.Code, "DATABASE_DEFAULT")).FirstOrDefaultAsync(ct) ?? value,

@@ -116,6 +116,35 @@ internal static class DocumentWindowChecks
         Assert.Equal(1, editor.Descriptions[0].Line.Id);
     });
 
+    // ADR-092 §11.19: „Nowy dokument” dodaje wiersz na górze tabeli, a cały dokument da się wpisać klawiaturą bez formularza.
+    public static Task NewDocumentIsTypedInTableRow() => InWindow(async (window, model, api) =>
+    {
+        api.KeepNewDocuments = true;
+        var screen = model.Documents!;
+        var button = window.GetVisualDescendants().OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "NewDocument" && x.IsEffectivelyVisible);
+        await Click(window, button); await Settle(200);
+        Assert.False(screen.IsEditing);
+        Assert.Equal((8, 8), (screen.Rows[0].Id, screen.Selected?.Id));
+        Assert.Equal(0, Assert.Single(Assert.Single(api.SavedDocuments).Data.Parties!).ContractorId);
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.ItemsSource == (System.Collections.IEnumerable)screen.Rows);
+        var table = list.FindAncestorOfType<ConfigurableTable>()!;
+        Assert.Equal("Number", table.CurrentColumn);
+        async Task Enter(string column, string text)
+        {
+            for (var i = 0; table.CurrentColumn != column; i++) { Assert.True(i < 12, $"Tab nie doszedł do {column}, jest {table.CurrentColumn}"); await Press(window, Key.Tab); }
+            window.KeyTextInput(text); await Settle(40);
+            await Press(window, Key.Tab); await Settle(80);
+        }
+        await Enter("Number", "FV/12");
+        await Enter("IssueDate", "05.12.2026");
+        await Enter("NetTotal", "100");
+        await Enter("VatTotal", "23");
+        Assert.Equal(["Number", "IssueDate", "NetTotal", "VatTotal"], api.DocumentPatches.Select(x => x.Changes[0].Field));
+        var row = screen.Rows[0];
+        Assert.Equal((8, "FV/12", new DateOnly(2026, 12, 5), 100m, 23m, 123m), (row.Id, row.Number, row.IssueDate!.Value, row.NetTotal, row.VatTotal, row.TotalAmount));
+        Assert.DoesNotContain(screen.CellStates.Values, x => x.Kind is "Error" or "Conflict" or "Validation");
+    });
+
     // Zgłoszenie właściciela 2026-12-25: kontrahent wybrany myszą albo klawiaturą z listy podpowiedzi jest kontrahentem dokumentu.
     public static async Task CounterpartyIsTakenFromSuggestions()
     {
