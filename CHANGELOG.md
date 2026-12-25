@@ -6,6 +6,12 @@ Najważniejsze zmiany widoczne dla użytkowników. Wszystkie dotychczasowe wydan
 Numer wersji to `wydanie.poprawka.wersja bazy`. Ostatnia liczba rośnie, gdy zmienia się budowa bazy danych. Program sam robi wtedy kopię
 danych i dostosowuje je do nowej wersji.
 
+## Następne wydanie
+
+- Kontrahent kliknięty myszą na liście podpowiedzi nowego dokumentu jest od razu wybrany. Wcześniej działał tylko wybór klawiszem Enter albo Tab.
+- Po przełączeniu firmy w menu wszystkie pozycje menu działają. Wcześniej menu mogło zostać niedostępne aż do ponownego otwarcia firmy.
+- Twoja firma jest od razu widoczna jako sprzedawca albo nabywca nowego dokumentu.
+
 ## 0.2.5 — 24 grudnia 2026
 
 ### Nowy wygląd i wygodniejsza praca

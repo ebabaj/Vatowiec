@@ -115,4 +115,52 @@ internal static class DocumentWindowChecks
         editor.AddLine(); await Settle();
         Assert.Equal(1, editor.Descriptions[0].Line.Id);
     });
+
+    // Zgłoszenie właściciela 2026-12-25: kontrahent wybrany myszą albo klawiaturą z listy podpowiedzi jest kontrahentem dokumentu.
+    public static async Task CounterpartyIsTakenFromSuggestions()
+    {
+        foreach (var way in new[] { "mysz", "Enter", "Tab", "klik obok" })
+            await InWindow(async (window, model, _) =>
+            {
+                var screen = model.Documents!;
+                screen.New(); await Settle(150);
+                var editor = screen.Editor!;
+                // Własna firma jest drugą stroną od razu, a pusty szkic nie pyta o porzucenie.
+                Assert.True((editor.IsPurchase ? editor.Buyer : editor.Seller).IsOwnCompany); Assert.False(editor.IsDirty);
+                var box = window.GetVisualDescendants().OfType<AutoCompleteBox>().Single(x => AutomationProperties.GetAutomationId(x) == "DocumentCounterparty");
+                box.GetVisualDescendants().OfType<TextBox>().First().Focus(); await Settle();
+                foreach (var letter in "fikc") { window.KeyTextInput(letter.ToString()); await Settle(20); }
+                await Settle(500);
+                Assert.True(box.IsDropDownOpen, way);
+                if (way == "mysz")
+                {
+                    var popup = box.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Popup>().Single();
+                    var row = popup.Child!.GetVisualDescendants().OfType<ListBoxItem>().First();
+                    var top = TopLevel.GetTopLevel(row)!;
+                    var at = row.TranslatePoint(new Point(20, row.Bounds.Height / 2), top)!.Value;
+                    top.MouseDown(at, MouseButton.Left); top.MouseUp(at, MouseButton.Left); await Settle(200);
+                }
+                else
+                {
+                    await Press(window, Key.Down);
+                    if (way == "klik obok") { window.GetVisualDescendants().OfType<TextBox>().First(x => x.Name == "DocumentNumberInput").Focus(); await Settle(); }
+                    else await Press(window, way == "Enter" ? Key.Enter : Key.Tab);
+                    await Settle(200);
+                }
+                Assert.Equal((way, false, 1), (way, editor.IsCounterpartyPending, editor.CounterpartyId ?? -1));
+                Assert.True((editor.IsPurchase ? editor.Seller : editor.Buyer).HasContractor, way);
+            });
+    }
+
+    // Zgłoszenie właściciela 2026-12-25: po przełączeniu firmy z menu wszystkie pozycje menu były niedostępne.
+    public static Task SwitchedCompanyKeepsMenu() => InWindow(async (window, model, _) =>
+    {
+        foreach (var company in new[] { WorkspaceTestApi.B, WorkspaceTestApi.A })
+        {
+            await model.LoadMenuCompanies(); await model.SwitchCompany(company); await Settle(150);
+            Assert.Equal(company, model.SelectedCompany?.CompanyId);
+            Assert.True(model.CanViewDocuments); Assert.True(model.CanViewContractors);
+            Assert.True(window.GetVisualDescendants().OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "MenuDocuments").IsEnabled);
+        }
+    });
 }

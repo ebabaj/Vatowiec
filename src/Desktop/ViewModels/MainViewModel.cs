@@ -70,7 +70,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public CompanyResponse? SelectedCompany
     {
         get => selectedCompany;
-        set { selectedCompany = value; Changed(); Changed(nameof(CanSetDefaultCompany)); Changed(nameof(CanOpenSelectedInNewWindow)); }
+        set
+        {
+            // Ukryta lista wyboru firm po odświeżeniu traci zaznaczenie; otwartej firmy to nie dotyczy, bo od niej zależą prawa i menu.
+            if (value is null && profile is not null) return;
+            selectedCompany = value; Changed(); Changed(nameof(CanSetDefaultCompany)); Changed(nameof(CanOpenSelectedInNewWindow));
+        }
     }
     public System.Collections.ObjectModel.ObservableCollection<ContractorResponse> Contractors => contractors;
     public bool CanViewContractors => IsWorkspace && selectedCompany?.CanViewContractors == true;
@@ -147,11 +152,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             throw new ArgumentException("Wybierz firmę z listy.");
         if (signedInLoginTarget?.UserId != session.UserId || session.UserId == Guid.Empty)
             throw new ApiException(401, "Nie potwierdzono tożsamości użytkownika. Zaloguj się ponownie.");
-        var id = selectedCompany.CompanyId;
+        var company = selectedCompany;
+        var id = company.CompanyId;
         ClearCompanyData();
         var result = await api.Profile(id);
         if (result.CompanyId != id) throw new ApiException(502, "API zwróciło dane innej firmy. Odmowa wyświetlenia danych.");
         profile = result;
+        selectedCompany = company; // lista firm mogła w tym czasie zgubić zaznaczenie
         CreateCompanyBackups(id);
         await ReadTableViews();
         // ADR-056: po otwarciu firmy pulpit; kartoteki użytkownik otwiera z menu.

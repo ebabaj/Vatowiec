@@ -597,6 +597,10 @@ i księga dopiero po zapisaniu. Zmiany:
   kontrahentem — „Zapisz” prosi o wybór z listy. „Nowy kontrahent…” otwiera kartę w miejscu dokumentu, a po powrocie zapisany
   kontrahent jest już wybrany. Pole pokazuje zawsze kontrahenta z dokumentu, także po zmianie na zakładce „Strony”
   (przegląd `98c977d`, R19).
+- **Poprawka 2026-12-25 (zgłoszenie właściciela).** Kontrahent kliknięty myszą na liście podpowiedzi zostawał samym tekstem: lista
+  zamykała się, zanim pole dostało wybraną pozycję (Enter i Tab działały). Wybór czytamy po obsłudze kliknięcia, tak samo w polu
+  towaru pozycji. Własna firma jest drugą stroną nowego dokumentu od razu, a nie dopiero po wyborze kontrahenta
+  (`StartWithOwnCompany`); zmiana rodzaju przestawia ją na właściwą stronę, a dokument wewnętrzny jej nie ma.
 - **Ewidencje razem z zapisem.** Wybrany rejestr VAT i kategoria księgowa trafiają z nowym dokumentem do ewidencji VAT i księgi
   w jednej transakcji (`DocumentWriteRequest.Entry`), tymi samymi regułami i pytaniami co wybór w tabeli (§4.3–4.4). Odmowa ewidencji
   nie zapisuje też dokumentu, a formularz zostaje. Rejestru program sam nie wybiera: domyślnie „(nie teraz)” (ADR-069 §7.1).

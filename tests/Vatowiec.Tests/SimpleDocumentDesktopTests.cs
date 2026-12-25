@@ -45,6 +45,29 @@ public sealed class SimpleDocumentDesktopTests
         Assert.False(editor.PicksCounterparty);
     }
 
+    // Zgłoszenie właściciela 2026-12-25: nowy dokument od razu pokazuje własną firmę; zmiana rodzaju przestawia ją na właściwą stronę.
+    [Fact]
+    public void NewDocument_StartsWithOwnCompany_ThatFollowsKind()
+    {
+        var editor = Editor();
+        editor.StartWithOwnCompany();
+        Assert.Equal([(Seller, 0)], Parties(editor)); Assert.True(editor.Seller.IsOwnCompany); Assert.False(editor.IsDirty);
+        editor.Kind = editor.Choices.Kinds[1];
+        Assert.Equal([(Buyer, 0)], Parties(editor));
+        editor.Kind = editor.Choices.Kinds[2];
+        Assert.Empty(Parties(editor));
+        editor.Kind = editor.Choices.Kinds[0];
+        Assert.Equal([(Seller, 0)], Parties(editor));
+        editor.SetCounterparty(8, "Fikcyjna Alfa");
+        editor.Kind = editor.Choices.Kinds[1];
+        Assert.Equal([(Seller, 8), (Buyer, 0)], Parties(editor));
+        // Strona wpisana ręcznie nie jest ruszana.
+        var other = Editor(); other.StartWithOwnCompany();
+        other.Parties.Add(new PartyRow(other.Choices) { Role = other.Choices.PartyRoles[1], Contractor = other.Choices.Contractor(8) });
+        other.Kind = other.Choices.Kinds[1];
+        Assert.Equal([(Seller, 0), (Buyer, 8)], Parties(other));
+    }
+
     // Przegląd 98c977d, R19: pole kontrahenta pokazuje tego, kto jest w dokumencie, także po zmianie na zakładce „Strony”.
     [Fact]
     public void Counterparty_ShowsPartyChangedOnPartiesTab()

@@ -572,6 +572,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (choices is null || !CanEdit) return;
         var kind = kindFilter.Id ?? choices.Lookups.Kinds.FirstOrDefault(x => x.IsActive)?.Id;
         editor = Edit(new DocumentEditor(choices, null, kind));
+        editor.StartWithOwnCompany();
         editor.IsSimple = SimpleForm?.Invoke() == true;
         ChangedAll();
         PdfTargetChanged();
@@ -683,6 +684,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         if (!CanSaveAndNew || editor is not { } last || !await SaveOpen(false)) return;
         editor = Edit(new DocumentEditor(choices!, null, last.Kind?.Id));
+        editor.StartWithOwnCompany();
         editor.IsSimple = true;
         editor.EntryRegister = last.EntryRegister;
         editor.CompanyDataNotice = last.CompanyDataNotice;

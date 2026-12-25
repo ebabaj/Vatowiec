@@ -129,11 +129,36 @@ public sealed partial class DocumentEditor
                 var choice = Choices.Contractor(contractor, label);
                 if (rows.Length == 0) Parties.Add(new PartyRow(Choices) { Role = RoleOf(CounterpartyRole), Contractor = choice });
                 else rows[0].Contractor = choice;
-                if (RowsOf(OwnRole).Length == 0 && RoleOf(OwnRole) is { } own) Parties.Add(new PartyRow(Choices) { Role = own, Contractor = Choices.Contractor(OwnCompanyData.ContractorId) });
+                AddOwnCompany();
                 counterpartyChosen = true;
             }
         }
         CounterpartyChanged();
+    }
+
+    // Nowy dokument sprzedaży i zakupu od razu ma własną firmę jako drugą stronę — bez czekania na wybór kontrahenta.
+    private PartyRow? ownCompany;
+    private bool startsWithOwnCompany;
+    public void StartWithOwnCompany()
+    {
+        startsWithOwnCompany = true;
+        if (KindDirection is "Sale" or "Purchase") AddOwnCompany();
+        original = Snapshot(); // to jeszcze nie jest zmiana użytkownika
+    }
+    private void AddOwnCompany()
+    {
+        if (RowsOf(OwnRole).Length > 0 || RoleOf(OwnRole) is not { } role) return;
+        ownCompany = new PartyRow(Choices) { Role = role, Contractor = Choices.Contractor(OwnCompanyData.ContractorId) };
+        Parties.Add(ownCompany);
+    }
+    // Dokument wewnętrzny nie ma stron; strony wpisane ręcznie zostają bez zmian.
+    private void OwnCompanyFollowsKind()
+    {
+        if (!startsWithOwnCompany || Parties.Any(x => !ReferenceEquals(x, ownCompany))) return;
+        if (Parties.Count > 0 && ownCompany!.Contractor?.Id != OwnCompanyData.ContractorId) return;
+        if (KindDirection is not ("Sale" or "Purchase")) Parties.Clear();
+        else if (Parties.Count == 0) AddOwnCompany();
+        else ownCompany!.Role = RoleOf(OwnRole);
     }
 
     // Zmiana rodzaju ze sprzedaży na zakup (albo odwrotnie): kontrahent wybrany w tym polu zostaje kontrahentem, więc strony się zamieniają.
@@ -144,6 +169,7 @@ public sealed partial class DocumentEditor
         {
             if (counterpartyChosen && before is "Sale" or "Purchase" && now is "Sale" or "Purchase" && RoleOf("Seller") is { } seller && RoleOf("Buyer") is { } buyer)
                 foreach (var row in Parties.Where(x => x.Role?.Id == seller.Id || x.Role?.Id == buyer.Id).ToArray()) row.Role = row.Role!.Id == seller.Id ? buyer : seller;
+            OwnCompanyFollowsKind();
             entryRegister = NoRegister;
             Notify(nameof(EntryRegisters)); Notify(nameof(EntryRegister));
         }

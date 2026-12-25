@@ -482,7 +482,7 @@ public sealed partial class DocumentEditor : EditorRow
     private Choice? kind; private TextChoice currency; private Choice author = DocumentChoices.None;
     private string ksef = "", place = "", number = "", total = "", ksefAt = "", notes = "", description = "", internalNumber = "";
     private DateTime? issueDate, saleDate, periodFrom, periodTo, receivedDate;
-    private readonly string original;
+    private string original;
 
     // ADR-092 §11.12: kopia zapisanego dokumentu — nowy dokument (bez Response) z treścią według DocumentCopy.
     public static DocumentEditor Copy(DocumentChoices choices, DocumentResponse source) => new(choices, null, null, source);
@@ -1174,6 +1174,7 @@ public sealed partial class DocumentEditor : EditorRow
     public void UseBankAccountLoader(Func<int, Task<DetailResponse[]>> loader)
     {
         accountLoader = loader;
+        contractorAccounts.Clear();
         DefaultAccountTriggered();
     }
 

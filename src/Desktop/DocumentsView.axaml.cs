@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Vatowiec.Desktop.ViewModels;
@@ -71,7 +72,8 @@ public partial class DocumentsView : UserControl
     private void SaveLineAsProductClick(object? s, RoutedEventArgs e) =>
         Run(() => Row<LineRow>(s) is { } row && Screen is { } screen ? screen.SaveLineAsProduct(row) : Task.CompletedTask);
     // ADR-092 §4.7 B: towar pozycji — tylko wybrany z podpowiedzi; inny tekst wraca do zapisanego, puste pole usuwa powiązanie.
-    private void ProductPicked(object? s, EventArgs e) => TakeProduct(s as AutoCompleteBox);
+    // Kliknięcie myszą zamyka listę, zanim pole dostanie wybraną pozycję, dlatego wybór czytamy dopiero po obsłudze kliknięcia.
+    private void ProductPicked(object? s, EventArgs e) => AfterPick(s, (box, _) => TakeProduct(box));
     private void ProductLeft(object? s, RoutedEventArgs e)
     {
         if (s is not AutoCompleteBox { IsDropDownOpen: false, IsKeyboardFocusWithin: false } box || Row<LineRow>(box) is not { } row) return;
@@ -82,8 +84,18 @@ public partial class DocumentsView : UserControl
     // Kontrahentem zostaje tylko pozycja wybrana z podpowiedzi; sam wpisany tekst czeka na wybór (DocumentEditor.CounterpartyText).
     private void CounterpartyPicked(object? s, EventArgs e)
     {
-        if (s is AutoCompleteBox { SelectedItem: CellChoice { Value: { } id } chosen } box && chosen.Label == box.Text)
-            Editor?.SetCounterparty(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture), chosen.Label);
+        AfterPick(s, (box, editor) =>
+        {
+            if (box.SelectedItem is not CellChoice { Value: { } id } chosen || chosen.Label != box.Text) return;
+            editor.SetCounterparty(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture), chosen.Label);
+            // Długa nazwa ma być widoczna od początku, a nie od końca.
+            if (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } inner) inner.CaretIndex = 0;
+        });
+    }
+    private void AfterPick(object? s, Action<AutoCompleteBox, DocumentEditor> take)
+    {
+        if (s is not AutoCompleteBox box || Editor is not { } editor) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (ReferenceEquals(Editor, editor)) take(box, editor); });
     }
     private void NewCounterpartyClick(object? s, RoutedEventArgs e) => Screen?.NewContractor();
     private void TakeProduct(AutoCompleteBox? box)

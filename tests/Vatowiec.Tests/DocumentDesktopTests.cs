@@ -184,6 +184,7 @@ public sealed class DocumentDesktopTests
         var screen = model.Documents!;
         screen.New();
         var editor = screen.Editor!;
+        editor.Parties.Clear(); // strony dodaje sam test
         var c = editor.Choices;
         Assert.Contains("po wskazaniu jednego sprzedawcy", editor.DefaultAccountText, StringComparison.Ordinal);
 
@@ -229,7 +230,6 @@ public sealed class DocumentDesktopTests
         api.BankAccountsByContractor[0] = [.. api.BankAccountsByContractor[0].Where(x => x.Id != 21)];
         screen.New();
         editor = screen.Editor!;
-        editor.Parties.Add(new PartyRow(c) { Role = c.PartyRoles[0], Contractor = c.Contractor(0) });
         await editor.DefaultAccountLoading;
         Assert.Contains("PL00 0000", editor.DefaultAccountText, StringComparison.Ordinal);
         Assert.Empty(editor.BankAccounts);
@@ -400,6 +400,7 @@ public sealed class DocumentDesktopTests
         await model.OpenDocuments();
         model.Documents!.New();
         var editor = model.Documents.Editor!;
+        editor.Parties.Clear(); // strony dodaje sam test
         var c = editor.Choices;
         var pending = new TaskCompletionSource<DetailResponse[]>();
         DetailResponse Account(int id) => new(10 + id, Guid.Empty, id, "bank-accounts",
