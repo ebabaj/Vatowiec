@@ -93,6 +93,20 @@ public sealed class DocumentTableSqlTests
             var values = await TableFiltering.Values(rows, column.Id, DocumentTableQuery.SortKey(column.Id), null, default);
             Assert.Equal(3, values.Values.Sum(v => v.Count));
         }
+
+        // ADR-092 §11.21: dokumenty kontrahenta — wszystkie okresy, dowolna rola strony albo wystawca.
+        var other = new Contractor("FIXTURE-TBL-" + Guid.NewGuid().ToString("N")[..10], "Inny kontrahent", "PL");
+        db.Contractors.Add(other); await db.SaveChangesAsync();
+        db.DocumentParties.Add(new DocumentParty { DocumentId = november.Id, PartyRoleId = 2, ContractorId = other.Id });
+        var recipient = await db.DocumentPartyRoles.Where(x => x.Id != 1 && x.Id != 2).Select(x => x.Id).FirstAsync();
+        db.DocumentParties.Add(new DocumentParty { DocumentId = november.Id, PartyRoleId = recipient, ContractorId = buyer.Id });
+        undated.AuthorContractorId = buyer.Id;
+        await db.SaveChangesAsync();
+        async Task<string?[]> Of(int contractor) => await DocumentTableQuery.Search(db, new DocumentSearchRequest(ContractorId: contractor), null)!.Value.Rows
+            .OrderBy(x => x.Document.Number).Select(x => x.Document.Number).ToArrayAsync();
+        Assert.Equal(new[] { N(1), N(2), N(3) }, await Of(buyer.Id));
+        Assert.Equal(new[] { N(1) }, await Of(other.Id));
+
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Period: new("Paid", 209912, 209912)), null));
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Period: new(TablePeriods.Issue, 209912, 209911)), null));
         Assert.Null(DocumentTableQuery.Search(db, new DocumentSearchRequest(Sort: [new("RowVersion")]), null));

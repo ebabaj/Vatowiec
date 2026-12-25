@@ -140,7 +140,9 @@ public sealed record DocumentSearchRequest(string? Text = null, int? DocumentKin
     DateOnly? IssueDateFrom = null, DateOnly? IssueDateTo = null, int Offset = 0, int Limit = 50,
     TablePeriod? Period = null, TableSort[]? Sort = null, TableFilter[]? Filters = null,
     // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
-    bool OnlyIncomplete = false)
+    bool OnlyIncomplete = false,
+    // ADR-092 §11.21: dokumenty, w których kontrahent jest stroną (dowolna rola) albo wystawcą.
+    int? ContractorId = null)
 {
     public override string ToString() => "DocumentSearchRequest (filtry chronione)";
 }

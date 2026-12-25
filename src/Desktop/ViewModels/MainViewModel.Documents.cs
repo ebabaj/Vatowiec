@@ -41,11 +41,17 @@ public sealed partial class MainViewModel
     {
         if (!CanViewDocuments || busy || api == null || selectedCompany == null) return Task.CompletedTask;
         if (HasUnsavedChanges) { RequestDiscard(() => { ClearNavigationDrafts(); _ = OpenDocuments(); }); return Task.CompletedTask; }
+        return ShowDocuments(api, selectedCompany, null);
+    }
+
+    private Task ShowDocuments(IVatowiecApiClient api, CompanyResponse selectedCompany, Choice? contractor)
+    {
         CancelContractorLoading(); ClearNavigationDrafts();
         Show(ActiveScreen.DocumentArea);
         documents = new DocumentsViewModel(api, selectedCompany.CompanyId, CanEditDocuments, CanViewContractors, Run, Report,
             DateKindPreference("Documents"), kind => SaveDateKind("Documents", kind), () => DocumentSort, () => DocumentFilters, CanEditContractors, OpenContractorFromDocument)
         {
+            Contractor = contractor,
             Abandoned = ListAbandoned(),
             LineSort = () => DocumentLineSort,
             LineFilters = () => DocumentLineFilters,

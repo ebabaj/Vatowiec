@@ -55,13 +55,20 @@
                    KeyDown="SearchKeyDown" ToolTip.Tip="Numer, numer ewidencyjny, numer KSeF lub opis — Enter szuka" AutomationProperties.AutomationId="DocumentSearch"/>
           <ComboBox ItemsSource="{x:Static vm:DocumentsViewModel.Directions}" SelectedItem="{Binding Direction, Mode=TwoWay}" Width="120" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentDirection"/>
           <ComboBox ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter, Mode=TwoWay}" Width="150" Margin="0,0,8,4" ToolTip.Tip="Rodzaj dokumentu" AutomationProperties.AutomationId="DocumentKindFilter"/>
-          <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" ShowsPeriod="False" Margin="0,0,8,4"/>
+          <!-- ADR-092 §11.21: lista jednego kontrahenta — wszystkie jego dokumenty, bez miesięcy; kliknięcie zdejmuje ograniczenie. -->
+          <Button Content="{Binding ContractorText}" IsVisible="{Binding HasContractor}" Click="ShowAllContractorsClick" Margin="0,0,8,4" AutomationProperties.AutomationId="DocumentContractorFilter"
+                  ToolTip.Tip="Widać wszystkie dokumenty tego kontrahenta. Kliknij, żeby wrócić do dokumentów wszystkich kontrahentów w wybranym miesiącu."/>
+          <Panel IsVisible="{Binding HasPeriod}">
+            <desktop:TablePeriodBar DataContext="{Binding Period}" Name="DocumentPeriod" AutomationPrefix="Document" ShowsPeriod="False" Margin="0,0,8,4"/>
+          </Panel>
           <ToggleButton Content="Tylko do uzupełnienia" IsChecked="{Binding OnlyIncomplete, Mode=TwoWay}" Margin="0,0,0,4" AutomationProperties.AutomationId="DocumentOnlyIncomplete"
                         ToolTip.Tip="Dokumenty bez kategorii albo poza ewidencją VAT, z ewidencją różną od dokumentu albo z uwagą — w wybranym okresie"/>
         </WrapPanel>
       </desktop:WorkScreen.Toolbar>
     <desktop:WorkScreen.Strip>
-      <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="Document" Name="DocumentMonths" Counts="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).MonthCounts}"/>
+      <Panel IsVisible="{Binding HasPeriod}">
+        <desktop:MonthTabs DataContext="{Binding Period}" AutomationPrefix="Document" Name="DocumentMonths" Counts="{Binding $parent[desktop:WorkScreen].((vm:DocumentsViewModel)DataContext).MonthCounts}"/>
+      </Panel>
     </desktop:WorkScreen.Strip>
       <desktop:WorkScreen.Footer>
         <TextBlock Classes="screenFooter" Text="{Binding Status}" AutomationProperties.AutomationId="DocumentStatus"/>

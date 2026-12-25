@@ -127,7 +127,7 @@ public static class DocumentEndpoints
         return await DocumentTableQuery.Item(access.Context, documentId, http.RequestAborted) is { } row ? Results.Ok(row) : Missing();
     }
 
-    // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie
+    // ADR-079 §9: liczba dokumentów na pasek stanu — pasujących do wszystkich kryteriów listy i wszystkich w tym okresie albo wszystkich tego kontrahenta
     // (bez wyszukiwania, kierunku, rodzaju i autofiltru).
     private static async Task<IResult> Count(Guid companyId, DocumentSearchRequest value, HttpContext http, CompanyDatabaseResolver resolver,
         IWebHostEnvironment env, IAntiforgery csrf)
@@ -136,7 +136,7 @@ public static class DocumentEndpoints
         if (!await csrf.IsValidRequest(http)) return Error(400, "csrf_invalid", "Nie potwierdzono żądania.");
         var criteria = value with { Offset = 0, Limit = 1 };
         if (await DocumentTableQuery.Search(access.Context, criteria, null, http.RequestAborted) is not { } matching ||
-            DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period), null) is not { } all)
+            DocumentTableQuery.Search(access.Context, new DocumentSearchRequest(Limit: 1, Period: value.Period, ContractorId: value.ContractorId), null) is not { } all)
             return Error(400, "document_search_invalid", "Nieprawidłowe kryteria, okres, sortowanie, filtr lub porcja listy dokumentów.");
         return Results.Ok(new TableCountResponse(await matching.Rows.CountAsync(http.RequestAborted), await all.Rows.CountAsync(http.RequestAborted)));
     }

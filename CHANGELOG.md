@@ -19,6 +19,8 @@ danych i dostosowuje je do nowej wersji.
 - Twoja firma jest od razu widoczna jako sprzedawca albo nabywca nowego dokumentu.
 - Po otwarciu nowej firmy program pokazuje, od czego zacząć: dane firmy, forma opodatkowania, VAT i pierwsze dokumenty. Przyciski prowadzą
   do właściwych miejsc, a lista znika, gdy niczego nie brakuje.
+- „Dokumenty kontrahenta” w kartotece i na karcie kontrahenta pokazuje od razu wszystkie jego dokumenty, ze wszystkich miesięcy, od najnowszych.
+  „Zamknij” wraca do tego samego kontrahenta.
 
 ## 0.2.5 — 24 grudnia 2026
 

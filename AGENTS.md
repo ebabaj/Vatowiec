@@ -182,6 +182,10 @@ wpisuje się w komórkach. Formularz i wystawianie faktury to **dodatek**, nie g
 w wierszu listy zmienia wyłącznie `DocumentListAmounts` (dokument z jedną pozycją). W zakresie poleceń z 2026-12-25 agent sam robi commity i push, **bez wydawania nowej wersji**.
 **Pierwsze kroki (właściciel 2026-12-25, ADR-092 §11.20):** czego brakuje firmie, żeby działała, mówi na pulpicie wyłącznie `CompanyStartViewModel` — tylko czyta i prowadzi
 do ekranów, danych nieodczytanych nie zgłasza jako braku. Nowe ustawienie, bez którego firma nie ruszy, dopisz tam jako krok.
+**Kolejność prac po przeglądzie instrukcji starego programu (decyzje właściciela 2026-12-25):** najpierw **kursy walut** i **VAT-UE**; dokumentów cyklicznych
+nie robimy; rozrachunki (a z nimi różnice kursowe zależne od zapłat, przelewy, windykacja) na później — nie dodawaj ich przy okazji. Historia kontaktów należy do
+kartoteki kontrahentów. „Dokumenty kontrahenta” (ADR-092 §11.21) otwiera wyłącznie `MainViewModel.OpenDocumentsOf`: wszystkie okresy, kryterium
+`DocumentSearchRequest.ContractorId` (dowolna rola strony albo wystawca), powrót do tego samego kontrahenta.
 **Nazwy kwot (ADR-079 §14):** „Cena jedn. netto/brutto”, „Wartość netto”, „Kwota VAT”, „Wartość brutto” — bez samego „Netto”, „Brutto” i „Kwota ogółem”.
 
 **README i wydania (polecenie właściciela 2026-12-24: „zrób kolejny release, napisz rejestr zmian. Zmień readme […] najbardziej potrzebujemy real testów. real userów”):**

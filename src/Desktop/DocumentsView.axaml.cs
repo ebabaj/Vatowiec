@@ -125,6 +125,7 @@ public partial class DocumentsView : UserControl
     private void AddSettlementClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Settlements.Add(new SettlementRow(x.Choices)); }
     private void AddDescriptionClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Descriptions.Add(new DescriptionRow(x.Choices)); }
     private void AddRelationClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.Relations.Add(new RelationRow(x.Choices)); }
+    private void ShowAllContractorsClick(object? s, RoutedEventArgs e) => Run(() => Screen?.ShowAllContractors() ?? Task.CompletedTask);
     private void AddRateClick(object? s, RoutedEventArgs e) { if (Editor is { } x) x.ExchangeRates.Add(new RateRow(x.Choices)); }
 
     // Wiersze bez zależności indeksowych usuwamy z właściwej kolekcji edytora.

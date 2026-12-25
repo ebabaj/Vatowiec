@@ -237,7 +237,7 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     private MonthCounter Months => months ??= new(() => Period, (from, to) => api.DocumentMonths(companyId, new(Period.Value.DateKind, from, to)), () => Changed(nameof(MonthCounts)));
     public DocumentMonthCount[] MonthCounts => Months.Items;
     public Task MonthCounting => Months.Counting;
-    private void CountMonths() => Months.Count();
+    private void CountMonths() { if (HasPeriod) Months.Count(); }
 
     // ADR-092 §4.6: „Cofnij” — ostatnie zmiany z komórek, od najnowszej.
     private const int UndoLimit = 50;
@@ -324,6 +324,20 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         if (selected is { } shown && entries.Any(x => x.DocumentId == shown.Id)) await Details.Refresh(shown.Id);
     }
 
+    // ADR-092 §11.21: „Dokumenty kontrahenta” — wszystkie jego dokumenty, bez podziału na miesiące, od najnowszych.
+    private Choice? contractor;
+    public Choice? Contractor { get => contractor; init => contractor = value; }
+    public bool HasContractor => contractor is not null;
+    public bool HasPeriod => contractor is null;
+    public string ContractorText => contractor is null ? "" : $"Kontrahent: {contractor.Label}  ✕";
+    public Task ShowAllContractors()
+    {
+        if (contractor is null) return Task.CompletedTask;
+        contractor = null;
+        Changed(nameof(Contractor)); Changed(nameof(HasContractor)); Changed(nameof(HasPeriod)); Changed(nameof(ContractorText));
+        return Search();
+    }
+
     // ADR-092 §4.5: tylko dokumenty „do uzupełnienia”.
     private bool onlyIncomplete;
     public bool OnlyIncomplete { get => onlyIncomplete; set { if (onlyIncomplete == value) return; onlyIncomplete = value; Changed(); _ = Search(); } }
@@ -379,10 +393,11 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     public bool IsShifted => chunks.Shifted;
     public Task<bool> IsCurrent() => chunks.IsCurrent(Rows);
     // ADR-079 §9 (uwaga właściciela 2026-12-12): liczba dokumentów — na pasku stanu okna, pod tabelą tylko brak wyników.
-    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Period.Label})." : "";
+    public string Status => Rows.Count == 0 ? $"Brak dokumentów spełniających filtry ({Scope})." : "";
+    private string Scope => contractor is null ? Period.Label : contractor.Label;
     private TableCountResponse? count;
     public string CountText => IsBrowsing ? TableCounts.Text("Dokumenty", count, Rows.Count, hasMore) : "";
-    public string CountHint => IsBrowsing ? TableCounts.Hint("Dokumenty", $"w okresie {Period.Label}", "szukanie, kierunek, rodzaj, autofiltr", count, hasMore) : "";
+    public string CountHint => IsBrowsing ? TableCounts.Hint("Dokumenty", contractor is null ? $"w okresie {Period.Label}" : $"kontrahenta {contractor.Label}", "szukanie, kierunek, rodzaj, autofiltr", count, hasMore) : "";
     public bool IsDirty => editor?.IsDirty == true;
 
     // ADR-079: edycja komórek listy dokumentów (DocumentCellWriter — zasady i granice pól).
@@ -467,8 +482,8 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
     {
         var columnFilters = forValues ? others : filters?.Invoke();
         var order = sort?.Invoke();
-        return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: Period.Value,
-            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null, OnlyIncomplete: onlyIncomplete);
+        return new(DocumentText.Text(searchText), kindFilter.Id, direction.Code, Period: contractor is null ? Period.Value : null,
+            Sort: order is { Length: > 0 } ? order : null, Filters: columnFilters is { Length: > 0 } ? columnFilters : null, OnlyIncomplete: onlyIncomplete, ContractorId: contractor?.Id);
     }
 
     public Task<TableColumnValuesResponse> ColumnValues(string column, string? search, TableFilter[] others) =>
@@ -580,11 +595,12 @@ public sealed class DocumentsViewModel(IVatowiecApiClient api, Guid companyId, b
         return run(async () =>
         {
             // Pusty wiersz dodany wcześniej wystarczy — kolejne kliknięcia nie mnożą pustych dokumentów.
-            if (Rows.FirstOrDefault(IsBlank) is { } blank) { Select(blank); report(AddedNotice); RowAdded?.Invoke(blank); return; }
+            if (Rows.FirstOrDefault(x => IsBlank(contractor is null || x.CounterpartyId != contractor.Id ? x : x with { CounterpartyId = null })) is { } blank) { Select(blank); report(AddedNotice); RowAdded?.Invoke(blank); return; }
             if (adding is null)
             {
                 var draft = new DocumentEditor(choices!, null, NewKind());
                 draft.StartWithOwnCompany();
+                if (contractor is { Id: > 0 } counterparty && draft.PicksCounterparty) draft.SetCounterparty(counterparty.Id, counterparty.Label);
                 adding = new DocumentWriteRequest(draft.Data(), OperationId: draft.OperationId);
             }
             // Po utracie odpowiedzi następne kliknięcie ponawia to samo żądanie (ten sam klucz), więc nie powstanie drugi dokument.

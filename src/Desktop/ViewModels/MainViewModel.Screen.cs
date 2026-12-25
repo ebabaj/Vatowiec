@@ -66,8 +66,8 @@ public sealed partial class MainViewModel
         if (screen == ActiveScreen.Dashboard) returns.Clear();
         if (returns.Count > 0 && returns[^1].Key == back.Key)
         {
-            if (keptDocuments == null) return;
-            returns.RemoveAt(returns.Count - 1); // wraca ta sama lista dokumentów, nie nowa
+            if (keptDocuments == null && contractorReturn == null) return;
+            returns.RemoveAt(returns.Count - 1); // wraca ta sama lista dokumentów albo ten sam kontrahent, nie nowy ekran
         }
         returns.Add(back);
         if (returns.Count > 20) returns.RemoveAt(0);
@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
     private (string Key, Func<Task> Open)? Current() => screen switch
     {
         ActiveScreen.Dashboard => ("Dashboard", ShowDashboard),
-        ActiveScreen.Contractors => ("Contractors", NavigateContractors),
+        ActiveScreen.Contractors => ("Contractors", contractorReturn ?? NavigateContractors),
         ActiveScreen.Currencies when currencies is { } c => (c.IsCurrencySettings ? "CurrencySettings" : "CurrencyRates", () => OpenCurrencies(c.IsCurrencySettings)),
         ActiveScreen.CompanySettings => ("CompanySettings", OpenDataPortSettings),
         ActiveScreen.CompanyBackups => ("CompanyBackups", OpenCompanyBackups),
@@ -86,7 +86,7 @@ public sealed partial class MainViewModel
         ActiveScreen.DocumentArea when parkedLegacyImport != null => (LegacyImportScreenKey, ReopenLegacyImport),
         ActiveScreen.DocumentArea when parkedRevenue != null => ("Revenue", OpenRevenue),
         ActiveScreen.DocumentArea when parkedAssets != null => ("Assets", OpenAssets),
-        ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : OpenDocuments),
+        ActiveScreen.DocumentArea when documents != null => ("Documents", keptDocuments is { } list ? ReturnToDocuments(list) : documents.Contractor is { Id: { } id, Label: var name } ? () => OpenDocumentsOf(id, name) : OpenDocuments),
         ActiveScreen.DocumentArea when assets != null => ("Assets", OpenAssets),
         ActiveScreen.DocumentArea when ksef != null => ("Ksef", OpenKsef),
         ActiveScreen.DocumentArea when vatRegisters != null => ("VatRegisters", OpenVatRegisters),

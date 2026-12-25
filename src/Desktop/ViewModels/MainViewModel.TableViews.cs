@@ -133,6 +133,7 @@ public sealed partial class MainViewModel
         Operation("Nowy", NewContractor, () => CanEditContractors),
         Operation("Pokaż", () => _ = ShowContractor(), () => CanShowSelectedContractor),
         Operation("Edytuj", () => _ = EditContractor(), () => CanEditSelectedContractor),
+        .. ContractorDocumentsOperation(true),
         Operation("Odśwież", () => _ = LoadContractors(), () => CanBrowse),
         CloseOperation("CloseContractors", CloseContractors)] : card is { } open ? ContractorCardOperations(open) : IsCurrencyScreen && currencies is { } c ? (c.IsCurrencySettings ? new[] {
         Operation("Odśwież", () => _ = c.RefreshCurrencies(), () => !c.CurrencyActivityPrompt),
@@ -213,6 +214,7 @@ public sealed partial class MainViewModel
             }
         }
         if (card.IsChangesTab && card.HasSavedContractor) list.Add(Op("Odśwież", "RefreshContractorChanges", () => _ = card.LoadChanges(), () => true, gap: list.Count > 0));
+        if (card is { HasSavedContractor: true, IsCardFromDocument: false }) list.AddRange(ContractorDocumentsOperation(list.Count > 0));
         list.Add(Op("Sprawdź w GUS", "VerifyGus", () => _ = card.VerifyRegistry("Gus"), () => card.CanVerify, gap: true));
         list.Add(Op("Sprawdź na białej liście MF", "VerifyMfTaxpayer", () => _ = card.VerifyRegistry("MfTaxpayer"), () => card.CanVerify));
         list.Add(Op("Sprawdź w VIES", "VerifyVies", () => _ = card.VerifyRegistry("Vies"), () => card.CanVerify));

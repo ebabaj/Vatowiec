@@ -647,3 +647,17 @@ Zgłoszenie właściciela 2026-12-25: „Zero informacji od czego zacząć, żeb
 - Lista tylko czyta (`CompanyStartViewModel`): niczego nie zapisuje, nie wybiera za użytkownika i nie blokuje. Danych, których nie udało się
   odczytać, nie zgłasza jako braku. Bez prawa do zmiany nie ma przycisku.
 - Odczyt następuje, gdy pulpit się pokazuje (`FollowDashboard`), więc po powrocie z ekranu lista jest aktualna.
+
+### 11.21 Dokumenty kontrahenta (2026-12-25)
+
+Polecenie właściciela 2026-12-25: „chcę mieć przycisk, który pokaże od razu wyfiltrowane, wszystkie dokumenty tegoż kontrahenta”.
+
+- **„Dokumenty kontrahenta”** jest w kolumnie operacji kartoteki (zaznaczony wiersz) i karty kontrahenta. Otwiera zwykłą listę dokumentów z tymi
+  samymi operacjami i edycją w komórkach, ograniczoną do kontrahenta: **wszystkie okresy**, od najnowszych, bez zakładek miesięcy.
+- Dokument należy do kontrahenta, gdy ten jest jego stroną w dowolnej roli albo wystawcą (`DocumentSearchRequest.ContractorId`). Liczba na pasku stanu
+  i listy wartości autofiltru używają tego samego kryterium.
+- Autofiltr z wcześniejszej pracy na liście dokumentów jest zdejmowany, bo ukryłby część dokumentów. Kliknięcie „Kontrahent: … ✕” w pasku filtrów
+  pokazuje znowu dokumenty wszystkich kontrahentów w wybranym miesiącu.
+- „Nowy dokument” na tej liście ma kontrahenta już wpisanego.
+- „Zamknij” wraca do tego samego kontrahenta: na zaznaczony wiersz kartoteki albo na kartę. Karta otwarta z dokumentu (ADR-061) nie ma tego
+  przycisku, bo jej „Wróć do dokumentu” trzyma otwarty dokument.
